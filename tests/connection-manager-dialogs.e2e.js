@@ -159,9 +159,15 @@ inEngines(() => {
             await expect(popup.locator('.folder-item')).toHaveCount(9);
             await expect(popup.locator('.sb-dialog__title')).toHaveText('Manage Profile Folders');
             const folder = popup.locator('.folder-item[data-folder-id="cm-folder-7"]');
-            await folder.locator('input').fill('Renamed folder');
-            await folder.locator('input').press('Tab');
+            const name = folder.locator('input');
+            await name.fill('Renamed folder');
+            // The rename reaches the state first, then the handler saves and builds the whole list again. A key pressed on a row before
+            // that lands on a row that the new list replaces, so the step waits for the new list.
+            await name.evaluate(input => { input.dataset.qaBeforeRebuild = 'true'; });
+            await name.press('Tab');
+            await expect(folder.locator('input[data-qa-before-rebuild]')).toHaveCount(0);
             await expect.poll(async () => (await connectionState(page)).folders.find(folder => folder.id === 'cm-folder-7').name).toBe('Renamed folder');
+            await expect(name).toHaveValue('Renamed folder');
             await folder.locator('.folder-delete-btn').press('Enter');
             const confirm = page.locator('dialog.popup[open].sb-dialog--alert');
             await expect(confirm).toHaveClass(/sb-dialog--alert/);

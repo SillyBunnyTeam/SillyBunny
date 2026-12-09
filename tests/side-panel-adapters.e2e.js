@@ -666,6 +666,17 @@ inEngines(() => {
         expect(geometry.sprite.top).toBeGreaterThanOrEqual(geometry.freeArea.top - 1);
         expect(geometry.sprite.bottom).toBeLessThanOrEqual(geometry.freeArea.bottom + 1);
         expect(geometry.panelZ).toBeGreaterThan(geometry.spriteZ);
+
+        // The settings save that follows the last change is due as the test ends, and in WebKit it can reach the account of the worker after
+        // the stubs are gone, with the whole page state. Turning the mode off and waiting for that save keeps it from carrying the mode on
+        // into the next spec of the worker.
+        const saved = page.waitForRequest(request => request.url().endsWith('/api/settings/save') && readPayload(request).power_user.waifuMode === false);
+        await page.evaluate(() => {
+            const toggle = document.getElementById('waifuMode');
+            toggle.checked = false;
+            toggle.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await saved;
     });
 
     test('real panels return focus and Escape closes Token Probabilities, CFG, then Author\'s Note', async ({ page }) => {

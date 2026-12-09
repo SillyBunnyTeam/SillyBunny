@@ -16,7 +16,15 @@ const VIEWPORTS = [
 
 async function boot(page, viewport) {
     await page.setViewportSize(viewport);
-    await openQuietChatForSmoke(page, { writes: 'stubbed' });
+    await openQuietChatForSmoke(page, {
+        writes: 'stubbed',
+        settings: (settings) => {
+            // The geometry checks read the sprite wrapper as the full height of the chat column, and Visual Novel mode holds it to the
+            // top 60% of it. Another spec of the worker can leave Visual Novel mode saved in the account (a settings save that is
+            // queued as its page closes reaches the server), so the boot names the mode.
+            settings.power_user.waifuMode = false;
+        },
+    });
 }
 
 inEngines(() => {

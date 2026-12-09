@@ -103,3 +103,9 @@
 - **Rule:** Read a state that only a running motion holds (a class, a shadow, a clip) in the `evaluate` that starts the motion, and poll only for the state after it.
 - **Why:** In WebKit a round trip outlasts a pop of the dialog, so the first poll comes after the state has gone and waits until the timeout.
 - **Guard:** `tests/sillybunny-dialog-frame.e2e.js` (`the surface has no shadow while a page slides…`)
+
+## A key press on a control that a rebuild replaces
+
+- **Rule:** After a step whose handler saves and then builds the surface again, mark the old node and wait until none is left before the next key press (`tests/connection-manager-dialogs.e2e.js`).
+- **Why:** The state changes before the rebuild, so a poll of the state passes early. A key sent after the focus of a control that the rebuild then replaces goes to the body.
+- **Guard:** partial: `tests/connection-manager-dialogs.e2e.js` (`Manage folders applies add, rename and delete…`); a missing wait fails only when the rebuild falls between the focus and the key.

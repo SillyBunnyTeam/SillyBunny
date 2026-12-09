@@ -70,6 +70,6 @@
 
 ## A live slide is judged by its states and its schedule
 
-- **Rule:** In a real-time test of a slide, require frames with the sliding page part-way, and read the start and end of each motion on the document timeline (`scheduledSlideLength()`). Do not count all frames or time the slide to its last frame.
-- **Why:** The frame rate and a late first frame belong to the machine, and WebKit can paint the first frame over 100 ms late. A schedule does not move.
+- **Rule:** In a real-time test of a slide, read each motion's start and end on the document timeline (`scheduledSlideLength()`), and require the page part-way in each frame that the motion's own curve puts part-way. Do not count frames.
+- **Why:** The frame rate and a late first frame belong to the machine: a loaded WebKit paints one frame inside the slide. A schedule does not move.
 - **Guard:** `tests/welcome-transitions.e2e.js` (`expectLiveSlide()`, `Shared page chain`)

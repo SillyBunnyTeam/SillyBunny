@@ -16,8 +16,8 @@
 
 ## Saved reduced motion and font scale
 
-- **Rule:** A boot whose tests depend on a setting sets it in its `/api/settings/get` answer: `reduced_motion: false` for a motion test and `font_scale: 1` where size matters, as `bootMiscDialogs()` does (`tests/helpers/misc-dialogs.js`). A stub cannot stop a save.
-- **Why:** `switchReducedMotion()` saves `reduced_motion: true` under emulated reduced motion, and a save queued late in a test reaches the server after the stubs are gone. Later motion tests then fail.
+- **Rule:** Set what a test depends on in the `/api/settings/get` answer of its boot: `reduced_motion: false` for motion, `waifuMode: false` where the chat column is measured (`tests/side-panel-engine.e2e.js`), `font_scale: 1` where size matters (`bootMiscDialogs()` in `tests/helpers/misc-dialogs.js`).
+- **Why:** A save queued as a test ends reaches the server after the stubs are gone, with the whole page state, and no stub can stop it. Later tests then fail.
 - **Guard:** none: each boot helper sets the value itself.
 
 ## A save stub answers like the server

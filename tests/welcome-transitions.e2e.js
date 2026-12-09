@@ -142,8 +142,13 @@ async function installTransitionProbe(page) {
             const liveSample = () => {
                 const node = hostNode();
                 const surfaceBox = shownBox(node.querySelector('.sb-dialog'));
+                // The motion of the page that slides: its transform, and where it is on its own curve in this frame (the curve is a spring,
+                // so the page is within a frame of its place well before the motion ends).
+                const slideAnimation = hostAnimations().find(animation => animation.effect.target?.classList?.contains('sb-dialog__page')
+                    && !animation.effect.pseudoElement && animation.effect.getKeyframes().some(frame => frame.transform !== undefined));
                 return {
                     surface: surfaceBox.height,
+                    slide: slideAnimation ? { length: slideAnimation.effect.getComputedTiming().endTime, progress: slideAnimation.effect.getComputedTiming().progress } : null,
                     // A hover fill on the row under the pointer fades in after the slide has ended: it is no frame of the slide.
                     animating: hostAnimations().some(animation => !(animation instanceof window.CSSTransition)),
                     // Where each running motion starts and ends on the document timeline. A late frame moves none of these values.
@@ -403,14 +408,20 @@ function scheduledSlideLength({ samples }) {
  */
 function expectLiveSlide({ before, samples }, { contentChanges = false, steady = true } = {}) {
     const animated = samples.filter(sample => sample.animating);
-    // A count of all frames would measure the frame rate of the machine: WebKit can paint the first frame of a slide
-    // more than 100 ms late. The slide must still show its page part-way in some frames, or it is a jump.
-    const partWay = animated.filter((sample) => {
+    // A count of frames, part-way or not, would measure the frame rate of the machine: WebKit can paint the first frame of a slide
+    // more than 100 ms late, and a loaded machine paints one frame inside it. So the slide is judged by its schedule, which does not
+    // move with the frames, and by each frame that was painted while the curve of the schedule had the page part-way.
+    const scheduled = samples.map(sample => sample.slide).find(Boolean);
+    expect(scheduled, 'a slide of the page is scheduled, and the dialog does not jump').toBeTruthy();
+    expect(scheduled.length, 'the slide is scheduled for the length of its spring').toBeGreaterThanOrEqual(SLIDE_MS * 0.9);
+    for (const [index, sample] of samples.entries()) {
+        if (!sample.slide || !(sample.slide.progress > 0.02 && sample.slide.progress < 0.98)) continue;
         const sliding = findSliding(sample);
         const away = sliding ? Math.abs(sliding.left) / sliding.width : 0;
-        return away > 0.01 && away < 0.99;
-    });
-    expect(partWay.length, 'the slide painted frames with the sliding page part-way').toBeGreaterThanOrEqual(2);
+        const message = `frame ${index}: the schedule has the slide ${Math.round(sample.slide.progress * 100)}% of the way, and the sliding page is ${Math.round(away * 100)}% away from its place`;
+        expect(away, message).toBeGreaterThan(0.01);
+        expect(away, message).toBeLessThan(0.99);
+    }
     const lastIndex = samples.lastIndexOf(animated.at(-1));
     const rest = samples.at(-1).surface;
     const heights = [before.surface, ...animated.map(sample => sample.surface)];

@@ -51,6 +51,8 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
     const stack = [];
     let revision = 0;
     let routing = false;
+    /** @type {Promise<Result>|null} The latest forward route while it is in flight. */
+    let opening = null;
 
     const matches = (left, right) => left.kind === right.kind && left.id === right.id;
     const canGoBack = current => stack.length > 0 && matches(stack[stack.length - 1].target, current);
@@ -122,11 +124,18 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
     }
 
     function navigate(target, { from }) {
-        return route({ ...target }, { from: typeof from === 'function' ? from : { ...from } });
+        const run = route({ ...target }, { from: typeof from === 'function' ? from : { ...from } });
+        opening = run;
+        const release = () => { if (opening === run) opening = null; };
+        run.then(release, release);
+        return run;
     }
 
     /** @returns {Promise<Result>} */
     async function back({ current, fallback }) {
+        // A forward route pushes its origin only after its destination has opened. A Back that arrives sooner (the editor shows
+        // before the open resolves) would find no origin, clear the stack and cancel that route, so it waits for the route first.
+        if (opening) await opening;
         if (!canGoBack(current)) {
             clear();
             await fallback();
