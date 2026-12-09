@@ -81,6 +81,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-mo
     PROMPT_EDITOR_UTILITY_FIELDS: [],
 }));
 const { initializePromptEditor, promptDraftKey } = await import('../../public/scripts/sillybunny-prompt-editor.js');
+await import('../../public/lib/jquery-3.5.1.min.js');
 
 let recoveryActions;
 let pagehideListeners;
@@ -237,6 +238,23 @@ describe('Prompt editor header', () => {
         expect(column.querySelector('#sb-prompt-form_prompt').value).toBe('First content');
         expect(column.querySelector('.sb-prompt-dirty').hidden).toBe(true);
         expect(column.querySelector('.sb-prompt-save').disabled).toBe(true);
+    });
+
+    test('a jQuery input event on the content, as the expanded editor sends it, updates the draft and the dirty mark', async () => {
+        // The expanded editor writes back with `.trigger('input')`, which reaches only listeners that jQuery bound.
+        global.$ = window.jQuery;
+        const column = await mountEditor();
+        const detail = await openPrompt(column, 'first');
+        const textarea = column.querySelector('#sb-prompt-form_prompt');
+        expect(detail.querySelector('.sb-prompt-dirty').hidden).toBe(true);
+
+        textarea.value = 'Written by the expanded editor';
+        global.$(textarea).trigger('input');
+
+        expect(detail.querySelector('.sb-prompt-dirty').hidden).toBe(false);
+        expect(detail.querySelector('.sb-prompt-save').disabled).toBe(false);
+        detail.querySelector('.sb-prompt-save').click();
+        expect(fakeModel.save.mock.calls[0][0].content).toBe('Written by the expanded editor');
     });
 
     test('a prompt that cannot be edited keeps Save disabled', async () => {

@@ -56,6 +56,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-mo
     PROMPT_EDITOR_UTILITY_FIELDS: [],
 }));
 const { initializePromptEditor } = await import('../../public/scripts/sillybunny-prompt-editor.js');
+await import('../../public/lib/jquery-3.5.1.min.js');
 
 const flush = () => jest.advanceTimersByTimeAsync(0);
 
@@ -241,11 +242,13 @@ describe('Text Completion template detail', () => {
     });
 
     test('a change that the expanded editor writes back (a jQuery input event) reaches the draft and the dirty mark', async () => {
+        // `.trigger('input')` reaches only listeners that jQuery bound, so a native listener would miss it.
+        global.$ = window.jQuery;
         const column = await mountEditor();
         const detail = await openTemplate(column, 'tc-user');
         const textarea = detail.querySelector('#sb-prompt-tc-instruct_input_sequence');
         textarea.value = '### Changed:';
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        global.$(textarea).trigger('input');
         expect(detail.querySelector('.sb-prompt-dirty').hidden).toBe(false);
         detail.querySelector('.sb-prompt-save').click();
         expect(fakeModel.saveTextCompletion).toHaveBeenCalledTimes(1);
