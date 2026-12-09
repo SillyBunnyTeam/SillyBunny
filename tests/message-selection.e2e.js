@@ -3,7 +3,7 @@ import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { resetConversations, seedConversation, uniquePersona } from './helpers/conversation-seed.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 /*
  * Selection mode on the messages of the conversation timeline, driven the way a person does. Roleplay's "Delete messages"
@@ -16,8 +16,8 @@ const ROW = '.sb-conversation-message[data-message-id]';
 const CHECKED = '.sb-conversation-message.is-selection-selected';
 const MESSAGE_COUNT = 12;
 
-/** Routes the page the way the other conversation specs do, so that the page sees only conversations of its own persona. */
-async function routePage(page, baseURL, persona) {
+/** Routes the page the way the other conversation specs do: no write reaches the server, and the page reads conversations from it. */
+async function routePage(page, baseURL) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     let settingsVersion = Date.now();
@@ -33,19 +33,6 @@ async function routePage(page, baseURL, persona) {
             const extensions = await fetchJsonOrSkip(route);
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            settings.power_user.reduced_motion = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
         }
         if (url.pathname === '/api/settings/save') {
             return route.fulfill({ json: { version: ++settingsVersion } });
@@ -64,9 +51,21 @@ async function routePage(page, baseURL, persona) {
 }
 
 async function loadApp(page, baseURL) {
-    await routePage(page, baseURL, uniquePersona());
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await routePage(page, baseURL);
+    const persona = uniquePersona();
+    // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
+    // and the settings here end the first run and close Welcome.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.user_avatar = persona;
+            settings.power_user.auto_connect = false;
+            settings.power_user.reduced_motion = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     // A toast of the Getting Started steps sits at the top centre of the window and takes the pointer that a row needs.
     await page.addStyleTag({ content: 'html:not([data-qa-show-toasts]) :is(#toast-container, #sb-toast-overlay) { display: none !important; }' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));

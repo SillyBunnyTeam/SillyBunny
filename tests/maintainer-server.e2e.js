@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { SEEN_VERSION_KEY, SHOW_AT_STARTUP_KEY } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -20,11 +19,9 @@ const postInvalidLastChat = page => page.evaluate(async () => {
     return { status: response.status, type: response.headers.get('content-type'), body: await response.text() };
 });
 
-test.describe('protectMaintainerServer', () => {
+test.describe('bootApp with stubbed writes', () => {
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
-        await page.goto('/', { waitUntil: 'domcontentloaded' });
-        await testSetup.waitForAppReady({ page });
+        await bootApp(page, { writes: 'stubbed' });
     });
 
     test('answers the last-chat route like the server does, without reaching it', async ({ page }) => {
@@ -41,7 +38,7 @@ test.describe('protectMaintainerServer', () => {
         expect((await request).postDataJSON()).toEqual({ chat: 'not-a-chat' });
     });
 
-    test('serves settings that keep Welcome closed, for a spec that has no settings route of its own', async ({ page }) => {
+    test('serves settings that keep Welcome closed, for a spec that passes no settings of its own', async ({ page }) => {
         const served = await page.evaluate(async () => {
             const { getRequestHeaders } = await import('/script.js');
             const response = await fetch('/api/settings/get', { method: 'POST', headers: getRequestHeaders(), body: '{}' });

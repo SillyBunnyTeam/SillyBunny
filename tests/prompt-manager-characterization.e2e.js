@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { acceptPopup } from './helpers/popup.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // Characterizes Prompt Manager behaviour through what it persists (the /api/settings/save payload).
@@ -105,44 +104,41 @@ function buildFixturePreset() {
 // ── harness ────────────────────────────────────────────────────────────────
 
 /**
- * Installs the fixture and write interception. Must run before navigation.
+ * The settings of the fixture, by page, for the `bootApp()` call of the driver's `open()`. They read the version that the
+ * saves of the page raised.
+ * @type {WeakMap<import('@playwright/test').Page, (settings: Record<string, any>, answer: Record<string, any>) => void>}
+ */
+const fixtureSettings = new WeakMap();
+
+/**
+ * Installs the fixture and write interception. Must run before `open()` of the driver.
  * @param {import('@playwright/test').Page} page
  */
 async function installFixture(page, { dragLocked = false } = {}) {
     const store = { settingsSaves: [], presetSaves: [] };
     const preset = buildFixturePreset();
     let settingsVersion = 1_000_000_000_000_000;
+    fixtureSettings.set(page, (settings, answer) => {
+        settings.firstRun = false;
+        applyWelcomeSettings(settings);
+        settings._version = settingsVersion;
+        settings.power_user = { ...settings.power_user, sb_preset_autosave: false, prompt_manager_drag_locked: dragLocked };
+        settings.extension_settings ??= {};
+        settings.extension_settings.variables = { global: { [SETTER_VARIABLE]: 'on' } };
+        settings.oai_settings = {
+            ...settings.oai_settings,
+            ...structuredClone(preset),
+            chat_completion_source: 'openrouter',
+            preset_settings_openai: FIXTURE_PRESET_NAME,
+        };
+        answer.openai_setting_names = [...answer.openai_setting_names, FIXTURE_PRESET_NAME];
+        answer.openai_settings = [...answer.openai_settings, JSON.stringify(preset)];
+        answer.request_compression = { ...answer.request_compression, enabled: false };
+    });
 
     await page.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
-
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-
-            settings.main_api = 'openai';
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version = settingsVersion;
-            settings.power_user = { ...settings.power_user, sb_preset_autosave: false, prompt_manager_drag_locked: dragLocked };
-            settings.extension_settings ??= {};
-            settings.extension_settings.variables = { global: { [SETTER_VARIABLE]: 'on' } };
-            settings.oai_settings = {
-                ...settings.oai_settings,
-                ...structuredClone(preset),
-                chat_completion_source: 'openrouter',
-                preset_settings_openai: FIXTURE_PRESET_NAME,
-            };
-
-            data.settings = JSON.stringify(settings);
-            data.openai_setting_names = [...data.openai_setting_names, FIXTURE_PRESET_NAME];
-            data.openai_settings = [...data.openai_settings, JSON.stringify(preset)];
-            data.request_compression = { ...data.request_compression, enabled: false };
-            return route.fulfill({ response, json: data });
-        }
 
         if (url.pathname === '/api/settings/save') {
             const payload = request.postDataJSON();
@@ -241,8 +237,9 @@ function promptEditorDriver(page) {
         async open() {
             const hostname = new URL(BASE_URL).hostname;
             expect(['127.0.0.1', 'localhost', '[::1]']).toContain(hostname);
-            await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-            await waitForAppReady(page, { timeout: 60000 });
+            // The catch-all of installFixture() answers every write, so the writes are real to bootApp(): the saves are what
+            // the tests read, and the settings here end the first run and close Welcome.
+            await bootApp(page, { writes: 'real', backend: 'openai', settings: fixtureSettings.get(page) });
             await openPage(page, 'left:editor');
             const panel = page.locator('[data-sb-panel="editor"]');
             await expect(panel).toHaveAttribute('aria-hidden', 'false');

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // The cases need a server with accounts off and one with accounts on, so each case is skipped without its settings:
@@ -37,11 +38,8 @@ function zipPane(page) {
     return page.locator('#sb-import-card .sb-import-pane', { hasText: 'Import From Backup ZIP' });
 }
 
-async function startApp(page) {
-    await page.goto('/');
-    await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-    await testSetup.waitForAppReady({ page });
-}
+// The spec has no write guard, so the writes stay real.
+const startApp = page => bootApp(page, { writes: 'real' });
 
 test.describe('folder import pane, accounts off', () => {
     test('shows the folder import to the single user', async ({ page }) => {
@@ -98,6 +96,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         // The client asks for /api/users/me after it turns the account controls on, so isAdmin() is false from then until the answer.
         const userDataRequested = page.waitForRequest('**/api/users/me');
+        // The test holds the answer of /api/users/me while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await userDataRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
@@ -108,7 +107,8 @@ test.describe('folder import pane, accounts on', () => {
 
         releaseUserData();
         await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        // bootApp() did not start this page, so it cannot wait for the app.
+        await waitForAppReady(page);
 
         await expect(folderPane(page)).not.toHaveCSS('display', 'none');
     });
@@ -127,6 +127,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
         const settingsRequested = page.waitForRequest('**/api/settings/get');
+        // The test holds the settings answer while it reads the page, so the boot cannot be waited for yet.
         await page.goto('/', { waitUntil: 'commit' });
         await settingsRequested;
         await page.waitForFunction(() => window.SillyBunnyShell?.openTab);
@@ -137,7 +138,8 @@ test.describe('folder import pane, accounts on', () => {
 
         releaseSettings();
         await page.waitForFunction('document.getElementById("preloader") === null', null, { timeout: 0 });
-        await testSetup.waitForAppReady({ page });
+        // bootApp() did not start this page, so it cannot wait for the app.
+        await waitForAppReady(page);
 
         await expect(folderPane(page)).toHaveCSS('display', 'none');
     });

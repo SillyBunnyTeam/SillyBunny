@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp } from './support/app/boot.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readBundledTheme = name => JSON.parse(readFileSync(path.join(repoRoot, 'default', 'content', 'themes', `${name}.json`), 'utf8'));
@@ -16,7 +15,7 @@ const mismatchedTheme = { ...bundledThemes[0], name: 'Two Tone Probe', chat_tint
 const READ_ONLY_POST_ENDPOINTS = new Set([
     '/api/characters/all', '/api/characters/chats', '/api/characters/get', '/api/chats/get', '/api/groups/all',
     '/api/backgrounds/all', '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    '/api/settings/get', '/api/themes/get',
+    '/api/themes/get',
 ]);
 const CHAT_DISPLAY = { flat: 0, bubbles: 1, document: 2 };
 const BOT_BLOCK = '#chat .mes:not(.smallSysMes):not([is_user="true"]) .mes_block';
@@ -63,24 +62,11 @@ function parseColor(value) {
     throw new Error(`Unrecognized color: ${value}`);
 }
 
-async function interceptWrites(page) {
+async function bootWithGuardedWrites(page) {
     let settingsVersion = Date.now();
     await page.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version ??= settingsVersion;
-            settings.extension_settings ??= {};
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             settingsVersion += 1;
             return route.fulfill({ json: { result: 'ok', version: settingsVersion } });
@@ -96,6 +82,18 @@ async function interceptWrites(page) {
         return route.continue();
     });
     await page.route('**/api/savesettings**', route => route.fulfill({ json: { result: 'ok' } }));
+    // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
+    // and the settings here end the first run and close Welcome.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings._version ??= settingsVersion;
+            settings.extension_settings ??= {};
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
 }
 
 async function openCharacterChat(page) {
@@ -179,8 +177,7 @@ async function readBlockColor(page, selector) {
 
 test.describe('desktop chat column transparency', () => {
     test.beforeEach(async ({ page }) => {
-        await interceptWrites(page);
-        await testSetup.awaitST({ page });
+        await bootWithGuardedWrites(page);
         await page.getByRole('button', { name: 'Close dialog', exact: true }).click({ timeout: 1000 }).catch(() => {});
         await openCharacterChat(page);
         await appendUserMessage(page);

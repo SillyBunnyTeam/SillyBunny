@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 test.describe('sortable handle classes', () => {
-    test.beforeEach(testSetup.awaitST);
+    test.beforeEach(async ({ page }) => {
+        await bootApp(page, { writes: 'real' });
+    });
 
     test('is installed before the app creates sortable lists', async ({ page }) => {
         const patchedAgain = await page.evaluate(async () => {

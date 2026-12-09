@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assetRouteRegex, normalizeAssetPathname, readRawPublicAsset } from './helpers/frontend-asset-url.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { stubWrites } from './support/app/writes.js';
 
 /*
  * The idle loops of the boot splash, in a real browser. No loop is shipped yet, so the test gives the splash a table
@@ -62,7 +62,7 @@ async function openSplash(page, { variant = 'both', loops = VARIANTS, failing = 
         if (message.type() === 'warning') warnings.push(message.text());
     });
     page.on('request', request => requests.push(normalizeAssetPathname(request.url()).split('/').pop()));
-    await protectMaintainerServer(page);
+    await stubWrites(page, { titlePath: test.info().titlePath });
     let release;
     const released = new Promise((resolve) => { release = resolve; });
     await page.route('**/api/settings/get', async (route) => {
@@ -91,6 +91,7 @@ async function openSplash(page, { variant = 'both', loops = VARIANTS, failing = 
         localStorage.setItem('sb-splash-character', chosen);
         if (mirrored) localStorage.setItem('sb-reduced-motion', 'true');
     }, { chosen: variant, mirrored: mirror });
+    // The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     // Not "visible": a loop that has started hides the still under its first frames.
     const mascot = page.locator('#preloader .sb-boot-mascot');

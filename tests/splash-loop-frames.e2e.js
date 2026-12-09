@@ -1,5 +1,5 @@
 import { chromium, expect, test, webkit } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { stubWrites } from './support/app/writes.js';
 import { pauseClockSoon } from './helpers/page-clock.js';
 
 /*
@@ -35,7 +35,7 @@ async function launch(testInfo, { scale, width, height, motion }) {
 
 /** Opens the splash of `variant` and keeps it up, with the clock of the page under the control of the test. */
 async function openSplash(page, variant, { stopped = false, sameLine = false } = {}) {
-    await protectMaintainerServer(page);
+    await stubWrites(page, { titlePath: test.info().titlePath });
     // The splash picks its line at random, and the width of the line moves the picture by up to a device pixel, so two pages
     // that share one screenshot clip need the same line.
     if (sameLine) await page.addInitScript(() => { Math.random = () => 0; });
@@ -49,6 +49,7 @@ async function openSplash(page, variant, { stopped = false, sameLine = false } =
     // A clock that has stopped before the page starts moves only when the test moves it.
     if (stopped) await page.clock.pauseAt(new Date(2026, 9, 30, 12, 0, 1));
     await page.addInitScript((chosen) => localStorage.setItem('sb-splash-character', chosen), variant);
+    // The test holds the settings answer so that the preloader stays up, which bootApp() would wait for.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     return release;
 }

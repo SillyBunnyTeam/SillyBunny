@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -36,16 +36,15 @@ async function exerciseUpgrade({ page, baseURL, settings, desktopIconsOnly }) {
     await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
         ? route.continue()
         : route.abort());
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const serverSettings = JSON.parse(data.settings);
-        serverSettings.firstRun = false;
-        applyWelcomeSettings(serverSettings);
-        await route.fulfill({ response, json: { ...data, settings: JSON.stringify(serverSettings) } });
+    // The spec has no write guard, so the writes are real. With real writes bootApp() leaves the first run and Welcome to the
+    // account, so the settings here end the first run and close Welcome.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.evaluate(({ storage, legacyAttributes }) => {
         for (const attribute of legacyAttributes) {
             document.documentElement.setAttribute(attribute, 'legacy');
@@ -64,10 +63,7 @@ async function exerciseUpgrade({ page, baseURL, settings, desktopIconsOnly }) {
             localStorage.setItem(key, value);
         }
     }, { storage: settings, legacyAttributes: legacyNavigationAttributes });
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-    // App start can take longer than the 5 s expect default when several workers share one server.
-    await expect(page.locator('#preloader')).toHaveCount(0, { timeout: 20_000 });
+    await reloadApp(page);
     await expect(page.locator('#sb-topbar-inner')).toBeVisible();
     for (const attribute of legacyNavigationAttributes) {
         await expect(page.locator('html')).not.toHaveAttribute(attribute);

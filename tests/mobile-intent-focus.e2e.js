@@ -1,16 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-async function bootApp(page, baseURL) {
-    await protectMaintainerServer(page);
+async function bootTouchPage(page, baseURL) {
     const origin = new URL(baseURL).origin;
-    let version = Date.now();
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -20,25 +16,16 @@ async function bootApp(page, baseURL) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(ext => !ext.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) && url.pathname === '/api/settings/save') {
-            return route.fulfill({ json: { version: ++version } });
-        }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            settings.power_user.auto_connect = false;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
@@ -64,7 +51,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
 
     test('the Search button of a list focuses its field, and opening the page by navigation does not focus a field', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 
         await page.locator('#sb-left-shell-toggle').tap();
@@ -82,7 +69,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
 
     test('an input prompt that a tap opens focuses its only field', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await page.evaluate(async () => { window.Popup = (await import('/scripts/popup.js')).Popup; });
         await addPromptButton(page);
 
@@ -97,7 +84,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
 
     test('an input prompt with a second field, and a prompt that a timer opens, keep the keyboard closed', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await page.evaluate(async () => { window.Popup = (await import('/scripts/popup.js')).Popup; });
 
         // page.evaluate() grants a user activation that lasts a few seconds, so a timer opens the prompt after it has expired.
@@ -138,7 +125,7 @@ test.describe('a tap on Send keeps the keyboard where it is', () => {
 
     test('Send leaves the focus in the textarea, and does not open the keyboard when the textarea has none', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await openPage(page, 'characters:characters');
         const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
         await expect(firstCharacter).toBeVisible();
@@ -162,7 +149,7 @@ test.describe('a tap on Send keeps the keyboard where it is', () => {
 
     test('Send of the Conversation composer leaves the focus in its textarea', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await openPage(page, 'characters:characters');
         const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
         await expect(firstCharacter).toBeVisible();
@@ -198,7 +185,7 @@ test.describe('a fine pointer is unchanged', () => {
 
     test('an input prompt still focuses its field', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await page.evaluate(async () => { window.Popup = (await import('/scripts/popup.js')).Popup; });
         await addPromptButton(page);
 
@@ -215,7 +202,7 @@ test.describe('key and URL fields ask for a plain keyboard', () => {
 
     test('a key field gets the hints when it first takes the focus, and a name field does not', async ({ page, baseURL }) => {
         test.setTimeout(120000);
-        await bootApp(page, baseURL);
+        await bootTouchPage(page, baseURL);
         await page.evaluate(() => {
             ['api_key_probe', 'probe_endpoint_url', 'probe_character_name'].forEach((id, index) => {
                 const input = document.createElement('input');

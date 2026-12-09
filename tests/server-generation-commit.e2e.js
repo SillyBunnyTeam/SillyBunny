@@ -1,8 +1,7 @@
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
-import { APP_URL, dismissOpenDialogIfPresent, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { dismissOpenDialogIfPresent, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
@@ -54,12 +53,9 @@ function startFakeModel(intervalMs, deltaField = 'content') {
  * @param {import('@playwright/test').Page} page
  */
 async function openChat(page) {
-    await protectMaintainerServer(page);
     // The integrity check of a real chat save is what the first test is about.
     await page.route(/\/api\/chats\/save$/, route => route.continue());
-    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-    await testSetup.waitForAppReady({ page });
+    await bootApp(page, { writes: 'stubbed' });
     await dismissOpenDialogIfPresent(page);
     await selectSampleCharacter(page);
     await dismissOpenDialogIfPresent(page, { waitMs: 0 });

@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { acceptPopup } from './helpers/popup.js';
 import { auditPromptingLayout } from './helpers/libadwaita-audit.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
@@ -8,6 +7,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { getWatchEntriesForApi } from '../public/scripts/extensions/connection-manager/profile-change-model.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -48,18 +48,6 @@ async function loadSettings(page, baseURL, settingsStore) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            const settings = settingsStore?.saved ?? JSON.parse(data.settings);
-            settings.firstRun = false;
-            // The guard specs expect the discard prompt, and the app skips it when autosave is on, which a first-run account has by default.
-            settings.power_user.sb_preset_autosave = false;
-            applyWelcomeSettings(settings);
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             if (settingsStore) settingsStore.saved = { ...route.request().postDataJSON(), _version: version + 1 };
             return route.fulfill({ json: { version: ++version } });
@@ -77,8 +65,23 @@ async function loadSettings(page, baseURL, settingsStore) {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
+    // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
+    // and the settings here end the first run and close Welcome.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            // A store gives back what the page saved, on every read and so after a reload.
+            if (settingsStore?.saved) {
+                for (const key of Object.keys(settings)) delete settings[key];
+                Object.assign(settings, structuredClone(settingsStore.saved));
+            }
+            settings.firstRun = false;
+            // The guard specs expect the discard prompt, and the app skips it when autosave is on, which a first-run account has by default.
+            settings.power_user.sb_preset_autosave = false;
+            applyWelcomeSettings(settings);
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
 }
 
 async function openPanel(page, tab, shell = 'left') {
@@ -1434,8 +1437,7 @@ test('Backend edits and quick context actions survive settings serialization and
     expect(store.saved.textgenerationwebui_settings.temp).toBe(0.69);
     expect(store.saved.textgenerationwebui_settings.dry_multiplier).toBe(0.7);
     expect(store.saved.max_context).toBe(8192);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
+    await reloadApp(page);
     await openPanel(page, 'sampling');
     await expect(sampling.locator('#temp_openai')).toHaveValue('0.71');
     await expect(sampling.locator('#temp_counter_openai')).toHaveValue('0.71');

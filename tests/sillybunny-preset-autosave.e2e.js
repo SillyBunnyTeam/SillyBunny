@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { WELCOME_SELECTOR, answerFirstRunWelcome, applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { toastWithText } from './helpers/toasts.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -20,6 +20,12 @@ const AUTOSAVE_DELAY_MS = 1000;
 async function loadApp(page, { firstRun = false, autosave = true } = {}) {
     // The tests move this clock through the autosave debounce instead of waiting it out. It runs at real speed otherwise.
     await page.clock.install();
+    await page.addInitScript((selector) => {
+        window.__welcomeWasOpen = false;
+        new MutationObserver(() => {
+            if (document.querySelector(selector)) window.__welcomeWasOpen = true;
+        }).observe(document, { subtree: true, childList: true, attributes: true });
+    }, WELCOME_SELECTOR);
     const saves = [];
     const origin = new URL(test.info().project.use.baseURL ?? 'http://127.0.0.1:4444').origin;
     const readOnlyEndpoints = new Set([
@@ -34,28 +40,6 @@ async function loadApp(page, { firstRun = false, autosave = true } = {}) {
             const extensions = await fetchJsonOrSkip(route);
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = firstRun;
-            settings.main_api = 'openai';
-            applyWelcomeSettings(settings);
-            if (autosave === null) delete settings.power_user.sb_preset_autosave;
-            else settings.power_user.sb_preset_autosave = autosave;
-            data.settings = JSON.stringify(settings);
-            // User presets cloned from the bundled defaults, so tests never depend on local preset files.
-            const openaiDefault = data.openai_settings[data.openai_setting_names.indexOf('Default')];
-            const textgenDefault = data.textgenerationwebui_presets[data.textgenerationwebui_preset_names.indexOf('Default')];
-            for (const name of [USER_PRESET, SECOND_PRESET]) {
-                data.openai_settings.push(openaiDefault);
-                data.openai_setting_names.push(name);
-                data.textgenerationwebui_presets.push(textgenDefault);
-                data.textgenerationwebui_preset_names.push(name);
-            }
-            return route.fulfill({ json: data });
         }
         if (url.pathname === '/api/presets/defaults') {
             return route.fulfill({ json: { names: BUNDLED[request.postDataJSON()?.apiId] ?? [] } });
@@ -72,12 +56,29 @@ async function loadApp(page, { firstRun = false, autosave = true } = {}) {
         }
         return route.continue();
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    if (firstRun) {
-        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible({ timeout: 60000 });
-        await answerFirstRunWelcome(page);
-    }
-    await waitForAppReady(page, { timeout: 60000 });
+    // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state.
+    // bootApp() answers the Welcome dialog of a first run, so only the init script above can show that it opened.
+    await bootApp(page, {
+        writes: 'real',
+        backend: 'openai',
+        settings: (settings, answer) => {
+            settings.firstRun = firstRun;
+            applyWelcomeSettings(settings);
+            if (autosave === null) delete settings.power_user.sb_preset_autosave;
+            else settings.power_user.sb_preset_autosave = autosave;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+            // User presets cloned from the bundled defaults, so tests never depend on local preset files.
+            const openaiDefault = answer.openai_settings[answer.openai_setting_names.indexOf('Default')];
+            const textgenDefault = answer.textgenerationwebui_presets[answer.textgenerationwebui_preset_names.indexOf('Default')];
+            for (const name of [USER_PRESET, SECOND_PRESET]) {
+                answer.openai_settings.push(openaiDefault);
+                answer.openai_setting_names.push(name);
+                answer.textgenerationwebui_presets.push(textgenDefault);
+                answer.textgenerationwebui_preset_names.push(name);
+            }
+        },
+    });
+    if (firstRun) expect(await page.evaluate(() => window.__welcomeWasOpen)).toBe(true);
     return saves;
 }
 

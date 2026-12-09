@@ -1,13 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { auditPromptingLayout } from './helpers/libadwaita-audit.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
-
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -127,7 +123,10 @@ async function ensureAnimatedBackgroundPanel(page) {
     }, ANIMATED_BACKGROUND_PANEL_FIXTURE);
 }
 
-/** Install API write interceptors before visiting the app. */
+/**
+ * Installs API write interceptors before the app starts, and returns the settings patch of the boot: it gives the app the
+ * settings that the page saved, and the version that the saves have reached.
+ */
 async function mockWrites(page, settingsStore = null) {
     let settingsVersion = 1_000_000_000_000_000;
 
@@ -135,21 +134,6 @@ async function mockWrites(page, settingsStore = null) {
         const request = route.request();
         const url = new URL(request.url());
         const method = request.method();
-
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = settingsStore?.saved ?? JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings._version ??= settingsVersion;
-            settings.extension_settings ??= {};
-            settingsVersion = Math.max(settingsVersion, settings._version);
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
 
         if (url.pathname === '/api/settings/save') {
             settingsVersion += 1;
@@ -177,14 +161,27 @@ async function mockWrites(page, settingsStore = null) {
 
     // Keep the legacy settings-save route covered too; the general API route above also blocks it.
     await page.route('**/api/savesettings**', route => route.fulfill({ json: { result: 'ok' } }));
+
+    return (settings, answer) => {
+        if (settingsStore?.saved) {
+            for (const key of Object.keys(settings)) delete settings[key];
+            Object.assign(settings, structuredClone(settingsStore.saved));
+            // The saved object replaces what bootApp() put into the settings, so the first run and Welcome are closed again.
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+        }
+        settings._version ??= settingsVersion;
+        settings.extension_settings ??= {};
+        settingsVersion = Math.max(settingsVersion, settings._version);
+        answer.request_compression = { ...answer.request_compression, enabled: false };
+    };
 }
 
 async function loadSettings(page, baseURL, settingsStore = null) {
     const hostname = new URL(baseURL).hostname;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(hostname);
-    await mockWrites(page, settingsStore);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    const settings = await mockWrites(page, settingsStore);
+    await bootApp(page, { writes: 'stubbed', settings });
 }
 
 async function openSettingsTab(page, tab, shell = 'left') {
@@ -1406,8 +1403,7 @@ test.describe('Settings entry regressions', () => {
                 expect(await page.evaluate(ids => ids.every((id, index) => document.getElementById(id) === window.__sbInterfaceControlRefs[index]), ids)).toBe(true);
                 await expect(scale).toHaveValue('75');
 
-                await page.reload({ waitUntil: 'domcontentloaded' });
-                await waitForAppReady(page, { timeout: 60000 });
+                await reloadApp(page);
                 await openInterface();
                 await expect(scale).toHaveValue('75');
                 await scale.focus();
@@ -1437,8 +1433,7 @@ test.describe('Settings entry regressions', () => {
                     await openInterface();
                     await expect(iconsOnly).toBeChecked({ checked: nextIconsOnly });
 
-                    await page.reload({ waitUntil: 'domcontentloaded' });
-                    await waitForAppReady(page, { timeout: 60000 });
+                    await reloadApp(page);
                     await openInterface();
                     await expect(iconsOnly).toBeChecked({ checked: nextIconsOnly });
                     await iconsOnly.setChecked(!nextIconsOnly);
@@ -1537,8 +1532,7 @@ test.describe('Settings entry regressions', () => {
                     await openInterface();
                     await expect(pin).toBeChecked({ checked: next });
 
-                    await page.reload({ waitUntil: 'domcontentloaded' });
-                    await waitForAppReady(page, { timeout: 60000 });
+                    await reloadApp(page);
                     await openInterface();
                     await expect(pin).toBeChecked({ checked: next });
                     await pin.setChecked(!next);
@@ -1671,8 +1665,7 @@ test.describe('Preset persistence regression', () => {
         });
         expect(settingsStore.saved).toBeTruthy();
 
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForAppReady(page, { timeout: 60000 });
+        await reloadApp(page);
         await switchBackend(page, 'openai');
         const reloadedPrompting = await openSettingsTab(page, 'prompting');
         await expect(reloadedPrompting.locator('#respective-presets-block #settings_preset_openai')).toHaveValue(selectedValue);
