@@ -72,4 +72,4 @@
 
 - **Rule:** `getCharacterStatus()` answers in this order: the user's override (`statusOverride`), what the character set for itself with `[schedule_update]` while that lasts (`runtimeStatusOverrides`, read in `getCurrentActivityFromSchedule()`), the routine, and online with `source: 'manual'`.
 - **Why:** In any other order a routine hides a status that the user or the character set.
-- **Guard:** partial: `tests/sillybunny-conversation-routine.test.js` (override over routine; routine again when the override goes; self-set status alone, then it runs out). Self-set over routine, and user override over self-set, have no case.
+- **Guard:** `tests/sillybunny-conversation-routine.test.js` (override over routine; routine again when the override goes; self-set status alone, over the routine, and until it runs out; override over self-set).
