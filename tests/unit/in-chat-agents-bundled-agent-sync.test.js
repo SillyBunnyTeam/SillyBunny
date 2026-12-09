@@ -79,10 +79,6 @@ async function importModules() {
     sync = await import('../../public/scripts/extensions/in-chat-agents/catalogue.js');
 }
 
-/**
- * Runs the sync and returns what a caller sees: the context it passed, the steps it reported, and the writes it made.
- * @param {object} options
- */
 async function runSync({ templates = [], regexBundles = {}, agents = [], settings = {} } = {}) {
     store.loadAgents(agents.map(agent => structuredClone(agent)));
     store.setGlobalSettings(settings);

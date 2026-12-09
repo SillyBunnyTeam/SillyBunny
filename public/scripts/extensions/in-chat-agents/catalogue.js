@@ -74,7 +74,7 @@ function getBundledRegexScriptsForTemplate(templateId, regexBundles) {
     return Array.isArray(bundledScripts) ? bundledScripts.map(script => normalizeRegexScript(script ?? {})) : [];
 }
 
-export function shouldUseTrackerPromptPassDefaults(template) {
+function shouldUseTrackerPromptPassDefaults(template) {
     return String(template?.category ?? '') === 'tracker';
 }
 
@@ -96,7 +96,7 @@ function applyBundledTrackerPromptPass(template) {
     };
 }
 
-export function isBundledRegexPostDefaultTemplate(template, bundledScripts = null, { regexBundles = {} } = {}) {
+function isBundledRegexPostDefaultTemplate(template, bundledScripts = null, { regexBundles = {} } = {}) {
     const templateId = String(template?.id ?? '').trim();
     if (!template || shouldUseTrackerPromptPassDefaults(template) || BUNDLED_REGEX_POST_DEFAULT_EXCLUDED_TEMPLATE_IDS.has(templateId)) return false;
     const resolvedScripts = Array.isArray(bundledScripts) ? bundledScripts
@@ -207,7 +207,7 @@ export function hasMatchingAgentSnapshot(snapshot, existingAgents = []) {
     });
 }
 
-export function isRemovedBundledAgent(agent) {
+function isRemovedBundledAgent(agent) {
     return REMOVED_BUNDLED_TEMPLATE_IDS.has(String(agent?.sourceTemplateId ?? '').trim())
         || (REMOVED_BUNDLED_AGENT_NAMES.has(String(agent?.name ?? '').trim().toLowerCase()) && String(agent?.author ?? '').trim().toLowerCase() === 'sillybunny');
 }
