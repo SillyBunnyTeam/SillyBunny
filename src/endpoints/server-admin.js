@@ -1176,6 +1176,16 @@ router.post('/restart', requireAdminMiddleware, async (_request, response) => {
 router.post('/update', requireAdminMiddleware, async (_request, response) => {
     let git = null;
     let stashed = false;
+    let stashPopWarning = null;
+    let stashAwaitsPop = false;
+    // A second `git stash pop` applies the entry below this update's own, which is an older stash of the user.
+    const popAutoStashOnce = async (reason) => {
+        if (!stashAwaitsPop) {
+            return;
+        }
+        stashAwaitsPop = false;
+        stashPopWarning = await restoreAutoStash(git, { reason });
+    };
     try {
         const repository = await getRepositoryStatus();
 
@@ -1193,7 +1203,6 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
 
         const autoStash = getConfigValue('autoStashBeforePull', false, 'boolean');
         git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
-        let stashPopWarning = null;
 
         if (repository.hasLocalChanges) {
             if (!autoStash) {
@@ -1202,6 +1211,7 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
             try {
                 await git.stash(['push', '-u', '-m', 'SillyBunny auto-stash before update']);
                 stashed = true;
+                stashAwaitsPop = true;
                 console.info('Local changes, including untracked files, stashed before update.');
             } catch (stashError) {
                 console.error('Failed to stash local changes.', stashError);
@@ -1210,16 +1220,12 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
         }
 
         if (repository.ahead > 0 && repository.behind > 0) {
-            if (stashed) {
-                stashPopWarning = await restoreAutoStash(git, { reason: 'after diverged-branch update stop' });
-            }
+            await popAutoStashOnce('after diverged-branch update stop');
             return response.status(409).json({ error: repository.message || 'This branch has diverged from upstream.', repository, stashed, stashPopWarning });
         }
 
         if (repository.behind === 0) {
-            if (stashed) {
-                stashPopWarning = await restoreAutoStash(git, { reason: 'after no-op update' });
-            }
+            await popAutoStashOnce('after no-op update');
             return response.json({
                 updated: false,
                 restarting: false,
@@ -1235,9 +1241,7 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
         // SillyBunny: block APK updates requiring a newer runtime before merging.
         const androidAppGate = await checkAndroidAppGate(git, { ref: repository.trackingBranch, branch: repository.branch });
         if (androidAppGate.blocked) {
-            if (stashed) {
-                stashPopWarning = await restoreAutoStash(git, { reason: 'after the Android app update gate stopped the update' });
-            }
+            await popAutoStashOnce('after the Android app update gate stopped the update');
             return response.status(409).json({
                 error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.',
                 code: ANDROID_APP_UPDATE_REQUIRED,
@@ -1253,9 +1257,7 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
         // SillyBunny: merge the checked APK commit even if a concurrent fetch moves the ref.
         await git.raw(['merge', '--ff-only', androidAppGate.commit ?? repository.trackingBranch]);
 
-        if (stashed) {
-            stashPopWarning = await restoreAutoStash(git, { reason: 'after update' });
-        }
+        await popAutoStashOnce('after update');
 
         const install = await installUpdateDependencies();
 
@@ -1280,10 +1282,7 @@ router.post('/update', requireAdminMiddleware, async (_request, response) => {
         });
     } catch (error) {
         console.error('Failed to update SillyBunny.', error);
-        let stashPopWarning = null;
-        if (stashed && git) {
-            stashPopWarning = await restoreAutoStash(git, { reason: 'after update failure' });
-        }
+        await popAutoStashOnce('after update failure');
         response.status(500).json({
             error: error.message || 'Failed to update SillyBunny.',
             stashed,
