@@ -9,9 +9,6 @@ import { BACKENDS, DEFAULT_BACKEND } from './schema.js';
 import { pageLabel, settle } from './settle.js';
 import { fixture as LOGIT_BIAS } from './needs/logit-bias.js';
 
-// `settle` and `labelPage` live in `settle.js` so that `support/app/open.js` can use them without importing this file.
-export { labelPage, settle } from './settle.js';
-
 /**
  * Whether the bottom chat bar is its chip row and sheet (the shell's `data-sb-mobile-ui-mode="mobile"`) rather than the desktop bar.
  * That is every width up to 768px, and a touch screen under 450px tall, so the page says, not its width.

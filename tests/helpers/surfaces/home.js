@@ -27,7 +27,8 @@
  */
 
 import { FIXTURES } from './fixture-data.js';
-import { chooseMenuItem, settle } from './steps.js';
+import { chooseMenuItem } from './steps.js';
+import { settle } from './settle.js';
 import { waitUntilReady } from '../../support/app/boot.js';
 
 const SCRIPTS = 'public/scripts';

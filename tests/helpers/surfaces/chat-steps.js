@@ -13,7 +13,8 @@
 import { VIEWPORT_IDS, viewportById } from '../surface-matrix.js';
 import { FIXTURES } from './fixture-data.js';
 import { closeComposerSheets, closeOverlays, dismissDialogs, openLegacyToggle } from './menu-steps.js';
-import { selectBackend, settle } from './steps.js';
+import { selectBackend } from './steps.js';
+import { settle } from './settle.js';
 import { TOAST_SELECTOR } from '../toasts.js';
 
 /** The shell switches to its mobile layout at this width (`(max-width: 768px)`). */

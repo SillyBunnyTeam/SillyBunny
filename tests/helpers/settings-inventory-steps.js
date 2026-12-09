@@ -6,7 +6,8 @@
 
 import { gunzipSync } from 'node:zlib';
 import { bootSurfaceApp, openSurface, readySelectors } from './surfaces/boot.js';
-import { settle, expandAll } from './surfaces/steps.js';
+import { expandAll } from './surfaces/steps.js';
+import { settle } from './surfaces/settle.js';
 import { installInventoryApi } from './settings-inventory-collect.js';
 import { diffSettings, driftPaths, getPath, nextNumber, sameValue, textCandidates } from './settings-inventory.js';
 import { isIgnoredPath, readyExtrasFor } from './settings-inventory-rules.js';

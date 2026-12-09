@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { selectBackend, settle } from './helpers/surfaces/steps.js';
+import { selectBackend } from './helpers/surfaces/steps.js';
+import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 

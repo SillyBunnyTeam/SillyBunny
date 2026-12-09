@@ -4,7 +4,7 @@
  *
  * An empty state needs the absence of data, and the servers are seeded, so each `open` takes the data away in the page: it
  * answers the request that loads it with an empty list, or edits the in-memory list the way the existing specs do. Nothing
- * is deleted on the server, and the writes of a surface run are answered by `protectMaintainerServer()` in `boot.js`.
+ * is deleted on the server, and the writes of a surface run are answered by the stubbed writes of `bootApp()` in `boot.js`.
  * Where a surface also has a "no results" variant, a search term that matches nothing produces it.
  *
  * An entry leaves its routes and its in-page changes in place, so it needs a page of its own (the tools boot a fresh one per
@@ -16,7 +16,8 @@ import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openAuditChat as openAuditChatAfterFocus } from './dialog-steps.js';
 import { closeSidePanelById, MOBILE_LAYOUT_VIEWPORTS, openAuditChat } from './panel-steps.js';
-import { chooseMenuItem, selectBackend, selectLogitBiasPreset, settle } from './steps.js';
+import { chooseMenuItem, selectBackend, selectLogitBiasPreset } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';

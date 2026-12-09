@@ -11,7 +11,8 @@
 import { FIXTURES } from './fixture-data.js';
 import { openGroupEditor } from './header-steps.js';
 import { MOBILE_LAYOUT_VIEWPORTS } from './panel-steps.js';
-import { chooseMenuItem, selectLogitBiasPreset, settle } from './steps.js';
+import { chooseMenuItem, selectLogitBiasPreset } from './steps.js';
+import { settle } from './settle.js';
 import {
     AGENTS, ARCHIVE, CHAT_HISTORY, EXTENSIONS_MANAGER, FOLDER_MANAGER, MENU_ROOT, PERSONAS, TAG_MANAGER, WORLD_INFO,
     agentSearch, characterSearch, closeArchive, closeChatHistory, closeDataBank, closeExtensionsManager, closeManager, closeSwipePicker,

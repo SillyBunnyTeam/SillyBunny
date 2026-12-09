@@ -31,7 +31,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForChatQuiet } from './helpers/surfaces/chat-steps.js';
 import { openCharacterListView, openPromptList } from './helpers/surfaces/list-steps.js';
 import { closeOverlays, dismissDialogs, showConversationPage } from './helpers/surfaces/menu-steps.js';
-import { settle } from './helpers/surfaces/steps.js';
+import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
 import { PHONE, DESKTOP } from './helpers/matrix.js';
 import { THEMES } from './helpers/surface-matrix.js';

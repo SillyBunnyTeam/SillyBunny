@@ -14,7 +14,8 @@ import {
 } from './menu-steps.js';
 import { FIXTURES } from './fixture-data.js';
 import { characterSearch, openSearch } from './list-steps.js';
-import { selectBackend, settle } from './steps.js';
+import { selectBackend } from './steps.js';
+import { settle } from './settle.js';
 import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';

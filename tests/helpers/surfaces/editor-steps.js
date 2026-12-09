@@ -7,7 +7,7 @@
  * editor that keeps a draft would otherwise offer to restore it in a toast on the next open.
  */
 
-import { settle } from './steps.js';
+import { settle } from './settle.js';
 
 /** An action menu or popover: the popover on a desktop window, the sheet under the overlay breakpoint. */
 export const MENU_ROOT = '.sb-action-popover, .sb-action-sheet:not([hidden])';

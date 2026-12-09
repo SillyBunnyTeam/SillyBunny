@@ -10,7 +10,8 @@
 import { ALERT_FRAME, closeDialogs, closeFrame, closeMenus, openAuditChat, oncePerPage, settleFrame, waitForTextFocus } from './dialog-steps.js';
 import { FIXTURES } from './fixture-data.js';
 import { openCharacterEditor } from './header-steps.js';
-import { chooseMenuItem, settle } from './steps.js';
+import { chooseMenuItem } from './steps.js';
+import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
 const POPUP_ALERT = 'dialog.popup.sb-dialog--alert[open]:not([closing])';
