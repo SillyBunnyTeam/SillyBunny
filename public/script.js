@@ -4998,21 +4998,22 @@ const CUSTOM_MODEL_ICON_PATTERNS = Object.freeze([
     { icon: 'perplexity', pattern: /\bsonar\b|perplexity[/:_-]|r1-1776/i },
     { icon: 'moonshot', pattern: /\b(?:kimi|moonshot)\b/i },
     { icon: 'zai', pattern: /\b(?:glm|autoglm)\b|zai-org[/:_-]/i },
-    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)*\b/i },
+    // SillyBunny: use optional suffix groups instead of nested quantifiers to avoid exponential backtracking.
+    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)?\b/i },
     { icon: 'microsoft', pattern: /microsoft[/:_-]|\bphi-[\w.-]+\b/i },
-    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)*\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)?\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)?\b/i },
     { icon: 'qwen', pattern: /\bqwen[\w.-]*\b|\b(?:qwq|qvq)(?:[\w.-]*)?\b/i },
-    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)*\b|\bxiaomi\b|xiaomi[/:_-]/i },
-    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)?\b|\bxiaomi\b|xiaomi[/:_-]/i },
+    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)?\b/i },
     { icon: 'doubao', pattern: /\bdoubao[\w.-]*\b|\bbyte[-_ ]?dance\b|bytedance[/:_-]/i },
     { icon: 'crofai', pattern: /\bcrofai\b|crofai[/:_-]|\bgreg(?:[-_.][\w.-]+)?\b/i },
     { icon: 'nvidia', pattern: /\bnemotron[\w.-]*\b|\bnvidia\b|nvidia[/:_-]/i },
@@ -13422,7 +13423,8 @@ async function doOnboarding(avatarId) {
     let userName = await callGenericPopup(template, POPUP_TYPE.INPUT, currentUser?.name || name1, { wider: true, cancelButton: false });
 
     if (userName) {
-        userName = String(userName).replace('\n', ' ');
+        // SillyBunny: replace every newline so multi-line onboarding names become a single line.
+        userName = String(userName).replace(/\r?\n/g, ' ');
         setUserName(userName);
         console.log(`Binding persona ${avatarId} to name ${userName}`);
         power_user.personas[avatarId] = userName;

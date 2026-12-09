@@ -4084,6 +4084,96 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-07, PR #1109 (issue #1108). |
 | Owner | World Info and shell integrator. |
 
+### `package.json` - security dependency floors and top-level Zod v4 override
+
+| Field | Value |
+| --- | --- |
+| File | `package.json` [`@jimp/*` `^1.7.0`; `dompurify` `^3.5.0`; `devDependencies.terser` `^5.51.4`; `overrides.zod` `^4.6.7`] |
+| Area | Root package dependency ranges and top-level override for Zod v4. |
+| Divergence reason | Security advisories affect `dompurify` below `3.5.0`, `terser` below `5.51.3`, and `zod` below `4.6.6`. `@jimp/*` `1.7.0` migrates Jimp to Zod v4 without Jimp API changes, and a top-level `zod` override prevents npm from nesting duplicate Zod copies under each `@jimp/*` package. |
+| Target seam | `package.json`, `package-lock.json`, `bun.lock` (`lockfileVersion: 1`), `tests/package-lock.json` (`ws` `8.23.1`). |
+| Adapter shape | All 22 `@jimp/*` entries declare `^1.7.0`, `dompurify` declares `^3.5.0`, `devDependencies.terser` declares `^5.51.4`, and top-level `overrides` adds `"zod": "^4.6.7"`. Both lock files stay synchronised via npm resolution and `bun pm migrate` with `"lockfileVersion": 1`. |
+| Protecting tests | `tests/transformers-image.test.js` (Jimp decode); `tests/npm-settings.test.js` (`.npmrc` parity); `npm audit` and `bun audit` (0 high or critical). |
+| Validation | 2026-12-09: `npm audit`, `bun audit`, `bun install --frozen-lockfile`, `npm run build:lib`, `npm run check:server-types`, `npm run lint`, Node and Bun Jimp checks. |
+| Rollback path | Restore previous `@jimp/*`, `dompurify`, `terser` ranges and remove `overrides.zod` in `package.json`, then regenerate `package-lock.json` and `bun.lock`. No user data format changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Dependencies and security integrator. |
+
+### `src/endpoints/characters.js`, `src/endpoints/chats.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - direct-child path containment and auth rate-limit hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` [`resolveCharacterAvatarPath()`, `resolveDirectChildDirectory()`, `resolveCharacterChatsPath()`, `getPngName()`, `getPreservedName()`, route containment, `POST /create` plain text, static log format]; `src/endpoints/chats.js` [`resolveCharacterChatsDirectory()`, `createChatRecoveryTarget()`, `/search` and sibling routes, static log format]; `src/endpoints/users-public.js` [`/recover-step2` probe consumption]; `src/endpoints/users-private.js` [`/reset-step1` and `/reset-step2` `>=` checks]; `src/endpoints/users-admin.js` [`slugify()` trim regex] |
+| Area | Character and chat path containment, create response type, and auth rate-limit enforcement. |
+| Divergence reason | Stripping `.png` from `...png` or `..png` re-exposes dot stems that escape into `chats/` or `userRoot` on rename and search. Unauthenticated `/recover-step2` probes bypassed `recoverLimiter`, and `>` lockout checks in `users-private.js` let exhausted clients verify one more reset code. |
+| Target seam | `resolveCharacterAvatarPath()` and `resolveCharacterChatsPath()` in `src/endpoints/characters.js`; `resolveCharacterChatsDirectory()` in `src/endpoints/chats.js`. |
+| Adapter shape | `characters.js` re-sanitises after `.png` stripping in `getPngName()`, rejects dot stems in `getPreservedName()` and `resolveCharacterAvatarPath()`, enforces direct-child avatar and chat folders on every character route, returns `text/plain` from `POST /create`, and uses static `'%s'` log strings. `chats.js` enforces strict child-directory containment on `/search` and sibling routes and uses static `'%s'` log strings. `users-public.js` consumes `recoverLimiter` on unknown or disabled handles in `/recover-step2`. `users-private.js` checks `consumedPoints >= points`. `users-admin.js` trims single boundary hyphens. |
+| Protecting tests | `tests/security-path-and-auth-limits.test.js` (dot stems, containment, rate limits); `tests/hostile-file-names-characters.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/character-card-metadata-preservation.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/util/hostile-file-names-routes.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused security and hostile-filename Jest suites, full unit suite. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the five files and remove `tests/security-path-and-auth-limits.test.js` and the added `.png` dot-stem cases from `tests/util/hostile-file-names-routes.js`. No stored user data format changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Server security integrator. |
+
+### `src/endpoints/azure.js`, `src/endpoints/google.js`, `src/vectors/google-vectors.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/openai.js`, `src/vectors/openai-vectors.js`, `src/endpoints/minimax.js`, `src/endpoints/stable-diffusion.js`, `src/endpoints/speech.js`, and `src/endpoints/horde.js` - provider URL validation and credential boundary guards
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/azure.js` [`/list`, `/generate` region]; `src/endpoints/google.js` [`getGoogleApiConfig()`, TTS model check]; `src/vectors/google-vectors.js` [batch model checks]; `src/endpoints/backends/chat-completions.js` [Vertex, Azure, Workers AI ID, `/bias` JSON]; `src/endpoints/openai.js` [OpenRouter proxy guard, Chutes subdomain, Workers AI ID]; `src/vectors/openai-vectors.js` [Chutes subdomain]; `src/endpoints/minimax.js` [`apiHost` allowlist]; `src/endpoints/stable-diffusion.js` [provider segments, Workers AI ID, safe replies]; `src/endpoints/speech.js` [ElevenLabs IDs, linear data-URI parse]; `src/endpoints/horde.js` [`taskId` check, static log format] |
+| Area | Provider outbound URL validation, secret boundaries, speech data-URI parsing, and safe response types. |
+| Divergence reason | Unvalidated caller regions, subdomains, hosts, and model or resource IDs interpolated into provider URLs could redirect stored API keys or OAuth tokens or traverse provider API paths. Speech voice uploads used a polynomial regex, and error strings defaulted to `text/html`. |
+| Target seam | `src/provider-url-validation.js` (`InvalidProviderParameterError`, `isSafeSubdomainLabel`, `isSafeVertexRegion`, `isSafePathSegment`, `encodeSafePathSegment`, `normalizeSafeMultiSegmentPath`). |
+| Adapter shape | Each provider route imports validators from `src/provider-url-validation.js` and rejects malformed regions, subdomains, hosts, deployment names, model paths, voice IDs, history IDs, or task IDs with HTTP 400 before attaching secrets or sending requests. `openai.js` skips `SECRET_KEYS.OPENROUTER` when `reverse_proxy` is set in `/caption-image`. `minimax.js` restricts `apiHost` to the three official MiniMax origins. `speech.js` validates `files` as an array and parses data URIs in linear time. `stable-diffusion.js` and `chat-completions.js` send explicit `text/plain` or JSON responses, and `horde.js` logs with `'%s'`. |
+| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (validators, secret boundaries, provider traversal, linear data-URI parsing); `tests/google-api-base-url.test.js`; `tests/google-model-request.test.js`; `tests/stable-diffusion.test.js`; `tests/lower-risk-speech-contract.test.js`; `tests/provider-contract-chat-completions.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused SSRF and provider Jest suites, full unit suite. |
+| Rollback path | Remove `src/provider-url-validation.js` imports and marked validation hunks in the ten files, restore prior response calls and speech regex, and remove `tests/security-ssrf-and-provider-urls.test.js`. No persisted config or user data changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Server security integrator. |
+
+### `src/endpoints/content-manager.js`, `src/endpoints/search.js`, `src/endpoints/assets.js`, and `src/middleware/corsProxy.js` - Bun-safe untrusted fetch, import domain checks, and CORS proxy origin checks
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`, explicit `response.json()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
+| Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
+| Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
+| Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
+| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `assets.js` returns JSON explicitly. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
+| Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/search-visit.test.js`; `tests/route-guards-scenarios.test.js`; `tests/hostile-file-names-content.test.js`; `tests/file-stamp-caches.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, Jest suites, live Bun and Node.js loopback SSRF checks. |
+| Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Server security integrator. |
+
+### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/stats.js`, `src/endpoints/avatars.js`, `src/endpoints/images.js`, `src/endpoints/thumbnails.js`, `src/server-main.js`, and `src/util.js` - server input guards, explicit response types, safe redirects, and static log format strings
+
+| Field | Value |
+| --- | --- |
+| File | `src/additional-headers.js` [`headerGetters` own-property check]; `src/endpoints/tokenizers.js` [integer-array `ids` checks, `/openai/count` array guard]; `src/prompt-converters.js` [`convertClaudePrompt()` array guard]; `src/endpoints/extensions.js` [`/switch` string check, `text/plain` replies]; `src/endpoints/volcengine.js` [`text/plain` error replies]; `src/endpoints/vectors.js` [`REGENERATED_VECTOR_ROUTES`, Workers AI ID, 400 map]; `src/endpoints/image-metadata.js` [`Object.hasOwn` folder guards, static log format]; `src/endpoints/stats.js`, `src/endpoints/avatars.js`, `src/endpoints/images.js` [explicit `response.json()`]; `src/endpoints/thumbnails.js`, `src/server-main.js`, `src/util.js` [static `'%s'` log format] |
+| Area | Server prototype guards, tokenizer DoS prevention, safe redirects, response content types, and log formatting. |
+| Divergence reason | Prototype lookup on `headerGetters` leaked user directory paths on `api_type: "constructor"`. Unvalidated `ids` strings triggered gigabyte TypedArray allocations. Error strings defaulted to `text/html`, vector regeneration echoed `req.originalUrl`, and interpolated console strings parsed percent specifiers. |
+| Target seam | None yet; guards sit directly at each route or utility boundary. |
+| Adapter shape | `additional-headers.js` and `image-metadata.js` guard lookups with `Object.hasOwn` and `typeof === 'string'`. `tokenizers.js` validates `ids` as integer arrays across Sentencepiece, Tiktoken, and WebTokenizer decode handlers and requires an array body on `/openai/count`. `prompt-converters.js` returns `''` for non-array `messages`. `extensions.js` and `volcengine.js` send `text/plain` errors. `vectors.js` redirects only via a static 5-route map. `stats.js`, `avatars.js`, and `images.js` call `response.json()`. `thumbnails.js`, `server-main.js`, `image-metadata.js`, and `util.js` pass dynamic values as `'%s'` arguments. |
+| Protecting tests | `tests/security-server-hardening.test.js` (prototype, tokenizer DoS, redirects, content types); `tests/util-write-atomic-fallback.test.js`; `tests/perf-hot-apis-and-lazy-routers.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/file-stamp-caches.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused and full Jest unit suites. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the thirteen files, restore the two-argument `warnSpy` assertions in `tests/util-write-atomic-fallback.test.js`, and delete `tests/security-server-hardening.test.js`. No stored data format changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Server security integrator. |
+
+### `public/script.js`, `public/scripts/utils.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/tags.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/quick-reply/src/QuickReply.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/tts/index.js`, and `public/scripts/extensions/tts/volcengine.js` - client XSS escaping, prototype-pollution guards, and ReDoS removal
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`CUSTOM_MODEL_ICON_PATTERNS`, `doOnboarding()` newline strip]; `public/scripts/utils.js` [`setValueByPath()`, `deleteValueByPath()`, `uuidv4()` CSPRNG fallback]; `public/scripts/openai.js` [`updateVertexAIServiceAccountStatus()`]; `public/scripts/power-user.js` [`applyCustomCSS()` `textContent`]; `public/scripts/slash-commands.js` [parser and execution error escaping]; `public/scripts/tags.js` [`escapeCssAttributeValue()`, `document.querySelectorAll`]; `public/scripts/extensions/expressions/index.js` [delete confirm escape]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [DOM error nodes]; `public/scripts/extensions/regex/index.js` [debugger error and highlight escape]; `public/scripts/extensions/tts/index.js` [voice map name escape]; `public/scripts/extensions/tts/volcengine.js` [delete confirm escape] |
+| Area | Browser XSS prevention, prototype-pollution guards, selector escaping, CSPRNG UUID fallback, and ReDoS removal. |
+| Divergence reason | Unescaped speaker names, filenames, Vertex JSON fields, and slash-command or regex errors reached HTML sinks. Dot-path helpers lacked prototype-key guards, `uuidv4()` fell back to `Math.random()` on plain HTTP, and 14 model-icon regexes had exponential backtracking. |
+| Target seam | `escapeHtml()` in `public/scripts/utils.js`; `escapeCssAttributeValue()` in `public/scripts/tags.js`. |
+| Adapter shape | `openai.js`, `slash-commands.js`, `expressions/index.js`, `regex/index.js`, `tts/index.js`, and `tts/volcengine.js` escape untrusted text with `escapeHtml()` or `.text()`. `QuickReply.js` builds error nodes with `textContent` and `replaceChildren()`. `power-user.js` sets `style.textContent`. `tags.js` escapes attribute values and queries with `document.querySelectorAll`. `utils.js` rejects `__proto__`, `constructor`, and `prototype` in dot-path helpers and uses `crypto.getRandomValues` in `uuidv4()`. `script.js` replaces nested `*` quantifiers with `?` in `CUSTOM_MODEL_ICON_PATTERNS` and strips all newlines in `doOnboarding()`. |
+| Protecting tests | `tests/security-client-hardening.test.js` (XSS, prototype pollution, CSPRNG UUID, ReDoS); `tests/script-export-surface.test.js`; `tests/tts-conversation-integration.test.js`; `tests/expressions-macro-parity.test.js`; `tests/unit/sillybunny-character-list-tags.test.js`. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run build:frontend`, focused and full Jest suites, Chromium E2E smoke. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
+| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Owner | Client security and UI integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

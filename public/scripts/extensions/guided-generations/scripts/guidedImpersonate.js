@@ -20,7 +20,8 @@ import {
 let isImpersonating = false;
 
 function escapeSlashCommandDelimiters(value) {
-    return String(value ?? '').replace(/\|/g, '\\|');
+    // Double only backslashes preceding root-scope STScript delimiters (| and {:) so ordinary backslashes and literal :} stay intact under STRICT_ESCAPING while pipes and closures cannot execute.
+    return String(value ?? '').replace(/(\\*)(\||\{:)/g, (_match, backslashes, delimiter) => `${backslashes}${backslashes}\\${delimiter}`);
 }
 
 function getImpersonateSystemFrame() {
@@ -79,7 +80,9 @@ async function guidedImpersonate() {
     const filledPrompt = applyPromptTemplate(promptTemplate, currentInputText);
     const helperPrefillPrompt = serializeHelperPrefillForPrompt(parseHelperPrefillMessages(settings.helperPrefillMessages));
     const impersonatePrompt = buildGuidedImpersonatePrompt(filledPrompt, helperPrefillPrompt);
+    // Enable STRICT_ESCAPING so escaped pipes and closure delimiters stay literal without doubling plain backslashes.
     const fullScript = `// Impersonate guide|
+/parser-flag STRICT_ESCAPING |
 /inject id=${guidedImpersonateInjectId} position=chat ephemeral=true scan=true depth=0 role=system ${escapeSlashCommandDelimiters(getImpersonateSystemFrame())} |
 /impersonate await=true ${escapeSlashCommandDelimiters(impersonatePrompt)} |`;
     let switching;

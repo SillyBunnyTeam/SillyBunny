@@ -174,6 +174,12 @@ export async function loadExpressionsModule(options = {}) {
     await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
         onlyUnique: (value, index, array) => array.indexOf(value) === index,
         debounce: fn => fn,
+        escapeHtml: value => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;'),
         getCharaFilename: jest.fn((_chid, { manualAvatarKey } = {}) => {
             const name = manualAvatarKey || state.characters[state.this_chid]?.avatar || 'Bunny.png';
             return String(name).replace(/\.[^.]+$/, '');

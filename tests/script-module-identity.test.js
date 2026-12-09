@@ -51,7 +51,7 @@ describe('frontend module identity', () => {
         const jsFiles = collectJsFiles(path.join(repoRoot, 'public'));
 
         for (const src of versionedModuleSrcs) {
-            const basename = path.posix.basename(src).replace(/\./g, '\\.');
+            const basename = path.posix.basename(src).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const importPattern = new RegExp(`(?:from\\s*|import\\s*\\(\\s*)['"][^'"]*${basename}['"]`);
             const offenders = jsFiles.filter(file => importPattern.test(readFileSync(file, 'utf8')));
 

@@ -23,6 +23,14 @@ import {
     writeReconcileMarker,
 } from '../sillybunny-managed-content.js';
 import { invalidateThumbnail } from './thumbnails.js';
+// SillyBunny: validate import identifiers, match domains safely, and fetch generic URLs through the SSRF-protected helper.
+import {
+    discardUntrustedResponseBody,
+    encodeSafePathSegment,
+    fetchUntrustedUrl,
+    isHostMatchingDomain,
+    normalizeSafeMultiSegmentPath,
+} from '../provider-url-validation.js';
 
 // SillyBunny: Jimp and its WASM codecs load only when converting a non-PNG Perchance avatar, not at server boot.
 /** @type {Promise<{Jimp: typeof import('../jimp.js').Jimp, JimpMime: typeof import('../jimp.js').JimpMime}>|null} */
@@ -46,6 +54,23 @@ const DEFAULT_PRESET_DELETIONS_FILE = 'default-preset-deletions.json';
 const WHITELIST_GENERIC_URL_DOWNLOAD_SOURCES = getConfigValue('whitelistImportDomains', []);
 const USER_AGENT = 'SillyTavern';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+const PYGMALION_UUID_PATTERN = /^[a-f0-9-]{36}$/i;
+const PERCHANCE_SLUG_PATTERN = /^[a-f0-9]{32}\.gz$/i;
+
+/**
+ * SillyBunny: marks intentional user-facing import errors so unexpected internal exceptions never leak details to clients.
+ */
+class ImportUserError extends Error {
+    /**
+     * @param {string} message Client-safe error message
+     * @param {number} [statusCode=500] HTTP status code
+     */
+    constructor(message, statusCode = 500) {
+        super(message);
+        this.name = 'ImportUserError';
+        this.statusCode = statusCode;
+    }
+}
 
 /**
  * @param {Buffer} buffer Image buffer
@@ -1290,8 +1315,16 @@ export function getGlobalTargetByType(type) {
 }
 
 async function downloadChubLorebook(id) {
-    const [lorebooks, creatorName, projectName] = id.split('/');
-    const result = await fetch(`https://api.chub.ai/api/${lorebooks}/${creatorName}/${projectName}`, {
+    // SillyBunny: validate Chub lorebook path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
+    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const parts = trimmedId ? trimmedId.split('/') : [];
+    const [lorebooks, creatorName, projectName] = parts;
+    const encodedCreator = encodeSafePathSegment(creatorName);
+    const encodedProject = encodeSafePathSegment(projectName);
+    if (parts.length !== 3 || lorebooks !== 'lorebooks' || !encodedCreator || !encodedProject) {
+        throw new ImportUserError('Invalid Chub lorebook identifier', 400);
+    }
+    const result = await fetch(`https://api.chub.ai/api/lorebooks/${encodedCreator}/${encodedProject}`, {
         method: 'GET',
         headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT },
     });
@@ -1299,7 +1332,7 @@ async function downloadChubLorebook(id) {
     if (!result.ok) {
         const text = await result.text();
         console.error('Chub returned error', result.statusText, text);
-        throw new Error('Failed to fetch lorebook metadata');
+        throw new ImportUserError('Failed to fetch lorebook metadata');
     }
 
     /** @type {any} */
@@ -1307,10 +1340,15 @@ async function downloadChubLorebook(id) {
     const projectId = metadata.node?.id;
 
     if (!projectId) {
-        throw new Error('Project ID not found in lorebook metadata');
+        throw new ImportUserError('Project ID not found in lorebook metadata');
     }
 
-    const downloadUrl = `https://api.chub.ai/api/v4/projects/${projectId}/repository/files/raw%252Fsillytavern_raw.json/raw`;
+    const encodedProjectId = encodeSafePathSegment(String(projectId));
+    if (!encodedProjectId) {
+        throw new ImportUserError('Project ID not found in lorebook metadata');
+    }
+
+    const downloadUrl = `https://api.chub.ai/api/v4/projects/${encodedProjectId}/repository/files/raw%252Fsillytavern_raw.json/raw`;
     const downloadResult = await fetch(downloadUrl, {
         method: 'GET',
         headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT },
@@ -1319,7 +1357,7 @@ async function downloadChubLorebook(id) {
     if (!downloadResult.ok) {
         const text = await downloadResult.text();
         console.error('Chub returned error', downloadResult.statusText, text);
-        throw new Error('Failed to download lorebook');
+        throw new ImportUserError('Failed to download lorebook');
     }
 
     const name = projectName;
@@ -1365,15 +1403,23 @@ async function tryDownloadChubCharacterCard(url, name) {
 }
 
 async function downloadChubCharacter(id) {
-    const [creatorName, projectName] = id.split('/');
+    // SillyBunny: validate Chub character path segments after trimming trailing slashes so trailing-slash URLs stay valid while traversal is blocked.
+    const trimmedId = typeof id === 'string' ? id.replace(/\/+$/, '') : '';
+    const parts = trimmedId ? trimmedId.split('/') : [];
+    const [creatorName, projectName] = parts;
+    const encodedCreator = encodeSafePathSegment(creatorName);
+    const encodedProject = encodeSafePathSegment(projectName);
+    if (parts.length !== 2 || !encodedCreator || !encodedProject) {
+        throw new ImportUserError('Invalid Chub character identifier', 400);
+    }
 
-    const directCardUrl = `https://avatars.charhub.io/avatars/${[creatorName, projectName].map(encodeURIComponent).join('/')}/chara_card_v2.png`;
+    const directCardUrl = `https://avatars.charhub.io/avatars/${encodedCreator}/${encodedProject}/chara_card_v2.png`;
     const directCard = await tryDownloadChubCharacterCard(directCardUrl, projectName);
     if (directCard) {
         return directCard;
     }
 
-    const result = await fetch(`https://api.chub.ai/api/characters/${creatorName}/${projectName}?full=true`, {
+    const result = await fetch(`https://api.chub.ai/api/characters/${encodedCreator}/${encodedProject}?full=true`, {
         method: 'GET',
         headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT },
     });
@@ -1381,7 +1427,7 @@ async function downloadChubCharacter(id) {
     if (!result.ok) {
         const text = await result.text();
         console.error('Chub returned error', result.status, result.statusText, text);
-        throw new Error(`Failed to fetch Chub character metadata: ${result.status} ${result.statusText}`.trim());
+        throw new ImportUserError(`Failed to fetch Chub character metadata: ${result.status} ${result.statusText}`.trim());
     }
 
     /** @type {any} */
@@ -1389,7 +1435,7 @@ async function downloadChubCharacter(id) {
     const node = metadata.node;
 
     if (!node || typeof node !== 'object') {
-        throw new Error('Chub returned invalid character metadata');
+        throw new ImportUserError('Chub returned invalid character metadata');
     }
 
     const imageUrl = node?.max_res_url;
@@ -1404,7 +1450,7 @@ async function downloadChubCharacter(id) {
     const { definition, topics } = node;
 
     if (!definition || typeof definition !== 'object') {
-        throw new Error('Chub returned character metadata without definition');
+        throw new ImportUserError('Chub returned character metadata without definition');
     }
 
     // Chub does not always include definition.name; fall back to the project/card name.
@@ -1531,20 +1577,20 @@ async function resolveBotbooruShortLink(slug) {
     if (!result.ok) {
         const text = await result.text();
         console.error('Botbooru returned error', result.status, result.statusText, text);
-        throw new Error(`Failed to resolve Botbooru short link: ${result.status} ${result.statusText}`.trim());
+        throw new ImportUserError(`Failed to resolve Botbooru short link: ${result.status} ${result.statusText}`.trim());
     }
 
     /** @type {any} */
     const resolved = await result.json();
 
     if (resolved.kind === 'lorebook') {
-        throw new Error('Botbooru lorebook imports are not supported');
+        throw new ImportUserError('Botbooru lorebook imports are not supported');
     }
 
     const postId = resolved.post_id || resolved.post?.id;
 
     if (!postId) {
-        throw new Error('Botbooru short link did not resolve to a character');
+        throw new ImportUserError('Botbooru short link did not resolve to a character');
     }
 
     return {
@@ -1561,7 +1607,7 @@ async function downloadBotbooruCharacter(parsed) {
     const target = parsed.slug ? await resolveBotbooruShortLink(parsed.slug) : parsed;
 
     if (!target.downloadPath) {
-        throw new Error('Botbooru URL did not include a character download path');
+        throw new ImportUserError('Botbooru URL did not include a character download path');
     }
 
     const downloadUrl = new URL(target.downloadPath, 'https://botbooru.com');
@@ -1577,14 +1623,14 @@ async function downloadBotbooruCharacter(parsed) {
     if (!result.ok) {
         const text = await result.text();
         console.error('Botbooru returned error', result.status, result.statusText, text, downloadUrl.toString());
-        throw new Error(`Failed to download Botbooru character: ${result.status} ${result.statusText}`.trim());
+        throw new ImportUserError(`Failed to download Botbooru character: ${result.status} ${result.statusText}`.trim());
     }
 
     const buffer = Buffer.from(await result.arrayBuffer());
 
     if (!isPngBuffer(buffer)) {
         console.error('Botbooru returned non-PNG character card', result.headers.get('content-type'), downloadUrl.toString());
-        throw new Error('Botbooru returned a non-PNG character card');
+        throw new ImportUserError('Botbooru returned a non-PNG character card');
     }
 
     const fileName = getPngFileName(getFileNameFromContentDisposition(result.headers.get('content-disposition')), target.fallbackName);
@@ -1599,12 +1645,16 @@ async function downloadBotbooruCharacter(parsed) {
  * @returns {Promise<{buffer: Buffer, fileName: string, fileType: string}>}
  */
 async function downloadPygmalionCharacter(id) {
+    // SillyBunny: validate the Pygmalion UUID format so crafted values cannot traverse the export API path.
+    if (typeof id !== 'string' || !PYGMALION_UUID_PATTERN.test(id)) {
+        throw new ImportUserError('Invalid Pygmalion character identifier', 400);
+    }
     const result = await fetch(`https://server.pygmalion.chat/api/export/character/${id}/v2`);
 
     if (!result.ok) {
         const text = await result.text();
         console.error('Pygsite returned error', result.status, text);
-        throw new Error('Failed to download character');
+        throw new ImportUserError('Failed to download character');
     }
 
     /** @type {any} */
@@ -1613,7 +1663,7 @@ async function downloadPygmalionCharacter(id) {
 
     if (!characterData || typeof characterData !== 'object') {
         console.error('Pygsite returned invalid character data', jsonData);
-        throw new Error('Failed to download character');
+        throw new ImportUserError('Failed to download character');
     }
 
     try {
@@ -1650,17 +1700,29 @@ async function downloadPygmalionCharacter(id) {
  * @returns { { id: string, type: "character" | "lorebook" } | null }
  */
 function parseChubUrl(str) {
-    const splitStr = str.split('/');
-
-    let domainIndex = -1;
-
-    splitStr.forEach((part, index) => {
-        if (part === 'www.chub.ai' || part === 'chub.ai' || part === 'www.characterhub.org' || part === 'characterhub.org') {
-            domainIndex = index;
+    // SillyBunny: parse full Chub URLs via URL.pathname so query strings, fragments, trailing slashes, and uppercase hosts stay valid.
+    let cleanUrl;
+    if (isValidUrl(str)) {
+        const urlObj = new URL(str);
+        if (!isHostMatchingDomain(urlObj.hostname, 'chub.ai') && !isHostMatchingDomain(urlObj.hostname, 'characterhub.org')) {
+            return null;
         }
-    });
+        const trimmedPath = urlObj.pathname.replace(/^\/+|\/+$/g, '');
+        cleanUrl = trimmedPath ? trimmedPath.split('/') : [];
+    } else {
+        const splitStr = str.replace(/\/+$/, '').split('/');
 
-    const cleanUrl = domainIndex !== -1 ? splitStr.slice(domainIndex + 1) : splitStr;
+        let domainIndex = -1;
+
+        splitStr.forEach((part, index) => {
+            const lower = part.toLowerCase();
+            if (lower === 'www.chub.ai' || lower === 'chub.ai' || lower === 'www.characterhub.org' || lower === 'characterhub.org') {
+                domainIndex = index;
+            }
+        });
+
+        cleanUrl = domainIndex !== -1 ? splitStr.slice(domainIndex + 1) : splitStr;
+    }
     const length = cleanUrl.length;
 
     if (length < 2) {
@@ -1671,7 +1733,7 @@ function parseChubUrl(str) {
 
     if (firstPart === 'characters' || firstPart === 'lorebooks') {
         const type = firstPart === 'characters' ? 'character' : 'lorebook';
-        const id = type === 'character' ? cleanUrl.slice(1).join('/') : cleanUrl.join('/');
+        const id = type === 'character' ? cleanUrl.slice(1).join('/') : ['lorebooks', ...cleanUrl.slice(1)].join('/');
         return {
             id: id,
             type: type,
@@ -1716,21 +1778,26 @@ async function downloadJannyCharacter(uuid) {
         console.error('Janny returned error', result.statusText, await result.text());
     }
 
-    throw new Error('Failed to download character');
+    throw new ImportUserError('Failed to download character');
 }
 
 //Download Character Cards from AICharactersCards.com (AICC) API.
 async function downloadAICCCharacter(id) {
-    const apiURL = `https://aicharactercards.com/wp-json/pngapi/v1/image/${id}`;
+    // SillyBunny: validate the AICC author/card path so traversal or query characters cannot alter the API route.
+    const normalizedId = normalizeSafeMultiSegmentPath(id, { minSegments: 2, maxSegments: 2 });
+    if (!normalizedId) {
+        throw new ImportUserError('Invalid AICC character identifier', 400);
+    }
+    const apiURL = `https://aicharactercards.com/wp-json/pngapi/v1/image/${normalizedId}`;
     try {
         const response = await fetch(apiURL);
         if (!response.ok) {
-            throw new Error(`Failed to download character: ${response.statusText}`);
+            throw new ImportUserError(`Failed to download character: ${response.statusText}`);
         }
 
         const contentType = response.headers.get('content-type') || 'image/png'; // Default to 'image/png' if header is missing
         const buffer = Buffer.from(await response.arrayBuffer());
-        const fileName = `${sanitize(id)}.png`; // Assuming PNG, but adjust based on actual content or headers
+        const fileName = `${sanitize(normalizedId)}.png`; // Assuming PNG, but adjust based on actual content or headers
 
         return {
             buffer: buffer,
@@ -1777,7 +1844,12 @@ function parseAICC(url) {
  */
 async function downloadGenericPng(url) {
     try {
-        const result = await fetch(url);
+        // SillyBunny: fetch generic card URLs through fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
+        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
+        const result = await fetchUntrustedUrl(url, {
+            validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
+            allowPrivateAddresses: true,
+        });
 
         if (result.ok) {
             const buffer = Buffer.from(await result.arrayBuffer());
@@ -1802,6 +1874,7 @@ async function downloadGenericPng(url) {
                 fileType: contentType,
             };
         }
+        discardUntrustedResponseBody(result);
     } catch (error) {
         console.error('Error downloading file: ', error);
         throw error;
@@ -1833,7 +1906,7 @@ async function downloadRisuCharacter(uuid) {
     if (!result.ok) {
         const text = await result.text();
         console.error('RisuAI returned error', result.statusText, text);
-        throw new Error('Failed to download character');
+        throw new ImportUserError('Failed to download character');
     }
 
     const buffer = Buffer.from(await result.arrayBuffer());
@@ -1878,6 +1951,10 @@ function parsePerchanceSlug(url) {
 async function downloadPerchanceCharacter(slug) {
     // example of slug
     // 6903e991c90fd1dba52c036d917e99c6.gz
+    // SillyBunny: validate the Perchance slug format so crafted input cannot traverse user.uploads.dev paths.
+    if (typeof slug !== 'string' || !PERCHANCE_SLUG_PATTERN.test(slug)) {
+        throw new ImportUserError('Invalid Perchance character identifier', 400);
+    }
     const perchanceBaseURL = 'https://user.uploads.dev/file';
 
     try {
@@ -1958,7 +2035,7 @@ async function extractPerchanceCharacterFromGz(result) {
 
     if (!decompressedBuffer || decompressedBuffer.length === 0) {
         console.error('Perchance character data is empty or invalid');
-        throw new Error('Failed to download character: Invalid Perchance character data');
+        throw new ImportUserError('Failed to download character: Invalid Perchance character data');
     }
 
     // Parse the decompressed JSON
@@ -1966,7 +2043,7 @@ async function extractPerchanceCharacterFromGz(result) {
 
     if (!perchanceCharData?.addCharacter) {
         console.error('Perchance character data is missing addCharacter field', perchanceCharData);
-        throw new Error('Failed to download character: Invalid Perchance character data');
+        throw new ImportUserError('Failed to download character: Invalid Perchance character data');
     }
 
     return perchanceCharData.addCharacter;
@@ -2023,7 +2100,8 @@ async function fetchPerchanceAvatar(avatarUrl, isAvatarBase64) {
     }
 
     console.error('Failed to fetch Perchance avatar:', avatarResponse.statusText);
-    const isPerchanceOrgFileUploader = avatarUrl.includes('https://user-uploads.perchance.org');
+    // SillyBunny: compare the parsed hostname instead of substring matching the full URL string.
+    const isPerchanceOrgFileUploader = getHostFromUrl(avatarUrl).toLowerCase() === 'user-uploads.perchance.org';
 
     if (isPerchanceOrgFileUploader) {
         console.warn('Files from https://user-uploads.perchance.org are sometimes blocked by CloudFlare, try reuploading it in https://perchance.org/upload to get the new link from https://user-uploads.dev instead.');
@@ -2073,7 +2151,7 @@ export function isHostWhitelisted(host) {
 export const router = express.Router();
 
 router.post('/importURL', async (request, response) => {
-    if (!request.body.url) {
+    if (typeof request.body.url !== 'string' || !request.body.url) {
         return response.sendStatus(400);
     }
 
@@ -2083,13 +2161,14 @@ router.post('/importURL', async (request, response) => {
         let result;
         let type;
 
-        const isChub = host.includes('chub.ai') || host.includes('characterhub.org');
+        // SillyBunny: match exact domains or subdomains so lookalike hostnames cannot hijack provider routing.
+        const isChub = isHostMatchingDomain(host, 'chub.ai') || isHostMatchingDomain(host, 'characterhub.org');
         const isBotbooru = host === 'botbooru.com' || host === 'www.botbooru.com';
-        const isJannnyContent = host.includes('janitorai');
-        const isPygmalionContent = host.includes('pygmalion.chat');
-        const isAICharacterCardsContent = host.includes('aicharactercards.com');
-        const isRisu = host.includes('realm.risuai.net');
-        const isPerchance = host.includes('perchance.org');
+        const isJannnyContent = isHostMatchingDomain(host, 'janitorai.com') || isHostMatchingDomain(host, 'jannyai.com');
+        const isPygmalionContent = isHostMatchingDomain(host, 'pygmalion.chat');
+        const isAICharacterCardsContent = isHostMatchingDomain(host, 'aicharactercards.com');
+        const isRisu = isHostMatchingDomain(host, 'realm.risuai.net');
+        const isPerchance = isHostMatchingDomain(host, 'perchance.org');
         const isGeneric = isHostWhitelisted(host);
 
         if (isPygmalionContent) {
@@ -2171,12 +2250,16 @@ router.post('/importURL', async (request, response) => {
         return response.send(result.buffer);
     } catch (error) {
         console.error('Importing custom content failed', error);
-        return response.status(500).type('text/plain').send(getErrorMessage(error));
+        // SillyBunny: return only explicit user-facing import errors so internal paths, hostnames, or stack details never leak.
+        if (error instanceof ImportUserError) {
+            return response.status(error.statusCode).type('text/plain').send(error.message);
+        }
+        return response.status(500).type('text/plain').send('Failed to import content.');
     }
 });
 
 router.post('/importUUID', async (request, response) => {
-    if (!request.body.url) {
+    if (typeof request.body.url !== 'string' || !request.body.url) {
         return response.sendStatus(400);
     }
 
@@ -2185,7 +2268,8 @@ router.post('/importUUID', async (request, response) => {
         let result;
 
         const isJannny = uuid.includes('_character');
-        const isPygmalion = (!isJannny && uuid.length == 36);
+        // SillyBunny: validate Pygmalion UUIDs by hex-and-hyphen format instead of bare string length.
+        const isPygmalion = (!isJannny && PYGMALION_UUID_PATTERN.test(uuid));
         const isAICC = uuid.startsWith('AICC/');
         const isPerchance = isPerchanceUUID(uuid);
         const uuidType = uuid.includes('lorebook') ? 'lorebook' : 'character';
@@ -2197,7 +2281,11 @@ router.post('/importUUID', async (request, response) => {
             console.info('Downloading Janitor character:', uuid.split('_')[0]);
             result = await downloadJannyCharacter(uuid.split('_')[0]);
         } else if (isAICC) {
-            const [, author, card] = uuid.split('/');
+            const parts = uuid.split('/');
+            if (parts.length !== 3) {
+                return response.sendStatus(400);
+            }
+            const [, author, card] = parts;
             console.info('Downloading AICC character:', `${author}/${card}`);
             result = await downloadAICCCharacter(`${author}/${card}`);
         } else if (isPerchance) {
@@ -2226,6 +2314,9 @@ router.post('/importUUID', async (request, response) => {
         return response.send(result.buffer);
     } catch (error) {
         console.error('Importing custom content failed', error);
+        if (error instanceof ImportUserError && error.statusCode === 400) {
+            return response.sendStatus(400);
+        }
         return response.sendStatus(500);
     }
 });

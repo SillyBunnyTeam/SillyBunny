@@ -2,6 +2,8 @@ import fetch from 'node-fetch';
 import { SECRET_KEYS, readSecret } from '../endpoints/secrets.js';
 import { OPENROUTER_HEADERS } from '../constants.js';
 import { createSingleVectorFn, extractOpenAIEmbeddings } from './common.js';
+// SillyBunny: validate model names interpolated into subdomain templates so provider keys cannot be routed to another host.
+import { InvalidProviderParameterError, isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 const SOURCES = {
     'togetherai': {
@@ -96,6 +98,11 @@ export async function getOpenAIBatchVector(texts, source, directories, model = '
     }
 
     const modelName = model || config.model;
+    // SillyBunny: reject invalid subdomain labels before replacing {{MODEL}} so credentials stay on the provider domain.
+    if (!urlOverride && config.url.includes('{{MODEL}}') && !isSafeSubdomainLabel(modelName)) {
+        console.warn('Invalid model name for subdomain endpoint');
+        throw new InvalidProviderParameterError('Invalid model name');
+    }
     const url = urlOverride || config.url.replace('{{MODEL}}', modelName);
     const body = {
         input: texts,

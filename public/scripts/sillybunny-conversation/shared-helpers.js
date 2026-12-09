@@ -146,12 +146,35 @@ export function getGroundedDialogueRulesPrompt(settings) {
     return String(settings.grounded_dialogue_rules || '').trim().slice(0, 8000);
 }
 
+function stripCommentMacros(text) {
+    let result = '';
+    let cursor = 0;
+
+    while (cursor < text.length) {
+        const start = text.indexOf('{{//', cursor);
+        if (start === -1) {
+            result += text.slice(cursor);
+            break;
+        }
+
+        const end = text.indexOf('}}', start + 4);
+        if (end === -1) {
+            result += text.slice(cursor);
+            break;
+        }
+
+        result += text.slice(cursor, start);
+        cursor = end + 2;
+    }
+
+    return result;
+}
+
 /**
  * Compile Geechan-style system prompt with variable substitution.
  */
 export function compileGeechanPrompt(settings, charName, userName, defaultPrompt = '') {
-    let compiledPrompt = settings.geechan_chatroom_prompt || defaultPrompt;
-    compiledPrompt = compiledPrompt.replace(/\{\{\/\/[\s\S]*?\}\}/g, '');
+    let compiledPrompt = stripCommentMacros(String(settings.geechan_chatroom_prompt || defaultPrompt));
     compiledPrompt = compiledPrompt.replace(/\{\{trim\}\}/g, '');
     if (settings.custom_instructions && settings.custom_instructions.trim()) {
         compiledPrompt = compiledPrompt.replace(/\{\{#if \.player-instructions\}\}([\s\S]*?)\{\{\/if\}\}/gi, (match, block) => {

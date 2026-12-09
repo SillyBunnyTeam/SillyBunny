@@ -2,6 +2,10 @@ import fetch from 'node-fetch';
 import express from 'express';
 import { abortOnRequestClose, getVersion, delay, Cache } from '../util.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+// SillyBunny: validate Horde task IDs as safe path segments before interpolating into API URLs.
+import { isSafePathSegment } from '../provider-url-validation.js';
+
+const HORDE_TASK_ID_PATTERN = /^[a-zA-Z0-9-]+$/;
 
 const ANONYMOUS_KEY = '0000000000';
 const HORDE_TEXT_MODEL_METADATA_URL = 'https://raw.githubusercontent.com/db0/AI-Horde-text-model-reference/main/db.json';
@@ -153,6 +157,10 @@ router.post('/status', async (_, response) => {
 router.post('/cancel-task', async (request, response) => {
     try {
         const taskId = request.body.taskId;
+        // SillyBunny: reject invalid taskId values so crafted input cannot traverse the Horde API path.
+        if (!isSafePathSegment(taskId, HORDE_TASK_ID_PATTERN)) {
+            return response.sendStatus(400);
+        }
         const agent = await getClientAgent();
         const fetchResult = await fetch(`https://aihorde.net/api/v2/generate/text/status/${taskId}`, {
             method: 'DELETE',
@@ -162,7 +170,7 @@ router.post('/cancel-task', async (request, response) => {
         });
 
         const data = await fetchResult.json();
-        console.info(`Cancelled Horde task ${taskId}`);
+        console.info('Cancelled Horde task %s', taskId);
         return response.send(data);
     } catch (error) {
         console.error(error);
@@ -173,6 +181,10 @@ router.post('/cancel-task', async (request, response) => {
 router.post('/task-status', async (request, response) => {
     try {
         const taskId = request.body.taskId;
+        // SillyBunny: reject invalid taskId values so crafted input cannot traverse the Horde API path.
+        if (!isSafePathSegment(taskId, HORDE_TASK_ID_PATTERN)) {
+            return response.sendStatus(400);
+        }
         const agent = await getClientAgent();
         const fetchResult = await fetch(`https://aihorde.net/api/v2/generate/text/status/${taskId}`, {
             headers: {
@@ -181,7 +193,8 @@ router.post('/task-status', async (request, response) => {
         });
 
         const data = await fetchResult.json();
-        console.info(`Horde task ${taskId} status:`, data);
+        // SillyBunny: pass taskId as a format argument so untrusted text is never parsed as a format string.
+        console.info('Horde task %s status:', taskId, data);
         return response.send(data);
     } catch (error) {
         console.error(error);

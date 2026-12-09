@@ -1,4 +1,4 @@
-import { DiffMatchPatch } from '../../../lib.js';
+import { DiffMatchPatch, DOMPurify } from '../../../lib.js';
 import { extension_settings, renderExtensionTemplateAsync, getContext } from '../../extensions.js';
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../popup.js';
 import { download, escapeHtml, escapeRegex } from '../../utils.js';
@@ -2650,7 +2650,7 @@ function buildTrackerHtmlPreviewNode(generatedKit, sampleText) {
 
     if (previewFrame) {
         previewFrame.innerHTML = hasRenderedPreview
-            ? renderedOutput
+            ? DOMPurify.sanitize(renderedOutput)
             : `<pre class="ica--tracker-preview-source">${escapeHtml(sampleOutput || '(empty tracker sample)')}</pre>`;
     }
 

@@ -342,7 +342,7 @@ describe('asset routes with unexpected input and failing downloads', () => {
             }
             response.end('remote-file');
         });
-        // The shipped whitelistImportDomains lists localhost, so downloads from this server pass the host check.
+        // The shipped whitelistImportDomains lists localhost, so downloads from this server pass the host check. The route skips the private-address agent for a whitelisted host, so the default config needs no extra whitelist here.
         await new Promise(resolve => remote.listen(0, 'localhost', resolve));
         remoteBase = `http://localhost:${remote.address().port}`;
     });

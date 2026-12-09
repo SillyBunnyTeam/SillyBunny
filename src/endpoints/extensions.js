@@ -524,7 +524,8 @@ router.post('/switch', async (request, response) => {
 
         const { extensionName, branch, global } = request.body;
         const extensionNameSanitized = sanitize(extensionName);
-        if (!extensionNameSanitized || !branch) {
+        // SillyBunny: require branch to be a non-empty string before git calls and error replies.
+        if (!extensionNameSanitized || typeof branch !== 'string' || !branch) {
             return response.status(400).send('Bad Request: A valid extensionName and branch are required in the request body.');
         }
         if (rejectBundledThirdPartyExtension(extensionNameSanitized, response, 'switched')) {
@@ -540,7 +541,8 @@ router.post('/switch', async (request, response) => {
         const extensionPath = path.join(basePath, extensionNameSanitized);
 
         if (!fs.existsSync(extensionPath)) {
-            return response.status(404).send(`Directory does not exist at ${extensionPath}`);
+            // SillyBunny: return plain text so reflected filesystem paths cannot render as HTML.
+            return response.status(404).type('text/plain').send(`Directory does not exist at ${extensionPath}`);
         }
 
         await ensureExtensionRepo(extensionPath, global);
@@ -567,7 +569,8 @@ router.post('/switch', async (request, response) => {
 
         if (!branches.all.includes(branch)) {
             console.error(`Branch ${branch} does not exist locally`);
-            return response.status(404).send(`Branch ${branch} does not exist locally`);
+            // SillyBunny: return plain text so reflected branch names cannot render as HTML.
+            return response.status(404).type('text/plain').send(`Branch ${branch} does not exist locally`);
         }
 
         // Check if the branch is already checked out
@@ -756,7 +759,8 @@ router.post('/sync', async (request, response) => {
         }
     } catch (error) {
         console.error('Syncing extension failed', error);
-        return response.status(500).send(error.stderr || error.message || 'Internal Server Error. Check the server logs for more details.');
+        // SillyBunny: return plain text so process stderr or error text cannot render as HTML.
+        return response.status(500).type('text/plain').send(error.stderr || error.message || 'Internal Server Error. Check the server logs for more details.');
     }
 });
 

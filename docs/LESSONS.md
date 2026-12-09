@@ -47,7 +47,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | If you change | Read |
 |---|---|
 | `src/endpoints/**`, `src/route-errors.js`, `src/endpoints/data-maid.js`, `src/middleware/validateFileName.js` | [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) |
-| `src/endpoints/characters.js`, `src/external-media-import.js`, `src/png/extract.js`, `src/jimp-safe.js`, `src/provider-image-download.js` | [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) |
+| `src/endpoints/characters.js`, `src/external-media-import.js`, `src/png/extract.js`, `src/jimp-safe.js`, `src/provider-image-download.js`, `src/provider-url-validation.js` | [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) |
 | Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
 | `src/file-stamp.js`, `src/chat-file-lock.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
 | `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
@@ -99,8 +99,8 @@ Each file starts with its title and a line `**Read this when you change:**` that
 
 ## All Files
 
-- [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (14): request fields, paths, route errors, limits, Data Maid scans
-- [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (6): upload bytes, image decode, URLs from imports and providers
+- [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (16): request fields, paths, response types, route errors, limits, Data Maid scans
+- [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (7): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (8): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies

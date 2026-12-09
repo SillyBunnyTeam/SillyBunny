@@ -10,6 +10,8 @@ import { readSecret, SECRET_KEYS } from './secrets.js';
 import { GEMINI_SAFETY, VERTEX_SAFETY } from '../constants.js';
 import { abortOnRequestClose, delay, getConfigValue, trimTrailingSlash } from '../util.js';
 import { isGoogleImageGenerationModel } from '../../public/scripts/image-model-catalogs.js';
+// SillyBunny: validate Vertex regions, project IDs, and model names before building Google API URLs.
+import { encodeSafePathSegment, InvalidProviderParameterError, isSafeVertexRegion } from '../provider-url-validation.js';
 
 const API_MAKERSUITE = 'https://generativelanguage.googleapis.com';
 const API_VERTEX_AI = 'https://us-central1-aiplatform.googleapis.com';
@@ -321,6 +323,19 @@ export async function getGoogleApiConfig(request, model, endpoint = 'generateCon
     const apiName = useVertexAi ? 'Google Vertex AI' : 'Google AI Studio';
     const safetySettings = [...GEMINI_SAFETY, ...(useVertexAi ? VERTEX_SAFETY : [])];
 
+    // SillyBunny: validate model and endpoint segments so crafted values cannot alter the Google API route; an empty model stays valid for catalog discovery callers that only read baseUrl.
+    const encodedModel = model === '' ? '' : encodeSafePathSegment(model);
+    if (encodedModel === null) {
+        throw new InvalidProviderParameterError('Invalid Google model name.');
+    }
+    const encodedEndpoint = encodeSafePathSegment(endpoint);
+    if (!encodedEndpoint) {
+        throw new InvalidProviderParameterError('Invalid Google API endpoint.');
+    }
+    if (useVertexAi && !isSafeVertexRegion(region)) {
+        throw new InvalidProviderParameterError('Invalid Vertex AI region.');
+    }
+
     let url;
     let baseUrl;
     let headers = {
@@ -335,12 +350,17 @@ export async function getGoogleApiConfig(request, model, endpoint = 'generateCon
             // Express mode: use API key parameter
             const keyParam = authHeader.replace('Bearer ', '');
             const projectId = request.body.vertexai_express_project_id;
+            const hasProjectId = projectId !== undefined && projectId !== null && projectId !== '';
+            const encodedProjectId = hasProjectId ? encodeSafePathSegment(projectId) : null;
+            if (hasProjectId && !encodedProjectId) {
+                throw new InvalidProviderParameterError('Invalid Vertex AI project ID.');
+            }
             baseUrl = region === 'global'
                 ? 'https://aiplatform.googleapis.com/v1'
                 : `https://${region}-aiplatform.googleapis.com/v1`;
-            url = projectId
-                ? `${baseUrl}/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${endpoint}`
-                : `${baseUrl}/publishers/google/models/${model}:${endpoint}`;
+            url = encodedProjectId
+                ? `${baseUrl}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${encodedEndpoint}`
+                : `${baseUrl}/publishers/google/models/${encodedModel}:${encodedEndpoint}`;
             headers['x-goog-api-key'] = keyParam;
         } else if (authType === 'full') {
             // Full mode: use project-specific URL with Authorization header
@@ -359,17 +379,21 @@ export async function getGoogleApiConfig(request, model, endpoint = 'generateCon
                     throw new Error('Failed to extract project ID from Service Account JSON.');
                 }
             }
+            const encodedProjectId = encodeSafePathSegment(projectId);
+            if (!encodedProjectId) {
+                throw new InvalidProviderParameterError('Invalid Vertex AI project ID.');
+            }
             // Handle global region differently - no region prefix in hostname
             baseUrl = region === 'global'
                 ? 'https://aiplatform.googleapis.com/v1'
                 : `https://${region}-aiplatform.googleapis.com/v1`;
-            url = `${baseUrl}/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${endpoint}`;
+            url = `${baseUrl}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${encodedEndpoint}`;
             headers['Authorization'] = authHeader;
         } else {
             // Proxy mode: use Authorization header
             const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_VERTEX_AI);
             baseUrl = getGoogleApiBaseUrl(apiUrl, 'v1');
-            url = `${baseUrl}/publishers/google/models/${model}:${endpoint}`;
+            url = `${baseUrl}/publishers/google/models/${encodedModel}:${encodedEndpoint}`;
             headers['Authorization'] = authHeader;
         }
     } else {
@@ -378,7 +402,7 @@ export async function getGoogleApiConfig(request, model, endpoint = 'generateCon
         const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_MAKERSUITE);
         const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
         baseUrl = getGoogleApiBaseUrl(apiUrl, apiVersion);
-        url = `${baseUrl}/models/${model}:${endpoint}`;
+        url = `${baseUrl}/models/${encodedModel}:${encodedEndpoint}`;
         headers['x-goog-api-key'] = apiKey;
     }
 
@@ -440,6 +464,9 @@ router.post('/caption-image', async (request, response) => {
 
         return response.json({ caption });
     } catch (error) {
+        if (error instanceof InvalidProviderParameterError) {
+            return response.status(400).type('text/plain').send(error.message);
+        }
         console.error(error);
         response.status(500).send('Internal server error');
     }
@@ -521,6 +548,10 @@ router.post('/list-native-voices', async (_, response) => {
 router.post('/generate-native-tts', async (request, response) => {
     try {
         const { text, voice, model } = request.body;
+        // SillyBunny: require a non-empty valid model segment on TTS generation requests.
+        if (!encodeSafePathSegment(model)) {
+            return response.status(400).json({ error: 'Invalid Google model name.' });
+        }
         const { url, headers, apiName, safetySettings } = await getGoogleApiConfig(request, model);
 
         console.debug(`${apiName} TTS request`, { model, text, voice });
@@ -586,6 +617,9 @@ router.post('/generate-native-tts', async (request, response) => {
         response.setHeader('Content-Type', mimeType || 'application/octet-stream');
         response.send(audioBuffer);
     } catch (error) {
+        if (error instanceof InvalidProviderParameterError) {
+            return response.status(400).json({ error: error.message });
+        }
         console.error('Google TTS generation failed:', error);
         if (!response.headersSent) {
             return response.status(500).json({ error: 'Internal server error during TTS generation' });
@@ -670,6 +704,9 @@ router.post('/generate-image', async (request, response) => {
 
         return response.send({ image: imagePart });
     } catch (error) {
+        if (error instanceof InvalidProviderParameterError) {
+            return response.status(400).type('text/plain').send(error.message);
+        }
         console.error('Google Image generation failed:', error);
         if (!response.headersSent) {
             return response.sendStatus(500);
@@ -815,6 +852,9 @@ router.post('/generate-video', async (request, response) => {
         console.warn(`${apiName} video generation error: Job timed out after multiple attempts`);
         return response.status(500).send('Video generation timed out');
     } catch (error) {
+        if (error instanceof InvalidProviderParameterError) {
+            return response.status(400).type('text/plain').send(error.message);
+        }
         console.error('Google Video generation failed:', error);
         return response.sendStatus(500);
     }

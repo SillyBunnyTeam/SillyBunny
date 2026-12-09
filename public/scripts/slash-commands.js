@@ -1,5 +1,5 @@
 import { Fuse, DOMPurify } from '../lib.js';
-import { canUseNegativeLookbehind, copyText, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
+import { canUseNegativeLookbehind, copyText, escapeHtml, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
 
 import {
     Generate,
@@ -7169,10 +7169,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
         if (options.handleParserErrors && e instanceof SlashCommandParserError) {
             /**@type {SlashCommandParserError}*/
             const ex = e;
+            // SillyBunny: escape parser error fields because toastr and the popup render this string as HTML.
             const toast = `
-                <div>${ex.message}</div>
-                <div>${t`Line`}: ${ex.line} ${t`Column`}: ${ex.column}</div>
-                <pre style="text-align:left;">${ex.hint}</pre>
+                <div>${escapeHtml(ex.message)}</div>
+                <div>${t`Line`}: ${escapeHtml(ex.line)} ${t`Column`}: ${escapeHtml(ex.column)}</div>
+                <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                 `;
             const clickHint = `<p>${t`Click to see details`}</p>`;
             toastr.error(
@@ -7199,10 +7200,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
             if (e instanceof SlashCommandExecutionError) {
                 /**@type {SlashCommandExecutionError}*/
                 const ex = e;
+                // SillyBunny: escape execution error fields because toastr and the popup render this string as HTML.
                 const toast = `
-                    <div>${ex.message}</div>
-                    <div>Line: ${ex.line} Column: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
+                    <div>${escapeHtml(ex.message)}</div>
+                    <div>Line: ${escapeHtml(ex.line)} Column: ${escapeHtml(ex.column)}</div>
+                    <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                     `;
                 const clickHint = '<p>Click to see details</p>';
                 toastr.error(
