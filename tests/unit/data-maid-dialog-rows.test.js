@@ -172,7 +172,7 @@ describe('Data Maid category rows', () => {
         expect(category.querySelector('.dataMaidCategoryCount').textContent).toBe('1');
     });
 
-    test('closing mid-scan finalizes the late token without appending categories or leaking row ids', async () => {
+    test('closing mid-scan finalizes the late token and appends no category', async () => {
         const calls = [];
         let resolveReport;
         global.fetch = jest.fn((url, options) => {
@@ -196,6 +196,32 @@ describe('Data Maid category rows', () => {
         expect(list.children).toHaveLength(0);
         expect(dialog.token).toBeNull();
         expect(calls.some(call => call.url === '/api/data-maid/finalize' && call.body?.token === 'late-token')).toBe(true);
+    });
+
+    test('a category that is still being built when the dialog closes is released and never appended, so its row ids do not stay reserved', async () => {
+        const released = [];
+        const rows = await import(pub('scripts/sillybunny-editor/rows.js'));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-editor/rows.js'), () => ({
+            ...rows,
+            releaseRowIds: root => {
+                released.push(root);
+                rows.releaseRowIds(root);
+            },
+        }));
+        const { dialog, list } = await renderDialog({});
+        released.length = 0;
+        const { renderTemplateAsync } = await import(pub('scripts/templates.js'));
+        renderTemplateAsync.mockImplementationOnce(async (id, data) => {
+            dialog.isClosed = true;
+            return template(id)(data);
+        });
+
+        await dialog.renderReport({ token: 'unit-token', report: { ...emptyReport, files: [file('a', 10)] } }, list);
+
+        expect(list.children).toHaveLength(0);
+        expect(released).toHaveLength(1);
+        expect(released[0].className).toBe('dataMaidCategory ds-row-expander');
+        expect(released[0].isConnected).toBe(false);
     });
 
     test('a stale delete resolving after a rescan starts does not show the empty placeholder beside the spinner', async () => {
