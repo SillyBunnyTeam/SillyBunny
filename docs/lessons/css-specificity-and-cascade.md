@@ -12,7 +12,7 @@
 
 - **Rule:** Wrap the id part of a resting rule for a row or button in `:where()`, or keep its specificity at or below the shared `:hover` and `:active` rules.
 - **Why:** A resting rule that names an id outranks the shared pressed fill, so the pressed state never shows.
-- **Guard:** partial: `tests/world-info-editor.e2e.js` (`World Info pressed fills`: presses the row, the row menu and the book button and reads the pressed fill; no test for the other editors)
+- **Guard:** partial: `tests/world-info-editor.e2e.js` (`World Info pressed fills`: presses the row, the row menu and the book button and reads the pressed fill), `tests/editor-detail-header-states.e2e.js` (Persona, prompt and agent rows and detail header buttons)
 
 ## Status-page action exclusions
 

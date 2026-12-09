@@ -42,7 +42,7 @@
 
 - **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps the control in the page with its id, name, classes and listeners. For a change, call upstream's own handler. Read late-bound values (`SillyTavern.getContext()` throws at start-up) when you use them, and catch the error.
 - **Why:** Upstream code and extensions read the original node. A copy goes out of step, and a throw at mount leaves the editor half built.
-- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, name, classes, listeners kept), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler, an untick removes the chip); no test makes `getContext()` throw
+- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, name, classes, listeners kept), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler, an untick removes the chip; a `getContext()` that throws leaves the row mounted with no tags)
 
 ## Fields that upstream keeps as textareas
 
@@ -60,7 +60,7 @@
 
 - **Rule:** Bind the textarea of a field that has an Expand button with `$(textarea).on('input', …)`, not `addEventListener`.
 - **Why:** The expanded editor writes back with jQuery `.trigger('input')`, which a native listener never hears, so the draft and the dirty mark stay stale.
-- **Guard:** none: `tests/unit/sillybunny-prompt-editor-templates.test.js` stubs `$().on` over `addEventListener`, and another test there fires a native event, so a native listener also passes
+- **Guard:** `tests/unit/sillybunny-prompt-editor.test.js` (`a jQuery input event on the content…`), `tests/unit/sillybunny-prompt-editor-templates.test.js` (`a change that the expanded editor writes back (a jQuery input event)…`)
 
 ## Template rows that match a row selector
 

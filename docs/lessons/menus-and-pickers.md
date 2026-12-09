@@ -24,7 +24,7 @@
 
 - **Rule:** A `multiple` picker takes `selectionCount: () => string`. It shows in a `role="status"` line, and `syncSelectionCount()` in `picker.js` writes the text only when it has changed.
 - **Why:** A write on every redraw makes a screen reader read the count again when nothing was picked.
-- **Guard:** partial: `tests/foundation/conversation-mode.e2e.js` and `tests/unit/sillybunny-picker-scale.test.js` check the text and the live attributes. No test checks that equal text leaves the node alone.
+- **Guard:** `tests/foundation/conversation-mode.e2e.js` (the text and the live attributes), `tests/unit/sillybunny-picker-scale.test.js` (the count node is changed in place, and equal text leaves it alone)
 
 ## A keydown that opens a menu also gets a `contextmenu` event
 

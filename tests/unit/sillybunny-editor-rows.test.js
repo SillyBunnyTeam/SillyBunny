@@ -935,6 +935,22 @@ describe('createEntryRow floating title', () => {
         row.remove();
     });
 
+    test('a press on a div.menu_button in the suffix leaves the focus where its action put it', () => {
+        const action = node('div', 'Test');
+        action.className = 'menu_button';
+        const alertButton = node('button', 'Cancel');
+        const { row, control } = createEntryRow({ label: 'Name', field: 'name', floating: true, suffix: action });
+        document.body.append(row, alertButton);
+        action.addEventListener('click', () => alertButton.focus());
+
+        action.click();
+
+        expect(document.activeElement).toBe(alertButton);
+        expect(document.activeElement).not.toBe(control);
+        row.remove();
+        alertButton.remove();
+    });
+
     test('a floating hint moves to aria-description and the placeholder stays blank', () => {
         const { control } = createEntryRow({ label: 'Name', field: 'name', floating: true });
         expect(control.getAttribute('placeholder')).toBe(' ');

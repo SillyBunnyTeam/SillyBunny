@@ -168,7 +168,7 @@ describe('editor tag field', () => {
         return `<span class="tag" id="${tagItem.id}"><span class="tag_name">${tagItem.name}</span><button type="button" class="tag_remove">x</button></span>`;
     }
 
-    function mount(applied = ['t-red']) {
+    function mount(applied = ['t-red'], getContext = () => ({ tags: allTags })) {
         document.body.innerHTML = `<div id="tags_div"><div class="ds-row"><input id="tagInput"><button type="button" class="tags_view"></button></div>
             <div id="tagList" class="tags">${applied.map(id => chip(allTags.find(tagItem => tagItem.id === id))).join('')}</div></div>`;
         input = document.getElementById('tagInput');
@@ -186,7 +186,7 @@ describe('editor tag field', () => {
         };
         list.addEventListener('click', event => event.target.closest('.tag_remove')?.closest('.tag').remove());
         const jquery = () => ({ autocomplete: (method, name) => (method === 'option' && name === 'select' ? selectHandler : undefined) });
-        globalThis.SillyTavern = { getContext: () => ({ tags: allTags }) };
+        globalThis.SillyTavern = { getContext };
         field = adoptTagField({ input, list, manage: document.querySelector('.tags_view'), field: 'tags', jquery });
         return field;
     }
@@ -206,6 +206,17 @@ describe('editor tag field', () => {
         expect(list.hidden).toBe(true);
         expect(list.classList.contains('tags-expanded')).toBe(true);
         expect(field.row.nextElementSibling).toBe(list);
+    });
+
+    test('a context getter that throws while the app starts leaves a row with no tags to pick, and does not stop the mount', () => {
+        mount(['t-red'], () => {
+            throw new Error('the context is not ready');
+        });
+
+        expect(field.row.matches('.ds-select-row.sb-tag-field')).toBe(true);
+        expect(input.closest('.ds-row').hidden).toBe(true);
+        field.row.querySelector('.ds-select-row__trigger').click();
+        expect(options.items).toEqual([]);
     });
 
     test('the picker lists the applied tags first, ticked, with a dot in their colour, and Manage tags at the foot', () => {

@@ -329,6 +329,31 @@ export async function walkTabOrder(page, rootSelector, { backwards = false, limi
     return { stops, ...ending, reachedFirst: reached(ends?.first), reachedLast: reached(ends?.last) };
 }
 
+/**
+ * The controls of a root whose accessible name leaves out the text that they show (WCAG 2.5.3, Label in Name): a button, tab
+ * or combobox that is painted, has visible text and an `aria-label`, where the label does not contain the text. A glyph and
+ * anything marked `aria-hidden` is not text that is read, so it is left out of the shown text, as the name computation does.
+ * @param {import('@playwright/test').Locator} root
+ * @returns {Promise<string[]>} One line for each control, with the label and the text.
+ */
+export function labelInNameProblems(root) {
+    return root.evaluate(node => {
+        const words = text => text.replace(/\s+/g, ' ').trim().toLowerCase();
+        const shownText = control => {
+            const copy = control.cloneNode(true);
+            copy.querySelectorAll('[aria-hidden="true"], i, svg, img').forEach(child => child.remove());
+            return words(copy.textContent ?? '');
+        };
+        return [...node.querySelectorAll('button, [role="button"], [role="tab"], [role="combobox"], a[href]')]
+            .filter(control => control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden' && control.getAttribute('aria-hidden') !== 'true')
+            .flatMap(control => {
+                const label = words(control.getAttribute('aria-label') ?? '');
+                const text = shownText(control);
+                return label && text && !label.includes(text) ? [`${control.tagName.toLowerCase()}.${String(control.className).split(' ')[0]}: label "${label}" does not contain the text "${text}"`] : [];
+            });
+    });
+}
+
 /** Presses Tab (or Shift+Tab) until the focus is on an element that matches `selector`. */
 export async function tabUntil(page, selector, { backwards = false, limit = 40 } = {}) {
     for (let press = 0; press < limit; press++) {

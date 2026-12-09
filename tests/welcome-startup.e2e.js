@@ -400,7 +400,9 @@ test.describe('an existing account whose persona is still the default', () => {
         const { power_user } = await import('/scripts/power-user.js');
         const { user_avatar } = await import('/scripts/personas.js');
         const { name1 } = await import('/script.js');
-        return { name1, persona: power_user.personas[user_avatar], description: power_user.persona_descriptions[user_avatar] };
+        const record = power_user.persona_descriptions[user_avatar];
+        // Only what the Welcome page writes: a persona page that mounts meanwhile adds fields to the record (`appendices`).
+        return { name1, persona: power_user.personas[user_avatar], description: { description: record?.description, position: record?.position } };
     });
 
     /** Opens Welcome at startup and goes to the persona page. */
