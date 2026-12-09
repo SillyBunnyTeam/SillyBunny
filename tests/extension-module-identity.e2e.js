@@ -142,3 +142,57 @@ test('no bundled extension module loads under two URLs', async ({ page }) => {
     expect(findPathsLoadedTwice(requestedExtensions)).toEqual([]);
     expect(findPathsLoadedTwice(resourceExtensions)).toEqual([]);
 });
+
+test('a user-installed third-party extension gets the same app modules as the bundled ones', async ({ page, baseURL }) => {
+    test.setTimeout(120000);
+    const { default: fs } = await import('node:fs');
+    const { default: path } = await import('node:path');
+    // The folder goes where an install puts it: into the extensions folder of the account that this worker signs in to.
+    const servers = JSON.parse(process.env.SILLYBUNNY_TEST_SERVER_LIST ?? 'null');
+    const server = servers?.find(entry => entry.url === baseURL);
+    // eslint-disable-next-line playwright/no-skipped-test -- Only a managed test server has a data root that the test can write to.
+    test.skip(!server, 'the extension folder goes into the data root of a managed test server');
+    const folder = path.join(server.dataRoot, process.env.SILLYBUNNY_TEST_WORKER_HANDLE ?? 'default-user', 'extensions', 'sb-identity-probe');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'manifest.json'), JSON.stringify({
+        display_name: 'SB Identity Probe',
+        loading_order: 100,
+        js: 'index.js',
+        author: 'SillyBunny tests',
+        version: '1.0.0',
+    }));
+    // The relative paths are the ones that extensions written for SillyTavern use.
+    fs.writeFileSync(path.join(folder, 'index.js'), [
+        'import { eventSource } from \'../../../../script.js\';',
+        'import * as extensions from \'../../../extensions.js\';',
+        'window.sbIdentityProbe = { eventSource, extensions };',
+        '',
+    ].join('\n'));
+
+    try {
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.addInitScript(() => performance.setResourceTimingBufferSize(100000));
+        const requested = recordScriptRequests(page);
+        await isolateSettingsSaves(page);
+        await bootApp(page, { writes: 'real' });
+
+        await expect.poll(() => page.evaluate(() => Boolean(window.sbIdentityProbe)), { timeout: 30000 }).toBe(true);
+        // The context is made by the app's own modules, so it holds the objects that the page itself uses.
+        const sameModules = await page.evaluate(() => {
+            const context = window.SillyTavern.getContext();
+            return {
+                eventSource: context.eventSource === window.sbIdentityProbe.eventSource,
+                extensionSettings: context.extensionSettings === window.sbIdentityProbe.extensions.extension_settings,
+            };
+        });
+        expect(sameModules).toEqual({ eventSource: true, extensionSettings: true });
+
+        const probeUrls = requested.filter(url => matchesAssetPath(url, '/scripts/extensions/third-party/sb-identity-probe/index.js'));
+        expect(probeUrls).toHaveLength(1);
+        expect(findPathsLoadedTwice(requested)).toEqual([]);
+        expect(errors).toEqual([]);
+    } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+});
