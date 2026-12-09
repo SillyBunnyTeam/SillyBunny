@@ -70,6 +70,10 @@ function readTemplate(filename) {
 
 async function importCatalogue() {
     await importAgentStore();
+    // The real tool definitions import the Pathfinder tool tree, which needs a browser environment.
+    await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/tool-definitions.js', () => ({
+        getPathfinderToolDefinitions: () => [],
+    }));
     return await import('../public/scripts/extensions/in-chat-agents/catalogue.js');
 }
 

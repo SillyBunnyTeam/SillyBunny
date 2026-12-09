@@ -93,6 +93,10 @@ beforeEach(async () => {
             return match ? new RegExp(match[1], match[2]) : new RegExp(String(value ?? ''));
         },
     }));
+    // The real tool definitions import the Pathfinder tool tree, which needs a browser environment.
+    await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/tool-definitions.js', () => ({
+        getPathfinderToolDefinitions: () => [],
+    }));
     globalThis.fetch = jest.fn(async () => ({ ok: true }));
     store = await import('../public/scripts/extensions/in-chat-agents/agent-store.js');
 });
