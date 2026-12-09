@@ -6,7 +6,7 @@
 
 - **Rule:** Load a module under one URL everywhere. Never add `?v=` to a module that another file imports bare. Load an extension entry module with `buildExtensionModuleUrl()` (no query). Use `getExtensionAssetUrl()` only for templates, stylesheets, manifests and locales. Keep `script.js` bare in `index.html`.
 - **Why:** The browser keys a module by its full URL, so a second URL runs it twice and its state splits. The query adds no freshness, because JavaScript is `no-cache`.
-- **Guard:** partial: `tests/script-module-identity.test.js` (`index.html`), `tests/extension-boot-lifecycle.test.js` (`buildExtensionModuleUrl()`), `tests/extension-module-identity.e2e.js` (bundled extensions only)
+- **Guard:** partial: `tests/script-module-identity.test.js` (`index.html`), `tests/extension-boot-lifecycle.test.js` (`buildExtensionModuleUrl()`), `tests/extension-module-identity.e2e.js` (bundled extensions, and one installed in the data root of a managed server; it can fail only with `dist/frontend` built)
 
 ## One key for one stylesheet
 

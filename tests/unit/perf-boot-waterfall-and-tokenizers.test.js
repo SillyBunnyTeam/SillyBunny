@@ -774,6 +774,28 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         expect(seen.appReady).toEqual(['forest.png']);
     });
 
+    test('boot checks the OpenRouter sign-in return only after the settings have loaded', async () => {
+        const steps = [];
+        const slowStep = name => async () => {
+            steps.push(`${name} starts`);
+            await new Promise(resolve => setImmediate(resolve));
+            steps.push(`${name} ends`);
+        };
+        const { sandbox } = createFirstLoadInitSandbox({
+            getSettings: jest.fn(slowStep('getSettings')),
+            checkOpenRouterAuth: jest.fn(slowStep('checkOpenRouterAuth')),
+        });
+
+        await sandbox.firstLoadInit();
+
+        expect(steps).toEqual([
+            'getSettings starts',
+            'getSettings ends',
+            'checkOpenRouterAuth starts',
+            'checkOpenRouterAuth ends',
+        ]);
+    });
+
     describe('waitForDomContentLoaded gates boot on DOMContentLoaded', () => {
         const gateSlice = extractSliceBetween(scriptSource, 'function waitForDomContentLoaded() {', 'await waitForDomContentLoaded();');
 

@@ -54,4 +54,4 @@
 
 - **Rule:** Call `checkOpenRouterAuth()` only after `getSettings()` in `public/script.js`, because `getSettings()` calls `accountStorage.init()`.
 - **Why:** Before that call, `accountStorage` holds no PKCE code verifier, and the key exchange never happens.
-- **Guard:** partial: `tests/openrouter-oauth-return.test.js` (the three calls in the right order inside the test). It does not read the call order of `public/script.js`.
+- **Guard:** `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` (runs the real `firstLoadInit()` and checks that `checkOpenRouterAuth()` starts after `getSettings()` ends), `tests/openrouter-oauth-return.test.js` (the exchange itself).

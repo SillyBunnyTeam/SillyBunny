@@ -72,7 +72,7 @@
 
 - **Rule:** Name each character-scoped reference key in all five of `cloneCharScopedState()`, `applyCharScopedStateToGenerationSettings()`, `clearCharacterReferenceSettings()`, `applyCharScopedState()` and `getGlobalConfigurationSettings()`. During an override `getGlobalConfigurationSettings()` reads the key from `charSettingsBaseState`, outside one from the live settings.
 - **Why:** A key that one of them misses goes into a saved configuration with the character's value, and `loadConfiguration()` then stores that value as the global base.
-- **Guard:** partial: `tests/sillybunny-extension-media-integration.test.js` (a saved configuration holds the global references during an override; the base state keeps them across a load; live references outside an override); `naiPreciseReference` only, so a new key has no test
+- **Guard:** `tests/unit/quick-image-gen-character-keys.test.js` (the five functions name the keys of `cloneCharScopedState()`, read from the syntax tree), `tests/sillybunny-extension-media-integration.test.js` (a saved configuration holds the global references during an override; the base state keeps them across a load; live references outside an override; `naiPreciseReference` only)
 
 ## Shared rows inside a legacy extension container
 
@@ -84,4 +84,4 @@
 
 - **Rule:** `chat-style-sprites.js` sets only `data-sb-expression` and `--sb-message-expression`. It never calls `validateImages()` or `drawSpritesList()`.
 - **Why:** The two calls redraw the sprite list of the settings page, which is not part of a message.
-- **Guard:** partial: `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style). No test covers the two calls.
+- **Guard:** `tests/unit/chat-style-sprites.test.js` (the module names neither call), `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style).

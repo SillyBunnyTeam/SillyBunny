@@ -42,7 +42,7 @@
 
 - **Rule:** Build every `SlashCommandParserError` with the message, the whole script text and the index: `new SlashCommandParserError(message, this.text, index)`.
 - **Why:** The error handler of `executeSlashCommandsWithOptions()` reads `.line`, `.column` and `.hint` from the error. Without the text it throws a `TypeError`, and the user sees no parser error.
-- **Guard:** partial: `tests/frontend/StscriptParserFixes.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text); no test covers every throw site
+- **Guard:** `tests/unit/slash-command-parser-errors.test.js` (every construction in the page passes the text, read from the syntax tree), `tests/frontend/StscriptParserFixes.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text)
 
 ## Estimated token counts never enter the stored cache
 
