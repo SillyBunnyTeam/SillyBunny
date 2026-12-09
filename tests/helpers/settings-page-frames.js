@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test';
 import { bootApp } from '../support/app/boot.js';
-import { applyWelcomeSettings } from './welcome-dialog.js';
 
 // What the specs of the settings content width read from the pages: where a column sits in its pane, and how wide it is.
 // A page is booted with its writes blocked, so nothing reaches the server.
@@ -22,12 +21,10 @@ export async function boot(page, { width, height, fontScale = 1, chatWidth = 55 
         if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
         return route.fulfill({ json: { result: 'ok' } });
     });
-    // The route above blocks every write itself, so the writes are real to bootApp(), and the settings end the first run.
+    // The route above answers first and also blocks the writes that the stubs of bootApp() do not name.
     await bootApp(page, {
-        writes: 'real',
+        writes: 'stubbed',
         settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
             settings.power_user.font_scale = fontScale;
             settings.power_user.chat_width = chatWidth;
             answer.request_compression = { ...answer.request_compression, enabled: false };

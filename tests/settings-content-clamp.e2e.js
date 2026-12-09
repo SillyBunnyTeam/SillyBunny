@@ -1,6 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
 import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
 import { openPage } from './support/app/open.js';
 import {
@@ -13,7 +11,6 @@ import {
 // tightening threshold at 2/3 of the maximum), and a Window has a 1440sp ceiling. `sp` is a pixel times the text size
 // (--fontScale). A desktop switch (Customize > Interface > Desktop) turns the clamps and the ceiling off; the sidebar rule stays.
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
@@ -324,7 +321,6 @@ test.describe('Help opens at the width it settles at', () => {
         test(`at ${width}x${height} and Page Width ${chatWidth} with motion ${reducedMotion === 'reduce' ? 'off' : 'on'} no frame of Help has another width`, async ({ browser }) => {
             const context = await browser.newContext({ reducedMotion, serviceWorkers: 'block' });
             const page = await context.newPage();
-            await protectMaintainerServer(page);
             await boot(page, { width, height, chatWidth });
             await startWindowWidthLog(page);
             await page.evaluate(async () => (await import('/scripts/sillybunny-help/help-window.js')).openHelpWindow());
@@ -408,9 +404,10 @@ test.describe('Limit Content Width', () => {
         await openHosted(page, 'right', 'interface');
         await page.locator(SWITCH).evaluate(input => input.closest('.ds-row').click());
         await expect(page.locator('html')).toHaveAttribute('data-sb-content-clamp', 'off');
+        // The test reads the page at DOMContentLoaded, before the app builds anything, which reloadApp() would wait past.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(page.locator('html')).toHaveAttribute('data-sb-content-clamp', 'off');
-        await waitForAppReady(page, { timeout: 60000 });
+        await page.waitForFunction(() => !document.getElementById('preloader'));
         await openHosted(page, 'right', 'interface');
         await expect(page.locator(SWITCH)).not.toBeChecked();
         await page.locator(SWITCH).evaluate(input => input.closest('.ds-row').click());
