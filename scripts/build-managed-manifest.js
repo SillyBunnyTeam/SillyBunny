@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { MANIFEST_FILE_NAME, buildManifest, readManifest } from '../src/sillybunny-managed-content.js';
+import { isEntryPoint } from './ratchet-common.js';
 
 const ITEM_TYPES = ['character', 'sprites', 'world'];
 const USAGE = `Usage: node scripts/build-managed-manifest.js <bundled directory> [<type>:<filename>...]
@@ -54,11 +54,7 @@ export function updateManagedManifest({ bundledDirectory, entries }) {
     return { changed: true, manifestPath };
 }
 
-function isDirectRun() {
-    return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-}
-
-if (isDirectRun()) {
+if (isEntryPoint(process.argv[1], import.meta.url)) {
     try {
         const { changed, manifestPath } = updateManagedManifest(parseArguments(process.argv.slice(2)));
         console.log(changed ? `Wrote ${manifestPath}` : `${manifestPath} is up to date`);
