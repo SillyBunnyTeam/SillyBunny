@@ -417,7 +417,10 @@ for (const { label, width, height, touch } of [
             await manager.locator('.sb-dialog__header-end').getByRole('button', { name: 'New Folder', exact: true }).click();
             const input = page.locator('.sb-custom-popover:visible, .sb-action-sheet:visible').getByRole('textbox', { name: 'New Folder', exact: true });
             await input.fill(`${PREFIX}Three`);
+            // The server issues the id when the create request ends, so the list that the next line reads has the folder only after that.
+            const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/image-metadata/folders/create');
             await input.press('Enter');
+            await created;
             const server = (await serverFolders(page)).folders.find(folder => folder.name === `${PREFIX}Three`);
             expect(server).toBeTruthy();
             await expect(manager.locator(`[data-folder-id="${server.id}"]`)).toBeVisible();
