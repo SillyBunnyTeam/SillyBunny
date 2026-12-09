@@ -12,19 +12,19 @@
 
 - **Rule:** A required job keeps its `name`, sits in a workflow with no `paths` filter, and has `if: always()`. A gathering job (`run-release-e2e`) fails unless `needs.<job>.result` is `success`. A path-filtered workflow cannot be required: skip steps inside the job instead (`scope` of `run-e2e-smoke`).
 - **Why:** A renamed or skipped job leaves the check without a report, and every PR stays blocked.
-- **Guard:** partial: `tests/pr-checks-workflow.test.js` (five jobs), `tests/release-workflows.test.js` (`Run Chromium E2E suite`; the exact name of `✅ Check What's New`); no test names `✅ Validate PR Metadata` or the other jobs of `.github/workflows/release-checks.yml`.
+- **Guard:** partial: `tests/pr-checks-workflow.test.js` (five jobs), `tests/release-workflows.test.js` (`Run Chromium E2E suite`; `✅ Check What's New`), `tests/workflows-common.test.js` (the names of `✅ Validate PR Metadata` and the five jobs of `release-checks.yml`, and no path filter). Which checks are required is set in GitHub, not in the repository.
 
 ## Events that `GITHUB_TOKEN` causes
 
 - **Rule:** A job that opens a PR or pushes a branch uses the token of `actions/create-github-app-token` (`vars.ST_BOT_CLIENT_ID`, `secrets.ST_BOT_PRIVATE_KEY`) for the checkout and for `gh`. It never uses `github.token` for this.
 - **Why:** GitHub starts no workflow for an event that `GITHUB_TOKEN` causes, except `workflow_dispatch` and `repository_dispatch`. The PR then gets none of the checks that `staging` requires.
-- **Guard:** partial: `tests/android-runtime-workflow.test.js` (the `update-lock` job only); no test checks the token of `.github/workflows/post-release.yml`, `.github/workflows/prepare-release.yml` or `.github/workflows/sync-quick-image-gen.yml`.
+- **Guard:** partial: `tests/workflows-common.test.js` (every job of every workflow that pushes or opens a PR; the one `|| github.token` fallback of `sync-quick-image-gen.yml` is listed by name).
 
 ## Checkout ref from an expression
 
 - **Rule:** In a scheduled or dispatched workflow that runs `npm ci` and tests, no checkout `ref` contains `${{ }}`. Check out `refs/heads/staging`, then pin a 40-hex SHA that `git merge-base --is-ancestor` finds in that history. Set `persist-credentials: false` on every checkout.
 - **Why:** These runs share the default branch's cache scope, so a chosen ref can poison caches (CodeQL `actions/cache-poisoning/poisonable-step`).
-- **Guard:** partial: `tests/nightly-workflow.test.js` (`.github/workflows/nightly.yml` and `.github/workflows/e2e-chromium-shards.yml` only); other workflows are not read.
+- **Guard:** partial: `tests/workflows-common.test.js` (every scheduled, dispatched or called workflow), `tests/nightly-workflow.test.js`.
 
 ## Steps that must report after a cancel
 
@@ -36,13 +36,13 @@
 
 - **Rule:** Pin every action to a full commit SHA, with a version comment, and to the same SHA in every workflow. After a merge of `staging`, search `.github/workflows/` for a second SHA of one action.
 - **Why:** A merge can leave one action under two pins without a conflict, and the older pin keeps an old action version in one workflow.
-- **Guard:** partial: `tests/android-runtime-workflow.test.js` (`.github/workflows/android-runtime.yml` against the others), `tests/docker-smoke.test.js` (`.github/workflows/docker-smoke.yml` against two files); each workflow test checks the SHA form only.
+- **Guard:** partial: `tests/workflows-common.test.js` (every `uses:` of every workflow is a full SHA, and no action has two).
 
 ## Playwright version and runner image
 
 - **Rule:** Playwright jobs pin `ubuntu-24.04`, not `ubuntu-latest`. After a bump of `@playwright/test` in `tests/package.json`, run `npx playwright install chromium` in `tests/`, because each version expects its own browser build.
 - **Why:** A Playwright release can refuse to install a browser on a newer runner image, and a local run with the old browser build fails to launch.
-- **Guard:** partial: `tests/pr-checks-workflow.test.js` (`run-e2e-smoke`), `tests/android-smoke-workflow.test.js`; the nightly and shard jobs pin the image with no test.
+- **Guard:** partial: `tests/workflows-common.test.js` (every job with a Playwright step).
 
 ## The server typecheck uses its own config
 
