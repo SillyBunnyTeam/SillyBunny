@@ -36,7 +36,7 @@
 
 - **Rule:** On a touch device, navigation never focuses a text entry. Use the helpers in `public/scripts/sillybunny-editor/touch-focus.js` (`focusAutoTarget`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`) in place of `.focus()` on a text field or `[autofocus]`. A tap that asks to type calls `focusForTyping()` in the handler, with no frame or timer.
 - **Why:** A programmatic focus opens the soft keyboard and jolts the layout. iOS opens the keyboard only for a `focus()` that runs synchronously in the tap.
-- **Guard:** partial: `tests/mobile-touch-autofocus.e2e.js` and `tests/unit/sillybunny-touch-focus.test.js` cover today's transitions; a new dialog is not checked. A comment in `touch-focus.js` states the iOS behaviour, and no test reproduces it.
+- **Guard:** `tests/dialog-touch-text-focus.e2e.js` (every surface of the dialog registry, on a touch phone), `tests/mobile-touch-autofocus.e2e.js` and `tests/unit/sillybunny-touch-focus.test.js`. A comment in `touch-focus.js` states the iOS behaviour, and no test reproduces it.
 
 ## Haptic feedback
 
