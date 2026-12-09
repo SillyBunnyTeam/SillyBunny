@@ -18,7 +18,7 @@
 
 - **Rule:** Add the selector of a control that you add to a Customize page in `public/index.html` to the `rows` of its group in `public/scripts/sillybunny-settings-content.js`. Give its markup a `ds-row-subtitle` element.
 - **Why:** A control that no list names stays under its upstream heading, alone at the end of its page, with placeholder text for the group and the row.
-- **Guard:** none: `tests/audit/settings-inventory.e2e.js` reports a new control when someone runs it by hand; no unit test and no workflow does.
+- **Guard:** `tests/unit/sillybunny-settings-rows-coverage.test.js` (no control of a Customize page stays outside a group, and every row has a subtitle, but the listed ones), `tests/audit/settings-inventory.e2e.js` (by hand)
 
 ## One stored value, one switch
 
