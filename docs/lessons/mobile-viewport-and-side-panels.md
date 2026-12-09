@@ -6,7 +6,7 @@
 
 - **Rule:** Read the visible rectangle with `getVisibleViewportRect()` and `isKeyboardOpen()` from `public/scripts/viewport-coordinator.js`. Listen with `subscribeViewport()`, not with a raw `visualViewport` listener. Read `window.visualViewport` directly only for scale or pan offsets.
 - **Why:** In the Android app the WebView never shrinks `visualViewport` for the keyboard. Only the host inset reaches the coordinator, so code that reads `visualViewport` never sees the keyboard.
-- **Guard:** partial: `tests/viewport-coordinator-visible-rect.test.js` (host inset only; a browser and a host do not add up) and `tests/mobile-keyboard-visible-viewport.e2e.js` (Android host) guard the coordinator. No test finds a new raw `visualViewport` read.
+- **Guard:** `tests/unit/viewport-and-haptic-source-scans.test.js` (a new file that reads or listens to `visualViewport` fails with its line); `tests/viewport-coordinator-visible-rect.test.js` and `tests/mobile-keyboard-visible-viewport.e2e.js` guard the coordinator itself. A new read in a listed function is not found.
 
 ## Popovers in the visible viewport
 
@@ -42,7 +42,7 @@
 
 - **Rule:** Call `haptic(kind)` from `public/scripts/sillybunny-haptics.js` for every haptic cue. Do not call `navigator.vibrate` or the native host's `triggerHaptic` directly.
 - **Why:** `haptic()` tries the native host first and falls back to a 10 ms vibration after a user activation. A direct call is silent in browsers or is dropped by the app's WebView.
-- **Guard:** partial: `tests/unit/sillybunny-haptics.test.js` guards `haptic()` itself. No test finds a direct `vibrate` call; today none exists outside the bridge.
+- **Guard:** `tests/unit/viewport-and-haptic-source-scans.test.js` (a direct `vibrate` or host `triggerHaptic` call fails with its line) and `tests/unit/sillybunny-haptics.test.js` (`haptic()` itself)
 
 ## Default side of a side panel
 
@@ -66,4 +66,4 @@
 
 - **Rule:** A script that mirrors a stylesheet step imports the constant from `public/scripts/sillybunny-editor/breakpoints.js` (`LAYOUT_MOBILE_QUERY`, `MENU_SHEET_QUERY`, `BOTTOM_BAR_COMPACT_QUERY`). It does not write the pixel value again.
 - **Why:** A copy keeps the old value when the stylesheet moves the step. Script and CSS then lay out different widths between the two values.
-- **Guard:** partial: `tests/unit/sillybunny-breakpoints.test.js` finds `matchMedia('(max-width: …px')` literals only, not a numeric comparison with `innerWidth`.
+- **Guard:** `tests/unit/sillybunny-breakpoints.test.js` (a `matchMedia('(max-width: …px')` literal, and a viewport size compared with a number, fail with the line)
