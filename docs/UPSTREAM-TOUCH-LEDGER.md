@@ -3964,6 +3964,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
 
+### `src/endpoints/stats.js` - meridiem date months and save timer
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stats.js` [`convertFromMeridiemBased()`, `init()`] |
+| Area | Statistics backend: chat date parsing and the periodic save. |
+| Divergence reason | Upstream builds `2023-6-19T14:20:00` for a `June 19, 2023 2:20pm` date, which `new Date()` rejects, so `date_first_chat` becomes `NaN` for months January to September. It also leaves the save timer ref'd. |
+| Target seam | `POST /api/stats/recreate` and `init()` of `src/endpoints/stats.js`. |
+| Adapter shape | `convertFromMeridiemBased()` pads the month to two digits. `init()` calls `unref?.()` on the five-minute save timer. |
+| Protecting tests | `tests/lower-risk-stats-contract.test.js` (recreate across timestamp formats; `init does not keep the process alive`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-stats-contract`. |
+| Rollback path | Remove the `padStart` on `monthNum` and the `unref?.()` call. Drop this entry at the sync that brings the upstream fix. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

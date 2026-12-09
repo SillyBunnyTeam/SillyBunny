@@ -176,11 +176,10 @@ describe('Usage statistics endpoint contract', () => {
                 mes: 'Earlier ping',
                 send_date: 1700000000000,
             }),
-            // Use a two-digit month because single-digit meridiem timestamps lack zero-padding.
             JSON.stringify({
                 is_user: true,
                 mes: 'Meridiem check',
-                send_date: 'October 19, 2023 2:20pm',
+                send_date: 'June 19, 2023 2:20pm',
             }),
             JSON.stringify({
                 is_user: true,
@@ -210,7 +209,7 @@ describe('Usage statistics endpoint contract', () => {
         const expectedSize = fs.statSync(chat1Path).size + fs.statSync(chat2Path).size;
         expect(alice.chat_size).toBe(expectedSize);
         expect(alice.date_last_chat).toBeGreaterThan(0);
-        expect(alice.date_first_chat).toBe(new Date('2023-10-19T14:20:00').getTime());
+        expect(alice.date_first_chat).toBe(new Date(2023, 5, 19, 14, 20).getTime());
 
         const emptyChar = getRes.json['EmptyChar.png'];
         expect(emptyChar).toMatchObject({
@@ -289,6 +288,19 @@ describe('Usage statistics endpoint contract', () => {
             await statsInit();
             expect((await postStats('/get')).json).toHaveProperty(['Rebuilt.png']);
             expect(() => JSON.parse(fs.readFileSync(statsFilePath, 'utf8'))).not.toThrow();
+        } finally {
+            intervalSpy.mockRestore();
+        }
+    });
+
+    test('init does not keep the process alive for its save interval', async () => {
+        const timer = { unref: jest.fn() };
+        const intervalSpy = jest.spyOn(global, 'setInterval').mockImplementation(() => /** @type {any} */ (timer));
+        try {
+            await statsInit();
+
+            expect(intervalSpy).toHaveBeenCalledTimes(1);
+            expect(timer.unref).toHaveBeenCalledTimes(1);
         } finally {
             intervalSpy.mockRestore();
         }

@@ -87,7 +87,8 @@ function parseTimestamp(timestamp) {
 
     // meridiem-based format
     const convertFromMeridiemBased = (_, month, day, year, hour, minute, meridiem) => {
-        const monthNum = monthNames.indexOf(month) + 1;
+        // SillyBunny: `new Date()` rejects an unpadded month such as `2023-6-19`.
+        const monthNum = String(monthNames.indexOf(month) + 1).padStart(2, '0');
         const hour24 = meridiem.toLowerCase() === 'pm' ? (parseInt(hour, 10) % 12) + 12 : parseInt(hour, 10) % 12;
         return `${year}-${monthNum}-${day.padStart(2, '0')}T${hour24.toString().padStart(2, '0')}:${minute.padStart(2, '0')}:00`;
     };
@@ -181,7 +182,8 @@ export async function init() {
         console.error('Failed to initialize stats:', err);
     }
     // Save stats every 5 minutes
-    setInterval(saveStatsToFile, 5 * 60 * 1000);
+    // SillyBunny: unref the timer so a process that only loads this module can exit.
+    setInterval(saveStatsToFile, 5 * 60 * 1000).unref?.();
 }
 /**
  * Saves the current state of charStats to a file, only if the data has changed since the last save.
