@@ -3919,6 +3919,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and image-generation provider integrator. |
 
+### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/stable-diffusion.js` [`/get-model`, `drawthings` `/get-model` and `/get-upscaler`, `falai` `/models`, `bfl` and `falai` `/generate`] |
+| Area | Image Generation backend: option reads, Fal.ai model list, BFL and fal.ai jobs. |
+| Divergence reason | Upstream parses an error answer as options and answers 200 with an empty body, skips the last Fal.ai model page, and leaves the client request open when a BFL or fal.ai job stays pending after the last poll. |
+| Target seam | Express routes under `/api/sd`; the fake upstream server of `tests/util/lower-risk-contract-harness.js`. |
+| Adapter shape | The three option reads throw on a non-OK answer, so the existing `catch` answers 500. The Fal.ai loop runs while `page <= pages`. After the last poll, BFL and fal.ai answer 504, as Horde does. |
+| Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (option reads, last page, 504, Electron Hub `/sizes`). |
+| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract` and `provider-image-url-downloads`. |
+| Rollback path | Remove the three `ok` checks, restore `page < modelsResponse.pages`, and remove the two `sendStatus(504)` lines. |
+| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Owner | Server and image-generation provider integrator. |
+
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/vectors/settings.html`, `src/endpoints/vectors.js` and `src/vectors/llamacpp-vectors.js` - llama.cpp vector model ID
 
 | Field | Value |

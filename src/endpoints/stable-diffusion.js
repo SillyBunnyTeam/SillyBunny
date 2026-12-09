@@ -235,6 +235,10 @@ router.post('/get-model', async (request, response) => {
                 'Authorization': getBasicAuthHeader(request.body.auth),
             },
         });
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD WebUI API returned an error.');
+        }
         /** @type {any} */
         const data = await result.json();
         return response.send(data.sd_model_checkpoint);
@@ -969,6 +973,11 @@ drawthings.post('/get-model', async (request, response) => {
             method: 'GET',
         });
 
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD DrawThings API returned an error.');
+        }
+
         /** @type {any} */
         const data = await result.json();
 
@@ -987,6 +996,11 @@ drawthings.post('/get-upscaler', async (request, response) => {
         const result = await fetch(url, {
             method: 'GET',
         });
+
+        // SillyBunny: an error body is not an options object, so answer 500 instead of an empty 200.
+        if (!result.ok) {
+            throw new Error('SD DrawThings API returned an error.');
+        }
 
         /** @type {any} */
         const data = await result.json();
@@ -1652,6 +1666,9 @@ bfl.post('/generate', async (request, response) => {
 
             throw new Error('BFL failed to generate image.', { cause: statusData });
         }
+
+        // SillyBunny: answer when the job is still pending after the last poll, as Horde does, so the client request does not hang.
+        return response.sendStatus(504);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -1694,8 +1711,9 @@ falai.post('/models', async (_request, response) => {
                 ),
             );
 
+            // SillyBunny: `page` is 1-based, so the loop runs through `pages` itself.
             page = modelsResponse.page + 1;
-        } while (modelsResponse != null && page < modelsResponse.pages);
+        } while (modelsResponse != null && page <= modelsResponse.pages);
 
         const modelOptions = models
             .sort((a, b) => a.title.localeCompare(b.title))
@@ -1803,6 +1821,9 @@ falai.post('/generate', async (request, response) => {
 
             throw new Error('FAL.AI failed to generate image.', { cause: statusData });
         }
+
+        // SillyBunny: answer when the job is still queued after the last poll, as Horde does, so the client request does not hang.
+        return response.sendStatus(504);
     } catch (error) {
         console.error(error);
         // SillyBunny: set an explicit text/plain or JSON content type so upstream error details are never rendered as HTML.
