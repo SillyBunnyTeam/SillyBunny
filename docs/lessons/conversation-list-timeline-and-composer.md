@@ -66,4 +66,4 @@
 
 - **Rule:** `reconcileConversationMessageNodes()` places each message by `timeline.children[index]`. Detach any other row first (`detachPinEventRows()`) and put the same elements back after the day dividers (`placePinEventRows()`). A new kind of row in the timeline does the same.
 - **Why:** A foreign row shifts the indexes and messages swap places. A new element loses the focus of its button.
-- **Guard:** partial: `tests/sillybunny-conversation-pin-events-ui.test.js` (same element, focus kept; detach leaves only messages). No unit test runs the whole render with a row present; `tests/conversation-pins.e2e.js` covers a later message.
+- **Guard:** `tests/sillybunny-conversation-pin-events-ui.test.js` (same element, focus kept; detach leaves only messages), `tests/sillybunny-conversation-focus-and-popovers.test.js` (the whole render with a line: same nodes, order, a message before or after the line), `tests/conversation-pins.e2e.js`.

@@ -402,6 +402,83 @@ describe('a timeline that draws the attachments of a message', () => {
     });
 });
 
+describe('a timeline that holds the line of a pin', () => {
+    let timeline;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        document.body.replaceChildren();
+        timeline = document.createElement('div');
+        timeline.id = 'sb_conversation_timeline';
+        document.body.append(timeline);
+        conversationState.lastTimelineFingerprint = '';
+        conversationState.lastRenderedConversationKey = '';
+        conversationState.lastRenderedAvatar = null;
+        conversationState.lastRenderedMessageCount = 0;
+        conversationState.conversationTimelineSearchQuery = '';
+        window.matchMedia = jest.fn(() => ({ matches: false }));
+    });
+
+    // The pin of m2 is newer than m2 and older than m3, so its line follows m2.
+    const message = (id, at, extra = {}) => ({ id, role: 'character', name: 'Aster', mes: `text ${id}`, created_at: at, extra });
+    const pinned = id => ({ ...message(id, 2000), extra: { conversation_pinned: true, conversation_pinned_at: 2500 } });
+    const rowsOf = () => [...timeline.children].filter(node => !node.classList.contains('sb-conversation-day-divider'));
+    const orderOf = () => rowsOf().map(node => (node.classList.contains('sb-conversation-event') ? `line:${node.dataset.messageId}` : node.dataset.messageId));
+    const nodesByKey = () => new Map(rowsOf().map((node, index) => [orderOf()[index], node]));
+
+    test('draws the line after the message that the pin follows, and keeps the same message nodes and the same line when a message comes after it', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3']);
+        const before = nodesByKey();
+
+        currentMessages = [...currentMessages, message('m4', 4000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3', 'm4']);
+        const after = nodesByKey();
+        for (const key of ['m1', 'm2', 'line:m2', 'm3']) {
+            expect(after.get(key)).toBe(before.get(key));
+        }
+    });
+
+    test('keeps the order of the messages and the line when a message comes before the line', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        const line = timeline.querySelector('.sb-conversation-event');
+
+        currentMessages = [message('m1', 1000), message('m1b', 1500), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm1b', 'm2', 'line:m2', 'm3']);
+        expect(timeline.querySelector('.sb-conversation-event')).toBe(line);
+    });
+
+    test('takes the line away when the message is unpinned', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+        expect(orderOf()).toContain('line:m2');
+
+        currentMessages = [message('m1', 1000), message('m2', 2000), message('m3', 3000)];
+        renderConversationTimeline();
+
+        expect(orderOf()).toEqual(['m1', 'm2', 'm3']);
+    });
+
+    test('draws no line while a search is shown, and draws it again when the search ends', () => {
+        currentMessages = [message('m1', 1000), pinned('m2'), message('m3', 3000)];
+        renderConversationTimeline();
+
+        conversationState.conversationTimelineSearchQuery = 'text';
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'm3']);
+
+        conversationState.conversationTimelineSearchQuery = '';
+        renderConversationTimeline();
+        expect(orderOf()).toEqual(['m1', 'm2', 'line:m2', 'm3']);
+    });
+});
+
 describe('reaction chips ContextMenu suppression', () => {
     beforeAll(() => {
         bindReactionChips();
