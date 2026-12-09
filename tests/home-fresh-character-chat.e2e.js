@@ -34,7 +34,7 @@ test('a New Chat from a Home card on a character with no chat makes one chat fil
         const payload = request.postDataJSON?.() ?? null;
         if (payload?.allow_create) chatRequests.push(payload.file_name);
     });
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'real' });
     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: 30_000 });
     const avatar = await createFreshCharacter(page);
 
