@@ -24,7 +24,7 @@
 
 - **Rule:** When a wrapper draws the field (`.sb-search-entry`, `.ds-row-entry--floating`), the wrapper draws the border and the focus ring (`:focus-within`, or `:has(.ds-row-entry__field > input:focus)`). The inner input's rule names the same `:focus:not([disabled]):not([readonly])` form, outranks the shell rule (0,5,1), and sets no border, fill or shadow.
 - **Why:** A bare input takes the shell's focus border and ring, so a second ring appears inside the wrapper's.
-- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`an entry row on a settings page draws one ring round the row, none on its text, and no fill`); no test covers the search entry
+- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`an entry row on a settings page draws one ring round the row, none on its text, and no fill`), `tests/settings-style-guards.e2e.js` (the sidebar search entry)
 
 ## Focus rule beside a reset with a long `:not()` chain
 

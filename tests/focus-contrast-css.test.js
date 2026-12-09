@@ -1,3 +1,4 @@
+import { parse } from '@adobe/css-tools';
 import { describe, expect, test } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -82,13 +83,26 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
     const edgeRule = edgeMatch?.[0];
     const edgeSelectors = edgeMatch ? splitSelectors(edgeMatch[1]).sort() : [];
 
-    // Flat rules only: a stylesheet nests no rule inside a style rule, and the at-rules around them are skipped by the pattern.
-    const ringRules = sheets.flatMap(sheet => {
-        const css = readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-            .filter(([, , body]) => /box-shadow:\s*var\(--sb-(shadow-popover|typeahead-shadow)\b/.test(body))
-            .map(([, selector, body]) => ({ sheet: path.relative(repoRoot, sheet), selectors: splitSelectors(selector), body }));
-    });
+    /**
+     * Every style rule of a sheet with the declarations of its own, at any depth: inside `@media` and `@supports`, and
+     * inside another style rule (native nesting), where a pattern that reads `selector { body }` pairs does not look.
+     */
+    const collectStyleRules = (nodes, found = []) => {
+        for (const node of nodes) {
+            if (node.type === 'rule') {
+                const own = node.declarations.filter(item => item.type === 'declaration');
+                found.push({ selectors: node.selectors.map(selector => selector.replace(/\s+/g, ' ').trim()), body: own.map(item => `${item.property}: ${item.value};`).join(' ') });
+                collectStyleRules(node.declarations.filter(item => item.type !== 'declaration' && item.type !== 'comment'), found);
+            } else if (Array.isArray(node.rules)) {
+                collectStyleRules(node.rules, found);
+            }
+        }
+        return found;
+    };
+
+    const ringRules = sheets.flatMap(sheet => collectStyleRules(parse(readFileSync(sheet, 'utf8'), { source: sheet }).stylesheet.rules)
+        .filter(({ body }) => /box-shadow:\s*var\(--sb-(shadow-popover|typeahead-shadow)\b/.test(body))
+        .map(rule => ({ sheet: path.relative(repoRoot, sheet), ...rule })));
 
     // A drag helper is a copy of a row that is on the page already. A menu sheet is the same element as its popover.
     // The card of an in-app notification and the pill of a toast draw the popover ring too, and the rule for messages above (`:is(#toast-container, #sb-toast-overlay) > div`) gives each its edge.
@@ -98,6 +112,11 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
         expect(edgeRule).toBeDefined();
         expect(edgeRule).toMatch(/\)\s*\{\s*outline: 1px solid CanvasText;\s*outline-offset: -1px;\s*\}/);
         expect(edgeSelectors.length).toBeGreaterThan(15);
+    });
+
+    test('the scan reads a rule at every depth: inside an at-rule and inside another style rule', () => {
+        const found = collectStyleRules(parse('@media (min-width: 1px) { .a { box-shadow: var(--sb-shadow-popover); .b { box-shadow: var(--sb-typeahead-shadow); } } }').stylesheet.rules);
+        expect(found.map(rule => rule.selectors[0])).toEqual(['.a', '.b']);
     });
 
     test('every selector that uses the popover ring or the type-ahead ring is in that rule, unless it draws a border', () => {
@@ -217,6 +236,28 @@ describe('the focus ring colour', () => {
         expect(themeCss).toContain('--sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);');
         expect(themeCss).toContain('--sb-entry-focus-border: var(--sb-focus-ring-color);');
         expect(themeCss).toContain('--sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);');
+    });
+});
+
+describe('the focus colour of an invalid field', () => {
+    const cssDirectory = path.join(repoRoot, 'public', 'css');
+    const allSheets = readdirSync(cssDirectory).filter(name => name.endsWith('.css') && !name.endsWith('.min.css')).map(name => read('public', 'css', name));
+    // The two variables that every focused field reads: the theme declares them once, at the root.
+    const readNames = allSheets.flatMap(css => [...css.matchAll(/var\((--sb-composer-focus-[\w-]+)/g)].map(match => match[1]));
+    const declaredAtRoot = [...themeCss.matchAll(/^\s*(--sb-composer-focus-[\w-]+):/gm)].map(match => match[1]);
+
+    test('the rule for an invalid field replaces each variable that a focused field reads, in the danger colour', () => {
+        const names = [...new Set(readNames)].sort();
+        expect(names).toEqual(['--sb-composer-focus-border', '--sb-composer-focus-ring']);
+        expect([...new Set(declaredAtRoot)].sort()).toEqual(names);
+
+        const invalid = declarationsOf(themeCss, ':is(.text_pole, select)[aria-invalid=\'true\']');
+        const problems = names.flatMap(name => {
+            const value = new RegExp(`(?:^|; )${name}: ([^;]+);`).exec(invalid)?.[1];
+            if (value === undefined) return [`${name} is not set for an invalid field, so its focus shows the accent`];
+            return value.includes('--sb-color-danger') ? [] : [`${name} is not drawn in --sb-color-danger`];
+        });
+        expect(problems).toEqual([]);
     });
 });
 

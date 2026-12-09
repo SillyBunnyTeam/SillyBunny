@@ -6,7 +6,7 @@
 
 - **Rule:** When an adapter replaces an upstream row, pass `keepWrapper: true` to `adoptFieldRow()` for a node that carries an id, a `data-` attribute or an inline style. When the wrapper is replaced, copy its state with `carryVisibility(row, wrapper)`.
 - **Why:** The Backend source switch (`[data-source]`, jQuery `.toggle()`) and `data-cc-null` act on that node. Without it a row stays visible or hidden for the wrong backend.
-- **Guard:** partial: `tests/sillybunny-backend-settings.e2e.js` checks the rows of each backend; no test names `keepWrapper` or `carryVisibility`.
+- **Guard:** partial: `tests/unit/sillybunny-adopt-field-row.test.js` (`keepWrapper`), `tests/sillybunny-backend-settings.e2e.js` checks the rows of each backend; no test names `carryVisibility`.
 
 ## Controls that an extension shows and hides itself
 

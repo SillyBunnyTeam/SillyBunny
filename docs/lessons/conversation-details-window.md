@@ -36,4 +36,4 @@
 
 - **Rule:** Show the hover check of a Media cell on `:hover` only (`.sb-details-media-item:hover > .sb-details-media-check`). Do not add `:focus-within`.
 - **Why:** A focus-within check would offer the keyboard a control that Tab cannot reach.
-- **Guard:** none: `tests/conversation-details-bulk.e2e.js` checks the hover and the press, not the absence of `:focus-within`.
+- **Guard:** `tests/sillybunny-conversation-details-css.test.js` (no selector of the check or its cell asks for `:focus-within`), `tests/conversation-details-bulk.e2e.js` (the hover and the press)

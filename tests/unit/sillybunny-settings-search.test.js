@@ -402,6 +402,27 @@ describe('sidebar search', () => {
         jest.useRealTimers();
     });
 
+    // The count is a badge (hidden from the tree) and a description (`aria-describedby`), so the name of the tab is what it was.
+    test('a tab keeps its name while the search counts it and after the search clears', async () => {
+        jest.useFakeTimers();
+        const { page, search } = setup();
+        const nameOf = button => {
+            const copy = button.cloneNode(true);
+            for (const part of copy.querySelectorAll(`.${TAB_BADGE_CLASS}, .${TAB_COUNT_DESCRIPTION_CLASS}`)) part.remove();
+            return [copy.textContent.trim(), button.getAttribute('aria-label')];
+        };
+        const before = ['messages', 'logs', 'extensions'].map(id => nameOf(tab(page, id)));
+        expect(before).toEqual([['Messages', null], ['Logs', null], ['Extensions', null]]);
+
+        await search.update('fade');
+        expect(tab(page, 'messages').querySelector(`.${TAB_BADGE_CLASS}`)).not.toBeNull();
+        expect(['messages', 'logs', 'extensions'].map(id => nameOf(tab(page, id)))).toEqual(before);
+
+        search.clear();
+        expect(['messages', 'logs', 'extensions'].map(id => nameOf(tab(page, id)))).toEqual(before);
+        jest.useRealTimers();
+    });
+
     test('the count is described as one setting or as many, with the number in the text', async () => {
         jest.useFakeTimers();
         const { page, search } = setup();

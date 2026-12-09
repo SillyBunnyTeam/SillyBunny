@@ -1,4 +1,5 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest unit tests for CSS diet and dynamic-styles batching. */
+import { parse } from '@adobe/css-tools';
 import { describe, expect, jest, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,33 @@ function extractRuleBlock(css, selectorPattern) {
     const clean = stripComments(css);
     const match = clean.match(new RegExp(`${selectorPattern}\\s*\\{([^}]*)\\}`));
     return match ? match[1] : null;
+}
+
+/** Every style rule of a sheet at any depth (inside at-rules and inside another style rule), with its own declarations. */
+function collectStyleRules(nodes, found = []) {
+    for (const node of nodes) {
+        if (node.type === 'rule') {
+            const declarations = Object.fromEntries(node.declarations.filter(item => item.type === 'declaration').map(item => [item.property, item.value]));
+            found.push({ selectors: node.selectors.map(selector => selector.replace(/\s+/g, ' ').trim()), declarations });
+            collectStyleRules(node.declarations.filter(item => item.type !== 'declaration' && item.type !== 'comment'), found);
+        } else if (Array.isArray(node.rules)) {
+            collectStyleRules(node.rules, found);
+        }
+    }
+    return found;
+}
+
+/** The compound selector that a selector styles: what follows its last combinator outside brackets and parentheses. */
+function subjectOf(selector) {
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < selector.length; index++) {
+        const char = selector[index];
+        if (char === '(' || char === '[') depth++;
+        else if (char === ')' || char === ']') depth--;
+        else if (depth === 0 && /[\s>+~]/.test(char)) start = index + 1;
+    }
+    return selector.slice(start);
 }
 
 describe('PR 7 CSS diet regressions', () => {
@@ -113,24 +141,49 @@ describe('PR 7 CSS diet regressions', () => {
         expect(inactivePanel).toContain('contain: content');
     });
 
-    test('no rule skips the rendering of the chat column or of the page root', () => {
+    describe('the rendering of the chat column and of the page root', () => {
         // Chromium can leave `content-visibility: hidden` applied after the rule stops matching when a chat message was
         // added while the subtree was skipped, which leaves the chat frozen or blank.
         const cssDir = path.join(repoRoot, 'public', 'css');
         const sheets = [
-            ['style.css', styleCss],
-            ...readdirSync(cssDir).filter(name => name.endsWith('.css')).map(name => [name, readPublic('css', name)]),
+            ['style.css', 'style.css'],
+            ...readdirSync(cssDir).filter(name => name.endsWith('.css')).map(name => [`css/${name}`, `css/${name}`]),
         ];
-        const offenders = [];
-        for (const [name, css] of sheets) {
-            for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-                if (!/content-visibility\s*:\s*hidden/.test(body)) continue;
-                if (/#sheld\b|#chat\b|(^|[\s,>+~])(html|body)\b/.test(selector)) {
-                    offenders.push(`${name}: ${selector.trim().replace(/\s+/g, ' ')}`);
-                }
-            }
-        }
-        expect(offenders).toEqual([]);
+        const rules = sheets.flatMap(([name, file]) => collectStyleRules(parse(readPublic(file), { source: name }).stylesheet.rules)
+            .map(rule => ({ name, ...rule })));
+
+        const offendersOf = (isOffender, selectorTest) => rules
+            .filter(({ declarations }) => isOffender(declarations))
+            .flatMap(({ name, selectors }) => selectors.filter(selectorTest).map(selector => `${name}: ${selector}`));
+
+        test('the scan reads the subject of a selector and rules at every depth', () => {
+            expect(subjectOf('#sb-settings-page[hidden] > #sb-settings-inner')).toBe('#sb-settings-inner');
+            expect(subjectOf('body > #sb-settings-page:not([hidden]) ~ .a')).toBe('.a');
+            expect(subjectOf('#sb-settings-page:is(.a, .b)')).toBe('#sb-settings-page:is(.a, .b)');
+            expect(collectStyleRules(parse('@media print { .a { .b { content-visibility: hidden; } } }').stylesheet.rules).map(rule => rule.selectors[0])).toEqual(['.a', '.b']);
+            expect(rules.some(({ declarations }) => declarations['content-visibility'] === 'hidden')).toBe(true);
+        });
+
+        test('no rule skips the rendering of the chat column or of the page root', () => {
+            expect(offendersOf(
+                declarations => declarations['content-visibility'] === 'hidden',
+                selector => /#sheld\b|#chat\b|(^|[\s,>+~])(html|body)\b/.test(selector),
+            )).toEqual([]);
+        });
+
+        test('no rule skips the rendering of the settings page itself, only of its inner part', () => {
+            expect(offendersOf(
+                declarations => declarations['content-visibility'] === 'hidden',
+                selector => /^#sb-settings-page(?![\w-])/.test(subjectOf(selector)),
+            )).toEqual([]);
+        });
+
+        test('no rule contains the layout of #sheld, which would make it the containing block of its fixed descendants', () => {
+            expect(offendersOf(
+                declarations => /\b(layout|strict|content)\b/.test(declarations.contain ?? ''),
+                selector => /^#sheld(?![\w-])/.test(subjectOf(selector)),
+            )).toEqual([]);
+        });
     });
 
     test('ChatCompletionTabs avoids body:has() and native select mirrors skip descendant style work', () => {

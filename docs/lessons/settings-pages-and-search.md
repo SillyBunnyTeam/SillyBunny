@@ -18,13 +18,13 @@
 
 - **Rule:** Add the selector of a control that you add to a Customize page in `public/index.html` to the `rows` of its group in `public/scripts/sillybunny-settings-content.js`. Give its markup a `ds-row-subtitle` element.
 - **Why:** A control that no list names stays under its upstream heading, alone at the end of its page, with placeholder text for the group and the row.
-- **Guard:** none: `tests/audit/settings-inventory.e2e.js` reports a new control when someone runs it by hand; no unit test and no workflow does.
+- **Guard:** `tests/unit/sillybunny-settings-rows-coverage.test.js` (no control of a Customize page stays outside a group, and every row has a subtitle, but the listed ones), `tests/audit/settings-inventory.e2e.js` (by hand)
 
 ## One stored value, one switch
 
 - **Rule:** A setting with one stored value gets one switch, whatever the device. Do not add one switch per device for the same key, as `#sb-desktop-compact-mode-input` and `#sb-mobile-compact-mode-input` did for `sb-compact-mode`. The two bar switches keep `desktop` in their ids, because the settings inventory and the search specs name them.
 - **Why:** Two switches write one value, so the page offers a device choice that does not exist.
-- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`Compact Mode is one switch for the one stored value, whatever the width`; the cold Interface entry) covers Compact Mode and the two bar switches only.
+- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`Compact Mode is one switch for the one stored value, whatever the width`), `tests/unit/settings-inventory.test.js` (the recorded fixture, which lags the tree until someone records it again).
 
 ## Former names of a regrouped settings group
 
@@ -36,10 +36,10 @@
 
 - **Rule:** The universal search reads one cached index per tab (`tabState.searchIndex`). Set it to `null` when the rows of a tab change. `setActiveTab()` drops the index of the tab that opens.
 - **Why:** A row that a tab gains after its first search is missing from the universal results until another path drops the index.
-- **Guard:** partial: `tests/unit/sillybunny-observer-search-hotfixes.test.js` checks only that the source holds `if (isActive) tabState.searchIndex = null;`.
+- **Guard:** partial: `tests/sillybunny-tabs-search-index.test.js` (a row added after the first search is found once its tab opens); a row change that drops the index outside `setActiveTab()` has no test.
 
 ## Search module loads on demand
 
 - **Rule:** Load `public/scripts/sillybunny-settings-search.js` through `createDeferredModule` (`loadSettingsSearchModule` in `sillybunny-tabs.js`), never through a static import. Opening the search field preloads it.
 - **Why:** A static import adds a request to every start.
-- **Guard:** partial: `tests/frontend-performance.e2e.js` counts startup requests against `STARTUP_RESOURCE_LIMIT` and does not name this module, so a start that has room under the limit passes with the import.
+- **Guard:** `tests/startup-module-graph.test.js` (the module is not reachable by static import), `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT`)
