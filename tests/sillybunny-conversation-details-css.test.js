@@ -8,7 +8,7 @@ function collectSelectors(nodes, found = []) {
     for (const node of nodes) {
         if (node.type === 'rule') {
             found.push(...node.selectors);
-            collectSelectors(node.declarations.filter(item => item.type === 'rule'), found);
+            collectSelectors(node.declarations.filter(item => item.type !== 'declaration' && item.type !== 'comment'), found);
         } else if (Array.isArray(node.rules)) {
             collectSelectors(node.rules, found);
         }

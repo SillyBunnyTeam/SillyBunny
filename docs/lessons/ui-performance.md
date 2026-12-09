@@ -48,7 +48,7 @@
 
 - **Rule:** Never set `content-visibility: hidden` on `#sheld`, `#chat`, `html`, `body` or `#sb-settings-page`. Do not use `contain: layout` on `#sheld` either, because it makes `#sheld` the containing block of its fixed descendants, such as the conversation drag ghost.
 - **Why:** Chromium keeps `content-visibility: hidden` in the computed style after the rule stops matching, so the chat stays frozen or blank after the settings page closes.
-- **Guard:** partial: `tests/unit/perf-css-diet.test.js` (`#sheld`, `#chat`, `html`, `body`; not `#sb-settings-page` and not `contain`), `tests/chat-scroll-regressions.e2e.js` (`chat under the settings page`)
+- **Guard:** `tests/unit/perf-css-diet.test.js` (the subject of each selector, at any depth), `tests/chat-scroll-regressions.e2e.js` (`chat under the settings page`)
 
 ## A scroll anchor on a message that is skipped
 

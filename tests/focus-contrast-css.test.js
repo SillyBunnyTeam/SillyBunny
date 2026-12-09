@@ -92,7 +92,7 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
             if (node.type === 'rule') {
                 const own = node.declarations.filter(item => item.type === 'declaration');
                 found.push({ selectors: node.selectors.map(selector => selector.replace(/\s+/g, ' ').trim()), body: own.map(item => `${item.property}: ${item.value};`).join(' ') });
-                collectStyleRules(node.declarations.filter(item => item.type === 'rule'), found);
+                collectStyleRules(node.declarations.filter(item => item.type !== 'declaration' && item.type !== 'comment'), found);
             } else if (Array.isArray(node.rules)) {
                 collectStyleRules(node.rules, found);
             }
