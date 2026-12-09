@@ -162,7 +162,7 @@ async function installFixture(page, { dragLocked = false } = {}) {
             return route.fulfill({ json: { error: true } });
         }
 
-        return route.continue();
+        return route.fallback();
     });
 
     await page.route('**/api/savesettings**', route => route.fulfill({ json: { result: 'ok' } }));

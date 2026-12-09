@@ -203,7 +203,7 @@ async function mockWritesBeforeNavigation(page, origin) {
         }
 
         if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         if (writeMethods.has(request.method())) {
@@ -213,7 +213,7 @@ async function mockWritesBeforeNavigation(page, origin) {
             }
             return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
         }
-        return route.continue();
+        return route.fallback();
     });
 }
 

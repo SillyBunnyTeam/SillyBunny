@@ -37,7 +37,7 @@ export async function installImportFixtures(page) {
         const name = new URL(route.request().url()).searchParams.get('file');
         if (name === 'qa-missing.png') return route.fulfill({ status: 404 });
         if (name?.startsWith('qa-')) return route.fulfill({ contentType: 'image/png', body: AVATAR });
-        return route.continue();
+        return route.fallback();
     });
     await page.route('**/api/avatars/get', route => route.fulfill({ json: ['qa-import-persona.png'] }));
     await page.route('**/api/characters/**', route => {

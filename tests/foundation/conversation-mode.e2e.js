@@ -15,7 +15,7 @@ test.beforeEach(async ({ page, baseURL }) => {
         if (url.pathname === '/api/chats/save') {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
 });
 

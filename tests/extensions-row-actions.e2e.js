@@ -30,7 +30,7 @@ async function openExtensionsManager(page, viewport) {
     await page.route('**/manifest.json*', route => {
         const pathname = new URL(route.request().url()).pathname;
         const fixture = extensionFixtures.find(({ name }) => pathname.endsWith(`/${name}/manifest.json`));
-        return fixture ? route.fulfill({ json: fixture.manifest }) : route.continue();
+        return fixture ? route.fulfill({ json: fixture.manifest }) : route.fallback();
     });
     await page.route('**/api/extensions/version', route => route.fulfill({ json: {
         isUpToDate: false, currentBranchName: 'main', currentCommitHash: '1234567890', remoteUrl: 'https://example.test/full-actions',

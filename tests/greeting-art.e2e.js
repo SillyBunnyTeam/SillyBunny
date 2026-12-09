@@ -65,7 +65,7 @@ async function boot(page, { lastMode = 'roleplay', theme = null } = {}) {
         const buffer = request.postDataBuffer();
         const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(buffer) : buffer;
         world.saves.push(body.toString());
-        return route.continue();
+        return route.fallback();
     });
     await page.route('**/api/backends/chat-completions/generate', (route) => {
         world.generations.push(route.request().postDataJSON());

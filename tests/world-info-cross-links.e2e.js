@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
         return route.fulfill({ json: character });
     });
     await page.route('**/api/worldinfo/get', async route => {
-        if (route.request().postDataJSON().name !== BOOK) return route.continue();
+        if (route.request().postDataJSON().name !== BOOK) return route.fallback();
         return route.fulfill({ json: { entries: Object.fromEntries(Array.from({ length: 15 }, (_, uid) => [uid, {
             uid, comment: `QA Entry ${String(uid).padStart(2, '0')}`, key: ['qa'], keysecondary: [], content: 'QA content',
             constant: false, vectorized: false, selective: true, order: 100, position: 0, disable: false, displayIndex: uid,

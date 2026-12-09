@@ -55,8 +55,8 @@ async function guardWrites(page, baseURL) {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
-        if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
+        if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+        if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.fallback();
         return route.abort();
     });
     await page.route('**/api/quick-replies/save', route => route.fulfill({ body: 'ok' }));

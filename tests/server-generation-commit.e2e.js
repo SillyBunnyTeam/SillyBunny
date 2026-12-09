@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
+import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -53,8 +54,13 @@ function startFakeModel(intervalMs, deltaField = 'content') {
  * @param {import('@playwright/test').Page} page
  */
 async function openChat(page) {
-    // The integrity check of a real chat save is what the first test is about.
-    await page.route(/\/api\/chats\/save$/, route => route.continue());
+    // The integrity check of a real chat save is what the first test is about. fetch() sends the save to the server on purpose,
+    // where fallback() would hand it to the stub of bootApp().
+    await page.route(/\/api\/chats\/save$/, async (route) => {
+        const saved = await fetchBodyOrSkip(route, response => response.body());
+        if (!saved) return;
+        await route.fulfill({ response: saved.response, body: saved.body });
+    });
     await bootApp(page, { writes: 'stubbed' });
     await dismissOpenDialogIfPresent(page);
     await selectSampleCharacter(page);

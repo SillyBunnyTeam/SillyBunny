@@ -195,7 +195,7 @@ test('q56 real saved long tracker prompt stays useful across phone widths and co
     let createdId = null;
     // The helper's context route fakes agent writes and records them. Only the setup save and its cleanup go to the isolated server; every other write falls through to that recorder.
     let direct = false;
-    await page.route(url => url.origin === origin && ['/api/in-chat-agents/save', '/api/in-chat-agents/delete'].includes(url.pathname), route => (direct ? route.continue() : route.fallback()));
+    await page.route(url => url.origin === origin && ['/api/in-chat-agents/save', '/api/in-chat-agents/delete'].includes(url.pathname), route => (direct ? route.fallback() : route.fallback()));
     const sendDirectly = async action => {
         direct = true;
         try {

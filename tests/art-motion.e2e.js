@@ -352,7 +352,7 @@ async function openHomeWithMovingHero(page, { scene = HERO_SCENE, moving: extra 
     await page.route(assetRouteRegex('/scripts/sillybunny-home/art-sources.js'), async (route) => {
         const url = new URL(route.request().url());
         if (url.searchParams.has('sb_orig')) {
-            return route.continue();
+            return route.fallback();
         }
         url.searchParams.set('sb_orig', '1');
         const table = JSON.stringify({ 'hero-duo': 'hero-duo--breath.json', ...extra });

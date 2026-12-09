@@ -46,7 +46,7 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
         if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.continue();
+            return route.fallback();
         }
         if (url.pathname.startsWith('/api/backends/')) {
             return route.fulfill({ json: { data: [] } });
@@ -54,7 +54,7 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
         if (url.pathname.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method())) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
 
     // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,

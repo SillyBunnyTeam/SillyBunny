@@ -1824,7 +1824,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await page.evaluate(() => { AbortSignal.timeout = () => new AbortController().signal; });
                 await page.route('**/version', async (route) => {
                     await answered;
-                    await route.continue();
+                    await route.fallback();
                 });
 
                 try {

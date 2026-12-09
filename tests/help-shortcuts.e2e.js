@@ -566,7 +566,7 @@ for (const { name, options } of VIEWPORTS) {
                 const held = new Promise((resolve) => { release = resolve; });
                 await page.route('**/scripts/templates/help/connect-to-a-model.html', async (route) => {
                     await held;
-                    await route.continue();
+                    await route.fallback();
                 });
                 await watchTopicPages(page);
                 await openHelpAtSection(page, 'Models and Connections');

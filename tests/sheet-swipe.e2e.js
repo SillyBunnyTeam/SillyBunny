@@ -35,10 +35,10 @@ async function bootConversation(page, baseURL) {
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
         // The conversations are on the server of the test; this spec opens the workspace without one.
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) return route.continue();
+        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) return route.fallback();
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) return route.fulfill({ json: {} });
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'stubbed',

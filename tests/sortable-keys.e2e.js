@@ -31,12 +31,12 @@ async function loadSettings(page, baseURL) {
             store.saves++;
             return route.fulfill({ json: { version: ++version } });
         }
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method()) && url.pathname.startsWith('/api/')) {
             return route.fulfill({ json: {} });
         }
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',

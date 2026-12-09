@@ -59,7 +59,7 @@ async function interceptWrites(page, baseURL) {
         if (['GET', 'HEAD'].includes(request.method())
             || READ_ONLY_POSTS.has(url.pathname)
             || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         if (url.pathname === '/api/settings/save') {

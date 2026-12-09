@@ -91,7 +91,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         await page.route('**/api/users/me', async route => {
             await userDataReleased;
-            await route.continue();
+            await route.fallback();
         });
         // The client asks for /api/users/me after it turns the account controls on, so isAdmin() is false from then until the answer.
         const userDataRequested = page.waitForRequest('**/api/users/me');
@@ -120,7 +120,7 @@ test.describe('folder import pane, accounts on', () => {
         });
         await page.route('**/api/settings/get', async route => {
             await settingsReleased;
-            await route.continue();
+            await route.fallback();
         });
         // Until the settings answer, the client does not know that accounts are on, so isAdmin() is true.
         const settingsRequested = page.waitForRequest('**/api/settings/get');

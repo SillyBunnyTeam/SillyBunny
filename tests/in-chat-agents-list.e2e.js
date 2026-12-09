@@ -37,9 +37,9 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false, write
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== origin) return route.abort();
-        if (!url.pathname.startsWith('/api/') || request.method() === 'GET') return route.continue();
-        if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
-        if (/^\/api\/chats\/(?:group\/)?get$/.test(url.pathname) && request.postDataJSON()?.allow_create !== true) return route.continue();
+        if (!url.pathname.startsWith('/api/') || request.method() === 'GET') return route.fallback();
+        if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
+        if (/^\/api\/chats\/(?:group\/)?get$/.test(url.pathname) && request.postDataJSON()?.allow_create !== true) return route.fallback();
         writes.push({ path: url.pathname, body: request.postData() });
         return route.fulfill({ json: url.pathname === '/api/settings/save' ? { result: 'ok' } : {} });
     });

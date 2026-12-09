@@ -206,10 +206,10 @@ export async function openEditorAgents(page, baseURL, width, { seed = true, writ
             const request = route.request();
             const url = new URL(request.url());
             if (url.origin !== origin) return route.abort();
-            if (request.method() === 'GET') return route.continue();
-            if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+            if (request.method() === 'GET') return route.fallback();
+            if (READS.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
             if (/^\/api\/chats\/(?:group\/)?get$/.test(url.pathname) && request.postDataJSON()?.allow_create !== true) {
-                return route.continue();
+                return route.fallback();
             }
             const body = request.postDataJSON();
             writes.push({

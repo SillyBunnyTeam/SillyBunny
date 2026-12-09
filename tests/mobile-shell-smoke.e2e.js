@@ -77,7 +77,7 @@ async function interceptWrites(page, baseURL) {
         if (['GET', 'HEAD'].includes(request.method())
             || READ_ONLY_POSTS.has(url.pathname)
             || url.pathname.startsWith('/api/tokenizers/')) {
-            return route.continue();
+            return route.fallback();
         }
 
         // A settings save must return a newer version, or the app shows a save error.

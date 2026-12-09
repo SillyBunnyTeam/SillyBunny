@@ -17,7 +17,7 @@ async function bootTouchPage(page, baseURL) {
             return route.fulfill({ json: extensions.filter(ext => !ext.name.startsWith('third-party/')) });
         }
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'stubbed',

@@ -59,7 +59,7 @@ async function bootWithHeldSheet(page, viewport) {
     await page.route(CHROME_SHEET, async route => {
         requested.push(route.request().url());
         await released;
-        await route.continue().catch(() => {});
+        await route.fallback().catch(() => {});
     });
     // The held request keeps the load event from firing, so the boot is awaited by its own signal.
     await reloadApp(page);

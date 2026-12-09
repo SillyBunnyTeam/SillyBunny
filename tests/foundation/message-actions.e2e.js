@@ -32,7 +32,7 @@ test.beforeEach(async ({ page, baseURL }) => {
         if (url.pathname === '/api/settings/get') {
             return pinChatStyle(route);
         }
-        return route.continue();
+        return route.fallback();
     });
     // Quick Image Gen raises an async gallery-storage warning toast on the accountless foundation server that covers top message controls.
     await page.addInitScript(() => {

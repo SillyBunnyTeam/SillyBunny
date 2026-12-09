@@ -33,12 +33,12 @@ async function loadApp(page, baseURL, { viewport }) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.continue();
+        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
             return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',

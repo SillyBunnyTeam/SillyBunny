@@ -33,7 +33,7 @@ async function openConversation(page, baseURL) {
         }
         // The conversations are on the server of the test, which the spec seeds through the routes.
         if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.continue();
+            return route.fallback();
         }
         if (url.pathname.startsWith('/api/backends/')) {
             return route.fulfill({ json: { data: [] } });
@@ -41,7 +41,7 @@ async function openConversation(page, baseURL) {
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
             return route.fulfill({ json: {} });
         }
-        return route.continue();
+        return route.fallback();
     });
     await bootApp(page, {
         writes: 'real',
