@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openPage } from './support/app/open.js';
 import {
     getChatScrollSnapshot,
     getMessageOffsetTop,
@@ -308,7 +309,7 @@ test.describe('chat under the settings page', () => {
     });
 
     async function openSettingsPage(page) {
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+        await openPage(page, 'left:connections');
         await expect(page.locator('#sb-settings-page')).toBeVisible();
         await expect.poll(() => page.evaluate(() => document.getElementById('sb-settings-page').getAnimations().length)).toBe(0);
     }

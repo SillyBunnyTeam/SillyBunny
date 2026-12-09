@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 const character = {
     name: 'Header Icon Character', description: '', personality: '', scenario: '', first_mes: 'Hello', mes_example: '',
@@ -76,7 +77,7 @@ test.describe('character list and editor header icon parity', () => {
         await page.route('**/api/worldinfo/get', route => route.fulfill({ json: { entries: { 0: { uid: 0, comment: 'Header Icon Entry', key: [], content: '', order: 100 } } } }));
         await page.goto('/');
         await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
-        await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         await expect(page.locator('.sb-character-list[data-view="characters"]')).toBeVisible();
         await waitForAnimations(page);
         await page.locator('.character_select').first().getByRole('button', { name: 'Edit', exact: true }).click();
@@ -87,7 +88,7 @@ test.describe('character list and editor header icon parity', () => {
     for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
         test(`${theme} keeps list and editor icon states equal`, async ({ page }) => {
             await setTheme(page, theme);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await expect(page.locator('.sb-character-list[data-view="characters"]')).toBeVisible();
             const listButton = '.sb-character-list .sb-list-header__button[data-action-id="search"]';
             const editorButton = '#favorite_button';
@@ -97,7 +98,7 @@ test.describe('character list and editor header icon parity', () => {
             await expect(page.locator('#sb_character_editor_toolbar')).toBeVisible();
 
             const compare = async (state, listAction, editorAction) => {
-                await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+                await openPage(page, 'characters:characters');
                 await expect(page.locator('.sb-character-list[data-view="characters"]')).toBeVisible();
                 await listAction();
                 const list = await readState(page, listButton);
@@ -173,7 +174,7 @@ test.describe('character list and editor header icon parity', () => {
                 return backgroundColor;
             });
 
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+            await openPage(page, 'characters:persona');
             // The sort button sits in the search bar beside the entry, so the bar is opened to reach it.
             await expect(page.locator('#PersonaManagement .sb-persona-list-header .sb-header-icon-button')).toHaveCount(3);
             await page.locator('#PersonaManagement .sb-persona-list-header button[aria-label="Search"]').click();
@@ -212,7 +213,7 @@ test.describe('character list and editor header icon parity', () => {
             ['persona', '#PersonaManagement .sb-persona-list-header .sb-header-icon-button[aria-label="Search"]'],
             ['world-info', '#WorldInfo .sb-wi-list-header .sb-wi-book-actions'],
         ]) {
-            await page.evaluate(tabName => window.SillyBunnyShell.openTab('characters', tabName), tab);
+            await openPage(page, `characters:${tab}`);
             await expect(page.locator(selector)).toBeVisible();
             await expect.poll(() => page.locator(selector).evaluate(node => getComputedStyle(node).borderRadius)).toBe(archiveRadius);
         }
@@ -224,7 +225,7 @@ test.describe('character list and editor header icon parity', () => {
 
             test('World Info pick status keeps its suggested action accent treatment', async ({ page }) => {
                 await setTheme(page, 'Libadwaita Dark');
-                await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+                await openPage(page, 'characters:world-info');
                 const chooseWorld = page.locator('#WorldInfo .sb-status-page__action.is-suggested');
                 await expect(chooseWorld).toHaveText('Worlds/Lorebooks');
                 await expect(chooseWorld).toBeVisible();

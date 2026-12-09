@@ -6,6 +6,7 @@ import { visiblePageClose } from './helpers/dialog-pages.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 function readPayload(request) {
     const body = request.postDataBuffer();
@@ -60,7 +61,7 @@ async function waitForApp(page) {
 }
 
 async function openCharacters(page) {
-    await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+    await openPage(page, 'characters:characters');
     const list = page.locator('.sb-character-list[data-mounted="true"]');
     await expect(list).toBeVisible();
     return list;

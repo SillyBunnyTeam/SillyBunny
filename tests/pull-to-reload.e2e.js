@@ -4,6 +4,7 @@ import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
 import { bootConversationPage, getCharacterAvatars } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
 import { libadwaitaThemeVariables } from './helpers/libadwaita-theme.js';
+import { openPage } from './support/app/open.js';
 
 /* eslint-disable playwright/no-wait-for-timeout -- A touch is a timed gesture, and "no reload" can only be shown by waiting. */
 
@@ -38,7 +39,7 @@ async function boot(page, baseURL, options) {
 }
 
 async function openCustomizeInterface(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+    await openPage(page, 'right:interface');
     await expect(page.locator('[data-sb-panel="interface"]')).toHaveAttribute('aria-hidden', 'false');
     await expect(page.locator('#sb-pull-to-reload-input')).toBeVisible({ timeout: 30_000 });
     // While the page scales in, Playwright finds a control "not stable" and retries its click with a forced scroll
@@ -148,10 +149,10 @@ test.describe('Pull to Reload on a phone', () => {
         expect(await armingBlockerAt(page, X, 400)).toBeNull();
         await openCustomizeInterface(page);
         expect(await armingBlockerAt(page, X, 400)).toBeNull();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+        await openPage(page, 'left:connections');
         await expect(page.locator('[data-sb-panel="connections"]')).toHaveAttribute('aria-hidden', 'false');
         expect(await armingBlockerAt(page, X, 400)).toBeNull();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+        await openPage(page, 'right:extensions');
         await expect(page.locator('[data-sb-panel="extensions"]')).toHaveAttribute('aria-hidden', 'false');
         expect(await armingBlockerAt(page, X, 400)).toBeNull();
         await page.evaluate(() => window.SillyBunnyShell.openCharacters());

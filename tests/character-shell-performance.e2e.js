@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.setTimeout(60000);
 
@@ -50,7 +51,7 @@ for (const width of [1440, 390]) {
         await waitForFillAtRest(home);
         const homeBackground = await home.evaluate(button => getComputedStyle(button).backgroundColor);
 
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         await expect(page.locator('#sb-settings-page')).toBeVisible();
         await expect(page.locator('#sb-character-toggle')).toHaveClass(/sb-settings-active/);
         await page.mouse.move(0, 0);
@@ -86,7 +87,7 @@ for (const width of [1440, 390]) {
         expect(colours.icon).toBe(colours.accent);
         expect(colours.label).not.toBe(colours.accent);
         expect(colours.transition).not.toContain('color');
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         await settleNavigation(page);
         for (const tab of ['groups', 'characters', 'editor', 'world-info', 'persona', 'import', 'characters']) {
             const state = await page.evaluate(async tab => {
@@ -111,7 +112,7 @@ for (const width of [1440, 390]) {
     for (const tab of ['world-info', 'persona', 'import']) {
         test(`${tab} first open holds its place from the first frame and paints the loading page only after its delay at ${width}`, async ({ page }) => {
             await prepare(page, width);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await settleNavigation(page);
             const hostId = { 'world-info': 'sb_character_world_info_panel', persona: 'sb_character_persona_panel', import: 'sb_character_import_panel' }[tab];
             await page.evaluate(({ tab, hostId }) => {
@@ -161,7 +162,7 @@ for (const width of [1440, 390]) {
 
         test(`${tab} first open has only loading then a settled final layout at ${width}`, async ({ page }) => {
             await prepare(page, width);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await settleNavigation(page);
             const hostId = { 'world-info': 'sb_character_world_info_panel', persona: 'sb_character_persona_panel', import: 'sb_character_import_panel' }[tab];
             await page.evaluate(({ tab, hostId }) => {

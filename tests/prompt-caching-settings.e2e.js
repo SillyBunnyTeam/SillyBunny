@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { showToasts } from './helpers/maintainer-server.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -79,7 +80,7 @@ async function boot(page, baseURL) {
 
 async function open(page, source) {
     await bootApp(page, { writes: 'stubbed' });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
+    await openPage(page, 'left:prompting');
     await selectSource(page, source);
 }
 
@@ -316,8 +317,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(page.locator(IDS.master)).not.toBeChecked();
             const reads = server.reads;
             server.settings = structuredClone(ON);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
+            await openPage(page, 'left:sampling');
+            await openPage(page, 'left:prompting');
             await expect.poll(() => server.reads).toBeGreaterThan(reads);
             await expect(page.locator(IDS.master)).toBeChecked();
             await expect(page.locator(IDS.depth)).toHaveValue('2');

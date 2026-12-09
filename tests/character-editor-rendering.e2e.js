@@ -5,6 +5,7 @@ import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { openPage } from './support/app/open.js';
 
 test.beforeEach(async ({ page }) => {
     await protectMaintainerServer(page);
@@ -230,7 +231,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(externalMedia).toHaveCount(0);
 
         // The create form keeps the first character selected, so External Media would change that character, not the draft.
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         await page.locator('.sb-character-list [data-action-id="new"]').click();
         await expect(page.locator('#form_create')).toHaveAttribute('actiontype', 'createcharacter');
         await more.click();

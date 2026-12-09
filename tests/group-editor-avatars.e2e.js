@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.beforeEach(async ({ page }) => {
     // Browser QA must not change the running instance's saved preferences.
@@ -66,7 +67,7 @@ test('opening Create New Chat Group keeps the group list avatars', async ({ page
     });
     await page.locator('#sb-character-toggle').click();
     await page.getByRole('complementary', { name: 'Settings navigation' }).getByRole('tab', { name: 'Groups' }).click();
-    await page.evaluate(async () => { await window.SillyBunnyShell.openTab('characters', 'groups'); });
+    await openPage(page, 'characters:groups');
     const create = page.locator('.sb-character-list [data-action-id="new"]');
     await expect(create).toBeVisible();
     await expect(page.locator('.sb-character-list')).toHaveAttribute('data-view', 'groups');

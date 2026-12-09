@@ -19,6 +19,7 @@ import {
     sampleDropdownTrigger,
 } from './helpers/in-chat-agents-editor.js';
 import { reloadApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 test.use({
     serviceWorkers: 'block',
@@ -435,7 +436,7 @@ test('round2 open sidebar rows match Prompt row height and centred single-line g
     await editor.back();
     await expect(row.locator('.ds-entity-row__subtitle')).toBeVisible();
     await expect(row.getByRole('button', { name: 'Agent Menu', exact: true })).toBeVisible();
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+    await openPage(page, 'left:editor');
     await page.locator('[data-sb-settings-tab="editor"]').evaluate(node => node.click());
     await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
     const prompt = await sample(page.locator('.sb-prompt-row[data-prompt-id="main"]'), [':scope > .ds-entity-row__avatar', '.sb-prompt-row-name', '.sb-prompt-token', '.sb-switch']);
@@ -614,8 +615,7 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
     await pin.uncheck();
     await page.keyboard.press('Escape');
     await editor.back();
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
-    await page.locator('button[data-sb-settings-tab="editor"]').evaluate(node => node.click());
+    await openPage(page, 'left:editor');
     await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
     const prompt = page.locator('.sb-prompt-detail');
     const promptSummary = prompt.locator('.sb-prompt-property-summary');
@@ -867,7 +867,7 @@ for (const width of [1440, 390]) {
         await closeAgentProperties(page);
         await editor.discard.click();
         await editor.back();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+        await openPage(page, 'left:editor');
         await page.locator('[data-sb-settings-tab="editor"]').evaluate(node => node.click());
         await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
         const prompt = page.locator('.sb-prompt-detail');
@@ -1546,8 +1546,7 @@ for (const width of [1440, 390]) {
             expect(editor.saves()).toHaveLength(1);
             expect(editor.saves()[0]).toMatchObject({ category: 'custom', execution: 'inline', phase: 'both', favorite: true });
             await editor.back();
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
-            await page.locator('button[data-sb-settings-tab="editor"]').evaluate(node => node.click());
+            await openPage(page, 'left:editor');
             await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
             const prompt = page.locator('.sb-prompt-detail');
             await expect(prompt).toBeVisible();
@@ -1598,8 +1597,7 @@ for (const width of [1440, 390]) {
                 conditions: { generationTypes: ['quiet'] },
             });
             await expect(editor.root.locator(`[data-sb-list-key="agent:${editor.saves()[0].id}"]`)).toHaveAttribute('aria-label', 'Sent prompt');
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
-            await page.locator('button[data-sb-settings-tab="editor"]').evaluate(node => node.click());
+            await openPage(page, 'left:editor');
             await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
             const promptDetail = page.locator('.sb-prompt-detail');
             await expect(promptDetail).toBeVisible();
@@ -1608,8 +1606,7 @@ for (const width of [1440, 390]) {
             await activatePromptAction(page, promptDetail, 'Send to Agents');
             await expect.poll(() => editor.saves().length).toBe(2);
             expect(editor.saves()[1]).toMatchObject({ name, prompt: content, enabled: false, category: 'custom' });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
-            await page.locator('button[data-sb-settings-tab="agents"]').evaluate(node => node.click());
+            await openPage(page, 'left:agents');
             await expect(editor.root.locator(`[data-sb-list-key="agent:${editor.saves()[1].id}"]`)).toHaveAttribute('aria-label', name);
         },
     );

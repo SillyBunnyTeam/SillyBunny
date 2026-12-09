@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const fullActionExtension = {
     name: 'third-party/fixture-full-actions',
@@ -35,7 +36,7 @@ async function openExtensionsManager(page, viewport) {
         isUpToDate: false, currentBranchName: 'main', currentCommitHash: '1234567890', remoteUrl: 'https://example.test/full-actions',
     } }));
     await bootApp(page, { writes: 'stubbed' });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+    await openPage(page, 'right:extensions');
     await page.locator('#extensions_details').waitFor({ state: 'visible' });
     await page.locator('#extensions_details').click();
     const popup = page.locator('dialog.popup[open]').last();

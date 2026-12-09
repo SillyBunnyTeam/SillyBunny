@@ -3,6 +3,7 @@ import { showToasts } from './helpers/maintainer-server.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from './helpers/toasts.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // Customize > Appearance: Notifications places in-app notifications (#toastr_position, upstream's setting) and Toasts places
 // toasts (#toast_position). Each choice is saved, and moves the next message of its own form and no other.
@@ -30,8 +31,7 @@ async function boot(page, settings) {
 const startWith = powerUser => (settings) => { Object.assign(settings.power_user, powerUser); };
 
 async function openAppearance(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
-    await page.locator('button[data-sb-settings-tab="appearance"]').evaluate(element => element.click());
+    await openPage(page, 'right:appearance');
     const panel = page.locator('[data-sb-panel="appearance"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;

@@ -3,6 +3,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -56,7 +57,7 @@ async function loadApp(page, baseURL, { viewport }) {
 
 /** Opens a page of a shell and leaves the sidebar with its search field showing, as a user would before typing. */
 async function openSidebarSearch(page, shell, tab) {
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
+    await openPage(page, `${shell}:${tab}`);
     await expect(page.locator(`button[data-sb-settings-tab="${tab}"]`)).toHaveAttribute('aria-selected', 'true');
     // On a phone the open page covers the sidebar, so the back button brings the sidebar and its search back.
     await showSettingsSidebar(page);
@@ -352,7 +353,7 @@ for (const viewport of VIEWPORTS) {
                 window.qaApp.setCharacterId(0);
                 window.qaApp.select_selected_character(0);
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
+            await openPage(page, 'characters:editor');
             await expect(page.locator('#rm_ch_create_block.sb-active-right-menu')).toBeVisible();
             const input = await openSidebarSearch(page, 'characters', 'editor');
             await input.fill('Description');
@@ -364,7 +365,7 @@ for (const viewport of VIEWPORTS) {
 
         if (viewport.name === 'desktop') {
             test('Characters shell: the Global Settings of Personas hide the rows that miss while they are open', async ({ page }) => {
-                await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+                await openPage(page, 'characters:persona');
                 await page.locator('.sb-persona-list-menu').click();
                 await page.getByRole('menuitem', { name: 'Global Settings' }).click();
                 const rows = page.locator('.sb-persona-settings .sb-persona-settings-switch');
@@ -387,7 +388,7 @@ for (const viewport of VIEWPORTS) {
             });
 
             test('Characters shell: the Global Settings of World Info hide the rows that miss while they are open', async ({ page }) => {
-                await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+                await openPage(page, 'characters:world-info');
                 await page.locator('#sb_character_world_info_panel .sb-wi-book-actions').click();
                 await page.getByRole('menuitem', { name: 'Global Settings', exact: true }).click();
                 await expect(page.locator('.sb-wi-settings')).toBeVisible();
@@ -527,7 +528,7 @@ test('the character list filter keeps its own behaviour while a settings search 
     });
     await page.waitForFunction(() => window.qaApp.characters.length > 0, null, { timeout: 30000 });
     const name = await page.evaluate(() => window.qaApp.characters[0].name);
-    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+    await openPage(page, 'characters:characters');
     await page.locator('.sb-list-header__button[aria-label="Search"]').click();
     const filter = page.locator('#character_search_bar');
     await expect(filter).toBeVisible();

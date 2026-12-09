@@ -3,6 +3,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -68,7 +69,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
 
         await page.locator('#sb-left-shell-toggle').tap();
         await expect(page.locator('#sb-settings-page')).toBeVisible();
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+        await openPage(page, 'characters:persona');
         const editor = page.locator('#sb-settings-content');
         const searchToggle = editor.locator('.sb-persona-list-header').getByRole('button', { name: 'Search', exact: true });
         await expect(searchToggle).toBeVisible();
@@ -138,7 +139,7 @@ test.describe('a tap on Send keeps the keyboard where it is', () => {
     test('Send leaves the focus in the textarea, and does not open the keyboard when the textarea has none', async ({ page, baseURL }) => {
         test.setTimeout(120000);
         await bootApp(page, baseURL);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
         await expect(firstCharacter).toBeVisible();
         await firstCharacter.tap();
@@ -162,7 +163,7 @@ test.describe('a tap on Send keeps the keyboard where it is', () => {
     test('Send of the Conversation composer leaves the focus in its textarea', async ({ page, baseURL }) => {
         test.setTimeout(120000);
         await bootApp(page, baseURL);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:characters');
         const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
         await expect(firstCharacter).toBeVisible();
         await firstCharacter.tap();

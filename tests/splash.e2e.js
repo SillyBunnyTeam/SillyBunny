@@ -7,6 +7,7 @@ import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { settledRead } from './helpers/settled-read.js';
 import { stubTheme } from './helpers/theme-stub.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
@@ -538,8 +539,7 @@ async function bootApp(page, { account = {}, reducedMotion } = {}) {
 }
 
 async function openInterface(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
-    await page.locator('button[data-sb-settings-tab="interface"]').evaluate(element => element.click());
+    await openPage(page, 'right:interface');
     const panel = page.locator('[data-sb-panel="interface"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel.locator('[data-sb-editor-field="splash-character"]');

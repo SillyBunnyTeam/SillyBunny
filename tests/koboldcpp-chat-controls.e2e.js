@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(90000);
@@ -46,7 +47,7 @@ async function openChatCompletionSource(page, baseURL) {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'), null, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     const source = page.locator('#chat_completion_source');
     await expect(source).toBeVisible();
     return source;

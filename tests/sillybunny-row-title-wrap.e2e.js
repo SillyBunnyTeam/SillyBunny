@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 // A phone has a coarse pointer, whose info button is the larger one: the title shares its row with a 44px button.
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, hasTouch: true, isMobile: true });
@@ -72,7 +73,7 @@ for (const width of [390, 360, 320]) {
         test.beforeEach(async ({ page, baseURL }) => {
             test.setTimeout(120000);
             await loadApp(page, baseURL, { viewport: { width, height: 844 } });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+            await openPage(page, 'left:sampling');
             await expect(page.locator('#sb-settings-content')).toBeVisible();
             await expect(page.locator('[data-sb-panel="sampling"] [aria-busy="true"]')).toHaveCount(0);
         });

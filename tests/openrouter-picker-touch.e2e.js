@@ -3,6 +3,7 @@ import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
@@ -55,7 +56,7 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page, { timeout: 60000 });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     const select = page.locator(`#openrouter_quantizations_${kind}`);
     const trigger = page.locator(`[data-sb-editor-field="openrouter_quantizations_${kind}"] .ds-select-row__trigger`);
     await expect(select).toHaveAttribute('aria-hidden', 'true');

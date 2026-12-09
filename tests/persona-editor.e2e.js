@@ -6,6 +6,7 @@ import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { openPage } from './support/app/open.js';
 
 const sessions = new WeakMap();
 
@@ -89,7 +90,7 @@ async function currentPersona(page) {
 }
 
 async function openList(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+    await openPage(page, 'characters:persona');
     const editor = editorFor(page);
     await expect(editor).toBeVisible();
     await expect(editor.getByRole('listitem').first()).toBeVisible();

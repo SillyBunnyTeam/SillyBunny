@@ -6,6 +6,7 @@ import { waitForAppReady } from './helpers/app-ready.js';
 import { buildFontTables } from './helpers/font-fixtures.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 // Importing fonts in Font Settings. The fonts are built from bytes in this file; nothing is downloaded. The upload and delete
 // routes are the server's own, so an imported file is written to and removed from the throwaway server's `user/files`.
@@ -81,7 +82,7 @@ async function boot(page) {
 }
 
 async function openFontRow(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+    await openPage(page, 'right:appearance');
     const row = page.locator(ROW);
     await expect(row).toBeVisible();
     await row.scrollIntoViewIfNeeded();

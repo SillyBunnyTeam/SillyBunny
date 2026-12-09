@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { resetConversations, seedConversation, alternatingMessages } from './helpers/conversation-seed.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { openPage } from './support/app/open.js';
 
 // Compact Mode on a phone shrinks rows and bars, and a bar that fixed its height cut the text that no longer fitted: the title of
 // a settings page went out through the top of the pane when its description wrapped to two or three lines. These tests measure
@@ -72,7 +73,7 @@ for (const width of [360, 390]) {
 
             let wrapped = 0;
             for (const { shell, tab, title } of PAGES) {
-                await page.evaluate(([s, t]) => window.SillyBunnyShell.openTab(s, t), [shell, tab]);
+                await openPage(page, `${shell}:${tab}`);
                 await expect(page.locator('#sb-settings-content-title')).toHaveText(title);
                 await expect.poll(() => page.evaluate(() => document.getElementById('sb-settings-content-subtitle').textContent.trim().length > 0)).toBe(true);
 
@@ -111,7 +112,7 @@ for (const width of [360, 390]) {
             await protectMaintainerServer(page);
             await page.addInitScript(() => localStorage.setItem('sb-compact-mode', 'true'));
             await openQuietChatForSmoke(page);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+            await openPage(page, 'left:connections');
             await page.evaluate(() => document.getElementById('sb-settings-back').click());
             await expect(page.locator('#sb-settings-page')).not.toHaveClass(/sb-settings-page--content/);
             await expect(page.locator('#sb-settings-sidebar-title')).toBeVisible();
@@ -154,7 +155,7 @@ for (const width of [360, 390]) {
                 await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(compact));
 
                 for (const [shell, tab, rows] of SELECT_ROW_VALUES) {
-                    await page.evaluate(([s, t]) => window.SillyBunnyShell.openTab(s, t), [shell, tab]);
+                    await openPage(page, `${shell}:${tab}`);
                     for (const [title, value] of rows) {
                         const row = page.locator('#sb-settings-page .ds-select-row').filter({ has: page.locator('.ds-row-label', { hasText: new RegExp(`^${title}$`) }) });
                         await expect(row.locator('.ds-select-row__value'), `${title} at ${width}px`).toHaveText(value);

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 /*
  * One source of truth for the part of the page that the on-screen keyboard leaves visible
@@ -80,7 +81,7 @@ const TEXT_FIELD = 'input:not([type]), input[type="text"], input[type="number"],
  * once the page is scrolled to put it there, where the keyboard will cover it.
  */
 async function openLongSettingsPage(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
+    await openPage(page, 'right:messages');
     await expect.poll(() => page.evaluate(([selector, keyboardTop]) => {
         for (const scroller of document.querySelectorAll('.sb-shell-panel-active .sb-shell-panel-scroller')) {
             if (!(scroller instanceof HTMLElement) || scroller.getClientRects().length === 0 || scroller.scrollHeight < scroller.clientHeight + 200) continue;
@@ -117,7 +118,7 @@ test('Android host: a field low in Settings is scrolled above the keyboard, and 
     expect(await readRootProperty(page, KEYBOARD_INSET)).toBe(`${KEYBOARD}px`);
 
     // A tab switch syncs the shell without a viewport frame. It must read the host's keyboard, not the full-height visual viewport.
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+    await openPage(page, 'right:appearance');
     await waitForAnimationFrames(page, 10);
     await expect.poll(() => readRootProperty(page, SHELL_HEIGHT)).toBe(`${KEYBOARD_TOP}px`);
 

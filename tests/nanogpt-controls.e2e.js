@@ -3,6 +3,7 @@ import { dismissOpenDialogIfPresent, waitForAnimationFrames } from './chat-scrol
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { expectOpenFocus } from './helpers/touch-focus.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -73,7 +74,7 @@ async function installRoutes(page, baseURL) {
 async function openApi(page) {
     await dismissOpenDialogIfPresent(page);
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     await expect(page.locator('#main_api')).toBeVisible();
 }
 

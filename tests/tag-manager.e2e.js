@@ -5,6 +5,7 @@ import { visiblePageClose } from './helpers/dialog-pages.js';
 import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The viewport matrix adds mobile-only sheet gesture assertions. */
 
 const manager = page => page.locator('#tag_view_list');
@@ -712,7 +713,7 @@ for (const width of [1440, 768, 390]) {
             await page.screenshot({ path: test.info().outputPath(`tag-manager-${width}-${theme.replaceAll(' ', '-')}.png`) });
             await manager(page).locator('.sb-dialog__close').click();
             await expect(manager(page)).toHaveCount(0);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'persona'));
+            await openPage(page, 'characters:persona');
             const persona = page.locator('.sb-persona-list-box .ds-entity-row').first();
             await expect(persona).toBeVisible();
             const personaMetrics = await persona.evaluate(node => ({
@@ -725,7 +726,7 @@ for (const width of [1440, 768, 390]) {
             expect([styles.gap, styles.weight, styles.size, styles.subtitleSize]).toEqual([
                 personaMetrics.gap, personaMetrics.weight, personaMetrics.size, personaMetrics.subtitleSize,
             ]);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+            await openPage(page, 'characters:world-info');
             const wiBox = page.locator('.sb-wi-list-box');
             // The book list is hidden until a book is selected; its resolved frame tokens still apply.
             await expect(wiBox).toBeAttached();
@@ -733,7 +734,7 @@ for (const width of [1440, 768, 390]) {
             const wiFrame = await wiBox.evaluate(node => ({ border: getComputedStyle(node).borderTopWidth, background: getComputedStyle(node).backgroundColor }));
             expect(wiFrame.border).toBe('0px');
             expect(styles.boxBackground).toBe(wiFrame.background);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await openFromList(page);
         }
     });

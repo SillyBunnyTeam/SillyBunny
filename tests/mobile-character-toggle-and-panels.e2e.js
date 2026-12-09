@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 async function boot(page, viewport) {
     // Opening a character with an embedded lorebook asks to import it, and that popup covers the shell. Settings
@@ -220,7 +221,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 const app = await import('/script.js');
                 app.setCharacterId(undefined);
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
+            await openPage(page, 'characters:editor');
             const panel = page.locator('#right-nav-panel');
             const empty = page.locator('#sb_character_editor_empty');
             await expect(panel).toHaveAttribute('data-menu-type', 'editor_empty');
@@ -272,7 +273,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 const app = await import('/script.js');
                 app.setCharacterId(undefined);
             });
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'editor'));
+            await openPage(page, 'characters:editor');
             await waitForCharacterPanelAnimations(page);
             await page.locator('#sb_character_empty_browse').click();
             const create = page.locator('.sb-character-list[data-mounted="true"] .sb-character-list__header [data-action-id="new"]');

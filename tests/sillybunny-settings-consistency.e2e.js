@@ -5,6 +5,7 @@ import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
@@ -187,7 +188,7 @@ async function loadSettings(page, baseURL, settingsStore = null) {
 }
 
 async function openSettingsTab(page, tab, shell = 'left') {
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
+    await openPage(page, `${shell}:${tab}`);
     const button = page.locator(`button[data-sb-settings-tab="${tab}"]`);
     await button.evaluate(element => element.click());
     const panel = page.locator(`[data-sb-panel="${tab}"]`);
@@ -861,9 +862,9 @@ test.describe('Customize consistency', () => {
             for (const { id, shell } of pages) {
                 if (shell === 'characters') {
                     // The Characters list is shown first: its panel keeps matching the list's `:has()` rules on the scroll box afterwards.
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+                    await openPage(page, 'characters:characters');
                     await page.waitForTimeout(600);
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'import'));
+                    await openPage(page, 'characters:import');
                     await expect(page.locator('#sb_character_import_content')).toBeVisible();
                     await page.waitForTimeout(400);
                     frames[id] = await readFrame('#right-nav-panel');
@@ -1360,7 +1361,7 @@ test.describe('Settings entry regressions', () => {
 
                 const openInterface = async () => {
                     // One native entry only: a second tab activation can conceal initialization-order bugs.
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                    await openPage(page, 'right:interface');
                     await expect(interfacePanel).toHaveAttribute('aria-hidden', 'false');
                     await expect.poll(() => page.evaluate(ids => ids.filter(id => !document.getElementById(id)), ids)).toEqual([]);
                     await expect(outlet).toHaveClass(/ds-pref-group/);
@@ -1400,7 +1401,7 @@ test.describe('Settings entry regressions', () => {
                 await expect(scale).toHaveValue('75');
                 await expect.poll(() => page.evaluate(mode => document.documentElement.style.getPropertyValue(`--sb-${mode}-button-scale`), mode)).toBe('0.75');
 
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
+                await openPage(page, 'right:messages');
                 await openInterface();
                 expect(await page.evaluate(ids => ids.every((id, index) => document.getElementById(id) === window.__sbInterfaceControlRefs[index]), ids)).toBe(true);
                 await expect(scale).toHaveValue('75');
@@ -1421,7 +1422,7 @@ test.describe('Settings entry regressions', () => {
                     const outlet = page.locator('[data-sb-panel="interface"] #sb-desktop-settings-outlet');
                     const iconsOnly = outlet.locator('#sb-desktop-topbar-icons-only-input');
                     const openInterface = async () => {
-                        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                        await openPage(page, 'right:interface');
                         await expect(iconsOnly).toBeVisible();
                     };
 
@@ -1432,7 +1433,7 @@ test.describe('Settings entry regressions', () => {
                     await iconsOnly.setChecked(nextIconsOnly);
                     await expect(page.locator('html')).toHaveAttribute('data-sb-topbar-icons-only', String(nextIconsOnly));
 
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
+                    await openPage(page, 'right:messages');
                     await openInterface();
                     await expect(iconsOnly).toBeChecked({ checked: nextIconsOnly });
 
@@ -1451,7 +1452,7 @@ test.describe('Settings entry regressions', () => {
                         if (localStorage.getItem('sb-mobile-topbar-icons-only') === null) localStorage.setItem('sb-mobile-topbar-icons-only', 'true');
                     });
                     await loadSettings(page, baseURL);
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                    await openPage(page, 'right:interface');
                     const interfacePanel = page.locator('[data-sb-panel="interface"]');
                     await expect(interfacePanel.locator('#sb-mobile-button-scale-input')).toBeVisible();
                     await expect(interfacePanel.locator('[id$="topbar-icons-only-input"]:visible')).toHaveCount(0);
@@ -1463,7 +1464,7 @@ test.describe('Settings entry regressions', () => {
 
             test('the Bottom Bar group follows the device groups and holds the size and both bar switches once', async ({ page, baseURL }) => {
                 await loadSettings(page, baseURL);
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:interface');
                 const interfacePanel = page.locator('[data-sb-panel="interface"]');
                 const headings = interfacePanel.locator('.sb-settings-category:visible > .sb-settings-category-header .ds-pref-group-heading');
                 await expect(headings.first()).toHaveText('General');
@@ -1483,7 +1484,7 @@ test.describe('Settings entry regressions', () => {
 
             test('Compact Mode is one switch for the one stored value, whatever the width', async ({ page, baseURL }) => {
                 await loadSettings(page, baseURL);
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:interface');
                 const interfacePanel = page.locator('[data-sb-panel="interface"]');
                 await expect(interfacePanel.locator('[data-sb-compact-mode-input]')).toHaveCount(1);
                 await expect(page.locator('#sb-desktop-compact-mode-input, #sb-mobile-compact-mode-input')).toHaveCount(0);
@@ -1494,15 +1495,15 @@ test.describe('Settings entry regressions', () => {
                 await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(next));
                 await expect.poll(() => page.evaluate(() => localStorage.getItem('sb-compact-mode'))).toBe(String(next));
 
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:messages');
+                await openPage(page, 'right:interface');
                 await expect(compact).toBeChecked({ checked: next });
                 // The value is the same on both sides of the layout breakpoint.
                 await page.setViewportSize({ width: mobile ? 1440 : 390, height: 900 });
                 await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(next));
                 await expect(compact).toBeChecked({ checked: next });
                 // A page that was open at the wider layout shows its sidebar first on a phone, where the page is inert.
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:interface');
                 await compact.setChecked(!next);
                 await expect(page.locator('html')).toHaveAttribute('data-sb-compact-mode', String(!next));
             });
@@ -1513,7 +1514,7 @@ test.describe('Settings entry regressions', () => {
                     const pin = page.locator('[data-sb-panel="interface"] #sb-desktop-pin-characters-input');
                     const stored = () => page.evaluate(() => window.SillyTavern.getContext().accountStorage.getItem('NavLockOn'));
                     const openInterface = async () => {
-                        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                        await openPage(page, 'right:interface');
                         await expect(pin).toBeVisible();
                     };
 
@@ -1532,7 +1533,7 @@ test.describe('Settings entry regressions', () => {
                     if (next) await expect(page.locator('#right-nav-panel')).toHaveClass(/pinnedOpen/);
                     else await expect(page.locator('#right-nav-panel')).not.toHaveClass(/pinnedOpen/);
 
-                    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
+                    await openPage(page, 'right:messages');
                     await openInterface();
                     await expect(pin).toBeChecked({ checked: next });
 
@@ -1566,7 +1567,7 @@ test.describe('Settings entry regressions', () => {
                     for (const key of keys) if (localStorage.getItem(key) === null) localStorage.setItem(key, 'orphan');
                 }, savedKeys);
                 await loadSettings(page, baseURL);
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:interface');
                 const interfacePanel = page.locator('[data-sb-panel="interface"]');
                 await expect(interfacePanel).toHaveAttribute('aria-hidden', 'false');
                 await expect(interfacePanel.locator('#sb-interface-settings-body')).toHaveClass(/ds-pref-group/);
@@ -1577,8 +1578,8 @@ test.describe('Settings entry regressions', () => {
                     await expect(interfacePanel.getByText(`${kind === 'mobile' ? 'Mobile' : 'Desktop'} Quick Actions`)).toHaveCount(0);
                 }
                 await expect(page.locator('#sb-mobile-nav')).toHaveCount(0);
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'messages'));
-                await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+                await openPage(page, 'right:messages');
+                await openPage(page, 'right:interface');
                 await expect(interfacePanel.locator('.sb-mobile-quick-actions-group')).toHaveCount(0);
                 expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), savedKeys)).toEqual(['orphan', 'orphan', 'orphan']);
             });
@@ -1616,7 +1617,7 @@ test.describe('Settings entry regressions', () => {
                 const settingsPage = page.locator('#sb-settings-page');
 
                 for (const [shell, tab] of [['left', 'connections'], ['right', 'interface'], ['characters', 'characters']]) {
-                    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
+                    await openPage(page, `${shell}:${tab}`);
                     await expect(settingsPage).toBeVisible();
                     await expect(portrait).toHaveCount(1);
                     expect(await portrait.evaluate(node => node === window.__sbPortraitRef)).toBe(true);

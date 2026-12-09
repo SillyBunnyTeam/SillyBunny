@@ -5,12 +5,13 @@ import {
     WINDOW_TOOLS_SAFE_DEBUG_FUNCTION, WINDOW_TOOLS_VIEWPORTS,
 } from './helpers/window-tools-dialogs.js';
 import { openMiscFixtureChat } from './helpers/misc-dialogs.js';
+import { openPage } from './support/app/open.js';
 
 test.setTimeout(90000);
 test.use({ serviceWorkers: 'block' });
 
 async function openExtensionsManager(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+    await openPage(page, 'right:extensions');
     await page.locator('#extensions_details').waitFor({ state: 'visible' });
     await page.locator('#extensions_details').click();
     return currentToolPopup(page, '.extensions_info');
@@ -284,7 +285,7 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
 
     test(`Data Maid viewer pushes a page and destructive defaults cannot delete data at ${size}`, async ({ page }) => {
         const state = await bootWindowToolsDialogs(page, viewport);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+        await openPage(page, 'right:interface');
         await page.locator('#data_maid_button').click();
         const manager = await currentToolPopup(page, '.dataMaidDialog');
         await expectToolWindow(manager, viewport);
@@ -460,7 +461,7 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
                 window.__windowToolsDebugRuns += 1;
             });
         }, WINDOW_TOOLS_SAFE_DEBUG_FUNCTION);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+        await openPage(page, 'right:interface');
         await page.locator('#debug_menu').click();
         const popup = await currentToolPopup(page, '#debug_table');
         const popupInstance = await observePopupResult(page);

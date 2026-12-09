@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { startWindowWidthLog, stopWindowWidthLog } from './helpers/window-first-frame.js';
+import { openPage } from './support/app/open.js';
 import {
     INSET, PREFERENCE_PAGES, boot, openCharacterEditor, openCharactersTab, openHosted, preferenceContent, readFrame, readPage,
     readPreferencePage, readWidePages, wideContent,
@@ -432,8 +433,7 @@ test.describe('Limit Content Width', () => {
 test.describe('The phone layout does not change', () => {
     test('the settings page has the same geometry with the switch on and off, and no Limit Content Width row', async ({ page }) => {
         await boot(page, { width: 390, height: 844 });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
-        await page.locator('button[data-sb-settings-tab="interface"]').evaluate(element => element.click());
+        await openPage(page, 'right:interface');
         await expect(page.locator('[data-sb-panel="interface"]')).toHaveAttribute('aria-hidden', 'false');
         await expect(page.locator(SWITCH)).toBeHidden();
         const geometry = () => page.evaluate(() => {

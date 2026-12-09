@@ -6,6 +6,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 const publicRoot = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const WORLD_BOOK = `SB_MOBILE_OVERLAYS_${Date.now()}`;
@@ -47,7 +48,7 @@ async function openPersonaEntry(page) {
 }
 
 async function openPromptEntry(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+    await openPage(page, 'left:editor');
     await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
     const editor = page.locator('.sb-prompt-detail');
     await expect(editor).toBeVisible();

@@ -3,6 +3,7 @@ import { dismissOpenDialogIfPresent } from './chat-scroll-regression-helpers.js'
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { bootApp } from './support/app/boot.js';
 import { openPicker } from './helpers/open-picker.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -44,7 +45,7 @@ for (const mobile of [false, true]) {
             await bootApp(page, { writes: 'stubbed', settings: kept.replay });
             await dismissOpenDialogIfPresent(page);
             await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+            await openPage(page, 'left:connections');
             await expect(page.locator('#main_api')).toBeVisible();
             await page.locator('#main_api').selectOption('koboldhorde');
             await page.evaluate(async () => (await import('/scripts/horde.js')).getHordeModels(true));

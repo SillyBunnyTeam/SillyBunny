@@ -4,6 +4,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -60,7 +61,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
     test.beforeEach(async ({ page, baseURL }) => {
         test.setTimeout(120000);
         await loadApp(page, baseURL, { viewport: { width: 390, height: 844 } });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+        await openPage(page, 'left:sampling');
         await expect(page.locator('button[data-sb-settings-tab="sampling"]')).toHaveAttribute('aria-selected', 'true');
         await showSettingsSidebar(page);
     });
@@ -125,6 +126,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
             await new Promise(resolve => setTimeout(resolve, 2500));
             await route.continue();
         });
+        // openPage() returns once the page is built, and this test needs the page while its module is still loading.
         await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
         const busy = page.locator('[data-sb-panel="appearance"] [aria-busy="true"], [data-sb-panel="appearance"][aria-busy="true"]');
         await expect(busy.first()).toBeAttached();
@@ -155,7 +157,7 @@ test.describe('phone settings page: the keyboard never enters the pane that is o
 test('on a desktop width Tab is left to the browser', async ({ page, baseURL }) => {
     test.setTimeout(120000);
     await loadApp(page, baseURL, { viewport: { width: 1440, height: 900 } });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+    await openPage(page, 'left:sampling');
     await page.locator('#sb-settings-search-toggle').click();
     const panes = new Set();
     for (let press = 0; press < 16; press++) {

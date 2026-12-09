@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { showSettingsSidebar } from './helpers/settings-phone-pane.js';
 import { TOAST_MESSAGE_SELECTOR } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // Customize > Appearance: Custom CSS is a row of the UI Theme group that opens a Window with the editor, and
 // "Reset Theme to Default Libadwaita Dark" asks first and then restores the shipped theme and the look settings beside it.
@@ -101,8 +102,7 @@ async function loadSettings(page, baseURL, { powerUser = {}, editSavedLibadwaita
 }
 
 async function openAppearance(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
-    await page.locator('button[data-sb-settings-tab="appearance"]').evaluate(element => element.click());
+    await openPage(page, 'right:appearance');
     const panel = page.locator('[data-sb-panel="appearance"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;
@@ -204,7 +204,7 @@ for (const viewport of VIEWPORTS) {
 
         test('settings search finds Custom CSS and leaves its row showing', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+            await openPage(page, 'right:appearance');
             await expect(page.locator('button[data-sb-settings-tab="appearance"]')).toHaveAttribute('aria-selected', 'true');
             await showSettingsSidebar(page);
             const toggle = page.locator('#sb-settings-search-toggle');

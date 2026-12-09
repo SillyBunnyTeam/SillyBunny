@@ -8,6 +8,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { getWatchEntriesForApi } from '../public/scripts/extensions/connection-manager/profile-change-model.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
@@ -81,7 +82,7 @@ async function loadSettings(page, baseURL, settingsStore) {
 }
 
 async function openPanel(page, tab, shell = 'left') {
-    await page.evaluate(({ tab, shell }) => window.SillyBunnyShell.openTab(shell, tab), { tab, shell });
+    await openPage(page, `${shell}:${tab}`);
     const button = page.locator(`button[data-sb-settings-tab="${tab}"]`);
     await button.evaluate(button => button.click());
     const panel = page.locator(`[data-sb-panel="${tab}"]`);

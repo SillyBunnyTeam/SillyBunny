@@ -3,6 +3,7 @@ import { openQuietChatForSmoke, selectSampleCharacter, waitForAnimationFrames } 
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { openPage } from './support/app/open.js';
 
 test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
@@ -221,7 +222,7 @@ function openLeftShell(page) {
 
 // List/persona navigation APIs reveal mobile content; request the sidebar through its Back control.
 async function openSettingsSection(page, shellKey, tabId) {
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell: shellKey, tab: tabId });
+    await openPage(page, `${shellKey}:${tabId}`);
 
     const settingsPage = page.locator('#sb-settings-page');
     await expect(settingsPage).not.toHaveAttribute('hidden');
@@ -1008,7 +1009,7 @@ test.describe('desktop MovingUI containment at 1264x800', () => {
 
     test('contains corrupt persisted panel geometry before it can enlarge the document', async ({ page }) => {
         await openQuietChatForSmoke(page, { selectCharacter: false });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'prompting'));
+        await openPage(page, 'left:prompting');
         await waitForAnimationFrames(page, 2);
 
         const snapshot = await page.evaluate(async () => {
@@ -1094,7 +1095,7 @@ test.describe('desktop Escape at 1264x800', () => {
         await expect(chatSidebar).toBeHidden();
 
         // Leaving Characters on World Info keeps #WorldInfo laid out in the closed page.
-        await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'world-info'));
+        await openPage(page, 'characters:world-info');
         await expect(settingsPage).not.toHaveAttribute('hidden');
 
         // Built the way the app builds a zoomed portrait: a draggable appended to the body.

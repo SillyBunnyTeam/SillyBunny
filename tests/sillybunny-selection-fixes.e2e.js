@@ -4,6 +4,7 @@ import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 // Selection controls and per-device settings: the Slider Mode choice, the one Top Bar Label for every width, the Quick Access
 // slots that exist only on the desktop bar, and the Chat Completion presets that became select rows over their upstream radios.
@@ -37,7 +38,7 @@ async function loadSettings(page, baseURL, { storage = {} } = {}) {
 }
 
 async function openSettingsTab(page, tab, shell) {
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
+    await openPage(page, `${shell}:${tab}`);
     await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(element => element.click());
     const panel = page.locator(`[data-sb-panel="${tab}"]`);
     await expect(panel).toHaveAttribute('aria-hidden', 'false');

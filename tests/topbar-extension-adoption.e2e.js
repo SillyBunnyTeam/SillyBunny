@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
+import { openPage } from './support/app/open.js';
 
 // Regression pack for third-party top-bar buttons. CharacterLibrary injects a bare
 // `<div class="drawer">` after #rightNavHolder; upstream's global `.drawer { width: 100% }` made it
@@ -262,7 +263,7 @@ test.describe('third-party top-bar button adoption', () => {
 
     test('lists a third-party settings drawer on the Extensions page and on no other', async ({ page }) => {
         await openBarForTest(page);
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+        await openPage(page, 'right:appearance');
         await expect(page.locator('#sb-settings-page')).toBeVisible();
 
         // An extension that predates the Extensions panel appends its drawer to the legacy settings column.
@@ -279,12 +280,12 @@ test.describe('third-party top-bar button adoption', () => {
         const row = page.locator('.sb-subpage-row', { hasText: 'E2E Ext' });
 
         for (const tab of ['appearance', 'interface', 'messages', 'data-security', 'logs']) {
-            await page.evaluate(id => window.SillyBunnyShell.openTab('right', id), tab);
+            await openPage(page, `right:${tab}`);
             await expect(page.locator('#sb-settings-page [aria-current="page"], #sb-settings-page .sb-settings-tab[aria-selected="true"]').first()).toBeVisible();
             await expect(shown, `the drawer is not shown on ${tab}`).toHaveCount(0);
         }
 
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+        await openPage(page, 'right:extensions');
         await expect(row, 'the drawer is a row of the Extensions page').toBeVisible();
         await expect(row).toHaveCount(1);
 

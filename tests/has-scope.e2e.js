@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 async function bootHome(page) {
     await bootApp(page, {
@@ -58,7 +59,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         test('the legacy prompt popup stays hidden once the prompt editor owns the column', async ({ page }) => {
             await bootHome(page);
             await page.evaluate(() => $('#main_api').val('openai').trigger('change'));
-            await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'editor'));
+            await openPage(page, 'left:editor');
             await expect(page.locator('.sb-editor-panel.sb-prompt-owned')).toHaveCount(1, { timeout: 30000 });
             await expect(page.locator('#completion_prompt_manager_popup')).toHaveAttribute('data-sb-prompt-owned', '');
             await expect(page.locator('#completion_prompt_manager_popup')).toHaveCSS('display', 'none');
@@ -100,7 +101,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const portrait = page.locator('#qaPortrait');
             await expect(portrait).toHaveCSS('visibility', 'visible');
 
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'interface'));
+            await openPage(page, 'right:interface');
             await expect(page.locator('#sb-settings-page')).toBeVisible();
             await expect(portrait).toHaveCSS('visibility', 'hidden');
 

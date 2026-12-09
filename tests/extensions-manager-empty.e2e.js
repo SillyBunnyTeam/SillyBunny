@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { bootMiscDialogs, MISC_VIEWPORTS } from './helpers/misc-dialogs.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 test.setTimeout(90000);
 test.use({ serviceWorkers: 'block' });
@@ -13,7 +14,7 @@ for (const viewport of MISC_VIEWPORTS) {
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         });
         await bootMiscDialogs(page, viewport, { admin: false });
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
+        await openPage(page, 'right:extensions');
         await page.locator('#extensions_details').waitFor({ state: 'visible' });
         await page.locator('#extensions_details').click();
         const installed = page.locator('.extensions_info .sb-extensions-section', { has: page.getByText('Installed Extensions', { exact: true }) });

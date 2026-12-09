@@ -6,6 +6,7 @@ import { installFixtureChats, pickFixtureCharacters } from './helpers/fixture-ch
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
+import { openPage } from './support/app/open.js';
 
 // End-to-end coverage for the connection profile change notice: one summary toast per user switch,
 // silent scripted switches, the "Also sets" card line, and the id-keyed View popup.
@@ -184,8 +185,7 @@ async function openChat(page) {
  * @param {string} tab Tab id
  */
 async function openPanel(page, tab) {
-    await page.evaluate(tab => window.SillyBunnyShell.openTab('left', tab), tab);
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    await openPage(page, `left:${tab}`);
     const panel = page.locator(`[data-sb-panel="${tab}"]`);
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;

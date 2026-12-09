@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openPage } from './support/app/open.js';
 
 function makeCharacter(avatar, name, nickname = '') {
     const data = {
@@ -65,7 +66,7 @@ async function openView(page, view) {
     await page.goto('/');
     await waitForAppReady(page, { timeout: 60000 });
     await page.waitForFunction(() => !document.getElementById('preloader'));
-    await page.evaluate(async view => window.SillyBunnyShell.openTab('characters', view), view);
+    await openPage(page, `characters:${view}`);
     await expect(page.locator('.sb-character-list[data-mounted="true"]')).toHaveAttribute('data-view', view);
 }
 
@@ -134,8 +135,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(created).toBeFocused();
         await expect(created).toHaveClass(/flash/);
 
-        await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'editor'));
-        await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+        await openPage(page, 'characters:editor');
+        await openPage(page, 'characters:characters');
         await expect(list.locator('.ds-entity-row')).toHaveCount(3);
         const rowKeys = await list.locator('.ds-entity-row').evaluateAll(rows => rows.map(row => row.dataset.sbListKey));
         expect(new Set(rowKeys).size).toBe(rowKeys.length);
@@ -145,7 +146,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await row.locator('.ch_name').click();
             await waitForChatActivation(page);
             await expect.poll(() => page.evaluate(async () => Number((await import('/script.js')).this_chid))).toBe(characterId);
-            await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
+            await openPage(page, 'characters:characters');
             await expect(list).toBeVisible();
         }
 
@@ -220,13 +221,13 @@ test('opening characters with and without a nickname never reuses the previous f
     await list.locator('[data-sb-list-key="character:qa-character-a.png"] [aria-label="Edit"]').click();
     await expect(page.locator('#character_nickname_pole')).toHaveValue('Ally');
     await page.locator('#sb_character_editor_back').click();
-    await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+    await openPage(page, 'characters:characters');
     await list.locator('[data-sb-list-key="character:qa-character-b.png"] [aria-label="Edit"]').click();
     await expect(page.locator('#character_nickname_pole')).toHaveValue('');
     await page.locator('#character_nickname_pole').fill('Bee');
     await page.locator('#sb_character_editor_save').click();
     await page.locator('#sb_character_editor_back').click();
-    await page.evaluate(async () => window.SillyBunnyShell.openTab('characters', 'characters'));
+    await openPage(page, 'characters:characters');
     await expect(list).toBeVisible();
     await list.locator('[data-sb-list-key="character:qa-character-a.png"] [aria-label="Edit"]').click();
     await expect(page.locator('#character_nickname_pole')).toHaveValue('Ally');

@@ -7,6 +7,7 @@ import { testSetup } from './frontend/frontent-test-utils.js';
 import { DESKTOP, LANDSCAPE_PHONE, matrixViewports, PHONE } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -164,7 +165,7 @@ const toastCalls = page => page.evaluate(() => window.__toastCalls);
 
 async function connectStubModel(page) {
     await page.waitForFunction(() => typeof window.SillyBunnyShell?.openTab === 'function');
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+    await openPage(page, 'left:connections');
     await page.locator('#main_api').selectOption('openai');
     await page.locator('#chat_completion_source').selectOption('custom');
     await page.locator('#custom_api_url_text').fill('http://127.0.0.1:9/v1');
@@ -631,7 +632,7 @@ for (const { label, size } of matrixViewports(VIEWPORTS, [DESKTOP], viewport => 
 
             test('Cancel at the Home button leaves an open settings page where it was', async ({ page }) => {
                 await openWrittenTemporaryChat(page);
-                await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
+                await openPage(page, 'left:connections');
                 await expect(page.locator('#sb-settings-page')).toBeVisible();
 
                 await clickHome(page);

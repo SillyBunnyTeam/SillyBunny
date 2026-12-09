@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 // The phone rule for `.sb-shell-panel-scroller .menu_button` and the compact-mode rule exclude status-page actions.
 // That exclusion must not add specificity, or both rules override the more specific size rules of single controls.
@@ -9,7 +10,7 @@ test.setTimeout(60_000);
 
 test.beforeEach(async ({ page }) => {
     await bootApp(page, { writes: 'stubbed' });
-    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));
+    await openPage(page, 'left:connections');
     await expect(page.locator('.sb-shell-panel-scroller #customize_additional_parameters')).toBeAttached();
 });
 
