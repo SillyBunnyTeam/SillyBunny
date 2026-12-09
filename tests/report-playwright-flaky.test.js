@@ -68,6 +68,18 @@ describe('collectOutcomes', () => {
         ]);
     });
 
+    test('leaves a describe without a title out of a name', () => {
+        const report = makeReport([
+            {
+                title: 'delta.e2e.js',
+                file: 'delta.e2e.js',
+                suites: [{ title: '', file: 'delta.e2e.js', suites: [{ title: 'group', specs: [makeSpec('flakes', 'delta.e2e.js', 7, makeTest('flaky', 'webkit'))] }] }],
+            },
+        ]);
+
+        expect(collectOutcomes(report).flaky.map(entry => entry.name)).toEqual(['delta.e2e.js:7 › group › flakes [webkit]']);
+    });
+
     test('counts a spec once per project that ran it', () => {
         const report = makeReport([
             {
