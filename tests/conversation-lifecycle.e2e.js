@@ -4,7 +4,7 @@ import { bootApp } from './support/app/boot.js';
 
 // New Chat, Branch from Here, Delete Chat, Delete Conversation and the download of a chat, from the surfaces that the
 // mode has today. The members, the worker and the replies that a deletion stops are in `conversation-chatter-after-delete.e2e.js`.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const CONVERSATION_MENU = '#sb_conversation_header [data-sb-conversation-action="open-conversation-menu"]';

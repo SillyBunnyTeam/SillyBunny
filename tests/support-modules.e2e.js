@@ -6,6 +6,7 @@ import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 /*
  * The behaviour of `bootApp()` and `openPage()` that a fake page cannot show: what the app does with the answers that they
@@ -13,8 +14,6 @@ import { openPage } from './support/app/open.js';
  * tests/unit/support-app-boot.test.js and tests/unit/support-app-open.test.js.
  */
 
-// The settings route and the write stubs only see the requests of a page when no service worker answers them first.
-test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
 
 const MARKER_KEY = 'sbSupportModulesMarker';
@@ -104,263 +103,267 @@ const saveMarkerFromPage = (page, value) => page.evaluate(async ({ key, marker }
     return { status: saved.status, answer: await saved.json(), version: settings._version };
 }, { key: MARKER_KEY, marker: value });
 
-test.describe('bootApp', () => {
-    test('a fresh account that shows Welcome is answered and booted to ready', async ({ page }) => {
-        await rememberWelcome(page);
+// Start-up timing differs most between the engines (the first-run Welcome walk, the end of the preloader, a settings page
+// that scales in), and `bootApp()` and `openPage()` are the start of the app and of a settings page for every spec.
+inEngines(() => {
+    test.describe('bootApp', () => {
+        test('a fresh account that shows Welcome is answered and booted to ready', async ({ page }) => {
+            await rememberWelcome(page);
 
-        await bootApp(page, {
-            writes: 'stubbed',
-            settings: (settings) => {
-                settings.firstRun = true;
-                applyWelcomeSettings(settings, { welcome: 'never-seen' });
-            },
+            await bootApp(page, {
+                writes: 'stubbed',
+                settings: (settings) => {
+                    settings.firstRun = true;
+                    applyWelcomeSettings(settings, { welcome: 'never-seen' });
+                },
+            });
+
+            expect(await page.evaluate(() => window.__welcomeWasOpen)).toBe(true);
+            await expect(page.locator('dialog[open]')).toHaveCount(0);
+            expect(await page.evaluate(() => window.SillyTavern.getContext().name1)).toBe('Test User');
+            expect(await page.evaluate(() => Boolean(document.getElementById('preloader')))).toBe(false);
         });
 
-        expect(await page.evaluate(() => window.__welcomeWasOpen)).toBe(true);
-        await expect(page.locator('dialog[open]')).toHaveCount(0);
-        expect(await page.evaluate(() => window.SillyTavern.getContext().name1)).toBe('Test User');
-        expect(await page.evaluate(() => Boolean(document.getElementById('preloader')))).toBe(false);
-    });
+        test('an account that has finished its first run boots with no Welcome dialog', async ({ page }) => {
+            await rememberWelcome(page);
 
-    test('an account that has finished its first run boots with no Welcome dialog', async ({ page }) => {
-        await rememberWelcome(page);
+            await bootApp(page, { writes: 'stubbed' });
 
-        await bootApp(page, { writes: 'stubbed' });
-
-        expect(await page.evaluate(() => window.__welcomeWasOpen)).toBe(false);
-    });
-
-    test('firstRun: show leaves Welcome open for a spec that tests it', async ({ page }) => {
-        await bootApp(page, {
-            writes: 'stubbed',
-            firstRun: 'show',
-            settings: (settings) => {
-                settings.firstRun = false;
-                applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
-            },
+            expect(await page.evaluate(() => window.__welcomeWasOpen)).toBe(false);
         });
 
-        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
-    });
+        test('firstRun: show leaves Welcome open for a spec that tests it', async ({ page }) => {
+            await bootApp(page, {
+                writes: 'stubbed',
+                firstRun: 'show',
+                settings: (settings) => {
+                    settings.firstRun = false;
+                    applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
+                },
+            });
 
-    test('backend and settings reach the app, and the settings function reaches the rest of the answer', async ({ page }) => {
-        await bootApp(page, {
-            writes: 'stubbed',
-            backend: 'textgenerationwebui',
-            settings: (settings, answer) => {
-                settings.power_user.reduced_motion = false;
-                settings.power_user.sb_support_marker = 'set';
-                answer.world_names = ['sb-support-book'];
-            },
+            await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
         });
 
-        const state = await page.evaluate(async () => {
-            const { getRequestHeaders } = await import('/script.js');
-            const { power_user } = await import('/scripts/power-user.js');
-            const read = await fetch('/api/settings/get', { method: 'POST', headers: getRequestHeaders(), body: '{}' });
-            return {
-                mainApi: window.SillyTavern.getContext().mainApi,
-                selected: document.getElementById('main_api').value,
-                reducedMotion: power_user.reduced_motion,
-                marker: power_user.sb_support_marker,
-                worldNames: (await read.json()).world_names,
-            };
+        test('backend and settings reach the app, and the settings function reaches the rest of the answer', async ({ page }) => {
+            await bootApp(page, {
+                writes: 'stubbed',
+                backend: 'textgenerationwebui',
+                settings: (settings, answer) => {
+                    settings.power_user.reduced_motion = false;
+                    settings.power_user.sb_support_marker = 'set';
+                    answer.world_names = ['sb-support-book'];
+                },
+            });
+
+            const state = await page.evaluate(async () => {
+                const { getRequestHeaders } = await import('/script.js');
+                const { power_user } = await import('/scripts/power-user.js');
+                const read = await fetch('/api/settings/get', { method: 'POST', headers: getRequestHeaders(), body: '{}' });
+                return {
+                    mainApi: window.SillyTavern.getContext().mainApi,
+                    selected: document.getElementById('main_api').value,
+                    reducedMotion: power_user.reduced_motion,
+                    marker: power_user.sb_support_marker,
+                    worldNames: (await read.json()).world_names,
+                };
+            });
+
+            expect(state).toEqual({ mainApi: 'textgenerationwebui', selected: 'textgenerationwebui', reducedMotion: false, marker: 'set', worldNames: ['sb-support-book'] });
         });
 
-        expect(state).toEqual({ mainApi: 'textgenerationwebui', selected: 'textgenerationwebui', reducedMotion: false, marker: 'set', worldNames: ['sb-support-book'] });
-    });
+        test('a settings function that throws fails the boot at once, with its message', async ({ page }) => {
+            const started = Date.now();
 
-    test('a settings function that throws fails the boot at once, with its message', async ({ page }) => {
-        const started = Date.now();
+            await expect(bootApp(page, { writes: 'stubbed', settings: () => { throw new Error('the fixture is missing'); } }))
+                .rejects.toThrow('The settings answer of the boot could not be built: the fixture is missing');
+            expect(Date.now() - started).toBeLessThan(30_000);
+        });
 
-        await expect(bootApp(page, { writes: 'stubbed', settings: () => { throw new Error('the fixture is missing'); } }))
-            .rejects.toThrow('The settings answer of the boot could not be built: the fixture is missing');
-        expect(Date.now() - started).toBeLessThan(30_000);
-    });
+        test('writes: stubbed keeps a save from the server', async ({ page, request }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            expect(writesAreStubbed(page)).toBe(true);
 
-    test('writes: stubbed keeps a save from the server', async ({ page, request }) => {
-        await bootApp(page, { writes: 'stubbed' });
-        expect(writesAreStubbed(page)).toBe(true);
-
-        const saved = await saveMarkerFromPage(page, 'stubbed');
-
-        expect(saved.status).toBe(200);
-        expect(saved.answer).toEqual({ result: 'ok', version: saved.version + 1 });
-        expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
-    });
-
-    test('writes: real lets a save reach the account of the worker', async ({ page, request, baseURL }) => {
-        assertIsolatedServer(baseURL, 'Support modules');
-        await bootApp(page, { writes: 'real' });
-        expect(writesAreStubbed(page)).toBe(false);
-
-        try {
-            const saved = await saveMarkerFromPage(page, 'real');
+            const saved = await saveMarkerFromPage(page, 'stubbed');
 
             expect(saved.status).toBe(200);
-            expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBe('real');
-        } finally {
-            const restored = await readServerSettings(request);
-            delete restored.accountStorage[MARKER_KEY];
-            await request.post('/api/settings/save', { headers: await csrfHeaders(request), data: restored });
-        }
-        expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
-    });
-
-    test('path starts the page at an address of the app, with its query string', async ({ page }) => {
-        await bootApp(page, { writes: 'stubbed', path: '/?x=1' });
-
-        expect(new URL(page.url()).search).toBe('?x=1');
-        expect(await page.evaluate(() => Boolean(window.SillyTavern.getContext().eventSource.autoFireLastArgs.has('app_ready')))).toBe(true);
-    });
-
-    test('reloadApp loads the page again with the same answers and returns when it takes input', async ({ page }) => {
-        await bootApp(page, { writes: 'stubbed', backend: 'novel' });
-        await page.evaluate(() => { window.__beforeReload = true; });
-
-        await reloadApp(page);
-
-        expect(await page.evaluate(() => window.__beforeReload)).toBeUndefined();
-        expect(await page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('novel');
-    });
-});
-
-test.describe('waitUntilReady', () => {
-    const appHasFired = page => page.evaluate(() => ({
-        ready: Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')),
-        preloader: Boolean(document.getElementById('preloader')),
-    }));
-
-    test('returns when the app of a page that the spec loaded has fired app_ready', async ({ page }) => {
-        await page.goto('/', { waitUntil: 'commit' });
-
-        await waitUntilReady(page);
-
-        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
-    });
-
-    test('waits for the app that starts under an open Welcome dialog, and leaves the dialog open', async ({ page }) => {
-        // An account that has finished its first run opens Welcome at startup and goes on starting under it.
-        await bootApp(page, {
-            writes: 'stubbed',
-            firstRun: 'show',
-            settings: (settings) => {
-                settings.firstRun = false;
-                applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
-            },
+            expect(saved.answer).toEqual({ result: 'ok', version: saved.version + 1 });
+            expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
         });
-        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
 
-        await waitUntilReady(page);
+        test('writes: real lets a save reach the account of the worker', async ({ page, request, baseURL }) => {
+            assertIsolatedServer(baseURL, 'Support modules');
+            await bootApp(page, { writes: 'real' });
+            expect(writesAreStubbed(page)).toBe(false);
 
-        expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
-        await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
+            try {
+                const saved = await saveMarkerFromPage(page, 'real');
+
+                expect(saved.status).toBe(200);
+                expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBe('real');
+            } finally {
+                const restored = await readServerSettings(request);
+                delete restored.accountStorage[MARKER_KEY];
+                await request.post('/api/settings/save', { headers: await csrfHeaders(request), data: restored });
+            }
+            expect((await readServerSettings(request)).accountStorage?.[MARKER_KEY]).toBeUndefined();
+        });
+
+        test('path starts the page at an address of the app, with its query string', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed', path: '/?x=1' });
+
+            expect(new URL(page.url()).search).toBe('?x=1');
+            expect(await page.evaluate(() => Boolean(window.SillyTavern.getContext().eventSource.autoFireLastArgs.has('app_ready')))).toBe(true);
+        });
+
+        test('reloadApp loads the page again with the same answers and returns when it takes input', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed', backend: 'novel' });
+            await page.evaluate(() => { window.__beforeReload = true; });
+
+            await reloadApp(page);
+
+            expect(await page.evaluate(() => window.__beforeReload)).toBeUndefined();
+            expect(await page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('novel');
+        });
     });
-});
 
-test.describe('a stubbed write that reaches the server', () => {
-    const WHILE_GOING_ON = 'a save through a route that ends in continue() while the test goes on';
-    const LAST_STEP = 'a save through a route that ends in continue() as the last step of the test';
-    const SENT_ON = 'a save through a route that ends in fallback()';
-    const NEXT_TEST = 'a test that follows a failed one is not blamed';
-    const REQUEST = 'POST /api/settings/save reached the server, but this page asked for stubbed writes.';
-    const FIX = 'end it in route.fallback()';
+    test.describe('waitUntilReady', () => {
+        const appHasFired = page => page.evaluate(() => ({
+            ready: Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready')),
+            preloader: Boolean(document.getElementById('preloader')),
+        }));
 
-    test('fails the test that made it, with the request and the way to fix it, and no other test', async ({ browserName }, testInfo) => {
-        test.setTimeout(180_000);
+        test('returns when the app of a page that the spec loaded has fired app_ready', async ({ page }) => {
+            await page.goto('/', { waitUntil: 'commit' });
 
-        const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('fail'), 'fail');
+            await waitUntilReady(page);
 
-        for (const title of [WHILE_GOING_ON, LAST_STEP]) {
-            expect(outcomes[title].status, title).toBe('failed');
-            expect(outcomes[title].message, title).toContain(REQUEST);
-            expect(outcomes[title].message, title).toContain(FIX);
-        }
-        expect(outcomes[SENT_ON].status).toBe('passed');
-        expect(outcomes[NEXT_TEST].status).toBe('passed');
+            expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+        });
+
+        test('waits for the app that starts under an open Welcome dialog, and leaves the dialog open', async ({ page }) => {
+        // An account that has finished its first run opens Welcome at startup and goes on starting under it.
+            await bootApp(page, {
+                writes: 'stubbed',
+                firstRun: 'show',
+                settings: (settings) => {
+                    settings.firstRun = false;
+                    applyWelcomeSettings(settings, { welcome: 'show-at-startup' });
+                },
+            });
+            await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
+
+            await waitUntilReady(page);
+
+            expect(await appHasFired(page)).toEqual({ ready: true, preloader: false });
+            await expect(page.locator(WELCOME_SELECTOR)).toBeVisible();
+        });
     });
 
-    test('only annotates the test that made it while the guard is set to report', async ({ browserName }, testInfo) => {
-        test.setTimeout(180_000);
+    test.describe('a stubbed write that reaches the server', () => {
+        const WHILE_GOING_ON = 'a save through a route that ends in continue() while the test goes on';
+        const LAST_STEP = 'a save through a route that ends in continue() as the last step of the test';
+        const SENT_ON = 'a save through a route that ends in fallback()';
+        const NEXT_TEST = 'a test that follows a failed one is not blamed';
+        const REQUEST = 'POST /api/settings/save reached the server, but this page asked for stubbed writes.';
+        const FIX = 'end it in route.fallback()';
 
-        const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('report'), 'report');
+        test('fails the test that made it, with the request and the way to fix it, and no other test', async ({ browserName }, testInfo) => {
+            test.setTimeout(180_000);
 
-        for (const title of [WHILE_GOING_ON, LAST_STEP]) {
-            expect(outcomes[title].status, title).toBe('passed');
-            expect(outcomes[title].annotations, title).toHaveLength(1);
-            expect(outcomes[title].annotations[0], title).toContain(REQUEST);
-        }
-        expect(outcomes[SENT_ON].annotations).toEqual([]);
-        expect(outcomes[NEXT_TEST].annotations).toEqual([]);
+            const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('fail'), 'fail');
+
+            for (const title of [WHILE_GOING_ON, LAST_STEP]) {
+                expect(outcomes[title].status, title).toBe('failed');
+                expect(outcomes[title].message, title).toContain(REQUEST);
+                expect(outcomes[title].message, title).toContain(FIX);
+            }
+            expect(outcomes[SENT_ON].status).toBe('passed');
+            expect(outcomes[NEXT_TEST].status).toBe('passed');
+        });
+
+        test('only annotates the test that made it while the guard is set to report', async ({ browserName }, testInfo) => {
+            test.setTimeout(180_000);
+
+            const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('report'), 'report');
+
+            for (const title of [WHILE_GOING_ON, LAST_STEP]) {
+                expect(outcomes[title].status, title).toBe('passed');
+                expect(outcomes[title].annotations, title).toHaveLength(1);
+                expect(outcomes[title].annotations[0], title).toContain(REQUEST);
+            }
+            expect(outcomes[SENT_ON].annotations).toEqual([]);
+            expect(outcomes[NEXT_TEST].annotations).toEqual([]);
+        });
     });
-});
 
-test.describe('openPage', () => {
-    test('returns only after the opening animation of the settings page has ended', async ({ page }) => {
+    test.describe('openPage', () => {
+        test('returns only after the opening animation of the settings page has ended', async ({ page }) => {
         // The page scales in for a quarter of a second, which the steps before the end of `openPage()` can outlast on a quiet
         // machine. A slower animation makes a return that does not wait for the end show.
-        await page.addInitScript(() => {
-            window.__pageAnimations = 0;
-            const animate = Element.prototype.animate;
-            Element.prototype.animate = function (keyframes, options) {
-                if (this.id !== 'sb-settings-page') return animate.call(this, keyframes, options);
-                window.__pageAnimations++;
-                return animate.call(this, keyframes, { ...options, duration: 2500 });
-            };
+            await page.addInitScript(() => {
+                window.__pageAnimations = 0;
+                const animate = Element.prototype.animate;
+                Element.prototype.animate = function (keyframes, options) {
+                    if (this.id !== 'sb-settings-page') return animate.call(this, keyframes, options);
+                    window.__pageAnimations++;
+                    return animate.call(this, keyframes, { ...options, duration: 2500 });
+                };
+            });
+            await bootApp(page, { writes: 'stubbed', settings: (settings) => { settings.power_user.reduced_motion = false; } });
+
+            // A bare openTab() returns while the page still scales in, which is what a click right after it meets.
+            const whileOpening = await page.evaluate(() => {
+                window.SillyBunnyShell.openTab('right', 'appearance');
+                const host = document.getElementById('sb-settings-page');
+                return { opening: host.classList.contains('sb-settings-page--opening'), animating: host.getAnimations().length > 0 };
+            });
+            expect(whileOpening).toEqual({ opening: true, animating: true });
+            await page.locator('#sb-settings-close').evaluate(button => button.click());
+            await expect(page.locator('#sb-settings-page')).toBeHidden();
+            const animatedBefore = await page.evaluate(() => window.__pageAnimations);
+
+            await openPage(page, 'right:appearance');
+
+            const atReturn = await page.evaluate(() => {
+                const host = document.getElementById('sb-settings-page');
+                return {
+                    hidden: host.hidden,
+                    opening: host.classList.contains('sb-settings-page--opening'),
+                    animations: host.getAnimations().length,
+                    panel: document.querySelector('[data-sb-panel="appearance"]')?.getAttribute('aria-hidden'),
+                    busy: document.querySelectorAll('[data-sb-panel="appearance"][aria-busy="true"]').length,
+                    animated: window.__pageAnimations,
+                };
+            });
+            // The page did animate during this open, so that the empty list of animations at return is the end of one.
+            expect(atReturn.animated).toBeGreaterThan(animatedBefore);
+            expect({ ...atReturn, animated: undefined }).toEqual({ hidden: false, opening: false, animations: 0, panel: 'false', busy: 0, animated: undefined });
         });
-        await bootApp(page, { writes: 'stubbed', settings: (settings) => { settings.power_user.reduced_motion = false; } });
 
-        // A bare openTab() returns while the page still scales in, which is what a click right after it meets.
-        const whileOpening = await page.evaluate(() => {
-            window.SillyBunnyShell.openTab('right', 'appearance');
-            const host = document.getElementById('sb-settings-page');
-            return { opening: host.classList.contains('sb-settings-page--opening'), animating: host.getAnimations().length > 0 };
+        test('opens every settings page, one after the other, each shown and still', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+
+            for (const id of SETTINGS_PAGES) {
+                await openPage(page, id);
+                expect({ id, ...await readHost(page) }).toEqual({ id, open: 'true', animations: 0 });
+                await expect(page.locator(`[data-sb-panel="${id.split(':')[1]}"]`)).toHaveAttribute('aria-hidden', 'false');
+            }
         });
-        expect(whileOpening).toEqual({ opening: true, animating: true });
-        await page.locator('#sb-settings-close').evaluate(button => button.click());
-        await expect(page.locator('#sb-settings-page')).toBeHidden();
-        const animatedBefore = await page.evaluate(() => window.__pageAnimations);
 
-        await openPage(page, 'right:appearance');
+        test('opens every page of the Characters shell, one after the other, each still', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
 
-        const atReturn = await page.evaluate(() => {
-            const host = document.getElementById('sb-settings-page');
-            return {
-                hidden: host.hidden,
-                opening: host.classList.contains('sb-settings-page--opening'),
-                animations: host.getAnimations().length,
-                panel: document.querySelector('[data-sb-panel="appearance"]')?.getAttribute('aria-hidden'),
-                busy: document.querySelectorAll('[data-sb-panel="appearance"][aria-busy="true"]').length,
-                animated: window.__pageAnimations,
-            };
+            for (const id of CHARACTERS_PAGES) {
+                await openPage(page, id);
+                expect({ id, ...await readHost(page) }).toEqual({ id, open: 'true', animations: 0 });
+            }
         });
-        // The page did animate during this open, so that the empty list of animations at return is the end of one.
-        expect(atReturn.animated).toBeGreaterThan(animatedBefore);
-        expect({ ...atReturn, animated: undefined }).toEqual({ hidden: false, opening: false, animations: 0, panel: 'false', busy: 0, animated: undefined });
-    });
 
-    test('opens every settings page, one after the other, each shown and still', async ({ page }) => {
-        await bootApp(page, { writes: 'stubbed' });
+        test('names the known pages when it gets an id that does not exist', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
 
-        for (const id of SETTINGS_PAGES) {
-            await openPage(page, id);
-            expect({ id, ...await readHost(page) }).toEqual({ id, open: 'true', animations: 0 });
-            await expect(page.locator(`[data-sb-panel="${id.split(':')[1]}"]`)).toHaveAttribute('aria-hidden', 'false');
-        }
-    });
-
-    test('opens every page of the Characters shell, one after the other, each still', async ({ page }) => {
-        await bootApp(page, { writes: 'stubbed' });
-
-        for (const id of CHARACTERS_PAGES) {
-            await openPage(page, id);
-            expect({ id, ...await readHost(page) }).toEqual({ id, open: 'true', animations: 0 });
-        }
-    });
-
-    test('names the known pages when it gets an id that does not exist', async ({ page }) => {
-        await bootApp(page, { writes: 'stubbed' });
-
-        await expect(openPage(page, 'right:backgrounds')).rejects.toThrow(/known ids are left:connections/);
+            await expect(openPage(page, 'right:backgrounds')).rejects.toThrow(/known ids are left:connections/);
+        });
     });
 });

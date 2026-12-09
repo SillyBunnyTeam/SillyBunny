@@ -8,7 +8,6 @@ import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import { stubWrites } from './support/app/writes.js';
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
 
 const VIEWPORTS = [

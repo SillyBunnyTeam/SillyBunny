@@ -7,7 +7,6 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 // has either a CloseWatcher (Chromium for Android) or only the history sentinel (Safari on iOS, Firefox for Android).
 
 test.use({
-    serviceWorkers: 'block',
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,

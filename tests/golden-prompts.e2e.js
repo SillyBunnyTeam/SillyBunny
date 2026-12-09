@@ -13,7 +13,6 @@ import {
 } from './util/golden-prompts.js';
 
 test.use({
-    serviceWorkers: 'block',
     contextOptions: {
         reducedMotion: 'reduce',
         timezoneId: 'UTC',

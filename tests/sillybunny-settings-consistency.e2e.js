@@ -5,7 +5,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const BACKENDS = ['openai', 'textgenerationwebui', 'kobold', 'koboldhorde', 'novel'];
 const TEXT_BACKENDS = ['textgenerationwebui', 'kobold', 'novel'];

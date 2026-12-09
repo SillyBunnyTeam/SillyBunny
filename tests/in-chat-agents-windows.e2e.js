@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openEditorAgents } from './helpers/in-chat-agents-editor.js';
 import { seedCompanionPanel } from './helpers/in-chat-agents-companion-panel.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function setupWindowSurface(page, baseURL, width) {
     const driver = await openEditorAgents(page, baseURL, width, { writes: 'stubbed' });

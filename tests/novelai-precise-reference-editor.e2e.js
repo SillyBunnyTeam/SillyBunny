@@ -7,7 +7,7 @@ import { openPage } from './support/app/open.js';
 
 const SCREENSHOT_DIR = process.env.PR872_SCREENSHOT_DIR || '';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 function recordSaves(page) {
     const saved = [];

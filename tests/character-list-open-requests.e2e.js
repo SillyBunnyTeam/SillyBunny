@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import { assetRouteRegex, matchesAssetPath } from './helpers/frontend-asset-url.js';
 import { bootApp } from './support/app/boot.js';
 
-// The page's own requests are the subject, so no service worker may answer them.
-test.use({ serviceWorkers: 'block' });
 
 test('the sheets of the Characters list are requested while its module is still loading', async ({ page }) => {
     await bootApp(page, { writes: 'stubbed' });

@@ -9,7 +9,7 @@ import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { TOAST_SELECTOR } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 
 const FAILURES = {
     '401json': [401, 'application/json', '{"error":{"message":"Incorrect API key provided: sk-bad.","type":"invalid_request_error"}}'],

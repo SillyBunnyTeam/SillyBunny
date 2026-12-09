@@ -6,7 +6,7 @@ import { openPage } from './support/app/open.js';
 // Selection controls and per-device settings: the Slider Mode choice, the one Top Bar Label for every width, the Quick Access
 // slots that exist only on the desktop bar, and the Chat Completion presets that became select rows over their upstream radios.
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];

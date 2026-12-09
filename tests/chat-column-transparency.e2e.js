@@ -24,7 +24,7 @@ const USER_BLOCK = '#chat .mes[is_user="true"]:not(.smallSysMes) .mes_block';
 const OPAQUE_TINT_ALPHA = 0.9;
 
 // Only computed colors are read, so no motion setting is needed.
-test.use({ viewport: { width: 1920, height: 1080 }, serviceWorkers: 'block' });
+test.use({ viewport: { width: 1920, height: 1080 } });
 
 /** Read the engine's relative-color alpha precision from a literal theme tint. */
 async function readResolvedTintAlpha(page, tint) {

@@ -11,7 +11,7 @@ import { openPage } from './support/app/open.js';
 // title is not cut where the bar has room for it.
 // Run with: SILLYBUNNY_TEST_BASE_URL=http://127.0.0.1:<port> npx playwright test mobile-compact-density-clipping.e2e.js
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' }, isMobile: true, hasTouch: true });
+test.use({ contextOptions: { reducedMotion: 'reduce' }, isMobile: true, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
 /** The width from which the top bar has room for its default title "SillyBunny". */

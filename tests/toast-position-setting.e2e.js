@@ -9,7 +9,7 @@ import { openPage } from './support/app/open.js';
 // toasts (#toast_position). Each choice is saved, and moves the next message of its own form and no other.
 
 // A fade replaces the slide, so a box that the test measures is not moving.
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 // Where a notification at Bottom Left can be seen to sit. On a phone it may be as wide as the window and then has no side,

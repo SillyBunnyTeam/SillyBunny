@@ -22,7 +22,6 @@ import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({
-    serviceWorkers: 'block',
     contextOptions: { reducedMotion: 'reduce' },
 });
 const mounted = new WeakMap();

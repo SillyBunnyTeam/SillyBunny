@@ -16,7 +16,6 @@ import { stubWrites } from './support/app/writes.js';
  * have to boot. The clock is Playwright's, so a breath and a blink are read at exact times.
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
 
 /** `steps` are the device pixels per art pixel to check, the first being the fixed step of the screen. */

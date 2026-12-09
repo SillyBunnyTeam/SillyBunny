@@ -5,10 +5,7 @@ import { assetRouteRegex } from './helpers/frontend-asset-url.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 
 // The editors' shared rules live in a deferred sheet. The sheet is held back here until the test lets it go, so an
-// editor that painted before the sheet applied would show its header unstyled. A service worker would answer the held
-// request from its cache.
-test.use({ serviceWorkers: 'block' });
-
+// editor that painted before the sheet applied would show its header unstyled.
 const CHROME_SHEET = assetRouteRegex('/css/sillybunny-character-editor.css');
 const HELD_FRAMES = 12;
 const SETTLE_FRAMES = 60;

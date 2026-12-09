@@ -10,7 +10,7 @@ import { getWatchEntriesForApi } from '../public/scripts/extensions/connection-m
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const BACKEND_CATEGORY_TITLE = ':scope > .sb-settings-flat-header .sb-settings-category-title, :scope > .sb-settings-flat-header b';
 

@@ -9,7 +9,7 @@ import { bootApp, reloadApp } from './support/app/boot.js';
 // Pins of a conversation: the Pinned mark under a bubble, the line between the messages that says a message was pinned, the
 // time of the pin that the line is drawn from, and Pinned Messages in the header menu. The line is never a record of the chat,
 // so the tests also look at what reads the chat: the prompt, the summary of the list and a reply that the server wrote.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const COMPOSER = '#sb_conversation_input';

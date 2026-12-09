@@ -5,7 +5,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { DESKTOP, matrixViewports } from './helpers/matrix.js';
 import { reloadApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
 
 const VIEWPORTS = [

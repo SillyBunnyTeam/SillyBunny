@@ -4,7 +4,7 @@ import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const MANUAL_BOOK = 'Pathfinder test memory';
 const ATTACHED_BOOK = 'Attached Pathfinder lorebook with a long name '.repeat(4).trim();

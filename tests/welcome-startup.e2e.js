@@ -10,7 +10,7 @@ import { bootApp, reloadApp, waitUntilReady } from './support/app/boot.js';
  * not about Welcome keep it closed with a shared helper, so none of them answers for it here.
  */
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;

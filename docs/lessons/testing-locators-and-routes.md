@@ -64,9 +64,9 @@
 
 ## Service workers hide requests from `page.route()`
 
-- **Rule:** A spec that fails or stubs a request with `page.route()` sets `test.use({ serviceWorkers: 'block' })`. The Firefox, WebKit and audit configs set it; `tests/playwright.config.js` (Chromium) does not.
+- **Rule:** Leave service workers blocked: `tests/playwright.config.js` sets `serviceWorkers: 'block'` for every config that spreads it. A context that a spec makes with `browser.newContext()` states it itself, and a spec that tests the worker states `test.use({ serviceWorkers: 'allow' })`.
 - **Why:** Once `/sw.js` controls the page, `page.route()` misses the requests that the worker answers. The failure is never injected, or the stub is skipped and the write reaches the real test server.
-- **Guard:** partial: `tests/e2e-smoke-config.test.js` asserts it for the WebKit and Firefox configs; a Chromium spec that stubs requests without `test.use` is not caught.
+- **Guard:** partial: `tests/e2e-smoke-config.test.js` asserts it for the configs; a `browser.newContext()` without the option is not caught.
 
 ## The last route that a page registers runs first
 

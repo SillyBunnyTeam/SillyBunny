@@ -6,7 +6,7 @@ import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const VIEWPORTS = [
     { name: 'desktop', width: 1440, height: 900 },

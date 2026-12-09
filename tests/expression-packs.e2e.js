@@ -10,7 +10,7 @@ import { bootApp } from './support/app/boot.js';
  * The expression packs of Reisen and Tewi, read through the real server and the real Expressions extension. Like the
  * card spec, it needs a data root that was seeded from the bundled content, which a fresh one is.
  */
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;

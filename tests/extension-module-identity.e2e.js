@@ -3,7 +3,6 @@ import { matchesAssetPath, normalizeAssetPathname } from './helpers/frontend-ass
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const PROVIDER = 'OpenAI Compatible';
 const MODEL = 'sb-module-identity-model';

@@ -5,7 +5,7 @@ import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
 
 // Bowser reads an Android user agent without the Mobile token as a tablet, which makes the app's isMobile() true.

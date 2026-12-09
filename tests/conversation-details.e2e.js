@@ -4,7 +4,7 @@ import { showToasts } from './helpers/maintainer-server.js';
 
 // The details window of a conversation: each page at the Dialog tier on a desktop, with every row saving as it changes. The
 // phone's bottom sheet has its own describe below. The data that a page changes is read back from the server, not from the page.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const TALK = [

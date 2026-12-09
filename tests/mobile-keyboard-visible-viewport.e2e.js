@@ -16,7 +16,6 @@ test.use({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
-    serviceWorkers: 'block',
     contextOptions: { reducedMotion: 'reduce' },
 });
 test.describe.configure({ timeout: 90_000 });

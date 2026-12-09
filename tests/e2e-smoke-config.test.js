@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
 
 import { SMOKE_SPECS, SMOKE_TAGGED_SPECS } from './e2e-smoke-specs.js';
+import baseConfig from './playwright.config.js';
 import smokeConfig from './playwright.smoke.config.js';
-import webkitConfig, { DIALOG_SPECS, TIMING_SPECS } from './playwright.webkit.config.js';
-import firefoxConfig, { FIREFOX_SPECS, NOT_RUNNABLE_IN_FIREFOX } from './playwright.firefox.config.js';
+import auditConfig from './playwright.audit.config.js';
+import webkitConfig, { TIMING_SPECS } from './playwright.webkit.config.js';
+import firefoxConfig from './playwright.firefox.config.js';
 import { parsePrimeCliArgs, resolvePrimeBrowser } from './e2e-servers-prime.js';
 
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -16,8 +18,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
     test.each([
         ['SMOKE_SPECS', SMOKE_SPECS],
         ['SMOKE_TAGGED_SPECS', SMOKE_TAGGED_SPECS],
-        ['DIALOG_SPECS (WebKit)', DIALOG_SPECS],
-        ['FIREFOX_SPECS', FIREFOX_SPECS],
+        ['TIMING_SPECS', TIMING_SPECS],
     ])('%s lists unique existing e2e specs outside audit/ and foundation/', (_label, specs) => {
         expect(specs.length).toBeGreaterThan(0);
         expect(new Set(specs).size).toBe(specs.length);
@@ -53,7 +54,17 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         }
     });
 
-    test('WebKit and Firefox configs block service workers and keep browser projects explicit', () => {
+    test('every config that spreads the base blocks service workers, and no project says otherwise', () => {
+        expect(baseConfig.use.serviceWorkers).toBe('block');
+        for (const config of [smokeConfig, webkitConfig, firefoxConfig, auditConfig]) {
+            expect(config.use.serviceWorkers).toBe('block');
+            for (const project of config.projects ?? []) {
+                expect(project.use).not.toHaveProperty('serviceWorkers');
+            }
+        }
+    });
+
+    test('WebKit and Firefox configs keep browser projects explicit', () => {
         // Timing specs need the CPU alone, so a local run starts the two projects one after the other.
         for (const browser of ['webkit', 'firefox']) {
             const base = `playwright test --config playwright.${browser}.config.js`;
@@ -63,7 +74,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         for (const [browser, config] of [['webkit', webkitConfig], ['firefox', firefoxConfig]]) {
             expect(config.projects.map(project => project.name)).toEqual([browser, `${browser}-timing`]);
             for (const project of config.projects) {
-                expect(project.use).toEqual({ browserName: browser, serviceWorkers: 'block' });
+                expect(project.use).toEqual({ browserName: browser });
             }
         }
         expect(webkitConfig.timeout).toBe(60_000);
@@ -78,7 +89,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
     test('the frame-timing specs run in their own one-worker project and in no other', () => {
         expect(TIMING_SPECS.length).toBeGreaterThan(0);
         for (const spec of TIMING_SPECS) {
-            expect(DIALOG_SPECS).toContain(spec);
+            expect(fs.readFileSync(path.join(testsDirectory, `${spec}.e2e.js`), 'utf8')).toContain('inEngines(');
         }
 
         for (const config of [webkitConfig, firefoxConfig]) {
@@ -99,13 +110,32 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         }
     });
 
-    test('Firefox exclusions each document a reason and a RegExp pattern', () => {
-        expect(NOT_RUNNABLE_IN_FIREFOX.length).toBeGreaterThan(0);
-        for (const entry of NOT_RUNNABLE_IN_FIREFOX) {
-            expect(typeof entry.reason).toBe('string');
-            expect(entry.reason.trim().length).toBeGreaterThan(0);
-            expect(entry.pattern).toBeInstanceOf(RegExp);
+    test('WebKit and Firefox select by engine tag and drop only their own exclusion tag', () => {
+        expect(webkitConfig.grep).toEqual(/@engines/);
+        expect(webkitConfig.grepInvert).toEqual(/@no-webkit/);
+        expect(firefoxConfig.grep).toEqual(/@engines/);
+        expect(firefoxConfig.grepInvert).toEqual(/@no-firefox/);
+        for (const config of [webkitConfig, firefoxConfig]) {
+            expect(config.testMatch).toBe('*.e2e.js');
         }
+    });
+
+    test('an engine exclusion tag has a comment in its spec that names the engine behaviour', () => {
+        const engineNames = { '@no-firefox': /Firefox|Gecko/, '@no-webkit': /WebKit|Safari/ };
+        const specs = fs.readdirSync(testsDirectory).filter(name => name.endsWith('.e2e.js'));
+        let tagged = 0;
+        for (const spec of specs) {
+            const source = fs.readFileSync(path.join(testsDirectory, spec), 'utf8');
+            for (const [tag, engine] of Object.entries(engineNames)) {
+                if (!source.includes(`'${tag}'`)) {
+                    continue;
+                }
+                tagged++;
+                const comments = source.split('\n').filter(line => line.trim().startsWith('//')).join('\n');
+                expect({ spec, tag, reason: engine.test(comments) }).toEqual({ spec, tag, reason: true });
+            }
+        }
+        expect(tagged).toBeGreaterThan(0);
     });
 
     test('server priming CLI supports chromium, webkit, and firefox and rejects unknown inputs', () => {

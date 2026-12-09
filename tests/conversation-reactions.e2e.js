@@ -9,7 +9,7 @@ import { bootApp, reloadApp } from './support/app/boot.js';
 
 // Reactions of a conversation: the chips under a message, the two quick emoji and More Reactions of the toolbar, the six and
 // More of the menu and the phone sheet, the list of who reacted, and the old object that the first version stored.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const ROUTE_PREFIX = '/api/sillybunny-conversation';

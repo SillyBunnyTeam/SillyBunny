@@ -15,7 +15,7 @@ import { bootApp, reloadApp } from './support/app/boot.js';
  * here stubs the library. The picture is a file in `public/img/sillybunny/`; a spec does not need it to be there,
  * because the figure is sized from the registry before the file loads, but a run that looks at the picture does.
  */
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const STARTUP_TIMEOUT = 30_000;

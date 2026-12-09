@@ -7,7 +7,7 @@ import { openPage } from './support/app/open.js';
 // Customize > Appearance: Custom CSS is a row of the UI Theme group that opens a Window with the editor, and
 // "Reset Theme to Default Libadwaita Dark" asks first and then restores the shipped theme and the look settings beside it.
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];

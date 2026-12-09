@@ -3,7 +3,6 @@ import { normalizeAssetPathname } from './helpers/frontend-asset-url.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const settingsModules = [
     'sillybunny-settings-presentation.js',

@@ -37,6 +37,11 @@ const SUPPORT_MODULE_GUARDS = [
         selector: 'CallExpression[callee.property.name=\'continue\'][callee.object.name=\'route\']',
         message: 'GUARD-5 route.continue: end a route handler in route.fallback(). continue() sends the request to the server and skips the stubbed writes of bootApp(); fallback() hands it to them, and to the server when no route is left.',
     },
+    {
+        // The WebKit and Firefox configs select by `grep`, so a misspelt tag drops a test from both engines without a message.
+        selector: 'Property[key.name=\'tag\'] Literal[value=/^@/]:not([value=/^@(engines|no-firefox|no-webkit|smoke)$/])',
+        message: 'GUARD-6 tag: the test tags are @engines (use inEngines() of tests/support/engines.js), @no-firefox, @no-webkit and @smoke. Any other tag matches no config.',
+    },
 ];
 
 module.exports = {

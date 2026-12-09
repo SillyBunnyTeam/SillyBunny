@@ -7,7 +7,6 @@ import { measureEvenness, readFigures } from './helpers/pixel-evenness.js';
  * does (Playwright's `deviceScaleFactor` option lays the page out in CSS pixels and shows seams that a screen does not).
  */
 
-test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 120_000 });
 
 const USERS = ['Alice', 'Bob', 'Carol', 'Dave', 'Erin', 'Frank', 'Grace'].map((name, index) => ({

@@ -6,7 +6,7 @@ import { openPage } from './support/app/open.js';
 // mobile shell (settings page, section navigation, character panel) so shell refactors have a net.
 // Run with: SILLYBUNNY_TEST_BASE_URL=http://127.0.0.1:<port> npx playwright test mobile-shell-smoke.e2e.js
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 // Each case boots the whole app, which can use most of the default 30 s when
 // several workers share one server.
 test.describe.configure({ timeout: 60_000 });

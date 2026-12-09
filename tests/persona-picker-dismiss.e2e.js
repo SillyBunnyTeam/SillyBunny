@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 // The case boots the whole app, which can use most of the default 30 s when several workers share one server.
 test.describe.configure({ timeout: 60_000 });
 

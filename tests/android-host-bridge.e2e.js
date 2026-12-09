@@ -34,7 +34,6 @@ const READ_ONLY_POSTS = new Set([
 ]);
 
 test.use({
-    serviceWorkers: 'block',
     viewport: { width: 390, height: 844 },
     userAgent: ANDROID_WEBVIEW_USER_AGENT,
     hasTouch: true,

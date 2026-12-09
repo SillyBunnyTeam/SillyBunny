@@ -8,7 +8,7 @@ import { bootApp } from './support/app/boot.js';
 // A reply that a page started is the server's once the page closes: the server writes it into the chat as one pending
 // message, and the next page that loads the chat splits it into bubbles. These tests close a page in the middle of a
 // reply, with a fake model that answers when the test says so, and look at what the next page finds.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const COMPOSER = '#sb_conversation_input';

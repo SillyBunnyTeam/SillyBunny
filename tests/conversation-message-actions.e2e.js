@@ -5,7 +5,7 @@ import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function openConversation(page, baseURL, { ooc = false, text = 'A disposable message for focus checks.' } = {}) {
     const origin = new URL(baseURL).origin;

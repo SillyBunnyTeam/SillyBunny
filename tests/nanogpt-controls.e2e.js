@@ -5,7 +5,6 @@ import { bootApp, reloadApp } from './support/app/boot.js';
 import { expectOpenFocus } from './helpers/touch-focus.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block' });
 
 const BILLING_WARNING = 'Using allowed and/or ignored providers forces PAYG and adds a 5% markup.';
 const HTML_PAYLOAD = '<img data-nanogpt-injected src=x onerror="window.__nanogptInjected=true">';

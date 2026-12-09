@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openDetailsApp, seedAndOpen } from './helpers/conversation-details.js';
 import { showToasts } from './helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
+import { inEngines } from './support/engines.js';
 
 /*
  * In the Conversation style the composer is `#sb_conversation_form`, and `#form_sheld` of the Roleplay style is hidden. A
@@ -62,27 +63,29 @@ const boxOf = locator => locator.evaluate((element) => {
     return { top: rect.top, bottom: rect.bottom, left: rect.left, right: width - rect.right, centre: (rect.left + rect.right) / 2 };
 });
 
-for (const viewport of VIEWPORTS) {
-    test.describe(`at ${viewport.width}px`, () => {
-        for (const [position, check] of Object.entries(CHECKS)) {
-            test(`a toast and a notification at ${position} keep clear of the composer of a Conversation`, async ({ page }) => {
-                await openConversation(page, viewport, position);
-                await page.evaluate((options) => {
-                    window.toastr.success('Probe toast', '', options);
-                    window.toastr.warning('Probe body text', 'Probe notification', options);
-                }, STAY);
-                const toast = page.locator(TOAST_FORM_SELECTOR, { hasText: 'Probe toast' });
-                const notification = page.locator(NOTIFICATION_FORM_SELECTOR, { hasText: 'Probe notification' });
-                await expect(toast).toBeVisible();
-                await expect(notification).toBeVisible();
-                await settled(page);
+inEngines(() => {
+    for (const viewport of VIEWPORTS) {
+        test.describe(`at ${viewport.width}px`, () => {
+            for (const [position, check] of Object.entries(CHECKS)) {
+                test(`a toast and a notification at ${position} keep clear of the composer of a Conversation`, async ({ page }) => {
+                    await openConversation(page, viewport, position);
+                    await page.evaluate((options) => {
+                        window.toastr.success('Probe toast', '', options);
+                        window.toastr.warning('Probe body text', 'Probe notification', options);
+                    }, STAY);
+                    const toast = page.locator(TOAST_FORM_SELECTOR, { hasText: 'Probe toast' });
+                    const notification = page.locator(NOTIFICATION_FORM_SELECTOR, { hasText: 'Probe notification' });
+                    await expect(toast).toBeVisible();
+                    await expect(notification).toBeVisible();
+                    await settled(page);
 
-                const composer = await boxOf(page.locator('#sb_conversation_form'));
-                for (const message of [toast, notification]) {
-                    const box = await boxOf(message);
-                    check(box, composer);
-                }
-            });
-        }
-    });
-}
+                    const composer = await boxOf(page.locator('#sb_conversation_form'));
+                    for (const message of [toast, notification]) {
+                        const box = await boxOf(message);
+                        check(box, composer);
+                    }
+                });
+            }
+        });
+    }
+});

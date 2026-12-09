@@ -4,7 +4,7 @@ import { SHORTCUTS_COPY } from './helpers/copy-about.js';
 import { sizeFreeTestFor } from './helpers/matrix.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
 
 const VIEWPORTS = [

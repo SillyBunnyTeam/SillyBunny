@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { NEW_MENU, bootConversationPage, getCharacterAvatars, rowNamed } from './helpers/conversation-list-steps.js';
 import { seedConversation } from './helpers/conversation-seed.js';
 
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120000 });
 
 const COMPOSER = '#sb_conversation_input';

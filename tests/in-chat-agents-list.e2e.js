@@ -11,7 +11,7 @@ import { toastWithText } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 const READS = new Set([
     '/api/settings/get', '/api/characters/all', '/api/characters/get', '/api/characters/chats', '/api/groups/all',

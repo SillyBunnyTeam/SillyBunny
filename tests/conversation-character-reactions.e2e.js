@@ -8,7 +8,7 @@ import { bootApp } from './support/app/boot.js';
 // A character reacts when it replies: the reply carries [react: <emoji>], which is taken out of the text and shown as a
 // reaction under the message of the user that the reply answers. The tests answer from a fake model, on the path where
 // the page writes the reply and on the path where the page is closed and the server writes it.
-test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
+test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 120_000 });
 
 const COMPOSER = '#sb_conversation_input';

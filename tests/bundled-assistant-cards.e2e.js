@@ -10,7 +10,7 @@ import { bootApp } from './support/app/boot.js';
  * spec of this file sees what the seeding of a data root made. It needs a data root that holds only the cards that
  * ship with SillyBunny, which a fresh one does.
  */
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
 const REISEN = 'default_AssistantReisen.png';

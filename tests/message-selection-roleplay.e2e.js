@@ -7,7 +7,7 @@ import { bootApp } from './support/app/boot.js';
  * (sillybunny-message-selection.js, sillybunny-editor/message-selection.js). The conversation side is in message-selection.e2e.js.
  */
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 /* ---------- Roleplay: Options > Delete messages ---------- */
 

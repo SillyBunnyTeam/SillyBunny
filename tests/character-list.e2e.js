@@ -1602,7 +1602,7 @@ test.describe('touch selection', () => {
  * font that is held, in a size that is narrower than the fallback, so the strip has room for one more chip when it arrives.
  */
 test.describe('tag strips of the Characters list when a web font arrives late', () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('are fitted again for the font that arrives, and show no chip that is cut', async ({ page }) => {
         let release = () => {};

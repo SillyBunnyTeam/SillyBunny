@@ -20,7 +20,6 @@ export default defineConfig({
     expect: { timeout: 15_000 },
     use: {
         ...baseConfig.use,
-        serviceWorkers: 'block',
         // Dates on a surface are formatted in the browser's zone and locale, and a capture must not depend on the machine's.
         timezoneId: 'UTC',
         locale: 'en-US',

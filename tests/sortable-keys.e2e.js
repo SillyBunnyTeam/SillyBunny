@@ -6,7 +6,7 @@ import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 /** Boots the app with every write intercepted, and keeps the last settings save for the spec to read. */
 async function loadSettings(page, baseURL) {

@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { SEEN_VERSION_KEY, SHOW_AT_STARTUP_KEY } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
 
-test.use({ serviceWorkers: 'block' });
 
 /**
  * Posts to the last-chat route as the page does. The body is invalid on purpose: the real route answers it with a
