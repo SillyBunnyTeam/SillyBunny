@@ -349,6 +349,59 @@ describe('timeline reconciliation focus preservation and More Reactions stabilit
     });
 });
 
+describe('a timeline that draws the attachments of a message', () => {
+    let timeline;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        document.body.replaceChildren();
+        timeline = document.createElement('div');
+        timeline.id = 'sb_conversation_timeline';
+        document.body.append(timeline);
+        conversationState.lastTimelineFingerprint = '';
+        conversationState.lastRenderedConversationKey = '';
+        conversationState.lastRenderedAvatar = null;
+        conversationState.lastRenderedMessageCount = 0;
+        conversationState.conversationTimelineSearchQuery = '';
+        window.matchMedia = jest.fn(() => ({ matches: false }));
+    });
+
+    const withExtra = extra => [{ id: 'm1', role: 'character', name: 'Aster', mes: 'Hello', created_at: 1000, extra }];
+    const urlsOf = () => [...timeline.querySelectorAll('[src], [href]')].flatMap(node => [node.getAttribute('src'), node.getAttribute('href')]).filter(Boolean);
+
+    test('puts no unsafe address of a generated picture, a media item or a file on any node', () => {
+        currentMessages = withExtra({
+            image_url: 'javascript:alert(1)',
+            media: [{ url: 'vbscript:msgbox(1)', type: 'image', title: 'media' }],
+            files: [{ url: 'data:text/html,<script>alert(1)</script>', name: 'page.html', size: 1 }],
+        });
+
+        renderConversationTimeline();
+
+        const node = timeline.querySelector('.sb-conversation-message[data-message-id="m1"]');
+        expect(node).not.toBeNull();
+        expect(node.querySelector('.sb-conversation-image-preview')).toBeNull();
+        expect(node.querySelector('.sb-conversation-attachments')).toBeNull();
+        expect(urlsOf().filter(url => /^(?:javascript|vbscript|data:text)/i.test(url.trim()))).toEqual([]);
+    });
+
+    test('draws the generated picture for a safe address, and for a raster data address, and not for an svg data address', () => {
+        const previewSources = () => [...timeline.querySelectorAll('.sb-conversation-image-preview img')].map(img => img.getAttribute('src'));
+
+        currentMessages = withExtra({ image_url: '/user/images/selfie.png' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual(['/user/images/selfie.png']);
+
+        currentMessages = withExtra({ image_url: 'data:image/png;base64,iVBORw0KGgo=' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual(['data:image/png;base64,iVBORw0KGgo=']);
+
+        currentMessages = withExtra({ image_url: 'data:image/svg+xml;base64,PHN2Zz4=' });
+        renderConversationTimeline();
+        expect(previewSources()).toEqual([]);
+    });
+});
+
 describe('reaction chips ContextMenu suppression', () => {
     beforeAll(() => {
         bindReactionChips();
