@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { resetConversations, seedConversation as seedStoredConversation } from '../helpers/conversation-seed.js';
 import { TOAST_CONTAINERS } from '../helpers/toasts.js';
+import { bootApp } from '../support/app/boot.js';
 
 test.beforeEach(async ({ page, baseURL }) => {
     let settingsVersion = Date.now();
@@ -27,8 +28,8 @@ async function clearToasts(page) {
 }
 
 async function seedConversation(page, { messageOverrides = [] } = {}) {
-    await page.goto('/');
-    await page.waitForFunction(() => document.getElementById('preloader') === null, null, { timeout: 60000 });
+    // The catch-all of the spec answers every write that it names, so the writes are real to bootApp().
+    await bootApp(page, { writes: 'real' });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
     const character = await page.evaluate(async () => {
         const context = window.SillyTavern.getContext();
