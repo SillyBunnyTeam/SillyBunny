@@ -25,8 +25,12 @@ const POSITION_CLASSES = [
     'toast-bottom-center',
     'toast-bottom-right',
 ];
-/** The composer stack: the chat bar and the message box. Home and other pages hide it with `display: none`. */
-const COMPOSER_ID = 'form_sheld';
+/**
+ * The composers: the chat bar and the message box of the Roleplay style, and the form of the Conversation style (the
+ * `form` of `CHROME_IDS`, which this module does not import so that the bar stays free of the mode). Home and the other
+ * style hide theirs with `display: none`, so at most one has a box.
+ */
+const COMPOSER_IDS = ['form_sheld', 'sb_conversation_form'];
 
 export const BOTTOM_INSET_PROPERTY = '--sb-toast-bottom-inset';
 export const STACK_OFFSET_PROPERTY = '--sb-toast-stack-offset';
@@ -464,9 +468,14 @@ function layoutWidth() {
  * @typedef {{ inset: number, shift: number, start: number, end: number, source: 'edge'|'keyboard'|'composer'|'sheet'|'dialog', note: { inset: number, shift: number, start: number, end: number, source: string } }} Placement
  */
 
+/** The composer that is on screen, or null when the page has none. */
+function findComposer() {
+    return COMPOSER_IDS.map(id => document.getElementById(id)).find(element => element?.getBoundingClientRect().height > 0) ?? null;
+}
+
 /** The bars of the window, from the lowest: the composer while it is docked and nothing covers it, and the sheets above it. */
 function readBars() {
-    const composer = document.getElementById(COMPOSER_ID);
+    const composer = findComposer();
     const height = layoutHeight();
     const bars = [];
     let edge = height;
@@ -915,7 +924,7 @@ export function observeToastPlacement() {
     const host = getTopmostDialog();
     const surface = host ? dialogSurfaceOf(host) : null;
     const targets = [
-        document.getElementById(COMPOSER_ID),
+        ...COMPOSER_IDS.map(id => document.getElementById(id)),
         overlay,
         surface,
         surface ? host : null,
