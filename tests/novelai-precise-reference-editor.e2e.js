@@ -3,6 +3,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
+import { openPage } from './support/app/open.js';
 
 const SCREENSHOT_DIR = process.env.PR872_SCREENSHOT_DIR || '';
 
@@ -25,15 +26,13 @@ async function loadApp(page) {
 }
 
 async function openExtensions(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
-    await page.locator('button[data-sb-settings-tab="extensions"]').evaluate(element => element.click());
+    await openPage(page, 'right:extensions');
     const panel = page.locator('[data-sb-panel="extensions"]');
-    await expect(panel).toHaveAttribute('aria-hidden', 'false');
     await expect.poll(() => panel.locator('.sb-subpage-row').count(), { timeout: 30000 }).toBeGreaterThan(3);
     return panel;
 }
 
-async function openPage(panel, title) {
+async function openSubpage(panel, title) {
     await panel.locator('.sb-subpage-row', { hasText: title }).first().evaluate(element => element.click());
     const content = panel.locator('.sb-subpage-detail-content');
     await expect(content).toHaveCount(1);
@@ -60,7 +59,7 @@ async function makeSamplePngBuffer(page, color) {
 }
 
 async function openImageGenerationNovelAI(page, panel) {
-    const sd = await openPage(panel, 'Image Generation');
+    const sd = await openSubpage(panel, 'Image Generation');
     await pick(page, sd, 'sd_source', 'NovelAI Diffusion');
     await expect.poll(() => sd.locator('#sd_model option[value="nai-diffusion-4-5-full"]').count(), { timeout: 15000 }).toBe(1);
     await pick(page, sd, 'sd_model', 'NAI Diffusion Anime V4.5 (Full)');
@@ -83,7 +82,7 @@ async function openImageGenerationNovelAI(page, panel) {
 }
 
 async function openQuickImageGenNovelAI(page, panel) {
-    const qig = await openPage(panel, 'Quick Image Gen');
+    const qig = await openSubpage(panel, 'Quick Image Gen');
     const setupToggle = qig.locator('#qig-setup-toggle');
     await setupToggle.evaluate(btn => {
         if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
