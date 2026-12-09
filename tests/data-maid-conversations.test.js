@@ -9,6 +9,7 @@ import { createSandboxUser, header, IMAGES, line, PERSONA } from './util/convers
 // The sandbox module sets the config file path, which these modules read when they load.
 const { createConversation, readConversation, setConversationAvatar } = await import('../src/conversation-store.js');
 const { DataMaidService } = await import('../src/endpoints/data-maid.js');
+const { readConversationChatMessages } = await import('../src/conversation-media-references.js');
 
 const CONVERSATION_ID = 'conv_1700000000000_abcdef0123';
 const OTHER_CONVERSATION_ID = 'conv_1700000000001_abcdef0124';
@@ -215,5 +216,55 @@ describe('Data Maid and the conversations that are still in settings.json', () =
         fs.writeFileSync(path.join(directories.root, 'settings.json'), JSON.stringify({ extension_settings: {} }));
 
         expect((await report()).images).toEqual(['Nova/loose.png']);
+    });
+});
+
+describe('Data Maid when a chat of a conversation cannot be read', () => {
+    /** Makes the read of one chat file fail, as a disk error does. */
+    function failReadOf(fileName) {
+        const readFile = fs.promises.readFile.bind(fs.promises);
+        jest.spyOn(fs.promises, 'readFile').mockImplementation(async (target, ...rest) => {
+            if (String(target).endsWith(fileName)) {
+                throw Object.assign(new Error('read failed'), { code: 'EIO' });
+            }
+            return readFile(target, ...rest);
+        });
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    }
+
+    function seedTwoChats() {
+        store('user/images/Nova/only-in-broken-chat.png');
+        addConversation(CONVERSATION_ID, 'direct', [
+            { id: 'main', messages: [messageWith('m1', { media: [{ url: '/user/images/Nova/only-in-broken-chat.png' }] })] },
+            { id: 'other', messages: [messageWith('m2', { media: [{ url: '/user/images/Nova/in-other-chat.png' }] })] },
+        ]);
+    }
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test('the default read leaves the chat out and returns the others', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        const records = await readConversationChatMessages(directories);
+
+        expect(records.some(record => record.extra?.media?.[0]?.url === '/user/images/Nova/in-other-chat.png')).toBe(true);
+        expect(records.some(record => record.extra?.media?.[0]?.url === '/user/images/Nova/only-in-broken-chat.png')).toBe(false);
+    });
+
+    test('the strict read rejects instead of leaving the chat out', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        await expect(readConversationChatMessages(directories, { strict: true })).rejects.toMatchObject({ code: 'EIO' });
+    });
+
+    test('the report rejects, so a file that only the unreadable chat names is not offered as loose', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        await expect(report()).rejects.toMatchObject({ code: 'EIO' });
     });
 });
