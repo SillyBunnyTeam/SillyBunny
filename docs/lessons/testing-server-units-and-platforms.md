@@ -64,7 +64,7 @@
 
 ## Teardown of a server that a test starts
 
-- **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-slim-lib.test.js` does.
+- **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-frontend-build.test.js` does.
 - **Why:** `server.close()` ends idle connections once. A client socket with an unread body stays busy until the keep-alive timeout, so the test fails with Jest's timeout after every assertion passed.
 - **Guard:** none: a test that closes the other way passes on a fast disk and fails now and then.
 
