@@ -30,4 +30,4 @@
 
 - **Rule:** The app holds art numbers by hand: `PIXEL_ART` and `HERO_CENTRE` (`public/scripts/sillybunny-home/art-sources.js`), `ART` (`sillybunny-splash.js`) and `cardFraming` (`sillybunny-home/assistant-registry.js`). When a picture is redrawn, update them, and measure `HERO_CENTRE`, the `chin` row and the card faces again.
 - **Why:** An old size draws the new file stretched into the old box, and a stale centre or zoom leaves the hero or a card off balance.
-- **Guard:** partial: `tests/unit/sillybunny-home-art-sources.test.js` (size and grid of each Home picture), `tests/unit/sillybunny-splash.test.js` (splash size and manifest); `tests/home-assistants.e2e.js` holds the zoom values, not the faces; `HERO_CENTRE` has none, because the Home hero spec reads the same table.
+- **Guard:** partial: `tests/unit/sillybunny-home-art-sources.test.js` (size and grid of each Home picture), `scripts/art/test/hero-centre.test.js` (`HERO_CENTRE` against the opacity of each hero picture), `tests/unit/sillybunny-splash.test.js` (splash size and manifest). The card faces have no guard.
