@@ -329,6 +329,29 @@ describe('client handling of server estimated token counts', () => {
         expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
     });
 
+    test('without /count-batch, the answers of the single route keep estimated texts out of the cache and exact ones in', async () => {
+        globalThis.jQuery.ajax.mockImplementation((options) => {
+            if (options.url === '/api/tokenizers/count-batch') {
+                return Promise.reject({ status: 404, statusText: 'Not Found', readyState: 4 });
+            }
+            const exact = options.data.includes('single-exact');
+            options.success(exact ? { count: 7 } : { count: 9, estimated: true });
+            return undefined;
+        });
+
+        const first = await Promise.all([getTokenCountAsync('single-exact'), getTokenCountAsync('single-estimated')]);
+        expect(first).toEqual([7, 9]);
+        expect(getTokenCacheStatsForTests().currentChatSize).toBe(1);
+
+        globalThis.jQuery.ajax.mockClear();
+        expect(await getTokenCountAsync('single-exact')).toBe(7);
+        expect(globalThis.jQuery.ajax).not.toHaveBeenCalled();
+
+        waitOutEstimateLifetime();
+        expect(await getTokenCountAsync('single-estimated')).toBe(9);
+        expect(globalThis.jQuery.ajax).toHaveBeenCalledTimes(1);
+    });
+
     test('deduplicated concurrent calls in one microtask stay uncached when the server returns estimated', async () => {
         globalThis.jQuery.ajax.mockResolvedValueOnce({
             counts: [33, 44],
