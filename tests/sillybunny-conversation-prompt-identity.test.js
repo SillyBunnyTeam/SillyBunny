@@ -23,6 +23,9 @@ const getConversationParticipants = jest.fn(() => [{ avatar: 'char.png', name: '
 const getConversationSoloMemorySummary = jest.fn(() => ({ summary: 'captured solo memory' }));
 const saveConversationMemorySummary = jest.fn();
 
+// The real function: the mock of the store below would hide what the prompt does with a message that is still pending.
+const { hasConversationMessageContent } = await import('../public/scripts/sillybunny-conversation/conversation-store-utils.js');
+
 await jest.unstable_mockModule('../public/script.js', () => ({ name1: 'User' }));
 await jest.unstable_mockModule('../public/scripts/constants.js', () => ({ MEDIA_DISPLAY: { GALLERY: 'gallery', LIST: 'list' } }));
 await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'persona-b.png' }));
@@ -78,10 +81,11 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conver
     getConversationMediaDisplay: () => 'list',
     getConversationMediaIndex: () => 0,
     getConversationPromptMediaAttachments: () => [],
-    hasConversationMessageContent: message => Boolean(message?.mes),
+    hasConversationMessageContent,
 }));
 
 const {
+    buildConversationPromptMessages,
     buildConversationSystemPrompt,
     updateConversationMemorySummary,
 } = await import('../public/scripts/sillybunny-conversation/prompt.js');
@@ -90,6 +94,7 @@ describe('conversation prompt captured identity', () => {
     beforeEach(() => {
         chat.messages.forEach((message, index) => {
             message.mes = `message ${index}`;
+            delete message.extra;
         });
         composeConversationPersonaDescription.mockClear();
         generateConversationRaw.mockReset().mockResolvedValue('new branch summary');
@@ -166,5 +171,40 @@ describe('conversation prompt captured identity', () => {
 
         await expect(update).resolves.toBe(false);
         expect(saveConversationMemorySummary).not.toHaveBeenCalled();
+    });
+
+    describe('a message that the server wrote and no page has turned into bubbles yet', () => {
+        const markLastPending = () => {
+            chat.messages[23].mes = 'raw model text that waits for the finalizer';
+            chat.messages[23].extra = { server_generation: { pending: true } };
+        };
+
+        test('is not in the transcript that a reply is asked from', async () => {
+            markLastPending();
+
+            const promptMessages = await buildConversationPromptMessages(chat.messages, 'Reply.', 'Aster');
+
+            const text = promptMessages.map(item => item.content).join('\n');
+            expect(text).toContain('message 22');
+            expect(text).not.toContain('raw model text that waits for the finalizer');
+        });
+
+        test('is not counted towards the messages that a memory summary needs', async () => {
+            markLastPending();
+
+            await expect(updateConversationMemorySummary('char.png', { chatId: 'branch-a', groupId: '', personaId: 'persona-a.png' })).resolves.toBe(false);
+
+            expect(generateConversationRaw).not.toHaveBeenCalled();
+        });
+
+        test('is not in the text that a memory summary reads, when the summary is forced', async () => {
+            markLastPending();
+
+            await updateConversationMemorySummary('char.png', { chatId: 'branch-a', force: true, groupId: '', personaId: 'persona-a.png' });
+
+            const { prompt } = generateConversationRaw.mock.calls[0][0];
+            expect(prompt).toContain('message 22');
+            expect(prompt).not.toContain('raw model text that waits for the finalizer');
+        });
     });
 });

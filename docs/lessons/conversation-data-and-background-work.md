@@ -42,7 +42,7 @@
 
 - **Rule:** `markRead()` sets the marker to the last message that is not pending. The timeline, the prompt and the search skip it (`isPendingServerReply()`). Do not teach `hasConversationMessageContent()` about it.
 - **Why:** A marker on a message that the finalizer replaces counts no unread message for good. Content that counts it makes a save drop the message.
-- **Guard:** partial: `tests/sillybunny-conversation-data-reload.test.js` (`markRead`), `tests/sillybunny-conversation-pending-hidden.test.js` (timeline, pinned, search). The prompt and the save case have no test.
+- **Guard:** `tests/sillybunny-conversation-data-reload.test.js` (`markRead`), `tests/sillybunny-conversation-pending-hidden.test.js` (timeline, pinned, search, the content helpers, a read of stored messages), `tests/sillybunny-conversation-prompt-identity.test.js` (transcript, memory summary).
 
 ## Reading a chat from the server
 
