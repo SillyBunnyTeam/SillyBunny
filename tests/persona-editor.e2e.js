@@ -525,8 +525,10 @@ test.describe('Persona editor on mobile', () => {
         const editor = await openList(page);
         await editor.getByRole('listitem', { name: persona.name, exact: true }).click();
         const header = entryFor(page).locator('.sb-persona-entry-header');
-        // The detail slides in over the list; measure once it has settled.
-        await expect.poll(async () => (await header.boundingBox()).x).toBeLessThan(40);
+        // The detail is visible as soon as the slide starts, and it keeps its `--travelling` class until the slide ends.
+        // The header moves until then, so the box of the header and the boxes of its buttons agree only afterwards.
+        await expect(header).toBeVisible();
+        await expect(editorFor(page).locator('.sb-list-editor__detail--travelling')).toHaveCount(0);
         const box = await header.boundingBox();
         for (const label of ['Back', 'Persona Actions', 'Cancel', 'Save']) {
             const button = await header.getByRole('button', { name: label, exact: true }).boundingBox();
