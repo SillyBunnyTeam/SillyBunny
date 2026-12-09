@@ -6,7 +6,7 @@
 
 - **Rule:** `cancelStatusCheck()` aborts the check and sets `no_connection`, but it keeps the loading state. Code that calls it and starts no new check must end the state with `resultCheckStatus()` or `stopStatusLoading()`.
 - **Why:** The Cancel button stays visible and every `.api_button` stays disabled, so the user cannot connect again.
-- **Guard:** partial: `tests/openai-status-reconnect.test.js` (the Cancel click hides loading and enables Connect), `tests/home-offline-link.e2e.js` (Cancel on a pending check ends it), `tests/sillybunny-koboldcpp-models.test.js` (a model switch that ends on abort, in both modes); the `#main_api` change handler (`public/script.js`) has no test of its own.
+- **Guard:** partial: `tests/openai-status-reconnect.test.js` (the Cancel click hides loading and enables Connect), `tests/home-offline-link.e2e.js` (Cancel on a pending check ends it), `tests/sillybunny-koboldcpp-models.test.js` (a model switch that ends on abort, in both modes), and `tests/openai-status-reconnect.test.js` with `tests/home-offline-link.e2e.js` (a switch of `#main_api` ends the loading state).
 
 ## Offline at boot is not offline
 
