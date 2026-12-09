@@ -16,7 +16,7 @@ function deferred() {
     return { promise, resolve };
 }
 
-async function setupReloadRuntime({ group = false, active = false, holdAbort = false } = {}) {
+async function setupReloadRuntime({ group = false, active = false, holdAbort = false, memberSpeaking = false } = {}) {
     const original = [
         { name: 'User', is_user: true, is_system: false, mes: 'User turn', extra: {} },
         { name: 'Bot', is_user: false, is_system: false, mes: 'Partial assistant output', original_avatar: 'bot.png', extra: {} },
@@ -143,7 +143,7 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
     if (active) {
         activeGenPromise = loaded.script.Generate('continue', { suppressUserMessage: true, suppressAutoContinue: true }).catch(() => {});
         await generationStarted;
-        if (group) {
+        if (group && !memberSpeaking) {
             // Keep this_chid at the group's idle undefined value so generateGroupWrapper's finally reset does not look like character navigation.
             loaded.script.setCharacterId(undefined);
         }
@@ -269,6 +269,20 @@ describe('reloadCurrentChatUnsafe data preservation', () => {
             expect(runtime.chatChangedEvents).toEqual([group ? 'branch-2' : 'character-chat']);
         });
     }
+
+    test('reloads a group chat that was asked for while a member was speaking, although the turn ends with no character selected', async () => {
+        const runtime = await setupReloadRuntime({ group: true, active: true, memberSpeaking: true });
+        expect(runtime.script.this_chid).toBeDefined();
+
+        await runtime.script.reloadCurrentChatUnsafe();
+        await runtime.activeGenPromise;
+
+        expect(runtime.script.this_chid).toBeUndefined();
+        expect(runtime.wasAborted()).toBe(true);
+        expect(runtime.fetchMock.mock.calls.filter(([url]) => url === '/api/chats/group/get')).toHaveLength(1);
+        expect(runtime.chatChangedEvents).toEqual(['branch-2']);
+        expect(runtime.script.chat_metadata).toEqual({ integrity: 'disk' });
+    });
 
     test('keeps live messages and rendered chat intact while a fetch is pending and after it fails', async () => {
         const runtime = await setupReloadRuntime();

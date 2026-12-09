@@ -1234,6 +1234,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-06, branch `fix/chat-completion-default-lengths`. |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - a chat reload keeps its group target while the speaking member changes
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`reloadCurrentChatUnsafe()`: `isReloadCharacterChanged()` and its three uses at the target checks after the abort, the flush and the fetch] |
+| Area | Chat lifecycle: reloading the open chat while a group turn runs. |
+| Divergence reason | A reload that stops a group turn sees `this_chid` go from the speaking member to `undefined`. Compared with the value read at the start, that looked like navigation and the reload was dropped without a message. A group is identified by its id. |
+| Target seam | `public/scripts/chat-reload-guard.js` holds the other reload checks. |
+| Adapter shape | `isReloadCharacterChanged()` is `!targetGroup && this_chid !== targetChid`. The three target checks that can run in a group use it in place of `this_chid !== targetChid`; `selected_group !== targetGroup` and the chat id check stay. The neutral-chat check is unchanged. |
+| Protecting tests | `tests/prove-368-differential.test.js` (a group reload asked for while a member speaks; navigation during abort still discards the reload). |
+| Validation | 2026-12-09: root and `tests/` lint, `tests/prove-368-differential.test.js`, `tests/temporary-chat-navigation.test.js`. |
+| Rollback path | Replace each `isReloadCharacterChanged()` by `this_chid !== targetChid` and delete the function. A reload that stops a group turn is then dropped again. No saved data changes. |
+| Last reviewed | 2026-12-09, phase 5 conversation defects. |
+| Owner | Generation lifecycle owner. |
+
 ### `public/css/select2-overrides.css`, `public/css/sillybunny-tabs.css` and `public/css/sillybunny-mobile-shell.css` - menu polish assets
 
 | Field | Value |

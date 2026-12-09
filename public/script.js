@@ -4294,6 +4294,8 @@ export async function reloadCurrentChatUnsafe() {
     const targetChatId = getCurrentChatId();
     const targetChid = this_chid;
     const targetGroup = selected_group;
+    // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
+    const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
@@ -4332,7 +4334,7 @@ export async function reloadCurrentChatUnsafe() {
             // SillyBunny: abort can yield to navigation; never save another chat under this target.
             if (
                 shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-                this_chid !== targetChid ||
+                isReloadCharacterChanged() ||
                 selected_group !== targetGroup
             ) {
                 console.warn('Chat target changed during generation abort. Discarding reload.');
@@ -4400,7 +4402,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate full target identity after flush and before any fetch or mutation
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during flush. Discarding reload.');
@@ -4465,7 +4467,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: validate that user is still on the same chat BEFORE mutating globals or clearing DOM
     if (
         shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-        this_chid !== targetChid ||
+        isReloadCharacterChanged() ||
         selected_group !== targetGroup
     ) {
         console.warn('Chat target changed during reload fetch. Discarding reload.');
