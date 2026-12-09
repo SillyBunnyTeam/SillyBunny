@@ -10,7 +10,7 @@
 import { FIXTURES } from './fixture-data.js';
 import { stubAccounts } from './dialog-form.js';
 import { ALERT_FRAME, auditCharacterIndex, closeDialogs, closeFrame, closeMenus, oncePerPage, openAuditChat, settleFrame, waitForChatQuiet, WINDOW_FRAME, within } from './dialog-steps.js';
-import { isBottomBarChipRow, selectBackend } from './steps.js';
+import { clickLikeUser, isBottomBarChipRow, selectBackend } from './steps.js';
 import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
@@ -39,8 +39,8 @@ function windowEntry({ id, root = WINDOW_FRAME, owner = 'A', upstreamMarkup = tr
     };
 }
 
-/** Clicks a control that no visible button reaches, the way its handler is bound: through the DOM. */
-const clickIn = (page, selector) => page.evaluate(selector => document.querySelector(selector).click(), selector);
+/** Clicks a control as a user does when a visible one matches, and through the DOM when no visible button reaches it. */
+const clickIn = clickLikeUser;
 
 /** A state that pushes a page of a Popup Window over the Window that is open. */
 function windowPage({ id, trigger, marker, ready, after }) {

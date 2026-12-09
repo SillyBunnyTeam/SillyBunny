@@ -33,7 +33,7 @@ import {
     DETAILS_WINDOW, MESSAGE_INDEX, addConversationChats, chatMessage, closeConversationDetails, conversationMessage, conversationMessageId, editConversationMessageById,
     openConversation, openConversationDetailsAt, openConversationPicker, setConversationConnection, showConversationPage,
 } from './chat-conversation-steps.js';
-import { AUDIT_FOLDERS, openLegacyToggle, PICKER_ROOT, showAuditConversationFolders } from './menu-steps.js';
+import { AUDIT_FOLDERS, MENU_ROOT, openFrom, openLegacyToggle, PICKER_ROOT, showAuditConversationFolders, showAuditConversationSections } from './menu-steps.js';
 import { settle } from './settle.js';
 import { viewportById, viewportsFor } from '../surface-matrix.js';
 import { TOAST_SELECTOR } from '../toasts.js';
@@ -578,6 +578,19 @@ export const surfaces = [
                 ],
             },
             {
+                // Two rows in each section (the favourites, the first folder, the rest), which a drag across sections and within one needs.
+                id: 'list-with-sections',
+                async open(page) {
+                    await showConversationPage(page, 'list');
+                    await showAuditConversationSections(page);
+                },
+                ready: [
+                    '#sb_conversation_list_items [data-section="favorites"] .sb-conversation-list-item:nth-of-type(2)',
+                    `#sb_conversation_list_items [data-section="folder:${AUDIT_FOLDERS[0].id}"] .sb-conversation-list-item:nth-of-type(2)`,
+                    '#sb_conversation_list_items [data-section="conversations"] .sb-conversation-list-item:nth-of-type(2)',
+                ],
+            },
+            {
                 id: 'persona-picker',
                 async open(page) {
                     await openConversationPicker(page, { toggle: 'togglePersonaPicker', root: '#sb_conversation_persona_picker:not([hidden])' });
@@ -600,7 +613,7 @@ export const surfaces = [
             },
         ],
         masks: CONVERSATION_MASKS,
-        needs: ['character'],
+        needs: ['character', 'characters-many'],
         sources: CONVERSATION_SOURCES,
     },
     {
@@ -637,6 +650,16 @@ export const surfaces = [
                 ready: [`${DETAILS_WINDOW} .sb-details-frame--${id} .sb-dialog__header.is-selection-mode`, `${DETAILS_WINDOW} .sb-details-frame--${id} .sb-selection-action-bar button:not([disabled])`],
             })),
             {
+                // The menu of a row of the Chats page, which the page kit builds for every collection of the details window.
+                id: 'chats-row-menu',
+                root: MENU_ROOT,
+                async open(page) {
+                    await openConversationDetailsAt(page, 'chats');
+                    await openFrom(page, `${DETAILS_WINDOW} .sb-details-frame--chats [data-sb-list-key] .ds-entity-row__suffix button`);
+                },
+                ready: '.sb-action-menu [role^="menuitem"]',
+            },
+            {
                 id: 'profile',
                 async open(page) {
                     await openConversationDetailsAt(page, 'profile');
@@ -655,7 +678,7 @@ export const surfaces = [
         masks: [`${DETAILS_WINDOW} .ds-entity-row__subtitle`, `${DETAILS_WINDOW} .sb-details-hero__subtitle`, `${DETAILS_WINDOW} .sb-details-avatar`],
         needs: ['character'],
         sources: [
-            `${SCRIPTS}/sillybunny-conversation/details/window.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/general.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/chats.js`,
+            `${SCRIPTS}/sillybunny-conversation/details/window.js`, `${SCRIPTS}/sillybunny-conversation/details/page-kit.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/general.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/chats.js`,
             `${SCRIPTS}/sillybunny-conversation/details/pages/behaviour.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/advanced.js`, `${SCRIPTS}/sillybunny-conversation/details/pages/profile.js`,
             `${SCRIPTS}/sillybunny-conversation/details/pages/preferences.js`, `${CSS}/sillybunny-conversation-details.css`,
             `${SCRIPTS}/sillybunny-conversation/details/pages/shared.js`, `${SCRIPTS}/sillybunny-conversation/details/bulk-selection.js`, `${SCRIPTS}/sillybunny-conversation/details/bulk-actions.js`,

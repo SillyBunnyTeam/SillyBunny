@@ -487,11 +487,34 @@ export const surfaces = [
         id: 'preset.menu',
         title: 'Preset menu (profile row)',
         needs: [],
-        sources: [`${SCRIPTS}/sillybunny-editor/select-row.js`, `${SCRIPTS}/sillybunny-tabs.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-editor/select-row.js`, `${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/backend-panels.js`, ACTION_MENU],
         async open(page) {
             await selectBackend(page, 'chat-completion');
             await openPage(page, 'left:prompting');
             await openFrom(page, '[data-sb-panel="prompting"] [data-sb-preset-row] .ds-select-row__menu');
+        },
+    }),
+    // The menus of the select rows that the Customize and Backend pages build with `createProfileRow`: each row has an actions button.
+    ...[
+        ['appearance.theme-actions', 'Theme actions menu (the Theme row of Appearance)', 'Theme Actions', `${SCRIPTS}/sillybunny-appearance.js`],
+        ['appearance.font-actions', 'Font actions menu (the Google Fonts preset row of Appearance)', 'Font Actions', `${SCRIPTS}/sillybunny-appearance.js`],
+    ].map(([id, title, label, source]) => menu({
+        id,
+        title,
+        sources: [source, `${SCRIPTS}/sillybunny-editor/select-row.js`, ACTION_MENU],
+        async open(page) {
+            await openPage(page, 'right:appearance');
+            await openFrom(page, `[data-sb-panel="appearance"] button[aria-label="${label}"]`);
+        },
+    })),
+    menu({
+        id: 'backend.template-actions',
+        title: 'Template actions menu (the Reasoning Template row of the Prompting page)',
+        sources: [`${SCRIPTS}/sillybunny-backend-pages.js`, `${SCRIPTS}/sillybunny-editor/select-row.js`, ACTION_MENU],
+        async open(page) {
+            await selectBackend(page, 'text-completion');
+            await openPage(page, 'left:prompting');
+            await openFrom(page, '[data-sb-panel="prompting"] .ds-row:has(#reasoning_select) button[aria-label="Template Actions"]');
         },
     }),
     menu({

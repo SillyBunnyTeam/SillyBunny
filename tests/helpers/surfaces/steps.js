@@ -75,6 +75,21 @@ export async function chooseMenuItem(page, trigger, item) {
 }
 
 /**
+ * Clicks a control the way a user does when a visible one matches, so that the click is a real one (the keyboard audit finds the opener
+ * from it). A control that no visible button reaches is clicked through the DOM, the way its handler is bound.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector
+ */
+export async function clickLikeUser(page, selector) {
+    const visible = page.locator(selector).filter({ visible: true }).first();
+    if (await visible.count()) {
+        await visible.click();
+        return;
+    }
+    await page.evaluate(selector => document.querySelector(selector).click(), selector);
+}
+
+/**
  * Opens every expander of a page: closed `details`, collapsed inline drawers, and `aria-expanded` buttons whose target
  * is hidden (a tab also carries `aria-expanded`, but it is not an expander and is left alone). It repeats until none is left, because opening one can reveal the next, then fails if one remains.
  * @param {import('@playwright/test').Page} page
