@@ -84,6 +84,12 @@ const NO_NAME_INPUT = {
     'POST /api/image-metadata/folders/unassign': 'folders are entries of the metadata file',
     'POST /api/in-chat-agents/groups/list': 'lists groups',
 
+    'POST /api/sillybunny-conversation/list': 'lists conversations',
+    'POST /api/sillybunny-conversation/characters/get': 'reads the one characters file',
+    'POST /api/sillybunny-conversation/folders/get': 'reads the one folders file',
+    'POST /api/sillybunny-conversation/migration/status': 'reports the migration of the user',
+    'GET /api/sillybunny/managed-content/status': 'reports the items of the manifest',
+
     'POST /api/server-admin/install-type': 'reports the install',
     'POST /api/server-admin/status': 'reports the install',
     'POST /api/server-admin/config/get': 'reads the config file',
@@ -140,9 +146,6 @@ const NO_NAME_INPUT = {
 /** Routes that take a name or an id and have no hostile-name row yet, or that nobody has reviewed for one. */
 const NOT_COVERED_YET = {
     '/api/users/*': 'handles reach the folder of a user; no hostile-name row',
-    '/api/sillybunny-conversation/*': 'ids and file names of conversations; no hostile-name row',
-    '/api/sillybunny/themes/*': 'the theme id is looked up in an allow list; no hostile-name row',
-    '/api/sillybunny/managed-content/*': 'the file name is looked up in a manifest; no hostile-name row',
 };
 
 const routeFilePath = relative => fileURLToPath(new URL(relative, import.meta.url));

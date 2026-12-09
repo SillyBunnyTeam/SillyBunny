@@ -220,9 +220,11 @@ function sendRequest(port, { method, target, headers, body }) {
  * Starts an Express app with the upload stack of the real server and the given routers.
  * @param {{ tempRoot: string, dataRoot: string }} environment Result of prepareEnvironment()
  * @param {Record<string, import('express').Router>} routers Routers by mount path
+ * @param {{ seed?: (user: { profile: { handle: string }, directories: object }) => void | Promise<void> }} [options] `seed` adds what a route needs
+ * beyond the files above, such as a conversation; it runs before the trees are hashed, so every request starts from it.
  * @returns {Promise<object>} Harness
  */
-export async function startHarness(environment, routers) {
+export async function startHarness(environment, routers, { seed } = {}) {
     // The server installs this patch at startup, and Jimp needs it to load its WASM codecs from file URLs.
     await import('../../src/fetch-patch.js');
     const { getUserDirectories } = await import('../../src/users.js');
@@ -300,6 +302,16 @@ export async function startHarness(environment, routers) {
             fs.mkdirSync(path.dirname(target), { recursive: true });
             fs.writeFileSync(target, content);
             seedContents.set(target, content);
+        }
+    }
+
+    if (seed) {
+        await seed({ profile: { handle: USER_HANDLE }, directories });
+        for (const [relativePath, kind] of hashTree(userRoot)) {
+            const target = path.join(userRoot, relativePath);
+            if (kind !== 'folder' && !seedContents.has(target)) {
+                seedContents.set(target, fs.readFileSync(target));
+            }
         }
     }
 
