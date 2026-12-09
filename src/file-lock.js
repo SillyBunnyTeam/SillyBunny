@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import process from 'node:process';
 
 const require = createRequire(import.meta.url);
 const lockfile = require('proper-lockfile');
@@ -8,10 +9,22 @@ const LOCK_RETRY_DELAY_MS = 25;
 const ASYNC_LOCK_RETRY_LIMIT = 200;
 // Another process (a second server on the same data folder) can hold a lock for the length of a large save or a slow write, so the synchronous path keeps a multi-second budget.
 const SYNC_LOCK_MAX_WAIT_MS = 5000;
+// On Windows, a lock directory removed by a releasing holder can stay delete-pending in NTFS for a short window, making proper-lockfile's mkdir, stat, or stale rmdir throw EPERM, EACCES, or EBUSY instead of EEXIST or ENOENT.
+const WINDOWS_TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const WINDOWS_TRANSIENT_LOCK_SYSCALLS = new Set(['mkdir', 'stat', 'rmdir']);
 // Lives with the queue because an entry must go before the queue lets the next caller in; a later delete would remove that caller's entry.
 const heldLocks = new Set();
 const inProcessMutexQueues = new Map();
 const syncWaitArray = new Int32Array(new SharedArrayBuffer(4));
+
+function isRetryableLockError(error) {
+    if (error?.code === 'ELOCKED') {
+        return true;
+    }
+    return process.platform === 'win32'
+        && WINDOWS_TRANSIENT_LOCK_CODES.has(error?.code)
+        && WINDOWS_TRANSIENT_LOCK_SYSCALLS.has(error?.syscall);
+}
 
 function sleepAsync(delayMs) {
     return new Promise(resolve => {
@@ -78,7 +91,7 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
             });
             break;
         } catch (error) {
-            if (error?.code !== 'ELOCKED' || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
+            if (!isRetryableLockError(error) || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
                 throw error;
             }
             const delayMs = Math.min(nextDelayMs, SYNC_LOCK_MAX_WAIT_MS - waitedMs);
@@ -89,7 +102,12 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
     }
 
     heldLocks.add(lockPath);
+    let released = false;
     return () => {
+        if (released) {
+            return;
+        }
+        released = true;
         try {
             release?.();
         } finally {
@@ -139,7 +157,7 @@ export async function lockFileAsync({
                 });
                 break;
             } catch (error) {
-                if (error?.code !== 'ELOCKED' || attempt === retryLimit) {
+                if (!isRetryableLockError(error) || attempt === retryLimit) {
                     throw error;
                 }
                 await sleepAsync(retryDelayMs);

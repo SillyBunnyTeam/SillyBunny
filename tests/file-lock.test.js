@@ -4,11 +4,39 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
 
 const lockfile = createRequire(import.meta.url)('proper-lockfile');
 
 const tempDirectories = [];
+const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+
+function withPlatform(platform, fn) {
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    let restored = false;
+    const restore = () => {
+        if (!restored) {
+            restored = true;
+            Object.defineProperty(process, 'platform', originalPlatformDescriptor);
+        }
+    };
+    try {
+        const result = fn();
+        if (result && typeof result.finally === 'function') {
+            return result.finally(restore);
+        }
+        restore();
+        return result;
+    } catch (error) {
+        restore();
+        throw error;
+    }
+}
+
+function createLockMkdirError(code = 'EPERM', syscall = 'mkdir') {
+    return Object.assign(new Error(`${code}: ${syscall} failed`), { code, syscall });
+}
 
 function createDirectory() {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-file-lock-'));
@@ -77,13 +105,86 @@ describe('lockFileAsync', () => {
         const directory = createDirectory();
         const filePath = path.join(directory, 'store.json');
         const holder = lockfile.lockSync(filePath, { lockfilePath: `${filePath}.lock`, realpath: false });
+        let holderReleased = false;
+        const releaseHolder = () => {
+            if (!holderReleased) {
+                holderReleased = true;
+                holder();
+            }
+        };
 
-        await expect(lockFileAsync(lockOptionsFor(directory, 'store.json', { retryLimit: 2, retryDelayMs: 1 })))
-            .rejects.toMatchObject({ code: 'ELOCKED' });
+        try {
+            const first = lockFileAsync(lockOptionsFor(directory, 'store.json', { retryLimit: 2, retryDelayMs: 1 }));
+            const second = lockFileAsync(lockOptionsFor(directory, 'store.json', { retryLimit: 20, retryDelayMs: 5 }));
 
-        holder();
-        const release = await lockFileAsync(lockOptionsFor(directory, 'store.json'));
-        await expect(release()).resolves.toBeUndefined();
+            await expect(first).rejects.toMatchObject({ code: 'ELOCKED' });
+
+            releaseHolder();
+            const release = await second;
+            await expect(release()).resolves.toBeUndefined();
+        } finally {
+            releaseHolder();
+        }
+    });
+
+    test('retries transient Windows mkdir EPERM until the lock succeeds and rethrows when exhausted', async () => {
+        await withPlatform('win32', async () => {
+            const directory = createDirectory();
+            const options = lockOptionsFor(directory, 'store.json', { retryLimit: 3, retryDelayMs: 1 });
+            const realLock = lockfile.lock.bind(lockfile);
+            let failures = 0;
+            const lockSpy = jest.spyOn(lockfile, 'lock').mockImplementation((...args) => {
+                if (failures < 2) {
+                    failures += 1;
+                    return Promise.reject(createLockMkdirError('EPERM', 'mkdir'));
+                }
+                return realLock(...args);
+            });
+
+            const release = await lockFileAsync(options);
+            await release();
+            expect(lockSpy).toHaveBeenCalledTimes(3);
+
+            lockSpy.mockRejectedValue(createLockMkdirError('EPERM', 'mkdir'));
+            await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'EPERM', syscall: 'mkdir' });
+        });
+    });
+
+    test('does not retry mkdir EPERM on non-Windows platforms', async () => {
+        await withPlatform('linux', async () => {
+            const directory = createDirectory();
+            const options = lockOptionsFor(directory, 'store.json', { retryLimit: 3, retryDelayMs: 1 });
+            const lockSpy = jest.spyOn(lockfile, 'lock').mockRejectedValue(createLockMkdirError('EPERM', 'mkdir'));
+
+            await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'EPERM', syscall: 'mkdir' });
+            expect(lockSpy).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test('leaves heldLocks and the queue clean when mkdir or release fails', async () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'store.json');
+        jest.spyOn(fs.promises, 'mkdir').mockRejectedValueOnce(Object.assign(new Error('mkdir failed'), { code: 'EACCES' }));
+
+        await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'EACCES' });
+        expect(isFileLockHeld(options.lockPath)).toBe(false);
+
+        const releaseError = new Error('release failed');
+        jest.spyOn(lockfile, 'lock').mockResolvedValueOnce(async () => {
+            throw releaseError;
+        });
+
+        const first = await lockFileAsync(options);
+        const queued = lockFileAsync(options);
+        let second;
+        try {
+            await expect(first()).rejects.toBe(releaseError);
+            second = await queued;
+            expect(isFileLockHeld(options.lockPath)).toBe(true);
+        } finally {
+            await second?.();
+        }
+        expect(isFileLockHeld(options.lockPath)).toBe(false);
     });
 
     test('a release can be called twice', async () => {
@@ -140,29 +241,85 @@ describe('lockFileSync', () => {
         });
         const holder = holdLockElsewhere(directory, 'store.json');
 
-        expect(() => lockFileSync(lockOptionsFor(directory, 'store.json'))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+        try {
+            expect(() => lockFileSync(lockOptionsFor(directory, 'store.json'))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
 
-        expect(waits.slice(0, 7)).toEqual([5, 10, 15, 20, 25, 25, 25]);
-        expect(waits.reduce((sum, delayMs) => sum + delayMs, 0)).toBe(5000);
-        holder();
+            expect(waits.slice(0, 7)).toEqual([5, 10, 15, 20, 25, 25, 25]);
+            expect(waits.reduce((sum, delayMs) => sum + delayMs, 0)).toBe(5000);
+        } finally {
+            holder();
+        }
     });
 
     test('takes the lock once the holder lets go inside the budget', () => {
         const directory = createDirectory();
         const holder = holdLockElsewhere(directory, 'store.json');
+        let holderReleased = false;
+        const releaseHolder = () => {
+            if (!holderReleased) {
+                holderReleased = true;
+                holder();
+            }
+        };
         let waitCount = 0;
         jest.spyOn(Atomics, 'wait').mockImplementation(() => {
             waitCount += 1;
             if (waitCount === 3) {
-                holder();
+                releaseHolder();
             }
             return 'timed-out';
         });
 
-        const release = lockFileSync(lockOptionsFor(directory, 'store.json'));
+        try {
+            const release = lockFileSync(lockOptionsFor(directory, 'store.json'));
 
-        expect(waitCount).toBe(3);
-        release();
+            expect(waitCount).toBe(3);
+            release();
+        } finally {
+            releaseHolder();
+        }
+    });
+
+    test('retries transient Windows mkdir EPERM and stops once the budget is spent', () => {
+        withPlatform('win32', () => {
+            const directory = createDirectory();
+            const options = lockOptionsFor(directory, 'store.json');
+            jest.spyOn(Atomics, 'wait').mockImplementation(() => 'timed-out');
+            const realLockSync = lockfile.lockSync.bind(lockfile);
+            let failures = 0;
+            const lockSpy = jest.spyOn(lockfile, 'lockSync').mockImplementation((...args) => {
+                if (failures < 2) {
+                    failures += 1;
+                    throw createLockMkdirError('EPERM', 'mkdir');
+                }
+                return realLockSync(...args);
+            });
+
+            const release = lockFileSync(options);
+            release();
+            expect(lockSpy).toHaveBeenCalledTimes(3);
+
+            lockSpy.mockImplementation(() => {
+                throw createLockMkdirError('EPERM', 'mkdir');
+            });
+            expect(() => lockFileSync(options)).toThrow(expect.objectContaining({ code: 'EPERM', syscall: 'mkdir' }));
+        });
+    });
+
+    test('a release can be called twice without clearing a newer holder', () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'store.json');
+        const first = lockFileSync(options);
+        first();
+
+        const second = lockFileSync(options);
+        try {
+            expect(() => first()).not.toThrow();
+            expect(isFileLockHeld(options.lockPath)).toBe(true);
+        } finally {
+            second();
+        }
+        expect(isFileLockHeld(options.lockPath)).toBe(false);
     });
 
     test('throws an error that is not ELOCKED without waiting', () => {
