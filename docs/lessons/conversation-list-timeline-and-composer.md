@@ -12,7 +12,7 @@
 
 - **Rule:** `bindRowDrag()` in `conversation-list-drag.js` arms a click swallow (`CLICK_SWALLOW_MS`, 600) at a drop, at a menu that a long press opened, and at an Escape. A trusted click that lands in that time is ignored.
 - **Why:** The click that follows the release falls on the row or on the menu that just opened, and it picks an item.
-- **Guard:** partial: `tests/conversation-list.e2e.js` (the menu case: 900 ms later the menu still has six items and Favorites is empty). The drop and Escape cases have no test.
+- **Guard:** `tests/conversation-list.e2e.js` (the menu case: 900 ms later the menu still has six items and Favorites is empty), `tests/sillybunny-conversation-list-drag-controls.test.js` (`the click after a gesture`: the drop and Escape cases)
 
 ## Entry points that open another conversation
 
@@ -54,7 +54,7 @@
 
 - **Rule:** `createMessageSelection()` ends selection mode when `isStale()` is true. For Conversation, `isStale()` compares `lastRenderedConversationKey` with the key at entry. It also checks `isStale()` again after the delete confirmation closes. A render that keeps the chat keeps the mode and calls `decorate({ prune: true })`.
 - **Why:** Otherwise the delete acts on keys from a chat that the user no longer sees.
-- **Guard:** partial: `tests/unit/sillybunny-message-selection-races.test.js` (stale while the alert is open: no delete). The observer path, a chat change with no dialog open, has no test.
+- **Guard:** `tests/unit/sillybunny-message-selection-races.test.js` (stale while the alert is open: no delete; `createMessageSelection when the list changes under the mode`: the observer path)
 
 ## Pointers to a deleted message
 

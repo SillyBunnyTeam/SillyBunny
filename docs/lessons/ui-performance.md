@@ -12,7 +12,7 @@
 
 - **Rule:** Animate drawers, expanders, trays and sheets with `transform` and `opacity`, not `height`. Set `will-change` only for the length of a transition, through `promoteTransitionClass()` in `sillybunny-motion.js`. Keep `.ds-select-row__native` at `contain: strict; content-visibility: hidden` so that hundreds of hidden `<option>` nodes are not restyled on each tap.
 - **Why:** An animated height forces layout on each frame, and a stalled picker or sheet drops to a few FPS under CPU throttling.
-- **Guard:** partial: `tests/unit/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); `tests/welcome-transitions.e2e.js` (the surface animates only its clip and edge strips); no test checks the other animations or the `.ds-select-row__native` rule
+- **Guard:** partial: `tests/unit/sillybunny-motion.test.js` (`promoteTransitionClass()`), `scripts/check-frontend-budgets.js` (counts `will-change` and `backdrop-filter`); `tests/welcome-transitions.e2e.js` (the surface animates only its clip and edge strips); `tests/foundation/shared-ui.e2e.js` (the native select rule); other animations are untested
 
 ## No permanent pollers
 
@@ -66,7 +66,7 @@
 
 - **Rule:** In a list with hundreds of rows, hide rows with a class (`setHidden()` in `picker.js`) and write an existing text node's `data`. Do not insert nodes, set `hidden` or an inline `display`, or set `textContent` per row. Write the scroll position before rows change.
 - **Why:** The app has hundreds of `:has()` rules, so each such write restyles the document and a keystroke stalls the page.
-- **Guard:** partial: `tests/unit/sillybunny-picker-scale.test.js` (`filtering and clearing the search change attributes and no node of the tree`), for the picker only; `tests/conversation-picker-scale.e2e.js` (budgets, strict only with `SILLYBUNNY_PICKER_BUDGETS=1`)
+- **Guard:** partial: `tests/unit/sillybunny-picker-scale.test.js` (`filtering and clearing the search change attributes and no node of the tree`), for the picker only; `tests/conversation-picker-scale.e2e.js` (rows and elements inserted, style recalculations and layouts of each step; times only with `SILLYBUNNY_PICKER_BUDGETS=1`)
 
 ## Detached avatar images
 

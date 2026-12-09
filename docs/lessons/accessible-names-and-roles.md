@@ -6,7 +6,7 @@
 
 - **Rule:** Name a control that shows its value with `nameByValue(control, label, value)`, and call it again when the value changes. A folder row has no `aria-label`: `entity-row.js` writes one on every `update({ label })`, so the folder row removes it after each update. A header toggle takes its visible word as name (`createProxyButton`), and its tooltip is the description.
 - **Why:** The name lacks the visible text, and axe reports `label-content-name-mismatch` (WCAG 2.5.3).
-- **Guard:** partial: `tests/unit/sillybunny-folder-row.test.js` (`has no aria-label, so the name is the visible name and count`); `tests/topbar-upgrade.e2e.js` (`Home`, `Characters`, `Customize` names); `nameByValue` is tested, its use is not
+- **Guard:** partial: `tests/unit/sillybunny-folder-row.test.js` (the name is the visible name and count), `tests/dialogs-accessibility.e2e.js` (`structure: … (Label in Name)`); the editors' detail pages are not scanned
 
 ## Names of title buttons and choice buttons
 
