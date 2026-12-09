@@ -3689,9 +3689,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | none yet (the helpers sit in the two upstream-origin modules). |
 | Adapter shape | Server: fallback and error replies of `/openai/count` (total and per message), `/openai/encode` and the `/*/encode` routes carry `estimated`; exact replies keep upstream's shape. Client: `parseServerTokenCount()` accepts only finite non-negative counts; an estimated or malformed reply is returned as a fallback count and never cached; a server-flagged estimate is remembered in memory for `ESTIMATED_TOKEN_COUNT_TTL_MS` under the key of the real cache, never in IndexedDB; a failed request is not remembered. Return values and the sync or async nature of each exported function stay. |
 | Protecting tests | `tests/tokenizer-estimated-cache.test.js` (client cache, memo, HTTP flow); `tests/perf-hot-apis-and-lazy-routers.test.js` (reply shape); `tests/tokenizers-openai-count-fallback.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. |
-| Validation | 2026-12-08: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run check:server-types`, every tokenizer suite, full unit suite, Node and Bun live boots. |
+| Validation | 2026-12-09: root and `tests/` lint, `npm run check:frontend-budgets`, `npm run check:server-types`, every tokenizer suite, full unit suite, Node and Bun live boots. |
 | Rollback path | Remove the `estimated` fields from the marked replies in `src/endpoints/tokenizers.js`. In `public/scripts/tokenizers.js`, restore `Number()` parsing, remove `callTokenizerWithMeta()`, the `syncMeta` argument and the memo, and cache every count as upstream does. Drop `tests/tokenizer-estimated-cache.test.js`. |
-| Last reviewed | 2026-12-08, follow-ups of PR #1115. |
+| Last reviewed | 2026-12-09, follow-ups of PR #1115. |
 | Owner | Frontend runtime integrator. |
 
 ### `src/endpoints/tokenizers.js` - bounded WASM tokenizer residency and idle disposal

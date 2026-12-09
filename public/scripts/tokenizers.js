@@ -201,6 +201,7 @@ const tokenCache = new Map();
 let tokenCacheDirty = false;
 let tokenCacheMutationVersion = 0;
 
+// SillyBunny: server-flagged estimates by chat and cache key, in memory only, so they are not asked for again within their lifetime.
 /** @type {Map<string, { count: number, expiresAt: number }>} */
 const estimatedTokenCounts = new Map();
 
@@ -327,6 +328,7 @@ function setCachedTokenCount(cacheKey, value, chatKey = getCurrentTokenCacheChat
     }
 }
 
+// SillyBunny: helpers for the estimate memo. `storeTokenCount()` is the one place that decides between the cache and the memo.
 /**
  * Looks up an estimate that was returned recently and is still inside its lifetime. Keyed like the cached counts.
  * @param {string} cacheKey
@@ -477,7 +479,7 @@ export async function resetTokenCache({ toast = true } = {}) {
     try {
         console.debug('Chat Completions: resetting token cache');
         tokenCache.clear();
-        estimatedTokenCounts.clear();
+        estimatedTokenCounts.clear(); // SillyBunny: a reset also forgets the remembered estimates.
         tokenCacheDirty = false;
         tokenCacheMutationVersion = 0;
         await objectStore.removeItem('tokenCache');
@@ -760,6 +762,7 @@ function callTokenizerWithMeta(type, str) {
  */
 function callTokenizerAsync(type, str) {
     return new Promise(resolve => {
+        // SillyBunny: `estimated` tells a server-flagged estimate from a failed request, so only the first is remembered.
         const resolveCount = (count, fallback = false, estimated = false) => resolve({ count, fallback, estimated });
 
         if (type === tokenizers.NONE) {
@@ -1083,6 +1086,7 @@ export async function getTokenCountAsync(str, padding = undefined) {
         return cached;
     }
 
+    // SillyBunny: answer from a recent server-flagged estimate instead of asking the tokenizer again.
     const estimated = getEstimatedTokenCount(cacheKey, chatKey);
     if (typeof estimated === 'number') {
         return estimated;
@@ -1795,6 +1799,7 @@ export async function countTokensOpenAIAsync(messages, full = false) {
             continue;
         }
 
+        // SillyBunny: answer from a recent server-flagged estimate instead of asking the tokenizer again.
         const estimatedCount = getEstimatedTokenCount(cacheKey, chatKey);
         if (typeof estimatedCount === 'number') {
             token_count += estimatedCount;
