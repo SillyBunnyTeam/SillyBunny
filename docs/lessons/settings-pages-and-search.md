@@ -24,7 +24,7 @@
 
 - **Rule:** A setting with one stored value gets one switch, whatever the device. Do not add one switch per device for the same key, as `#sb-desktop-compact-mode-input` and `#sb-mobile-compact-mode-input` did for `sb-compact-mode`. The two bar switches keep `desktop` in their ids, because the settings inventory and the search specs name them.
 - **Why:** Two switches write one value, so the page offers a device choice that does not exist.
-- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`Compact Mode is one switch for the one stored value, whatever the width`; the cold Interface entry) covers Compact Mode and the two bar switches only.
+- **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`Compact Mode is one switch for the one stored value, whatever the width`), `tests/unit/settings-inventory.test.js` (the recorded fixture, which lags the tree until someone records it again).
 
 ## Former names of a regrouped settings group
 

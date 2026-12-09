@@ -533,6 +533,54 @@ describe('accepted differences', () => {
     });
 });
 
+describe('one stored value, one switch', () => {
+    /**
+     * The keys that two different switches or checkboxes of a fixture write alone. A control that writes several keys is a
+     * group, and the same control in the sections of several backends is one control, so neither counts.
+     */
+    function keysOfTwoSwitches(fixture) {
+        const identitiesOf = new Map();
+        for (const [sectionName, section] of Object.entries(fixture.sections)) {
+            for (const item of section.controls) {
+                if (!['switch', 'checkbox'].includes(item.kind) || item.keys?.length !== 1) continue;
+                const owners = identitiesOf.get(item.keys[0]) ?? new Set();
+                owners.add(`${sectionName.replace(/[@#].*$/, '')} ${item.identity}`);
+                identitiesOf.set(item.keys[0], owners);
+            }
+        }
+        return Object.fromEntries([...identitiesOf].filter(([, owners]) => owners.size > 1).map(([key, owners]) => [key, [...owners].sort()]));
+    }
+
+    // Each key below is deliberate. Add one only with the reason beside it.
+    const DELIBERATE = {
+        // The vendored Bunny Preset Tools extension draws one switch in its subpage and one in the Appearance page; it is not ours to rewrite.
+        'extension_settings.BunnyPresetTools.enableAnimatedBackgrounds': ['extension:bpt-settings #bpt-enable-animated', 'settings.customize.appearance #bpt-animated-bg-enabled'],
+        // One switch per world book of the global selection: the key holds the list of books.
+        'world_info_settings.world_info.globalSelect': expect.any(Array),
+    };
+
+    test('finds a key that two different controls write, and passes a control that repeats in several backends', () => {
+        const fixture = fixtureOf([
+            control({ identity: '#a', keys: ['power_user.shared'] }),
+            control({ identity: '#b', keys: ['power_user.shared'] }),
+            control({ identity: '#c', keys: ['power_user.group', 'power_user.other'] }),
+            control({ identity: '#d', keys: ['power_user.group'] }),
+            control({ identity: '#e', keys: ['power_user.once'] }),
+        ]);
+        fixture.sections['settings.customize.interface@horde'] = { root: '[data-sb-panel="interface"]', controls: [control({ identity: '#e', keys: ['power_user.once'] })] };
+
+        expect(keysOfTwoSwitches(fixture)).toEqual({ 'power_user.shared': ['settings.customize.interface #a', 'settings.customize.interface #b'] });
+    });
+
+    test('no stored value of the recorded settings has a second switch, but the listed ones', () => {
+        const tree = JSON.parse(readFileSync(new URL('../fixtures/settings-inventory.json', import.meta.url), 'utf8'));
+        const found = keysOfTwoSwitches(tree);
+        const unlisted = Object.keys(found).filter(key => !(key in DELIBERATE));
+        expect(unlisted.map(key => `${key}: ${found[key].join(', ')}`)).toEqual([]);
+        for (const [key, owners] of Object.entries(DELIBERATE)) expect(found[key]).toEqual(owners);
+    });
+});
+
 describe('number steps', () => {
     test('nextNumber moves a tenth of the way across the limits, on the side that has room', () => {
         expect(nextNumber('50', { min: '0', max: '100', step: '1' })).toBe('60');
