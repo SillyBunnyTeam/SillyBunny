@@ -43,3 +43,9 @@
 - **Rule:** A listener on `document` that must see every click (an outside-click close, a history clear) takes it in the capture phase: `addEventListener('click', handler, true)`. Settings tabs, select rows, dialog buttons, sheets and the chat chip call `stopPropagation()`, so a bubble-phase listener never gets their clicks.
 - **Why:** The open search, the persona menu and the navigation history stayed after a click on such a control.
 - **Guard:** partial: `tests/topbar-layout.e2e.js` (the search), `tests/persona-picker-dismiss.e2e.js`, `tests/unit/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
+
+## A press on the trigger of an open popover
+
+- **Rule:** A popover that closes on a focus-out must not count on a press moving the focus to its trigger. `handleMouseDownCapture()` cancels `mousedown` on the trigger, so the click closes the popover.
+- **Why:** Safari focuses the nearest focusable ancestor of a pressed button. The popover closes on the press, and the click opens it again.
+- **Guard:** partial: `tests/unit/sillybunny-action-menu.test.js` (a model of Safari's order); Playwright's Linux WebKit focuses a pressed button, so no browser test shows it.

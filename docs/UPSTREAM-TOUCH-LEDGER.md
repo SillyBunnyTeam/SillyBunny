@@ -289,6 +289,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-18, UI polish sweep (task 10.1c). |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/extensions/regex/index.js` - chat reload after a regex change
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
+| Area | Regex extension: redrawing the chat after a script change. |
+| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
+| Target seam | None: one local helper in the file. |
+| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
+| Protecting tests | `tests/regex-preset-reload-guard.test.js`. |
+| Validation | 2026-12-09: the guard test, which also fails on a new unguarded call, and root lint. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper. No saved data changes. |
+| Last reviewed | 2026-12-09, six unguarded chat reloads. |
+| Owner | UI overhaul integrator. |
+
 ### The Regex, Quick Reply, Summarize and Vector Storage extensions - settings rows and script rows
 
 | Field | Value |
@@ -597,11 +612,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Preset import, export and deletion; lorebook import, sorting and assignment. |
 | Divergence reason | Upstream shows these choices as popups with raw checkboxes and selects. SillyBunny builds shared rows from the same controls, with Select All only for long lists, so they fit phones while writes and persistence stay upstream. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js` (`presetChoicesOptions`, `embeddedLorebookOptions`, `lorebookSortingOptions`, `lorebookSelectOptions`). |
-| Adapter shape | Each caller spreads an adapter options function into its Popup. Native choices are prepared before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move into the content in `onOpening` without changing `inputResults`. Lorebook selects are mirrored; desktop Select2 initialisation stays. Final preset deletion defaults to Cancel. `script.js` still sets up Select2 in `onOpen`; the shared row hides its container. Writes, sorting, imports and persistence stay upstream. |
-| Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/sillybunny-preset-autosave.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
+| Adapter shape | Each caller spreads an adapter options function into its Popup. Native choices are prepared before Popup construction; Select All shows above five candidates and is excluded from preset results. Sorting inputs move into the content in `onOpening` without changing `inputResults`. Lorebook selects are mirrored; desktop Select2 initialisation stays. Final preset deletion defaults to Cancel. `script.js` binds the two select handlers in `onOpening` and sets up Select2 in `onOpen`; the shared row hides its container. Writes, sorting, imports and persistence stay upstream. |
+| Protecting tests | `tests/unit/preset-lorebook-dialogs.test.js`; `tests/unit/sillybunny-editor-rows.test.js`; `tests/unit/popup-contract.test.js`; `tests/preset-lorebook-dialogs.e2e.js`; `tests/frontend/WorldInfoSorting.e2e.js`; `tests/world-info-editor.e2e.js`; `tests/persona-editor.e2e.js`; `tests/popup-opening-listeners.e2e.js`; `tests/dialog-opening-layout.e2e.js`; `tests/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-11-04: `tests/preset-lorebook-dialogs.e2e.js` and the preset and lorebook checks of `tests/dialog-opening-layout.e2e.js` in Chromium at 1440×900 and 390×844. |
 | Rollback path | Remove the `presetChoicesOptions()` spread in `preset-manager.js`, the `embeddedLorebookOptions()` and `lorebookSortingOptions()` calls in `world-info.js`, and the `lorebookSelectOptions()` calls in `script.js`, `personas.js` and `world-info.js`. Remove the Cancel default on final preset deletion. Drop `tests/unit/preset-lorebook-dialogs.test.js` and `tests/preset-lorebook-dialogs.e2e.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-09, select handlers bind in `onOpening`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `style.css` - profile dialog rows
@@ -638,15 +653,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [character deletion confirmation]; `public/scripts/user.js` [user deletion confirmation] |
-| Area | Character and user deletion confirmations. |
+| File | `public/script.js` [character deletion confirmation; new-chat confirmation]; `public/scripts/user.js` [user deletion confirmation] |
+| Area | Character and user deletion confirmations; the new-chat confirmation. |
 | Divergence reason | Upstream confirms character and user deletion with the affirmative response as the default. SillyBunny makes Cancel the default and marks the delete button destructive, so a stray Return cannot delete. |
 | Target seam | `public/scripts/sillybunny-editor/popup-frame.js`. |
-| Adapter shape | The marked confirmations pass `defaultResult: POPUP_RESULT.NEGATIVE` and an `onOpening` that adds `is-destructive` to `okButton`. |
-| Protecting tests | `tests/unit/popup-contract.test.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/destructive-first-paint.e2e.js`. |
+| Adapter shape | The marked confirmations pass `defaultResult: POPUP_RESULT.NEGATIVE` and an `onOpening` that adds `is-destructive` to `okButton`. The new-chat confirmation does it in `onOpening` while its checkbox is ticked. |
+| Protecting tests | `tests/unit/popup-contract.test.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/sillybunny-dialog-tiers.e2e.js`; `tests/destructive-first-paint.e2e.js`; `tests/popup-opening-listeners.e2e.js`. |
 | Validation | Root lint, full Jest, Chromium dialog-tier and mobile template checks. |
 | Rollback path | Remove the `defaultResult: POPUP_RESULT.NEGATIVE` option and the `is-destructive` `onOpening` callback from the marked confirmations. Update the destructive-default cases in `tests/sillybunny-dialog-tiers.e2e.js` and `tests/unit/popup-contract.test.js`. |
-| Last reviewed | 2026-11-05, PR #870. |
+| Last reviewed | 2026-12-09, new-chat confirmation binds in `onOpening`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/RossAscends-mods.js` and `public/style.css` - chat render lifecycle
@@ -683,15 +698,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies] |
+| File | `public/script.js` [`onError`; error branch of `Generate`]; `public/scripts/openai.js` [failure paths; `tryParseStreamingError` returns a boolean]; `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js` [failure paths]; `src/util.js` [`forwardFetchResponse`: `X-Upstream-Status`]; `src/endpoints/backends/chat-completions.js` [non-streaming error bodies; `X-Upstream-Status` in `sendClaudeRequest()`, `forwardResponsesApiStream()`, `forwardInteractionStream()`] |
 | Area | Generation lifecycle: failed provider requests. |
 | Divergence reason | Upstream shows only the HTTP reason phrase, so a bad key, a missing model, a rate limit and an outage look alike. SillyBunny shows the provider's message with a hint for 401/403, 404, 429 and 5xx, and keeps the provider's status in `X-Upstream-Status` when a 401 maps to 400. |
 | Target seam | `public/scripts/sillybunny-request-errors.js` (error toast and hints); `public/scripts/sillybunny-provider-message.js` (finds the provider's sentence; the server imports it too). |
-| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `forwardFetchResponse` sends the provider's status in `X-Upstream-Status` when it maps a 401 to 400; `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
-| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`. |
+| Adapter shape | Browser: one import and one `showRequestError(...)` or `createFailedResponseError(...)` call at each failed-response site in the seven browser files; `tryParseStreamingError` returns a boolean. Server: `forwardFetchResponse` and the three Claude, Responses and Interactions paths of `chat-completions.js` send the provider's status in `X-Upstream-Status` when they map a 401 to 400; `chat-completions.js` puts the provider's message, at most 300 characters, in non-streaming error bodies. |
+| Protecting tests | `tests/sillybunny-request-errors.test.js`; `tests/sillybunny-request-error-sites.test.js`; `tests/util.test.js`; `tests/nai-settings.test.js`; `tests/sillybunny-conversation-core-generation-regressions.test.js`; `tests/request-errors.e2e.js`; `tests/provider-contract-chat-completions.test.js`. |
 | Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `tests/request-errors.e2e.js` 10/10 on a Bun server. |
-| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove the `X-Upstream-Status` header from `forwardFetchResponse` and the provider message from `chat-completions.js` error bodies. Delete the two seam files with their tests. No saved data changes. |
-| Last reviewed | 2026-11-04, #870 (`feat/home-mascot-overhaul`). |
+| Rollback path | Restore the original failure handling at each site that calls `showRequestError()` or `createFailedResponseError()`. Restore the three `toastr.error` branches in `tryParseStreamingError`. Remove the `X-Upstream-Status` header from `forwardFetchResponse` and the three paths of `chat-completions.js`, and the provider message from its error bodies. Delete the two seam files. No saved data changes. |
+| Last reviewed | 2026-12-09, `X-Upstream-Status` on three more server paths. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` and `public/scripts/openai.js` - Send and Connect feedback without a connection
@@ -2213,15 +2228,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`sb_fonts` default; `loadFontsModule()` and `normalizeFontSettings()` called from `loadPowerUserSettings`; `applyGoogleFont` hands a saved or imported font to the fonts module and keeps a no-module path for default settings; `#google_font_custom` and `#apply_google_font` handlers and `buildGoogleFontHref` removed]; `public/index.html` [Custom row and apply button removed from the Font group; Preset subtitle; `Presets` optgroup; hidden `#sb_font_import_input`]; `src/endpoints/data-maid.js` [file names starting `sb-font-` skipped in the loose-file scan unless `power_user.sb_fonts` is readable and does not name them, beside the Chat Archive exclusion] |
+| File | `public/scripts/power-user.js` [`sb_fonts` default; `fontHost.save` returns the result of `saveSettings()`; `loadFontsModule()` and `normalizeFontSettings()` called from `loadPowerUserSettings`; `applyGoogleFont` hands a saved or imported font to the fonts module and keeps a no-module path for default settings; `#google_font_custom` and `#apply_google_font` handlers and `buildGoogleFontHref` removed]; `public/index.html` [Custom row and apply button removed from the Font group; Preset subtitle; `Presets` optgroup; hidden `#sb_font_import_input`]; `src/endpoints/data-maid.js` [file names starting `sb-font-` skipped in the loose-file scan unless `power_user.sb_fonts` is readable and does not name them, beside the Chat Archive exclusion] |
 | Area | Customize, Appearance, Font Settings: bundled presets, imported font files, an earlier Google Fonts name. |
 | Divergence reason | Font Settings is one select row of bundled presets and imported fonts, with import and removal in its menu, in place of upstream's Custom Google Fonts row. Imported files live in the account's files and in `power_user.sb_fonts`, and Data Maid leaves the files that the list names alone. |
 | Target seam | `public/scripts/sillybunny-fonts.js` (loaded on demand: import and removal through `/api/files/upload` and `/api/files/delete`, `sb_fonts` normaliser, `@font-face`, naming dialog); `public/scripts/sillybunny-appearance.js` (profile select row); `public/webfonts/` (preset files). |
-| Adapter shape | `power_user.google_font` stays the choice and holds a family name. `power_user.sb_fonts` lists imported files as `{ id, family, file, weight, style, format }`. A choice resolves to an imported family, else a bundled preset (a name that differs only by case or spaces is rewritten at load), else the Google stylesheet, kept only for names saved before the Custom row was removed. Default settings load no module and no font file. |
+| Adapter shape | `power_user.google_font` stays the choice and holds a family name. `power_user.sb_fonts` lists imported files as `{ id, family, file, weight, style, format }`. A choice resolves to an imported family, else a bundled preset (a name that differs only by case or spaces is rewritten at load), else the Google stylesheet, kept only for names saved before the Custom row was removed. Default settings load no module and no font file. An import or removal that does not save the list undoes itself: it deletes no file that the list still names. |
 | Protecting tests | `tests/unit/sillybunny-fonts.test.js`; `tests/unit/sillybunny-fonts-page.test.js`; `tests/font-routes.test.js` (Node.js and Bun); `tests/data-maid-fonts.test.js`; `tests/font-import.e2e.js`; `tests/dialog-header-metrics.e2e.js`; `tests/frontend-performance.e2e.js`. |
 | Validation | 2026-11-18: lint, full unit run, route tests on Node.js and Bun, Bun and Node boots, `font-import.e2e.js` at 1440x900 and 390x844, settings inventory, budgets, contracts, design rules. |
-| Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip and `savedFontFiles` in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
-| Last reviewed | 2026-12-09, Data Maid reads the saved font list. |
+| Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, restore `saveSettingsDebounced()` in `fontHost`, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip and `savedFontFiles` in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
+| Last reviewed | 2026-12-09, the font list saves with a result. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
@@ -2462,6 +2477,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-13: root and tests lint, full unit run, `group-editor-member-lists.e2e.js`. |
 | Rollback path | Remove the `reorderMenuItems` import, its call and the `{ items: moves }` section in `onGroupMemberMenuClick`. Keep the `up` and `down` actions of `runGroupMemberAction`, which the helper's `move` callback uses. |
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.6). |
+| Owner | UI overhaul integrator. |
+
+### `public/index.html` - the settings page block
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb-settings-page`: the sidebar (title, search toggle, Close, search row, tab list), the content header (Back, title, subtitle, Close) and the body with `#sb-settings-shell-host`] |
+| Area | Settings page: the full-screen page that holds the settings panels. |
+| Divergence reason | Upstream shows settings as drawers in the top bar. SillyBunny shows them in one page with a sidebar of tabs, so the markup for that page is new and upstream has no counterpart. |
+| Target seam | `public/scripts/sillybunny-tabs.js` (fills the tab list, mounts each panel in `#sb-settings-shell-host`, opens and closes the page); `public/css/sillybunny-tabs.css` (layout and phone views). |
+| Adapter shape | Static markup, hidden until the page opens, with `role="dialog"`, `aria-modal` and an accessible name. The ids are the contract for the script and the styles. The two sub-entries below cover the search input and the sidebar Close. |
+| Protecting tests | `tests/sillybunny-overlays.e2e.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/sillybunny-settings-pane-focus.e2e.js`; `tests/sillybunny-settings-search.e2e.js`; `tests/mobile-shell-lifecycle-wiring.test.js`. |
+| Validation | 2026-12-09: written from the markup and the tests named; no code changed. |
+| Rollback path | Delete the block, `initSettingsPageClose()` and the page code in `sillybunny-tabs.js`, and the page rules in `sillybunny-tabs.css`. The upstream drawers open as before. |
+| Last reviewed | 2026-12-09, entry for the settings page block. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - settings sidebar search row

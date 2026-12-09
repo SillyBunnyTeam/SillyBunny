@@ -726,7 +726,7 @@ async function loadRegexScripts() {
                 return;
             }
             await deleteRegexScript(script.id, scriptType);
-            await reloadCurrentChat();
+            await reloadChatIfOpen();
         });
         scriptHtml.find('.regex_bulk_checkbox').on('change', function () {
             setMoveButtonsVisibility();
@@ -1696,7 +1696,7 @@ async function checkCharEmbeddedRegexScripts() {
 
                     if (result) {
                         allowScopedScripts(character);
-                        await reloadCurrentChat();
+                        await reloadChatIfOpen();
                     }
                 }
             }
@@ -1712,6 +1712,13 @@ async function checkCharEmbeddedRegexScripts() {
  * Notify whether to reload current chat when preset is changed
  * @param {string} presetName The name of the preset
  */
+// SillyBunny: with no chat open a reload only refetches the character list and redraws the neutral screen.
+async function reloadChatIfOpen() {
+    if (getCurrentChatId()) {
+        await reloadCurrentChat();
+    }
+}
+
 function notifyReloadCurrentChat(presetName) {
     toastr.info(
         t`Reload the chat for regex to take effect` + '<br><u>' + t`Click here to reload immediately` + '</u>',
@@ -1976,7 +1983,7 @@ export async function init() {
         }
         saveSettingsDebounced();
         await loadRegexScripts();
-        await reloadCurrentChat();
+        await reloadChatIfOpen();
     });
 
     $('#bulk_export_regex').on('click', async function () {
@@ -2028,7 +2035,7 @@ export async function init() {
                 saveSettingsDebounced();
 
                 console.debug(`Regex scripts in ${selector} reordered`);
-                await reloadCurrentChat();
+                await reloadChatIfOpen();
                 await loadRegexScripts();
             },
         });
@@ -2055,7 +2062,7 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        reloadChatIfOpen();
     });
 
     $('#regex_preset_toggle').on('input', function () {
@@ -2069,7 +2076,7 @@ export async function init() {
         }
 
         saveSettingsDebounced();
-        reloadCurrentChat();
+        reloadChatIfOpen();
     });
 
     await loadRegexScripts();

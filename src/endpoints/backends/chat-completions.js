@@ -553,6 +553,10 @@ async function sendClaudeRequest(request, response) {
                 console.warn(color.red(`Claude API returned error: ${generateResponse.status} ${generateResponse.statusText}\n${generateResponseText}\n${divider}`));
                 // SillyBunny: forward upstream error body/status so the client toast shows the real cause (401→400 per forwardFetchResponse convention)
                 const errorBody = tryParse(generateResponseText) ?? { error: { message: generateResponseText || generateResponse.statusText } };
+                // SillyBunny: the browser reads the real status from X-Upstream-Status, as for forwardFetchResponse.
+                if (generateResponse.status === 401) {
+                    response.setHeader('X-Upstream-Status', '401');
+                }
                 return response.status(generateResponse.status === 401 ? 400 : generateResponse.status).send(errorBody);
             }
 
@@ -2748,6 +2752,8 @@ function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDi
 
     if (statusCode === 401) {
         statusCode = 400;
+        // SillyBunny: the browser reads the real status from this header, as for forwardFetchResponse.
+        expressResponse.setHeader('X-Upstream-Status', '401');
     }
 
     expressResponse.statusCode = statusCode;
@@ -3297,6 +3303,8 @@ function forwardInteractionStream(fetchResponse, expressResponse, request, onDis
 
     if (statusCode === 401) {
         statusCode = 400;
+        // SillyBunny: the browser reads the real status from this header, as for forwardFetchResponse.
+        expressResponse.setHeader('X-Upstream-Status', '401');
     }
 
     expressResponse.statusCode = statusCode;

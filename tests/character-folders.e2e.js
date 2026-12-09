@@ -375,8 +375,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
     });
 }
 
-test('desktop Folder Manager New Folder trigger closes its open popover on repeat activation', async ({ page, browserName }) => {
-    test.fixme(browserName === 'webkit', 'WebKit focusout closes popover before click activates trigger (handlePopoverFocusOut in public/scripts/sillybunny-action-menu.js)');
+test('desktop Folder Manager New Folder trigger closes its open popover on repeat activation', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 844 });
     const characters = makeCharacters(1);
     const settingsState = await routeSettings(page, settings => {

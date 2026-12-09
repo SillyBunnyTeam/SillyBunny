@@ -131,6 +131,44 @@ describe('action menu optional sections', () => {
         expect(document.querySelector('.sb-custom-popover')).toBeNull();
     });
 
+    test('a press on the trigger leaves the focus in the popover, so that the click closes it where a press moves the focus to the host (Safari)', () => {
+        const host = document.createElement('div');
+        host.tabIndex = -1;
+        const button = document.createElement('button');
+        host.append(button);
+        document.body.append(host);
+        const content = document.createElement('form');
+        const input = document.createElement('input');
+        const outside = document.createElement('button');
+        content.append(input);
+        host.append(outside);
+        const show = () => openPopover({ trigger: button, content, titleInput: input, initialFocus: () => input });
+        show();
+        // Safari does not focus a button that is pressed. The press moves the focus to the nearest focusable ancestor, unless mousedown is cancelled.
+        const press = (target) => {
+            target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+            const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            target.dispatchEvent(down);
+            if (!down.defaultPrevented && target !== input) {
+                input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: host }));
+            }
+            return down;
+        };
+
+        expect(press(input).defaultPrevented).toBe(false);
+        expect(isActionMenuOpen(button)).toBe(true);
+        press(button);
+        expect(isActionMenuOpen(button)).toBe(true);
+        show();
+
+        expect(isActionMenuOpen(button)).toBe(false);
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+
+        show();
+        expect(press(outside).defaultPrevented).toBe(false);
+        expect(isActionMenuOpen(button)).toBe(false);
+    });
+
     test('custom popovers cycle Tab and Shift+Tab through enabled controls', () => {
         const button = trigger();
         const content = document.createElement('div');

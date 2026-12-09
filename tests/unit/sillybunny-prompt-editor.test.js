@@ -27,7 +27,9 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: jest.fn() }));
 const popupShow = jest.fn();
 const popupOptions = [];
+const fixToastrForDialogs = jest.fn();
 await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+    fixToastrForDialogs,
     POPUP_TYPE: { CONFIRM: 'confirm' },
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
     Popup: jest.fn().mockImplementation(function (_content, _type, _input, options) {
@@ -276,6 +278,24 @@ describe('Prompt editor item menu', () => {
             ['Inspect', false], ['Send to Agents', false], ['Remove From List', false], ['Delete', true],
         ]);
         expect(items.every(item => item.icon.startsWith('fa-solid fa-'))).toBe(true);
+    });
+
+    test('the toast of a removed prompt keeps the toast container in an open dialog once it is hidden', async () => {
+        const column = await mountEditor();
+        const detail = await openPrompt(column, 'first');
+        detail.querySelector('.sb-prompt-more').click();
+        fakeModel.remove.mockReturnValueOnce({ identifier: 'first' });
+        global.toastr.info.mockClear();
+        fixToastrForDialogs.mockClear();
+        openActionMenu.mock.calls[0][0].sections[1].items[0].onSelect();
+        await flush();
+        await flush();
+
+        expect(global.toastr.info).toHaveBeenCalledTimes(1);
+        const { onHidden } = global.toastr.info.mock.calls[0][2];
+        expect(fixToastrForDialogs).not.toHaveBeenCalled();
+        onHidden();
+        expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
     test('a built-in prompt offers Reset to default and no Delete', async () => {

@@ -20,7 +20,7 @@ import { t } from './i18n.js';
  * @property {(fonts: FontEntry[]) => void} setFonts
  * @property {() => string} getChoice
  * @property {(name: string) => void} setChoice
- * @property {() => void} save
+ * @property {() => Promise<boolean>} save  Resolves to whether the list is saved.
  * @property {() => void} apply  Applies the saved choice again.
  * @property {() => Record<string, string>} getRequestHeaders
  * @property {() => string} uuid
@@ -716,7 +716,8 @@ export async function openFontNamingDialog({ fileName, suggestion = guessFromFil
  */
 export async function importFontFiles(files, host) {
     const list = [...files];
-    let fonts = normalizeFonts(host.getFonts());
+    const original = host.getFonts();
+    let fonts = normalizeFonts(original);
     const added = [];
     const replaced = [];
     const rejected = file => toastr.error(t`TODO(copy)`, file.name);
@@ -770,7 +771,12 @@ export async function importFontFiles(files, host) {
 
     if (!added.length) return [];
     host.setFonts([...fonts, ...added]);
-    host.save();
+    // Without a saved list the uploads are stray, and the replaced files are still in use.
+    if (!await host.save()) {
+        host.setFonts(original);
+        await Promise.all(added.map(entry => deleteFontFile(host, entry)));
+        return [];
+    }
     host.apply();
     for (const entry of replaced) await deleteFontFile(host, entry);
     for (const family of listImportedFamilies(added)) toastr.success(t`Font imported`, family);
@@ -779,7 +785,7 @@ export async function importFontFiles(files, host) {
 
 /**
  * Removes an imported family after the user agrees. A font in use goes back to Default. The list is saved first, so a failed
- * delete leaves a stray file, never a list entry whose file is gone.
+ * delete leaves a stray file, never a list entry whose file is gone. A list that does not save is given back and no file is deleted.
  * @param {string} family
  * @param {FontHost} host
  * @returns {Promise<boolean>} Whether the font was removed.
@@ -798,9 +804,15 @@ export async function removeFontFamily(family, host) {
     });
     if (response !== 'delete') return false;
     const ids = new Set(entries.map(entry => entry.id));
-    host.setFonts(normalizeFonts(host.getFonts()).filter(font => !ids.has(font.id)));
-    if (host.getChoice() === family) host.setChoice('');
-    host.save();
+    const original = host.getFonts();
+    const choice = host.getChoice();
+    host.setFonts(normalizeFonts(original).filter(font => !ids.has(font.id)));
+    if (choice === family) host.setChoice('');
+    if (!await host.save()) {
+        host.setFonts(original);
+        host.setChoice(choice);
+        return false;
+    }
     host.apply();
     const results = await Promise.all(entries.map(entry => deleteFontFile(host, entry)));
     if (results.includes(false)) toastr.error(t`Font not removed`, family);

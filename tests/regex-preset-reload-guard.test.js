@@ -74,3 +74,44 @@ describe('regex preset reload guard (ST #6109)', () => {
         expect(reloadCurrentChat).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('every chat reload of the regex extension needs an open chat', () => {
+    function extractFunction(name) {
+        const start = regexSource.indexOf(`async function ${name}(`);
+        expect(start).toBeGreaterThanOrEqual(0);
+        const bodyStart = regexSource.indexOf('{', start);
+        let depth = 0;
+        for (let i = bodyStart; i < regexSource.length; i++) {
+            if (regexSource[i] === '{') depth++;
+            if (regexSource[i] === '}' && --depth === 0) {
+                return regexSource.slice(start, i + 1);
+            }
+        }
+        throw new Error(`Could not extract ${name}`);
+    }
+
+    async function runReloadChatIfOpen(currentChatId) {
+        const reloadCurrentChat = jest.fn(async () => {});
+        const context = vm.createContext({ getCurrentChatId: () => currentChatId, reloadCurrentChat });
+        await vm.runInContext(`(${extractFunction('reloadChatIfOpen')})`, context)();
+        return reloadCurrentChat;
+    }
+
+    test('the helper reloads an open chat and leaves a closed one alone', async () => {
+        expect(await runReloadChatIfOpen('active-chat')).toHaveBeenCalledTimes(1);
+        expect(await runReloadChatIfOpen(undefined)).not.toHaveBeenCalled();
+    });
+
+    // The handlers are closures inside a large page script, so no unit test can reach them. A direct call must sit under its own check.
+    test('a direct call of reloadCurrentChat() sits right after a check for an open chat', () => {
+        const lines = regexSource.split('\n');
+        const helperBody = extractFunction('reloadChatIfOpen');
+        const unguarded = lines
+            .map((line, index) => ({ line, number: index + 1 }))
+            .filter(({ line }) => /\breloadCurrentChat\(\)/.test(line) && !/^\s*(import|\/\/)/.test(line))
+            .filter(({ number }) => !lines.slice(Math.max(0, number - 4), number - 1).some(previous => /getCurrentChatId\(\)|currentChatId/.test(previous)))
+            .filter(({ line }) => !helperBody.includes(line.trim()))
+            .map(({ number, line }) => `${number}: ${line.trim()}`);
+        expect(unguarded).toEqual([]);
+    });
+});

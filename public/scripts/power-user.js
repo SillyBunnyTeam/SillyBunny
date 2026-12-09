@@ -1939,7 +1939,7 @@ const fontHost = {
     setFonts: fonts => { power_user.sb_fonts = fonts; },
     getChoice: () => power_user.google_font,
     setChoice: name => { power_user.google_font = name; },
-    save: () => saveSettingsDebounced(),
+    save: () => saveSettings(0, { returnResult: true }),
     apply: () => applyGoogleFont(),
     getRequestHeaders: () => getRequestHeaders(),
     uuid: () => uuidv4(),

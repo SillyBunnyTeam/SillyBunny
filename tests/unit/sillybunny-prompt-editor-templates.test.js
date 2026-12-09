@@ -24,6 +24,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js',
 await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () => ({ blockUpstreamDrawerClose: jest.fn() }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: jest.fn() }));
 await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+    fixToastrForDialogs: jest.fn(),
     POPUP_TYPE: { CONFIRM: 'confirm' },
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
     Popup: jest.fn().mockImplementation(function () {
