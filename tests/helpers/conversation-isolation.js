@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { fetchBodyOrSkip } from './route-fetch.js';
 
 /**
- * Gives a page conversations of its own on a server that other pages share.
+ * Gives a page, or every page of a browser context, conversations of their own on a server that other pages share.
  *
  * Conversations are kept on the server, under the persona that makes them, so two specs that run at once against one server
  * with the default persona would list each other's conversations on Home and in the rail. The routes of conversation
@@ -11,11 +11,11 @@ import { fetchBodyOrSkip } from './route-fetch.js';
  * see the persona that they know, and the server stores one that no other page can reach.
  *
  * It leaves a request alone that it cannot read (a compressed body) and every answer that is not JSON.
- * @param {import('@playwright/test').Page} page
- * @param {string} [prefix] The prefix of the page. Pages of one spec that must see each other's conversations (one closes, another opens) share one; every other page gets its own.
+ * @param {import('@playwright/test').Page | import('@playwright/test').BrowserContext} target
+ * @param {string} [prefix] The prefix of the target. Every page that the target covers shares it.
  */
-export async function isolateConversations(page, prefix = `qa-${randomUUID().slice(0, 8)}-`) {
-    await page.route('**/api/sillybunny-conversation/**', async (route) => {
+export async function isolateConversations(target, prefix = `qa-${randomUUID().slice(0, 8)}-`) {
+    await target.route('**/api/sillybunny-conversation/**', async (route) => {
         const request = route.request();
         if (request.method() !== 'POST' || request.headers()['content-encoding']) {
             return route.fallback();

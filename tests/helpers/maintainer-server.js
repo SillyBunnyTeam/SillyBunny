@@ -32,10 +32,9 @@ export const isMaintainerServerProtected = hasStubbedWrites;
  * Installs the answers of `writes: 'stubbed'` and keeps Welcome closed for every page of the context.
  * @deprecated Use `bootApp(page, { writes: 'stubbed' })`.
  * @param {import('@playwright/test').Page} page
- * @param {{ conversationPrefix?: string }} [options]
  */
-export async function protectMaintainerServer(page, { conversationPrefix } = {}) {
-    await stubWrites(page, { conversationPrefix, titlePath: test.info().titlePath });
+export async function protectMaintainerServer(page) {
+    await stubWrites(page, { titlePath: test.info().titlePath });
     // A spec that has no settings route of its own would otherwise meet Welcome on any data root that has not seen it.
     await keepWelcomeClosed(page.context());
 }

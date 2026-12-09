@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { appendFileSync } from 'node:fs';
 import { isolateConversations } from '../../helpers/conversation-isolation.js';
@@ -14,6 +15,13 @@ import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
  */
 
 const stubbedPages = new WeakSet();
+
+/**
+ * The prefix of the conversations of each context. The pages of one context belong to one spec, and a spec lets one page
+ * close a conversation and another open it, so they share the prefix. A new context gets a new one.
+ * @type {WeakMap<import('@playwright/test').BrowserContext, string>}
+ */
+const conversationPrefixes = new WeakMap();
 
 /**
  * Whether the page was booted with `writes: 'stubbed'`. Its settings saves then cannot reach the settings conflict prompt,
@@ -44,10 +52,9 @@ function headersForNewBody(request) {
 /**
  * Answers the writes of a page without sending them to the server.
  * @param {import('@playwright/test').Page} page
- * @param {{ conversationPrefix?: string, titlePath?: string[] }} [options] `conversationPrefix` is shared by the pages of
- *   one spec that must see each other's conversations. `titlePath` names the test in the settings audit log.
+ * @param {{ titlePath?: string[] }} [options] `titlePath` names the test in the settings audit log.
  */
-export async function stubWrites(page, { conversationPrefix, titlePath = [] } = {}) {
+export async function stubWrites(page, { titlePath = [] } = {}) {
     // A context route also covers popups and requests that are made while a page's routes are being removed.
     const context = page.context();
     await context.route('**/api/settings/save', route => {
@@ -60,8 +67,9 @@ export async function stubWrites(page, { conversationPrefix, titlePath = [] } = 
         const server = await response.serverAddr().catch(() => null);
         auditSettings(titlePath, { kind: 'settings-response', server, status: response.status() });
     });
-    // Conversations are kept on the server, which other specs share, so this page gets conversations of its own.
-    await isolateConversations(page, conversationPrefix);
+    // Conversations are kept on the server, which other specs share, so this context gets conversations of its own.
+    if (!conversationPrefixes.has(context)) conversationPrefixes.set(context, `qa-${randomUUID().slice(0, 8)}-`);
+    await isolateConversations(context, conversationPrefixes.get(context));
     await context.route(/\/api\/chats\/(?:group\/)?get$/, async route => {
         const request = route.request();
         const payload = readPayload(request);

@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { bootApp, reloadApp, writesAreStubbed } from '../support/app/boot.js';
 import { SEEN_VERSION_KEY, SHOW_AT_STARTUP_KEY } from '../helpers/welcome-dialog.js';
-import { createFakePage } from '../util/fake-page.js';
+import { createFakeContext, createFakePage } from '../util/fake-page.js';
 
 /*
  * What a fake page can prove about `bootApp()`: the options that it refuses, the answer of /api/settings/get that it builds,
@@ -173,6 +173,36 @@ describe('writes: \'stubbed\'', () => {
 
         expect((await page.send('http://app.test/api/chats/save', { body: { own: true } })).options).toEqual({ json: { own: true } });
         expect((await page.send('http://app.test/api/chats/save', { body: { own: false } })).options).toEqual({ json: {} });
+    });
+
+    describe('the conversations of a page', () => {
+        const LIST_URL = 'http://app.test/api/sillybunny-conversation/list';
+
+        /** Boots pages on the given contexts and returns the `personaId` that the server got from each one's request. */
+        async function personaIdsSeenByServer(contexts) {
+            const seen = [];
+            for (const context of contexts) {
+                const page = createFakePage({ context, server: (request) => { seen.push(JSON.parse(request.body).personaId); return { json: { conversations: [] } }; } });
+                await bootApp(page, { writes: 'stubbed' });
+                await page.send(LIST_URL, { body: { personaId: 'persona.png' }, headers: { 'content-type': 'application/json' } });
+            }
+            return seen;
+        }
+
+        test('pages of one context share the conversations, so that one page sees what another wrote', async () => {
+            const context = createFakeContext();
+
+            const [first, second] = await personaIdsSeenByServer([context, context]);
+
+            expect(first).toMatch(/^qa-[0-9a-f]{8}-persona\.png$/);
+            expect(second).toBe(first);
+        });
+
+        test('pages of other contexts get conversations of their own', async () => {
+            const [first, second] = await personaIdsSeenByServer([createFakeContext(), createFakeContext()]);
+
+            expect(second).not.toBe(first);
+        });
     });
 
     test('reads reach the server', async () => {

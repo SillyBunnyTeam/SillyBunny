@@ -14,7 +14,7 @@ import { hasStubbedWrites, stubWrites } from './writes.js';
 /** The values of `main_api` that the app knows (the options of `#main_api`). */
 const BACKENDS = Object.freeze(['openai', 'textgenerationwebui', 'novel', 'koboldhorde', 'kobold']);
 const WRITES = Object.freeze(['stubbed', 'real']);
-const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'conversationPrefix', 'timeout']);
+const OPTION_NAMES = Object.freeze(['backend', 'settings', 'firstRun', 'writes', 'timeout']);
 const DEFAULT_TIMEOUT = 60_000;
 
 /**
@@ -194,7 +194,7 @@ async function waitUntilReady(page) {
  * @param {object} options
  * @param {'stubbed' | 'real'} options.writes No default. `'stubbed'` answers every request that writes settings, chats,
  *   characters, presets, secrets or agents without sending it to the server, hides toasts (`showToasts()` of
- *   `helpers/maintainer-server.js` shows them again), and gives the page conversations of its own;
+ *   `helpers/maintainer-server.js` shows them again), and gives the pages of its context conversations of their own;
  *   the settings answer then says that the first run is over, because no save can store its end. `'real'` lets writes reach
  *   the account of the worker, and leaves the account's own first-run state.
  * @param {'openai' | 'textgenerationwebui' | 'novel' | 'koboldhorde' | 'kobold'} [options.backend] The `main_api` of the
@@ -206,17 +206,16 @@ async function waitUntilReady(page) {
  * @param {'show'} [options.firstRun] Leaves Welcome and the first-run state of the answer as they are, and does not answer
  *   Welcome, for a spec that tests the dialog. Without it, a Welcome dialog that opens is answered (the persona is named
  *   "Test User" and Show at Startup stays off), and the onboarding popup of upstream fails the boot.
- * @param {string} [options.conversationPrefix] With `writes: 'stubbed'`: the conversations that pages of one spec share.
  * @param {number} [options.timeout] How long the boot may take, 60 s without it. A first boot of a server that other servers
  *   boot beside it can need longer.
  */
 export async function bootApp(page, options) {
     validateOptions(options);
-    const { writes, backend, settings, firstRun, conversationPrefix, timeout = DEFAULT_TIMEOUT } = options;
+    const { writes, backend, settings, firstRun, timeout = DEFAULT_TIMEOUT } = options;
     bootedPages.set(page, { firstRun, timeout, failure: null });
     armFailure(page);
     if (writes === 'stubbed') {
-        await stubWrites(page, { conversationPrefix, titlePath: testTitlePath() });
+        await stubWrites(page, { titlePath: testTitlePath() });
     }
     await patchSettingsAnswer(page, { firstRun, writes, backend, settings });
     await page.goto('/', { waitUntil: 'domcontentloaded' });

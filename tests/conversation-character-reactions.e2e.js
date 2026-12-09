@@ -64,13 +64,11 @@ class GatedModel {
 
 /** @type {GatedModel} */
 let model;
-let prefix;
 const persona = `qa-persona-${randomUUID().slice(0, 8)}.png`;
 
 test.beforeEach(async () => {
     model = new GatedModel();
     await model.start();
-    prefix = `qa-${randomUUID().slice(0, 8)}-`;
 });
 
 test.afterEach(async () => {
@@ -83,7 +81,7 @@ test.afterEach(async () => {
  * @returns {Promise<{ avatar: string, name: string }[]>} The first three characters of the library.
  */
 async function openApp(page) {
-    await protectMaintainerServer(page, { conversationPrefix: prefix });
+    await protectMaintainerServer(page);
     await page.route('**/api/settings/get', async (settingsRoute) => {
         const response = await settingsRoute.fetch();
         const data = await response.json();

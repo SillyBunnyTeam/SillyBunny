@@ -18,7 +18,17 @@ function toRegExp(pattern) {
 }
 
 /**
+ * A stand-in for a `BrowserContext`: the routes that its pages share. Pass one to several pages to make them one context.
+ * @returns {{ routes: { pattern: string | RegExp, handler: Function }[], route: (pattern: string | RegExp, handler: Function) => Promise<void> }}
+ */
+export function createFakeContext() {
+    const routes = [];
+    return { routes, route: async (pattern, handler) => { routes.unshift({ pattern, handler }); } };
+}
+
+/**
  * @param {object} [options]
+ * @param {ReturnType<typeof createFakeContext>} [options.context] The context of the page; the pages that share one share its routes.
  * @param {string} [options.url] The page's address.
  * @param {(request: { url: string, method: string, body: unknown }) => { status?: number, json?: unknown, body?: string }} [options.server]
  *   Answers a request that a route sends on with `route.fetch()`.
@@ -27,11 +37,9 @@ function toRegExp(pattern) {
  * @param {boolean[]} [options.accounts] The accounts of a login page, true for one that has no password.
  * @param {(page: object) => unknown} [options.onLoad] Runs when the page loads an address, as a browser would send its requests then.
  */
-export function createFakePage({ url = 'http://app.test/', server = () => ({ status: 200, json: {} }), startupStates = ['ready'], accounts = [], onLoad } = {}) {
+export function createFakePage({ context = createFakeContext(), url = 'http://app.test/', server = () => ({ status: 200, json: {} }), startupStates = ['ready'], accounts = [], onLoad } = {}) {
     /** @type {{ pattern: string | RegExp, handler: Function }[]} */
     const pageRoutes = [];
-    /** @type {{ pattern: string | RegExp, handler: Function }[]} */
-    const contextRoutes = [];
     const listeners = new Map();
     const initScripts = [];
     /** @type {Array<[string, ...unknown[]]>} */
@@ -47,7 +55,7 @@ export function createFakePage({ url = 'http://app.test/', server = () => ({ sta
         /** Sets the class of `<body>`, which the fake `locator('body.login')` reads. */
         setBodyClass(value) { bodyClass = value; },
         url: () => url,
-        context: () => ({ route: async (pattern, handler) => { contextRoutes.unshift({ pattern, handler }); } }),
+        context: () => context,
         route: async (pattern, handler) => { pageRoutes.unshift({ pattern, handler }); },
         on: (event, handler) => { listeners.set(event, [...(listeners.get(event) ?? []), handler]); },
         off: (event, handler) => { listeners.set(event, (listeners.get(event) ?? []).filter(known => known !== handler)); },
@@ -76,7 +84,7 @@ export function createFakePage({ url = 'http://app.test/', server = () => ({ sta
          * @returns {Promise<{ type: 'fulfill' | 'abort' | 'continue' | 'unanswered', options?: any, fetched?: any }>}
          */
         async send(address, { method = 'POST', body, headers = {} } = {}) {
-            const chain = [...pageRoutes, ...contextRoutes].filter(({ pattern }) => toRegExp(pattern).test(address));
+            const chain = [...pageRoutes, ...context.routes].filter(({ pattern }) => toRegExp(pattern).test(address));
             const buffer = body === undefined ? null : Buffer.from(JSON.stringify(body));
             const requestSeen = { url: address, method, body };
             const run = async (index) => {
