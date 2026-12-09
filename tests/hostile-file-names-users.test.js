@@ -71,7 +71,12 @@ describe('hostile handles and names on the account routes', () => {
             if (!isSuccess && status < 500 && !row.reject.includes(status)) {
                 failures.push(`${label}: answered ${status}, which is not in the reject set ${row.reject.join(', ')}`);
             }
-            const stray = changes.filter(change => !isStorageEntry(change));
+            if (isSuccess && row.createsFolder && !SLUG.test(String(body?.handle))) {
+                failures.push(`${label}: answered the handle ${JSON.stringify(body?.handle)}, which is not a slug`);
+            }
+            // Creating an account makes the folders of every account that has none, and no other folder.
+            const folders = row.createsFolder ? await harness.users.getAllUserHandles() : [];
+            const stray = changes.filter(change => !isStorageEntry(change) && !folders.includes(change.split('/')[0]));
             if (stray.length > 0) {
                 failures.push(`${label}: changed the data root: ${stray.join(', ')}`);
             }
