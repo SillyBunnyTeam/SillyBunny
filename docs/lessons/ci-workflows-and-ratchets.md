@@ -54,4 +54,4 @@
 
 - **Rule:** Keep `rootDir: ".."` and the four `roots` in `tests/jest.config.json`. Add a `public/` folder that holds user data or third-party code to `testPathIgnorePatterns` and `modulePathIgnorePatterns`.
 - **Why:** Without `rootDir: ".."`, V8 coverage omits files outside `tests/`. Because `roots` includes `public`, a `tests/` folder inside a data folder is collected as test code.
-- **Guard:** none: no test reads `tests/jest.config.json` for these keys.
+- **Guard:** `tests/unit/jest-config.test.js` (`rootDir`, the four `roots`, and both ignore lists against third-party and data folders). A change that stops Jest from starting is caught by the suite itself.
