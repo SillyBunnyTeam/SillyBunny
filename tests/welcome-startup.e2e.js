@@ -30,8 +30,10 @@ const next = host => shownPage(host).getByRole('button', { name: 'Next', exact: 
  *   `defaultPersona` boots the account with the user name the app gives until the user chooses one and no persona entry
  *   for the avatar, which the app then binds with empty fields. A description makes that persona the user's own.
  *   `multiUserAdmin` turns accounts on and says whether the logged-in account is an admin.
+ * @returns {Promise<{ captured: Awaited<ReturnType<typeof captureAccountStorageSaves>>, booting: Promise<void> }>} What the app saves,
+ *   and the boot, which a test that expects it to fail awaits itself.
  */
-async function boot(page, { firstRun = false, showAtStartup = null, seen = true, importPending = false, withoutQuickImageGenSettings = false, defaultPersona = false, multiUserAdmin = null } = {}) {
+async function startBoot(page, { firstRun = false, showAtStartup = null, seen = true, importPending = false, withoutQuickImageGenSettings = false, defaultPersona = false, multiUserAdmin = null } = {}) {
     const accounts = multiUserAdmin === null ? {} : { enable_accounts: true };
     if (multiUserAdmin !== null) {
         await page.route('**/api/users/me', route => route.fulfill({ json: { handle: 'qa-account', name: 'QA Account', admin: multiUserAdmin } }));
@@ -47,7 +49,7 @@ async function boot(page, { firstRun = false, showAtStartup = null, seen = true,
         }, IMPORT_PENDING);
     }
     // Welcome is what the spec tests, so bootApp() leaves it open and returns once it is open, or once the app is ready.
-    await bootApp(page, {
+    const booting = bootApp(page, {
         writes: 'stubbed',
         firstRun: 'show',
         settings: (settings, answer) => {
@@ -70,6 +72,13 @@ async function boot(page, { firstRun = false, showAtStartup = null, seen = true,
             }
         },
     });
+    return { captured, booting };
+}
+
+/** @param {Parameters<typeof startBoot>} args */
+async function boot(...args) {
+    const { captured, booting } = await startBoot(...args);
+    await booting;
     return captured;
 }
 
@@ -284,7 +293,9 @@ test.describe('a first run, paging with Escape and through Import', () => {
 test.describe('a first run when the Welcome dialog cannot load', () => {
     test('shows the onboarding popup of upstream alone, and no Welcome follows once the app is ready', async ({ page }) => {
         await page.route(assetRouteRegex('/scripts/sillybunny-welcome.js'), route => route.abort());
-        const captured = await boot(page, { firstRun: true, seen: false });
+        // bootApp() refuses the onboarding popup of upstream, and that refusal is what this test expects of the first run.
+        const { captured, booting } = await startBoot(page, { firstRun: true, seen: false });
+        await expect(booting).rejects.toThrow('onboarding popup of upstream');
         const popup = page.locator('dialog.popup[open]');
         await expect(popup).toBeVisible({ timeout: STARTUP_TIMEOUT });
         await expect(page.locator('dialog[open]')).toHaveCount(1);
