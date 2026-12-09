@@ -360,6 +360,37 @@ describe('object navigation back', () => {
         expect(fallback).not.toHaveBeenCalled();
     });
 
+    test('a Back that arrives while the navigation is still opening waits for it and returns to the origin', async () => {
+        const opening = deferred();
+        const { navigation, from, target, destination, origin, state } = makeNavigation();
+        destination.open.mockReturnValueOnce(opening.promise);
+        const forward = navigation.navigate(target, { from });
+        const fallback = jest.fn();
+        const backwards = navigation.back({ current: target, fallback });
+        opening.resolve(true);
+
+        expect(await forward).toEqual({ ok: true });
+        expect(await backwards).toEqual({ ok: true });
+        expect(fallback).not.toHaveBeenCalled();
+        expect(origin.open).toHaveBeenCalledWith(from, { restore: state, isCurrent: expect.any(Function) });
+        expect(navigation.depth).toBe(0);
+    });
+
+    test('a Back that waited for a navigation that failed falls back', async () => {
+        const opening = deferred();
+        const { navigation, from, target, destination, origin } = makeNavigation();
+        destination.open.mockReturnValueOnce(opening.promise);
+        const forward = navigation.navigate(target, { from });
+        const fallback = jest.fn();
+        const backwards = navigation.back({ current: target, fallback });
+        opening.resolve(false);
+
+        expect(await forward).toEqual({ ok: false, reason: 'failed' });
+        expect(await backwards).toEqual({ ok: false, reason: 'empty' });
+        expect(fallback).toHaveBeenCalledTimes(1);
+        expect(origin.open).not.toHaveBeenCalled();
+    });
+
     test.each(['kind', 'id'])('clears and falls back when the current %s does not match', async property => {
         const { navigation, from, target, origin, confirmLeave } = makeNavigation();
         await navigation.navigate(target, { from });
