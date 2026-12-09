@@ -1,6 +1,6 @@
 # Testing: engine differences, mobile and what emulation cannot show
 
-**Read this when you change:** `tests/playwright.webkit.config.js`, `tests/playwright.firefox.config.js`, `tests/helpers/browser-neutral.js`, `tests/helpers/page-contrast.js`, `tests/splash.e2e.js`, `tests/native-dialog-replacements.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-keyboard-visible-viewport.e2e.js`, `tests/pull-to-reload.e2e.js`, `tests/webkit-prefix-companions.test.js`, `tests/settings-classic-scrollbars.e2e.js`.
+**Read this when you change:** `tests/support/engines.js`, `tests/playwright.webkit.config.js`, `tests/playwright.firefox.config.js`, `tests/helpers/browser-neutral.js`, `tests/helpers/page-contrast.js`, `tests/splash.e2e.js`, `tests/native-dialog-replacements.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-keyboard-visible-viewport.e2e.js`, `tests/pull-to-reload.e2e.js`, `tests/webkit-prefix-companions.test.js`, `tests/settings-classic-scrollbars.e2e.js`.
 
 ## Look for an engine helper before a workaround
 
@@ -8,11 +8,17 @@
 - **Why:** WebKit and Firefox cannot grant clipboard permissions, WebKit serialises quotes differently, and headless Firefox draws a frame every 50 to 100 ms. Such a test fails in one engine without a defect.
 - **Guard:** none: each helper is the guard where a spec uses it.
 
+## A spec runs in WebKit and Firefox by its tag
+
+- **Rule:** Wrap the tests of a spec that WebKit and Firefox must run in `inEngines()` (`tests/support/engines.js`), with a comment that says what differs per engine. Give a test that one engine cannot run `{ tag: '@no-firefox' }` or `'@no-webkit'` and a comment that names the engine behaviour. Never put a tag in a title.
+- **Why:** The configs select by `grep` on `@engines` and drop the other tag. A misspelt tag drops a test from both engines without a message, and a title that changes breaks the lists that tools keep.
+- **Guard:** GUARD-6 in `tests/eslint-support-guards.cjs` rejects an unknown tag, and `tests/e2e-smoke-config.test.js` checks the greps and the comments.
+
 ## Features that Playwright cannot emulate in an engine
 
 - **Rule:** Skip with a reason a test that needs a CDP session outside Chromium, a forced-colours palette in WebKit, or `prefers-contrast: more` styles in Firefox (`tests/splash.e2e.js`). A test of the app's own `@media (forced-colors: active)` rules still runs in WebKit.
 - **Why:** The media query matches, but the engine has no session, applies no palette or does no restyle, so the test fails without a defect.
-- **Guard:** partial: `tests/e2e-smoke-config.test.js` checks that each Firefox exclusion has a reason. A skip in a spec has no check.
+- **Guard:** partial: `tests/e2e-smoke-config.test.js` checks that each `@no-firefox` and `@no-webkit` tag has a comment that names the engine. A skip in a spec has no check.
 
 ## Headless engines hide compositor faults
 
@@ -54,7 +60,7 @@
 
 - **Rule:** A spec that sets `visualViewport` height and offset in Chromium tests the page's code, not the browser. Treat a pass as no evidence for real iOS Safari, an insets-only keyboard or Gecko selection handles. Check keyboard changes on a device.
 - **Why:** Real `visualViewport` events, keyboard animation and WebKit layout are out of reach, so a green spec can hide a device failure.
-- **Guard:** none: no device run covers the keyboard path, and only `mobile-message-edit` of the `mobile-*` specs is in `DIALOG_SPECS` of `tests/playwright.webkit.config.js` (the Firefox config reuses it). `tests/greeting-art.e2e.js` simulates it too.
+- **Guard:** none: no device run covers the keyboard path, and only `mobile-message-edit` of the `mobile-*` specs carries `@engines`. `tests/greeting-art.e2e.js` simulates it too.
 
 ## Specs that run extracted production source
 
