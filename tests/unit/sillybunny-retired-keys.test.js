@@ -44,6 +44,23 @@ describe('the retired keys', () => {
             expect(RETIRED_LOCAL_KEYS).not.toContain(key);
         }
     });
+
+    // The keys of a setting that is gone stay in storage: nothing reads or writes them, and deleting them at every start
+    // would break a downgrade and an extension that still reads one. Only the keys above, which an earlier version wrote
+    // and no version needs, are deleted.
+    test('name none of the keys of a retired setting, which stay where they are', () => {
+        const RETIRED_NOT_DELETED = [
+            'sb-paper-texture-enabled',
+            'sb-paper-texture-opacity',
+            'sb-topbar-scale-desktop',
+            'sb-topbar-scale-mobile',
+            'sb-mobile-quick-actions-v2',
+            'sb-mobile-quick-actions',
+            'sb-desktop-quick-actions-v2',
+        ];
+        const listed = RETIRED_NOT_DELETED.filter(key => RETIRED_ACCOUNT_KEYS.includes(key) || RETIRED_LOCAL_KEYS.includes(key));
+        expect(listed).toEqual([]);
+    });
 });
 
 describe('removing the retired keys', () => {
