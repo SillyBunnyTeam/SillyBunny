@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -104,5 +104,32 @@ describe('the modules that the startup of Conversation Mode imports', () => {
         expect(staticTargets).not.toContain('./chrome.js');
         expect(staticTargets).not.toContain('./runtime.js');
         expect(dynamicTargets.sort()).toEqual(['./chrome.js', './runtime.js']);
+    });
+});
+
+describe('the top bar and the mode', () => {
+    // The mode publishes its unread count on the root element, and the bar draws it. The bar loads at start-up, so an import of
+    // `notifications.js` (or of the entry) would put the whole mode into its import graph.
+    const BAR_FILES = [
+        path.join(publicScripts, 'sillybunny-tabs.js'),
+        ...readdirSync(path.join(publicScripts, 'sillybunny-tabs')).filter(name => name.endsWith('.js')).map(name => path.join(publicScripts, 'sillybunny-tabs', name)),
+    ];
+
+    /** The files of the mode (its entry and its folder) that a file imports with `import` or `export ... from`. */
+    const modeImportsOf = file => [...readCode(file).matchAll(STATIC_IMPORT)]
+        .map(([, specifier]) => resolveRelative(file, specifier))
+        .filter(target => target && (target === entry || target.startsWith(conversationDirectory)))
+        .map(target => path.relative(publicScripts, target));
+
+    test('the bar imports the constants and the state of the mode and nothing else', () => {
+        const imports = Object.fromEntries(BAR_FILES.map(file => [path.relative(publicScripts, file), modeImportsOf(file).sort()]).filter(([, imported]) => imported.length));
+
+        expect(imports).toEqual({ 'sillybunny-tabs.js': ['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js'] });
+    });
+
+    test('those two modules import nothing of the mode in turn', () => {
+        const closure = [...findStaticClosure(path.join(publicScripts, 'sillybunny-tabs.js')).keys()].map(file => path.relative(publicScripts, file));
+
+        expect(closure.sort()).toEqual(['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js', 'sillybunny-tabs.js']);
     });
 });
