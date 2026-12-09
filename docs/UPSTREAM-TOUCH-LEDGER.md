@@ -4399,6 +4399,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Client security and UI integrator. |
 
+### `public/scripts/RossAscends-mods.js` and `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` - Escape on floating panels and the Quick Reply menu
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/RossAscends-mods.js` [Escape handler: the moving-panel loop and the draggable fallback]; `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` [`show()`, `hide()`, `escapeHandler`] |
+| Area | Escape on moving panels and the Quick Reply context menu. |
+| Divergence reason | Upstream closes a moving panel on Escape and leaves the focus on the page body, never closes the group members popout, which names its Close button by id, and gives the Quick Reply context menu no Escape key. |
+| Target seam | `returnFocusAfterFloatingClose()` in `public/scripts/sillybunny-editor/side-panel.js`, which reads the activation history and calls `returnFocusTo()`. |
+| Adapter shape | The loop also clicks `#groupMemberListPopoutClose`. A panel that held the focus hands it to `returnFocusAfterFloatingClose()` after it closes, in the loop and in the draggable fallback. The menu listens for Escape in the capture phase while it is shown, closes itself, and stops the key. |
+| Protecting tests | `tests/floating-panels-escape.e2e.js`. |
+| Validation | 2026-12-09: `floating-panels-escape` in Chromium, WebKit and Firefox. |
+| Rollback path | Remove the `returnFocusAfterFloatingClose` calls and the `#groupMemberListPopoutClose` selector in `RossAscends-mods.js`, and the `escapeHandler` in `ContextMenu.js`. Drop the spec. |
+| Last reviewed | 2026-12-09, Escape and focus return. |
+| Owner | UI overhaul integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
