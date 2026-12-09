@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 function readPayload(request) {
@@ -24,18 +22,12 @@ function makeCharacters(count) {
 }
 
 /**
- * Routes the startup settings through `edit`, so the app loads them exactly as it would from disk.
- * @returns {{ saved: object[] }} Settings payloads the page tried to save.
+ * Collects the settings the page saves. `boot()` starts the app with the startup settings routed through `edit`, so the app
+ * loads them exactly as it would from disk.
+ * @returns {{ saved: object[], boot: () => Promise<void> }} Settings payloads the page tried to save, and the start.
  */
 async function routeSettings(page, edit) {
-    const state = { saved: [] };
-    await page.route('**/api/settings/get', async route => {
-        const payload = await fetchJsonOrSkip(route);
-        if (!payload) return;
-        const settings = JSON.parse(payload.settings);
-        edit(settings);
-        return route.fulfill({ json: { ...payload, settings: JSON.stringify(settings) } });
-    });
+    const state = { saved: [], boot: () => bootApp(page, { writes: 'stubbed', settings: edit }) };
     await page.route('**/api/settings/save', route => {
         const payload = readPayload(route.request());
         state.saved.push(payload);
@@ -49,15 +41,6 @@ async function routeCharacters(page, characters) {
     await page.route('**/api/characters/get', route => route.fulfill({ json: characters.find(character => character.avatar === readPayload(route.request()).avatar_url) }));
     await page.route('**/api/characters/chats', route => route.fulfill({ json: {} }));
     await page.route('**/api/chats/get', route => route.fulfill({ json: [] }));
-}
-
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
-
-async function waitForApp(page) {
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
 }
 
 async function openCharacters(page) {
@@ -95,8 +78,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
             });
             await routeCharacters(page, characters);
             await page.route('**/api/characters/edit', route => route.fulfill({ body: 'ok' }));
-            await page.goto('/');
-            await waitForApp(page);
+            await settingsState.boot();
             let list = await openCharacters(page);
 
             await list.locator('[data-action-id="more"]').click();
@@ -242,7 +224,6 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
         });
 
         test('renders sections, toggles a folder, and persists expanded state across reload', async ({ page }) => {
-            await protectMaintainerServer(page);
             const characters = makeCharacters(3);
             let folders = {
                 version: 1,
@@ -258,8 +239,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
                 settings.power_user.sb_folders = structuredClone(folders);
             });
             await routeCharacters(page, characters);
-            await page.goto('/');
-            await waitForApp(page);
+            await settingsState.boot();
             const list = await openCharacters(page);
             const header = list.locator('[data-sb-list-key="folder:characters:folder-qa"]');
             await expect(header).toHaveAttribute('aria-expanded', 'false');
@@ -270,8 +250,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
             await expect.poll(() => settingsState.saved.at(-1)?.power_user?.sb_folders?.characters?.folders?.[0]?.expanded).toBe(true);
             folders = settingsState.saved.at(-1).power_user.sb_folders;
 
-            await page.reload();
-            await waitForApp(page);
+            await reloadApp(page);
             const reloaded = await openCharacters(page);
             await expect(reloaded.locator('[data-sb-list-key="folder:characters:folder-qa"]')).toHaveAttribute('aria-expanded', 'true');
             await expect(reloaded.locator('.character_select')).toHaveCount(3);
@@ -279,7 +258,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
 
         test('a folder closes and opens with motion on its rows and a turning chevron, and reduced motion skips both', async ({ page }) => {
             const characters = makeCharacters(3);
-            await routeSettings(page, settings => {
+            const settingsState = await routeSettings(page, settings => {
                 clearListFilters(settings);
                 settings.power_user.sb_folders = {
                     version: 1,
@@ -292,8 +271,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
                 };
             });
             await routeCharacters(page, characters);
-            await page.goto('/');
-            await waitForApp(page);
+            await settingsState.boot();
             const list = await openCharacters(page);
             const header = list.locator('[data-sb-list-key="folder:characters:folder-qa"]');
             const members = list.locator('.character_select.is-folder-member');
@@ -337,7 +315,6 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
         });
 
         test('converts opt-in tag folders once at startup and leaves tags untouched', async ({ page }) => {
-            await protectMaintainerServer(page);
             const characters = makeCharacters(4);
             const legacyTags = [
                 { id: 'qa-open-folder', name: 'QA Open', color: 'orange', folder_type: 'OPEN' },
@@ -358,8 +335,7 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
                 settings.tag_map = structuredClone(legacyMap);
             });
             await routeCharacters(page, characters);
-            await page.goto('/');
-            await waitForApp(page);
+            await settingsState.boot();
 
             const state = await page.evaluate(async avatars => {
                 const folders = await import('/scripts/sillybunny-folders.js');
@@ -403,7 +379,7 @@ test('desktop Folder Manager New Folder trigger closes its open popover on repea
     test.fixme(browserName === 'webkit', 'WebKit focusout closes popover before click activates trigger (handlePopoverFocusOut in public/scripts/sillybunny-action-menu.js)');
     await page.setViewportSize({ width: 1440, height: 844 });
     const characters = makeCharacters(1);
-    await routeSettings(page, settings => {
+    const settingsState = await routeSettings(page, settings => {
         clearListFilters(settings);
         settings.power_user.sb_folders = {
             version: 1,
@@ -414,8 +390,7 @@ test('desktop Folder Manager New Folder trigger closes its open popover on repea
     });
     await routeCharacters(page, characters);
     await page.route('**/api/characters/edit', route => route.fulfill({ body: 'ok' }));
-    await page.goto('/');
-    await waitForApp(page);
+    await settingsState.boot();
     const list = await openCharacters(page);
     await list.locator('[data-action-id="more"]').click();
     await page.getByRole('menuitem', { name: 'Manage Folders', exact: true }).click();

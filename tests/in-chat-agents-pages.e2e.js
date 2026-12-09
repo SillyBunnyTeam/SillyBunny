@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openEditorAgents } from './helpers/in-chat-agents-editor.js';
-import { reloadApp } from './support/app/boot.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -175,14 +174,6 @@ for (const width of [1440, 390]) {
                 savedWrites.push(saved);
                 await route.fulfill({ json: { result: 'ok', version } });
             });
-            await page.route('**/api/settings/get', async route => {
-                const data = await fetchJsonOrSkip(route);
-                if (!data) return;
-                if (saved) data.settings = JSON.stringify(saved);
-                data.inChatAgents = agents;
-                data.request_compression = { ...data.request_compression, enabled: false };
-                await route.fulfill({ json: data });
-            });
             const settings = await destination(page, driver, 'Settings', 'settings');
             await expect(settings.locator('.ds-pref-group')).toHaveCount(6);
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
@@ -216,7 +207,18 @@ for (const width of [1440, 390]) {
                 (window.$._data(node, 'events')?.[node.tagName === 'TEXTAREA' ? 'input' : 'change'] ?? []).filter(handler => !handler.namespace).length));
             expect(handlers).toEqual(fields.map(() => 1));
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
-            await reloadApp(page);
+            // The load reads back what the page saved. The settings function of the first boot is fixed, so this boot has its own.
+            await bootApp(page, {
+                writes: 'real',
+                settings: (settings, answer) => {
+                    if (saved) {
+                        for (const key of Object.keys(settings)) delete settings[key];
+                        Object.assign(settings, saved);
+                    }
+                    answer.inChatAgents = agents;
+                    answer.request_compression = { ...answer.request_compression, enabled: false };
+                },
+            });
             await openPage(page, 'left:agents');
             await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
             await destination(page, driver, 'Settings', 'settings');
