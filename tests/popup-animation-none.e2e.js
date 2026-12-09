@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { MOTION } from './helpers/dialog-opening.js';
 import { bootMiscDialogs, MISC_VIEWPORTS } from './helpers/misc-dialogs.js';
+import { inEngines } from './support/engines.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -29,23 +30,25 @@ async function msInDocumentAfterClose(page, animation) {
     }, animation);
 }
 
-for (const viewport of MISC_VIEWPORTS) {
-    const size = `${viewport.width}x${viewport.height}`;
+inEngines(() => {
+    for (const viewport of MISC_VIEWPORTS) {
+        const size = `${viewport.width}x${viewport.height}`;
 
-    test(`a popup opened with no animation leaves the document at once at ${size}`, async ({ page }) => {
-        await bootMiscDialogs(page, viewport, MOTION);
-        expect(await page.evaluate(() => document.body.classList.contains('reduced-motion')), 'this check needs motion on').toBe(false);
+        test(`a popup opened with no animation leaves the document at once at ${size}`, async ({ page }) => {
+            await bootMiscDialogs(page, viewport, MOTION);
+            expect(await page.evaluate(() => document.body.classList.contains('reduced-motion')), 'this check needs motion on').toBe(false);
 
-        const none = await msInDocumentAfterClose(page, 'none');
-        expect(none.connected).toBe(false);
-        expect(none.ms, `a popup with no animation stayed ${Math.round(none.ms)}ms in the document`).toBeLessThan(EXIT_MS * 0.75);
-    });
+            const none = await msInDocumentAfterClose(page, 'none');
+            expect(none.connected).toBe(false);
+            expect(none.ms, `a popup with no animation stayed ${Math.round(none.ms)}ms in the document`).toBeLessThan(EXIT_MS * 0.75);
+        });
 
-    test(`a popup opened with an animation still plays its exit at ${size}`, async ({ page }) => {
-        await bootMiscDialogs(page, viewport, MOTION);
+        test(`a popup opened with an animation still plays its exit at ${size}`, async ({ page }) => {
+            await bootMiscDialogs(page, viewport, MOTION);
 
-        const fast = await msInDocumentAfterClose(page, 'fast');
-        expect(fast.connected).toBe(false);
-        expect(fast.ms, 'the exit animation of a popup with an animation did not run').toBeGreaterThanOrEqual(EXIT_MS * 0.75);
-    });
-}
+            const fast = await msInDocumentAfterClose(page, 'fast');
+            expect(fast.connected).toBe(false);
+            expect(fast.ms, 'the exit animation of a popup with an animation did not run').toBeGreaterThanOrEqual(EXIT_MS * 0.75);
+        });
+    }
+});

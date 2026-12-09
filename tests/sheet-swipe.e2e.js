@@ -3,6 +3,7 @@ import { uniquePersona } from './helpers/conversation-seed.js';
 import { restoreAnimationSpeed, slowAnimations } from './helpers/animation-speed.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
+import { inEngines } from './support/engines.js';
 
 /*
  * Every overlay bottom sheet that a sheet controller or the Conversation workspace builds has the
@@ -238,192 +239,194 @@ async function openSettled(surface, page, baseURL, { reducedMotion = false } = {
     return { ...opened, handle, trigger: page.locator('#qa-sheet-trigger'), restTop: await topOf(opened.sheet) };
 }
 
-for (const surface of SURFACES) {
-    test.describe(`${surface.name} swipe at 390×844`, () => {
-        test('the handle sits at the top edge and a mid-drag sheet follows the finger', async ({ page, baseURL }) => {
-            const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
-            const handleBox = await handle.boundingBox();
-            expect(handleBox.width).toBe(80);
-            expect(handleBox.height).toBe(20);
-            expect(Math.abs(handleBox.y - (restTop + 1))).toBeLessThanOrEqual(1);
-
-            await dragDown(page, handle, 120);
-            await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + 120, 0);
-            expect(await sheet.evaluate(node => getComputedStyle(node).transform)).not.toBe('none');
-            await page.mouse.up();
-        });
-
-        test('a long swipe closes through the normal path and leaves the result unchanged', async ({ page, baseURL }) => {
-            const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL);
-            // The action-menu sheet and the popover form sheet leave the DOM once they have closed, so keep the element to read the drag state from.
-            const sheetNode = await sheet.elementHandle();
-            await dragDown(page, handle, 300);
-            await page.mouse.up();
-
-            await expect(sheet).toBeHidden();
-            expect(await unchanged()).toBe(true);
-            expect(await sheetNode.evaluate(node => node.style.transform)).toBe('');
-            await expect(trigger).toBeFocused();
-        });
-
-        if (surface.exitContinuesFromDrag) {
-            test('the exit animation continues from the dragged position', async ({ page, baseURL }) => {
+inEngines(() => {
+    for (const surface of SURFACES) {
+        test.describe(`${surface.name} swipe at 390×844`, () => {
+            test('the handle sits at the top edge and a mid-drag sheet follows the finger', async ({ page, baseURL }) => {
                 const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
+                const handleBox = await handle.boundingBox();
+                expect(handleBox.width).toBe(80);
+                expect(handleBox.height).toBe(20);
+                expect(Math.abs(handleBox.y - (restTop + 1))).toBeLessThanOrEqual(1);
+
+                await dragDown(page, handle, 120);
+                await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + 120, 0);
+                expect(await sheet.evaluate(node => getComputedStyle(node).transform)).not.toBe('none');
+                await page.mouse.up();
+            });
+
+            test('a long swipe closes through the normal path and leaves the result unchanged', async ({ page, baseURL }) => {
+                const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL);
+                // The action-menu sheet and the popover form sheet leave the DOM once they have closed, so keep the element to read the drag state from.
+                const sheetNode = await sheet.elementHandle();
                 await dragDown(page, handle, 300);
-                // A slowed page keeps the exit running long enough to read the sheet's position.
-                await slowAnimations(page, 0.05);
                 await page.mouse.up();
-                expect(await topOf(sheet)).toBeGreaterThanOrEqual(restTop + 250);
-                await restoreAnimationSpeed(page);
-                await expect(sheet).toBeHidden();
-            });
-        }
 
-        // The Conversation pickers have no header bar, so only the handle starts a swipe there.
-        if (surface.hasHeader !== false) {
-            test('a swipe that starts on the header closes, and one that starts on the Close button does not move the sheet', async ({ page, baseURL }) => {
-                const { sheet, title, closeButton, restTop } = await openSettled(surface, page, baseURL);
-                await dragDown(page, closeButton, 120);
-                expect(await topOf(sheet)).toBe(restTop);
+                await expect(sheet).toBeHidden();
+                expect(await unchanged()).toBe(true);
+                expect(await sheetNode.evaluate(node => node.style.transform)).toBe('');
+                await expect(trigger).toBeFocused();
+            });
+
+            if (surface.exitContinuesFromDrag) {
+                test('the exit animation continues from the dragged position', async ({ page, baseURL }) => {
+                    const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
+                    await dragDown(page, handle, 300);
+                    // A slowed page keeps the exit running long enough to read the sheet's position.
+                    await slowAnimations(page, 0.05);
+                    await page.mouse.up();
+                    expect(await topOf(sheet)).toBeGreaterThanOrEqual(restTop + 250);
+                    await restoreAnimationSpeed(page);
+                    await expect(sheet).toBeHidden();
+                });
+            }
+
+            // The Conversation pickers have no header bar, so only the handle starts a swipe there.
+            if (surface.hasHeader !== false) {
+                test('a swipe that starts on the header closes, and one that starts on the Close button does not move the sheet', async ({ page, baseURL }) => {
+                    const { sheet, title, closeButton, restTop } = await openSettled(surface, page, baseURL);
+                    await dragDown(page, closeButton, 120);
+                    expect(await topOf(sheet)).toBe(restTop);
+                    await page.mouse.up();
+                    await expect(sheet).toBeVisible();
+
+                    await dragDown(page, title, 300);
+                    await page.mouse.up();
+                    await expect(sheet).toBeHidden();
+                });
+            }
+
+            test('under reduced motion a long swipe closes at once, clears the drag and restores focus', async ({ page, baseURL }) => {
+                await page.emulateMedia({ reducedMotion: 'reduce' });
+                const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL, { reducedMotion: true });
+                const sheetNode = await sheet.elementHandle();
+                await dragDown(page, handle, 300);
                 await page.mouse.up();
+
+                await expect(sheet).toBeHidden();
+                expect(await sheetNode.evaluate(node => node.style.transform)).toBe('');
+                expect(await unchanged()).toBe(true);
+                await expect(trigger).toBeFocused();
+            });
+
+            test('a short swipe springs back and keeps the sheet open', async ({ page, baseURL }) => {
+                const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
+                const distance = await shortSwipeDistance(sheet);
+                await dragDown(page, handle, distance);
+                await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + distance, 0);
+                await page.mouse.up();
+
+                await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop, 0);
                 await expect(sheet).toBeVisible();
-
-                await dragDown(page, title, 300);
-                await page.mouse.up();
-                await expect(sheet).toBeHidden();
             });
-        }
 
-        test('under reduced motion a long swipe closes at once, clears the drag and restores focus', async ({ page, baseURL }) => {
-            await page.emulateMedia({ reducedMotion: 'reduce' });
-            const { sheet, handle, trigger, unchanged } = await openSettled(surface, page, baseURL, { reducedMotion: true });
-            const sheetNode = await sheet.elementHandle();
-            await dragDown(page, handle, 300);
-            await page.mouse.up();
+            test('reduced motion springs back at once, without an animation', async ({ page, baseURL }) => {
+                await page.emulateMedia({ reducedMotion: 'reduce' });
+                const { sheet, handle, restTop } = await openSettled(surface, page, baseURL, { reducedMotion: true });
+                const distance = await shortSwipeDistance(sheet);
+                await dragDown(page, handle, distance);
+                await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + distance, 0);
+                await page.mouse.up();
 
-            await expect(sheet).toBeHidden();
-            expect(await sheetNode.evaluate(node => node.style.transform)).toBe('');
-            expect(await unchanged()).toBe(true);
-            await expect(trigger).toBeFocused();
+                expect(await sheet.evaluate(node => ({ animations: node.getAnimations().length, top: node.getBoundingClientRect().top }))).toEqual({ animations: 0, top: restTop });
+            });
         });
-
-        test('a short swipe springs back and keeps the sheet open', async ({ page, baseURL }) => {
-            const { sheet, handle, restTop } = await openSettled(surface, page, baseURL);
-            const distance = await shortSwipeDistance(sheet);
-            await dragDown(page, handle, distance);
-            await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + distance, 0);
-            await page.mouse.up();
-
-            await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop, 0);
-            await expect(sheet).toBeVisible();
-        });
-
-        test('reduced motion springs back at once, without an animation', async ({ page, baseURL }) => {
-            await page.emulateMedia({ reducedMotion: 'reduce' });
-            const { sheet, handle, restTop } = await openSettled(surface, page, baseURL, { reducedMotion: true });
-            const distance = await shortSwipeDistance(sheet);
-            await dragDown(page, handle, distance);
-            await expect.poll(() => topOf(sheet)).toBeCloseTo(restTop + distance, 0);
-            await page.mouse.up();
-
-            expect(await sheet.evaluate(node => ({ animations: node.getAnimations().length, top: node.getBoundingClientRect().top }))).toEqual({ animations: 0, top: restTop });
-        });
-    });
-}
-
-test.describe('Conversation pickers at 390×844', () => {
-    const PICKERS = [
-        { name: 'status picker', id: 'sb_conversation_user_status_picker' },
-        { name: 'persona picker', id: 'sb_conversation_persona_picker' },
-    ];
-
-    // Each opener fills the picker through the renderer that replaces its children.
-    async function openPicker(page, id) {
-        await addTrigger(page);
-        await page.evaluate(async pickerId => {
-            const pickers = await import('/scripts/sillybunny-conversation/pickers.js');
-            const trigger = document.getElementById('qa-sheet-trigger');
-            if (pickerId === 'sb_conversation_user_status_picker') pickers.toggleUserStatusPicker(trigger);
-            if (pickerId === 'sb_conversation_persona_picker') pickers.togglePersonaPicker(trigger);
-            // Counts how often the picker becomes hidden, so a double close shows.
-            const picker = document.getElementById(pickerId);
-            window.qaHides = 0;
-            new MutationObserver(records => {
-                for (const record of records) if (record.oldValue === null && picker.hasAttribute('hidden')) window.qaHides += 1;
-            }).observe(picker, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
-        }, id);
-        const picker = page.locator(`#${id}`);
-        await expect(picker).toBeVisible();
-        return picker;
     }
 
-    async function swipeClosed(page, picker) {
-        await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-        await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
-        await page.mouse.up();
-        await expect(picker).toBeHidden();
-        expect(await page.evaluate(() => window.qaHides)).toBe(1);
-    }
+    test.describe('Conversation pickers at 390×844', () => {
+        const PICKERS = [
+            { name: 'status picker', id: 'sb_conversation_user_status_picker' },
+            { name: 'persona picker', id: 'sb_conversation_persona_picker' },
+        ];
 
-    test('the persona picker keeps one handle when its renderer wipes it while open, and one swipe closes it once', async ({ page, baseURL }) => {
-        await bootConversation(page, baseURL);
-        const picker = await openPicker(page, 'sb_conversation_persona_picker');
-        await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
-        await page.evaluate(async () => {
-            const { renderConversationPersonaPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
-            renderConversationPersonaPicker(document.getElementById('sb_conversation_persona_picker'));
-        });
-        await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
-        await swipeClosed(page, picker);
-    });
-
-    test('the New Conversation and New Group pickers share one sheet, and switching between them leaves one open', async ({ page, baseURL }) => {
-        await bootConversation(page, baseURL);
-        await addTrigger(page);
-        const title = page.locator('.sb-picker-sheet .sb-action-sheet-title');
-        await page.evaluate(async () => {
-            const { toggleConversationGroupPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
-            toggleConversationGroupPicker({ anchor: document.getElementById('qa-sheet-trigger') });
-        });
-        await expect(title).toHaveText('New Group');
-        await page.evaluate(async () => {
-            const { toggleStartDirectConversationPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
-            toggleStartDirectConversationPicker(document.getElementById('qa-sheet-trigger'));
-        });
-        await expect(title).toHaveText('New Conversation');
-        await expect(page.locator('.sb-picker-sheet:not([hidden])')).toHaveCount(1);
-    });
-
-    for (const { name, id } of PICKERS) {
-        test(`the ${name} slides out from the drag position and leaves clean state`, async ({ page, baseURL }) => {
-            await bootConversation(page, baseURL);
-            const picker = await openPicker(page, id);
-            const backdrop = page.locator('#sb_conversation_picker_backdrop');
-            await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-            const restTop = await topOf(picker);
-
-            await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
-            await slowAnimations(page, 0.05);
-            await page.mouse.up();
-            expect(await topOf(picker)).toBeGreaterThanOrEqual(restTop + 250);
-            await expect(backdrop).toHaveAttribute('data-open', 'true');
-            await restoreAnimationSpeed(page);
-
-            await expect(picker).toBeHidden();
-            await expect(backdrop).toHaveAttribute('data-open', 'false');
-            expect(await backdrop.evaluate(node => node.style.opacity)).toBe('');
-            expect(await picker.evaluate(node => node.style.transform)).toBe('');
-            await expect(page.locator('#qa-sheet-trigger')).toBeFocused();
-
+        // Each opener fills the picker through the renderer that replaces its children.
+        async function openPicker(page, id) {
+            await addTrigger(page);
             await page.evaluate(async pickerId => {
                 const pickers = await import('/scripts/sillybunny-conversation/pickers.js');
                 const trigger = document.getElementById('qa-sheet-trigger');
                 if (pickerId === 'sb_conversation_user_status_picker') pickers.toggleUserStatusPicker(trigger);
                 if (pickerId === 'sb_conversation_persona_picker') pickers.togglePersonaPicker(trigger);
+                // Counts how often the picker becomes hidden, so a double close shows.
+                const picker = document.getElementById(pickerId);
+                window.qaHides = 0;
+                new MutationObserver(records => {
+                    for (const record of records) if (record.oldValue === null && picker.hasAttribute('hidden')) window.qaHides += 1;
+                }).observe(picker, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
             }, id);
+            const picker = page.locator(`#${id}`);
             await expect(picker).toBeVisible();
+            return picker;
+        }
+
+        async function swipeClosed(page, picker) {
             await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-            expect(await topOf(picker)).toBe(restTop);
+            await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
+            await page.mouse.up();
+            await expect(picker).toBeHidden();
+            expect(await page.evaluate(() => window.qaHides)).toBe(1);
+        }
+
+        test('the persona picker keeps one handle when its renderer wipes it while open, and one swipe closes it once', async ({ page, baseURL }) => {
+            await bootConversation(page, baseURL);
+            const picker = await openPicker(page, 'sb_conversation_persona_picker');
+            await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
+            await page.evaluate(async () => {
+                const { renderConversationPersonaPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
+                renderConversationPersonaPicker(document.getElementById('sb_conversation_persona_picker'));
+            });
+            await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
+            await swipeClosed(page, picker);
         });
-    }
+
+        test('the New Conversation and New Group pickers share one sheet, and switching between them leaves one open', async ({ page, baseURL }) => {
+            await bootConversation(page, baseURL);
+            await addTrigger(page);
+            const title = page.locator('.sb-picker-sheet .sb-action-sheet-title');
+            await page.evaluate(async () => {
+                const { toggleConversationGroupPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
+                toggleConversationGroupPicker({ anchor: document.getElementById('qa-sheet-trigger') });
+            });
+            await expect(title).toHaveText('New Group');
+            await page.evaluate(async () => {
+                const { toggleStartDirectConversationPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
+                toggleStartDirectConversationPicker(document.getElementById('qa-sheet-trigger'));
+            });
+            await expect(title).toHaveText('New Conversation');
+            await expect(page.locator('.sb-picker-sheet:not([hidden])')).toHaveCount(1);
+        });
+
+        for (const { name, id } of PICKERS) {
+            test(`the ${name} slides out from the drag position and leaves clean state`, async ({ page, baseURL }) => {
+                await bootConversation(page, baseURL);
+                const picker = await openPicker(page, id);
+                const backdrop = page.locator('#sb_conversation_picker_backdrop');
+                await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
+                const restTop = await topOf(picker);
+
+                await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
+                await slowAnimations(page, 0.05);
+                await page.mouse.up();
+                expect(await topOf(picker)).toBeGreaterThanOrEqual(restTop + 250);
+                await expect(backdrop).toHaveAttribute('data-open', 'true');
+                await restoreAnimationSpeed(page);
+
+                await expect(picker).toBeHidden();
+                await expect(backdrop).toHaveAttribute('data-open', 'false');
+                expect(await backdrop.evaluate(node => node.style.opacity)).toBe('');
+                expect(await picker.evaluate(node => node.style.transform)).toBe('');
+                await expect(page.locator('#qa-sheet-trigger')).toBeFocused();
+
+                await page.evaluate(async pickerId => {
+                    const pickers = await import('/scripts/sillybunny-conversation/pickers.js');
+                    const trigger = document.getElementById('qa-sheet-trigger');
+                    if (pickerId === 'sb_conversation_user_status_picker') pickers.toggleUserStatusPicker(trigger);
+                    if (pickerId === 'sb_conversation_persona_picker') pickers.togglePersonaPicker(trigger);
+                }, id);
+                await expect(picker).toBeVisible();
+                await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
+                expect(await topOf(picker)).toBe(restTop);
+            });
+        }
+    });
 });

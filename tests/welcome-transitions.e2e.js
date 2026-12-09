@@ -3,6 +3,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { installFixtureChats } from './helpers/fixture-chats.js';
 import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { waitForQuietFrames } from './helpers/quiet-frames.js';
+import { inEngines } from './support/engines.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'no-preference' } });
 test.describe.configure({ timeout: 120_000 });
@@ -477,267 +478,269 @@ async function openChain(page) {
     await installTransitionProbe(page);
 }
 
-for (const { name, options } of VIEWPORTS) {
-    test.describe(`Welcome page transitions at ${name}`, () => {
-        test.use(options);
+inEngines(() => {
+    for (const { name, options } of VIEWPORTS) {
+        test.describe(`Welcome page transitions at ${name}`, () => {
+            test.use(options);
 
-        for (const keyboard of [false, true]) {
-            test(`${keyboard ? 'keyboard' : 'pointer'}: Next, Next, Back, Back keep the dialog and both pages steady`, async ({ page }) => {
-                await openWelcome(page);
+            for (const keyboard of [false, true]) {
+                test(`${keyboard ? 'keyboard' : 'pointer'}: Next, Next, Back, Back keep the dialog and both pages steady`, async ({ page }) => {
+                    await openWelcome(page);
 
-                for (const [label, selector] of [
-                    ['Welcome to Your Persona', '.sb-dialog__affirmative'],
-                    ['Your Persona to What\u2019s Next', '.sb-dialog__affirmative'],
-                    ['What\u2019s Next back to Your Persona', '.sb-dialog__cancel'],
-                    ['Your Persona back to Welcome', '.sb-dialog__cancel'],
-                ]) {
-                    const result = await test.step(label, () => runTransition(page, selector, { keyboard }));
-                    expect.soft(result.end, `${label} animates`).toBeGreaterThan(0);
-                    await test.step(`${label}: heights`, () => expectSteadyTransition(result));
-                    expect(await page.evaluate(PINNED_PAGES), `${label} leaves no pinned height`).toBe(0);
-                }
-            });
-        }
-
-        test('a second Next pressed while the first slide runs keeps the older page at its height', async ({ page }) => {
-            await openWelcome(page);
-
-            const result = await page.evaluate(selector => window.__interrupted(
-                () => document.querySelector(selector).click(),
-                () => document.querySelector(selector).click(),
-            ), NEXT);
-
-            const welcomeHeight = result.before.pages[0].height;
-            expect(Math.abs(result.frames[0].surface - result.middle.surface), 'the second slide starts from the height the first one reached').toBeLessThanOrEqual(TOLERANCE);
-            for (const [index, frame] of result.frames.entries()) {
-                const welcome = frame.pages.find(candidate => candidate.title === 'Welcome');
-                expect(welcome, `frame ${index} still shows the Welcome page beside the sliding pages`).toBeTruthy();
-                expect(Math.abs(welcome.height - welcomeHeight), `frame ${index}: the Welcome page is ${welcome.height}px, and it was ${welcomeHeight}px`).toBeLessThanOrEqual(TOLERANCE);
+                    for (const [label, selector] of [
+                        ['Welcome to Your Persona', '.sb-dialog__affirmative'],
+                        ['Your Persona to What\u2019s Next', '.sb-dialog__affirmative'],
+                        ['What\u2019s Next back to Your Persona', '.sb-dialog__cancel'],
+                        ['Your Persona back to Welcome', '.sb-dialog__cancel'],
+                    ]) {
+                        const result = await test.step(label, () => runTransition(page, selector, { keyboard }));
+                        expect.soft(result.end, `${label} animates`).toBeGreaterThan(0);
+                        await test.step(`${label}: heights`, () => expectSteadyTransition(result));
+                        expect(await page.evaluate(PINNED_PAGES), `${label} leaves no pinned height`).toBe(0);
+                    }
+                });
             }
-            expect(result.after.pages.map(candidate => candidate.title)).toEqual(['What\u2019s Next']);
-            expect(await page.evaluate(PINNED_PAGES)).toBe(0);
-        });
-    });
-}
 
-for (const { name, options } of VIEWPORTS) {
-    test.describe(`Page transitions in real time at ${name}`, () => {
-        test.use(options);
-
-        for (const keyboard of [false, true]) {
-            test(`${keyboard ? 'keyboard' : 'pointer'}: Welcome, Your Persona and What\u2019s Next slide steadily`, async ({ page }) => {
+            test('a second Next pressed while the first slide runs keeps the older page at its height', async ({ page }) => {
                 await openWelcome(page);
 
-                for (const [label, selector] of [
-                    ['Welcome to Your Persona', '.sb-dialog__affirmative'],
-                    ['Your Persona to What\u2019s Next', '.sb-dialog__affirmative'],
-                    ['What\u2019s Next back to Your Persona', '.sb-dialog__cancel'],
-                    ['Your Persona back to Welcome', '.sb-dialog__cancel'],
-                ]) {
-                    const live = await test.step(label, () => runLive(page, selector, { keyboard }));
-                    expect(live.samples.length, `${label} painted frames`).toBeGreaterThan(8);
-                    await test.step(`${label}: frames`, () => expectLiveSlide(live));
+                const result = await page.evaluate(selector => window.__interrupted(
+                    () => document.querySelector(selector).click(),
+                    () => document.querySelector(selector).click(),
+                ), NEXT);
+
+                const welcomeHeight = result.before.pages[0].height;
+                expect(Math.abs(result.frames[0].surface - result.middle.surface), 'the second slide starts from the height the first one reached').toBeLessThanOrEqual(TOLERANCE);
+                for (const [index, frame] of result.frames.entries()) {
+                    const welcome = frame.pages.find(candidate => candidate.title === 'Welcome');
+                    expect(welcome, `frame ${index} still shows the Welcome page beside the sliding pages`).toBeTruthy();
+                    expect(Math.abs(welcome.height - welcomeHeight), `frame ${index}: the Welcome page is ${welcome.height}px, and it was ${welcomeHeight}px`).toBeLessThanOrEqual(TOLERANCE);
                 }
+                expect(result.after.pages.map(candidate => candidate.title)).toEqual(['What\u2019s Next']);
+                expect(await page.evaluate(PINNED_PAGES)).toBe(0);
             });
-        }
-
-        for (const [title, section] of [['Troubleshooting', 'Troubleshooting'], ['Credits', 'Credits']]) {
-            test(`About to ${title} and back slides steadily and ends at the height the page rests at`, async ({ page }) => {
-                await openAbout(page);
-
-                const forward = await page.evaluate(label => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
-                    .find(button => button.textContent.trim().startsWith(label)).click()), section);
-                expect(forward.samples.length, 'the push painted frames').toBeGreaterThan(8);
-                await test.step('push', () => expectLiveSlide(forward));
-                const back = await runLive(page, '.sb-dialog__back');
-                expect(back.samples.length, 'the pop painted frames').toBeGreaterThan(8);
-                await test.step('pop', () => expectLiveSlide(back));
-            });
-        }
-
-        test('Troubleshooting still ends at its rest height when the page is slow to render', async ({ page, browserName }) => {
-            test.skip(browserName !== 'chromium', 'CPU throttling goes through a CDP session, which only Chromium offers');
-            await openAbout(page);
-            const session = await page.context().newCDPSession(page);
-            await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-
-            const forward = await page.evaluate(() => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
-                .find(button => button.textContent.trim().startsWith('Troubleshooting')).click()));
-            await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-
-            expect(forward.samples.length, 'the push painted frames').toBeGreaterThan(8);
-            // A slow page paints few frames of the slide, so only its end height and its direction are checked.
-            expectLiveSlide(forward, { steady: false });
         });
-    });
-}
+    }
 
-/** Presses the About row that opens the page with this label, in real time. */
-function pushAboutPage(page, label) {
-    return page.evaluate(text => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
-        .find(button => button.textContent.trim().startsWith(text)).click()), label);
-}
+    for (const { name, options } of VIEWPORTS) {
+        test.describe(`Page transitions in real time at ${name}`, () => {
+            test.use(options);
 
-test.describe('Page transition shade', () => {
-    test.use({ viewport: { width: 1440, height: 900 } });
+            for (const keyboard of [false, true]) {
+                test(`${keyboard ? 'keyboard' : 'pointer'}: Welcome, Your Persona and What\u2019s Next slide steadily`, async ({ page }) => {
+                    await openWelcome(page);
 
-    for (const [tone, backdropAlpha] of [['dark', 0.5], ['light', 0.14]]) {
-        test(`the page it covers dims as the page slides over it, in a ${tone} surface`, async ({ page }) => {
+                    for (const [label, selector] of [
+                        ['Welcome to Your Persona', '.sb-dialog__affirmative'],
+                        ['Your Persona to What\u2019s Next', '.sb-dialog__affirmative'],
+                        ['What\u2019s Next back to Your Persona', '.sb-dialog__cancel'],
+                        ['Your Persona back to Welcome', '.sb-dialog__cancel'],
+                    ]) {
+                        const live = await test.step(label, () => runLive(page, selector, { keyboard }));
+                        expect(live.samples.length, `${label} painted frames`).toBeGreaterThan(8);
+                        await test.step(`${label}: frames`, () => expectLiveSlide(live));
+                    }
+                });
+            }
+
+            for (const [title, section] of [['Troubleshooting', 'Troubleshooting'], ['Credits', 'Credits']]) {
+                test(`About to ${title} and back slides steadily and ends at the height the page rests at`, async ({ page }) => {
+                    await openAbout(page);
+
+                    const forward = await page.evaluate(label => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
+                        .find(button => button.textContent.trim().startsWith(label)).click()), section);
+                    expect(forward.samples.length, 'the push painted frames').toBeGreaterThan(8);
+                    await test.step('push', () => expectLiveSlide(forward));
+                    const back = await runLive(page, '.sb-dialog__back');
+                    expect(back.samples.length, 'the pop painted frames').toBeGreaterThan(8);
+                    await test.step('pop', () => expectLiveSlide(back));
+                });
+            }
+
+            test('Troubleshooting still ends at its rest height when the page is slow to render', async ({ page, browserName }) => {
+                test.skip(browserName !== 'chromium', 'CPU throttling goes through a CDP session, which only Chromium offers');
+                await openAbout(page);
+                const session = await page.context().newCDPSession(page);
+                await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+
+                const forward = await page.evaluate(() => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
+                    .find(button => button.textContent.trim().startsWith('Troubleshooting')).click()));
+                await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+                expect(forward.samples.length, 'the push painted frames').toBeGreaterThan(8);
+                // A slow page paints few frames of the slide, so only its end height and its direction are checked.
+                expectLiveSlide(forward, { steady: false });
+            });
+        });
+    }
+
+    /** Presses the About row that opens the page with this label, in real time. */
+    function pushAboutPage(page, label) {
+        return page.evaluate(text => window.__live(() => [...document.querySelectorAll('dialog.sb-dialog-host button')]
+            .find(button => button.textContent.trim().startsWith(text)).click()), label);
+    }
+
+    test.describe('Page transition shade', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
+
+        for (const [tone, backdropAlpha] of [['dark', 0.5], ['light', 0.14]]) {
+            test(`the page it covers dims as the page slides over it, in a ${tone} surface`, async ({ page }) => {
+                await openAbout(page);
+                await page.evaluate((value) => { document.documentElement.dataset.sbSurfaceTone = value; }, tone);
+
+                const push = await pushAboutPage(page, 'Credits');
+                const pop = await runLive(page, '.sb-dialog__back');
+
+                expect(push.backdropAlpha, `the ${tone} surface has its Dialog Backdrop alpha`).toBeCloseTo(backdropAlpha, 2);
+                expectDim(push, { rising: true });
+                expectDim(pop, { rising: false });
+            });
+        }
+
+        test('the shade keeps the neutral ink whatever the theme\u2019s shadow colour', async ({ page }) => {
             await openAbout(page);
-            await page.evaluate((value) => { document.documentElement.dataset.sbSurfaceTone = value; }, tone);
+            await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeShadowColor', 'rgba(80, 0, 0, 1)'));
 
             const push = await pushAboutPage(page, 'Credits');
-            const pop = await runLive(page, '.sb-dialog__back');
 
-            expect(push.backdropAlpha, `the ${tone} surface has its Dialog Backdrop alpha`).toBeCloseTo(backdropAlpha, 2);
-            expectDim(push, { rising: true });
-            expectDim(pop, { rising: false });
+            const animated = push.samples.filter(sample => sample.animating);
+            expect(animated.length).toBeGreaterThan(5);
+            const sliding = findSliding(animated[Math.floor(animated.length / 2)]);
+            const [edge] = parseShadowColours(sliding.edge);
+            for (const css of [edge.opaque, opaqueColour(sliding.dimColour)]) {
+                const { r, g, b } = await paintedChannels(page, css);
+                expect(Math.max(r, g), `the shade keeps the neutral ink, not the red of the theme shadow colour: ${css}`).toBeLessThanOrEqual(3);
+                expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeGreaterThanOrEqual(4);
+                expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeLessThanOrEqual(10);
+            }
         });
-    }
-
-    test('the shade keeps the neutral ink whatever the theme\u2019s shadow colour', async ({ page }) => {
-        await openAbout(page);
-        await page.evaluate(() => document.documentElement.style.setProperty('--SmartThemeShadowColor', 'rgba(80, 0, 0, 1)'));
-
-        const push = await pushAboutPage(page, 'Credits');
-
-        const animated = push.samples.filter(sample => sample.animating);
-        expect(animated.length).toBeGreaterThan(5);
-        const sliding = findSliding(animated[Math.floor(animated.length / 2)]);
-        const [edge] = parseShadowColours(sliding.edge);
-        for (const css of [edge.opaque, opaqueColour(sliding.dimColour)]) {
-            const { r, g, b } = await paintedChannels(page, css);
-            expect(Math.max(r, g), `the shade keeps the neutral ink, not the red of the theme shadow colour: ${css}`).toBeLessThanOrEqual(3);
-            expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeGreaterThanOrEqual(4);
-            expect(b, `the shade keeps the neutral ink (blue 6) whatever the theme shadow colour: ${css}`).toBeLessThanOrEqual(10);
-        }
-    });
-});
-
-test.describe('Welcome page transitions in a right-to-left document', () => {
-    test.use({ viewport: { width: 1440, height: 900 } });
-
-    test('Next and Back slide from the leading side and keep the dialog steady', async ({ page }) => {
-        await openWelcome(page);
-        await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
-
-        const forward = await runTransition(page, '.sb-dialog__affirmative', { keyboard: false });
-        expect(forward.end, 'Next animates').toBeGreaterThan(0);
-        await test.step('Next', () => expectSteadyTransition(forward, { rtl: true }));
-        const back = await runTransition(page, '.sb-dialog__cancel', { keyboard: false });
-        await test.step('Back', () => expectSteadyTransition(back, { rtl: true }));
-    });
-});
-
-test.describe('Shared page chain', () => {
-    test.use({ viewport: { width: 1440, height: 900 } });
-
-    test('a pushed page of another height grows and shrinks the dialog with the slide', async ({ page }) => {
-        await openChain(page);
-
-        const forward = await page.evaluate(() => window.__transition(() => {
-            window.__child = window.__chain.push({ title: 'Child', content: window.__block(420) });
-        }));
-        expect(forward.end, 'the push animates').toBeGreaterThan(0);
-        await test.step('push a taller page', () => expectSteadyTransition(forward));
-
-        const back = await page.evaluate(() => window.__transition(() => window.__child.close()));
-        await test.step('pop back to the shorter page', () => expectSteadyTransition(back));
     });
 
-    test('content added after push() returns sets the height the slide ends at', async ({ page }) => {
-        await openChain(page);
+    test.describe('Welcome page transitions in a right-to-left document', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
 
-        const forward = await page.evaluate(() => window.__transition(() => {
-            const child = window.__chain.push({ title: 'Late' });
-            child.body.append(window.__block(420));
-        }));
+        test('Next and Back slide from the leading side and keep the dialog steady', async ({ page }) => {
+            await openWelcome(page);
+            await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
 
-        expectSteadyTransition(forward);
-        expect(forward.after.surface, 'the dialog rests at the height of the late content').toBeGreaterThan(420);
+            const forward = await runTransition(page, '.sb-dialog__affirmative', { keyboard: false });
+            expect(forward.end, 'Next animates').toBeGreaterThan(0);
+            await test.step('Next', () => expectSteadyTransition(forward, { rtl: true }));
+            const back = await runTransition(page, '.sb-dialog__cancel', { keyboard: false });
+            await test.step('Back', () => expectSteadyTransition(back, { rtl: true }));
+        });
     });
 
-    test('content that grows after the slide has started moves the end of the slide with it', async ({ page }) => {
-        await openChain(page);
+    test.describe('Shared page chain', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
 
-        const live = await page.evaluate(() => window.__live(() => {
-            const block = window.__block(300);
-            window.__chain.push({ title: 'Grows', content: block });
-            setTimeout(() => { block.style.height = '420px'; }, 90);
-        }));
-
-        expectLiveSlide(live, { contentChanges: true });
-        expect(live.samples.at(-1).surface, 'the dialog rests at the height of the grown content').toBeGreaterThan(420);
-    });
-
-    test('replacing a child with one of the same height does not move the end of the slide', async ({ page }) => {
-        await openChain(page);
-
-        const live = await page.evaluate(() => window.__live(() => {
-            const first = window.__block(300);
-            window.__chain.push({ title: 'Replaced', content: first });
-            setTimeout(() => first.replaceWith(window.__block(300)), 60);
-        }));
-
-        expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
-        expectLiveSlide(live);
-    });
-
-    test('a page whose height keeps changing does not keep the slide running', async ({ page }) => {
-        await openChain(page);
-
-        const live = await page.evaluate(() => window.__live(() => {
-            const block = window.__block(300);
-            window.__chain.push({ title: 'Jitter', content: block });
-            let wide = false;
-            const timer = setInterval(() => {
-                wide = !wide;
-                block.style.height = wide ? '304px' : '300px';
-            }, 30);
-            setTimeout(() => clearInterval(timer), 1500);
-        }));
-
-        expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
-    });
-
-    for (const how of ['cancel', 'close']) {
-        test(`a slide that is ${how === 'cancel' ? 'cancelled' : 'cut short by closing the dialog'} leaves no pinned height`, async ({ page }) => {
+        test('a pushed page of another height grows and shrinks the dialog with the slide', async ({ page }) => {
             await openChain(page);
 
-            const result = await page.evaluate(mode => window.__stopped(() => {
-                window.__chain.push({ title: 'Child', content: window.__block(420) });
-            }, mode), how);
+            const forward = await page.evaluate(() => window.__transition(() => {
+                window.__child = window.__chain.push({ title: 'Child', content: window.__block(420) });
+            }));
+            expect(forward.end, 'the push animates').toBeGreaterThan(0);
+            await test.step('push a taller page', () => expectSteadyTransition(forward));
 
-            expect(result.pinnedDuring, 'the pages are pinned while the slide runs').toBeGreaterThan(0);
-            expect(result.pinnedAfter, 'no page or pages node keeps an inline height or flex-shrink').toBe(0);
+            const back = await page.evaluate(() => window.__transition(() => window.__child.close()));
+            await test.step('pop back to the shorter page', () => expectSteadyTransition(back));
         });
-    }
 
-    test('closing several pages at once keeps each page that is still showing at its height', async ({ page }) => {
-        await openChain(page);
-        await page.evaluate(() => {
-            window.__first = window.__chain.push({ title: 'First', content: window.__block(300) });
+        test('content added after push() returns sets the height the slide ends at', async ({ page }) => {
+            await openChain(page);
+
+            const forward = await page.evaluate(() => window.__transition(() => {
+                const child = window.__chain.push({ title: 'Late' });
+                child.body.append(window.__block(420));
+            }));
+
+            expectSteadyTransition(forward);
+            expect(forward.after.surface, 'the dialog rests at the height of the late content').toBeGreaterThan(420);
         });
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        await expect.poll(() => page.evaluate(IDLE_ANIMATIONS)).toBe(0);
-        await page.evaluate(() => {
-            window.__second = window.__first.push({ title: 'Second', content: window.__block(520) });
+
+        test('content that grows after the slide has started moves the end of the slide with it', async ({ page }) => {
+            await openChain(page);
+
+            const live = await page.evaluate(() => window.__live(() => {
+                const block = window.__block(300);
+                window.__chain.push({ title: 'Grows', content: block });
+                setTimeout(() => { block.style.height = '420px'; }, 90);
+            }));
+
+            expectLiveSlide(live, { contentChanges: true });
+            expect(live.samples.at(-1).surface, 'the dialog rests at the height of the grown content').toBeGreaterThan(420);
         });
-        await expect.poll(() => page.evaluate(IDLE_ANIMATIONS)).toBe(0);
 
-        const result = await page.evaluate(() => window.__transition(() => {
-            window.__second.forceClose();
-            window.__first.forceClose();
-        }));
-        const chrome = result.before.pages[0].height - 520;
-        const rest = { Root: result.after.pages[0].height, First: 300 + chrome, Second: 520 + chrome };
+        test('replacing a child with one of the same height does not move the end of the slide', async ({ page }) => {
+            await openChain(page);
 
-        for (const [index, frame] of result.frames.entries()) {
-            expect(frame.pages.map(shown => shown.title), `frame ${index} shows all three pages`).toEqual(['Root', 'First', 'Second']);
-            for (const shown of frame.pages) {
-                expect(Math.abs(shown.height - rest[shown.title]), `frame ${index}: ${shown.title} is ${shown.height}px, and it rests at ${rest[shown.title]}px`).toBeLessThanOrEqual(TOLERANCE);
-            }
+            const live = await page.evaluate(() => window.__live(() => {
+                const first = window.__block(300);
+                window.__chain.push({ title: 'Replaced', content: first });
+                setTimeout(() => first.replaceWith(window.__block(300)), 60);
+            }));
+
+            expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
+            expectLiveSlide(live);
+        });
+
+        test('a page whose height keeps changing does not keep the slide running', async ({ page }) => {
+            await openChain(page);
+
+            const live = await page.evaluate(() => window.__live(() => {
+                const block = window.__block(300);
+                window.__chain.push({ title: 'Jitter', content: block });
+                let wide = false;
+                const timer = setInterval(() => {
+                    wide = !wide;
+                    block.style.height = wide ? '304px' : '300px';
+                }, 30);
+                setTimeout(() => clearInterval(timer), 1500);
+            }));
+
+            expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
+        });
+
+        for (const how of ['cancel', 'close']) {
+            test(`a slide that is ${how === 'cancel' ? 'cancelled' : 'cut short by closing the dialog'} leaves no pinned height`, async ({ page }) => {
+                await openChain(page);
+
+                const result = await page.evaluate(mode => window.__stopped(() => {
+                    window.__chain.push({ title: 'Child', content: window.__block(420) });
+                }, mode), how);
+
+                expect(result.pinnedDuring, 'the pages are pinned while the slide runs').toBeGreaterThan(0);
+                expect(result.pinnedAfter, 'no page or pages node keeps an inline height or flex-shrink').toBe(0);
+            });
         }
-        expect(await page.evaluate(PINNED_PAGES)).toBe(0);
+
+        test('closing several pages at once keeps each page that is still showing at its height', async ({ page }) => {
+            await openChain(page);
+            await page.evaluate(() => {
+                window.__first = window.__chain.push({ title: 'First', content: window.__block(300) });
+            });
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            await expect.poll(() => page.evaluate(IDLE_ANIMATIONS)).toBe(0);
+            await page.evaluate(() => {
+                window.__second = window.__first.push({ title: 'Second', content: window.__block(520) });
+            });
+            await expect.poll(() => page.evaluate(IDLE_ANIMATIONS)).toBe(0);
+
+            const result = await page.evaluate(() => window.__transition(() => {
+                window.__second.forceClose();
+                window.__first.forceClose();
+            }));
+            const chrome = result.before.pages[0].height - 520;
+            const rest = { Root: result.after.pages[0].height, First: 300 + chrome, Second: 520 + chrome };
+
+            for (const [index, frame] of result.frames.entries()) {
+                expect(frame.pages.map(shown => shown.title), `frame ${index} shows all three pages`).toEqual(['Root', 'First', 'Second']);
+                for (const shown of frame.pages) {
+                    expect(Math.abs(shown.height - rest[shown.title]), `frame ${index}: ${shown.title} is ${shown.height}px, and it rests at ${rest[shown.title]}px`).toBeLessThanOrEqual(TOLERANCE);
+                }
+            }
+            expect(await page.evaluate(PINNED_PAGES)).toBe(0);
+        });
     });
 });
