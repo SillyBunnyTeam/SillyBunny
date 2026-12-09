@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -15,6 +18,49 @@ test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
 
 const MARKER_KEY = 'sbSupportModulesMarker';
+
+const FIXTURE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/write-escape.config.js', import.meta.url));
+const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/cli');
+
+/**
+ * Runs the fixture of tests/fixtures/write-escape in a child Playwright process, in the browser of this project, and
+ * returns how each of its tests ended: `{ [title]: { status, message, annotations } }`. The child needs its own process
+ * because a test that must fail cannot be asserted from inside itself.
+ * @param {string} browserName
+ * @param {string} outputDir
+ * @param {'fail' | 'report'} mode What `SILLYBUNNY_WRITE_ESCAPES` tells the guard to do with a write that reaches the server.
+ */
+const runWriteEscapeFixture = (browserName, outputDir, mode) => new Promise((resolve, reject) => {
+    // The worker's own variables would make the child believe that it runs inside this worker, and the report variables
+    // of a wrapper would send the child's report to the file of the run that this test belongs to.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_TEST|TEST_|SILLYBUNNY_|PLAYWRIGHT_(?:JSON|HTML|BLOB))/.test(name)));
+    execFile(process.execPath, [playwrightCli, 'test', '-c', FIXTURE_CONFIG, '--reporter=json'], {
+        env: { ...env, SILLYBUNNY_WRITE_ESCAPES: mode, SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
+        maxBuffer: 16 * 1024 * 1024,
+    }, (error, stdout, stderr) => {
+        let report;
+        try {
+            report = JSON.parse(stdout);
+        } catch {
+            reject(new Error(`The fixture printed no report: ${error?.message ?? ''}\n${stderr}`));
+            return;
+        }
+        const outcomes = {};
+        const walk = (suite) => {
+            for (const spec of suite.specs ?? []) {
+                const result = spec.tests[0].results.at(-1);
+                outcomes[spec.title] = {
+                    status: result.status,
+                    message: result.errors.map(failure => failure.message).join('\n'),
+                    annotations: spec.tests[0].annotations.filter(({ type }) => type === 'write-escape').map(({ description }) => description),
+                };
+            }
+            for (const inner of suite.suites ?? []) walk(inner);
+        };
+        report.suites.forEach(walk);
+        resolve(outcomes);
+    });
+});
 
 const SETTINGS_PAGES = [
     'left:connections', 'left:sampling', 'left:prompting', 'left:editor', 'left:context', 'left:agents',
@@ -168,6 +214,43 @@ test.describe('bootApp', () => {
 
         expect(await page.evaluate(() => window.__beforeReload)).toBeUndefined();
         expect(await page.evaluate(() => window.SillyTavern.getContext().mainApi)).toBe('novel');
+    });
+});
+
+test.describe('a stubbed write that reaches the server', () => {
+    const WHILE_GOING_ON = 'a save through a route that ends in continue() while the test goes on';
+    const LAST_STEP = 'a save through a route that ends in continue() as the last step of the test';
+    const SENT_ON = 'a save through a route that ends in fallback()';
+    const NEXT_TEST = 'a test that follows a failed one is not blamed';
+    const REQUEST = 'POST /api/settings/save reached the server, but this page asked for stubbed writes.';
+    const FIX = 'end it in route.fallback()';
+
+    test('fails the test that made it, with the request and the way to fix it, and no other test', async ({ browserName }, testInfo) => {
+        test.setTimeout(180_000);
+
+        const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('fail'), 'fail');
+
+        for (const title of [WHILE_GOING_ON, LAST_STEP]) {
+            expect(outcomes[title].status, title).toBe('failed');
+            expect(outcomes[title].message, title).toContain(REQUEST);
+            expect(outcomes[title].message, title).toContain(FIX);
+        }
+        expect(outcomes[SENT_ON].status).toBe('passed');
+        expect(outcomes[NEXT_TEST].status).toBe('passed');
+    });
+
+    test('only annotates the test that made it while the guard is set to report', async ({ browserName }, testInfo) => {
+        test.setTimeout(180_000);
+
+        const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('report'), 'report');
+
+        for (const title of [WHILE_GOING_ON, LAST_STEP]) {
+            expect(outcomes[title].status, title).toBe('passed');
+            expect(outcomes[title].annotations, title).toHaveLength(1);
+            expect(outcomes[title].annotations[0], title).toContain(REQUEST);
+        }
+        expect(outcomes[SENT_ON].annotations).toEqual([]);
+        expect(outcomes[NEXT_TEST].annotations).toEqual([]);
     });
 });
 
