@@ -6050,7 +6050,8 @@ dialog.popup.sb-dialog:is(.sb-dialog--dialog, .sb-dialog--window) .popup-content
     flex-direction: column;
     flex: 0 1 auto;
     min-height: 0;
-    overflow: hidden;
+    /* Clip, not hidden: a box that hides its overflow is still scrollable, and Tab into the page that slides in scrolls it to show the focus. */
+    overflow: clip;
 }
 
 .sb-dialog__page {

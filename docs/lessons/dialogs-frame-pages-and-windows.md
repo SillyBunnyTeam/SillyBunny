@@ -22,9 +22,9 @@
 
 ## Focus that scrolls a clipped container
 
-- **Rule:** Call `focus({ preventScroll: true })` for an element inside a translated page or an `overflow: hidden` ancestor. Use `overflow: clip` where nothing may scroll the box. `wrapTab()` in `dialog.js` calls `focus()` without it.
-- **Why:** Gecko and Blink scroll an `overflow: hidden` ancestor to reveal the focused element, and the page shifts.
-- **Guard:** none: no test covers `preventScroll` on a dialog page. Check a new focus call by hand with a pushed page.
+- **Rule:** A box that clips a page that slides in (`.sb-dialog__pages`) is `overflow: clip`. `preventScroll` on a focus call cannot stop the browser's own Tab move.
+- **Why:** An `overflow: hidden` box is a scroll container. Blink, Gecko and WebKit scroll it to show the control that Tab focuses in the page that still slides.
+- **Guard:** `tests/dialog-page-slide-focus.e2e.js` (holds a slide at its first frame, then presses Tab and Shift+Tab; fails without `overflow: clip` in Chromium, WebKit and Firefox)
 
 ## Wrapping a sheet title
 
