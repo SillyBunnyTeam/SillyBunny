@@ -18,7 +18,7 @@
 
 - **Rule:** When you change who may use `/import-sillytavern/folder` or `/extensions` (`requireAdminMiddleware`), change both client checks: `updateFolderImportVisibility()` in `public/scripts/sillybunny-tabs/importer-ui.js` and `canImportFolder` in `openWelcomeDialog()` in `public/scripts/sillybunny-welcome.js`.
 - **Why:** A member sees the control, fills in a path and reads `Forbidden`.
-- **Guard:** partial: `tests/folder-import-visibility.e2e.js` (runs only against a server with accounts on), `tests/welcome-startup.e2e.js` (e2e; both read, not run)
+- **Guard:** partial: `tests/folder-import-visibility.e2e.js` (the Data & Security card for an admin, a member and a single user, in a normal run; not the Welcome dialog), `tests/welcome-startup.e2e.js` (e2e; both read, not run)
 
 ## Card script isolation
 
