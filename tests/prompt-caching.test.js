@@ -522,6 +522,22 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
         return ttls;
     }
 
+    /** The marker of every block of the prompt, in order, as text; null for a block that has none. */
+    function markerSnapshot({ tools, systemPrompt, messages }) {
+        const blocks = [
+            ...tools,
+            ...systemPrompt,
+            ...messages.flatMap(message => (Array.isArray(message.content) ? message.content : [])),
+        ];
+        return blocks.map(block => (block.cache_control ? JSON.stringify(block.cache_control) : null));
+    }
+
+    /** A marker that the request had before the code ran is still on its block, unchanged. */
+    function expectExistingMarkersStay(snapshotBefore, snapshotAfter) {
+        const changed = snapshotBefore.flatMap((marker, index) => (marker !== null && snapshotAfter[index] !== marker ? [{ index, before: marker, after: snapshotAfter[index] }] : []));
+        expect(changed).toEqual([]);
+    }
+
     function checkInvariants(before, after, tally) {
         tally.total += 1;
         if (hasLongBeforeShort(before)) {
@@ -538,13 +554,14 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
         }
     }
 
-    test('native Claude never puts a 5m marker before a 1h marker and never adds one past four', () => {
+    test('native Claude never puts a 5m marker before a 1h marker, never adds one past four and never removes or changes one', () => {
         const random = createRandom(12345);
         const tally = { total: 0, placed: 0 };
 
         for (let i = 0; i < ITERATIONS; i++) {
             const payload = buildPayload(random);
             const before = markerTtls(payload);
+            const snapshotBefore = markerSnapshot(payload);
             promptCaching.applyClaudeRequestCaching({
                 requestBody: { type: 'normal' },
                 systemPrompt: payload.systemPrompt,
@@ -556,12 +573,13 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
                 config: payload.config,
             });
             checkInvariants(before, markerTtls(payload), tally);
+            expectExistingMarkersStay(snapshotBefore, markerSnapshot(payload));
         }
 
         expect(tally.placed).toBeGreaterThan(ITERATIONS / 4);
     });
 
-    test('OpenRouter Claude keeps the same two invariants on OpenAI-style messages', async () => {
+    test('OpenRouter Claude keeps the same invariants on OpenAI-style messages', async () => {
         const random = createRandom(67890);
         const tally = { total: 0, placed: 0 };
 
@@ -574,10 +592,12 @@ describe('TTL ordering and breakpoint budget over seeded random payloads', () =>
             messages.push(...payload.messages);
             const readTtls = () => markerTtls({ tools: payload.tools, systemPrompt: [], messages, useSystemPrompt: false });
             const before = readTtls();
+            const snapshotBefore = markerSnapshot({ tools: payload.tools, systemPrompt: [], messages });
             const requestBody = { type: 'normal', model: 'anthropic/claude-sonnet-4.5', messages, tools: payload.tools.length > 0 ? payload.tools : undefined };
 
             await promptCaching.applyOpenRouterRequestCaching({ requestBody, bodyParams: {}, tools: requestBody.tools, config: payload.config });
             checkInvariants(before, readTtls(), tally);
+            expectExistingMarkersStay(snapshotBefore, markerSnapshot({ tools: payload.tools, systemPrompt: [], messages }));
         }
 
         expect(tally.placed).toBeGreaterThan(ITERATIONS / 4);
@@ -820,6 +840,26 @@ describe('Chat completions backend prompt caching integration', () => {
         expect(openAiWithChat.prompt_cache_key).toMatch(/^sb_[a-f0-9]{32}$/);
         expect((await send(CHAT_COMPLETION_SOURCES.OPENAI, 'gpt-5', {})).prompt_cache_key).toBeUndefined();
         expect((await send(CHAT_COMPLETION_SOURCES.OPENAI, 'gpt-5', { chat_id: 'secret-chat', cacheScope: 'none' })).prompt_cache_key).toBeUndefined();
+    });
+
+    test('OpenRouter still sends its session_id when a reverse proxy is set, because the route never uses the proxy', async () => {
+        nodeFetchMock.mockClear();
+        const res = await post('/api/backends/chat-completions/generate', {
+            chat_completion_source: CHAT_COMPLETION_SOURCES.OPENROUTER,
+            model: 'anthropic/claude-sonnet-4-6',
+            stream: false,
+            max_tokens: 64,
+            messages: [{ role: 'user', content: 'Hi' }],
+            chat_id: 'private-chat-name',
+            reverse_proxy: 'https://proxy.example/v1',
+            proxy_password: 'proxy-key',
+        });
+
+        expect(res.status).toBe(200);
+        const [url, options] = nodeFetchMock.mock.calls.find(([target]) => String(target).endsWith('/chat/completions'));
+        expect(new URL(String(url)).hostname).toBe('openrouter.ai');
+        expect(JSON.parse(options.body).session_id).toMatch(/^sb_[a-f0-9]{32}$/);
+        expect(options.body).not.toContain('private-chat-name');
     });
 
     test('OpenRouter Gemini places its system marker on a quiet request too', async () => {

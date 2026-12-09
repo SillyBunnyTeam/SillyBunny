@@ -17,10 +17,10 @@ const realUsers = await import('../../src/users.js');
 
 /**
  * Loads `src/server-main.js` with startup side effects stubbed so tests can exercise its
- * real Express routes and process signal handlers without binding a production port or
+ * real Express routes and process signal and crash handlers without binding a production port or
  * mutating the repository data directory.
  * @param {{ cliArgs?: Record<string, unknown> }} [options] Command line arguments that replace the defaults of the harness.
- * @returns {Promise<{ app: import('express').Express, signalHandlers: Map<string, Function[]>, requestProxyInit: import('@jest/globals').jest.Mock, privateRequestFilterInit: import('@jest/globals').jest.Mock, cleanup: () => void }>}
+ * @returns {Promise<{ app: import('express').Express, signalHandlers: Map<string, Function[]> (also holds the 'uncaughtException' and 'unhandledRejection' listeners), requestProxyInit: import('@jest/globals').jest.Mock, privateRequestFilterInit: import('@jest/globals').jest.Mock, cleanup: () => void }>}
  */
 export async function bootServerMainHarness({ cliArgs = {} } = {}) {
     jest.resetModules();
@@ -167,7 +167,7 @@ export async function bootServerMainHarness({ cliArgs = {} } = {}) {
     const signalHandlers = new Map();
     const originalProcessOn = process.on.bind(process);
     const processOnSpy = jest.spyOn(process, 'on').mockImplementation((event, listener) => {
-        if (['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'].includes(event)) {
+        if (['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK', 'uncaughtException', 'unhandledRejection'].includes(event)) {
             if (!signalHandlers.has(event)) signalHandlers.set(event, []);
             signalHandlers.get(event).push(listener);
             return process;

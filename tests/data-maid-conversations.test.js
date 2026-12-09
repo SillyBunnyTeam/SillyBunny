@@ -9,6 +9,7 @@ import { createSandboxUser, header, IMAGES, line, PERSONA } from './util/convers
 // The sandbox module sets the config file path, which these modules read when they load.
 const { createConversation, readConversation, setConversationAvatar } = await import('../src/conversation-store.js');
 const { DataMaidService } = await import('../src/endpoints/data-maid.js');
+const { readConversationChatMessages } = await import('../src/conversation-media-references.js');
 
 const CONVERSATION_ID = 'conv_1700000000000_abcdef0123';
 const OTHER_CONVERSATION_ID = 'conv_1700000000001_abcdef0124';
@@ -155,5 +156,115 @@ describe('Data Maid and the chats of conversations', () => {
         expect((await report()).images).toEqual(['Nova/loose.png']);
         expect(consoleError).not.toHaveBeenCalled();
         consoleError.mockRestore();
+    });
+});
+
+describe('Data Maid and the conversations that are still in settings.json', () => {
+    function writeSettings(conversationStore) {
+        fs.writeFileSync(path.join(directories.root, 'settings.json'), JSON.stringify({ extension_settings: { sillybunny_conversation: conversationStore } }));
+    }
+
+    test('an image, a file and a group avatar that the old store names are in use, a file that nothing names is loose', async () => {
+        store('user/images/Nova/generated.png');
+        store('user/images/Nova/uploaded.png');
+        store('user/images/Nova/swipe.png');
+        store('user/images/Nova/branch.png');
+        store('user/images/Nova/attached-image.png');
+        store('user/images/groups/team.png');
+        store('user/images/Nova/loose.png');
+        store('user/files/notes.txt');
+        store('user/files/report.pdf');
+        store('user/files/attached.dat');
+        store('user/files/loose.txt');
+        writeSettings({
+            characters: {
+                'Nova.png': {
+                    messages: [
+                        { extra: { image_url: '/user/images/Nova/generated.png' } },
+                        { extra: { media: [{ url: '/user/images/Nova/uploaded.png' }], file: { url: '/user/files/notes.txt' } } },
+                        { extra: { image_swipes: ['/user/images/Nova/swipe.png'] } },
+                        { extra: { attachments: [
+                            { url: '/user/images/Nova/attached-image.png', type: 'image', mime: 'image/png' },
+                            { url: '/user/files/report.pdf', mime: 'application/pdf' },
+                            { url: '/user/files/attached.dat' },
+                        ] } },
+                    ],
+                    branches: { alt: { messages: [{ extra: { image: '/user/images/Nova/branch.png' } }] } },
+                },
+            },
+            groups: [{ avatar_url: '/user/images/groups/team.png' }],
+        });
+
+        expect(await report()).toEqual({ images: ['Nova/loose.png'], files: ['loose.txt'] });
+    });
+
+    test('a remote address and a damaged store name no file and do not stop the scan', async () => {
+        store('user/images/Nova/loose.png');
+        writeSettings({
+            characters: {
+                'Nova.png': { messages: [null, 'text', { extra: { image_url: 'https://example.com/user/images/Nova/loose.png' } }], branches: { broken: null } },
+                'Orion.png': null,
+            },
+            groups: [null, { avatar_url: 42 }],
+        });
+
+        expect((await report()).images).toEqual(['Nova/loose.png']);
+    });
+
+    test('a settings file without the old store keeps nothing', async () => {
+        store('user/images/Nova/loose.png');
+        fs.writeFileSync(path.join(directories.root, 'settings.json'), JSON.stringify({ extension_settings: {} }));
+
+        expect((await report()).images).toEqual(['Nova/loose.png']);
+    });
+});
+
+describe('Data Maid when a chat of a conversation cannot be read', () => {
+    /** Makes the read of one chat file fail, as a disk error does. */
+    function failReadOf(fileName) {
+        const readFile = fs.promises.readFile.bind(fs.promises);
+        jest.spyOn(fs.promises, 'readFile').mockImplementation(async (target, ...rest) => {
+            if (String(target).endsWith(fileName)) {
+                throw Object.assign(new Error('read failed'), { code: 'EIO' });
+            }
+            return readFile(target, ...rest);
+        });
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    }
+
+    function seedTwoChats() {
+        store('user/images/Nova/only-in-broken-chat.png');
+        addConversation(CONVERSATION_ID, 'direct', [
+            { id: 'main', messages: [messageWith('m1', { media: [{ url: '/user/images/Nova/only-in-broken-chat.png' }] })] },
+            { id: 'other', messages: [messageWith('m2', { media: [{ url: '/user/images/Nova/in-other-chat.png' }] })] },
+        ]);
+    }
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test('the default read leaves the chat out and returns the others', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        const records = await readConversationChatMessages(directories);
+
+        expect(records.some(record => record.extra?.media?.[0]?.url === '/user/images/Nova/in-other-chat.png')).toBe(true);
+        expect(records.some(record => record.extra?.media?.[0]?.url === '/user/images/Nova/only-in-broken-chat.png')).toBe(false);
+    });
+
+    test('the strict read rejects instead of leaving the chat out', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        await expect(readConversationChatMessages(directories, { strict: true })).rejects.toMatchObject({ code: 'EIO' });
+    });
+
+    test('the report rejects, so a file that only the unreadable chat names is not offered as loose', async () => {
+        seedTwoChats();
+        failReadOf('main.jsonl');
+
+        await expect(report()).rejects.toMatchObject({ code: 'EIO' });
     });
 });

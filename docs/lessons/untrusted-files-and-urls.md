@@ -24,7 +24,7 @@
 
 - **Rule:** Pass bytes from a request to jimp only after `decodeRawImage()` has checked the signature, or keep `@jimp/core` at the lock entry `1.6.1` or later (it takes `file-type` `^21.3.3`). Do not downgrade that lock entry.
 - **Why:** A header that the decoder cannot handle can block the event loop, and one request freezes the server.
-- **Guard:** partial: `tests/transformers-image.test.js` (a malformed ASF header gives `null` in under 1 s; `decodeRawImage()` only). `package.json` declares `^1.7.0`, and no test reads the lock file.
+- **Guard:** partial: `tests/transformers-image.test.js` (a malformed ASF header gives `null` in under 1 s; `decodeRawImage()` only). `tests/dependency-floors.test.js` (both lock files hold `@jimp/core` 1.6.1 or later with `file-type` 21.3.3 or later).
 
 ## A URL named by imported content is fetched through the shared helpers
 

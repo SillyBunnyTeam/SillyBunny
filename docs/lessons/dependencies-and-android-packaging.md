@@ -24,19 +24,19 @@
 
 - **Rule:** For each package that a refresh moves, read its diff and test the call sites under Node.js and Bun. Prefer `npm update <names> --package-lock-only` to `npm audit fix`, which also moves unrelated packages. Keep `bing-translate-api` at exactly 4.1.0 until a translate call under Bun finishes with a newer release.
 - **Why:** Install, lint and unit tests miss such changes: `bing-translate-api` 4.2 sends HTTP/2 requests that never finish under Bun.
-- **Guard:** none: `package.json` holds the pin, and no test checks it or a translate call.
+- **Guard:** partial: `tests/dependency-floors.test.js` (`package.json` and both lock files hold exactly 4.1.0). No test runs a translate call.
 
 ## Server status discards dependency edits
 
 - **Rule:** `POST /api/server-admin/status` and `/update` restore `bun.lock`, `package-lock.json` and `package.json` when they are the only local changes (`restoreGeneratedInstallFileChanges()`). Commit dependency edits before you start a server in that checkout.
 - **Why:** The server discards uncommitted dependency edits without a prompt.
-- **Guard:** partial: `tests/server-admin-git.test.js` tests which paths count as generated; the restore itself has no test.
+- **Guard:** `tests/server-admin-git.test.js` (which paths count as generated), `tests/server-admin-status-restore.test.js` (the status poll against a real repository, and the fallback).
 
 ## A dependency floor for the backup import
 
 - **Rule:** Keep `yauzl` at `^3.4.0` or later in `package.json`, and do not lower the lock entry.
 - **Why:** The test for large ZIP entries exists because an older `yauzl` stalled the import and left a truncated file; the version that stalls was not reproduced here.
-- **Guard:** partial: `tests/users-import-sillytavern.test.js` (large deflated and stored entries import without stalling; it runs on the installed version only)
+- **Guard:** partial: `tests/users-import-sillytavern.test.js` (large deflated and stored entries import without stalling; it runs on the installed version only), `tests/dependency-floors.test.js` (`package.json` and both lock files)
 
 ## Termux pins expire
 

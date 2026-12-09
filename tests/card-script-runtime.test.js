@@ -496,3 +496,72 @@ describe('card script runtime bridge', () => {
         await expect(createSandbox(7)).rejects.toMatchObject({ reason: 'policy_disabled' });
     });
 });
+
+describe('card script consent', () => {
+    function setupConsent({ storage, showConfirmation }) {
+        const runtime = setupRuntime();
+        configureCardScriptRuntime({ getLocalStorage: () => storage, showConfirmation });
+        return runtime;
+    }
+
+    async function clickRunButton({ documentRef, button }) {
+        // A real click arrives with the button as its target; the fake document has no event bubbling.
+        const event = new Event('click');
+        Object.defineProperty(event, 'target', { value: button });
+        initCardScriptRuntime();
+        documentRef.dispatchEvent(event);
+        await new Promise(resolve => setImmediate(resolve));
+    }
+
+    test('asks on a device that has no consent and runs nothing when the user declines', async () => {
+        const storage = { getItem: jest.fn(() => null), setItem: jest.fn() };
+        const showConfirmation = jest.fn(async () => false);
+        const runtime = setupConsent({ storage, showConfirmation });
+
+        await clickRunButton(runtime);
+
+        expect(showConfirmation).toHaveBeenCalledTimes(1);
+        expect(runtime.buildSandboxDocument).not.toHaveBeenCalled();
+        expect(getActiveSandboxCount()).toBe(0);
+        expect(storage.setItem).not.toHaveBeenCalled();
+    });
+
+    test('keeps the consent in the storage of this device only, and runs the script', async () => {
+        const storage = { getItem: jest.fn(() => null), setItem: jest.fn() };
+        const showConfirmation = jest.fn(async () => true);
+        await clickRunButton(setupConsent({ storage, showConfirmation }));
+
+        expect(storage.setItem.mock.calls).toEqual([['card_scripts_confirmed', 'true']]);
+        expect(getActiveSandboxCount()).toBe(1);
+    });
+
+    test('does not ask again once the device holds the consent', async () => {
+        const storage = { getItem: jest.fn(() => 'true'), setItem: jest.fn() };
+        const showConfirmation = jest.fn(async () => false);
+        await clickRunButton(setupConsent({ storage, showConfirmation }));
+
+        expect(showConfirmation).not.toHaveBeenCalled();
+        expect(getActiveSandboxCount()).toBe(1);
+    });
+
+    test('treats any stored value other than "true" as no consent', async () => {
+        const storage = { getItem: jest.fn(() => 'false'), setItem: jest.fn() };
+        const showConfirmation = jest.fn(async () => false);
+        await clickRunButton(setupConsent({ storage, showConfirmation }));
+
+        expect(showConfirmation).toHaveBeenCalledTimes(1);
+        expect(getActiveSandboxCount()).toBe(0);
+    });
+
+    test('asks, and still runs this click, when the storage throws', async () => {
+        const storage = {
+            getItem: jest.fn(() => { throw new Error('storage is blocked'); }),
+            setItem: jest.fn(() => { throw new Error('storage is blocked'); }),
+        };
+        const showConfirmation = jest.fn(async () => true);
+        await clickRunButton(setupConsent({ storage, showConfirmation }));
+
+        expect(showConfirmation).toHaveBeenCalledTimes(1);
+        expect(getActiveSandboxCount()).toBe(1);
+    });
+});

@@ -18,13 +18,13 @@
 
 - **Rule:** Code that adds cache markers to a Claude request counts the markers that the request already has (`countCacheControlMarkers`) and stops at `MAX_ANTHROPIC_CACHE_BREAKPOINTS` (4). It places no `5m` marker before a `1h` marker, and it removes no existing marker.
 - **Why:** Anthropic rejects a fifth breakpoint and a 5-minute entry before a 1-hour entry.
-- **Guard:** partial: `tests/prompt-caching.test.js` (seeded property test, with existing markers: native Claude, and OpenRouter Claude through `applyOpenAiStyleClaudeCaching`, which NanoGPT and Electron Hub also call; cap of four, TTL order; an existing tool marker counts); no test asserts that an existing marker stays
+- **Guard:** partial: `tests/prompt-caching.test.js` (seeded property test, with existing markers: native Claude, and OpenRouter Claude through `applyOpenAiStyleClaudeCaching`, which NanoGPT and Electron Hub also call; cap of four, TTL order; an existing tool marker counts); an existing marker stays, unchanged
 
 ## Provider cache keys
 
 - **Rule:** Build a provider routing key (`session_id`, `prompt_cache_key`, `x-grok-conv-id`) with `deriveSessionCacheKey()` from the namespace, the user handle and `chat_id`. Send it only when the request has `chat_id`, the scope is not `none`, and no reverse proxy is set (OpenRouter's `session_id` ignores the proxy).
 - **Why:** The plain chat ID would send the chat name to the provider. Without the user handle, two users with one chat ID share a key.
-- **Guard:** partial: `tests/prompt-caching.test.js` (xAI, Mistral, Azure: stable per chat and user, no chat ID sent, absent without `chat_id`, behind a proxy, for `none`; OpenRouter, OpenAI, Responses); no test sends an OpenRouter `session_id` behind a proxy
+- **Guard:** partial: `tests/prompt-caching.test.js` (xAI, Mistral, Azure: stable per chat and user, no chat ID sent, absent without `chat_id`, behind a proxy, for `none`; OpenRouter, OpenAI, Responses); OpenRouter sends its `session_id` behind a proxy
 
 ## Catalogue refresh must not stall generation
 

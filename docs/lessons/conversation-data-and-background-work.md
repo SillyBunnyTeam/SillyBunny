@@ -60,7 +60,7 @@
 
 - **Rule:** Write the record that a message is on its way before the request starts. Make the token from its place in the chat (`createAutomaticSlotToken()`) or the reminder id, so all pages make one. A page refuses a message whose token the chat holds. The server refuses with `reply-landed`, and the finalizer drops a duplicate (`dropDuplicate()`).
 - **Why:** A page that closes mid-request writes nothing, so the next page sends it again.
-- **Guard:** partial: `tests/sillybunny-conversation-worker-closed-page.test.js`, `tests/sillybunny-conversation-worker-messaging-first.test.js`. A new message `origin` has no case.
+- **Guard:** partial: `tests/sillybunny-conversation-worker-closed-page.test.js`, `tests/sillybunny-conversation-worker-messaging-first.test.js`. A new message `origin` fails the list in the closed-page test until it has a case.
 
 ## Spontaneous selfies
 

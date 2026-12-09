@@ -75,4 +75,39 @@ describe('graceful shutdown', () => {
             harness.cleanup();
         }
     });
+
+    describe.each(['uncaughtException', 'unhandledRejection'])('server-main %s listener', (eventName) => {
+        // The supervisor treats exit code 0 as a deliberate stop and does not relaunch the server.
+        async function runListener(error) {
+            jest.useRealTimers();
+            const harness = await bootServerMainHarness();
+            try {
+                const listeners = harness.signalHandlers.get(eventName) ?? [];
+                expect(listeners).toHaveLength(1);
+                // The listener starts a force-exit timer; fake timers keep it from reaching the real process.
+                jest.useFakeTimers();
+                listeners[0](error);
+                await jest.advanceTimersByTimeAsync(0);
+            } finally {
+                jest.clearAllTimers();
+                jest.useRealTimers();
+                harness.cleanup();
+            }
+        }
+
+        test('exits with a non-zero code after a crash', async () => {
+            await runListener(new Error('boom'));
+
+            expect(exitSpy).toHaveBeenCalledTimes(1);
+            const [exitCode] = exitSpy.mock.calls[0];
+            expect(Number.isInteger(exitCode)).toBe(true);
+            expect(exitCode).not.toBe(0);
+        });
+
+        test('keeps the server running after a stream that the client closed', async () => {
+            await runListener(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
+
+            expect(exitSpy).not.toHaveBeenCalled();
+        });
+    });
 });

@@ -18,7 +18,7 @@
 
 - **Rule:** On a remote host `public/sw.js` serves `/lib/`, `/css/`, `/img/` and `/webfonts/` stale-while-revalidate, keyed by the full URL. Give a changed picture, font file or `@import`ed sheet a new URL or `?v=` key. For a font, change every URL in its `stylesheet.css` and its links in `index.html` and `login.html`. For pixel art, run `node scripts/art/cli.js bump --write`.
 - **Why:** The first load after an update shows the old file.
-- **Guard:** partial: `tests/unit/webfonts-format.test.js` (a key is present; it does not check that the key changed), `scripts/art/test/keys.test.js` (art files only)
+- **Guard:** partial: `tests/unit/webfonts-format.test.js` (a key is present; the links of `index.html` and `login.html` carry the key of the sheet; it does not check that the key changed), `scripts/art/test/keys.test.js` (art files only)
 
 ## A static cache answers like the route behind it
 
@@ -30,7 +30,7 @@
 
 - **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, `/sync`, a `global` request).
 - **Why:** A shared bump makes every user's browser clear its caches and reload when one user installs an extension.
-- **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension routes bump the cache-clear value of the acting user only"; it runs `/delete` only, not install, update or switch), `tests/restart-cache-clear.test.js` ("a change to one user's own extensions")
+- **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension routes bump the cache-clear value of the acting user only"; `/delete` only), `tests/extensions-cache-bump.test.js` (install, update, switch, move, sync), `tests/restart-cache-clear.test.js` ("a change to one user's own extensions")
 
 ## Server-start scans of user-writable folders
 

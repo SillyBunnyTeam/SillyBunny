@@ -6,13 +6,13 @@
 
 - **Rule:** `createChatId()` keeps 48 random bits after the time. Do not shorten them.
 - **Why:** The migration and a group conversion make ids within one millisecond, and a repeat overwrites a chat.
-- **Guard:** partial: `tests/conversation-paths.test.js` makes 200 ids. It fails only by chance when the width falls.
+- **Guard:** `tests/conversation-paths.test.js` (the width of the random part, and no repeat in 20000 ids of one millisecond).
 
 ## Order of a chat file and its listing
 
 - **Rule:** Write a chat file before conversation.json lists it. Unlist a chat before its file goes. Treat a file that no `chats[]` entry names as not found, and refuse its id on create (`exists`).
 - **Why:** A crash then leaves a stray file. The other order leaves a listed chat with no file.
-- **Guard:** partial: `tests/conversation-chat-create-messages.test.js` (stray file is kept and refused), `tests/conversation-store-chats.test.js` (listed chat with no file). No test stops a process between the two steps.
+- **Guard:** `tests/conversation-chat-create-messages.test.js` (stray file is kept and refused), `tests/conversation-store-chats.test.js` (listed chat with no file), `tests/conversation-store-write-order.test.js` (the order of the two writes, create and delete).
 
 ## Writes of a conversation chat file
 
@@ -24,7 +24,7 @@
 
 - **Rule:** The hooks in `src/conversation-cleanup.js` run after the card or persona changed, so they never throw: they count a failed conversation in `failed`. Keep them synchronous. Put each store of a card file name or persona id in the rename and delete hooks.
 - **Why:** A throw fails a delete that happened. An `async` route turns a `sanitize()` throw into a request never answered.
-- **Guard:** partial: `tests/conversation-cleanup-routes.test.js` (200 with a failed conversation), `tests/conversation-cleanup.test.js` (rename, `failed` count). `tests/hostile-file-names-media.test.js` has a row for `/api/avatars/delete`, but only string inputs: a non-string `avatar` has no test. A new store is not covered.
+- **Guard:** partial: `tests/conversation-cleanup-routes.test.js` (200 with a failed conversation), `tests/conversation-cleanup.test.js` (rename, `failed` count). `tests/conversation-persona-delete-route.test.js` (a name that is not a string deletes nothing). A new store is not covered.
 
 ## State that must survive Reset settings or a snapshot restore
 

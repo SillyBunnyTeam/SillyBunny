@@ -133,6 +133,23 @@ describe('POST /api/avatars/delete calls the conversation store', () => {
         expect(fs.existsSync(path.join(user.directories.avatars, PERSONA))).toBe(true);
     });
 
+    test.each([
+        ['a number', 123],
+        ['a list that names the persona', [PERSONA]],
+        ['an object', { name: PERSONA }],
+        ['true', true],
+        ['null', null],
+        ['nothing', undefined],
+    ])('answers an error and deletes nothing when the name is %s', async (_label, value) => {
+        seed(user, 'conv_1_direct', 'direct', ['Probe.png']);
+
+        const answer = await remove(value);
+
+        expect(answer.status).toBeGreaterThanOrEqual(400);
+        expect(folders()).toEqual(['conv_1_direct']);
+        expect(fs.existsSync(path.join(user.directories.avatars, PERSONA))).toBe(true);
+    });
+
     test('still answers ok when a conversation cannot be deleted', async () => {
         seed(user, 'conv_1_direct', 'direct', ['Probe.png']);
         const rm = fs.rmSync;

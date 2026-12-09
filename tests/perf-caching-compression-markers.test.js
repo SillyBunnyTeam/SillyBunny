@@ -824,6 +824,12 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
         expect(shouldBypassLoopbackCompression(directLoopback, { loopbackBypass: 'auto', env: { SILLYBUNNY_TEST_COMPRESSION: '1' } })).toBe(false);
     });
 
+    test('judges a request by its socket address and never by request.ip, which follows X-Forwarded-For under trust proxy', () => {
+        // With trust proxy on, Express sets `ip` from the header, so a remote client can make `ip` read as loopback.
+        expect(isDirectLoopbackRequest({ ip: '127.0.0.1', socket: { remoteAddress: '192.0.2.10' }, headers: {} })).toBe(false);
+        expect(isDirectLoopbackRequest({ ip: '192.0.2.10', socket: { remoteAddress: '127.0.0.1' }, headers: {} })).toBe(true);
+    });
+
     test('the loopback bypass and requireHttps judge the same requests local, except that Via and X-Forwarded-Host only end the bypass', async () => {
         const previousRequireHttps = process.env.SILLYTAVERN_REQUIREHTTPS;
         process.env.SILLYTAVERN_REQUIREHTTPS = 'true';

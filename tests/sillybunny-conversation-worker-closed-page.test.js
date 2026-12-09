@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
+import { CONVERSATION_REPLY_ORIGINS } from '../public/scripts/conversation-commit-plan.js';
 import { normalizeCommitPlan } from '../public/scripts/generation-commit-plan.js';
 import { createConversationData } from '../public/scripts/sillybunny-conversation/conversation-data.js';
 import { markReminderDelivered } from '../public/scripts/sillybunny-conversation/reminders.js';
@@ -54,11 +55,11 @@ afterEach(async () => {
 });
 
 /** A page: its own data module on the shared server, with its finalizer, as the worker would find it. */
-async function openPage() {
+async function openPage(address = ADDRESS) {
     const data = createConversationData(server.adapter());
     await data.start();
     await data.whenReady();
-    await data.loadChat(ADDRESS);
+    await data.loadChat(address);
     const acknowledged = [];
     const finalizer = createReplyFinalizer({
         data,
@@ -328,5 +329,57 @@ describe('a page that closes while a reminder is being written', () => {
         expect(generateConversationReply).not.toHaveBeenCalled();
         expect(second.data.reminders(DIRECT_ID)[0].state).toBe('delivered');
         expect(repliesOf(second)).toHaveLength(1);
+    });
+});
+
+describe('a page that closes while the members of a group are talking to each other', () => {
+    const GROUP_ID = 'conv_2_group001';
+    const GROUP_ADDRESS = { conversationId: GROUP_ID, chatId: 'main' };
+    const GROUP = {
+        id: GROUP_ID,
+        kind: 'group',
+        characters: ['char.png', 'birch.png'],
+        settings: { proactive_messaging: true },
+        chats: [{ id: 'main', name: 'Main', messages: ['hello', 'hi there'], readThrough: 'main-1' }],
+    };
+
+    test('the server writes the message of the member, and the next page lands it as a message of that member', async () => {
+        seedConversations(server, [GROUP]);
+        const plan = normalizeCommitPlan({
+            v: 1,
+            chat: { conversation: GROUP_ID },
+            file: 'main',
+            kind: 'reply',
+            index: 0,
+            started: new Date(NOW).toISOString(),
+            page: 'page-gone',
+            round: [],
+            message: { name: 'birch' },
+            reply: { token: 'abcdef0123456789', speaker: 'birch.png', anchor: 'char.png', origin: 'auto_chat', route: 'raw', triggers: [], target: null, needs_user: true, round_started: NOW },
+        });
+
+        const committed = await serverFinishes(plan, 'Did you see that?');
+        expect(committed.committed).toBe(true);
+        const next = await openPage(GROUP_ADDRESS);
+        await next.finalizer.finalize(GROUP_ADDRESS);
+
+        const landed = next.data.chat(GROUP_ADDRESS).messages.filter(message => message.extra?.reply_token);
+        expect(landed.map(message => message.mes)).toEqual(['Did you see that?']);
+        expect(landed[0].extra).toMatchObject({ conversation_mode_auto_chat: true, member_avatar: 'birch.png', reply_token: 'abcdef0123456789' });
+        expect(next.acknowledged).toEqual(['gen-auto-1']);
+    });
+});
+
+describe('every origin of a reply has a case here', () => {
+    // A new origin in CONVERSATION_REPLY_ORIGINS has to say here how a page that closes while it is written is covered.
+    const COVERED_BY = {
+        reply: 'tests/conversation-generation-commit.test.js',
+        auto: 'a page that closes while an automatic message is being written',
+        auto_chat: 'a page that closes while the members of a group are talking to each other',
+        reminder: 'a page that closes while a reminder is being written',
+    };
+
+    test('lists every origin that the plan allows, and no other', () => {
+        expect(Object.keys(COVERED_BY).sort()).toEqual([...CONVERSATION_REPLY_ORIGINS].sort());
     });
 });
