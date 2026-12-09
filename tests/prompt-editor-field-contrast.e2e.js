@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { testSetup } from './frontend/frontent-test-utils.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -60,7 +60,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
         test(`prompt field matches character fields in ${theme} at ${viewport.width}px`, async ({ page }) => {
             await page.setViewportSize(viewport);
-            await testSetup.awaitST({ page });
+            await bootApp(page, { writes: 'real' });
             await page.evaluate(theme => $('#themes').val(theme).trigger('change'), theme);
             const reference = await page.locator('#description_textarea').evaluate(fieldAppearance);
             // openTab shows the page it names, on a phone too.

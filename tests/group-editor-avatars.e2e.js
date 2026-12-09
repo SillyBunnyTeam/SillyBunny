@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     // Browser QA must not change the running instance's saved preferences.
     await page.route('**/api/settings/save', route => {
         const request = route.request();
@@ -38,15 +37,7 @@ function readGroupAvatars(page) {
 
 test('opening Create New Chat Group keeps the group list avatars', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    await page.waitForFunction(() => {
-        try {
-            return !document.getElementById('preloader')
-                && Boolean(window.SillyTavern?.getContext?.()?.eventSource?.autoFireLastArgs?.has('app_ready'));
-        } catch {
-            return false;
-        }
-    });
+    await bootApp(page, { writes: 'stubbed' });
     const id = await page.evaluate(async () => {
         const app = await import('/script.js');
         const { groups } = await import('/scripts/group-chats.js');

@@ -1,14 +1,12 @@
 import { devices, expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 const sessions = new WeakMap();
 
 test.setTimeout(60000);
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const savedSettings = [];
     sessions.set(page, savedSettings);
     await page.route('**/api/settings/save', route => {
@@ -19,8 +17,7 @@ test.beforeEach(async ({ page }) => {
         savedSettings.push(payload);
         return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
     });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 });
 
 test.afterEach(async ({ page }) => {

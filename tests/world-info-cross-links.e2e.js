@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { toastWithText } from './helpers/toasts.js';
 import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
+import { bootApp } from './support/app/boot.js';
 
 const BOOK = 'sb-cross-links-in-memory-book';
 const PERSONA = 'sb-cross-links-persona.png';
@@ -10,7 +10,6 @@ const PERSONA_NAME = 'QA Linked Persona';
 const persistenceAttempts = new WeakMap();
 
 test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
     const writes = [];
     persistenceAttempts.set(page, writes);
     await page.route(/\/api\/(?:worldinfo|avatars)\/(?!get$|all$|list$)[^/]+$/, route => {
@@ -32,8 +31,7 @@ test.beforeEach(async ({ page }) => {
             constant: false, vectorized: false, selective: true, order: 100, position: 0, disable: false, displayIndex: uid,
         }])) } });
     });
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(async ({ book, persona, personaName }) => {
         const app = await import('/script.js');
         const wi = await import('/scripts/world-info.js');
