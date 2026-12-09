@@ -58,6 +58,20 @@ async function boxAfterTwoFrames(page, width) {
     }));
 }
 
+/**
+ * Collects the names of the transitions that start on the column itself in `window.qaTransitions`. `transitionrun`
+ * bubbles, so the listener ignores the transitions of the controls inside it, such as the focus ring that the composer
+ * fades when a panel takes the focus after its layout settles.
+ */
+async function trackColumnTransitions(page) {
+    await page.evaluate(() => {
+        window.qaTransitions = [];
+        document.getElementById('sheld').addEventListener('transitionrun', event => {
+            if (event.target === event.currentTarget) window.qaTransitions.push(event.propertyName);
+        });
+    });
+}
+
 /** Records the width transitions that the column has the moment Home ends. */
 function watchHomeEnd(page) {
     return page.evaluate(() => {
@@ -116,10 +130,7 @@ test.describe('beside a docked panel', () => {
         await expect.poll(() => page.evaluate(() => document.getElementById('sheld').getAnimations().length)).toBe(0);
         // A resize that takes the browser longer than a transition to report would hide a transition in the boxes, so the
         // transitions that start are counted as well.
-        await page.evaluate(() => {
-            window.qaTransitions = [];
-            document.getElementById('sheld').addEventListener('transitionrun', event => window.qaTransitions.push(event.propertyName));
-        });
+        await trackColumnTransitions(page);
         const problems = [];
         for (const width of WIDTHS) {
             const box = await boxAfterTwoFrames(page, width);
@@ -138,10 +149,7 @@ test.describe('beside a docked panel', () => {
         // At 1000px and Page Width 55 the chat is centred 225px from the edge and the panel takes 280px, so docking moves it 55px.
         await boot(page, { width: 1000, pageWidth: 55, home: false });
         await registerPanel(page);
-        await page.evaluate(() => {
-            window.qaTransitions = [];
-            document.getElementById('sheld').addEventListener('transitionrun', event => window.qaTransitions.push(event.propertyName));
-        });
+        await trackColumnTransitions(page);
         await page.evaluate(() => window.qaResizePanel.open({}));
         await expect(page.locator('body')).toHaveClass(/sb-has-docked-panel/);
         await expect.poll(() => page.evaluate(() => window.qaTransitions)).toContain('transform');
@@ -161,11 +169,8 @@ test.describe('beside a docked panel', () => {
         await page.evaluate(() => window.qaResizePanel.open({}));
         await expect(page.locator('body')).toHaveClass(/sb-has-docked-panel/);
         await expect.poll(() => page.evaluate(() => document.getElementById('sheld').getAnimations().length)).toBe(0);
-        await page.evaluate(() => {
-            window.qaTransitions = [];
-            document.getElementById('sheld').addEventListener('transitionrun', event => window.qaTransitions.push(event.propertyName));
-            window.qaResizePanel.close();
-        });
+        await trackColumnTransitions(page);
+        await page.evaluate(() => window.qaResizePanel.close());
         await expect(page.locator('body')).not.toHaveClass(/sb-has-docked-panel/);
         await expect.poll(() => page.evaluate(() => window.qaTransitions)).toContain('transform');
         await expect.poll(() => page.evaluate(() => document.getElementById('sheld').getAnimations().length)).toBe(0);

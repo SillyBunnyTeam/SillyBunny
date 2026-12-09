@@ -429,6 +429,33 @@ export async function scrollMessageNearTop(page, messageId, offsetTop = 24) {
     await waitForAnimationFrames(page, 2);
 }
 
+/** Scrolls the chat by `delta` pixels (negative moves up through history) and sends the scroll event that a wheel or a touch would. */
+export async function scrollChatBy(page, delta) {
+    await page.evaluate((distance) => {
+        const chat = document.querySelector('#chat');
+
+        chat.scrollTop += distance;
+        chat.dispatchEvent(new Event('scroll', { bubbles: true }));
+    }, delta);
+    await waitForAnimationFrames(page, 3);
+}
+
+/**
+ * Scrolls the chat up in small steps until a skipped message renders. How near the viewport a skipped message must be
+ * before it renders is the engine's choice, so a test cannot name a distance.
+ * @returns {Promise<number>} The distance scrolled, in pixels
+ */
+export async function scrollChatUpUntilRendered(page, messageId, { step = 40, maxSteps = 40 } = {}) {
+    let scrolled = 0;
+
+    for (let count = 0; count < maxSteps && await isMessageContentSkipped(page, messageId); count++) {
+        await scrollChatBy(page, -step);
+        scrolled += step;
+    }
+
+    return scrolled;
+}
+
 /**
  * Renders the chat again, then scrolls a message near the top before the next frame. A chat load queues a bottom pin
  * for that frame, so the scroll comes while the pin is queued.
@@ -488,16 +515,6 @@ export async function growMessageBlockAboveViewport(page, messageId, { height = 
         messageText.prepend(lateMedia);
     }, { targetMessageId: String(messageId), nextHeight: height });
     await waitForAnimationFrames(page, 10);
-}
-
-/**
- * Off-screen history may skip rendering (issue #911). Forces one message to render so a size change
- * inside it lands immediately instead of when it next comes near the viewport.
- */
-export async function forceMessageRendered(page, messageId) {
-    await page.evaluate((targetMessageId) => {
-        document.querySelector(`#chat .mes[mesid="${targetMessageId}"]`).style.contentVisibility = 'visible';
-    }, String(messageId));
 }
 
 export async function isMessageContentSkipped(page, messageId) {

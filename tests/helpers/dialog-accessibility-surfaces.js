@@ -250,6 +250,24 @@ async function openCharacterList(page) {
     await expect(page.locator('.sb-character-list [data-action-id="more"]')).toBeVisible();
 }
 
+/**
+ * Waits until the focus is inside the menu that a key press just opened. A menu moves the focus into itself one frame
+ * after it is in the page, and that step takes the focus back from a row that was focused earlier: Enter then reaches
+ * the menu or another row. WebKit can run that frame late, between a test's `focus()` and its key.
+ */
+async function waitForMenuFocus(page, menuSelector) {
+    await expect.poll(() => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), menuSelector)).toBe(true);
+}
+
+/** Chooses a row of the action menu that the opener just pressed, with Enter on the row. */
+async function chooseMenuItem(page, name) {
+    const item = page.getByRole('menuitem', { name, exact: true });
+    await expect(item).toBeVisible();
+    await waitForMenuFocus(page, '.sb-action-popover, .sb-action-sheet:not([hidden])');
+    await item.focus();
+    await pressKey(page, 'Enter');
+}
+
 async function openCharacterListMenu(page) {
     const trigger = page.locator('.sb-character-list [data-action-id="more"]');
     await trigger.focus();
@@ -328,10 +346,7 @@ async function openFromMenu(page, label) {
     const opener = homeMenuButton(page);
     await opener.focus();
     await pressKey(page, 'Enter');
-    const item = page.getByRole('menuitem', { name: label, exact: true });
-    await expect(item).toBeVisible();
-    await item.focus();
-    await pressKey(page, 'Enter');
+    await chooseMenuItem(page, label);
     await waitForSurface(page, page.locator(OPEN_DIALOG));
     return opener;
 }
@@ -353,10 +368,7 @@ async function openPickerFromCardMenu(page) {
     const opener = assistantMenuButton(page);
     await opener.focus();
     await pressKey(page, 'Enter');
-    const item = page.getByRole('menuitem', { name: 'Choose Another Assistant…', exact: true });
-    await expect(item).toBeVisible();
-    await item.focus();
-    await pressKey(page, 'Enter');
+    await chooseMenuItem(page, 'Choose Another Assistant…');
     await waitForSurface(page, page.locator(OPEN_DIALOG));
     return opener;
 }
@@ -368,10 +380,7 @@ async function openUpdateQuestionFromCardMenu(page) {
     const opener = reisenCardPart(page, '.sbHomeRowMenu');
     await opener.focus();
     await pressKey(page, 'Enter');
-    const item = page.getByRole('menuitem', { name: 'Update Available', exact: true });
-    await expect(item).toBeVisible();
-    await item.focus();
-    await pressKey(page, 'Enter');
+    await chooseMenuItem(page, 'Update Available');
     await waitForSurface(page, page.locator(OPEN_DIALOG));
     return opener;
 }
@@ -636,10 +645,7 @@ export const SURFACES = [
         async open(page) {
             await openCharacterList(page);
             const opener = await openCharacterListMenu(page);
-            const item = page.getByRole('menuitem', { name: 'Manage Tags', exact: true });
-            await expect(item).toBeVisible();
-            await item.focus();
-            await pressKey(page, 'Enter');
+            await chooseMenuItem(page, 'Manage Tags');
             await waitForSurface(page, page.locator('#tag_view_list'));
             return opener;
         },
@@ -690,10 +696,14 @@ export const SURFACES = [
             await pressKey(page, 'Enter');
             const opener = page.locator('#option_toggle_AN');
             await expect(opener).toBeVisible();
+            await waitForMenuFocus(page, '#options');
             await opener.focus();
             await pressKey(page, 'Enter');
             await expect(sidePanel(page)).toBeVisible();
             await settleTransitions(page);
+            // The panel moves the focus into itself after its layout settles and one frame, and the closing menu gives
+            // the focus back to its button meanwhile, so the focus is read only once it is inside the panel.
+            await expect.poll(() => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), PANEL_SELECTOR)).toBe(true);
             // The menu item is hidden once its menu closes, so focus returns to the menu button that opened it.
             return menuButton;
         },

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import {
-    forceMessageRendered,
     getChatScrollSnapshot,
     getMessageOffsetTop,
     getRedisplayCompatibilitySnapshot,
@@ -14,6 +13,7 @@ import {
     markFirstRenderedMessageEditing,
     markManualMobileScroll,
     openReadyChat,
+    scrollChatUpUntilRendered,
     scrollMessageNearTop,
     scrollMessageNearTopBeforeQueuedChatLoadPin,
     waitForAnimationFrames,
@@ -126,11 +126,11 @@ test.describe('issue 167 chat scroll regressions', () => {
     test('late media resize above the viewport keeps the current message anchored', async ({ page }) => {
         await installSyntheticLongChat(page, { messageCount: 72, visibleCount: 72 });
 
-        await scrollMessageNearTop(page, 48, 24);
+        // The newest messages never skip rendering, so message 58 is laid out in every engine while it is above the viewport.
+        await scrollMessageNearTop(page, 66, 24);
 
         const before = await getChatScrollSnapshot(page);
-        await forceMessageRendered(page, 12);
-        await growMessageBlockAboveViewport(page, 12, { height: 460 });
+        await growMessageBlockAboveViewport(page, 58, { height: 460 });
         const after = await getChatScrollSnapshot(page);
 
         expect(after.firstVisibleMesId).toBe(before.firstVisibleMesId);
@@ -164,9 +164,14 @@ test.describe('issue 167 chat scroll regressions', () => {
 
         await scrollMessageNearTop(page, 14, 24);
         await waitForAnimationFrames(page, 12);
+        const startOffset = await getMessageOffsetTop(page, 14);
+
+        // Message 14 moves down by exactly the distance scrolled, also when message 12 renders with its late media on the way.
+        const scrolled = await scrollChatUpUntilRendered(page, 12);
+        await waitForAnimationFrames(page, 12);
 
         expect(await isMessageContentSkipped(page, 12)).toBe(false);
-        expect(Math.abs(await getMessageOffsetTop(page, 14) - 24)).toBeLessThanOrEqual(8);
+        expect(Math.abs(await getMessageOffsetTop(page, 14) - (startOffset + scrolled))).toBeLessThanOrEqual(8);
     });
 
     test('desktop wheel over chat shell scrolls the chat viewport', async ({ page }) => {

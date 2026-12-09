@@ -10,6 +10,22 @@ export async function startPaintProbe(page) {
         const probe = { popups, stopped: false };
         window.__paintProbe = probe;
 
+        // WebKit resolves the start time of a new animation to the timeline time of an earlier rendering update.
+        // After a long task that time can be a second old, so the opening animation has ended before its first frame
+        // and `opening` is gone when the sampler first runs. Each new popup's animations are held at their start and
+        // play again once the first frame has been recorded.
+        const heldAnimations = new Map();
+        new MutationObserver(records => {
+            for (const { target } of records) {
+                if (!(target instanceof HTMLDialogElement) || !target.matches('dialog.popup[opening]')) continue;
+                const id = target.dataset.id;
+                if (preexisting.has(id) || heldAnimations.has(id)) continue;
+                const animations = target.getAnimations();
+                animations.forEach(animation => animation.pause());
+                heldAnimations.set(id, animations);
+            }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['opening'] });
+
         const isShown = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
         const outline = element => `${element.tagName.toLowerCase()}.${[...element.classList].sort().join('.')}`;
 
@@ -41,6 +57,7 @@ export async function startPaintProbe(page) {
                 if (preexisting.has(id)) continue;
                 if (!popups.has(id)) popups.set(id, []);
                 popups.get(id).push(describe(dialog));
+                if (popups.get(id).length === 1) heldAnimations.get(id)?.forEach(animation => animation.play());
             }
             if (!probe.stopped) requestAnimationFrame(sample);
         }

@@ -10,6 +10,7 @@ import { SUITE_IGNORE } from './e2e-servers.js';
 // `conversation-emoji-chooser` is here for the roving grid, the bottom sheet, the long press and the colour font, which differ per engine.
 // `conversation-details-bulk` is here for selection mode on the window's header, the long press and Shift-click of a grid, the Escape key and the sheet of a phone, which the engines handle differently.
 // `dynamic-styles-applied` is here because WebKit restarts a `<link>` load when its `media` changes, so whether a sheet applies when the loader's promise resolves differs per engine.
+// The four chat scroll specs (`chat-scroll-regressions`, `chat-send-scroll`, `mobile-message-edit`, `chat-scroll-state-machine`) are here because the engines differ in when `content-visibility: auto` renders a skipped message (WebKit and Firefox only once it is inside the viewport) and in how the viewport follows a message that grows, so an anchor that holds in Chromium can move the view in another engine.
 // `colour-picker-dismissal` is here because the engines dispatch the click that ends a drag differently, and a dialog or sheet that closes on a click of its scrim would close on a drag that began inside it.
 export const DIALOG_SPECS = [
     'dynamic-styles-applied',
@@ -47,6 +48,10 @@ export const DIALOG_SPECS = [
     'settings-content-clamp',
     'side-panel-wide-step',
     'chat-column-resize',
+    'chat-scroll-regressions',
+    'chat-send-scroll',
+    'mobile-message-edit',
+    'chat-scroll-state-machine',
 ];
 
 // Specs whose assertions read the wall clock: a minimum count of painted frames, steady frame gaps, or a limit in

@@ -134,6 +134,27 @@ export async function installProbes(page) {
                     fillDetail: style.backgroundColor,
                 };
             },
+            /**
+             * The first and last control that Tab reaches inside the root, as stop ids that `focusState` also gives. A radio
+             * button is a stop only when it is checked, or when no radio of its group is.
+             */
+            tabbableEnds(rootSelector) {
+                const root = topVisible(rootSelector);
+                if (!root) return null;
+                const idOf = element => {
+                    if (!seenStops.includes(element)) seenStops.push(element);
+                    return seenStops.indexOf(element);
+                };
+                const isRadioStop = radio => {
+                    const group = [...document.querySelectorAll('input[type="radio"]')].filter(other => other.name === radio.name && other.form === radio.form);
+                    return radio.checked || (!group.some(other => other.checked) && group[0] === radio);
+                };
+                const stops = [...root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')]
+                    .filter(element => element.tabIndex >= 0 && !element.disabled && isVisible(element) && !element.closest('[inert]')
+                        && !(element instanceof HTMLInputElement && element.type === 'hidden')
+                        && !(element instanceof HTMLInputElement && element.type === 'radio' && element.name && !isRadioStop(element)));
+                return stops.length === 0 ? null : { first: idOf(stops[0]), last: idOf(stops.at(-1)) };
+            },
             /** Frame boundary, control boundaries and fills, transparent text: what forced colours can lose. */
             forcedColours(rootSelector, frameSelector) {
                 const root = topVisible(rootSelector);
@@ -273,23 +294,39 @@ export async function installProbes(page) {
 }
 
 /**
- * Presses Tab (or Shift+Tab) until the focus has come back to where it started, or `limit` presses
- * passed. Each stop is a `sbA11y.focusState`; `kind: 'document'` is the focus leaving the page for the
- * browser's own controls, which is where a modal's cycle wraps. With `untilOutside` it stops at the
- * first element outside the root instead, for a surface that does not hold the focus.
+ * Presses Tab (or Shift+Tab) until the walk has ended, or `limit` presses passed. Each stop is a `sbA11y.focusState`.
+ * A walk ends in one of two ways. The focus returns to the first stop (`wrapped`): `kind: 'document'` is the focus
+ * leaving the page for the browser's own controls, which is where a modal's cycle wraps in a browser that has them.
+ * Or the focus stays on one control (`stuck`), as in a browser with no controls to take it. A walk that has ended
+ * says whether it passed the first and the last control of the root (`reachedFirst`, `reachedLast`), so that a
+ * modal is held to "no stop outside the root and both ends reached" in every browser. With `untilOutside` the walk
+ * stops at the first element outside the root instead, for a surface that does not hold the focus.
  */
 export async function walkTabOrder(page, rootSelector, { backwards = false, limit = 80, untilOutside = false } = {}) {
     const key = backwards ? 'Shift+Tab' : 'Tab';
     const stops = [];
+    let ending = { wrapped: false, stuck: false, leftRoot: false };
     for (let press = 0; press < limit; press++) {
         await page.keyboard.press(key);
         await settleTransitions(page);
         const stop = await page.evaluate(selector => window.sbA11y.focusState(selector), rootSelector);
-        if (stops.length > 0 && stop.id === stops[0].id) return { stops, wrapped: true, leftRoot: false };
+        if (stops.length > 0 && stop.id === stops[0].id) {
+            ending = { wrapped: true, stuck: false, leftRoot: false };
+            break;
+        }
+        if (stop.kind === 'element' && stops.at(-1)?.id === stop.id) {
+            ending = { wrapped: false, stuck: true, leftRoot: false };
+            break;
+        }
         stops.push(stop);
-        if (untilOutside && stop.kind === 'element' && !stop.inside) return { stops, wrapped: false, leftRoot: true };
+        if (untilOutside && stop.kind === 'element' && !stop.inside) {
+            ending = { wrapped: false, stuck: false, leftRoot: true };
+            break;
+        }
     }
-    return { stops, wrapped: false, leftRoot: false };
+    const ends = await page.evaluate(selector => window.sbA11y.tabbableEnds(selector), rootSelector);
+    const reached = id => ends !== null && stops.some(stop => stop.id === id);
+    return { stops, ...ending, reachedFirst: reached(ends?.first), reachedLast: reached(ends?.last) };
 }
 
 /** Presses Tab (or Shift+Tab) until the focus is on an element that matches `selector`. */

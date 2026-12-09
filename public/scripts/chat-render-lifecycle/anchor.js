@@ -38,7 +38,7 @@ function findFirstVisibleMessage(messages, scrollRect) {
             break;
         }
         if (rect.bottom > scrollRect.top) {
-            candidate = { message, rect };
+            candidate = { message, rect, index: mid };
             high = mid - 1;
         } else {
             low = mid + 1;
@@ -53,17 +53,51 @@ function findFirstVisibleMessage(messages, scrollRect) {
     }
 
     // Fall back to a linear scan only when a hidden zero-box node breaks top-to-bottom ordering.
-    for (const message of messages) {
+    for (const [index, message] of messages.entries()) {
         if (!canReadElementRect(message)) {
             continue;
         }
         const rect = message.getBoundingClientRect();
         if (rect.bottom > scrollRect.top && rect.top < scrollRect.bottom) {
-            return { message, rect };
+            return { message, rect, index };
         }
     }
 
     return null;
+}
+
+/**
+ * A message whose content `content-visibility: auto` skips is a box of remembered height and paints nothing. The plain
+ * check separates it from a message that has no box at all, which fails both checks.
+ */
+function isContentSkipped(message) {
+    const content = message.firstElementChild;
+    return typeof content?.checkVisibility === 'function'
+        && content.checkVisibility()
+        && !content.checkVisibility({ contentVisibilityAuto: true });
+}
+
+/**
+ * Moves past the skipped messages at the top of the viewport. Safari and Firefox render a skipped message only once it is
+ * inside the viewport, and it then grows from its remembered height to its real one. Holding that message's own top
+ * still compensates nothing, so the anchor is the first message that the reader could see.
+ */
+function findFirstPaintedMessage(messages, scrollRect, first) {
+    for (let index = first.index; index < messages.length; index++) {
+        const message = messages[index];
+        if (!canReadElementRect(message)) {
+            break;
+        }
+        const rect = index === first.index ? first.rect : message.getBoundingClientRect();
+        if (isCollapsedBoxRect(rect) || rect.top >= scrollRect.bottom) {
+            break;
+        }
+        if (!isContentSkipped(message)) {
+            return { message, rect };
+        }
+    }
+
+    return first;
 }
 
 /**
@@ -85,7 +119,8 @@ export function captureVisibleMessageAnchor(scrollElement, { messageSelector = D
         return null;
     }
 
-    const visible = findFirstVisibleMessage(messages, scrollRect);
+    const firstVisible = findFirstVisibleMessage(messages, scrollRect);
+    const visible = firstVisible ? findFirstPaintedMessage(messages, scrollRect, firstVisible) : null;
     const anchorElement = visible?.message ?? null;
 
     if (!anchorElement || typeof anchorElement.getAttribute !== 'function') {

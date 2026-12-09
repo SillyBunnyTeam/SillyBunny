@@ -50,6 +50,12 @@
 - **Why:** Chromium keeps `content-visibility: hidden` in the computed style after the rule stops matching, so the chat stays frozen or blank after the settings page closes.
 - **Guard:** partial: `tests/unit/perf-css-diet.test.js` (`#sheld`, `#chat`, `html`, `body`; not `#sb-settings-page` and not `contain`), `tests/chat-scroll-regressions.e2e.js` (`chat under the settings page`)
 
+## A scroll anchor on a message that is skipped
+
+- **Rule:** Take a scroll anchor with `captureVisibleMessageAnchor()` in `public/scripts/chat-render-lifecycle/anchor.js`, which passes over a message whose content `content-visibility: auto` skips. Do not pick the first message whose box meets the viewport.
+- **Why:** Safari and Firefox render a skipped message once it is inside the viewport, at a new height. Holding its own top still compensates nothing, so the message being read jumps by the growth.
+- **Guard:** `tests/chat-render-lifecycle-anchor.test.js`, `tests/chat-scroll-regressions.e2e.js`
+
 ## Containment on an ancestor of fixed sheets
 
 - **Rule:** Give `#form_sheld`, or any ancestor of a fixed menu sheet, a `container` or `contain: layout` only while `data-sb-mobile-ui-mode` is not `mobile`. The rule at `public/css/sillybunny-tabs.css` for `container: sb-composer / inline-size` states that condition.
