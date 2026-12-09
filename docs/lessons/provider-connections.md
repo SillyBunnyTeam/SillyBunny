@@ -22,9 +22,9 @@
 
 ## Provider 401 is sent to the browser as 400
 
-- **Rule:** A route that forwards a provider error maps 401 to 400 and sets `X-Upstream-Status: 401`, as `forwardFetchResponse()` in `src/util.js` does. The browser reads the original status through `getFailureStatus()`.
+- **Rule:** A route that sends a provider's error status to the browser takes it from `getRelayedStatus()` in `src/util.js`, which maps 401 to 400 and sets `X-Upstream-Status: 401`. The browser reads the original status through `getFailureStatus()`.
 - **Why:** A 401 resets the browser's Basic authentication. Without the header the toast cannot point the user at the API key.
-- **Guard:** partial: `tests/util.test.js`, `tests/provider-contract-chat-completions.test.js`, and `tests/request-errors.e2e.js` (Chat Completion, streamed and Text Completion 401 rows reach the toast with the key hint) cover `forwardFetchResponse()` only. `forwardResponsesApiStream()`, `forwardInteractionStream()` and the non-streamed `sendClaudeRequest()` (`src/endpoints/backends/chat-completions.js`) map the status and send no header.
+- **Guard:** `tests/provider-status-relay-sites.test.js` (a computed status in `src/endpoints/` outside `getRelayedStatus()` fails), `tests/util.test.js`, and the provider contract tests (`provider-contract-chat-completions`, `-text-completions`, `-anthropic`, `lower-risk-speech-contract`, `image-model-discovery`) assert 400 and the header for a 401, and the status kept for 403, 429 and 500. `tests/request-errors.e2e.js` covers the toast.
 
 ## New failed-response sites show the provider message
 

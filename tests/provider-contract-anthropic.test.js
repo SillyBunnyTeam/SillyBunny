@@ -151,7 +151,8 @@ describe('Anthropic endpoint contract (/api/anthropic/caption-image)', () => {
             image: `data:image/png;base64,${SAMPLE_PNG_BASE64}`,
         });
 
-        expect(res.status).toBe(status);
+        expect(res.status).toBe(status === 401 ? 400 : status);
+        expect(res.headers.get('x-upstream-status')).toBe(status === 401 ? '401' : null);
         expect(res.json).toEqual({ error: true });
         expect(fakeServer.requests).toHaveLength(1);
     });

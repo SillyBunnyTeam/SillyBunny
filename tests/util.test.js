@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { Response } from 'node-fetch';
 import { CHAT_COMPLETION_SOURCES } from '../src/constants';
 import { REQUEST_CANCELLATION_ABORT_REASON } from '../src/request-cancellation';
-import { abortOnRequestClose, flattenSchema, forwardFetchResponse } from '../src/util';
+import { abortOnRequestClose, flattenSchema, forwardFetchResponse, getRelayedStatus } from '../src/util';
 
 function createMockExpressResponse() {
     const response = new PassThrough();
@@ -133,6 +133,22 @@ describe('flattenSchema', () => {
             },
         };
         expect(flattenSchema(schema, 'some-other-api')).toEqual(expected);
+    });
+});
+
+describe('getRelayedStatus', () => {
+    test('sends a provider 401 as 400 and keeps the status in a header', () => {
+        const response = { setHeader: jest.fn() };
+
+        expect(getRelayedStatus(response, 401)).toBe(400);
+        expect(response.setHeader).toHaveBeenCalledWith('X-Upstream-Status', '401');
+    });
+
+    test.each([403, 429, 500])('sends a provider %i unchanged and sets no header', (status) => {
+        const response = { setHeader: jest.fn() };
+
+        expect(getRelayedStatus(response, status)).toBe(status);
+        expect(response.setHeader).not.toHaveBeenCalled();
     });
 });
 

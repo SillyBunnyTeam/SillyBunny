@@ -106,7 +106,8 @@ describe('image provider discovery and native Gemini generation', () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ models: [googleModel('gemini-3-pro-image')], nextPageToken: 'next' }))
             .mockResolvedValueOnce(jsonResponse({ error: 'provider-secret-must-not-leak' }, status));
         const result = await post('/api/sd/google/models');
-        expect(result.status).toBe(status === 503 ? 502 : status);
+        expect(result.status).toBe({ 401: 400, 503: 502 }[status] ?? status);
+        expect(result.headers.get('x-upstream-status')).toBe(status === 401 ? '401' : null);
         expect(await result.json()).toEqual({ error: `Model catalog request failed (HTTP ${status}).`, code: 'MODEL_DISCOVERY_FAILED' });
     });
 
@@ -144,7 +145,8 @@ describe('image provider discovery and native Gemini generation', () => {
     test('Vertex token exchange failure does not authorize a maintained-catalog fallback', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'invalid_grant' }, 401));
         const result = await post('/api/sd/google/models', { api: 'vertexai', vertexai_auth_mode: 'full' });
-        expect(result.status).toBe(401);
+        expect(result.status).toBe(400);
+        expect(result.headers.get('x-upstream-status')).toBe('401');
         expect(await result.json()).toEqual({ error: 'Google model catalog authentication failed.', code: 'MODEL_DISCOVERY_FAILED' });
     });
 

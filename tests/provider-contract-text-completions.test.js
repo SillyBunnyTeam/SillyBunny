@@ -464,7 +464,8 @@ describe('Text Completion provider contract matrix', () => {
                 buildPayload(row, upstream.url, { stream: false }),
             );
             const expectedNonStreamStatus = status >= 400 && status < 500 ? status : 502;
-            expect(nonStreamResponse.status).toBe(expectedNonStreamStatus);
+            expect(nonStreamResponse.status).toBe(status === 401 ? 400 : expectedNonStreamStatus);
+            expect(nonStreamResponse.headers['x-upstream-status']).toBe(status === 401 ? '401' : undefined);
             expect(nonStreamResponse.json).toEqual({
                 error: true,
                 status,

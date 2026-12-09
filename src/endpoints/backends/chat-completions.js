@@ -30,6 +30,7 @@ import {
 } from '../../constants.js';
 import {
     forwardFetchResponse,
+    getRelayedStatus,
     abortOnRequestClose,
     getConfigValue,
     pollStreamingRequestConnection,
@@ -553,11 +554,7 @@ async function sendClaudeRequest(request, response) {
                 console.warn(color.red(`Claude API returned error: ${generateResponse.status} ${generateResponse.statusText}\n${generateResponseText}\n${divider}`));
                 // SillyBunny: forward upstream error body/status so the client toast shows the real cause (401→400 per forwardFetchResponse convention)
                 const errorBody = tryParse(generateResponseText) ?? { error: { message: generateResponseText || generateResponse.statusText } };
-                // SillyBunny: the browser reads the real status from X-Upstream-Status, as for forwardFetchResponse.
-                if (generateResponse.status === 401) {
-                    response.setHeader('X-Upstream-Status', '401');
-                }
-                return response.status(generateResponse.status === 401 ? 400 : generateResponse.status).send(errorBody);
+                return response.status(getRelayedStatus(response, generateResponse.status)).send(errorBody);
             }
 
             /** @type {any} */
@@ -2323,7 +2320,8 @@ router.post('/status', async function (request, statusResponse) {
 
                     const defaultMessage = `Azure Models endpoint error: ${apiConfigTest.statusText}`;
                     const message = azureStatusErrorMap[apiConfigTest.status] ?? defaultMessage;
-                    return statusResponse.status(apiConfigTest.status).send({ error: true, message });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, apiConfigTest.status)).send({ error: true, message });
                 }
 
                 // ---- B) POST /chat/completions: verify deployment + read underlying model ID ----
@@ -2408,7 +2406,8 @@ router.post('/status', async function (request, statusResponse) {
                     return statusResponse.send({ data: models });
                 } else {
                     console.warn('Cloudflare Workers AI models endpoint failed:', response.status, response.statusText);
-                    return statusResponse.status(response.status).send({ error: true });
+                    // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                    return statusResponse.status(getRelayedStatus(statusResponse, response.status)).send({ error: true });
                 }
             } catch (error) {
                 console.error('Error fetching Cloudflare Workers AI models:', error);
@@ -2743,17 +2742,11 @@ function isExpectedStreamAbort(error) {
  * @param {() => void} onDisconnect Upstream disconnect callback
  */
 function forwardResponsesApiStream(fetchResponse, expressResponse, request, onDisconnect = null) {
-    let statusCode = fetchResponse.status;
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
     const statusText = fetchResponse.statusText;
 
     if (!fetchResponse.ok) {
-        console.warn(`Responses API streaming request failed with status ${statusCode} ${statusText}`);
-    }
-
-    if (statusCode === 401) {
-        statusCode = 400;
-        // SillyBunny: the browser reads the real status from this header, as for forwardFetchResponse.
-        expressResponse.setHeader('X-Upstream-Status', '401');
+        console.warn(`Responses API streaming request failed with status ${fetchResponse.status} ${statusText}`);
     }
 
     expressResponse.statusCode = statusCode;
@@ -3028,7 +3021,8 @@ async function sendOpenAIResponsesRequest(request, response) {
             const message = fetchResponse.statusText || 'Unknown error occurred';
             console.error('OpenAI Responses API request error: ', message, responseText);
             if (!response.headersSent) {
-                return response.status(fetchResponse.status).send(errorData ?? { error: true });
+                // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+                return response.status(getRelayedStatus(response, fetchResponse.status)).send(errorData ?? { error: true });
             }
         }
     } catch (error) {
@@ -3294,17 +3288,11 @@ function convertInteractionEventToChatDelta(event) {
  * @param {() => void} onDisconnect Upstream disconnect callback
  */
 function forwardInteractionStream(fetchResponse, expressResponse, request, onDisconnect = null) {
-    let statusCode = fetchResponse.status;
+    const statusCode = getRelayedStatus(expressResponse, fetchResponse.status);
     const statusText = fetchResponse.statusText;
 
     if (!fetchResponse.ok) {
-        console.warn(`Interactions API streaming request failed with status ${statusCode} ${statusText}`);
-    }
-
-    if (statusCode === 401) {
-        statusCode = 400;
-        // SillyBunny: the browser reads the real status from this header, as for forwardFetchResponse.
-        expressResponse.setHeader('X-Upstream-Status', '401');
+        console.warn(`Interactions API streaming request failed with status ${fetchResponse.status} ${statusText}`);
     }
 
     expressResponse.statusCode = statusCode;
@@ -4281,7 +4269,7 @@ async function handleChatCompletionsGenerate(request, response) {
             if (!response.headersSent) {
                 // SillyBunny: the client has no other way to learn what the provider said, because it only sees this body.
                 const providerMessage = extractProviderMessage(responseText);
-                response.status(getSafeCompletionErrorStatus(fetchResponse.status)).send({ error: { message: providerMessage || message }, quota_error: quota_error });
+                response.status(getRelayedStatus(response, getSafeCompletionErrorStatus(fetchResponse.status))).send({ error: { message: providerMessage || message }, quota_error: quota_error });
             } else if (!response.writableEnded) {
                 response.write(responseText);
             } else {

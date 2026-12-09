@@ -1008,7 +1008,8 @@ describe('Image generation endpoint contract matrix', () => {
             expect(vertexExpress.json.code).toBe('MODEL_DISCOVERY_UNSUPPORTED');
 
             const authFail = await app.postJson('/api/sd/openai/models', {});
-            expect(authFail.status).toBe(401);
+            expect(authFail.status).toBe(400);
+            expect(authFail.headers.get('x-upstream-status')).toBe('401');
         });
     });
 

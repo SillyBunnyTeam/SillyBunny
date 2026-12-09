@@ -2,6 +2,7 @@ import fetch from 'node-fetch';
 import express from 'express';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
+import { getRelayedStatus } from '../util.js';
 
 export const router = express.Router();
 
@@ -51,7 +52,8 @@ router.post('/caption-image', async (request, response) => {
         if (!result.ok) {
             const text = await result.text();
             console.warn(`Claude API returned error: ${result.status} ${result.statusText}`, text);
-            return response.status(result.status).send({ error: true });
+            // SillyBunny: a provider 401 reaches the browser as 400, see getRelayedStatus().
+            return response.status(getRelayedStatus(response, result.status)).send({ error: true });
         }
 
         /** @type {any} */
