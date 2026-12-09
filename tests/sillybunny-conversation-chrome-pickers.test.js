@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+/* global globalThis */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const closeActionMenu = jest.fn();
@@ -10,6 +11,14 @@ const setUserPersonaStatus = jest.fn();
 const closePicker = jest.fn();
 const openPicker = jest.fn(() => ({ isOpen: true }));
 const hideConversationPickersSpy = jest.fn();
+const createConversationChat = jest.fn();
+const quickConversationReminder = jest.fn();
+const quickConversationSelfie = jest.fn();
+const quickConversationSummarize = jest.fn();
+const processSendQueue = jest.fn();
+const scheduleInterfaceRefresh = jest.fn();
+let composerHeld = false;
+let currentAvatar = null;
 
 await jest.unstable_mockModule('../public/script.js', () => ({
     characters: [],
@@ -52,7 +61,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/dialog
     promptConversationText,
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/context.js', () => ({
-    createConversationChat: jest.fn(),
+    createConversationChat,
     deleteConversationByAvatar: jest.fn(),
     deleteConversationChat: jest.fn(),
     ensureDirectConversation: jest.fn(),
@@ -62,7 +71,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/contex
     getConversationKey: () => '',
     getConversationPersonaId: () => 'u.png',
     getConversationRecord: () => null,
-    getCurrentCharAvatar: () => null,
+    getCurrentCharAvatar: () => currentAvatar,
     getRoleplayCurrentCharacter: () => null,
     isAvatarInConversationGroup: () => false,
     makeConversationGroup: jest.fn(),
@@ -117,7 +126,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/person
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
     afterConversationRender: jest.fn(),
     scheduleConversationListRender: jest.fn(),
-    scheduleInterfaceRefresh: jest.fn(),
+    scheduleInterfaceRefresh,
     scheduleTimelineRender: jest.fn(),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-pages.js', () => ({
@@ -132,10 +141,10 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settin
     getSettings: () => ({}),
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/screen-target.js', () => ({
-    isComposerHeld: () => false,
+    isComposerHeld: () => composerHeld,
     withConversationSwitch: fn => fn(),
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/send-queue.js', () => ({ processSendQueue: jest.fn() }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/send-queue.js', () => ({ processSendQueue }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     getConversationMessageCount: () => 0,
     getConversationMessages: () => [],
@@ -163,9 +172,9 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/timeli
     deleteConversationMessage: jest.fn(),
     ensureConversationChrome: jest.fn(),
     generateConversationSelfieFromMessageCommand: jest.fn(),
-    quickConversationReminder: jest.fn(),
-    quickConversationSelfie: jest.fn(),
-    quickConversationSummarize: jest.fn(),
+    quickConversationReminder,
+    quickConversationSelfie,
+    quickConversationSummarize,
     regenerateConversationMessage: jest.fn(),
     replyToConversationMessage: jest.fn(),
     speakConversationMessage: jest.fn(),
@@ -201,6 +210,8 @@ describe('chrome.js and pickers.js regressions', () => {
         hideConversationPickersSpy.mockClear();
         document.body.replaceChildren();
         conversationState.conversationWorkspaceOpen = true;
+        composerHeld = false;
+        currentAvatar = null;
         window.matchMedia = jest.fn(() => ({ matches: false }));
     });
 
@@ -320,6 +331,42 @@ describe('chrome.js and pickers.js regressions', () => {
 
             expect(openPicker).toHaveBeenCalledTimes(1);
             expect(closePicker).toHaveBeenCalledWith({ animate: false, restoreFocus: true });
+        });
+    });
+
+    describe('the actions on the conversation on screen', () => {
+        const ACTIONS = [
+            ['new-chat', createConversationChat],
+            ['quick-selfie', quickConversationSelfie],
+            ['quick-remind', quickConversationReminder],
+            ['quick-summarize', quickConversationSummarize],
+            ['force-response', processSendQueue],
+        ];
+
+        beforeEach(() => {
+            globalThis.toastr = { success: jest.fn(), warning: jest.fn() };
+        });
+
+        afterEach(() => {
+            delete globalThis.toastr;
+        });
+
+        test.each(ACTIONS)('%s runs while the screen shows the selected conversation', async (action, target) => {
+            currentAvatar = 'char.png';
+
+            await runConversationAction(action);
+
+            expect(target).toHaveBeenCalledTimes(1);
+        });
+
+        test.each(ACTIONS)('%s does nothing while the composer is held, and asks for a draw', async (action, target) => {
+            currentAvatar = 'char.png';
+            composerHeld = true;
+
+            await runConversationAction(action);
+
+            expect(target).not.toHaveBeenCalled();
+            expect(scheduleInterfaceRefresh).toHaveBeenCalledTimes(1);
         });
     });
 });

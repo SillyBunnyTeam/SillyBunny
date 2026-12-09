@@ -24,7 +24,7 @@
 
 - **Rule:** A send, or an action that writes to or starts work in the selected conversation, returns while `isComposerHeld()` is true. The held send leaves the draft in the box and asks for a draw. Add such an action to `ACTIONS_ON_THE_CONVERSATION_ON_SCREEN` in `chrome.js` (now `new-chat`, `quick-selfie`, `quick-remind`, `quick-summarize`, `force-response`).
 - **Why:** After a selection change the state names the new conversation for one frame, while the screen still shows the old one.
-- **Guard:** partial: `tests/conversation-switch-guard.e2e.js` (a send in that frame goes nowhere and the draft stays). No test covers the five actions.
+- **Guard:** `tests/conversation-switch-guard.e2e.js` (a send in that frame goes nowhere and the draft stays), `tests/sillybunny-conversation-chrome-pickers.test.js` (each of the five actions does nothing while the composer is held).
 
 ## State that belongs to one conversation
 
