@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const updaterSource = readFileSync(path.join(repoRoot, 'scripts', 'self-update.sh'), 'utf8');
@@ -93,22 +94,12 @@ describePosix('Android app self-update gate with a bare upstream', () => {
         cloneDir = path.join(workDir, 'clone');
         upstreamDir = path.join(workDir, 'upstream.git');
         statusDir = path.join(workDir, 'status with spaces');
-        gitEnv = { ...process.env };
+        gitEnv = isolatedGitEnv({ GIT_DEFAULT_HASH: 'sha1', HOME: path.join(workDir, 'home') });
         for (const key of Object.keys(gitEnv)) {
-            if (key.startsWith('SILLYBUNNY_') || key.startsWith('GIT_') || ['BASH_ENV', 'ENV'].includes(key)) {
+            if (key.startsWith('SILLYBUNNY_') || ['BASH_ENV', 'ENV'].includes(key)) {
                 delete gitEnv[key];
             }
         }
-        Object.assign(gitEnv, {
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_CONFIG_GLOBAL: '/dev/null',
-            GIT_DEFAULT_HASH: 'sha1',
-            GIT_AUTHOR_NAME: 'test',
-            GIT_AUTHOR_EMAIL: 'test@example.invalid',
-            GIT_COMMITTER_NAME: 'test',
-            GIT_COMMITTER_EMAIL: 'test@example.invalid',
-            HOME: path.join(workDir, 'home'),
-        });
         mkdirSync(gitEnv.HOME);
         git(workDir, 'init', '--quiet', '--bare', '--initial-branch=release', upstreamDir);
         git(workDir, 'init', '--quiet', '--initial-branch=release', seedDir);

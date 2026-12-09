@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const installerPath = path.join(repoRoot, 'scripts', 'bootstrap', 'install.sh');
@@ -156,20 +157,10 @@ describePosix('Android bootstrap against a bare fixture upstream', () => {
     let fixtureRepo;
     let homeDir;
 
-    const gitEnv = {
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_AUTHOR_NAME: 'test',
-        GIT_AUTHOR_EMAIL: 'test@example.com',
-        GIT_COMMITTER_NAME: 'test',
-        GIT_COMMITTER_EMAIL: 'test@example.com',
-        GIT_TERMINAL_PROMPT: '0',
-    };
-
     function git(cwd, ...args) {
         const result = spawnSync('git', args, {
             cwd,
-            env: { ...process.env, ...gitEnv },
+            env: isolatedGitEnv(),
             encoding: 'utf8',
             timeout: 10000,
         });
@@ -185,7 +176,7 @@ describePosix('Android bootstrap against a bare fixture upstream', () => {
     }
 
     function runInstaller(args, extraEnv = {}) {
-        const env = { ...process.env, ...gitEnv, HOME: homeDir };
+        const env = isolatedGitEnv({ HOME: homeDir });
         for (const name of ['BASH_ENV', 'TERMUX_VERSION', 'PREFIX', 'SILLYBUNNY_ANDROID_APP', 'SILLYBUNNY_USE_NODE', 'SILLYBUNNY_USE_BUN']) {
             delete env[name];
         }

@@ -13,6 +13,7 @@ import {
     streamChunksReply,
     textReply,
 } from './util/lower-risk-contract-harness.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const { default: actualNodeFetch } = await import('node-fetch');
 
@@ -50,15 +51,6 @@ const { router: imagesRouter } = await import('../src/endpoints/images.js');
 const { router: statsRouter } = await import('../src/endpoints/stats.js');
 const { SECRETS_FILE, SECRET_KEYS, clearSecretsCache } = await import('../src/endpoints/secrets.js');
 
-const ISOLATED_GIT_ENV = (() => {
-    const env = { ...process.env };
-    delete env.GIT_DIR;
-    delete env.GIT_WORK_TREE;
-    delete env.GIT_INDEX_FILE;
-    env.GIT_CONFIG_GLOBAL = '/dev/null';
-    env.GIT_CONFIG_SYSTEM = '/dev/null';
-    return env;
-})();
 
 function createTempUserDirs() {
     const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'sillybunny-sec-hardening-'));
@@ -262,7 +254,7 @@ describe('server security hardening regressions', () => {
 
             const repoDir = path.join(directories.extensions, 'sample-ext');
             fs.mkdirSync(repoDir, { recursive: true });
-            execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, env: ISOLATED_GIT_ENV, stdio: 'pipe' });
+            execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir, env: isolatedGitEnv(), stdio: 'pipe' });
 
             jest.spyOn(console, 'error').mockImplementation(() => {});
             const missingBranchRes = await fetch(`${baseUrl}/api/extensions/switch`, {

@@ -17,6 +17,7 @@ import {
     splitHtmlBlocks,
     stripCssComments,
 } from '../scripts/list-sb-class-changes.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const scriptPath = fileURLToPath(new URL('../scripts/list-sb-class-changes.js', import.meta.url));
 const temporaryRoots = [];
@@ -499,7 +500,7 @@ describe('reading git objects', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-class-objects-'));
         temporaryRoots.push(root);
         // Disable autocrlf so Git stores CRLF fixture bytes verbatim on Windows.
-        const run = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' }).toString('utf8').trim();
+        const run = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe', env: isolatedGitEnv() }).toString('utf8').trim();
         run('init', '-q');
         for (const [name, content] of Object.entries(files)) {
             fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -560,7 +561,7 @@ describe('command line', () => {
     function repo() {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-class-changes-'));
         temporaryRoots.push(root);
-        const run = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' });
+        const run = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe', env: isolatedGitEnv() });
         run('init', '-q');
         fs.mkdirSync(path.join(root, 'public/css'), { recursive: true });
         fs.mkdirSync(path.join(root, 'public/lib'), { recursive: true });
@@ -577,7 +578,7 @@ describe('command line', () => {
     }
 
     function cli(root, ...args) {
-        return spawnSync(process.execPath, [scriptPath, '--root', root, ...args], { encoding: 'utf8' });
+        return spawnSync(process.execPath, [scriptPath, '--root', root, ...args], { encoding: 'utf8', env: isolatedGitEnv() });
     }
 
     test('prints JSON for a tag against the working tree and leaves git alone', () => {

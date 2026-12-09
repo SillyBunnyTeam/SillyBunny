@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -19,6 +19,7 @@ import {
     syncServerPluginTree,
 } from '../src/server-plugin-manager.js';
 import { recoverInterruptedServerPluginUpdates } from '../src/server-plugin-update-helper.js';
+import { dropAmbientGitVariables, isolatedGitEnv } from './util/isolated-git-env.js';
 
 const tempDirectories = [];
 // Staging's platform option only decides how npm is found and run; the release flush follows the host platform.
@@ -27,6 +28,15 @@ const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.s
 // Each staging test spawns several git processes, which can exceed Jest's 5 s default under parallel Windows runs.
 jest.setTimeout(30_000);
 
+// The code under test starts git in this process, and git follows GIT_DIR and the like instead of its working folder.
+let restoreGitVariables;
+beforeAll(() => {
+    restoreGitVariables = dropAmbientGitVariables();
+});
+afterAll(() => {
+    restoreGitVariables();
+});
+
 function createTempDirectory() {
     const directory = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-server-plugin-manager-'));
     tempDirectories.push(directory);
@@ -34,7 +44,7 @@ function createTempDirectory() {
 }
 
 function runGit(cwd, ...args) {
-    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: isolatedGitEnv() });
     if (result.status !== 0) {
         throw new Error(result.stderr || result.stdout || `git ${args.join(' ')} failed`);
     }

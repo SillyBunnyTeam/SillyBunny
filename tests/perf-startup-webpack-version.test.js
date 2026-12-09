@@ -29,6 +29,7 @@ import {
     enableNodeCompileCache as directEnableNodeCompileCache,
     flushNodeCompileCache as directFlushNodeCompileCache,
 } from '../src/node-compile-cache.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaultConfigPath = path.join(repoRoot, 'default', 'config.yaml');
@@ -466,18 +467,18 @@ describe('memoized getVersion and util hotfixes', () => {
     });
 
     test('memoizes real git getVersion(), coalesces concurrent calls, and invalidates on ref changes', async () => {
-        execFileSync('git', ['init', '-b', 'main'], { cwd: tempDir, stdio: 'ignore' });
-        execFileSync('git', ['config', 'user.email', 'test@users.noreply.github.com'], { cwd: tempDir, stdio: 'ignore' });
-        execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tempDir, stdio: 'ignore' });
+        execFileSync('git', ['init', '-b', 'main'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
+        execFileSync('git', ['config', 'user.email', 'test@users.noreply.github.com'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
+        execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
         fs.writeFileSync(path.join(tempDir, 'package.json'), JSON.stringify({ version: '2.0.0-repo' }), 'utf8');
-        execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore' });
-        execFileSync('git', ['commit', '-m', 'init'], { cwd: tempDir, stdio: 'ignore' });
+        execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
+        execFileSync('git', ['commit', '-m', 'init'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
 
         // The real git answers, and the count of its spawns tells whether a call was served from the memo.
         let gitSpawns = 0;
         const execGit = async (baseDir, args) => {
             gitSpawns++;
-            return execFileSync('git', args, { cwd: baseDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+            return execFileSync('git', args, { cwd: baseDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: isolatedGitEnv() });
         };
         const [first, concurrent] = await Promise.all([
             getVersion({ baseDir: tempDir, execGit, useCache: true }),
@@ -494,8 +495,8 @@ describe('memoized getVersion and util hotfixes', () => {
         expect(gitSpawns).toBe(2);
 
         fs.writeFileSync(path.join(tempDir, 'package.json'), JSON.stringify({ version: '2.0.1-repo' }), 'utf8');
-        execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore' });
-        execFileSync('git', ['commit', '-m', 'bump'], { cwd: tempDir, stdio: 'ignore' });
+        execFileSync('git', ['add', 'package.json'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
+        execFileSync('git', ['commit', '-m', 'bump'], { cwd: tempDir, stdio: 'ignore', env: isolatedGitEnv() });
 
         const updated = await getVersion({ baseDir: tempDir, execGit, useCache: true });
         expect(updated.pkgVersion).toBe('2.0.1-repo');
@@ -504,12 +505,7 @@ describe('memoized getVersion and util hotfixes', () => {
     });
 
     test('reads the checkout that holds the server and ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment', async () => {
-        const ambientNames = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'];
-        const cleanEnv = { ...process.env };
-        for (const name of ambientNames) {
-            delete cleanEnv[name];
-        }
-        const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: cleanEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+        const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: isolatedGitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
         const makeRepo = (dir, commits) => {
             fs.mkdirSync(dir, { recursive: true });
             git(dir, 'init', '-b', 'main');
@@ -538,7 +534,7 @@ describe('memoized getVersion and util hotfixes', () => {
             cwd: repoRoot,
             encoding: 'utf8',
             env: {
-                ...cleanEnv,
+                ...isolatedGitEnv(),
                 GIT_DIR: path.join(otherRepo, '.git'),
                 GIT_WORK_TREE: otherRepo,
                 GIT_INDEX_FILE: path.join(otherRepo, '.git', 'index'),

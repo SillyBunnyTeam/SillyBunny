@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 const scriptSource = new URL('../scripts/bump-agent-template-versions.js', import.meta.url);
 const templatesRel = 'public/scripts/extensions/in-chat-agents/templates';
@@ -16,7 +17,7 @@ function git(...args) {
         '-c', 'commit.gpgsign=false',
         '-c', 'core.hooksPath=/dev/null',
         ...args,
-    ], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: isolatedGitEnv() });
 }
 
 function writeJson(relativePath, value) {
@@ -38,7 +39,7 @@ function commit(message) {
 }
 
 function runScript(...args) {
-    return spawnSync(process.execPath, ['scripts/bump-agent-template-versions.js', ...args], { cwd: repo, encoding: 'utf8' });
+    return spawnSync(process.execPath, ['scripts/bump-agent-template-versions.js', ...args], { cwd: repo, encoding: 'utf8', env: isolatedGitEnv() });
 }
 
 beforeEach(() => {

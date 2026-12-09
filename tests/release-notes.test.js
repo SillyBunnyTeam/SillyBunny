@@ -7,6 +7,7 @@ import { afterAll, describe, expect, jest, test } from '@jest/globals';
 import { ESLint } from 'eslint';
 
 import { renderWhatsNewModule } from '../scripts/release-notes.js';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 jest.setTimeout(60_000);
 
@@ -44,7 +45,7 @@ afterAll(() => {
 
 // The developer's global and system git config (hooks, signing, templates) must not reach the fixtures. The
 // environment goes to every git call here and to the spawned script, which runs git itself.
-const ISOLATED_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
+const ISOLATED_ENV = isolatedGitEnv();
 
 function git(root, ...args) {
     return execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...args], { cwd: root, encoding: 'utf8', env: ISOLATED_ENV });
