@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { TC_COPY } from './helpers/copy-temporary-chat.js';
 import { makeCharacterCard } from './helpers/assistant-library.js';
-import { testSetup } from './frontend/frontent-test-utils.js';
 import { DESKTOP, LANDSCAPE_PHONE, matrixViewports, PHONE } from './helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from './helpers/page-contrast.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { openPage } from './support/app/open.js';
+import { reloadApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -848,9 +848,7 @@ for (const { label, size } of matrixViewports(VIEWPORTS, [DESKTOP], viewport => 
                 page.on('dialog', dialog => dialog.accept());
                 const beforeReload = requests.length;
 
-                await page.reload();
-                await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
-                await testSetup.waitForAppReady({ page });
+                await reloadApp(page);
                 await dismissOpenDialogIfPresent(page);
                 await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on', { timeout: 20_000 });
 

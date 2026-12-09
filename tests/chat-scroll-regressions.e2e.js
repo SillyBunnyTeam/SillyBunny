@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('issue 167 chat scroll regressions', () => {
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
     });
 
     test('long chat initial render lands near the latest message', async ({ page }) => {
@@ -304,7 +304,7 @@ test.describe('issue 167 chat scroll regressions', () => {
 
 test.describe('chat under the settings page', () => {
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
         await installSyntheticLongChat(page, { messageCount: 48 });
     });
 
@@ -375,7 +375,7 @@ test.describe('issue 167 mobile chat scroll regressions', () => {
     });
 
     test.beforeEach(async ({ page }) => {
-        await openReadyChat(page);
+        await openReadyChat(page, { writes: 'real' });
     });
 
     test('streaming update does not yank a manually scrolled-up mobile chat', async ({ page }) => {

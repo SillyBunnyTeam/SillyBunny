@@ -110,7 +110,7 @@ test.describe('composer, bottom bar and speaker controls on a desktop window', (
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('speaker chips wrap instead of clipping, keep the pointer floor and the control radius', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await showGroupBar(page);
 
         const bar = await measureGroupBar(page);
@@ -131,7 +131,7 @@ test.describe('composer, bottom bar and speaker controls on a desktop window', (
     });
 
     test('the bar keeps the button labels and drops the chip names as its own width shrinks', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await showGroupBar(page);
 
         for (const [width, buttonLabels, chipNames] of [[1100, true, true], [700, true, true], [440, true, false]]) {
@@ -151,7 +151,7 @@ test.describe('composer, bottom bar and speaker controls on a desktop window', (
     });
 
     test('Quick Reply buttons are raised buttons at the control radius, one line each', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await showQuickReplies(page, ['Continue', 'A label long enough to need more than one line on its own']);
 
         const raised = await page.evaluate(() => {
@@ -187,7 +187,7 @@ test.describe('composer, bottom bar and speaker controls on a desktop window', (
     });
 
     test('composer buttons share the control radius; send keeps its circle', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
 
         const radii = await page.evaluate(() => {
             const radius = selector => {
@@ -214,7 +214,7 @@ test.describe('composer, bottom bar and speaker controls on a phone', () => {
     });
 
     test('the text area takes the whole first row and the rails share the row under it (F-090)', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await page.evaluate(() => document.getElementById('send_but')?.classList.remove('displayNone'));
         await waitForAnimationFrames(page, 2);
 
@@ -235,7 +235,7 @@ test.describe('composer, bottom bar and speaker controls on a phone', () => {
     });
 
     test('the typing line sits above the chips and the chips stay in view (F-088)', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await showGroupBar(page, { typing: 'Alice Longname is typing...' });
 
         const bar = await measureGroupBar(page);
@@ -257,7 +257,7 @@ test.describe('composer, bottom bar and speaker controls on a phone', () => {
     });
 
     test('Quick Reply buttons scroll in one row on a touch screen', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await showQuickReplies(page, ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'].map(label => `${label} reply`));
 
         const readRow = () => page.evaluate(() => {
@@ -296,7 +296,7 @@ test.describe('composer and speaker controls on a phone held sideways', () => {
     });
 
     test('the chat keeps room to read with the speaker bar shown', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await waitForAnimationFrames(page, 2);
 
         const withComposer = await page.locator('#chat').evaluate(element => element.clientHeight);

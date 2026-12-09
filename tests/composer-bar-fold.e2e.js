@@ -77,7 +77,7 @@ function measureBar(page) {
 
 test.describe('composer row and bottom chat bar on a desktop window', () => {
     test.beforeEach(async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         await expect(page.locator('#gg-action-button-container')).toBeVisible();
         await expect(page.locator('#sb-bottom-chat-bar')).toBeVisible();
     });
@@ -263,7 +263,7 @@ test.describe('composer row on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('folds the arrows and Guided Generations buttons onto one row at the 44px target floor', async ({ page }) => {
-        await openQuietChatForSmoke(page);
+        await openQuietChatForSmoke(page, { writes: 'real' });
         const toggle = page.locator('.sb-bottom-chat-tray-toggle');
         await expect(toggle).toBeVisible();
         await toggle.click();
