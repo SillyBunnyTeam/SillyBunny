@@ -54,7 +54,7 @@
 
 - **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.
 - **Why:** Without the classes the editor's own `.menu_button` rules reset the shared header icon style, and the editors differ from each other.
-- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover and, except for World Info, pressed fill)
+- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover, pressed fill; World Info's in every bundled theme)
 
 ## Class names that the parity audit reads as titles
 

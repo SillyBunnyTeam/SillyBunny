@@ -257,7 +257,7 @@
 #WorldInfo .sb-wi-editor .sb-wi-book-switcher:active,
 .sb-wi-editor .sb-wi-row-menu:active,
 #WorldInfo .sb-wi-editor .menu_button:where(:not(.sb-header-icon-button):not(.sb-status-page__action):not(.menu_button_primary):not(:disabled)):active,
-#sb-settings-page .sb-wi-entry :is(.editor_maximize[data-for], .sb-wi-entry-banner .menu_button):not(:disabled):active,
+#sb-settings-page .sb-wi-entry :is(.editor_maximize[data-for], .sb-wi-entry-banner .menu_button, .sb-wi-detail-header .menu_button):not(:disabled):active,
 :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button:not(.sb-wi-dropdown):not(:disabled):active {
     background: var(--sb-flat-active-bg);
 }
