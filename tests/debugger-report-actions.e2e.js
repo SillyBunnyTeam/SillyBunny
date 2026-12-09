@@ -1,16 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-
-test.beforeEach(async ({ page }) => {
-    await protectMaintainerServer(page);
-});
+import { bootApp } from './support/app/boot.js';
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`the diagnostic report's two actions sit in a row and keep their labels on one line at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await page.goto('/');
-        await waitForAppReady(page);
+        await bootApp(page, { writes: 'stubbed' });
         // The extension loader adds the stylesheet of the manifest; calling init() directly does not.
         await page.addStyleTag({ url: '/scripts/extensions/sillybunny-debugger/style.css' });
         await page.evaluate(async () => (await import('/scripts/extensions/sillybunny-debugger/index.js')).init());

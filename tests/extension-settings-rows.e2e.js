@@ -1,13 +1,9 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 
 /** The settings the app has sent to the server, newest last. */
 function recordSaves(page) {
@@ -23,18 +19,7 @@ function recordSaves(page) {
 }
 
 async function loadApp(page) {
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ response, json: data });
-    });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
 }
 
 async function openExtensions(page) {

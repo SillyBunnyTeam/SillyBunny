@@ -14,7 +14,7 @@ const IPHONE_VIEWPORT = { width: 390, height: 844 };
 // dismissOpenDialogIfPresent alone does not clear them, and which ones appear depends on what is
 // installed. Clear them by shape rather than by name so this pack does not have to track them.
 async function openBarForTest(page) {
-    await openQuietChatForSmoke(page);
+    await openQuietChatForSmoke(page, { writes: 'real' });
     await dismissOpenDialogIfPresent(page);
     await page.evaluate(() => {
         const shellIds = new Set(['top-bar', 'top-settings-holder', 'sheld', 'left-nav-panel', 'right-nav-panel', 'user-settings-block']);

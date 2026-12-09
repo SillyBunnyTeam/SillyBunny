@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { bootApp } from './support/app/boot.js';
 
 const fullActionExtension = {
     name: 'third-party/fixture-full-actions',
@@ -25,7 +25,6 @@ async function waitForAnimations(page) {
 
 async function openExtensionsManager(page, viewport) {
     await page.setViewportSize(viewport);
-    await protectMaintainerServer(page);
     await page.route('**/api/extensions/discover*', route => route.fulfill({ json: extensionFixtures.map(({ name, type }) => ({ name, type })) }));
     await page.route('**/manifest.json*', route => {
         const pathname = new URL(route.request().url()).pathname;
@@ -35,8 +34,7 @@ async function openExtensionsManager(page, viewport) {
     await page.route('**/api/extensions/version', route => route.fulfill({ json: {
         isUpToDate: false, currentBranchName: 'main', currentCommitHash: '1234567890', remoteUrl: 'https://example.test/full-actions',
     } }));
-    await page.goto('/');
-    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: 60000 });
+    await bootApp(page, { writes: 'stubbed' });
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
     await page.locator('#extensions_details').waitFor({ state: 'visible' });
     await page.locator('#extensions_details').click();
