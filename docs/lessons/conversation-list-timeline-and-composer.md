@@ -28,9 +28,9 @@
 
 ## State that belongs to one conversation
 
-- **Rule:** The composer is one textarea and one file input for every conversation. `swapComposerDraft()` moves the text and pending files out when another conversation is drawn, and back on return. The key is persona, character and group; a draft also carries the conversation id, and `onRemoval()` drops the drafts of a removed conversation. New per-conversation composer state joins `composer-draft.js`.
+- **Rule:** The composer is one textarea and one file input for every conversation. `swapComposerDraft()` moves the text and files out when another conversation is drawn, and back on return. The key is persona, character and group, and a draft carries the conversation id. The text is also in `sessionStorage`, read once the list is loaded. New composer state joins `composer-draft.js`.
 - **Why:** A draft typed in one conversation is sent to the next.
-- **Guard:** partial: `tests/sillybunny-conversation-composer-draft.test.js` (draft per conversation, same chat keeps the box, deleted conversation and removal), `tests/conversation-switch-guard.e2e.js` (attachments, closed workspace, deleted conversation). Only text and files are covered.
+- **Guard:** partial: `tests/sillybunny-conversation-composer-draft.test.js` (per conversation, removal, reload, pagehide), `tests/conversation-switch-guard.e2e.js` (attachments, closed workspace, deleted conversation). Only text and files are covered.
 
 ## Uploads that fail without rejecting
 
