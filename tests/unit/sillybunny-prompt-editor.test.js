@@ -80,6 +80,22 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-mo
     createPromptEditorModel: () => fakeModel,
     PROMPT_EDITOR_UTILITY_FIELDS: [],
 }));
+// The real chrome, with its mounts and disposals recorded, to check that a re-render disposes the old one first.
+const chromeEvents = [];
+const realChrome = await import('../../public/scripts/sillybunny-editor/chrome.js');
+await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/chrome.js', () => ({
+    ...realChrome,
+    mountEditorChrome: config => {
+        const chrome = realChrome.mountEditorChrome(config);
+        const dispose = chrome.dispose;
+        chromeEvents.push('mount');
+        chrome.dispose = () => {
+            chromeEvents.push('dispose');
+            dispose();
+        };
+        return chrome;
+    },
+}));
 const { initializePromptEditor, promptDraftKey } = await import('../../public/scripts/sillybunny-prompt-editor.js');
 await import('../../public/lib/jquery-3.5.1.min.js');
 
@@ -131,6 +147,7 @@ beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     popupOptions.length = 0;
+    chromeEvents.length = 0;
     document.body.replaceChildren();
     localStorage.clear();
     accountItems.clear();
@@ -255,6 +272,17 @@ describe('Prompt editor header', () => {
         expect(detail.querySelector('.sb-prompt-save').disabled).toBe(false);
         detail.querySelector('.sb-prompt-save').click();
         expect(fakeModel.save.mock.calls[0][0].content).toBe('Written by the expanded editor');
+    });
+
+    test('a re-rendered detail disposes the old chrome before it mounts the next, so one chrome is live', async () => {
+        const column = await mountEditor();
+        await openPrompt(column, 'first');
+        column.querySelector('.sb-prompt-mode-toggle').click();
+        await flush();
+        column.querySelector('.sb-prompt-mode-toggle').click();
+        await flush();
+
+        expect(chromeEvents).toEqual(['mount', 'dispose', 'mount', 'dispose', 'mount']);
     });
 
     test('a prompt that cannot be edited keeps Save disabled', async () => {
