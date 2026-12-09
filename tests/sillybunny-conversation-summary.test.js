@@ -27,7 +27,57 @@ const CASES = [
     ['a line with only flags', [{ id: 'x', name: 'A', mes: 'x', is_system: true }]],
     ['a line with a send date and no created_at', [{ id: 'x', name: 'A', mes: 'x', is_user: false, send_date: '2026-03-04T05:06:07.000Z' }]],
     ['a line with no text', [message('a', ''), message('b', undefined)]],
+    ['a picture with no text', [message('a', 'hi'), message('b', '', { role: 'user', extra: { media: [{ url: 'u/a.png', type: 'image' }] } })]],
+    ['a file with no text', [message('a', '', { extra: { files: [{ url: 'u/a.pdf', name: 'a.pdf' }] } })]],
+    ['a picture with text', [message('a', 'look', { extra: { media: [{ url: 'u/a.png', type: 'image' }] } })]],
+    ['a generated picture with no text', [message('a', '', { extra: { image_url: 'u/gen.png' } })]],
+    ['an attachment that has no url', [message('a', '', { extra: { media: [{ type: 'image' }], files: [{ name: 'x' }] } })]],
 ];
+
+const PICTURE = { url: 'u/a.png', type: 'image' };
+
+describe('the kind of attachment that a message with no text holds', () => {
+    test.each([
+        ['a picture', { media: [PICTURE] }, 'image'],
+        ['a picture with no type', { media: [{ url: 'u/a.png' }] }, 'image'],
+        ['a video', { media: [{ url: 'u/a.mp4', type: 'video' }] }, 'video'],
+        ['a sound', { media: [{ url: 'u/a.mp3', type: 'audio' }] }, 'audio'],
+        ['a medium of a type that is not known', { media: [{ url: 'u/a.bin', type: 'hologram' }] }, 'file'],
+        ['a generated picture', { image_url: 'u/gen.png' }, 'image'],
+        ['a file', { files: [{ url: 'u/a.pdf', name: 'a.pdf' }] }, 'file'],
+        ['a picture and a file, which names the first medium', { media: [PICTURE], files: [{ url: 'u/a.pdf' }] }, 'image'],
+        ['a file and a generated picture, which names the picture', { files: [{ url: 'u/a.pdf' }], image_url: 'u/gen.png' }, 'image'],
+        ['a medium with no url', { media: [{ type: 'image' }] }, ''],
+        ['nothing', {}, ''],
+    ])('%s: the kind is the same in the browser and on the server', (_name, extra, kind) => {
+        const messages = [message('a', '', { extra })];
+
+        expect(summarizeChat(messages, '').previewKind).toBe(kind);
+        expect(summarizeChatRecords([header(), ...messages], '').previewKind).toBe(kind);
+    });
+
+    test.each([
+        ['text', 'look at this', ''],
+        ['markup only, which the preview strips to nothing', '<br><img src="x">', 'image'],
+    ])('for a picture with %s, the preview and the kind agree: the text wins when there is some', (_name, mes, kind) => {
+        const messages = [message('a', mes, { extra: { media: [PICTURE] } })];
+
+        expect(summarizeChat(messages, '').previewKind).toBe(kind);
+        expect(summarizeChatRecords([header(), ...messages], '').previewKind).toBe(kind);
+    });
+
+    test('is that of the last message only', () => {
+        const messages = [message('a', '', { extra: { media: [PICTURE] } }), message('b', 'and then words')];
+
+        expect(summarizeChat(messages, '').previewKind).toBe('');
+        expect(summarizeChatRecords([header(), ...messages], '').previewKind).toBe('');
+    });
+
+    test('is empty for an empty chat', () => {
+        expect(summarizeChat([], '').previewKind).toBe('');
+        expect(summarizeChatRecords([header()], '').previewKind).toBe('');
+    });
+});
 
 describe('summarizeChat', () => {
     test.each(CASES.flatMap(([name, messages]) => ['', 'a', 'b', 'gone', messages.at(-1)?.id ?? 'x'].map(readThrough => [name, messages, readThrough])))(
@@ -38,6 +88,6 @@ describe('summarizeChat', () => {
     );
 
     test('does not look at the header, because it takes messages only', () => {
-        expect(summarizeChat([], '')).toEqual({ messageCount: 0, lastMessageAt: 0, preview: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
+        expect(summarizeChat([], '')).toEqual({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
     });
 });

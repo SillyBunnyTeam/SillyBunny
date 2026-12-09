@@ -10,7 +10,23 @@ import { removeTempDir } from './util/remove-temp-dir.js';
 
 const originalDataRoot = globalThis.DATA_ROOT;
 
-const SUMMARY = Object.freeze({ messageCount: 3, lastMessageAt: 1700000000123, preview: 'see you soon', unread: 2, lastMessageRole: 'member', hasUserMessage: true });
+/** The index of the version before the kind of attachment: what an older server runs on the same `_cache` folder. */
+const PREVIOUS_VERSION = Object.freeze({
+    fileName: 'conversations.sqlite',
+    enabled: true,
+    schemaVersion: 2,
+    schema: `CREATE TABLE chats (directory TEXT NOT NULL, file_name TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL,
+        read_through TEXT NOT NULL, message_count INTEGER NOT NULL, last_message_at INTEGER NOT NULL, preview TEXT NOT NULL,
+        unread INTEGER NOT NULL, last_message_role TEXT NOT NULL, has_user_message INTEGER NOT NULL, PRIMARY KEY (directory, file_name))`,
+    statements: {
+        get: `SELECT message_count AS messageCount, preview, unread FROM chats
+            WHERE directory = ? AND file_name = ? AND size = ? AND mtime = ? AND read_through = ?`,
+        set: 'INSERT OR REPLACE INTO chats VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    },
+    messages: { nodeTooOld: 'old', failed: 'old', closeFailed: 'old' },
+});
+
+const SUMMARY = Object.freeze({ messageCount: 3, lastMessageAt: 1700000000123, preview: 'see you soon', previewKind: '', unread: 2, lastMessageRole: 'member', hasUserMessage: true });
 
 afterAll(() => {
     globalThis.DATA_ROOT = originalDataRoot;
@@ -161,6 +177,44 @@ describe('conversation index', () => {
         expect(index.get(gone.filePath, gone.stat, '')).toBeUndefined();
         expect(index.get(goneConversation.filePath, goneConversation.stat, '')).toBeUndefined();
         expect(index.get(otherUser.filePath, otherUser.stat, '')).toEqual(SUMMARY);
+    });
+
+    test('returns the kind of attachment that a chat with no preview text holds', () => {
+        const { filePath, stat } = chatFile('conv_1_aaaa', 'main');
+        index.set(filePath, stat, '', { ...SUMMARY, preview: '', previewKind: 'video' });
+
+        expect(index.get(filePath, stat, '')).toEqual({ ...SUMMARY, preview: '', previewKind: 'video' });
+    });
+
+    test('builds the index again when the file is of the previous version, whose rows have no kind of attachment', () => {
+        const { filePath, stat } = chatFile('conv_1_aaaa', 'main');
+        const previous = new SqliteCache(PREVIOUS_VERSION);
+        previous.use(statements => statements.set.run(...getFileKey(filePath), ...getFileStamp(stat), 'm1', 3, 5, 'old row', 2, 'user', 1));
+        expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toMatchObject({ preview: 'old row' });
+        previous.close();
+
+        expect(index.get(filePath, stat, 'm1')).toBeUndefined();
+        index.set(filePath, stat, 'm1', { ...SUMMARY, previewKind: 'image', preview: '' });
+        expect(index.get(filePath, stat, 'm1')).toEqual({ ...SUMMARY, previewKind: 'image', preview: '' });
+    });
+
+    test('is built again by the previous version, with no error, when this version wrote it', () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { filePath, stat } = chatFile('conv_1_aaaa', 'main');
+        index.set(filePath, stat, 'm1', { ...SUMMARY, previewKind: 'file', preview: '' });
+        index.close();
+
+        const previous = new SqliteCache(PREVIOUS_VERSION);
+        expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toBeUndefined();
+        previous.use(statements => statements.set.run(...getFileKey(filePath), ...getFileStamp(stat), 'm1', 4, 6, 'from the older server', 1, 'user', 1));
+        expect(previous.use(statements => statements.get.get(...getFileKey(filePath), ...getFileStamp(stat), 'm1'))).toMatchObject({ preview: 'from the older server' });
+        previous.close();
+
+        // The newer server finds a file of the older one and builds it again, so no row of the older one is read as its own.
+        expect(index.get(filePath, stat, 'm1')).toBeUndefined();
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
     });
 
     test('builds the index again when the file has the first schema, which has no role or user columns', () => {

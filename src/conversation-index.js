@@ -4,8 +4,9 @@ import { isPathInside } from './path-containment.js';
 import { SqliteCache, getFileKey, getFileStamp, hasNulCharacter } from './sqlite-cache.js';
 
 // Raise the version when the stored summary of an unchanged chat file changes, for example after a change to how a
-// preview or the last message time is worked out. An index file with another version is deleted and built again.
-const SCHEMA_VERSION = 2;
+// preview or the last message time is worked out. An index file with another version is deleted and built again, by
+// this code and by an older one alike, so a downgrade finds no row that it cannot read.
+const SCHEMA_VERSION = 3;
 
 // A row describes one chat file. `read_through` is part of the key because the unread count comes from the chat's
 // read marker in conversation.json, not from the file, so a row is only good for the marker it was worked out with.
@@ -18,6 +19,7 @@ const SCHEMA = `CREATE TABLE chats (
     message_count INTEGER NOT NULL,
     last_message_at INTEGER NOT NULL,
     preview TEXT NOT NULL,
+    preview_kind TEXT NOT NULL,
     unread INTEGER NOT NULL,
     last_message_role TEXT NOT NULL,
     has_user_message INTEGER NOT NULL,
@@ -25,11 +27,11 @@ const SCHEMA = `CREATE TABLE chats (
 )`;
 
 const STATEMENTS = {
-    get: `SELECT message_count AS messageCount, last_message_at AS lastMessageAt, preview, unread,
+    get: `SELECT message_count AS messageCount, last_message_at AS lastMessageAt, preview, preview_kind AS previewKind, unread,
         last_message_role AS lastMessageRole, has_user_message AS hasUserMessage FROM chats
         WHERE directory = ? AND file_name = ? AND size = ? AND mtime = ? AND read_through = ?`,
-    set: `INSERT OR REPLACE INTO chats (directory, file_name, size, mtime, read_through, message_count, last_message_at, preview, unread,
-        last_message_role, has_user_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    set: `INSERT OR REPLACE INTO chats (directory, file_name, size, mtime, read_through, message_count, last_message_at, preview, preview_kind,
+        unread, last_message_role, has_user_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     delete: 'DELETE FROM chats WHERE directory = ? AND file_name = ?',
     deleteFolder: 'DELETE FROM chats WHERE directory = ?',
     listAll: 'SELECT directory, file_name FROM chats',
@@ -46,13 +48,14 @@ const MESSAGES = {
  * @property {number} messageCount
  * @property {number} lastMessageAt
  * @property {string} preview
+ * @property {string} previewKind
  * @property {number} unread
  * @property {string} lastMessageRole
  * @property {boolean} hasUserMessage
  */
 
 /**
- * Keeps what the conversation list shows for each chat (message count, last message time, preview, unread count, role of the last message, whether the user wrote) in a
+ * Keeps what the conversation list shows for each chat (message count, last message time, preview, kind of attachment, unread count, role of the last message, whether the user wrote) in a
  * SQLite file, so that the list does not read every chat file.
  * The chat files stay the source of truth: a row is used only while its file has the same size and modification time as
  * when the row was worked out, and the chat has the same read marker. The database file can be deleted at any time,
@@ -119,6 +122,7 @@ export class ConversationIndex {
                 summary.messageCount,
                 summary.lastMessageAt,
                 summary.preview,
+                summary.previewKind,
                 summary.unread,
                 summary.lastMessageRole,
                 summary.hasUserMessage ? 1 : 0,

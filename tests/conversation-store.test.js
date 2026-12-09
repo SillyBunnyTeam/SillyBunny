@@ -302,6 +302,7 @@ describe('summarizeChatRecords', () => {
             messageCount: 5,
             lastMessageAt: Date.UTC(2026, 0, 1, 0, 5),
             preview: 'reply two',
+            previewKind: '',
             unread: 2,
             lastMessageRole: 'character',
             hasUserMessage: true,
@@ -343,7 +344,7 @@ describe('summarizeChatRecords', () => {
     });
 
     test('a chat with only its header is empty', () => {
-        expect(summarizeChatRecords([header()], '')).toEqual({ messageCount: 0, lastMessageAt: 0, preview: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
+        expect(summarizeChatRecords([header()], '')).toEqual({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
     });
 
     test('takes the time from send_date when a message has no created_at', () => {
