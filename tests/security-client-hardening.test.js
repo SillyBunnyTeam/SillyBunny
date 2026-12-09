@@ -751,11 +751,12 @@ describe('ReDoS hardening', () => {
         );
         expect(normal).toBe('Hi  Aster and Kai! [stay brief] {{// trailing unclosed');
 
-        const adversarial = '{{//'.repeat(5000);
+        // An unclosed comment macro on every position: a lazy regex scans to the end from each one, so the cost grows with the square of the length.
+        const adversarial = '{{//'.repeat(50_000);
         const start = performance.now();
         const result = compileGeechanPrompt({ geechan_chatroom_prompt: adversarial }, 'Aster', 'Kai');
         const elapsedMs = performance.now() - start;
         expect(result).toBe(adversarial);
-        expect(elapsedMs).toBeLessThan(50);
+        expect(elapsedMs).toBeLessThan(500);
     });
 });
