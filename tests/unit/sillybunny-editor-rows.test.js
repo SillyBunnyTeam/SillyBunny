@@ -935,9 +935,9 @@ describe('createEntryRow floating title', () => {
         row.remove();
     });
 
-    test('a press on a div.menu_button in the suffix leaves the focus where its action put it', () => {
+    test.each(['menu_button', 'right_menu_button'])('a press on a div.%s in the suffix leaves the focus where its action put it', className => {
         const action = node('div', 'Test');
-        action.className = 'menu_button';
+        action.className = className;
         const alertButton = node('button', 'Cancel');
         const { row, control } = createEntryRow({ label: 'Name', field: 'name', floating: true, suffix: action });
         document.body.append(row, alertButton);

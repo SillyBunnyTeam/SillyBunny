@@ -18,6 +18,7 @@ const WINDOW_AT_MOST = 100;
 const MOUNTED_AT_PRESS_AT_MOST = 1000;
 
 let books = new Map();
+let saves = 0;
 
 const bookOf = count => ({
     entries: Object.fromEntries(Array.from({ length: count }, (_, uid) => [uid, {
@@ -29,6 +30,7 @@ const bookOf = count => ({
 inEngines(() => {
     test.beforeEach(async ({ page }) => {
         books = new Map();
+        saves = 0;
         await page.route('**/api/worldinfo/**', route => {
             const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
             const buffer = route.request().postDataBuffer();
@@ -37,6 +39,7 @@ inEngines(() => {
             if (endpoint === 'list') return route.fulfill({ json: [...books].map(([name, data]) => ({ name, ...data })) });
             if (endpoint === 'edit' && payload.name === BOOK) {
                 books.set(payload.name, structuredClone(payload.data));
+                saves++;
                 return route.fulfill({ json: { ok: true, name: payload.name } });
             }
             return route.abort();
@@ -61,9 +64,9 @@ inEngines(() => {
         await expect(page.locator(ROWS).first()).toBeVisible();
     }
 
-    /** Scrolls the list until the row of `uid` is drawn, and returns its grip. */
-    async function gripOf(page, uid) {
-        await page.locator(LIST_BODY).evaluate((body, target) => { body.scrollTop = target * 56; }, uid);
+    /** Scrolls the list until the row of `uid` is drawn, and returns its grip. `firstUid` is the uid of the first row of the page. */
+    async function gripOf(page, uid, firstUid = 0) {
+        await page.locator(LIST_BODY).evaluate((body, rows) => { body.scrollTop = rows * 56; }, uid - firstUid);
         const grip = page.locator(`${ROWS}[data-uid="${uid}"] ${GRIP}`);
         await expect(grip).toBeVisible();
         return grip;
@@ -96,4 +99,111 @@ inEngines(() => {
             await expect.poll(mounted, 'the window comes back after the press').toBeLessThanOrEqual(WINDOW_AT_MOST);
         });
     });
+
+    /** The uids of the stored book, in the order that the list shows them in the custom sort. */
+    const storedOrder = () => Object.values(books.get(BOOK).entries).sort((a, b) => a.displayIndex - b.displayIndex).map(entry => entry.uid);
+
+    /** `count` uids in their stored order, with `from` moved to sit right before `to`. */
+    function orderAfterDrag(count, from, to) {
+        const order = Array.from({ length: count }, (_, uid) => uid);
+        order.splice(order.indexOf(from), 1);
+        order.splice(order.indexOf(to), 0, from);
+        return order;
+    }
+
+    /** Moves the pointer to a place in steps, as a hand does, so that the sortable sees each move. */
+    const glideTo = (page, { x, y }) => page.mouse.move(x, y, { steps: 12 });
+
+    /**
+ * Moves the pointer a little at `at` until the list has scrolled to `scrollTop`. The sortable scrolls one step for each move of the
+ * pointer, so a pointer that rests scrolls nothing. The loop ends on the scroll, and its bound only stops a list that never scrolls.
+ */
+    async function pushAgainstEdge(page, at, scrollTop) {
+        const current = () => page.locator(LIST_BODY).evaluate(node => node.scrollTop);
+        for (let moves = 0; moves < 400 && await current() < scrollTop; moves++) await page.mouse.move(at.x + moves % 2, at.y);
+    }
+
+    for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        test.describe(`a drag with the real sortable at ${width}px`, () => {
+            test.use({ viewport: { width, height } });
+
+            // 100 rows are drawn whole, so nothing is mounted by the press; the longer books draw a window.
+            for (const count of [100, 101, 250]) {
+                test(`in a book of ${count} entries saves the new order of every entry once`, async ({ page }) => {
+                    await openCustomBook(page, count, 500);
+                    const grip = await gripOf(page, 60);
+                    const start = await center(grip);
+                    const target = await center(page.locator(`${ROWS}[data-uid="58"] ${GRIP}`));
+
+                    await page.mouse.move(start.x, start.y);
+                    await page.mouse.down();
+                    await page.mouse.move(start.x, start.y - 8, { steps: 3 });
+                    await glideTo(page, { x: start.x, y: target.y - 6 });
+                    await page.mouse.up();
+
+                    await expect.poll(() => storedOrder().indexOf(60), 'the saved position of the dragged entry').toBe(58);
+                    expect(storedOrder(), 'every entry is kept, once, in the dropped order').toEqual(orderAfterDrag(count, 60, 58));
+                    await expect.poll(() => page.locator(ROWS).count(), 'the list is drawn from the saved book').toBeLessThanOrEqual(WINDOW_AT_MOST);
+                    expect(saves, 'the drop is saved once').toBe(1);
+                    await expect(page.locator(`${ROWS}[data-uid="60"]`).locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('data-uid', '57');
+                });
+            }
+
+            test('on the second page of a book of 700 entries leaves the other pages as they were', async ({ page }) => {
+                await openCustomBook(page, 700, 500);
+                await page.locator('#WorldInfo .sb-list-pagination__next').click();
+                const grip = await gripOf(page, 560, 500);
+                const start = await center(grip);
+                const target = await center(page.locator(`${ROWS}[data-uid="558"] ${GRIP}`));
+                expect(await page.locator(ROWS).count(), 'the second page of 200 rows draws a window').toBeLessThanOrEqual(WINDOW_AT_MOST);
+
+                await page.mouse.move(start.x, start.y);
+                await page.mouse.down();
+                await page.mouse.move(start.x, start.y - 8, { steps: 3 });
+                await glideTo(page, { x: start.x, y: target.y - 6 });
+                await page.mouse.up();
+
+                await expect.poll(() => storedOrder().indexOf(560), 'the saved position of the dragged entry').toBe(558);
+                expect(storedOrder(), 'the first page keeps its entries, and nothing is lost or doubled').toEqual(orderAfterDrag(700, 560, 558));
+                await expect.poll(() => page.locator(ROWS).count(), 'the page is drawn from the saved book').toBeLessThanOrEqual(WINDOW_AT_MOST);
+                expect(saves, 'the drop is saved once').toBe(1);
+            });
+
+            test('with the grip held at the bottom edge of the list scrolls it to rows that no window drew, and the drop lands there', async ({ page }) => {
+                await openCustomBook(page, 150, 500);
+                const grip = await gripOf(page, 40);
+                const start = await center(grip);
+                const body = await page.locator(LIST_BODY).boundingBox();
+                const edge = body.y + body.height - 4;
+                const scrollTop = () => page.locator(LIST_BODY).evaluate(node => node.scrollTop);
+                const scrolledFrom = await scrollTop();
+                const drawn = new Set(await page.locator(ROWS).evaluateAll(rows => rows.map(row => row.dataset.uid)));
+                expect(drawn.size, 'a long page draws a window, not every row').toBeLessThanOrEqual(WINDOW_AT_MOST);
+
+                await page.mouse.move(start.x, start.y);
+                await page.mouse.down();
+                await page.mouse.move(start.x, start.y + 10, { steps: 3 });
+                await glideTo(page, { x: start.x, y: edge });
+                await pushAgainstEdge(page, { x: start.x, y: edge }, scrolledFrom + 56 * 20);
+                expect(await scrollTop(), 'the list scrolled while the pointer was held at its edge').toBeGreaterThan(scrolledFrom + 56 * 20);
+
+                // The placeholder trails the pointer while the list scrolls under it and catches up when the pointer leaves the edge.
+                const line = edge - 40;
+                await glideTo(page, { x: start.x, y: line });
+                const reached = await page.locator(ROWS).evaluateAll((rows, at) => rows
+                    .filter(row => row.dataset.uid !== undefined && !row.classList.contains('ui-sortable-helper'))
+                    .map(row => ({ uid: row.dataset.uid, rect: row.getBoundingClientRect() }))
+                    .filter(({ rect }) => rect.top <= at && rect.bottom >= at - 56)
+                    .map(({ uid }) => uid), line);
+                await page.mouse.up();
+
+                expect(reached.length, 'a row is under the pointer').toBeGreaterThan(0);
+                const neighbour = Number(reached.at(-1));
+                expect(drawn.has(String(neighbour)), 'the row under the pointer was not drawn when the press started').toBe(false);
+                await expect.poll(() => Math.abs(storedOrder().indexOf(40) - storedOrder().indexOf(neighbour)), 'the dropped entry sits beside the row that it was dropped on').toBeLessThanOrEqual(3);
+                expect(storedOrder().indexOf(40), 'the dragged entry left its place').toBeGreaterThan(60);
+                expect([...storedOrder()].sort((a, b) => a - b), 'every entry is kept, once').toEqual(Array.from({ length: 150 }, (_, uid) => uid));
+            });
+        });
+    }
 });

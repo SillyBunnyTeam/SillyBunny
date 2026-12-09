@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { bootApp } from './support/app/boot.js';
 import { agentFixture } from './fixtures/in-chat-agents-editor.js';
 import { openAgentList, openPersonaList, openPromptList, openWorldInfoEntries } from './helpers/surfaces/list-steps.js';
+import { BUNDLED_THEME_NAMES, selectTheme } from './helpers/page-contrast.js';
 import { inEngines } from './support/engines.js';
 
 // A header icon control of an editor's detail (Back, item menu, Edit/Preview toggle) is drawn like the one of the editor's own
@@ -26,7 +27,6 @@ const SURFACES = [
         rowMenu: row => row.locator('.sb-wi-row-menu'),
         openDetail: '#WorldInfo .sb-wi-row',
         header: '#WorldInfo .sb-wi-entry .sb-wi-entry-header',
-        pressesHeader: false,
     },
     {
         name: 'Persona',
@@ -101,9 +101,13 @@ inEngines(() => {
         });
     }
 
-    async function pointerDownOn(page, target) {
+    async function pointerOver(page, target) {
         const box = await target.boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
+    async function pointerDownOn(page, target) {
+        await pointerOver(page, target);
         await page.mouse.down();
     }
 
@@ -144,7 +148,6 @@ inEngines(() => {
             await button.hover();
             await expect.poll(() => readButton(button).then(read => read.background), `${label} hover fill`).toBe(flatHover);
             await page.mouse.move(2, 2);
-            if (surface.pressesHeader === false) continue;
             await pointerDownOn(page, button);
             await expect.poll(() => readButton(button).then(read => read.background), `${label} pressed fill`).toBe(flatActive);
             await releaseAway(page);
@@ -195,4 +198,80 @@ inEngines(() => {
             });
         }
     });
+
+    /** The bundled themes in groups, so that each test switches and reads a few of them and stays well inside the time of a test. */
+    const THEMES_PER_TEST = 6;
+    const THEME_GROUPS = Array.from({ length: Math.ceil(BUNDLED_THEME_NAMES.length / THEMES_PER_TEST) },
+        (_, index) => BUNDLED_THEME_NAMES.slice(index * THEMES_PER_TEST, (index + 1) * THEMES_PER_TEST));
+    const HEADER_BUTTONS = '#WorldInfo .sb-wi-entry .sb-wi-entry-header .sb-header-icon-button';
+
+    /**
+ * Reads the states of the World Info entry header's icon controls in each theme: the hover fill and the pressed fill (an id rule of the
+ * editor once showed the hover fill while the pointer was down), the focus ring, and that a disabled control shows no fill. The states
+ * are forced on every control at once through the DevTools protocol, which a walk over every theme needs to stay within the time of a
+ * test; the pointer itself is driven in `expectDetailHeader`.
+ */
+    async function expectHeaderStatesInThemes(page, themes) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('DOM.enable');
+        await cdp.send('CSS.enable');
+        await openWorldInfoEntries(page, BOOK);
+        await page.locator('#WorldInfo .sb-wi-row').first().evaluate(node => node.click());
+        await expect(page.locator(HEADER_BUTTONS).first()).toBeVisible();
+        // The fills are read at rest, so that a read never lands inside the fade between two of them.
+        await page.addStyleTag({ content: '.sb-wi-entry-header .sb-header-icon-button { transition: none !important; }' });
+        const read = () => page.locator(HEADER_BUTTONS).evaluateAll(nodes => nodes.map((node) => {
+            const style = getComputedStyle(node);
+            return { label: node.getAttribute('aria-label'), fill: style.backgroundColor, ring: style.boxShadow, opacity: style.opacity };
+        }));
+        const setDisabled = disabled => page.locator(HEADER_BUTTONS).evaluateAll((nodes, value) => nodes.forEach((node) => { node.disabled = value; }), disabled);
+
+        for (const theme of themes) {
+            await selectTheme(page, theme);
+            const [flatHover, flatActive, ring, disabledOpacity] = await Promise.all([
+                paint(page, '--sb-flat-hover-bg'), paint(page, '--sb-flat-active-bg'),
+                resolve(page, 'box-shadow', '--sb-focus-ring-inset'), resolve(page, 'opacity', '--sb-disabled-opacity'),
+            ]);
+            const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+            const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: HEADER_BUTTONS });
+            const forceAll = states => Promise.all(nodeIds.map(nodeId => cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: states })));
+            const rest = await read();
+            expect(rest.length, 'the detail header has icon controls').toBeGreaterThanOrEqual(2);
+            const of = (readings, key) => readings.map(reading => `${reading.label}: ${reading[key]}`);
+            const every = (readings, key, value) => readings.map(reading => `${reading.label}: ${value ?? reading[key]}`);
+
+            await forceAll(['hover']);
+            expect(of(await read(), 'fill'), `${theme}: hover fill`).toEqual(every(rest, 'fill', flatHover));
+            await forceAll(['hover', 'active']);
+            expect(of(await read(), 'fill'), `${theme}: pressed fill`).toEqual(every(rest, 'fill', flatActive));
+            await forceAll(['focus', 'focus-visible']);
+            expect(of(await read(), 'ring'), `${theme}: focus ring`).toEqual(every(rest, 'ring', ring));
+
+            await forceAll([]);
+            await setDisabled(true);
+            const disabled = await read();
+            expect(of(disabled, 'opacity'), `${theme}: a disabled control is dimmed`).toEqual(every(rest, 'opacity', disabledOpacity));
+            await forceAll(['hover']);
+            expect(of(await read(), 'fill'), `${theme}: a disabled control shows no hover fill`).toEqual(of(disabled, 'fill'));
+            await forceAll(['hover', 'active']);
+            expect(of(await read(), 'fill'), `${theme}: a disabled control shows no pressed fill`).toEqual(of(disabled, 'fill'));
+            await forceAll([]);
+            await setDisabled(false);
+        }
+    }
+
+    for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        test.describe(`${width}px bundled themes`, () => {
+            test.use({ viewport: { width, height } });
+
+            for (const themes of THEME_GROUPS) {
+            // eslint-disable-next-line playwright/expect-expect -- The assertions are in `expectHeaderStatesInThemes`.
+                test(`World Info detail header icon controls keep their states in the themes ${themes[0]} to ${themes.at(-1)}`, async ({ page, browserName }) => {
+                // eslint-disable-next-line playwright/no-skipped-test -- the DevTools protocol exists in Chromium only
+                    test.skip(browserName !== 'chromium', 'the states are forced with the DevTools protocol');
+                    await expectHeaderStatesInThemes(page, themes);
+                });
+            }
+        });
+    }
 });

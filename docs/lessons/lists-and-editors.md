@@ -4,9 +4,9 @@
 
 ## Row-background click handlers
 
-- **Rule:** A click handler on a row's background must return for every control the row holds. `OWN_CONTROL_SELECTOR` in `select-row.js` lists `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`, and a handled (`defaultPrevented`) click. Give a new row-background handler the same list; `focusOnPress()` in `rows.js` lists fewer.
+- **Rule:** A click handler on a row's background must return for every control the row holds: `event.target.closest(OWN_CONTROL_SELECTOR)` (exported by `rows.js`, `button, a, input, select, textarea, [role="button"], .menu_button, .right_menu_button`) and a handled (`defaultPrevented`) click. Use that list in a new row-background handler; do not write another.
 - **Why:** Extension actions are often `div.menu_button`. A click on SpeechT5's delete opened its alert and then the picker, which took focus from Cancel.
-- **Guard:** partial: `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`); `focusOnPress()` has no test for `.right_menu_button`
+- **Guard:** `tests/unit/extension-rest-adapters.test.js` (select row and TTS settings pass), `tests/unit/sillybunny-editor-rows.test.js` (`a press on a div.menu_button in the suffix…`, and the same for `right_menu_button`)
 
 ## Re-render between mousedown and mouseup
 
@@ -54,7 +54,7 @@
 
 - **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.
 - **Why:** Without the classes the editor's own `.menu_button` rules reset the shared header icon style, and the editors differ from each other.
-- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover and, except for World Info, pressed fill)
+- **Guard:** partial: `tests/header-icon-button-parity.e2e.js` (the character editor's header icons equal the list's in colour, opacity, corners, hover and pressed fill; Persona and World Info list header buttons); `tests/editor-detail-header-states.e2e.js` (the detail headers of World Info, Persona, prompt and agent: classes, colour, corners, hover, pressed fill; World Info's in every bundled theme)
 
 ## Class names that the parity audit reads as titles
 
