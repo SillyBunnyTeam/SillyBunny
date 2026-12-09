@@ -36,6 +36,8 @@ export function applyWelcomeSettings(settings, { welcome = 'closed' } = {}) {
  * Keeps Welcome closed for every page of a context that has no `/api/settings/get` route of its own. A page route
  * answers first and, when it fetches the real response, this one is never asked: such a spec uses
  * `applyWelcomeSettings` itself.
+ * @deprecated Removed with `protectMaintainerServer()` and `testSetup`'s callers. `bootApp()` of tests/support/app/boot.js
+ *   closes Welcome inside its own settings route.
  * @param {import('@playwright/test').BrowserContext} context
  */
 export async function keepWelcomeClosed(context) {
