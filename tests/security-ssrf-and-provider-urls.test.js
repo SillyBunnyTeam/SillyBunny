@@ -391,6 +391,22 @@ describe('Tier 1: provider hostname and secret exfiltration guards', () => {
         expect(biasRes.json).toEqual({});
     });
 
+    test('Google /caption-image answers { error: true } when the upstream error body is not JSON', async () => {
+        fetchMock.mockResolvedValueOnce(new FetchResponse('<html><body>Bad Gateway</body></html>', {
+            status: 502,
+            headers: { 'Content-Type': 'text/html' },
+        }));
+
+        const res = await postJson('/api/google/caption-image', {
+            image: 'data:image/png;base64,AA==',
+            prompt: 'describe',
+            model: 'gemini-2.5-flash',
+        });
+
+        expect(res.status).toBe(500);
+        expect(res.json).toEqual({ error: true });
+    });
+
     test('OpenAI /caption-image does not leak OpenRouter secret to reverse_proxy, and Chutes endpoints validate subdomain labels', async () => {
         fetchMock.mockResolvedValueOnce(new FetchResponse(JSON.stringify({
             choices: [{ message: { content: 'a caption' } }],

@@ -3908,15 +3908,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/stable-diffusion.js` [`nanogpt`, `together`, `bfl`, `falai`, `aimlapi` and `zai` image download, `downloadProviderImage` import] |
+| File | `src/endpoints/stable-diffusion.js` [`nanogpt`, `together`, `bfl`, `falai`, `aimlapi` and `zai` image and video download, `bfl` and `falai` job URL checks, `falai` error answer, `downloadProviderImage` and `isProviderJobUrl` imports] |
 | Area | Image Generation backend: image URLs that NanoGPT, TogetherAI, BFL, fal.ai, AI/ML API and Z.AI return. |
 | Divergence reason | Early port of upstream SillyTavern PR #6107, adapted. Upstream downloads the returned URL with a bare `fetch()`. SillyBunny treats the URL as remote data: HTTPS only, no credentials, every redirect checked, no API key sent, 30 s and 25 MiB limits. |
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
-| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. |
+| Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. BFL and fal.ai request only job URLs that `isProviderJobUrl()` accepts (`bfl.ai`, `queue.fal.run`), else 500. Z.AI video downloads through the helper with its own limits. The fal.ai error answer drops an `Error` cause. |
 | Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-url-downloads.test.js` (other routes); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
 | Validation | No date recorded: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-download`, `stable-diffusion`, `external-media-import`, `private-request-filter`; hand check on Node.js and Bun. |
 | Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
-| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
@@ -3983,15 +3983,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/google.js` [`getGoogleApiConfig()` Google AI Studio branch, `/generate-native-tts` error branch] |
-| Area | Google backend: key check for AI Studio requests and TTS error answers. |
-| Divergence reason | Upstream sends a Google AI Studio request with no key, or with the header `undefined`, and throws from `JSON.parse()` on a TTS error body that is not JSON, which hides the upstream status. |
+| File | `src/endpoints/google.js` [`getGoogleApiConfig()` Google AI Studio branch, `/generate-native-tts` and `/caption-image` error branches] |
+| Area | Google backend: key check for AI Studio requests, TTS and captioning error answers. |
+| Divergence reason | Upstream sends a Google AI Studio request with no key, or with the header `undefined`, and throws from `JSON.parse()` on a TTS error body that is not JSON, which hides the upstream status. `/caption-image` calls `json()` on an error body of any kind. |
 | Target seam | `getGoogleApiConfig()`; `POST /api/google/generate-native-tts`. |
-| Adapter shape | `getGoogleApiConfig()` throws when no key is stored and no reverse proxy is set, as chat completions answer 400 for it, and sets `x-goog-api-key` only when a key exists. The TTS route parses the error body with `tryParse()` and keeps the upstream status. |
-| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`Gemini /generate-native-tts` cases). |
+| Adapter shape | `getGoogleApiConfig()` throws when no key is stored and no reverse proxy is set, as chat completions answer 400 for it, and sets `x-goog-api-key` only when a key exists. The TTS route parses the error body with `tryParse()` and keeps the upstream status. `/caption-image` reads the error body as text. |
+| Protecting tests | `tests/lower-risk-speech-contract.test.js` (`Gemini /generate-native-tts` cases); `tests/security-ssrf-and-provider-urls.test.js` (`/caption-image` error body). |
 | Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`, `lower-risk-image-gen-contract`, `provider-contract-chat-completions`. |
 | Rollback path | Remove the key check and the `if (apiKey)` guard, and restore `JSON.parse(errorText)`. Drop this entry at the sync that brings the upstream fix. |
-| Last reviewed | 2026-12-09, phase 5 fix s1. |
+| Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Server and provider integrator. |
 
 ### `src/endpoints/files.js` - missing fileName of the sanitize route
