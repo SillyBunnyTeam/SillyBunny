@@ -28,14 +28,15 @@ const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/c
  * because a test that must fail cannot be asserted from inside itself.
  * @param {string} browserName
  * @param {string} outputDir
- * @param {'fail' | 'report'} mode What `SILLYBUNNY_WRITE_ESCAPES` tells the guard to do with a write that reaches the server.
+ * @param {'fail' | 'report'} mode What the guard does with a write that reaches the server: `'fail'` is its default, and `'report'` is
+ *   what `SILLYBUNNY_WRITE_ESCAPES=report` asks for.
  */
 const runWriteEscapeFixture = (browserName, outputDir, mode) => new Promise((resolve, reject) => {
     // The worker's own variables would make the child believe that it runs inside this worker, and the report variables
     // of a wrapper would send the child's report to the file of the run that this test belongs to.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_TEST|TEST_|SILLYBUNNY_|PLAYWRIGHT_(?:JSON|HTML|BLOB))/.test(name)));
     execFile(process.execPath, [playwrightCli, 'test', '-c', FIXTURE_CONFIG, '--reporter=json'], {
-        env: { ...env, SILLYBUNNY_WRITE_ESCAPES: mode, SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
+        env: { ...env, ...(mode === 'report' ? { SILLYBUNNY_WRITE_ESCAPES: 'report' } : {}), SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
         maxBuffer: 16 * 1024 * 1024,
     }, (error, stdout, stderr) => {
         let report;
