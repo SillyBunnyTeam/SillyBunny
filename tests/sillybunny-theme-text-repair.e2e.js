@@ -3,9 +3,6 @@ import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { assetRouteRegex, matchesAssetPath } from './helpers/frontend-asset-url.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -27,35 +24,28 @@ const revised = readTheme(new URL(`../default/content/themes/${THEME}.json`, imp
 const previous = readTheme(new URL(`./fixtures/stale-bundled-themes/${THEME}.json`, import.meta.url));
 
 /**
- * Answers the settings read for a user who selected Everforest Dark before the revision: the old colors and CSS saved next to
- * the theme name. The theme list carries the revised file, as the server's list does once it has replaced an unmodified copy.
+ * The settings of a user who selected Everforest Dark before the revision: the old colors and CSS saved next to the theme
+ * name. The theme list carries the revised file, as the server's list does once it has replaced an unmodified copy.
+ * @returns {(settings: Record<string, any>, answer: Record<string, any>) => void} The `settings` of `bootApp()`.
  */
-async function stubSavedTheme(page, { palette = {}, customCss = previous.custom_css, revision } = {}) {
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.power_user = {
-            ...settings.power_user,
-            ...Object.fromEntries(COLOR_KEYS.map(key => [key, previous[key]])),
-            ...palette,
-            custom_css: customCss,
-            theme: THEME,
-            world_import_dialog: false,
-        };
-        delete settings.power_user.sb_theme_text_revision;
-        if (revision !== undefined) {
-            settings.power_user.sb_theme_text_revision = revision;
-        }
-        settings.extension_settings = settings.extension_settings || {};
-        const themes = [revised, ...data.themes.filter(theme => theme.name !== THEME)];
-        return route.fulfill({ json: { ...data, themes, settings: JSON.stringify(settings) } });
-    });
-}
+const savedThemeSettings = ({ palette = {}, customCss = previous.custom_css, revision } = {}) => (settings, answer) => {
+    settings.power_user = {
+        ...settings.power_user,
+        ...Object.fromEntries(COLOR_KEYS.map(key => [key, previous[key]])),
+        ...palette,
+        custom_css: customCss,
+        theme: THEME,
+        world_import_dialog: false,
+    };
+    delete settings.power_user.sb_theme_text_revision;
+    if (revision !== undefined) {
+        settings.power_user.sb_theme_text_revision = revision;
+    }
+    settings.extension_settings = settings.extension_settings || {};
+    answer.themes = [revised, ...answer.themes.filter(theme => theme.name !== THEME)];
+};
 
-/** Records what the page tries to save, and answers as the server would. protectMaintainerServer stubs the write itself. */
+/** Records what the page tries to save, and answers as the server would. The write itself is stubbed by bootApp(). */
 async function captureSettingsSaves(page) {
     const saves = [];
     await page.route('**/api/settings/save', (route) => {
@@ -72,7 +62,6 @@ const REVISIONS_MODULE = assetRouteRegex('/scripts/sillybunny-theme-revisions.js
 
 /** Boots as the stubbed user. `moduleRequests` lists every request for the repair module, and `blockModule` makes them fail. */
 async function boot(page, stub, { blockModule = false } = {}) {
-    await protectMaintainerServer(page);
     const saves = await captureSettingsSaves(page);
     const moduleRequests = [];
     page.on('request', (request) => {
@@ -83,8 +72,7 @@ async function boot(page, stub, { blockModule = false } = {}) {
     if (blockModule) {
         await page.route(REVISIONS_MODULE, route => route.abort());
     }
-    await stubSavedTheme(page, stub);
-    await openQuietChatForSmoke(page, { selectCharacter: false });
+    await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed', settings: savedThemeSettings(stub) });
     await dismissOpenDialogIfPresent(page);
     expect(await page.evaluate(() => window.SillyTavern.getContext().powerUserSettings.theme)).toBe(THEME);
     return { saves, moduleRequests };

@@ -1,15 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
-import { fetchBodyOrSkip } from './helpers/route-fetch.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { waitForAppReady } from './helpers/app-ready.js';
+import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 // Selection controls and per-device settings: the Slider Mode choice, the one Top Bar Label for every width, the Quick Access
 // slots that exist only on the desktop bar, and the Chat Completion presets that became select rows over their upstream radios.
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
 
@@ -22,19 +18,12 @@ async function loadSettings(page, baseURL, { storage = {} } = {}) {
     }, storage);
     let version = 1_000_000_000_000_000;
     await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++version } }));
-    await page.route('**/api/settings/get', async route => {
-        const fetched = await fetchBodyOrSkip(route, response => response.json());
-        if (!fetched) return;
-        const { response, body: data } = fetched;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        data.request_compression = { ...data.request_compression, enabled: false };
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ response, json: data });
+    await bootApp(page, {
+        writes: 'stubbed',
+        settings: (settings, answer) => {
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
 }
 
 async function openSettingsTab(page, tab, shell) {
@@ -104,7 +93,7 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('a mix of label parts shows in the bar, from one stored list', async ({ page }) => {
-            await openQuietChatForSmoke(page);
+            await openQuietChatForSmoke(page, { writes: 'stubbed' });
             const character = await page.evaluate(() => window.SillyTavern.getContext().name2);
             expect(character).toBeTruthy();
             const appearance = await openSettingsTab(page, 'appearance', 'right');
