@@ -563,9 +563,9 @@ describe('release pipeline workflows', () => {
     test('release-e2e runs on every PR into release so it can be a required check', () => {
         const source = readWorkflow('release-e2e.yml');
         const workflow = parse(source);
-        const pullRequestBlock = source.slice(source.indexOf('  pull_request:'), source.indexOf('  push:'));
-        expect(pullRequestBlock).toContain('- release');
-        expect(pullRequestBlock).not.toContain('paths-ignore');
+        expect(workflow.on.pull_request.branches).toContain('release');
+        expect(workflow.on.pull_request).not.toHaveProperty('paths');
+        expect(workflow.on.pull_request).not.toHaveProperty('paths-ignore');
 
         // Branch protection names this job, and a skipped required job would count as a pass.
         const required = workflow.jobs['run-release-e2e'];
