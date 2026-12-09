@@ -1,0 +1,28 @@
+import { EVERY_INPUT } from './hostile-file-names-harness.js';
+
+// The handle of OPEN_MEMBER in tests/util/user-account-harness.js, which this module does not import because the coverage test loads it before any server setup.
+const OPEN_HANDLE = 'open-user';
+
+/*
+ * One row for each field of an account route that takes a handle or a name. The rows run in tests/hostile-file-names-users.test.js
+ * on the account harness, not on the harness of ROUTE_TABLE, because the routes need the account storage and a session. They read
+ * the fields that ROUTE_TABLE rows read (plain, reject, sanitized), plus `anonymous` (no session), `seedFolder` (the account
+ * has a folder to archive) and `slugText` (the answer must be a slug).
+ *
+ * POST /api/users/create is not here: a handle of 300 characters answers 500 after the account is stored (see NOT_COVERED_YET).
+ */
+export const USER_ROUTE_ROWS = [
+    { path: '/api/users/disable', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/enable', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/promote', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/demote', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/delete', field: 'handle', fixed: { purge: true }, plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/slugify', field: 'text', plain: 'plain', reject: [400], sanitized: EVERY_INPUT, slugText: true },
+    { path: '/api/users/backup', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404], seedFolder: true },
+    { path: '/api/users/change-avatar', field: 'handle', fixed: { avatar: '' }, plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/change-name', field: 'handle', fixed: { name: 'Renamed' }, plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/change-password', field: 'handle', fixed: { newPassword: 'changed' }, plain: OPEN_HANDLE, reject: [400, 404] },
+    { path: '/api/users/login', field: 'handle', fixed: { password: '' }, plain: OPEN_HANDLE, reject: [400, 403], anonymous: true },
+    { path: '/api/users/recover-step1', field: 'handle', plain: OPEN_HANDLE, reject: [400, 404], anonymous: true },
+    { path: '/api/users/recover-step2', field: 'handle', fixed: { code: '000000', newPassword: 'changed' }, reject: [400, 403, 404], anonymous: true },
+].map(row => ({ method: 'POST', ...row }));

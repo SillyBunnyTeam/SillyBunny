@@ -29,6 +29,14 @@ const WORLD_FILE = { name: 'upload.json', type: 'application/json', content: WOR
 // A ZIP archive with no entries is one end of central directory record.
 const ZIP_FILE = { name: 'upload.zip', type: 'application/zip', content: Buffer.concat([Buffer.from('PK\x05\x06'), Buffer.alloc(18)]) };
 const HEX_64 = 'a'.repeat(64);
+const CONVERSATION = '/api/sillybunny-conversation';
+// The conversations that the test file of these routes seeds.
+export const DIRECT_CONVERSATION = 'conv_1_direct01';
+export const GROUP_CONVERSATION = 'conv_2_group001';
+const CONVERSATION_WRITES = ['conversations', 'backups', 'chats', 'group chats'];
+// A character or persona name of the conversation routes is a key or a value in a JSON file and never part of a path,
+// so these routes refuse separators, NUL, dot segments and surrounding space, and keep a device name or a trailing dot as text.
+const KEPT_AS_VALUE = [RESERVED, TRAILING];
 
 const SEPARATORS = [SLASHES, BACKSLASHES, NUL_BYTE];
 
@@ -116,6 +124,8 @@ export const ROUTE_TABLE = [
     post('/api/characters', '/chats', 'file_name', { fixed: { avatar_url: 'seed.png' }, plain: 'seed', reject: [400], sanitized: EVERY_INPUT }),
     post('/api/characters', '/import', 'preserved_name', { transport: 'multipart', fixed: { file_type: 'png' }, file: CARD_FILE, plain: 'plain', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, DOTS, EMPTY], writes: ['characters', 'entity-date-added.json'] }),
     post('/api/characters', '/import', 'originalname', { transport: 'filename', fixed: { file_type: 'png' }, fileContent: CARD_FILE.content, plain: 'plain.png', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, LONG, MULTIPART], serverError: [NUL_BYTE], writes: ['characters', 'entity-date-added.json'] }),
+    post('/api/characters', '/regenerate-thumbnail', 'avatar_url', { plain: 'seed.png', reject: [400, 403, 404], writes: ['thumbnails'] }),
+    post('/api/characters', '/regenerate-thumbnail', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 403, 404], writes: ['thumbnails'] }),
     post('/api/characters', '/duplicate', 'avatar_url', { plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/export', 'avatar_url', { variant: 'JSON', fixed: { format: 'json' }, plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/export', 'avatar_url', { variant: 'PNG', fixed: { format: 'png' }, plain: 'seed.png', reject: [400, 404] }),
@@ -209,6 +219,7 @@ export const ROUTE_TABLE = [
     post('/api/vector', '/insert', 'collectionId', { fixed: { source: 'webllm', model: 'model', items: [] }, plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
     post('/api/vector', '/insert', 'source', { fixed: { collectionId: 'collection', model: 'model', items: [] }, plain: 'webllm', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG, EMPTY], writes: ['vectors'] }),
     post('/api/vector', '/query', 'collectionId', { fixed: { source: 'webllm', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
+    post('/api/vector', '/query-multi', 'collectionIds', { fixed: { source: 'webllm', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, wrap: value => ({ collectionIds: [value] }), plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
     post('/api/vector', '/query', 'source', { fixed: { collectionId: 'collection', model: 'model', searchText: 'q', embeddings: { q: [0.5, 0.5] } }, plain: 'webllm', reject: [400], sanitized: [EMPTY], serverError: [SEPARATORS, TRAILING, LONG], writes: ['vectors'] }),
 
     post('/api/in-chat-agents', '/save', 'id', { plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, DOTS], serverError: [RESERVED, LONG], writes: ['InChatAgents'] }),
@@ -229,4 +240,40 @@ export const ROUTE_TABLE = [
 
     post('/api/server-admin', '/server-plugins/apply-release', 'directoryName', { fixed: { targetVersion: '1.0.0' }, reject: [400, 409] }),
     post('/api/server-admin', '/server-plugins/apply-release', 'targetVersion', { fixed: { directoryName: 'seed' }, reject: [400, 409] }),
+
+    post('/api/sillybunny/themes', '/install-bundled', 'id', { reject: [400, 404] }),
+
+    post('/api/sillybunny/managed-content', '/apply', 'filename', { reject: [400, 404] }),
+    post('/api/sillybunny/managed-content', '/restore', 'filename', { reject: [400, 404] }),
+
+    post(CONVERSATION, '/create', 'personaId', { fixed: { kind: 'group', characters: ['seed.png', 'other.png'] }, plain: 'user-default.png', reject: [400], sanitized: KEPT_AS_VALUE, writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/create', 'characters', { fixed: { kind: 'group', personaId: 'user-default.png' }, wrap: value => ({ characters: [value, 'other.png'] }), plain: 'seed.png', reject: [400, 404], sanitized: KEPT_AS_VALUE, writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/get', 'id', { plain: DIRECT_CONVERSATION, reject: [400] }),
+    post(CONVERSATION, '/update', 'id', { fixed: { patch: { name: 'renamed' } }, plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/delete', 'id', { plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/avatar/upload', 'id', { fixed: { image: SEED_PNG.toString('base64') }, plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/avatar/remove', 'id', { plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    get(CONVERSATION, '/avatar', 'id', { reject: [400, 404] }),
+    post(CONVERSATION, '/chat/create', 'id', { plain: DIRECT_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/create', 'chatId', { fixed: { id: DIRECT_CONVERSATION }, plain: 'plain', reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/get', 'id', { fixed: { chatId: 'main' }, plain: DIRECT_CONVERSATION, reject: [400] }),
+    post(CONVERSATION, '/chat/get', 'chatId', { fixed: { id: DIRECT_CONVERSATION }, plain: 'main', reject: [400, 404] }),
+    post(CONVERSATION, '/chat/save', 'id', { fixed: { chatId: 'main', chat: [CHAT_HEADER] }, reject: [400] }),
+    post(CONVERSATION, '/chat/save', 'chatId', { fixed: { id: DIRECT_CONVERSATION, chat: [CHAT_HEADER] }, reject: [400, 404] }),
+    post(CONVERSATION, '/chat/rename', 'id', { fixed: { chatId: 'main', name: 'renamed' }, plain: DIRECT_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/rename', 'chatId', { fixed: { id: DIRECT_CONVERSATION, name: 'renamed' }, plain: 'main', reject: [400, 404], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/delete', 'id', { fixed: { chatId: 'main' }, plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/delete', 'chatId', { fixed: { id: GROUP_CONVERSATION }, plain: 'main', reject: [400, 404], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/chat/export', 'id', { fixed: { chatId: 'main' }, plain: DIRECT_CONVERSATION, reject: [400] }),
+    post(CONVERSATION, '/chat/export', 'chatId', { fixed: { id: DIRECT_CONVERSATION }, plain: 'main', reject: [400, 404] }),
+    post(CONVERSATION, '/members/add', 'id', { fixed: { characters: ['other.png'] }, plain: DIRECT_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/members/add', 'characters', { fixed: { id: DIRECT_CONVERSATION }, wrap: value => ({ characters: [value] }), plain: 'other.png', reject: [400, 404], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/members/remove', 'id', { fixed: { avatar: 'other.png' }, plain: GROUP_CONVERSATION, reject: [400], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/members/remove', 'avatar', { fixed: { id: GROUP_CONVERSATION }, plain: 'other.png', reject: [400, 404], writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/extras/remove', 'id', { fixed: { avatar: 'other.png' }, reject: [400] }),
+    post(CONVERSATION, '/extras/remove', 'avatar', { fixed: { id: DIRECT_CONVERSATION }, reject: [400, 404] }),
+    post(CONVERSATION, '/characters/update', 'avatar', { fixed: { patch: { statusOverride: null } }, plain: 'seed.png', reject: [400], sanitized: KEPT_AS_VALUE, writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/folders/update', 'personaId', { fixed: { ops: [{ op: 'setFavoritesExpanded', expanded: true }] }, plain: 'user-default.png', reject: [400], sanitized: KEPT_AS_VALUE, writes: CONVERSATION_WRITES }),
+    post(CONVERSATION, '/import-legacy', 'personaId', { fixed: { characters: {} }, plain: 'user-default.png', reject: [400], sanitized: KEPT_AS_VALUE, writes: [...CONVERSATION_WRITES, 'settings.json'] }),
+    post(CONVERSATION, '/import-legacy', 'characters', { fixed: { personaId: 'user-default.png' }, wrap: value => ({ characters: { [value]: { messages: [] } } }), plain: 'seed.png', reject: [400], sanitized: EVERY_INPUT, writes: [...CONVERSATION_WRITES, 'settings.json'] }),
 ];

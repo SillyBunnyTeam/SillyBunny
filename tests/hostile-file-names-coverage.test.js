@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { prepareEnvironment } from './util/hostile-file-names-harness.js';
 import { ROUTE_TABLE } from './util/hostile-file-names-routes.js';
+import { USER_ROUTE_ROWS } from './util/hostile-file-names-users-routes.js';
 
 // The real module loads the transformers library when it is imported, and this test sends no request.
 jest.unstable_mockModule('../src/vectors/embedding.js', () => ({
@@ -84,6 +85,22 @@ const NO_NAME_INPUT = {
     'POST /api/image-metadata/folders/unassign': 'folders are entries of the metadata file',
     'POST /api/in-chat-agents/groups/list': 'lists groups',
 
+    'POST /api/sillybunny-conversation/list': 'lists conversations',
+    'POST /api/sillybunny-conversation/characters/get': 'reads the one characters file',
+    'POST /api/sillybunny-conversation/folders/get': 'reads the one folders file',
+    'POST /api/sillybunny-conversation/migration/status': 'reports the migration of the user',
+    'GET /api/sillybunny/managed-content/status': 'reports the items of the manifest',
+
+    'POST /api/users/get': 'lists accounts',
+    'POST /api/users/logout': 'ends the session',
+    'GET /api/users/me': 'reads the account of the session',
+    'POST /api/users/reset-settings': 'removes the settings file of the session account after a password check',
+    'POST /api/users/reset-step1': 'prints a code for the session account',
+    'POST /api/users/reset-step2': 'checks a code for the session account',
+    'POST /api/users/import-sillytavern/folder': 'an admin names a server folder to import from, on purpose; tests/users-import-guards.test.js',
+    'POST /api/users/import-sillytavern/extensions': 'an admin names a server folder to sync extensions from, on purpose; tests/users-import-guards.test.js',
+    'POST /api/users/import-sillytavern/zip': 'entry names of the uploaded archive; tests/users-backup-zip-failures.test.js',
+
     'POST /api/server-admin/install-type': 'reports the install',
     'POST /api/server-admin/status': 'reports the install',
     'POST /api/server-admin/config/get': 'reads the config file',
@@ -139,12 +156,7 @@ const NO_NAME_INPUT = {
 
 /** Routes that take a name or an id and have no hostile-name row yet, or that nobody has reviewed for one. */
 const NOT_COVERED_YET = {
-    '/api/users/*': 'handles reach the folder of a user; no hostile-name row',
-    '/api/sillybunny-conversation/*': 'ids and file names of conversations; no hostile-name row',
-    '/api/sillybunny/themes/*': 'the theme id is looked up in an allow list; no hostile-name row',
-    '/api/sillybunny/managed-content/*': 'the file name is looked up in a manifest; no hostile-name row',
-    'POST /api/characters/regenerate-thumbnail': 'takes avatar_url; no hostile-name row',
-    'POST /api/vector/query-multi': 'takes collectionIds, as /api/vector/query takes collectionId; no hostile-name row',
+    'POST /api/users/create': 'a handle of 300 characters answers 500 after the account is stored, with no folder; the fix is in account code, which is left for the maintainer',
 };
 
 const routeFilePath = relative => fileURLToPath(new URL(relative, import.meta.url));
@@ -232,7 +244,7 @@ describe('routes and the hostile file name table', () => {
     });
 
     test('every route has a row in the table or a reviewed entry', () => {
-        const tableKeys = new Set(ROUTE_TABLE.map(row => `${row.method} ${normalizePath(row.mount + row.path)}`));
+        const tableKeys = new Set([...ROUTE_TABLE.map(row => `${row.method} ${normalizePath(row.mount + row.path)}`), ...USER_ROUTE_ROWS.map(row => `${row.method} ${row.path}`)]);
 
         const unreviewed = routes.filter(key => !tableKeys.has(key) && !isListed(NO_NAME_INPUT, key) && !isListed(NOT_COVERED_YET, key));
 
@@ -241,7 +253,7 @@ describe('routes and the hostile file name table', () => {
     });
 
     test('no entry names a route that is gone or that the table covers', () => {
-        const tableKeys = new Set(ROUTE_TABLE.map(row => `${row.method} ${normalizePath(row.mount + row.path)}`));
+        const tableKeys = new Set([...ROUTE_TABLE.map(row => `${row.method} ${normalizePath(row.mount + row.path)}`), ...USER_ROUTE_ROWS.map(row => `${row.method} ${row.path}`)]);
         const entries = [...Object.keys(NO_NAME_INPUT), ...Object.keys(NOT_COVERED_YET)];
 
         const staleEntries = entries.filter((entry) => {

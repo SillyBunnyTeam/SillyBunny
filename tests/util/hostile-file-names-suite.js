@@ -11,9 +11,10 @@ export const ROW_TIMEOUT_MS = 180_000;
 /**
  * Starts one harness for the enclosing describe block and selects the table rows of the given mounts.
  * @param {Record<string, () => Promise<{ router: import('express').Router }>>} routerLoaders Router imports by mount path
+ * @param {{ seed?: Function }} [options] Passed to `startHarness()`
  * @returns {{ rows: object[], getHarness: () => object }} The rows, and an accessor for the harness that is valid inside tests
  */
-export function useRouteTable(routerLoaders) {
+export function useRouteTable(routerLoaders, options) {
     let environment;
     let harness;
 
@@ -26,7 +27,7 @@ export function useRouteTable(routerLoaders) {
         for (const [mount, loadRouter] of Object.entries(routerLoaders)) {
             routers[mount] = (await loadRouter()).router;
         }
-        harness = await startHarness(environment, routers);
+        harness = await startHarness(environment, routers, options);
     }, SETUP_TIMEOUT_MS);
 
     afterAll(async () => {

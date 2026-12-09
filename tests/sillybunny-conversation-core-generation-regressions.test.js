@@ -235,6 +235,7 @@ describe('Conversation core generated reply regressions', () => {
     });
 
     test('keeps native selfie command metadata when image generation is disabled', async () => {
+        globalThis.window = {};
         await postCharacterReply('Here you go [selfie: context="at my desk"]', settings, {
             chatId: 'branch-a',
             groupId: '',
@@ -246,6 +247,7 @@ describe('Conversation core generated reply regressions', () => {
             selfieRequests: ['at my desk'],
         });
         expect(generateConversationImage).not.toHaveBeenCalled();
+        expect(generateRaw).not.toHaveBeenCalled();
     });
 
     test('attaches a reply card only to the first bubble from the same speaker', async () => {
@@ -398,10 +400,16 @@ describe('Conversation core generated reply regressions', () => {
         });
 
         test('stays on the last bubble of text when a picture follows it', async () => {
-            await postCharacterReply('One\n\nTwo [selfie: context="beach"]', settings, { chatId: 'branch-a', groupId: '', personaId: 'persona-a.png', roundMarker }, 'char.png');
+            globalThis.window = {};
+            generateConversationImage.mockResolvedValue('/img/beach.png');
+            generateRaw.mockResolvedValueOnce('an image prompt').mockResolvedValueOnce('Look at this!');
 
+            await postCharacterReply('One\n\nTwo [selfie: context="beach"]', { ...settings, image_gen_enabled: true }, { chatId: 'branch-a', groupId: '', personaId: 'persona-a.png', roundMarker }, 'char.png');
+
+            expect(appendConversationMessage.mock.calls.map(call => call[1].extra.conversation_mode_image === true)).toEqual([false, false, true]);
             expect(markers().filter(Boolean)).toEqual([roundMarker]);
             expect(appendConversationMessage.mock.calls.findIndex(call => call[1].extra.conversation_round)).toBe(1);
+            expect(generateRaw).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -422,16 +430,26 @@ describe('Conversation core generated reply regressions', () => {
     test('gives the picture message of a selfie the id that the caller names, and makes no picture when that message is in the chat already', async () => {
         generateConversationImage.mockResolvedValue('/img/beach.png');
         const options = { anchorAvatar: 'char.png', chatId: 'branch-a', groupId: '', personaId: 'persona-a.png', force: true, messageId: 'pending.s0', name: 'Aster' };
+        globalThis.window = {};
+        generateRaw.mockResolvedValueOnce('a beach prompt').mockResolvedValueOnce('Look at this!');
 
         await expect(generateSelfieFromContext('beach', settings, 'char.png', options)).resolves.toBe(true);
 
-        expect(appendConversationMessage.mock.calls.at(-1)[1]).toMatchObject({ id: 'pending.s0', extra: { conversation_mode_image: true, image_url: '/img/beach.png' } });
+        expect(appendConversationMessage.mock.calls.at(-1)).toEqual(['Look at this!', expect.objectContaining({ id: 'pending.s0', extra: expect.objectContaining({ conversation_mode_image: true, image_url: '/img/beach.png', image_prompt: 'a beach prompt' }) }), 'char.png']);
+        expect(generateRaw).toHaveBeenCalledTimes(2);
+        const [promptRequest, captionRequest] = generateRaw.mock.calls.map(call => call[0]);
+        expect(promptRequest.prompt).toContain('Character name: Aster.');
+        expect(promptRequest.prompt).toContain('Photo context: beach');
+        expect(captionRequest.prompt).toContain('Selfie context: beach');
+        expect(captionRequest.prompt).toContain('Generated image prompt: a beach prompt');
 
         generateConversationImage.mockClear();
+        generateRaw.mockClear();
         chatMessages.push({ id: 'pending.s0', role: 'character', name: 'Aster', mes: 'Here', extra: {} });
         await expect(generateSelfieFromContext('beach', settings, 'char.png', options)).resolves.toBe(false);
 
         expect(generateConversationImage).not.toHaveBeenCalled();
+        expect(generateRaw).not.toHaveBeenCalled();
         chatMessages.pop();
     });
 
