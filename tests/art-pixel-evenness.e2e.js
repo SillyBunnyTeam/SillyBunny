@@ -5,6 +5,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { pauseClockSoon } from './helpers/page-clock.js';
 import { measureEvenness, measureLayeredEvenness, readFigures } from './helpers/pixel-evenness.js';
 import { getPixelArt } from '../public/scripts/sillybunny-home/art-sources.js';
+import { stubWrites } from './support/app/writes.js';
 
 /*
  * Pixel art is even only when one art pixel is a whole number of real device pixels. Playwright's `deviceScaleFactor`
@@ -290,6 +291,8 @@ for (const scale of [1, 1.1, 1.5, 1.75, 2, 3]) {
         test(`the splash draws every art pixel as an even block at ${width}x${height} on a screen of scale ${scale}`, async ({}, testInfo) => {
             const { browser, page } = await launch(testInfo, { scale, width, height });
             try {
+                // The app starts for real once the hold is released, so its writes stay stubbed.
+                await stubWrites(page, { titlePath: testInfo.titlePath });
                 let releaseBoot = () => {};
                 const released = new Promise((resolve) => { releaseBoot = resolve; });
                 await page.route('**/api/settings/get', async (route) => {

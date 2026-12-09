@@ -6,6 +6,7 @@ import { settledRead } from './helpers/settled-read.js';
 import { themeSettings } from './helpers/theme-stub.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { stubWrites } from './support/app/writes.js';
 
 test.use({ serviceWorkers: 'block' });
 test.describe.configure({ timeout: 60_000 });
@@ -26,7 +27,8 @@ const HEIGHT_SHARE = 0.42;
 
 /**
  * Holds the settings read so the preloader stays up until the returned function runs. The tests that read the splash load the
- * page with `goto()` and not with `bootApp()`, which waits for the app and so for the end of the hold.
+ * page with `goto()` and not with `bootApp()`, which waits for the app and so for the end of the hold. A caller stubs the writes
+ * of the page first (`stubWrites()`), because the app starts for real once the hold is released.
  */
 async function holdBoot(page) {
     let release;
@@ -164,6 +166,7 @@ for (const { name, options } of VIEWPORTS) {
         let releaseBoot;
 
         test.beforeEach(async ({ page }) => {
+            await stubWrites(page, { titlePath: test.info().titlePath });
             releaseBoot = await holdBoot(page);
         });
 
@@ -459,6 +462,7 @@ for (const { width, height, ratio, fit, step, px } of SIZE_TABLE) {
 
         for (const variant of ['reisen', 'tewi', 'both']) {
             test(`draws ${variant} ${fit === 'smooth' ? 'shrunk to 42% of the height, smooth' : `at ${step} device pixel${step === 1 ? '' : 's'} per art pixel`}`, async ({ page }) => {
+                await stubWrites(page, { titlePath: test.info().titlePath });
                 const releaseBoot = await holdBoot(page);
                 try {
                     await openSplash(page, { variant });
@@ -487,6 +491,7 @@ test.describe('Splash on a window that changes size', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test('draws the picture again at the step of the new height, without a new request for the file', async ({ page }) => {
+        await stubWrites(page, { titlePath: test.info().titlePath });
         const releaseBoot = await holdBoot(page);
         const requests = [];
         page.on('request', request => requests.push(request.url()));
@@ -583,6 +588,7 @@ for (const { name, options } of VIEWPORTS) {
             expect(await readAccount(page, SPLASH_ACCOUNT_KEY)).toBe('both');
 
             const nextStart = await page.context().newPage();
+            await stubWrites(nextStart, { titlePath: test.info().titlePath });
             const releaseBoot = await holdBoot(nextStart);
             try {
                 // The boot is held, so the page is read as the splash and is not started through bootApp().
@@ -693,6 +699,7 @@ test.describe('Splash colours', () => {
             // Playwright's emulation makes the media query match and changes nothing else, and Safari never matches it.
             // eslint-disable-next-line playwright/no-skipped-test -- an engine gap, not a pending test
             test.skip(browserName === 'webkit', 'WebKit has no forced-colours palette to replace the seeded colours with Canvas');
+            await stubWrites(page, { titlePath: test.info().titlePath });
             releaseBoot = await holdBoot(page);
             await openSplash(page, { variant: 'both' });
             await expect.poll(async () => (await readMascot(page)).loaded).toBe(ART.both.width);
