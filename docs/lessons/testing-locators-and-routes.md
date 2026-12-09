@@ -71,9 +71,8 @@
 ## The last route that a page registers runs first
 
 - **Rule:** Register a route that patches one file after the spec's catch-all route, and call `route.fallback()` to pass a request on. A catch-all page route of a spec with stubbed writes ends in `fallback()`, never `continue()`.
-- **Why:** `route.continue()` does not fall through to earlier routes. It also skips the context routes that answer the writes, so the saves of the spec reach the server and every later spec boots with them.
-- **Guard:** none: no test covers it.
-
+- **Why:** `route.continue()` skips the context routes that answer the writes, so the spec's saves reach the server and every later spec boots with them.
+- **Guard:** partial: `stubWrites()` (`tests/support/app/writes.js`) names a stubbed write that the server answered, and fails the test when `ESCAPED_WRITE` is `'fail'`; `SILLYBUNNY_WRITE_ESCAPES=fail` does it for one run. It misses a write that `route.fetch()` or `page.request` sends.
 ## Stubbing a module URL
 
 - **Rule:** A stub of a module URL must match the URL that the page requests: the composer imports `public/scripts/chats.js`, not a Conversation `chats.js`. The catch-all route that answers every `POST /api/*` with `{}` makes an upload resolve with no path. A spec that needs a failing upload registers its own route after `openConversation()`.
