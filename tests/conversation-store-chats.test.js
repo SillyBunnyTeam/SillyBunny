@@ -91,6 +91,14 @@ describe('createChat', () => {
         expect(fs.readFileSync(chatFile(created.id), 'utf8')).toBe(JSON.stringify(header()));
     });
 
+    test('writes no backup and no recovery copy for a chat that has nothing in it', () => {
+        const { chat: created } = createChat(user, conversationId, { name: 'Trip' });
+        const { recoveryTarget } = resolveConversationChatTarget(user.directories, { conversationId, chatId: created.id }, 25);
+
+        expect(listBackups(user, '')).toEqual([]);
+        expect(fs.existsSync(getChatRecoveryPaths(recoveryTarget).latestPath)).toBe(false);
+    });
+
     test('opens the new chat when asked', () => {
         const { conversation, chat: created } = createChat(user, conversationId, { activate: true });
         expect(conversation.activeChatId).toBe(created.id);
