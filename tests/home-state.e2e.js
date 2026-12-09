@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter } from './chat-scroll-regression-helpers.js';
-import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 60_000 });
@@ -50,8 +49,7 @@ for (const { name, options } of VIEWPORTS) {
         test.use(options);
 
         test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
         });
 
         test('boots to Home without a composer and fills the shell down to the composer gap', async ({ page }) => {
@@ -122,13 +120,12 @@ for (const { name, options } of VIEWPORTS) {
 
 test.describe('Home title with custom top bar text', () => {
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
         await page.addInitScript(() => {
             localStorage.setItem('sb-topbar-label-desktop-parts', JSON.stringify(['custom']));
             localStorage.setItem('sb-topbar-label-mobile-part', 'custom');
             localStorage.setItem('sb-topbar-label-custom-text', 'My Bunny');
         });
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
     });
 
     test('the custom text wins over the Home label', async ({ page }) => {
@@ -141,8 +138,7 @@ test.describe('Home state on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
     test.beforeEach(async ({ page }) => {
-        await protectMaintainerServer(page);
-        await openQuietChatForSmoke(page, { selectCharacter: false });
+        await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
     });
 
     test('the chat chip and sheet are not shown on Home', async ({ page }) => {
@@ -239,8 +235,7 @@ for (const { name, options } of TOP_BAR_VIEWPORTS) {
         test.use(options);
 
         test.beforeEach(async ({ page }) => {
-            await protectMaintainerServer(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
             await expectHome(page);
         });
 
@@ -303,8 +298,7 @@ test.describe('Home column width at desktop', () => {
     for (const width of [1440, 1744]) {
         test(`the column is the Home width and wider than the chat column at ${width}`, async ({ page }) => {
             await page.setViewportSize({ width, height: 1000 });
-            await protectMaintainerServer(page);
-            await openQuietChatForSmoke(page, { selectCharacter: false });
+            await openQuietChatForSmoke(page, { selectCharacter: false, writes: 'stubbed' });
             await expectHome(page);
 
             const home = await page.evaluate(() => {
