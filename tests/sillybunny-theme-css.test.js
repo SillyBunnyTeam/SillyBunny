@@ -7,6 +7,7 @@ import {
     appendCustomCss,
     buildImportedTheme,
     getGeneratedCustomCss,
+    getPlaceholderBodyShare,
     getThemeCustomCss,
     isCssStoredInThemes,
     isThemeCssDirty,
@@ -241,5 +242,39 @@ describe('getGeneratedCustomCss', () => {
 
     test('Append to blank Custom CSS gives the result alone', () => {
         expect(getGeneratedCustomCss({ mode: 'append', startCss: '', liveCss: '', generatedCss })).toBe(generatedCss);
+    });
+});
+
+describe('getPlaceholderBodyShare', () => {
+    test('keeps the stylesheet share where a theme already has 4.5:1 on its surfaces', () => {
+        expect(getPlaceholderBodyShare('rgba(255, 255, 255, 1)', 'rgba(34, 34, 38, 0.9)', 'rgba(29, 29, 32, 0.9)')).toBe('78%');
+    });
+
+    test('raises the share where the body colour is near the tint, up to the body colour itself', () => {
+        const solarizedDark = readBundledTheme('Solarized Dark');
+        const share = getPlaceholderBodyShare(solarizedDark.main_text_color, solarizedDark.blur_tint_color, solarizedDark.chat_tint_color);
+
+        expect(parseInt(share, 10)).toBeGreaterThan(90);
+        expect(getPlaceholderBodyShare('rgb(120, 120, 120)', 'rgb(100, 100, 100)', 'rgb(100, 100, 100)')).toBe('100%');
+    });
+
+    test('counts the transparency of the body colour, which lets the surface show through', () => {
+        const opaque = getPlaceholderBodyShare('rgba(225, 215, 239, 1)', 'rgba(40, 42, 54, 1)', 'rgba(33, 34, 44, 1)');
+        const translucent = getPlaceholderBodyShare('rgba(225, 215, 239, 0.74)', 'rgba(40, 42, 54, 1)', 'rgba(33, 34, 44, 1)');
+
+        expect(parseInt(translucent, 10)).toBeGreaterThan(parseInt(opaque, 10));
+    });
+
+    test('gives null for a colour that cannot be read, so the stylesheet default holds', () => {
+        expect(getPlaceholderBodyShare('', 'rgba(0, 0, 0, 1)', 'rgba(0, 0, 0, 1)')).toBeNull();
+        expect(getPlaceholderBodyShare('rgba(1, 2, 3, 1)', undefined, 'rgba(0, 0, 0, 1)')).toBeNull();
+    });
+
+    test('is the share that the stylesheet reads and that the theme colours set', () => {
+        const stylesheet = readFileSync(path.join(repoRoot, 'public', 'css', 'sillybunny-theme.css'), 'utf8');
+        const powerUser = readFileSync(path.join(repoRoot, 'public', 'scripts', 'power-user.js'), 'utf8');
+
+        expect(stylesheet).toMatch(/--sb-input-placeholder: color-mix\(in srgb, var\(--SmartThemeBodyColor\) var\(--sb-placeholder-body-share, 78%\), var\(--SmartThemeBlurTintColor\)\);/);
+        expect(powerUser).toMatch(/setProperty\('--sb-placeholder-body-share', getPlaceholderBodyShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
     });
 });
