@@ -5,7 +5,12 @@ import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
 
 /*
  * Internal to `boot.js`: the answers that `bootApp(page, { writes: 'stubbed' })` gives to every request that would write
- * to the data root of the run. A test may register a route of its own after boot; the last route registered answers first.
+ * to the data root of the run.
+ *
+ * They are routes of the browser context, and Playwright asks the routes of a page before those of its context. A route
+ * that a spec registers on its page therefore answers first, whether the spec registers it before the boot or after it, and
+ * `route.fallback()` hands the request on to the answers below. A spec can replace one answer without the order of its calls
+ * mattering.
  */
 
 const stubbedPages = new WeakSet();
@@ -43,8 +48,9 @@ function headersForNewBody(request) {
  *   one spec that must see each other's conversations. `titlePath` names the test in the settings audit log.
  */
 export async function stubWrites(page, { conversationPrefix, titlePath = [] } = {}) {
-    // The context route also covers popups and requests that are made while a page's routes are being removed.
-    await page.context().route('**/api/settings/save', route => {
+    // A context route also covers popups and requests that are made while a page's routes are being removed.
+    const context = page.context();
+    await context.route('**/api/settings/save', route => {
         auditSettings(titlePath, { kind: 'context-stub', method: route.request().method() });
         const payload = readPayload(route.request());
         return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
@@ -54,13 +60,9 @@ export async function stubWrites(page, { conversationPrefix, titlePath = [] } = 
         const server = await response.serverAddr().catch(() => null);
         auditSettings(titlePath, { kind: 'settings-response', server, status: response.status() });
     });
-    await page.route('**/api/settings/save', route => {
-        const payload = readPayload(route.request());
-        return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
-    });
     // Conversations are kept on the server, which other specs share, so this page gets conversations of its own.
     await isolateConversations(page, conversationPrefix);
-    await page.route(/\/api\/chats\/(?:group\/)?get$/, async route => {
+    await context.route(/\/api\/chats\/(?:group\/)?get$/, async route => {
         const request = route.request();
         const payload = readPayload(request);
         if (!payload.allow_create) return route.continue();
@@ -70,16 +72,16 @@ export async function stubWrites(page, { conversationPrefix, titlePath = [] } = 
         const { response, body } = fetched;
         return response.status() === 404 ? route.fulfill({ json: [] }) : route.fulfill({ response, body });
     });
-    await page.route(/\/api\/chats\/(?:group\/)?(?:save|delete|rename)$/, route => route.fulfill({ json: {} }));
-    await page.route(/\/api\/stats\/(?:update|recreate)$/, route => route.fulfill({ json: {} }));
-    await page.route(/\/api\/(?:characters|groups)\/(?:edit[^/]*|save[^/]*|merge-attributes)$/, route => route.fulfill({ body: 'ok' }));
-    await page.route(/\/api\/(?:characters|groups)\/(?:create|delete|rename|duplicate)$/, route => route.abort());
+    await context.route(/\/api\/chats\/(?:group\/)?(?:save|delete|rename)$/, route => route.fulfill({ json: {} }));
+    await context.route(/\/api\/stats\/(?:update|recreate)$/, route => route.fulfill({ json: {} }));
+    await context.route(/\/api\/(?:characters|groups)\/(?:edit[^/]*|save[^/]*|merge-attributes)$/, route => route.fulfill({ body: 'ok' }));
+    await context.route(/\/api\/(?:characters|groups)\/(?:create|delete|rename|duplicate)$/, route => route.abort());
     // The real route records the chat in entity-last-chat.json on the data root. It answers sendStatus(200).
-    await page.route('**/api/characters/last-chat', route => route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: 'OK' }));
-    await page.route('**/api/presets/save', route => route.fulfill({ json: { name: readPayload(route.request())?.name ?? '' } }));
-    await page.route('**/api/presets/delete', route => route.fulfill({ body: 'OK' }));
-    await page.route('**/api/presets/restore-defaults', route => route.fulfill({ json: { ok: true, restored: [], failed: [] } }));
-    await page.route('**/api/presets/restore', async route => {
+    await context.route('**/api/characters/last-chat', route => route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: 'OK' }));
+    await context.route('**/api/presets/save', route => route.fulfill({ json: { name: readPayload(route.request())?.name ?? '' } }));
+    await context.route('**/api/presets/delete', route => route.fulfill({ body: 'OK' }));
+    await context.route('**/api/presets/restore-defaults', route => route.fulfill({ json: { ok: true, restored: [], failed: [] } }));
+    await context.route('**/api/presets/restore', async route => {
         const request = route.request();
         const payload = readPayload(request);
         if (payload.clearTombstone !== true) return route.continue();
@@ -89,9 +91,9 @@ export async function stubWrites(page, { conversationPrefix, titlePath = [] } = 
         return route.fulfill({ response: fetched.response, body: fetched.body });
     });
     // Key status tests mock /api/secrets/read instead of storing keys.
-    await page.route('**/api/secrets/write', route => route.fulfill({ json: { id: 'sb-qa-stub' } }));
-    await page.route(/\/api\/secrets\/(?:delete|rotate|rename)$/, route => route.fulfill({ status: 204 }));
-    await page.route(/\/api\/in-chat-agents\/(?:save|delete|groups\/save|groups\/delete)$/, route => route.fulfill({ body: 'OK' }));
+    await context.route('**/api/secrets/write', route => route.fulfill({ json: { id: 'sb-qa-stub' } }));
+    await context.route(/\/api\/secrets\/(?:delete|rotate|rename)$/, route => route.fulfill({ status: 204 }));
+    await context.route(/\/api\/in-chat-agents\/(?:save|delete|groups\/save|groups\/delete)$/, route => route.fulfill({ body: 'OK' }));
     // The safety defaults hide toasts so that none covers the page under test. `showToasts()` in `helpers/maintainer-server.js` shows them again.
     await page.addInitScript(() => {
         document.addEventListener('DOMContentLoaded', () => {

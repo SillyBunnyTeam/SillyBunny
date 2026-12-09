@@ -159,6 +159,22 @@ describe('writes: \'stubbed\'', () => {
         expect((await page.send(address, { body })).type).toBe('abort');
     });
 
+    test.each([
+        ['before the boot', true],
+        ['after the boot', false],
+    ])('a route that a spec registers on its page %s answers before a stub, and falls back to it', async (_label, before) => {
+        const page = createFakePage();
+        const own = async (route) => {
+            return route.request().postDataJSON().own ? route.fulfill({ json: { own: true } }) : route.fallback();
+        };
+        if (before) await page.route('**/api/chats/save', own);
+        await bootApp(page, { writes: 'stubbed' });
+        if (!before) await page.route('**/api/chats/save', own);
+
+        expect((await page.send('http://app.test/api/chats/save', { body: { own: true } })).options).toEqual({ json: { own: true } });
+        expect((await page.send('http://app.test/api/chats/save', { body: { own: false } })).options).toEqual({ json: {} });
+    });
+
     test('reads reach the server', async () => {
         const page = createFakePage();
         await bootApp(page, { writes: 'stubbed' });
