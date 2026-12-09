@@ -1,8 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './maintainer-server.js';
-import { fetchJsonOrSkip } from './route-fetch.js';
-import { applyWelcomeSettings } from './welcome-dialog.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 
 export const MISC_VIEWPORTS = [
     { width: 1440, height: 900, presentation: 'floating' },
@@ -15,7 +12,6 @@ function payload(request) {
 }
 
 export async function bootMiscDialogs(page, viewport, { admin = false, configureSettings, reducedMotion = 'reduce' } = {}) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion });
     const state = { settings: [], users: [], installs: [], branches: [] };
@@ -36,29 +32,6 @@ export async function bootMiscDialogs(page, viewport, { admin = false, configure
     await page.route('**/api/characters/get', route => route.fulfill({ json: character }));
     await page.route('**/api/characters/chats', route => route.fulfill({ json: {} }));
     await page.route('**/api/chats/get', route => route.fulfill({ json: [] }));
-    await page.route('**/api/settings/get', async route => {
-        const body = await fetchJsonOrSkip(route);
-        if (!body) return;
-        const settings = JSON.parse(body.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.main_api = 'openai';
-        // Other specs share the server, so a value that one of them left there must not decide these. The emulated
-        // `prefers-reduced-motion: reduce` still turns reduced motion on.
-        settings.power_user.font_scale = 1;
-        settings.power_user.reduced_motion = false;
-        settings.power_user.sb_preset_autosave = false;
-        settings.power_user.custom_css = '';
-        settings.power_user.external_media_allowed_overrides = [];
-        settings.power_user.external_media_forbidden_overrides = [];
-        settings.extension_settings.connectionManager = {
-            selectedProfile: 'misc-profile-0', folders: [],
-            profiles: Array.from({ length: 6 }, (_, index) => ({ id: `misc-profile-${index}`, name: `Profile ${index}`, mode: 'cc', api: 'openai', preset: 'Default', model: 'gpt-4o', exclude: [], folderId: null })),
-        };
-        configureSettings?.(settings);
-        body.settings = JSON.stringify(settings);
-        return route.fulfill({ json: body });
-    });
     await page.route('**/api/settings/save', route => {
         const data = payload(route.request());
         state.settings.push(data);
@@ -77,9 +50,25 @@ export async function bootMiscDialogs(page, viewport, { admin = false, configure
         return route.fulfill({ status: 400, body: 'Intercepted branch switch' });
     });
     await page.route(/\/api\/backends\/[^/]+\/status/, route => route.fulfill({ json: { error: true } }));
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings: (settings) => {
+            // Other specs share the server, so a value that one of them left there must not decide these. The emulated
+            // `prefers-reduced-motion: reduce` still turns reduced motion on.
+            settings.power_user.font_scale = 1;
+            settings.power_user.reduced_motion = false;
+            settings.power_user.sb_preset_autosave = false;
+            settings.power_user.custom_css = '';
+            settings.power_user.external_media_allowed_overrides = [];
+            settings.power_user.external_media_forbidden_overrides = [];
+            settings.extension_settings.connectionManager = {
+                selectedProfile: 'misc-profile-0', folders: [],
+                profiles: Array.from({ length: 6 }, (_, index) => ({ id: `misc-profile-${index}`, name: `Profile ${index}`, mode: 'cc', api: 'openai', preset: 'Default', model: 'gpt-4o', exclude: [], folderId: null })),
+            };
+            configureSettings?.(settings);
+        },
+    });
     await page.evaluate(async () => {
         await (await import('/scripts/user.js')).setUserControls(true);
         const core = await import('/script.js');

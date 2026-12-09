@@ -1,8 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './maintainer-server.js';
-import { fetchJsonOrSkip } from './route-fetch.js';
-import { applyWelcomeSettings } from './welcome-dialog.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 
 export const CM_VIEWPORTS = [
     { width: 1440, height: 900, presentation: 'floating' },
@@ -11,7 +8,6 @@ export const CM_VIEWPORTS = [
 ];
 
 export async function bootConnectionDialogs(page, viewport, { reducedMotion = 'reduce' } = {}) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion });
     const saves = [];
@@ -22,36 +18,29 @@ export async function bootConnectionDialogs(page, viewport, { reducedMotion = 'r
         saves.push(payload);
         return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
     });
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.main_api = 'openai';
-        // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
-        settings.power_user.reduced_motion = false;
-        settings.oai_settings.chat_completion_source = 'openai';
-        settings.oai_settings.openai_model = 'gpt-4o';
-        settings.oai_settings.preset_settings_openai = 'Default';
-        settings.extension_settings.connectionManager = {
-            selectedProfile: 'cm-profile-0',
-            folders: Array.from({ length: 8 }, (_, index) => ({ id: `cm-folder-${index}`, name: `Folder ${index}` })),
-            profiles: Array.from({ length: 8 }, (_, index) => ({
-                id: `cm-profile-${index}`, name: `Profile ${index}`, mode: 'cc', exclude: ['legacy-command'],
-                folderId: null, fav: false, api: 'openai', preset: 'Default', model: 'gpt-4o',
-                'reasoning-effort': 'high', verbosity: 'low', 'start-reply-with': '<b>Saved text</b>',
-                'stop-strings': '', 'active-agents': '<None>', samplers: 'Temperature: 1',
-                'world-info-active-count': '0',
-            })),
-        };
-        data.settings = JSON.stringify(settings);
-        return route.fulfill({ json: data });
-    });
     await page.route(/\/api\/backends\/[^/]+\/status/, route => route.fulfill({ json: { error: true } }));
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings: (settings) => {
+            // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
+            settings.power_user.reduced_motion = false;
+            settings.oai_settings.chat_completion_source = 'openai';
+            settings.oai_settings.openai_model = 'gpt-4o';
+            settings.oai_settings.preset_settings_openai = 'Default';
+            settings.extension_settings.connectionManager = {
+                selectedProfile: 'cm-profile-0',
+                folders: Array.from({ length: 8 }, (_, index) => ({ id: `cm-folder-${index}`, name: `Folder ${index}` })),
+                profiles: Array.from({ length: 8 }, (_, index) => ({
+                    id: `cm-profile-${index}`, name: `Profile ${index}`, mode: 'cc', exclude: ['legacy-command'],
+                    folderId: null, fav: false, api: 'openai', preset: 'Default', model: 'gpt-4o',
+                    'reasoning-effort': 'high', verbosity: 'low', 'start-reply-with': '<b>Saved text</b>',
+                    'stop-strings': '', 'active-agents': '<None>', samplers: 'Temperature: 1',
+                    'world-info-active-count': '0',
+                })),
+            };
+        },
+    });
     return saves;
 }
 

@@ -1,8 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import { protectMaintainerServer } from './maintainer-server.js';
-import { fetchJsonOrSkip } from './route-fetch.js';
-import { applyWelcomeSettings } from './welcome-dialog.js';
-import { waitForAppReady } from './app-ready.js';
+import { bootApp } from '../support/app/boot.js';
 
 export const PL_VIEWPORTS = [
     { width: 1440, height: 900, presentation: 'floating' },
@@ -15,7 +12,6 @@ export function payload(request) {
 }
 
 export async function bootPresetLorebookDialogs(page, viewport, { reducedMotion = 'reduce' } = {}) {
-    await protectMaintainerServer(page);
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion });
     const state = { settings: [], presets: [], deleted: [], worlds: [], characterWrites: [], chatWrites: [] };
@@ -39,26 +35,6 @@ export async function bootPresetLorebookDialogs(page, viewport, { reducedMotion 
     await page.route('**/api/chats/save', route => {
         state.chatWrites.push(payload(route.request()));
         return route.fulfill({ json: {} });
-    });
-    await page.route('**/api/settings/get', async route => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        settings.firstRun = false;
-        applyWelcomeSettings(settings);
-        settings.main_api = 'openai';
-        // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
-        settings.power_user.reduced_motion = false;
-        settings.power_user.sb_preset_autosave = false;
-        settings.oai_settings.chat_completion_source = 'openai';
-        settings.oai_settings.preset_settings_openai = 'Default';
-        settings.world_info = { globalSelect: [], charLore: [] };
-        const preset = data.openai_settings[data.openai_setting_names.indexOf('Default')];
-        data.openai_settings = Array.from({ length: 18 }, () => preset);
-        data.openai_setting_names = Array.from({ length: 18 }, (_, index) => index ? `Preset ${index}` : 'Default');
-        data.settings = JSON.stringify(settings);
-        data.world_names = [...books.keys()];
-        return route.fulfill({ json: data });
     });
     await page.route('**/api/settings/save', route => {
         const data = payload(route.request());
@@ -87,9 +63,22 @@ export async function bootPresetLorebookDialogs(page, viewport, { reducedMotion 
         return route.abort();
     });
     await page.route(/\/api\/backends\/[^/]+\/status/, route => route.fulfill({ json: { error: true } }));
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
-    await page.waitForFunction(() => !document.getElementById('preloader'));
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings: (settings, answer) => {
+            // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
+            settings.power_user.reduced_motion = false;
+            settings.power_user.sb_preset_autosave = false;
+            settings.oai_settings.chat_completion_source = 'openai';
+            settings.oai_settings.preset_settings_openai = 'Default';
+            settings.world_info = { globalSelect: [], charLore: [] };
+            const preset = answer.openai_settings[answer.openai_setting_names.indexOf('Default')];
+            answer.openai_settings = Array.from({ length: 18 }, () => preset);
+            answer.openai_setting_names = Array.from({ length: 18 }, (_, index) => index ? `Preset ${index}` : 'Default');
+            answer.world_names = [...books.keys()];
+        },
+    });
     await page.evaluate(async entries => {
         const wi = await import('/scripts/world-info.js');
         const data = wi.convertCharacterBook({ entries });
