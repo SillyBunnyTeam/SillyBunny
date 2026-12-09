@@ -201,7 +201,7 @@ export async function stubWrites(page, { titlePath = [] } = {}) {
         const server = await response.serverAddr().catch(() => null);
         auditSettings(titlePath, { kind: 'settings-response', server, status: response.status() });
     });
-    // Conversations are kept on the server, which other specs share, so this context gets conversations of their own.
+    // Conversations are kept on the server, which other specs share, so this context gets conversations of its own.
     if (!conversationPrefixes.has(context)) conversationPrefixes.set(context, `qa-${randomUUID().slice(0, 8)}-`);
     await isolateConversations(context, conversationPrefixes.get(context));
     guardWrites(context, stubs);
