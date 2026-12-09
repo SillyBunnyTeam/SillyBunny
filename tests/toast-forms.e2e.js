@@ -350,4 +350,21 @@ test.describe('clear, remove and dialogs', () => {
         await expect(page.locator('body > #toast-container')).toHaveCount(1);
         await expect(page.locator(TOAST_SELECTOR)).toHaveCount(2);
     });
+
+    test('the draft recovery toast keeps the toast container in the open dialog once it has been hidden', async ({ page }) => {
+        await page.evaluate(async () => {
+            const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
+            const { showDraftRecoveryToast } = await import('/scripts/sillybunny-editor/chrome.js');
+            window.__popup = new Popup('<p>A dialog</p>', POPUP_TYPE.TEXT, '');
+            void window.__popup.show();
+            showDraftRecoveryToast({ ts: Date.now() }, { restore() {}, discard() {} });
+        });
+        await expect(page.locator('dialog[open]')).toHaveCount(1);
+        await expect(page.locator('dialog[open] #sb_draft_discard_btn')).toBeVisible();
+
+        await page.locator('dialog[open] .toast-close-button').click();
+
+        await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0);
+        await expect(page.locator('dialog[open] > #toast-container')).toHaveCount(1);
+    });
 });

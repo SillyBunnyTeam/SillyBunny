@@ -40,9 +40,9 @@
 
 ## Per-toast onHidden replaces the global hook
 
-- **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function.
-- **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs.
-- **Guard:** partial: `tests/unit/sillybunny-prompt-editor.test.js`, `tests/sillybunny-connection-notices.test.js` and `tests/unit/connection-profile-update-undo.test.js` each cover one toast. `public/scripts/extensions/connection-manager/profile-kept-notices.js` makes the call and no test asserts it. `public/scripts/sillybunny-editor/chrome.js` (the draft recovery toast) passes its own `onHidden` without the call, and importing `popup.js` there would load it into every editor unit test.
+- **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function. Code that must not import `popup.js` calls `toastr.options.onHidden?.()`, the global hook, instead (`showDraftRecoveryToast()` in `public/scripts/sillybunny-editor/chrome.js`).
+- **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs. `toastr.clear()` never runs `onHidden`; only a timeout, a tap or the close button does.
+- **Guard:** partial: `tests/toast-forms.e2e.js` (the draft recovery toast, closed inside a dialog), `tests/unit/sillybunny-prompt-editor.test.js` and `tests/sillybunny-connection-notices.test.js` cover one toast each. `public/scripts/extensions/connection-manager/profile-kept-notices.js` makes the call and no test asserts it.
 
 ## A new composer is a bar for the toasts
 
