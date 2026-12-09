@@ -948,10 +948,11 @@ for (const { name, sheet, options } of VIEWPORTS) {
                     await expect(host.getByRole('group', { name: group })).toBeVisible();
                 }
                 const general = host.getByRole('group', { name: 'General' });
-                await expect(general.locator('.ds-row')).toHaveCount(8);
+                await expect(general.locator('.ds-row')).toHaveCount(9);
                 await expect(general.locator('.ds-row', { hasText: 'Home' }).locator('kbd kbd')).toHaveText(['Ctrl', 'O']);
                 await expect(general.locator('.ds-row', { hasText: 'Keyboard Shortcuts' }).locator('kbd kbd')).toHaveText(['Ctrl', '?']);
                 await expect(general.locator('.ds-row', { hasText: 'Help' }).locator('kbd kbd')).toHaveText(['F1']);
+                await expect(general.locator('.ds-row', { hasText: 'Open Menu' }).locator('kbd kbd')).toHaveText(['F10']);
                 await expect(host.getByRole('group', { name: 'Chat' }).locator('.ds-row')).toHaveCount(10);
                 await expect(host.getByRole('group', { name: 'Formatting' }).locator('.ds-row')).toHaveCount(5);
             });

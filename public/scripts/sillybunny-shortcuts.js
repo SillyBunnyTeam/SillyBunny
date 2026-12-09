@@ -27,6 +27,7 @@ export function getShortcuts() {
     return [
         { keys: ['Mod', '?'], scope: 'general', label: t`Keyboard Shortcuts` },
         { keys: ['F1'], scope: 'general', label: t`Help` },
+        { keys: ['F10'], scope: 'general', label: t`Open Menu` },
         { keys: ['Mod', 'O'], scope: 'general', label: t`Home` },
         { keys: ['Mod', 'U'], scope: 'general', label: t`Backend` },
         { keys: ['Mod', 'I'], scope: 'general', label: t`Customize` },

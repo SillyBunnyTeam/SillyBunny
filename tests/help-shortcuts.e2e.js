@@ -130,6 +130,7 @@ async function openOtherDialog(page) {
 const GENERAL_KEYS = {
     'Mod+?': 'Control+?',
     'F1': 'F1',
+    'F10': 'F10',
     'Mod+O': 'Control+o',
     'Mod+U': 'Control+u',
     'Mod+I': 'Control+i',
@@ -342,6 +343,13 @@ for (const { name, options } of VIEWPORTS) {
                     await page.keyboard.press(GENERAL_KEYS['Mod+O']);
                     await expect(page.locator('#sb-settings-page')).toBeHidden();
                     await expect(page.locator('#sheld')).toHaveAttribute('data-sb-home', 'on');
+                });
+
+                await test.step('F10 opens the Main Menu of Home', async () => {
+                    await page.keyboard.press(GENERAL_KEYS.F10);
+                    await expect(page.locator('.sb-action-popover, .sb-action-sheet')).toBeVisible();
+                    await page.keyboard.press('Escape');
+                    await expect(page.locator('.sb-action-popover, .sb-action-sheet')).toHaveCount(0);
                 });
 
                 await test.step('Ctrl+F opens search', async () => {
