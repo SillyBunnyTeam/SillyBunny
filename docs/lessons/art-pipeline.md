@@ -24,7 +24,7 @@
 
 - **Rule:** Change `LOOP_SCRIPT_VERSION` in `public/scripts/sillybunny-splash.js` whenever `public/scripts/sillybunny-splash-loop.js` changes. The frames and the manifest take their key from `ART_VERSION`, not from it.
 - **Why:** The loop script is injected, not named in `index.html`, so `bump` does not see it, and users keep the old script.
-- **Guard:** none: `tests/unit/sillybunny-splash-loop.test.js` only checks that the injected `src` uses the constant.
+- **Guard:** `tests/unit/sillybunny-splash-loop.test.js` (a changed loop script with the same key fails; the key and the hash are in `tests/fixtures/splash-loop-script.json`)
 
 ## Measurements that the derive does not give
 

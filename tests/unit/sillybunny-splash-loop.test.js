@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -932,6 +933,24 @@ describe('the splash script', () => {
             expect(Object.keys(window.SillyBunnySplash.ART)).toContain(variant);
             expect(existsSync(`${images}${file}`)).toBe(true);
         }
+    });
+
+    test('the key of the loop script moves with the script, so a user who has the old one gets the new one', () => {
+        // The script is injected and not named in index.html, so no tool bumps its key. The fixture holds the key and the hash that
+        // were last checked together; the hash is taken over the text with LF line ends, whatever the checkout does to them.
+        const recorded = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/splash-loop-script.json', import.meta.url)), 'utf8'));
+        const version = splashSource.match(/var LOOP_SCRIPT_VERSION = '([^']+)'/)?.[1];
+        const sha256 = createHash('sha256').update(loopSource.replace(/\r\n/g, '\n')).digest('hex');
+        const how = `Set LOOP_SCRIPT_VERSION in public/scripts/sillybunny-splash.js to a new key, then write { "version": <that key>, "sha256": "${sha256}" } to tests/fixtures/splash-loop-script.json.`;
+        const problems = [];
+
+        if (recorded.sha256 !== sha256 && recorded.version === version) {
+            problems.push(`sillybunny-splash-loop.js changed and LOOP_SCRIPT_VERSION is still ${version}, so users keep the old script. ${how}`);
+        } else if (recorded.sha256 !== sha256 || recorded.version !== version) {
+            problems.push(`The fixture is out of date. ${how}`);
+        }
+
+        expect(problems).toEqual([]);
     });
 
     test('is not in index.html, so it is not a startup script of the page', () => {
