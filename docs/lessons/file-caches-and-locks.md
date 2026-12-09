@@ -18,7 +18,7 @@
 
 - **Rule:** Hold `acquireChatFileLock()` only in a section with no `await`. Lock the folder of the conversation, not conversation.json.
 - **Why:** The lock is not reentrant: the same process that asks again gets `ELOCKED` at once. A lock beside a file inside the folder goes with the folder when a deleter removes it.
-- **Guard:** partial: `tests/conversation-folders-store.test.js` (`ELOCKED` while the path is held). Nothing checks for an `await` inside a lock.
+- **Guard:** `tests/conversation-folders-store.test.js` (`ELOCKED` while the path is held), `tests/chat-file-lock-sections.test.js` (no `await` between taking and releasing, in every caller in `src/`).
 
 ## Order of two locks
 
@@ -48,4 +48,4 @@
 
 - **Rule:** Code that replaces an image file calls `invalidateThumbnail(directories, type, file)` once after each file it writes. `GET /thumbnail` serves a cached copy and never compares it with the original. A module that cannot import `thumbnails.js` takes the call as an option, as `createManagedContent({ invalidateThumbnail })` does.
 - **Why:** Home keeps the old picture after an update, and clearing the browser cache does not help.
-- **Guard:** partial: `tests/unit/sillybunny-managed-content.test.js`, `tests/managed-content-app-roundtrip.test.js` (managed content only). No test covers `avatars.js`, `backgrounds.js` or `characters.js`.
+- **Guard:** partial: `tests/unit/sillybunny-managed-content.test.js`, `tests/managed-content-app-roundtrip.test.js` (managed content only), `tests/thumbnail-cache-drops.test.js` (persona, background and character routes; renames of a card are not covered).

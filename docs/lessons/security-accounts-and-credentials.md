@@ -6,13 +6,13 @@
 
 - **Rule:** Key a limiter or an access log on `getIpAddress(request, PREFER_REAL_IP_HEADER)` from `src/express-common.js`, never on `X-Forwarded-For` or `request.ip`. A forwarded address counts only from a trusted hop: a valid entry of the `whitelist` setting. The whitelist reads the headers through `getForwardedIps()`, which takes `X-Forwarded-For` from the right.
 - **Why:** A client names itself a trusted address, or counts its failed logins against another address.
-- **Guard:** partial: `tests/forwarded-client-address.test.js` (the basic auth limit key and `getIpAddress()`). Other limiters have no test.
+- **Guard:** partial: `tests/forwarded-client-address.test.js` (the limit key of basic auth, login, recover steps 1 and 2 and reset steps 1 and 2; `getIpAddress()`). The access log has no test.
 
 ## A password check counts attempts before it compares
 
 - **Rule:** A route that compares an account password calls `checkAccountPassword()` in `src/endpoints/users-private.js`. It counts the attempt per account (`rateLimiting.accountsLoginMaxAttempts`) before it compares, and a correct password clears the count. `/reset-step2` also checks the reset code limit first.
 - **Why:** After the limit, a guesser learns the right password from the first different answer.
-- **Guard:** partial: `tests/users-password-attempts.test.js` (the three routes share one count; a right password gets 429). A new route has no test.
+- **Guard:** `tests/users-password-attempts.test.js` (the three routes share one count; a right password gets 429), `tests/password-compare-sites.test.js` (lists the files that compare a hash; it reads source text, so a rewritten comparison escapes it).
 
 ## Changing who may use an admin-only route
 
@@ -24,19 +24,19 @@
 
 - **Rule:** Keep the card script iframe at `sandbox="allow-scripts"`, never with `allow-same-origin`. Keep `connect-src 'none'` in `CARD_SCRIPT_SANDBOX_CSP`, and add no remote source to it. Do not check `event.origin` in `handleSandboxMessage()`: the frame's origin is opaque. Check `event.source`, the schema, the nonce, the message ID and the rate limit, then the command allowlist.
 - **Why:** A card script that reaches the network or the parent page sends chats and keys away.
-- **Guard:** partial: `tests/card-script-sandbox-wrapper.test.js` (no `http:`, `https:` or `allow-same-origin`), `tests/card-script-runtime.test.js` (the `sandbox` attribute; a valid message with no `origin` runs; bad messages do not). Nothing asserts `connect-src 'none'`.
+- **Guard:** `tests/card-script-sandbox-wrapper.test.js` (each directive of the CSP, `connect-src 'none'` included), `tests/card-script-runtime.test.js` (the `sandbox` attribute; a valid message with no `origin` runs; bad messages do not).
 
 ## Code that runs from imported content
 
 - **Rule:** `confirmCardScriptExecution()` gates card scripts only. A new feature that runs code from a card or an import needs its own user confirmation, stored on this device and not in account settings.
 - **Why:** Imported content runs with the user's access, and the user never agreed to it.
-- **Guard:** none: no unit test asserts the confirmation, and `tests/card-script-sandbox.e2e.js` skips it by setting `CARD_SCRIPT_CONFIRMATION_STORAGE_KEY`.
+- **Guard:** partial: `tests/card-script-runtime.test.js` (the consent click: asked until a device holds it, a refusal runs nothing, the answer goes to this device's storage only, blocked storage still runs the click). `tests/card-script-sandbox.e2e.js` skips it. A new feature has no test.
 
 ## Private request filter ranges
 
 - **Rule:** Keep `100.64.0.0/10` out of the ranges in `src/private-request-filter.js`. Run an address through `unmapIpv4Address()` before any range or whitelist check.
 - **Why:** A range for `100.64.0.0/10` blocks backends that users reach over Tailscale, and `::ffff:127.0.0.1` reaches the server's own host.
-- **Guard:** partial: `tests/private-request-filter.test.js` (mapped and unspecified forms are blocked). No test asserts the missing `100.64.0.0/10` range.
+- **Guard:** `tests/private-request-filter.test.js` (mapped and unspecified forms are blocked; `100.64.0.0/10` stays open).
 
 ## Profiles that bind a saved secret
 

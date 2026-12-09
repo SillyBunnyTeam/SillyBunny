@@ -18,7 +18,7 @@
 
 - **Rule:** Test containment with `isPathUnderParent()` from `src/util.js` (a `path.relative` check), never a string prefix. A new route that takes a name or path adds a row to `ROUTE_TABLE` in `tests/util/hostile-file-names-routes.js`. Account purge and backup also need `isUserRootInsideDataRoot()`.
 - **Why:** A prefix test accepts a sibling folder whose name starts with the same text, such as `files-old`.
-- **Guard:** partial: `tests/route-guards-scenarios.test.js`, `tests/users-folder-guards.test.js`. No test checks that each route has a row.
+- **Guard:** partial: `tests/route-guards-scenarios.test.js`, `tests/users-folder-guards.test.js`, `tests/hostile-file-names-coverage.test.js` (each mounted route has a row or a reviewed entry; its `NOT_COVERED_YET` list names the routes with no row; plugin routes are not seen).
 
 ## An archive entry name is checked before anything is written
 
@@ -36,7 +36,7 @@
 
 - **Rule:** Express 4 ignores a returned promise. `forwardAsyncRouteErrors()` sends a rejection of a handler that the server's copy of Express runs to `next()`. Mount `handleRouteError()` after every route, plugin routes included. Code with no route on the stack (stream, readline and timer callbacks, a router made from another Express copy) needs its own `catch`.
 - **Why:** One uncaught throw ends the server.
-- **Guard:** partial: `tests/route-errors.test.js` (a real Express app that calls `forwardAsyncRouteErrors()` itself). No test checks that `src/server-main.js` mounts the handler last, or the exit code of a crash.
+- **Guard:** partial: `tests/route-errors.test.js` (a real Express app that calls `forwardAsyncRouteErrors()` itself), `tests/server-main-route-order.test.js` (the handler is the last layer of the app; plugin routes are not mounted there), `tests/shutdown.test.js` (a crash exits with a non-zero code).
 
 ## A stream or readline error needs its own handler
 
@@ -78,13 +78,13 @@
 
 - **Rule:** When a feature stores a path to an image or file in settings, a chat or a group, add that place to the Data Maid reference scan in `src/endpoints/data-maid.js` (for Conversation Mode: `collectConversationModeReferences()`), and list its thumbnail folders.
 - **Why:** Data Maid offers a file that is in use for deletion as loose.
-- **Guard:** partial: `tests/data-maid-precise-reference.test.js` (image generation references), `tests/data-maid-external-media.test.js` (external media). Nothing covers the Conversation Mode references.
+- **Guard:** `tests/data-maid-precise-reference.test.js` (image generation references), `tests/data-maid-external-media.test.js` (external media), `tests/data-maid-conversations.test.js` (Conversation Mode references, old settings store included).
 
 ## Uploads that a new chat store names
 
 - **Rule:** Data Maid reads only the roleplay chat folders. A store that names uploads must feed `#parseAllChats()`. A scan that lists loose files passes `{ strict: true }`.
 - **Why:** The uploads of the new chats show as loose files. A swallowed read error also makes every roleplay upload loose.
-- **Guard:** partial: `tests/data-maid-conversations.test.js` (named files stay; loose ones are listed). `strict` has no test.
+- **Guard:** `tests/data-maid-conversations.test.js` (named files stay; loose ones are listed; an unreadable chat rejects the report).
 
 ## Stripping an extension can re-expose dot segments
 

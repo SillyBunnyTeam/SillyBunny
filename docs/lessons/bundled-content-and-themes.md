@@ -36,7 +36,7 @@
 
 - **Rule:** When a bundled theme file changes, add the SHA-256 of the file it replaces, and of each pre-release revision, to `CONTRAST_REVISED_THEME_HASHES` in `src/endpoints/content-manager.js` (`git show <commit>:<path> | sha256sum`). When text colours or message tints change, also revise `public/scripts/sillybunny-theme-revisions.js` and bump `THEME_TEXT_REVISION` with its twin in `power-user.js`.
 - **Why:** Seeding never overwrites a theme file, and a user who selected the theme keeps its old colours.
-- **Guard:** partial: `tests/bundled-theme-reconcile.test.js` and `tests/sillybunny-theme-revisions.test.js` test the mechanism; `tests/bundled-theme-message-contrast.test.js` tests the contrast of every bundled theme. No test checks that a changed theme file has its old hash listed.
+- **Guard:** `tests/bundled-theme-reconcile.test.js` (the mechanism), `tests/bundled-theme-hashes.test.js` (a changed file needs its old hash in the stale list; the table starts at the first contrast revision).
 
 ## Removing a shipped file
 

@@ -6,7 +6,7 @@
 
 - **Rule:** Raise `GROUPS_MIGRATION_VERSION` in `src/endpoints/groups.js` when `migrateGroupChatsMetadataFormat()` gains or changes a step. A pass that skips a group that still needs migration sets `migrationClean = false` and writes no marker.
 - **Why:** The marker is `v<version>:` plus each group file's name, size and mtime. Without a new version, a user with unchanged files never runs the changed migration.
-- **Guard:** partial: `tests/perf-caching-compression-markers.test.js` (no marker after a skipped group; a marker once the group is fixed; a marker of an older version runs the migration again and is rewritten with the current version); nothing notices a changed migration with the old version
+- **Guard:** `tests/perf-caching-compression-markers.test.js` (no marker after a skipped group; a marker once the group is fixed; an older marker runs the migration again), `tests/groups-migration-version.test.js` (the version is pinned to the code of the migration).
 
 ## Retired setting keys
 
