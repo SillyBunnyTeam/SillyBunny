@@ -9,7 +9,8 @@ const conversationDirectory = fileURLToPath(new URL('../public/scripts/sillybunn
 // The writers skip the check of the target when `validateTarget` is not given, so a path that nobody is waiting for and
 // that forgets it writes into a chat that was deleted while the reply was made. This reads the source because the
 // omission is a missing argument at a call, which no running test of one caller can tell from a correct call.
-const WRITERS = ['postCharacterReply', 'postMemberConversationReply', 'generateSelfieFromContext'];
+// The picture that may follow a message is a writer too: its request is long, and it writes the picture itself.
+const WRITERS = ['postCharacterReply', 'postMemberConversationReply', 'generateSelfieFromContext', 'maybeGenerateSpontaneousImage'];
 const DEFINITIONS = 'generation.js';
 // The user starts these and sees the result at once, and a deleted chat is not drawn, so they pass no check.
 const USER_DRIVEN = ['timeline-render.js', 'timeline-slash-commands.js'];
@@ -74,7 +75,7 @@ describe('the callers of the writers of an automatic message', () => {
     test('are found, so that the check above cannot pass by reading nothing', () => {
         const checked = [...calls].filter(([file]) => file !== DEFINITIONS && !USER_DRIVEN.includes(file)).flatMap(([, found]) => found);
 
-        expect(checked.length).toBeGreaterThanOrEqual(7);
+        expect(checked.length).toBeGreaterThanOrEqual(8);
         expect(checked.every(call => call.given)).toBe(true);
     });
 

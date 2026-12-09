@@ -263,6 +263,19 @@ describe('with messaging first on, in a direct conversation', () => {
         expect(generateConversationImage).toHaveBeenCalledTimes(1);
         expect(world.spies.appendConversationMessage).toHaveBeenCalledTimes(1);
     });
+
+    test('a picture is not written when the conversation is deleted while the picture is made', async () => {
+        const view = direct({ quietMinutes: 100_000, settings: { ...ON, image_gen_enabled: true, spontaneous_selfies: true } });
+        generateConversationImage.mockImplementation(async () => {
+            world.views.delete(view.id);
+            return '/img.png';
+        });
+
+        await tick();
+
+        expect(generateConversationImage).toHaveBeenCalledTimes(1);
+        expect(world.spies.appendConversationMessage).not.toHaveBeenCalled();
+    });
 });
 
 describe('with messaging first on, in a group', () => {
