@@ -139,3 +139,31 @@ test('reads action labels from data-sttt--title and cleans [title] data-i18n fal
     expect(items[2].title).toBe('Move\nMore detail');
     expect(items[3].title).toBeUndefined();
 });
+
+test('a pass over the rows does not wake the observer again with the writes it made itself', async () => {
+    const observerCallbacks = [];
+    const RealMutationObserver = window.MutationObserver;
+    window.MutationObserver = class extends RealMutationObserver {
+        constructor(callback) {
+            super((records, observer) => {
+                observerCallbacks.push(records.length);
+                callback(records, observer);
+            });
+        }
+    };
+    try {
+        document.body.innerHTML = '<div class="extensions_info"></div>';
+        document.dispatchEvent(new CustomEvent('sillybunny:extensions-manager-open'));
+        const row = document.createElement('div');
+        row.className = 'extension_block';
+        row.innerHTML = '<div class="extension_actions"><button type="button" title="Update"></button></div>';
+
+        document.querySelector('div.extensions_info').append(row);
+        await flushMicrotasks();
+
+        expect(row.classList.contains('sb-extension-actions-collapsed')).toBe(true);
+        expect(observerCallbacks).toHaveLength(1);
+    } finally {
+        window.MutationObserver = RealMutationObserver;
+    }
+});

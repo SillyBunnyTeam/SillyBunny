@@ -30,7 +30,7 @@
 
 - **Rule:** A `MutationObserver` callback that writes the classes or styles its own observer watches writes only when the value changes, reuses measured widths, and calls `takeRecords()` after the pass. `updateRowBatch()` in `public/scripts/sillybunny-extension-actions.js` does this.
 - **Why:** Hiding a crowded action changes its measured width to zero. Repeated writes then loop on their own mutations and block the main thread.
-- **Guard:** none: `tests/extensions-row-actions.e2e.js` checks the row layout, not the loop.
+- **Guard:** partial: `tests/unit/sillybunny-extension-actions.test.js` (one pass wakes the observer once, which `takeRecords()` secures), `tests/extensions-row-actions.e2e.js` (the row layout); a write of an unchanged value is not checked.
 
 ## No DOM writes while pages slide
 
