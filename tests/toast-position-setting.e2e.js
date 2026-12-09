@@ -1,15 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { waitForAppReady } from './helpers/app-ready.js';
-import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
-import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { showToasts } from './helpers/maintainer-server.js';
 import { keepSavesInPage } from './helpers/saves-in-page.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from './helpers/toasts.js';
-import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 // Customize > Appearance: Notifications places in-app notifications (#toastr_position, upstream's setting) and Toasts places
 // toasts (#toast_position). Each choice is saved, and moves the next message of its own form and no other.
 
-test.beforeEach(async ({ page }) => { await protectMaintainerServer(page); });
 // A fade replaces the slide, so a box that the test measures is not moving.
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
 test.describe.configure({ timeout: 90_000 });
@@ -23,23 +20,14 @@ const VIEWPORTS = [
 
 const STAYS = { timeOut: 0, extendedTimeOut: 0 };
 
-async function boot(page) {
-    await page.goto('/');
-    await waitForAppReady(page, { timeout: 60000 });
+/** Starts the app with the settings patch, and shows the toasts that the safety defaults hide. */
+async function boot(page, settings) {
+    await bootApp(page, { writes: 'stubbed', settings });
     await showToasts(page);
 }
 
-/** Starts the page with these `power_user` values, as if the user had saved them before. */
-async function startWith(page, powerUser) {
-    await page.route('**/api/settings/get', async (route) => {
-        const data = await fetchJsonOrSkip(route);
-        if (!data) return;
-        const settings = JSON.parse(data.settings);
-        applyWelcomeSettings(settings);
-        Object.assign(settings.power_user, powerUser);
-        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
-    });
-}
+/** A patch that starts the page with these `power_user` values, as if the user had saved them before. */
+const startWith = powerUser => (settings) => { Object.assign(settings.power_user, powerUser); };
 
 async function openAppearance(page) {
     await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
@@ -105,7 +93,7 @@ for (const viewport of VIEWPORTS) {
 
         test('a choice in Toasts moves the next toast and is saved, and a choice in Notifications moves the next notification and is saved', async ({ page }) => {
             const kept = await keepSavesInPage(page);
-            await boot(page);
+            await boot(page, kept.replay);
             await openAppearance(page);
 
             await choose(page, 'toast_position', 'Top Right');
@@ -138,13 +126,12 @@ for (const viewport of VIEWPORTS) {
 
         test(`a saved choice is applied when the page loads again, in the select and for the next toast${viewport.width === 1440 ? ' @smoke' : ''}`, async ({ page }) => {
             const kept = await keepSavesInPage(page);
-            await boot(page);
+            await boot(page, kept.replay);
             await openAppearance(page);
             await choose(page, 'toast_position', 'Bottom Left');
             await expect.poll(() => kept.settings?.power_user?.toast_position).toBe('toast-bottom-left');
 
-            await page.reload();
-            await waitForAppReady(page, { timeout: 60000 });
+            await reloadApp(page);
             await showToasts(page);
             await openAppearance(page);
 
@@ -159,8 +146,7 @@ for (const viewport of VIEWPORTS) {
             const errors = [];
             // WebKit reports a ResizeObserver notification that came after the frame as an error event. It is not a failure of the page.
             page.on('pageerror', error => !/ResizeObserver loop/.test(error.message) && errors.push(error.message));
-            await startWith(page, { toast_position: 'toast-middle-nowhere', toastr_position: 'toast-top-right' });
-            await boot(page);
+            await boot(page, startWith({ toast_position: 'toast-middle-nowhere', toastr_position: 'toast-top-right' }));
             await openAppearance(page);
 
             await expect(page.locator('#toast_position')).toHaveValue('toast-bottom-center');

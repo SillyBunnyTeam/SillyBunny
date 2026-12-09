@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test';
-import { fetchBodyOrSkip } from './route-fetch.js';
+import { bootApp } from '../support/app/boot.js';
 import { applyWelcomeSettings } from './welcome-dialog.js';
-import { waitForAppReady } from './app-ready.js';
 
 // What the specs of the settings content width read from the pages: where a column sits in its pane, and how wide it is.
 // A page is booted with its writes blocked, so nothing reaches the server.
@@ -19,25 +18,21 @@ export async function boot(page, { width, height, fontScale = 1, chatWidth = 55 
     await page.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
-        if (url.pathname === '/api/settings/get') {
-            const fetched = await fetchBodyOrSkip(route, response => response.json());
-            if (!fetched) return;
-            const { response, body: data } = fetched;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.font_scale = fontScale;
-            settings.power_user.chat_width = chatWidth;
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ response, json: data });
-        }
         if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.continue();
         if (request.method() === 'POST' && READ_ONLY_POSTS.has(url.pathname)) return route.continue();
         return route.fulfill({ json: { result: 'ok' } });
     });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    // The route above blocks every write itself, so the writes are real to bootApp(), and the settings end the first run.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.power_user.font_scale = fontScale;
+            settings.power_user.chat_width = chatWidth;
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
 }
 
 export const sidebarWidth = (viewport, scale) => Math.min(Math.max(viewport * 0.25, 180 * scale), 280 * scale);

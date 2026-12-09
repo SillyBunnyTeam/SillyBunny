@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { openEditorAgents, waitForEditorApp } from './helpers/in-chat-agents-editor.js';
+import { openEditorAgents } from './helpers/in-chat-agents-editor.js';
+import { reloadApp } from './support/app/boot.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 
 test.use({ serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' } });
@@ -214,8 +215,7 @@ for (const width of [1440, 390]) {
                 (window.$._data(node, 'events')?.[node.tagName === 'TEXTAREA' ? 'input' : 'change'] ?? []).filter(handler => !handler.namespace).length));
             expect(handlers).toEqual(fields.map(() => 1));
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await waitForEditorApp(page);
+            await reloadApp(page);
             await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'agents'));
             await page.locator('[data-sb-settings-tab="agents"]').evaluate(node => node.click());
             await destination(page, driver, 'Settings', 'settings');

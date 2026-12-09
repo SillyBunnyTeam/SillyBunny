@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { bootImport, currentAvatar, protectImportFixtures, upload } from './helpers/character-import-fixtures.js';
+import { bootImport, currentAvatar, installImportFixtures, upload } from './helpers/character-import-fixtures.js';
 
-test.beforeEach(async ({ page }) => { await protectImportFixtures(page); });
+test.beforeEach(async ({ page }) => { await installImportFixtures(page); });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`legacy hidden picker retains auto-select at ${viewport.width}px without persisting a fixture`, async ({ page }) => {

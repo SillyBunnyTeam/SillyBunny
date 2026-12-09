@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test';
 import { seedConversation, uniquePersona } from './conversation-seed.js';
+import { bootApp } from '../support/app/boot.js';
 import { fetchJsonOrSkip } from './route-fetch.js';
 import { applyWelcomeSettings } from './welcome-dialog.js';
-import { waitForAppReady } from './app-ready.js';
 
 /** Steps for the specs of the conversation list: a page that has conversations of its own, and ways to read and drive the rows. */
 
@@ -42,23 +42,6 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
             if (!extensions) return;
             return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
         }
-        if (url.pathname === '/api/settings/get') {
-            const data = await fetchJsonOrSkip(route);
-            if (!data) return;
-            const settings = JSON.parse(data.settings);
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
-            settings.power_user.reduced_motion = false;
-            if (theme) {
-                settings.power_user.theme = theme;
-            }
-            data.request_compression = { ...data.request_compression, enabled: false };
-            data.settings = JSON.stringify(settings);
-            return route.fulfill({ json: data });
-        }
         if (url.pathname === '/api/settings/save') {
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
@@ -74,8 +57,23 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
         return route.continue();
     });
 
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page, { timeout: 60000 });
+    // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
+    // and the settings here end the first run and close Welcome.
+    await bootApp(page, {
+        writes: 'real',
+        settings: (settings, answer) => {
+            settings.firstRun = false;
+            applyWelcomeSettings(settings);
+            settings.user_avatar = persona;
+            settings.power_user.auto_connect = false;
+            // A value that another spec left on the shared server must not turn motion off; the emulated media query still can.
+            settings.power_user.reduced_motion = false;
+            if (theme) {
+                settings.power_user.theme = theme;
+            }
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+        },
+    });
     // A toast from the app (a reply that failed with no model connected) sits over the header of the list and would take the clicks of a case that is about something else.
     await page.addStyleTag({ content: '#toast-container, #sb-toast-overlay { pointer-events: none !important; }' });
     return persona;

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { BOOK, bootImport, currentAvatar, protectImportFixtures, upload } from './helpers/character-import-fixtures.js';
+import { BOOK, bootImport, currentAvatar, installImportFixtures, upload } from './helpers/character-import-fixtures.js';
 
 const fixtures = new WeakMap();
-test.beforeEach(async ({ page }) => { fixtures.set(page, await protectImportFixtures(page)); });
+test.beforeEach(async ({ page }) => { fixtures.set(page, await installImportFixtures(page)); });
 
 for (const viewport of [{ width: 1440, height: 800 }, { width: 390, height: 844 }]) {
     test.describe(`Import at ${viewport.width}px`, () => {

@@ -17,8 +17,8 @@ import {
     seedEditorAgents,
     samplePropertyGeometry,
     sampleDropdownTrigger,
-    waitForEditorApp,
 } from './helpers/in-chat-agents-editor.js';
+import { reloadApp } from './support/app/boot.js';
 
 test.use({
     serviceWorkers: 'block',
@@ -1105,8 +1105,7 @@ for (const width of [1440, 390]) {
                 () => page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('sb-agent-editor-draft-'))),
                 { timeout: draftIntervalMs + 5000 },
             ).toBe(true);
-            await page.reload({ waitUntil: 'domcontentloaded' });
-            await waitForEditorApp(page);
+            await reloadApp(page);
             await seedEditorAgents(page);
             await editor.open('pre');
             await page.locator('#sb_draft_restore_btn').click();

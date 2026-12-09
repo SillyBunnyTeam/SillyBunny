@@ -37,6 +37,7 @@ describe('bootApp() options', () => {
         ['a firstRun that is not show', { writes: 'stubbed', firstRun: 'hide' }, /firstRun: 'show'.*Got 'hide'/],
         ['a backend that is a registry id', { writes: 'stubbed', backend: 'chat-completion' }, /'openai', 'textgenerationwebui'.*Got 'chat-completion'/],
         ['settings that is a patch object', { writes: 'stubbed', settings: { main_api: 'openai' } }, /`settings` is a function/],
+        ['settings with a list that holds a non-function', { writes: 'stubbed', settings: [() => {}, { main_api: 'openai' }] }, /`settings` is a function/],
         ['a timeout that is not a number', { writes: 'stubbed', timeout: 'soon' }, /`timeout` is a number of milliseconds/],
     ])('refuses %s before it touches the page', async (_label, options, message) => {
         const page = createFakePage();
@@ -94,6 +95,19 @@ describe('the settings answer of the boot', () => {
         expect(settings.main_api).toBe('openai');
         expect(settings.firstRun).toBe(true);
         expect(settings.power_user.reduced_motion).toBe(false);
+    });
+
+    test('a list of settings functions runs in order on one answer, so that a helper and a spec compose', async () => {
+        const { settings, served } = await bootAndRead({
+            writes: 'stubbed',
+            settings: [
+                (value) => { value.power_user.reduced_motion = false; value.order = ['helper']; },
+                (value, answer) => { value.order.push('spec'); answer.world_names = ['Book']; },
+            ],
+        });
+
+        expect(settings.order).toEqual(['helper', 'spec']);
+        expect(served.world_names).toEqual(['Book']);
     });
 
     test('the settings function can edit the rest of the answer, and it runs again on every read', async () => {
