@@ -427,8 +427,8 @@ describe('mobile shell lifecycle wiring', () => {
     test('character drawer Escape closes locally while deferring nested editors, stop buttons, and open dialogs', async () => {
         loaded = await importTabsModule({ mobile: false });
         const panel = document.getElementById('right-nav-panel');
-        // Remove role="dialog" from the enclosing settings shell so #right-nav-panel handles Escape directly instead of deferring to an ancestor dialog.
-        document.getElementById('sb-settings-page').removeAttribute('role');
+        // The settings page keeps its role="dialog"; the panel inside it still handles Escape itself.
+        expect(document.getElementById('sb-settings-page').getAttribute('role')).toBe('dialog');
         const bubbledEscapes = [];
         panel.parentElement.addEventListener('keydown', evt => {
             if (evt.key === 'Escape') {
@@ -474,6 +474,31 @@ describe('mobile shell lifecycle wiring', () => {
         expect(panel.classList.contains('openDrawer')).toBe(false);
         expect(closeEvent.defaultPrevented).toBe(true);
         expect(bubbledEscapes).toHaveLength(3);
+    });
+
+    test('Escape inside the settings page closes it, unless a composition or another handler took the key', async () => {
+        loaded = await importTabsModule({ mobile: false });
+        loaded.shell.openTab('left', 'connections');
+        const page = document.getElementById('sb-settings-page');
+        const field = document.getElementById('sb-settings-search-input');
+        const press = (init = {}) => {
+            const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+            field.dispatchEvent(event);
+            return event;
+        };
+        expect(page.hidden).toBe(false);
+
+        press({ isComposing: true });
+        expect(page.hidden).toBe(false);
+
+        const taken = jest.fn(event => event.preventDefault());
+        field.addEventListener('keydown', taken, { once: true });
+        press();
+        expect(taken).toHaveBeenCalledTimes(1);
+        expect(page.hidden).toBe(false);
+
+        press();
+        expect(page.hidden).toBe(true);
     });
 
     test('clamps shell viewport bounds, keeps iOS panels stable, lets iOS composer follow viewport, and applies legacy iOS inset only for legacy iOS', async () => {

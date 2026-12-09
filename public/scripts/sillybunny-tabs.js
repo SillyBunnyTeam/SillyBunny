@@ -6047,7 +6047,9 @@ function shouldDeferCharacterDrawerEscape(event, panel) {
     }
 
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('dialog[open], [role="dialog"], .popup, .popover, .sb-conversation-picker, .sb-conversation-status-picker')) {
+    // The settings page is a dialog by role and hosts this panel, so only a dialog inside it is an open dialog.
+    const enclosingDialog = target?.closest('dialog[open], [role="dialog"], .popup, .popover, .sb-conversation-picker, .sb-conversation-status-picker');
+    if (enclosingDialog && enclosingDialog !== getSettingsPage()) {
         return true;
     }
 
@@ -11991,7 +11993,7 @@ function initSettingsPageClose() {
     if (page instanceof HTMLElement && page.dataset.sbBound !== 'true') {
         page.dataset.sbBound = 'true';
         page.addEventListener('keydown', event => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
                 closeSettingsPage();
             }
         });
