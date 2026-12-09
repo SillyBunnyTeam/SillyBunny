@@ -430,6 +430,14 @@ async function boot(page, viewport, { motion = false } = {}) {
     await page.evaluate(() => document.documentElement.style.setProperty('--sheldWidth', '55vw'));
 }
 
+/**
+ * A panel moves the focus into itself after its layout settles and one frame. A test that fills a field before that
+ * step loses the text: the step takes the focus back from the field while `fill()` is running.
+ */
+async function waitForPanelFocus(panel) {
+    await expect.poll(() => panel.evaluate(node => node.contains(document.activeElement))).toBe(true);
+}
+
 async function openPanel(page, definition) {
     if (definition.trigger) {
         await page.evaluate(selector => document.querySelector(selector).click(), definition.trigger);
@@ -438,6 +446,7 @@ async function openPanel(page, definition) {
     }
     const panel = page.locator(`.sb-side-panel[data-sb-side-panel-id="${definition.id}"]`);
     await expect(panel).toBeVisible();
+    await waitForPanelFocus(panel);
     return panel;
 }
 
@@ -736,6 +745,7 @@ test('Author\'s Note and CFG keep their existing metadata and settings save cont
 
     await page.locator('#option_toggle_AN').evaluate(button => button.click());
     await expect(page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]')).toBeVisible();
+    await waitForPanelFocus(page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]'));
     await page.locator('#extension_floating_prompt').fill('Adapter chat note');
     await page.locator('#extension_floating_depth').fill('6');
     await page.locator('#extension_floating_role').selectOption('2');
@@ -791,6 +801,7 @@ test('Author\'s Note and CFG keep their existing metadata and settings save cont
 
     await page.locator('#option_toggle_CFG').evaluate(button => button.click());
     await expect(page.locator('.sb-side-panel[data-sb-side-panel-id="cfgConfig"]')).toBeVisible();
+    await waitForPanelFocus(page.locator('.sb-side-panel[data-sb-side-panel-id="cfgConfig"]'));
     await page.locator('#chat_cfg_negative_prompt').fill('Chat negative prompt');
     await page.locator('#chat_cfg_positive_prompt').fill('Chat positive prompt');
     await page.locator('#chara_cfg_negative_prompt').fill('Character negative prompt');
