@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
+import { inEngines } from './support/engines.js';
 
 const IPHONE_USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
@@ -47,68 +48,70 @@ function getComposerSpacing(page) {
     });
 }
 
-test.describe('mobile composer spacing at 320x568', () => {
-    test.use({
-        viewport: { width: 320, height: 568 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: IPHONE_USER_AGENT,
-    });
-
-    test('normal and compact modes keep the action rails clear of the textarea', async ({ page }) => {
-        await openQuietChatForSmoke(page, { writes: 'real' });
-
-        await page.evaluate(() => {
-            document.documentElement.style.setProperty('--sb-bottom-bar-scale', '1.5');
-            document.getElementById('send_but')?.classList.remove('displayNone');
+inEngines(() => {
+    test.describe('mobile composer spacing at 320x568', () => {
+        test.use({
+            viewport: { width: 320, height: 568 },
+            isMobile: true,
+            hasTouch: true,
+            userAgent: IPHONE_USER_AGENT,
         });
 
-        for (const compactMode of ['false', 'true']) {
-            await page.evaluate(mode => {
-                document.documentElement.setAttribute('data-sb-compact-mode', mode);
-                document.getElementById('send_form')?.classList.remove('sb-generating-controls');
-                if (document.activeElement instanceof HTMLElement) {
-                    document.activeElement.blur();
-                }
-            }, compactMode);
-            await waitForAnimationFrames(page, 2);
-
-            const defaultState = await getComposerSpacing(page);
-
-            expect(defaultState).not.toBeNull();
-            // The composer is a flat toolbar row (sillybunny-theme.css, sillybunny-mobile-navigation.css): the radius is on the entry and the buttons.
-            expect(Number.parseFloat(defaultState.composerBorderRadius)).toBe(0);
-            expect(defaultState.composerBackgroundImage).toBe('none');
-            expect(Number.parseFloat(defaultState.textareaBorderRadius)).toBeGreaterThan(0);
-            expect(defaultState.textareaBackgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-            expect(defaultState.leftRailPaintClearance).toBeGreaterThanOrEqual(1);
-            // Composer buttons sit at the Control radius (--sb-radius-control, 9px) in both densities.
-            expect(Number.parseFloat(defaultState.leftControlBorderRadius)).toBe(9);
-
-            await page.locator('#send_textarea').focus();
-            await waitForAnimationFrames(page, 2);
-
-            const focusState = await getComposerSpacing(page);
-
-            expect(focusState).not.toBeNull();
-            // At 450px and below the field takes the whole first row and both rails sit under it, so a short message does not wrap every few words.
-            expect(focusState.railsBelowClearance).toBeGreaterThanOrEqual(2);
-            expect(focusState.textareaWidth).toBeGreaterThanOrEqual(focusState.railsAreaWidth - 16);
-            expect(focusState.formOutlineStyle).toBe('none');
-            expect(focusState.textareaBoxShadow).not.toBe(defaultState.textareaBoxShadow);
+        test('normal and compact modes keep the action rails clear of the textarea', async ({ page }) => {
+            await openQuietChatForSmoke(page, { writes: 'real' });
 
             await page.evaluate(() => {
-                if (document.activeElement instanceof HTMLElement) {
-                    document.activeElement.blur();
-                }
-                document.getElementById('send_form')?.classList.add('sb-generating-controls');
+                document.documentElement.style.setProperty('--sb-bottom-bar-scale', '1.5');
+                document.getElementById('send_but')?.classList.remove('displayNone');
             });
-            await waitForAnimationFrames(page, 2);
 
-            const generatingState = await getComposerSpacing(page);
+            for (const compactMode of ['false', 'true']) {
+                await page.evaluate(mode => {
+                    document.documentElement.setAttribute('data-sb-compact-mode', mode);
+                    document.getElementById('send_form')?.classList.remove('sb-generating-controls');
+                    if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                    }
+                }, compactMode);
+                await waitForAnimationFrames(page, 2);
 
-            expect(generatingState).not.toBeNull();
-            expect(generatingState.formBoxShadow).not.toBe(defaultState.formBoxShadow);
-        }
+                const defaultState = await getComposerSpacing(page);
+
+                expect(defaultState).not.toBeNull();
+                // The composer is a flat toolbar row (sillybunny-theme.css, sillybunny-mobile-navigation.css): the radius is on the entry and the buttons.
+                expect(Number.parseFloat(defaultState.composerBorderRadius)).toBe(0);
+                expect(defaultState.composerBackgroundImage).toBe('none');
+                expect(Number.parseFloat(defaultState.textareaBorderRadius)).toBeGreaterThan(0);
+                expect(defaultState.textareaBackgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+                expect(defaultState.leftRailPaintClearance).toBeGreaterThanOrEqual(1);
+                // Composer buttons sit at the Control radius (--sb-radius-control, 9px) in both densities.
+                expect(Number.parseFloat(defaultState.leftControlBorderRadius)).toBe(9);
+
+                await page.locator('#send_textarea').focus();
+                await waitForAnimationFrames(page, 2);
+
+                const focusState = await getComposerSpacing(page);
+
+                expect(focusState).not.toBeNull();
+                // At 450px and below the field takes the whole first row and both rails sit under it, so a short message does not wrap every few words.
+                expect(focusState.railsBelowClearance).toBeGreaterThanOrEqual(2);
+                expect(focusState.textareaWidth).toBeGreaterThanOrEqual(focusState.railsAreaWidth - 16);
+                expect(focusState.formOutlineStyle).toBe('none');
+                expect(focusState.textareaBoxShadow).not.toBe(defaultState.textareaBoxShadow);
+
+                await page.evaluate(() => {
+                    if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                    }
+                    document.getElementById('send_form')?.classList.add('sb-generating-controls');
+                });
+                await waitForAnimationFrames(page, 2);
+
+                const generatingState = await getComposerSpacing(page);
+
+                expect(generatingState).not.toBeNull();
+                expect(generatingState.formBoxShadow).not.toBe(defaultState.formBoxShadow);
+            }
+        });
     });
 });

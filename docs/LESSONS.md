@@ -138,7 +138,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (12): shared data root, save stubs, seen flags, saves as a test ends
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (19): polling, timers, clocks, animation waits
-- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (17): WebKit, Firefox, phone and keyboard emulation
+- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android

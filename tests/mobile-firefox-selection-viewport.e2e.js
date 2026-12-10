@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { inEngines } from './support/engines.js';
 
 const publicRoot = new URL('../public/', import.meta.url);
 const firefoxAndroidUA = 'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0';
@@ -21,6 +22,12 @@ function stripModuleSyntax(source) {
         .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?.*$/gm, '')
         .replace(/^export\s+\{[\s\S]*?\};?.*$/gm, '')
         .replace(/^export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, '');
+}
+
+// Every request of the fixture is aborted, and WebKit fires `error` on a `<style>` whose `@import` fails, which makes
+// `addStyleTag()` reject. The imports never load in Chromium either, so dropping them tests the same CSS.
+function withoutImports(css) {
+    return css.replace(/^@import .*$/gm, '');
 }
 
 test.use({
@@ -67,7 +74,7 @@ async function mountComposerFixture(page, { mobileUiMode = 'mobile' } = {}) {
         ['css/sillybunny-mobile-shell.css', '(max-width: 768px)'],
         ['css/sillybunny-mobile-navigation.css', '(max-width: 768px), (pointer: coarse) and (max-height: 450px)'],
     ]) {
-        const style = await page.addStyleTag({ content: await fs.readFile(new URL(file, publicRoot), 'utf8') });
+        const style = await page.addStyleTag({ content: withoutImports(await fs.readFile(new URL(file, publicRoot), 'utf8')) });
         await style.evaluate((element, mediaValue) => { element.media = mediaValue; }, media);
     }
 
@@ -194,90 +201,94 @@ async function readShellGeometry(page) {
     });
 }
 
-test('Android Firefox keeps top bar and composer anchored during visual viewport pan on text selection', async ({ page }) => {
-    const errors = await mountComposerFixture(page);
-    const textarea = page.locator('#send_textarea');
-    await textarea.fill(Array.from({ length: 10 }, (_, i) => `Line ${i + 1}: selecting text down to the bottom.`).join('\n'));
-    await textarea.focus();
-    await textarea.evaluate(el => el.setSelectionRange(0, el.value.length));
+inEngines(() => {
+    test('Android Firefox keeps top bar and composer anchored during visual viewport pan on text selection', async ({ page }) => {
+        const errors = await mountComposerFixture(page);
+        const textarea = page.locator('#send_textarea');
+        await textarea.fill(Array.from({ length: 10 }, (_, i) => `Line ${i + 1}: selecting text down to the bottom.`).join('\n'));
+        await textarea.focus();
+        await textarea.evaluate(el => el.setSelectionRange(0, el.value.length));
 
-    await setVisualViewport(page, 500, 0, 'resize');
-    await expect.poll(async () => (await readShellGeometry(page)).bottomGapPx).toBeLessThanOrEqual(2);
-    const baseline = await readShellGeometry(page);
-    expect(baseline.textareaOverscrollY).toBe('contain');
+        await setVisualViewport(page, 500, 0, 'resize');
+        await expect.poll(async () => (await readShellGeometry(page)).bottomGapPx).toBeLessThanOrEqual(2);
+        const baseline = await readShellGeometry(page);
+        expect(baseline.textareaOverscrollY).toBe('contain');
 
-    // Two sequential visualViewport.scroll pans (mimicking dragging a selection handle downward).
-    await setVisualViewport(page, 500, 120, 'scroll');
-    await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
+        // Two sequential visualViewport.scroll pans (mimicking dragging a selection handle downward).
+        await setVisualViewport(page, 500, 120, 'scroll');
+        await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
 
-    await setVisualViewport(page, 500, 200, 'scroll');
-    await expect.poll(async () => (await readShellGeometry(page)).topBarTop).toBeCloseTo(200, 0);
-    const panned = await readShellGeometry(page);
-    expect(panned.topBarVisibleTop).toBe(0);
-    expect(panned.sheldVisibleTop).toBeCloseTo(panned.topBarHeight, 0);
-    expect(panned.bottomGapPx).toBeLessThanOrEqual(2);
-    expect(panned.bottomGapPx).toBeGreaterThanOrEqual(0);
-    // Top-bar shift must not feed back into --sb-shell-measured-top-offset.
-    expect(panned.measuredTopOffset).toBe(`${Math.round(panned.topBarHeight)}px`);
+        await setVisualViewport(page, 500, 200, 'scroll');
+        await expect.poll(async () => (await readShellGeometry(page)).topBarTop).toBeCloseTo(200, 0);
+        const panned = await readShellGeometry(page);
+        expect(panned.topBarVisibleTop).toBe(0);
+        expect(panned.sheldVisibleTop).toBeCloseTo(panned.topBarHeight, 0);
+        expect(panned.bottomGapPx).toBeLessThanOrEqual(2);
+        expect(panned.bottomGapPx).toBeGreaterThanOrEqual(0);
+        // Top-bar shift must not feed back into --sb-shell-measured-top-offset.
+        expect(panned.measuredTopOffset).toBe(`${Math.round(panned.topBarHeight)}px`);
 
-    // Overshoot past layoutHeight - visualViewport.height clamps instead of pushing past 100dvh.
-    await setVisualViewport(page, 500, 420, 'scroll');
-    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-shell-viewport-top'))).toBe('344px');
-    const clamped = await readShellGeometry(page);
-    expect(clamped.sheldBottom).toBeLessThanOrEqual(844);
+        // Overshoot past layoutHeight - visualViewport.height clamps instead of pushing past 100dvh.
+        await setVisualViewport(page, 500, 420, 'scroll');
+        await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-shell-viewport-top'))).toBe('344px');
+        const clamped = await readShellGeometry(page);
+        expect(clamped.sheldBottom).toBeLessThanOrEqual(844);
 
-    // Blurring clears a stranded visualViewport offset via window.scrollTo(0, 0).
-    await textarea.evaluate(el => el.blur());
-    await expect.poll(() => page.evaluate(() => window.visualViewport.offsetTop)).toBe(0);
-    await expect.poll(async () => (await readShellGeometry(page)).topBarTop).toBe(0);
+        // Blurring clears a stranded visualViewport offset via window.scrollTo(0, 0).
+        await textarea.evaluate(el => el.blur());
+        await expect.poll(() => page.evaluate(() => window.visualViewport.offsetTop)).toBe(0);
+        await expect.poll(async () => (await readShellGeometry(page)).topBarTop).toBe(0);
 
-    await setVisualViewport(page, 844, 0, 'resize');
-    await expect.poll(async () => (await readShellGeometry(page)).bottomGapPx).toBeLessThanOrEqual(2);
-    expect(errors).toEqual([]);
-});
-
-test('small Android Firefox phone prevents #sheld vertical overflow with a tall multiline composer', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    const errors = await mountComposerFixture(page);
-    const textarea = page.locator('#send_textarea');
-    await textarea.fill(Array.from({ length: 25 }, (_, i) => `Line ${i + 1}: multiline draft inside composer.`).join('\n'));
-    await textarea.evaluate(el => { el.style.height = `${el.scrollHeight}px`; });
-    await textarea.focus();
-
-    await setVisualViewport(page, 380, 0, 'resize');
-    await setVisualViewport(page, 380, 180, 'scroll');
-    await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
-
-    const geometry = await readShellGeometry(page);
-    expect(['hidden', 'clip']).toContain(geometry.sheldOverflowY);
-    expect(geometry.sheldScrollOverflow).toBeLessThanOrEqual(0);
-    expect(geometry.bottomGapPx).toBeLessThanOrEqual(2);
-    expect(errors).toEqual([]);
-});
-
-test('landscape Android Firefox phone keeps top bar and composer anchored during visual viewport pan', async ({ page }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    const errors = await mountComposerFixture(page, { mobileUiMode: 'mobile' });
-    const textarea = page.locator('#send_textarea');
-    await textarea.fill('Line 1\nLine 2\nLine 3\nLine 4');
-    await textarea.focus();
-
-    await setVisualViewport(page, 210, 90, 'scroll');
-    await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
-    const geometry = await readShellGeometry(page);
-    expect(geometry.topBarVisibleTop).toBe(0);
-    expect(geometry.bottomGapPx).toBeLessThanOrEqual(2);
-    expect(geometry.textareaOverscrollY).toBe('contain');
-    expect(errors).toEqual([]);
-});
-
-test('desktop layout keeps #top-bar anchored at 0px even if --sb-shell-viewport-top is set', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const errors = await mountComposerFixture(page, { mobileUiMode: 'desktop' });
-    await page.evaluate(() => {
-        document.documentElement.style.setProperty('--sb-shell-viewport-top', '120px');
+        await setVisualViewport(page, 844, 0, 'resize');
+        await expect.poll(async () => (await readShellGeometry(page)).bottomGapPx).toBeLessThanOrEqual(2);
+        expect(errors).toEqual([]);
     });
-    const topBarTop = await page.locator('#top-bar').evaluate(el => el.getBoundingClientRect().top);
-    expect(topBarTop).toBe(0);
-    expect(errors).toEqual([]);
+
+    // Playwright's Firefox has no mobile mode: in a context with `isMobile`, `setViewportSize()` to a phone size never returns
+    // while the page has no viewport meta, and these two tests call it before the fixture loads.
+    test('small Android Firefox phone prevents #sheld vertical overflow with a tall multiline composer', { tag: '@no-firefox' }, async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 740 });
+        const errors = await mountComposerFixture(page);
+        const textarea = page.locator('#send_textarea');
+        await textarea.fill(Array.from({ length: 25 }, (_, i) => `Line ${i + 1}: multiline draft inside composer.`).join('\n'));
+        await textarea.evaluate(el => { el.style.height = `${el.scrollHeight}px`; });
+        await textarea.focus();
+
+        await setVisualViewport(page, 380, 0, 'resize');
+        await setVisualViewport(page, 380, 180, 'scroll');
+        await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
+
+        const geometry = await readShellGeometry(page);
+        expect(['hidden', 'clip']).toContain(geometry.sheldOverflowY);
+        expect(geometry.sheldScrollOverflow).toBeLessThanOrEqual(0);
+        expect(geometry.bottomGapPx).toBeLessThanOrEqual(2);
+        expect(errors).toEqual([]);
+    });
+
+    test('landscape Android Firefox phone keeps top bar and composer anchored during visual viewport pan', { tag: '@no-firefox' }, async ({ page }) => {
+        await page.setViewportSize({ width: 844, height: 390 });
+        const errors = await mountComposerFixture(page, { mobileUiMode: 'mobile' });
+        const textarea = page.locator('#send_textarea');
+        await textarea.fill('Line 1\nLine 2\nLine 3\nLine 4');
+        await textarea.focus();
+
+        await setVisualViewport(page, 210, 90, 'scroll');
+        await expect.poll(async () => (await readShellGeometry(page)).topBarVisibleTop).toBe(0);
+        const geometry = await readShellGeometry(page);
+        expect(geometry.topBarVisibleTop).toBe(0);
+        expect(geometry.bottomGapPx).toBeLessThanOrEqual(2);
+        expect(geometry.textareaOverscrollY).toBe('contain');
+        expect(errors).toEqual([]);
+    });
+
+    test('desktop layout keeps #top-bar anchored at 0px even if --sb-shell-viewport-top is set', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        const errors = await mountComposerFixture(page, { mobileUiMode: 'desktop' });
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--sb-shell-viewport-top', '120px');
+        });
+        const topBarTop = await page.locator('#top-bar').evaluate(el => el.getBoundingClientRect().top);
+        expect(topBarTop).toBe(0);
+        expect(errors).toEqual([]);
+    });
 });

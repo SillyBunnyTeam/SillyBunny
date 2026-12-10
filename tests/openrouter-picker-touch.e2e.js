@@ -4,6 +4,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { OPEN_PICKER_POPOVER, OPEN_PICKER_SHEET } from './helpers/open-picker.js';
 import { openPage } from './support/app/open.js';
 import { bootApp } from './support/app/boot.js';
+import { inEngines } from './support/engines.js';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
 test.setTimeout(90000);
@@ -89,181 +90,181 @@ async function attachScreenshot(page, testInfo, name) {
     await testInfo.attach(name, { path: screenshotPath, contentType: 'image/png' });
 }
 
-for (const kind of ['chat', 'text']) {
-    test(`${kind} quantizations ignore a touch scroll and still accept an intentional tap`, async ({ page, baseURL, browserName }, testInfo) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- CDP has no equivalent on the other browser engines.
-        test.skip(browserName !== 'chromium', 'CDP touch gesture requires Chromium');
-        const { select, trigger, menu } = await openQuantizations(page, baseURL, kind);
-        await expect(select).toHaveValues(['fp16']);
-        await trigger.tap();
-        await expect(menu).toBeVisible();
-        await expect(select).toHaveValues(['fp16']);
-        await menu.getByRole('button', { name: 'Close', exact: true }).tap();
-        await expect(menu).toBeHidden();
-        await settleScroll(trigger);
-        const geometry = await trigger.evaluate(element => {
-            const scroller = element.closest('.sb-shell-panel-scroller');
-            const box = element.getBoundingClientRect();
-            const panel = scroller.getBoundingClientRect();
-            return { box: box.toJSON(), panel: panel.toJSON(), panelScrollTop: scroller.scrollTop, panelScrollHeight: scroller.scrollHeight, panelClientHeight: scroller.clientHeight, selectScrollTop: element.scrollTop };
+inEngines(() => {
+    for (const kind of ['chat', 'text']) {
+        // Firefox and WebKit have no Chrome DevTools Protocol session, and `Input.dispatchTouchEvent` is the only way to send a touch scroll.
+        test(`${kind} quantizations ignore a touch scroll and still accept an intentional tap`, { tag: ['@no-firefox', '@no-webkit'] }, async ({ page, baseURL }, testInfo) => {
+            const { select, trigger, menu } = await openQuantizations(page, baseURL, kind);
+            await expect(select).toHaveValues(['fp16']);
+            await trigger.tap();
+            await expect(menu).toBeVisible();
+            await expect(select).toHaveValues(['fp16']);
+            await menu.getByRole('button', { name: 'Close', exact: true }).tap();
+            await expect(menu).toBeHidden();
+            await settleScroll(trigger);
+            const geometry = await trigger.evaluate(element => {
+                const scroller = element.closest('.sb-shell-panel-scroller');
+                const box = element.getBoundingClientRect();
+                const panel = scroller.getBoundingClientRect();
+                return { box: box.toJSON(), panel: panel.toJSON(), panelScrollTop: scroller.scrollTop, panelScrollHeight: scroller.scrollHeight, panelClientHeight: scroller.clientHeight, selectScrollTop: element.scrollTop };
+            });
+            const x = geometry.box.x + geometry.box.width / 2;
+            const y = geometry.box.y + geometry.box.height / 2;
+            const distance = Math.min(100, geometry.panel.bottom - y - 20, geometry.panelScrollTop - 20);
+            expect(distance).toBeGreaterThan(40);
+            await testInfo.attach('swipe-geometry', { body: JSON.stringify(geometry), contentType: 'application/json' });
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+            const openedOnTouchStart = await menu.isVisible();
+            for (let step = 1; step <= 10; step++) {
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + step * distance / 10, id: 1 }] });
+                // eslint-disable-next-line playwright/no-wait-for-timeout -- Pace the actual touch gesture, not an application state wait.
+                await page.waitForTimeout(20);
+            }
+            // Hold briefly at the final touch position before lifting so Chromium finishes the drag-scroll
+            // cleanly instead of launching a long compositor fling that swallows the next tap as fling-cancel.
+            // eslint-disable-next-line playwright/no-wait-for-timeout -- End-of-drag dwell to avoid fling velocity.
+            await page.waitForTimeout(120);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await cdp.detach();
+            // eslint-disable-next-line playwright/prefer-web-first-assertions -- Assert the captured contact-time state, including transient opening.
+            expect(openedOnTouchStart, 'A scroll must not open the picker at finger contact').toBe(false);
+            await expect(menu).toBeHidden();
+            await expect.poll(() => select.evaluate(element => element.closest('.sb-shell-panel-scroller').scrollTop)).toBeLessThan(geometry.panelScrollTop - 20);
+            await expect(select).toHaveValues(['fp16']);
+            await attachScreenshot(page, testInfo, `quant-swipe-${kind}`);
+
+            await settleScroll(trigger);
+            await trigger.tap();
+            await expect(menu).toBeVisible();
+            await expect(select).toHaveValues(['fp16']);
+            await menu.getByRole('option', { name: 'Integer (8 bit)', exact: true }).tap();
+            await expect(select).toHaveValues(['int8', 'fp16']);
+            const saved = await page.evaluate(async kind => kind === 'chat'
+                ? (await import('/scripts/openai.js')).oai_settings.openrouter_quantizations
+                : (await import('/scripts/textgen-settings.js')).textgenerationwebui_settings.openrouter_quantizations, kind);
+            expect(saved).toEqual(['int8', 'fp16']);
         });
-        const x = geometry.box.x + geometry.box.width / 2;
-        const y = geometry.box.y + geometry.box.height / 2;
-        const distance = Math.min(100, geometry.panel.bottom - y - 20, geometry.panelScrollTop - 20);
-        expect(distance).toBeGreaterThan(40);
-        await testInfo.attach('swipe-geometry', { body: JSON.stringify(geometry), contentType: 'application/json' });
+    }
+
+    // Firefox and WebKit have no Chrome DevTools Protocol session, and only it can dispatch a pen pointer.
+    test('pen pan leaves the picker closed and a pen tap opens it', { tag: ['@no-firefox', '@no-webkit'] }, async ({ page, baseURL }, testInfo) => {
+        const { select, trigger, menu } = await openQuantizations(page, baseURL);
+        await expect(select).toHaveValues(['fp16']);
+        await recordPointerTypes(trigger);
+        const box = await trigger.boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
         const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
-        const openedOnTouchStart = await menu.isVisible();
+        const pen = (type, position, buttons) => cdp.send('Input.dispatchMouseEvent', {
+            type, x: position.x, y: position.y, pointerType: 'pen', button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1,
+        });
+
+        await pen('mousePressed', { x, y }, 1);
+        const openedOnContact = await menu.isVisible();
         for (let step = 1; step <= 10; step++) {
-            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + step * distance / 10, id: 1 }] });
-            // eslint-disable-next-line playwright/no-wait-for-timeout -- Pace the actual touch gesture, not an application state wait.
+            await pen('mouseMoved', { x, y: y + step * 6 }, 1);
+            // eslint-disable-next-line playwright/no-wait-for-timeout -- Pace the actual pen gesture, not an application state wait.
             await page.waitForTimeout(20);
         }
-        // Hold briefly at the final touch position before lifting so Chromium finishes the drag-scroll
-        // cleanly instead of launching a long compositor fling that swallows the next tap as fling-cancel.
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- End-of-drag dwell to avoid fling velocity.
-        await page.waitForTimeout(120);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await cdp.detach();
+        await pen('mouseReleased', { x, y: y + 60 }, 0);
         // eslint-disable-next-line playwright/prefer-web-first-assertions -- Assert the captured contact-time state, including transient opening.
-        expect(openedOnTouchStart, 'A scroll must not open the picker at finger contact').toBe(false);
+        expect(openedOnContact, 'A pen pan must not open the picker at contact').toBe(false);
         await expect(menu).toBeHidden();
-        await expect.poll(() => select.evaluate(element => element.closest('.sb-shell-panel-scroller').scrollTop)).toBeLessThan(geometry.panelScrollTop - 20);
         await expect(select).toHaveValues(['fp16']);
-        await attachScreenshot(page, testInfo, `quant-swipe-${kind}`);
 
-        await settleScroll(trigger);
+        await pen('mousePressed', { x, y }, 1);
+        await pen('mouseReleased', { x, y }, 0);
+        await cdp.detach();
+        await expect(menu).toBeVisible();
+        await expect(select).toHaveValues(['fp16']);
+        expect(await page.evaluate(() => window.__sbPointerTypes)).toEqual(['pen', 'pen']);
+        await attachScreenshot(page, testInfo, 'pen-tap');
+    });
+
+    test('mobile touch tap opens once without changing native selection', async ({ page, baseURL }) => {
+        const { select, trigger, menu } = await openQuantizations(page, baseURL);
         await trigger.tap();
         await expect(menu).toBeVisible();
         await expect(select).toHaveValues(['fp16']);
+        // The shared picker is a modal sheet on phones; close it before returning to the row.
+        await menu.getByRole('button', { name: 'Close', exact: true }).tap();
+        await expect(menu).toBeHidden();
+        await trigger.tap();
+        await expect(menu).toBeVisible();
         await menu.getByRole('option', { name: 'Integer (8 bit)', exact: true }).tap();
         await expect(select).toHaveValues(['int8', 'fp16']);
-        const saved = await page.evaluate(async kind => kind === 'chat'
-            ? (await import('/scripts/openai.js')).oai_settings.openrouter_quantizations
-            : (await import('/scripts/textgen-settings.js')).textgenerationwebui_settings.openrouter_quantizations, kind);
-        expect(saved).toEqual(['int8', 'fp16']);
-    });
-}
-
-test('pen pan leaves the picker closed and a pen tap opens it', async ({ page, baseURL, browserName }, testInfo) => {
-    // eslint-disable-next-line playwright/no-skipped-test -- Only the Chromium protocol can dispatch a pen pointer.
-    test.skip(browserName !== 'chromium', 'CDP pen pointer requires Chromium');
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    await expect(select).toHaveValues(['fp16']);
-    await recordPointerTypes(trigger);
-    const box = await trigger.boundingBox();
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    const cdp = await page.context().newCDPSession(page);
-    const pen = (type, position, buttons) => cdp.send('Input.dispatchMouseEvent', {
-        type, x: position.x, y: position.y, pointerType: 'pen', button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1,
     });
 
-    await pen('mousePressed', { x, y }, 1);
-    const openedOnContact = await menu.isVisible();
-    for (let step = 1; step <= 10; step++) {
-        await pen('mouseMoved', { x, y: y + step * 6 }, 1);
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- Pace the actual pen gesture, not an application state wait.
-        await page.waitForTimeout(20);
-    }
-    await pen('mouseReleased', { x, y: y + 60 }, 0);
-    // eslint-disable-next-line playwright/prefer-web-first-assertions -- Assert the captured contact-time state, including transient opening.
-    expect(openedOnContact, 'A pen pan must not open the picker at contact').toBe(false);
-    await expect(menu).toBeHidden();
-    await expect(select).toHaveValues(['fp16']);
-
-    await pen('mousePressed', { x, y }, 1);
-    await pen('mouseReleased', { x, y }, 0);
-    await cdp.detach();
-    await expect(menu).toBeVisible();
-    await expect(select).toHaveValues(['fp16']);
-    expect(await page.evaluate(() => window.__sbPointerTypes)).toEqual(['pen', 'pen']);
-    await attachScreenshot(page, testInfo, 'pen-tap');
-});
-
-test('mobile touch tap opens once without changing native selection', async ({ page, baseURL }) => {
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    await trigger.tap();
-    await expect(menu).toBeVisible();
-    await expect(select).toHaveValues(['fp16']);
-    // The shared picker is a modal sheet on phones; close it before returning to the row.
-    await menu.getByRole('button', { name: 'Close', exact: true }).tap();
-    await expect(menu).toBeHidden();
-    await trigger.tap();
-    await expect(menu).toBeVisible();
-    await menu.getByRole('option', { name: 'Integer (8 bit)', exact: true }).tap();
-    await expect(select).toHaveValues(['int8', 'fp16']);
-});
-
-test('the hidden select of a row opens no second list over the row', async ({ page, baseURL }) => {
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    // The select has a row, so its own list (a narrow popover with "No options available" when it is empty) is not the picker of the page.
-    await select.evaluate(element => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true, cancelable: true }));
-        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    });
-    await expect(page.locator('.sb-model-id-picker-menu')).toHaveCount(0);
-    await trigger.tap();
-    await expect(menu).toBeVisible();
-});
-
-test('mobile picker row keeps mouse and keyboard activation', async ({ page, baseURL }) => {
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
-        await trigger.press(key);
-        await expect(menu).toBeVisible();
-        // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
-        await expect(menu.getByRole('combobox')).not.toBeFocused();
-        await expect(menu.getByRole('heading')).toBeFocused();
-        await page.keyboard.press('Escape');
-        await expect(menu).toBeHidden();
-        await expect(trigger).toBeFocused();
-        await expect(select).toHaveValues(['fp16']);
-    }
-    await trigger.click();
-    await expect(menu).toBeVisible();
-    await menu.getByRole('option', { name: 'Integer (8 bit)', exact: true }).click();
-    await expect(select).toHaveValues(['int8', 'fp16']);
-});
-
-test.describe('wide tablet', () => {
-    test.use({ viewport: { width: 1024, height: 768 }, userAgent: GALAXY_TAB_USER_AGENT });
-
-    test('a 1024px tablet exposes a picker row instead of a scrollable native multiple select', async ({ page, baseURL }, testInfo) => {
+    test('the hidden select of a row opens no second list over the row', async ({ page, baseURL }) => {
         const { select, trigger, menu } = await openQuantizations(page, baseURL);
-        const state = await page.evaluate(async () => {
-            const { isMobile } = await import('/scripts/RossAscends-mods.js');
-            const element = document.getElementById('openrouter_quantizations_chat');
-            const style = getComputedStyle(element);
-            return {
-                appIsMobile: isMobile(),
-                mobileMedia: window.matchMedia('(max-width: 768px)').matches,
-                hiddenFromAccessibility: element.getAttribute('aria-hidden'),
-                tabIndex: element.tabIndex,
-                pointerEvents: style.pointerEvents,
-                pickerRow: Boolean(element.closest('.ds-select-row')),
-                overflow: style.overflow,
-                touchAction: style.touchAction,
-                insideLeftNav: Boolean(element.closest('#left-nav-panel')),
-            };
+        // The select has a row, so its own list (a narrow popover with "No options available" when it is empty) is not the picker of the page.
+        await select.evaluate(element => {
+            element.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true, cancelable: true }));
+            element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         });
-        await testInfo.attach('tablet-state', { body: JSON.stringify(state), contentType: 'application/json' });
-        expect(state).toMatchObject({
-            appIsMobile: true,
-            mobileMedia: false,
-            hiddenFromAccessibility: 'true',
-            tabIndex: -1,
-            pointerEvents: 'none',
-            pickerRow: true,
-            overflow: 'hidden',
-        });
+        await expect(page.locator('.sb-model-id-picker-menu')).toHaveCount(0);
         await trigger.tap();
         await expect(menu).toBeVisible();
-        await expect(select).toHaveValues(['fp16']);
-        await trigger.tap();
-        await expect(menu).toBeHidden();
-        await expect(select).toHaveValues(['fp16']);
-        await attachScreenshot(page, testInfo, 'tablet-1024');
+    });
+
+    test('mobile picker row keeps mouse and keyboard activation', async ({ page, baseURL }) => {
+        const { select, trigger, menu } = await openQuantizations(page, baseURL);
+        for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
+            await trigger.press(key);
+            await expect(menu).toBeVisible();
+            // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
+            await expect(menu.getByRole('combobox')).not.toBeFocused();
+            await expect(menu.getByRole('heading')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(menu).toBeHidden();
+            await expect(trigger).toBeFocused();
+            await expect(select).toHaveValues(['fp16']);
+        }
+        await trigger.click();
+        await expect(menu).toBeVisible();
+        await menu.getByRole('option', { name: 'Integer (8 bit)', exact: true }).click();
+        await expect(select).toHaveValues(['int8', 'fp16']);
+    });
+
+    test.describe('wide tablet', () => {
+        test.use({ viewport: { width: 1024, height: 768 }, userAgent: GALAXY_TAB_USER_AGENT });
+
+        test('a 1024px tablet exposes a picker row instead of a scrollable native multiple select', async ({ page, baseURL }, testInfo) => {
+            const { select, trigger, menu } = await openQuantizations(page, baseURL);
+            const state = await page.evaluate(async () => {
+                const { isMobile } = await import('/scripts/RossAscends-mods.js');
+                const element = document.getElementById('openrouter_quantizations_chat');
+                const style = getComputedStyle(element);
+                return {
+                    appIsMobile: isMobile(),
+                    mobileMedia: window.matchMedia('(max-width: 768px)').matches,
+                    hiddenFromAccessibility: element.getAttribute('aria-hidden'),
+                    tabIndex: element.tabIndex,
+                    pointerEvents: style.pointerEvents,
+                    pickerRow: Boolean(element.closest('.ds-select-row')),
+                    overflow: style.overflow,
+                    touchAction: style.touchAction,
+                    insideLeftNav: Boolean(element.closest('#left-nav-panel')),
+                };
+            });
+            await testInfo.attach('tablet-state', { body: JSON.stringify(state), contentType: 'application/json' });
+            expect(state).toMatchObject({
+                appIsMobile: true,
+                mobileMedia: false,
+                hiddenFromAccessibility: 'true',
+                tabIndex: -1,
+                pointerEvents: 'none',
+                pickerRow: true,
+                overflow: 'hidden',
+            });
+            await trigger.tap();
+            await expect(menu).toBeVisible();
+            await expect(select).toHaveValues(['fp16']);
+            await trigger.tap();
+            await expect(menu).toBeHidden();
+            await expect(select).toHaveValues(['fp16']);
+            await attachScreenshot(page, testInfo, 'tablet-1024');
+        });
     });
 });

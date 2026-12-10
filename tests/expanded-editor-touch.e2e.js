@@ -1,6 +1,7 @@
 import { expect, test as base } from '@playwright/test';
 import { waitForFocusInside } from './helpers/overlay-focus.js';
 import { bootWindowContentDialogs } from './helpers/window-content-dialogs.js';
+import { inEngines } from './support/engines.js';
 
 const definition = Array.from({ length: 120 }, (_, index) => `Character definition line ${index + 1}.`).join('\n');
 const test = base.extend({
@@ -53,58 +54,60 @@ async function openCharacterEditor(page) {
     await waitForFocusInside(page, '#right-nav-panel');
 }
 
-test.describe('expanded editor touch handling', () => {
-    test.beforeEach(async ({ page }) => {
-        await bootWindowContentDialogs(page, { width: 412, height: 839, presentation: 'sheet' });
-        await openCharacterEditor(page);
-        await page.locator('#description_textarea').fill(definition);
-        await page.locator('.editor_maximize[data-for="description_textarea"]').click();
-        const popup = page.locator('dialog.popup[open]').last();
-        await expect(popup).toHaveClass(/sb-dialog--window/);
-        await expect(popup.locator('.popup-content')).toHaveCSS('overflow-y', 'hidden');
-        await expect(popup.locator('.popup-body')).toHaveCSS('overflow-y', 'hidden');
-        await expect(popup.locator('.maximized_textarea')).toHaveCSS('overflow-y', 'auto');
-        await expect(page.locator('.maximized_textarea')).toBeVisible();
-    });
-
-    for (const focused of [false, true]) {
-        test(`allows scrolling inside a ${focused ? 'focused' : 'blurred'} definition and blocks overscroll`, async ({ page }) => {
-            const textarea = page.locator('.maximized_textarea');
-            const range = await textarea.evaluate((element, shouldFocus) => {
-                element.setSelectionRange(0, 0);
-                if (shouldFocus) {
-                    element.focus({ preventScroll: true });
-                } else {
-                    element.blur();
-                }
-                element.scrollTop = 0;
-                return element.scrollHeight - element.clientHeight;
-            }, focused);
-            expect(range).toBeGreaterThan(200);
-
-            expect(await touchMoveIsCanceled(textarea, -40)).toBe(false);
-            expect(await touchMoveIsCanceled(textarea, 40)).toBe(true);
-
-            await textarea.evaluate(element => { element.scrollTop = 100; });
-            expect(await touchMoveIsCanceled(textarea, -40)).toBe(false);
-            expect(await touchMoveIsCanceled(textarea, 40)).toBe(false);
-
-            await textarea.evaluate(element => { element.scrollTop = element.scrollHeight; });
-            expect(await touchMoveIsCanceled(textarea, -40)).toBe(true);
-            expect(await touchMoveIsCanceled(textarea, 40)).toBe(false);
-            await expect(textarea).toHaveValue(definition);
+inEngines(() => {
+    test.describe('expanded editor touch handling', () => {
+        test.beforeEach(async ({ page }) => {
+            await bootWindowContentDialogs(page, { width: 412, height: 839, presentation: 'sheet' });
+            await openCharacterEditor(page);
+            await page.locator('#description_textarea').fill(definition);
+            await page.locator('.editor_maximize[data-for="description_textarea"]').click();
+            const popup = page.locator('dialog.popup[open]').last();
+            await expect(popup).toHaveClass(/sb-dialog--window/);
+            await expect(popup.locator('.popup-content')).toHaveCSS('overflow-y', 'hidden');
+            await expect(popup.locator('.popup-body')).toHaveCSS('overflow-y', 'hidden');
+            await expect(popup.locator('.maximized_textarea')).toHaveCSS('overflow-y', 'auto');
+            await expect(page.locator('.maximized_textarea')).toBeVisible();
         });
-    }
 
-    test('keeps touch scrolling blocked for explicitly clipped editors', async ({ page }) => {
-        const textarea = page.locator('.maximized_textarea');
-        for (const overflow of ['hidden', 'clip']) {
-            await textarea.evaluate((element, value) => {
-                element.blur();
-                element.style.overflow = value;
-                element.scrollTop = 0;
-            }, overflow);
-            expect(await touchMoveIsCanceled(textarea, -40)).toBe(true);
+        for (const focused of [false, true]) {
+            test(`allows scrolling inside a ${focused ? 'focused' : 'blurred'} definition and blocks overscroll`, async ({ page }) => {
+                const textarea = page.locator('.maximized_textarea');
+                const range = await textarea.evaluate((element, shouldFocus) => {
+                    element.setSelectionRange(0, 0);
+                    if (shouldFocus) {
+                        element.focus({ preventScroll: true });
+                    } else {
+                        element.blur();
+                    }
+                    element.scrollTop = 0;
+                    return element.scrollHeight - element.clientHeight;
+                }, focused);
+                expect(range).toBeGreaterThan(200);
+
+                expect(await touchMoveIsCanceled(textarea, -40)).toBe(false);
+                expect(await touchMoveIsCanceled(textarea, 40)).toBe(true);
+
+                await textarea.evaluate(element => { element.scrollTop = 100; });
+                expect(await touchMoveIsCanceled(textarea, -40)).toBe(false);
+                expect(await touchMoveIsCanceled(textarea, 40)).toBe(false);
+
+                await textarea.evaluate(element => { element.scrollTop = element.scrollHeight; });
+                expect(await touchMoveIsCanceled(textarea, -40)).toBe(true);
+                expect(await touchMoveIsCanceled(textarea, 40)).toBe(false);
+                await expect(textarea).toHaveValue(definition);
+            });
         }
+
+        test('keeps touch scrolling blocked for explicitly clipped editors', async ({ page }) => {
+            const textarea = page.locator('.maximized_textarea');
+            for (const overflow of ['hidden', 'clip']) {
+                await textarea.evaluate((element, value) => {
+                    element.blur();
+                    element.style.overflow = value;
+                    element.scrollTop = 0;
+                }, overflow);
+                expect(await touchMoveIsCanceled(textarea, -40)).toBe(true);
+            }
+        });
     });
 });

@@ -6,6 +6,7 @@ import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 const publicRoot = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const WORLD_BOOK = `SB_MOBILE_OVERLAYS_${Date.now()}`;
@@ -89,101 +90,102 @@ async function expectDialogPresentation(page, className, width, height, { menuRu
     return host.locator(`.sb-dialog.${className}`);
 }
 
-for (const layout of layouts) {
-    test.describe(`${layout.name} property overlays (${layout.width}×${layout.height})`, () => {
-        test.use({
-            viewport: { width: layout.width, height: layout.height },
-            isMobile: layout.mobile,
-            hasTouch: layout.mobile,
-            contextOptions: { reducedMotion: 'reduce' },
-        });
+inEngines(() => {
+    for (const layout of layouts) {
+        test.describe(`${layout.name} property overlays (${layout.width}×${layout.height})`, () => {
+            test.use({
+                viewport: { width: layout.width, height: layout.height },
+                isMobile: layout.mobile,
+                hasTouch: layout.mobile,
+                contextOptions: { reducedMotion: 'reduce' },
+            });
 
-        test('persona properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await bootApp(page, { writes: 'stubbed' });
-            const entry = await openPersonaEntry(page);
-            const summary = entry.locator('.sb-persona-property-summary');
-            if (!(await summary.isVisible())) {
-                await expect(entry.locator(':scope > .sb-persona-properties')).toBeVisible();
+            test('persona properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
+                await bootApp(page, { writes: 'stubbed' });
+                const entry = await openPersonaEntry(page);
+                const summary = entry.locator('.sb-persona-property-summary');
+                if (!(await summary.isVisible())) {
+                    await expect(entry.locator(':scope > .sb-persona-properties')).toBeVisible();
+                    await expect(page.locator('.sb-dialog-host:has(.sb-persona-properties-dialog)')).toHaveCount(0);
+                    return;
+                }
+
+                await summary.click();
+                const surface = await expectDialogPresentation(page, 'sb-persona-properties-dialog', layout.width, layout.height);
+                const position = surface.locator('.sb-persona-property').filter({ hasText: 'Position' });
+                const positionButton = position.locator('button');
+                await expect(positionButton).toBeVisible();
+                await expect(positionButton).toHaveAccessibleName(`Position: ${await positionButton.locator('span').textContent()}`);
+                await position.scrollIntoViewIfNeeded();
+                const geometry = await position.evaluate(row => {
+                    const label = row.querySelector(':scope > span').getBoundingClientRect();
+                    const control = row.querySelector('button, input').getBoundingClientRect();
+                    return { labelRight: label.right, controlLeft: control.left };
+                });
+                expect(geometry.controlLeft).toBeGreaterThan(geometry.labelRight);
+                await page.keyboard.press('Escape');
                 await expect(page.locator('.sb-dialog-host:has(.sb-persona-properties-dialog)')).toHaveCount(0);
-                return;
-            }
-
-            await summary.click();
-            const surface = await expectDialogPresentation(page, 'sb-persona-properties-dialog', layout.width, layout.height);
-            const position = surface.locator('.sb-persona-property').filter({ hasText: 'Position' });
-            const positionButton = position.locator('button');
-            await expect(positionButton).toBeVisible();
-            await expect(positionButton).toHaveAccessibleName(`Position: ${await positionButton.locator('span').textContent()}`);
-            await position.scrollIntoViewIfNeeded();
-            const geometry = await position.evaluate(row => {
-                const label = row.querySelector(':scope > span').getBoundingClientRect();
-                const control = row.querySelector('button, input').getBoundingClientRect();
-                return { labelRight: label.right, controlLeft: control.left };
+                await expect(summary).toBeFocused();
             });
-            expect(geometry.controlLeft).toBeGreaterThan(geometry.labelRight);
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.sb-dialog-host:has(.sb-persona-properties-dialog)')).toHaveCount(0);
-            await expect(summary).toBeFocused();
-        });
 
-        test('Prompt properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await bootApp(page, { writes: 'stubbed', backend: 'openai' });
-            const editor = await openPromptEntry(page);
-            const summary = editor.locator('.sb-prompt-property-summary');
-            if (!(await summary.isVisible())) {
-                await expect(editor.locator(':scope > .sb-prompt-properties')).toBeVisible();
+            test('Prompt properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
+                await bootApp(page, { writes: 'stubbed', backend: 'openai' });
+                const editor = await openPromptEntry(page);
+                const summary = editor.locator('.sb-prompt-property-summary');
+                if (!(await summary.isVisible())) {
+                    await expect(editor.locator(':scope > .sb-prompt-properties')).toBeVisible();
+                    await expect(page.locator('.sb-dialog-host:has(.sb-prompt-properties-dialog)')).toHaveCount(0);
+                    return;
+                }
+
+                await expect(summary).toHaveAccessibleName(`Prompt Properties: ${(await summary.textContent()).replace(/\s*›\s*$/, '')}`);
+                await summary.click();
+                const surface = await expectDialogPresentation(page, 'sb-prompt-properties-dialog', layout.width, layout.height);
+                await expect(surface.locator('.sb-prompt-properties')).toBeVisible();
+                const lastProperty = surface.locator('.sb-prompt-property:visible').last();
+                await lastProperty.scrollIntoViewIfNeeded();
+                await expect(lastProperty).toBeInViewport();
+                await page.keyboard.press('Escape');
                 await expect(page.locator('.sb-dialog-host:has(.sb-prompt-properties-dialog)')).toHaveCount(0);
-                return;
-            }
-
-            await expect(summary).toHaveAccessibleName(`Prompt Properties: ${(await summary.textContent()).replace(/\s*›\s*$/, '')}`);
-            await summary.click();
-            const surface = await expectDialogPresentation(page, 'sb-prompt-properties-dialog', layout.width, layout.height);
-            await expect(surface.locator('.sb-prompt-properties')).toBeVisible();
-            const lastProperty = surface.locator('.sb-prompt-property:visible').last();
-            await lastProperty.scrollIntoViewIfNeeded();
-            await expect(lastProperty).toBeInViewport();
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.sb-dialog-host:has(.sb-prompt-properties-dialog)')).toHaveCount(0);
-            await expect(summary).toBeFocused();
-        });
-
-        test('World Info properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
-            await installWorldInfoFixture(page);
-            await bootApp(page, { writes: 'stubbed', settings: listWorldBook });
-            const entry = await openWorldInfoEntry(page);
-            const summary = entry.locator('.sb-wi-property-summary');
-            if (!(await summary.isVisible())) {
-                await expect(entry.locator(':scope > .sb-wi-properties')).toBeVisible();
-                await expect(page.locator('.sb-dialog-host:has(.sb-world-info-properties-dialog)')).toHaveCount(0);
-                return;
-            }
-
-            await summary.click();
-            const surface = await expectDialogPresentation(page, 'sb-world-info-properties-dialog', layout.width, layout.height);
-            const position = surface.locator('.sb-wi-property').filter({ hasText: 'Position' });
-            await expect(position.getByRole('button', { name: /^Position:/ })).toBeVisible();
-            await position.scrollIntoViewIfNeeded();
-            const geometry = await position.evaluate(row => {
-                const label = row.querySelector(':scope > span').getBoundingClientRect();
-                const control = row.querySelector('button, input').getBoundingClientRect();
-                return { labelRight: label.right, controlLeft: control.left };
+                await expect(summary).toBeFocused();
             });
-            expect(geometry.controlLeft).toBeGreaterThan(geometry.labelRight);
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.sb-dialog-host:has(.sb-world-info-properties-dialog)')).toHaveCount(0);
-            await expect(summary).toBeFocused();
-        });
-    });
-}
 
-async function mountColorPicker(page) {
-    await page.route('http://colors.test/**', async route => {
-        const pathname = new URL(route.request().url()).pathname;
-        if (pathname === '/') {
-            return route.fulfill({
-                contentType: 'text/html',
-                body: `<!doctype html><html><head>
+            test('World Info properties use the shared Dialog when the editor switches to its summary', async ({ page }) => {
+                await installWorldInfoFixture(page);
+                await bootApp(page, { writes: 'stubbed', settings: listWorldBook });
+                const entry = await openWorldInfoEntry(page);
+                const summary = entry.locator('.sb-wi-property-summary');
+                if (!(await summary.isVisible())) {
+                    await expect(entry.locator(':scope > .sb-wi-properties')).toBeVisible();
+                    await expect(page.locator('.sb-dialog-host:has(.sb-world-info-properties-dialog)')).toHaveCount(0);
+                    return;
+                }
+
+                await summary.click();
+                const surface = await expectDialogPresentation(page, 'sb-world-info-properties-dialog', layout.width, layout.height);
+                const position = surface.locator('.sb-wi-property').filter({ hasText: 'Position' });
+                await expect(position.getByRole('button', { name: /^Position:/ })).toBeVisible();
+                await position.scrollIntoViewIfNeeded();
+                const geometry = await position.evaluate(row => {
+                    const label = row.querySelector(':scope > span').getBoundingClientRect();
+                    const control = row.querySelector('button, input').getBoundingClientRect();
+                    return { labelRight: label.right, controlLeft: control.left };
+                });
+                expect(geometry.controlLeft).toBeGreaterThan(geometry.labelRight);
+                await page.keyboard.press('Escape');
+                await expect(page.locator('.sb-dialog-host:has(.sb-world-info-properties-dialog)')).toHaveCount(0);
+                await expect(summary).toBeFocused();
+            });
+        });
+    }
+
+    async function mountColorPicker(page) {
+        await page.route('http://colors.test/**', async route => {
+            const pathname = new URL(route.request().url()).pathname;
+            if (pathname === '/') {
+                return route.fulfill({
+                    contentType: 'text/html',
+                    body: `<!doctype html><html><head>
                     <meta name="viewport" content="width=device-width, initial-scale=1">
                     <link rel="stylesheet" href="/style.css">
                     <link rel="stylesheet" href="/css/sillybunny-theme.css">
@@ -194,83 +196,84 @@ async function mountColorPicker(page) {
                     <div class="ds-row-text"><span class="ds-row-label">Main Text</span></div>
                     <div class="ds-row-suffix"><toolcool-color-picker id="main-text-color-picker" color="rgba(53, 132, 228, 0.5)" aria-label="Main Text"></toolcool-color-picker>
                     </div></div></div><script src="/lib/toolcool-color-picker.js"></script></body></html>`,
-            });
-        }
-        if (pathname === '/lib.js') {
-            const fetched = await fetchBodyOrSkip(route, response => response.body(), { url: new URL('/lib.js', process.env.SILLYBUNNY_TEST_BASE_URL || 'http://127.0.0.1:4455').href });
-            if (!fetched) return;
-            return route.fulfill({ response: fetched.response, body: fetched.body });
-        }
-        if (pathname === '/scripts/i18n.js') {
-            return route.fulfill({
-                contentType: 'text/javascript',
-                body: 'export const t = value => value; export const translate = value => value;',
-            });
-        }
-        const filePath = path.resolve(publicRoot, `.${pathname}`);
-        if (!filePath.startsWith(`${publicRoot}${path.sep}`)) return route.abort();
-        return route.fulfill({
-            body: readFileSync(filePath),
-            contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
-        });
-    });
-    // A page of its own that serves the colour picker's files, not the app.
-    await page.goto('http://colors.test/');
-    await page.evaluate(() => customElements.whenDefined('toolcool-color-picker'));
-    await page.evaluate(async () => {
-        const { initializeColorPickers } = await import('/scripts/sillybunny-color-picker.js');
-        await initializeColorPickers();
-    });
-}
-
-for (const layout of layouts) {
-    test.describe(`colour picker parity: ${layout.name}`, () => {
-        test.use({ viewport: { width: layout.width, height: layout.height }, contextOptions: { reducedMotion: 'reduce' } });
-
-        test('is a bottom sheet in the whole mobile layout and a popover above it', async ({ page }) => {
-            await mountColorPicker(page);
-            await page.locator('toolcool-color-picker .button').click();
-            // A picker follows the menu rule (MENU_SHEET_QUERY), not the dialog breakpoint.
-            const shouldBeSheet = layout.width <= 768 || layout.height <= 360;
-            if (shouldBeSheet) {
-                const surface = await expectDialogPresentation(page, 'sb-color-picker-dialog', layout.width, layout.height, { menuRule: true });
-                await expect(surface.locator('input[data-color-field="hex"]')).toBeVisible();
-                await surface.locator('input[data-color-field="hex"]').fill('#123456');
-                await expect(page.locator('toolcool-color-picker')).toHaveJSProperty('rgb', 'rgba(18, 52, 86, 0.5)');
-                await page.keyboard.press('Escape');
-                await expect(page.locator('.sb-dialog-host:has(.sb-color-picker-dialog)')).toHaveCount(0);
-            } else {
-                await expect(page.locator('.sb-color-picker-menu')).toBeVisible();
-                await expect(page.locator('.sb-dialog-host:has(.sb-color-picker-dialog)')).toHaveCount(0);
-                await page.getByRole('button', { name: 'Close', exact: true }).click();
+                });
             }
+            if (pathname === '/lib.js') {
+                const fetched = await fetchBodyOrSkip(route, response => response.body(), { url: new URL('/lib.js', process.env.SILLYBUNNY_TEST_BASE_URL || 'http://127.0.0.1:4455').href });
+                if (!fetched) return;
+                return route.fulfill({ response: fetched.response, body: fetched.body });
+            }
+            if (pathname === '/scripts/i18n.js') {
+                return route.fulfill({
+                    contentType: 'text/javascript',
+                    body: 'export const t = value => value; export const translate = value => value;',
+                });
+            }
+            const filePath = path.resolve(publicRoot, `.${pathname}`);
+            if (!filePath.startsWith(`${publicRoot}${path.sep}`)) return route.abort();
+            return route.fulfill({
+                body: readFileSync(filePath),
+                contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+            });
         });
-    });
-}
-
-for (const layout of layouts.filter(({ width }) => width <= 768)) {
-    test.describe(`mobile chat overlays: ${layout.name}`, () => {
-        test.use({
-            viewport: { width: layout.width, height: layout.height },
-            isMobile: true,
-            hasTouch: true,
-            contextOptions: { reducedMotion: 'reduce' },
+        // A page of its own that serves the colour picker's files, not the app.
+        await page.goto('http://colors.test/');
+        await page.evaluate(() => customElements.whenDefined('toolcool-color-picker'));
+        await page.evaluate(async () => {
+            const { initializeColorPickers } = await import('/scripts/sillybunny-color-picker.js');
+            await initializeColorPickers();
         });
+    }
 
-        test('bottom chat actions keep their input paths', async ({ page }) => {
-            await openQuietChatForSmoke(page, { writes: 'stubbed' });
+    for (const layout of layouts) {
+        test.describe(`colour picker parity: ${layout.name}`, () => {
+            test.use({ viewport: { width: layout.width, height: layout.height }, contextOptions: { reducedMotion: 'reduce' } });
 
-            const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
-            await expect(chip).toBeVisible();
-            await chip.click();
-            const bottomSurface = await expectDialogPresentation(page, 'sb-bottom-chat-sheet', layout.width, layout.height);
-            await expect(bottomSurface.locator('#sb-bottom-chat-select')).toBeAttached();
-            await expect(bottomSurface.locator('.sb-bottom-chat-sheet-actions .sb-bottom-chat-btn').first()).toBeVisible();
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.sb-dialog-host:has(.sb-bottom-chat-sheet)')).toHaveCount(0);
-            await expect(chip).toBeFocused();
-
-            await expect(page.locator('#sb-mobile-nav')).toHaveCount(0);
+            test('is a bottom sheet in the whole mobile layout and a popover above it', async ({ page }) => {
+                await mountColorPicker(page);
+                await page.locator('toolcool-color-picker .button').click();
+                // A picker follows the menu rule (MENU_SHEET_QUERY), not the dialog breakpoint.
+                const shouldBeSheet = layout.width <= 768 || layout.height <= 360;
+                if (shouldBeSheet) {
+                    const surface = await expectDialogPresentation(page, 'sb-color-picker-dialog', layout.width, layout.height, { menuRule: true });
+                    await expect(surface.locator('input[data-color-field="hex"]')).toBeVisible();
+                    await surface.locator('input[data-color-field="hex"]').fill('#123456');
+                    await expect(page.locator('toolcool-color-picker')).toHaveJSProperty('rgb', 'rgba(18, 52, 86, 0.5)');
+                    await page.keyboard.press('Escape');
+                    await expect(page.locator('.sb-dialog-host:has(.sb-color-picker-dialog)')).toHaveCount(0);
+                } else {
+                    await expect(page.locator('.sb-color-picker-menu')).toBeVisible();
+                    await expect(page.locator('.sb-dialog-host:has(.sb-color-picker-dialog)')).toHaveCount(0);
+                    await page.getByRole('button', { name: 'Close', exact: true }).click();
+                }
+            });
         });
-    });
-}
+    }
+
+    for (const layout of layouts.filter(({ width }) => width <= 768)) {
+        test.describe(`mobile chat overlays: ${layout.name}`, () => {
+            test.use({
+                viewport: { width: layout.width, height: layout.height },
+                isMobile: true,
+                hasTouch: true,
+                contextOptions: { reducedMotion: 'reduce' },
+            });
+
+            test('bottom chat actions keep their input paths', async ({ page }) => {
+                await openQuietChatForSmoke(page, { writes: 'stubbed' });
+
+                const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
+                await expect(chip).toBeVisible();
+                await chip.click();
+                const bottomSurface = await expectDialogPresentation(page, 'sb-bottom-chat-sheet', layout.width, layout.height);
+                await expect(bottomSurface.locator('#sb-bottom-chat-select')).toBeAttached();
+                await expect(bottomSurface.locator('.sb-bottom-chat-sheet-actions .sb-bottom-chat-btn').first()).toBeVisible();
+                await page.keyboard.press('Escape');
+                await expect(page.locator('.sb-dialog-host:has(.sb-bottom-chat-sheet)')).toHaveCount(0);
+                await expect(chip).toBeFocused();
+
+                await expect(page.locator('#sb-mobile-nav')).toHaveCount(0);
+            });
+        });
+    }
+});
