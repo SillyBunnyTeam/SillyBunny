@@ -261,29 +261,36 @@ test.describe('third-party top-bar button adoption', () => {
         expect(composer.height).toBeGreaterThan(0);
     });
 
-    test('lists a third-party settings drawer on the Extensions page and on no other', async ({ page }) => {
+    /** A drawer of an extension that predates the Extensions panel, appended to the legacy settings column. */
+    const addLegacyDrawer = page => page.evaluate(() => {
+        const drawer = document.createElement('div');
+        drawer.id = 'sb-e2e-ext-settings-drawer';
+        drawer.className = 'inline-drawer wide100p flexFlowColumn';
+        drawer.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header"><b>E2E Ext</b></div>'
+            + '<div class="inline-drawer-content">body</div>';
+        document.getElementById('user-settings-block-content').appendChild(drawer);
+    });
+
+    test('a third-party settings drawer is shown on no other Customize page than Extensions', async ({ page }) => {
         await openBarForTest(page);
         await openPage(page, 'right:appearance');
         await expect(page.locator('#sb-settings-page')).toBeVisible();
-
-        // An extension that predates the Extensions panel appends its drawer to the legacy settings column.
-        await page.evaluate(() => {
-            const drawer = document.createElement('div');
-            drawer.id = 'sb-e2e-ext-settings-drawer';
-            drawer.className = 'inline-drawer wide100p flexFlowColumn';
-            drawer.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header"><b>E2E Ext</b></div>'
-                + '<div class="inline-drawer-content">body</div>';
-            document.getElementById('user-settings-block-content').appendChild(drawer);
-        });
+        await addLegacyDrawer(page);
 
         const shown = page.locator(':text-is("E2E Ext"):visible');
-        const row = page.locator('.sb-subpage-row', { hasText: 'E2E Ext' });
-
         for (const tab of ['appearance', 'interface', 'messages', 'data-security', 'logs']) {
             await openPage(page, `right:${tab}`);
             await expect(page.locator('#sb-settings-page [aria-current="page"], #sb-settings-page .sb-settings-tab[aria-selected="true"]').first()).toBeVisible();
             await expect(shown, `the drawer is not shown on ${tab}`).toHaveCount(0);
         }
+    });
+
+    test('a third-party settings drawer is a row of the Extensions page, which opens it as a page', async ({ page }) => {
+        await openBarForTest(page);
+        await openPage(page, 'right:appearance');
+        await expect(page.locator('#sb-settings-page')).toBeVisible();
+        await addLegacyDrawer(page);
+        const row = page.locator('.sb-subpage-row', { hasText: 'E2E Ext' });
 
         await openPage(page, 'right:extensions');
         await expect(row, 'the drawer is a row of the Extensions page').toBeVisible();
