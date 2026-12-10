@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { q56Screenshot } from './helpers/q56-review.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { selectTheme } from './helpers/page-contrast.js';
@@ -694,21 +694,22 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
         await expect(field).toBeHidden();
     });
 
-    test(`the search bar closes on a press outside it, also after the sort menu was used, at ${viewport.width}px`, async ({ page }) => {
-        await prepareList(page, viewport);
-        const field = list(page).locator('.sb-character-list__search');
-        const input = page.locator('#character_search_bar');
-        await expectSortKeepsSearchDismissable({
-            page,
-            reveal: () => openHeaderMenu(page, 'search'),
-            field,
-            input,
-            sort: list(page).locator('.sb-character-list__sort'),
-            chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
-            outside: list(page).locator('.sb-character-list__header'),
-            focusable: list(page).locator('[data-action-id="more"]'),
-        });
-        await expect(field).toBeHidden();
+    declareSearchDismissTests({
+        label: `the search bar at ${viewport.width}px`,
+        focusable: true,
+        setup: async ({ page }) => {
+            await prepareList(page, viewport);
+            return {
+                page,
+                reveal: () => openHeaderMenu(page, 'search'),
+                field: list(page).locator('.sb-character-list__search'),
+                input: page.locator('#character_search_bar'),
+                sort: list(page).locator('.sb-character-list__sort'),
+                chooseSort: () => page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click(),
+                outside: list(page).locator('.sb-character-list__header'),
+                focusable: list(page).locator('[data-action-id="more"]'),
+            };
+        },
     });
 
     test(`row favorite menus, visible extension slot and retired hotswap at ${viewport.width}px`, async ({ page }) => {

@@ -5,7 +5,7 @@ import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56S
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
-import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
@@ -21,12 +21,16 @@ const selectionLayout = {
 /** The books the server holds, and whether the test lets the settings answer list none of them. */
 let books = new Map();
 let listNoBooks = false;
+/** The saved view filter of the account, or null. A test that sets it boots the app again. */
+let savedViewFilter = null;
 const listBooks = (settings, answer) => {
     answer.world_names = listNoBooks ? [] : [...books.keys()];
+    if (savedViewFilter) settings.accountStorage = { ...settings.accountStorage, world_info_list_view_filter: savedViewFilter };
 };
 
 test.beforeEach(async ({ page }) => {
     listNoBooks = false;
+    savedViewFilter = null;
     const entry = (uid, comment, extra = {}) => ({
         uid, comment, key: [comment.toLowerCase()], keysecondary: [], content: `${comment} content`,
         constant: false, vectorized: false, selective: true, order: 100, position: 0, disable: false, displayIndex: uid, ...extra,
@@ -398,7 +402,7 @@ for (const width of [1440, 390]) {
     test.describe(`World Info search bar and book switcher at ${width}px`, () => {
         test.use({ viewport: { width, height: 900 } });
 
-        test('the sort button sits beside the search entry, and the search toggle shows pressed while a sort or filter is on', async ({ page }) => {
+        test('the sort button sits beside the search entry, and the search toggle is pressed while the field is shown', async ({ page }) => {
             const editor = await openBook(page);
             const toggle = editor.locator('.sb-wi-list-header').getByRole('button', { name: 'Search', exact: true });
             const sort = editor.locator('.sb-wi-sort-button');
@@ -419,14 +423,49 @@ for (const width of [1440, 390]) {
             await expect(toggle).toHaveAttribute('aria-pressed', 'true');
             await toggle.click();
             await expect(sort).toBeHidden();
-            await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+            await toggle.click();
+            await expect(sort).toHaveAttribute('aria-pressed', 'true');
 
             await selectSortOrFilter(page, editor, 'Priority');
-            await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-            await selectSortOrFilter(page, editor, 'Disabled');
+            await expect(sort).toHaveAttribute('aria-pressed', 'false');
             await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            await selectSortOrFilter(page, editor, 'Disabled');
+            await expect(sort).toHaveAttribute('aria-pressed', 'true');
             await selectSortOrFilter(page, editor, 'All');
-            await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+            await expect(sort).toHaveAttribute('aria-pressed', 'false');
+            await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        test('ending the search returns the list to all entries and keeps its sort', async ({ page }) => {
+            const editor = await openBook(page);
+            const toggle = editor.locator('.sb-wi-list-header').getByRole('button', { name: 'Search', exact: true });
+            const sort = editor.locator('.sb-wi-sort-button');
+            await toggle.click();
+            await selectSortOrFilter(page, editor, 'Title A-Z');
+            await selectSortOrFilter(page, editor, 'Disabled');
+            await expect(editor.locator('.sb-wi-row')).toHaveCount(1);
+            await toggle.click();
+            await expect(editor.locator('.sb-wi-search-field')).toBeHidden();
+            await expect(editor.locator('.sb-wi-row')).toHaveCount(3);
+            expect(await page.evaluate(async () => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('world_info_list_view_filter'))).toBe('all');
+            await toggle.click();
+            await expect(sort).toHaveAttribute('aria-pressed', 'true');
+            await openSortMenu(editor);
+            await expect(page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'All', exact: true })).toHaveAttribute('aria-checked', 'true');
+            await expect(page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Title A-Z', exact: true })).toHaveAttribute('aria-checked', 'true');
+        });
+
+        test('a view filter that the account saved opens the search bar when the list is built', async ({ page }) => {
+            savedViewFilter = 'disabled';
+            await reloadApp(page);
+            const editor = await openBook(page, 1);
+            const toggle = editor.locator('.sb-wi-list-header').getByRole('button', { name: 'Search', exact: true });
+            await expect(editor.locator('.sb-wi-search-field')).toBeVisible();
+            await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            await expect(editor.locator('.sb-wi-sort-button')).toHaveAttribute('aria-pressed', 'true');
+            await toggle.click();
+            await expect(editor.locator('.sb-wi-row')).toHaveCount(3);
         });
 
         test('an empty search bar closes when the focus goes to the list, and stays for its own sort button', async ({ page }) => {
@@ -443,22 +482,29 @@ for (const width of [1440, 390]) {
             await expect(row(editor, 'Alpha')).toBeFocused();
         });
 
-        test('the search bar closes on a press outside it, also after the sort menu was used', async ({ page }) => {
-            const editor = await openBook(page);
-            const toggle = editor.locator('.sb-wi-list-header').getByRole('button', { name: 'Search', exact: true });
-            const field = editor.locator('.sb-wi-search-field');
-            const input = editor.locator('.sb-wi-search');
-            await expectSortKeepsSearchDismissable({
-                page,
-                reveal: () => toggle.click(),
-                field,
-                input,
-                sort: editor.locator('.sb-wi-sort-button'),
-                chooseSort: () => page.locator('.sb-action-menu').last().getByRole('menuitemradio').last().click(),
-                outside: editor.locator('.sb-wi-list-header'),
-                focusable: editor.locator('.sb-wi-book-actions'),
-            });
-            await expect(field).toBeHidden();
+        declareSearchDismissTests({
+            label: 'the search bar',
+            focusable: true,
+            filter: true,
+            setup: async ({ page }) => {
+                const editor = await openBook(page);
+                const toggle = editor.locator('.sb-wi-list-header').getByRole('button', { name: 'Search', exact: true });
+                return {
+                    page,
+                    reveal: () => toggle.click(),
+                    field: editor.locator('.sb-wi-search-field'),
+                    input: editor.locator('.sb-wi-search'),
+                    sort: editor.locator('.sb-wi-sort-button'),
+                    chooseSort: () => page.locator('.sb-action-menu').last().getByRole('menuitemradio').last().click(),
+                    outside: editor.locator('.sb-wi-list-header'),
+                    focusable: editor.locator('.sb-wi-book-actions'),
+                    filter: {
+                        apply: () => selectSortOrFilter(page, editor, 'Disabled'),
+                        expectOn: () => expect(editor.locator('.sb-wi-row')).toHaveCount(1),
+                        expectOff: () => expect(editor.locator('.sb-wi-row')).toHaveCount(3),
+                    },
+                };
+            },
         });
 
         test('the book switcher is named by the book and its counts first, then by what it does', async ({ page }) => {

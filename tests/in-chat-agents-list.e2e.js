@@ -6,7 +6,7 @@ import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56S
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
-import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { toastWithText } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
@@ -26,7 +26,7 @@ const selectionLayout = {
 };
 
 // The context route below records the writes and is their guard, so they are real unless a test has it stubbed instead.
-async function openAgents(page, baseURL, width = 1440, { withChat = false, writes: writeMode = 'real' } = {}) {
+async function openAgents(page, baseURL, width = 1440, { withChat = false, writes: writeMode = 'real', accountStorage = {} } = {}) {
     const origin = new URL(baseURL).origin;
     assertIsolatedServer(baseURL, 'Agents');
     const writes = [];
@@ -55,7 +55,10 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false, write
             document.head.append(style);
         });
     });
-    await bootApp(page, { writes: writeMode, backend: 'openai', settings: settings => applyWelcomeSettings(settings) });
+    await bootApp(page, { writes: writeMode, backend: 'openai', settings: settings => {
+        applyWelcomeSettings(settings);
+        settings.accountStorage = { ...settings.accountStorage, ...accountStorage };
+    } });
     if (withChat) await selectSampleCharacter(page);
     await page.evaluate(async () => {
         window.$('#themes').val('Libadwaita Dark').trigger('change');
@@ -71,7 +74,8 @@ async function openAgents(page, baseURL, width = 1440, { withChat = false, write
     await openPage(page, 'left:agents');
     const root = page.locator('.ica-agents-editor');
     await expect(root).toBeVisible();
-    await expect(root.locator('.ica-agent-row[data-agent-id="qa-bravo"]')).toBeVisible();
+    // A saved filter can hide every row, and the list then says so.
+    await expect(root.locator('.ica-agent-row[data-agent-id="qa-bravo"], .sb-status-page')).toBeVisible();
     writes.length = 0;
     return { root, writes, errors, saves: () => writes.filter(write => write.path === '/api/in-chat-agents/save') };
 }
@@ -317,7 +321,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-    test(`${width}px filters live beside search and keep filtering when search closes, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
+    test(`${width}px filters live beside search and end with it, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const trigger = root.getByRole('button', { name: 'Search Agents', exact: true });
         const filter = root.getByRole('button', { name: 'Filter Agents', exact: true });
@@ -342,47 +346,73 @@ for (const width of [1440, 390]) {
         await trigger.click();
         await expect(search).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-pressed', 'false');
-        await expect(root.locator('.ica-agent-row')).toHaveCount(0);
+        await expect(root.locator('.ica-agent-row')).toHaveCount(4);
+        expect(await page.evaluate(async () => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('ica--agent-list-only-on'))).toBe('false');
         await trigger.click();
-        await menu(page, root, 'Filter Agents');
-        await expect(page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true })).toHaveAttribute('aria-checked', 'true');
-        await page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true }).click();
         await expect(filter).toHaveAttribute('aria-pressed', 'false');
-        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await menu(page, root, 'Filter Agents');
+        await expect(page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true })).toHaveAttribute('aria-checked', 'false');
         await page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true }).click();
         await expect(filter).toHaveAttribute('aria-pressed', 'true');
         await search.fill('QA ');
         await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-pressed', 'false');
-        await expect(root.locator('.ica-agent-row')).toHaveCount(0);
-        await trigger.click();
-        await menu(page, root, 'Filter Agents');
-        await page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true }).click();
-        await expect(filter).toHaveAttribute('aria-pressed', 'false');
-        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await expect(root.locator('.ica-agent-row')).toHaveCount(4);
-        expect(await page.evaluate(async () => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('ica--agent-list-only-on'))).toBe('false');
+        await trigger.click();
+        await expect(search).toHaveValue('');
+        await expect(filter).toHaveAttribute('aria-pressed', 'false');
+        await menu(page, root, 'Filter Agents');
+        await expect(page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true })).toHaveAttribute('aria-checked', 'false');
         expect(saves()).toHaveLength(0);
     });
 
-    test(`${width}px the search bar closes on a press outside it, also after the filter menu was used`, async ({ page, baseURL }) => {
-        const { root } = await openAgents(page, baseURL, width);
+    test(`${width}px an Only Agents That Are On filter that the account saved opens the search bar when the list is built`, async ({ page, baseURL }) => {
+        const { root } = await openAgents(page, baseURL, width, { accountStorage: { 'ica--agent-list-only-on': 'true' } });
         const trigger = root.getByRole('button', { name: 'Search Agents', exact: true });
-        const field = root.locator('.ica-agents-search');
-        await expectSortKeepsSearchDismissable({
-            page,
-            reveal: () => trigger.click(),
-            field,
-            input: root.getByRole('searchbox', { name: 'Search Agents', exact: true }),
-            sort: field.getByRole('button', { name: 'Filter Agents', exact: true }),
-            menuRole: 'menuitemcheckbox',
-            chooseSort: () => page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true }).click(),
-            outside: root.locator('.sb-list-header').first(),
-            focusable: root.getByRole('button', { name: 'Agents Menu', exact: true }),
-        });
-        await expect(field).toBeHidden();
+        await expect(root.locator('.ica-agents-search')).toBeVisible();
+        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
+        await expect(root.getByRole('button', { name: 'Filter Agents', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(root.locator('.ica-agent-row')).toHaveCount(0);
+        await trigger.click();
+        await expect(root.locator('.ica-agent-row')).toHaveCount(4);
+    });
+
+    declareSearchDismissTests({
+        label: `${width}px the search bar`,
+        focusable: true,
+        filter: true,
+        setup: async ({ page, baseURL }) => {
+            const { root } = await openAgents(page, baseURL, width);
+            const field = root.locator('.ica-agents-search');
+            const filterButton = field.getByRole('button', { name: 'Filter Agents', exact: true });
+            const tracker = page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true });
+            const onlyOn = page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true });
+            return {
+                page,
+                reveal: () => root.getByRole('button', { name: 'Search Agents', exact: true }).click(),
+                field,
+                input: root.getByRole('searchbox', { name: 'Search Agents', exact: true }),
+                sort: filterButton,
+                menuRole: 'menuitemcheckbox',
+                // The menu holds filters only: a category is turned on and off again, so the menu is used and the filters stay at their defaults.
+                chooseSort: async () => {
+                    await tracker.click();
+                    await filterButton.click();
+                    await tracker.click();
+                },
+                outside: root.locator('.sb-list-header').first(),
+                focusable: root.getByRole('button', { name: 'Agents Menu', exact: true }),
+                filter: {
+                    apply: async () => {
+                        await filterButton.click();
+                        await onlyOn.click();
+                    },
+                    expectOn: () => expect(root.locator('.ica-agent-row')).toHaveCount(0),
+                    expectOff: () => expect(root.locator('.ica-agent-row')).toHaveCount(4),
+                },
+            };
+        },
     });
 
     test(`${width}px template pickers group and search inline/companion templates; empty status actions remain reachable`, async ({ page, baseURL }) => {
