@@ -316,6 +316,8 @@ if "!_warm_boot_hit!"=="1" (
     )
 )
 
+if "!_server_runtime!"=="bun" if defined RUNTIME_CMD call :warn_if_bun_is_outdated
+
 REM Normalise SILLYBUNNY_BUN_SMOL to a 0/1 flag so the accepted spellings match
 REM is_truthy in start.sh, rather than only the literal 1.
 set "_bun_smol=0"
@@ -437,6 +439,30 @@ for %%P in ("package.json" "package-lock.json" "bun.lock" "default\config.yaml" 
     )
 )
 set "_boot_stamp=v1;!_dependency_profile!;!NODE_ENV!;!_head_state!!_files_state!"
+exit /b 0
+
+:warn_if_bun_is_outdated
+REM SillyBunny: the launcher keeps the Bun that an install already has, so an older one only gets a notice.
+REM The required version is the one that "packageManager" in package.json pins. A suffix such as -canary.1 is ignored, and each part of a version is below 1000.
+setlocal enabledelayedexpansion
+set "_required_bun="
+for /f "usebackq tokens=2 delims=@" %%V in (`findstr /L /C:"packageManager" "%~dp0package.json" 2^>nul ^| findstr /L /C:"bun@"`) do if not defined _required_bun set "_required_bun=%%V"
+set "_required_bun=!_required_bun:"=!"
+for /f "tokens=1 delims=+, " %%V in ("!_required_bun!") do set "_required_bun=%%V"
+set "_found_bun="
+for /f "tokens=1 delims=-+ " %%V in ('"%RUNTIME_CMD%" --version 2^>nul') do if not defined _found_bun set "_found_bun=%%V"
+set "_version_ok=0"
+echo(!_required_bun!| findstr /R /X "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" > nul 2>&1
+if !errorlevel! equ 0 (
+    echo(!_found_bun!| findstr /R /X "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" > nul 2>&1
+    if !errorlevel! equ 0 set "_version_ok=1"
+)
+if "!_version_ok!"=="1" (
+    for /f "tokens=1-3 delims=." %%A in ("!_required_bun!") do set /a "_required_rank=%%A*1000000+%%B*1000+%%C"
+    for /f "tokens=1-3 delims=." %%A in ("!_found_bun!") do set /a "_found_rank=%%A*1000000+%%B*1000+%%C"
+    if !_found_rank! lss !_required_rank! echo [SillyBunny] Bun !_found_bun! is older than the supported !_required_bun!. Update Bun with `bun upgrade`.
+)
+endlocal
 exit /b 0
 
 :warn_ignored_compile_cache
