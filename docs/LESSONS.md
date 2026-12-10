@@ -137,7 +137,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Home page and art in the app](lessons/home-and-art-in-the-app.md) (7): Home render, thumbnails, pixel art, login art, window width
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (12): shared data root, save stubs, seen flags, saves as a test ends
-- [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (19): polling, timers, clocks, animation waits
+- [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (20): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage

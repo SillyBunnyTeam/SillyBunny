@@ -38,6 +38,12 @@
 - **Why:** The app focuses the composer on a timer after a load. That focus closes a menu, and a shortcut such as Ctrl+O does nothing in a text field. A late timer undoes `scrollIntoView()`.
 - **Guard:** none: `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
 
+## A blur that the app undoes
+
+- **Rule:** To press a key with no text field focused, focus a control that the app's own focus step skips (`.sbGreetingArtOpen` in `tests/greeting-art.e2e.js`), not `blur()` once the composer has focus.
+- **Why:** The app focuses `#send_textarea` after each load of a chat, and a chat can load twice, so a blur can come before the last focus step. The key then reaches the composer and scrolls nothing.
+- **Guard:** `tests/greeting-art.e2e.js` (`stays where a person has scrolled it with the key`)
+
 ## A field that the page focuses a moment after it opens
 
 - **Rule:** After a click that opens a field the page focuses itself, such as the search of the settings sidebar, wait for `toBeFocused()` before the spec acts on the field, and leave it with Tab, as a user does. Do not call `blur()`.
