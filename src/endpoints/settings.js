@@ -68,7 +68,12 @@ export function triggerAutoSave(handle) {
     if (!AUTOSAVE_FUNCTIONS.has(handle)) {
         const throttledAutoSave = _.throttle(() => {
             logBackupEvent('settings-autosave-fired', { handle });
-            backupUserSettings(handle, true);
+            // SillyBunny: the end of the window runs this on a timer, where a throw is uncaught and ends the server. The user can be gone by then.
+            try {
+                backupUserSettings(handle, true);
+            } catch (error) {
+                console.error(`Could not back up the settings of user ${handle}.`, error);
+            }
         }, AUTOSAVE_INTERVAL);
         AUTOSAVE_FUNCTIONS.set(handle, throttledAutoSave);
     }

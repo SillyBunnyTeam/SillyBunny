@@ -4444,6 +4444,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, Escape and focus return. |
 | Owner | UI overhaul integrator. |
 
+### `src/endpoints/settings.js` - a failed settings autosave
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/settings.js` [`triggerAutoSave()`: the callback of the throttled function] |
+| Area | Settings: the autosave backup that a settings save requests. |
+| Divergence reason | Upstream's callback runs on a timer at the end of a 10-minute window, and it throws when the folder of the user is gone by then. A throw on that timer is uncaught and ends the server, which the supervisor starts again. |
+| Target seam | `backupUserSettings()` in `src/endpoints/settings.js`, which keeps its upstream body. |
+| Adapter shape | The callback wraps its `backupUserSettings(handle, true)` call in `try` and `catch`, and logs the error with `console.error`. A settings save still answers `ok` when its backup fails. |
+| Protecting tests | `tests/settings-autosave-missing-backups.test.js`; `tests/chat-integrity-rotation.test.js`. |
+| Validation | 2026-12-10: the protecting test fails without the `try` and passes with it; root and `tests/` lint. |
+| Rollback path | Remove the `try` and `catch`. A failed autosave then throws out of the timer and stops the server. No stored data changes. |
+| Last reviewed | 2026-12-10, nightly 48638419092. |
+| Owner | Settings and conversation integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

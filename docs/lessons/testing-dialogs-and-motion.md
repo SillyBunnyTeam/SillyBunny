@@ -85,3 +85,9 @@
 - **Rule:** To prove that a step plays or skips a motion, wrap `Element.prototype.animate` before the step and count the calls on its nodes, as `recordAnimations()` in `tests/character-editor-rendering.e2e.js` does. Do not read `getAnimations()` after the step.
 - **Why:** The motion of an earlier step can still be running and counts as this one, and a motion of this step can already be over when a slow page reads it.
 - **Guard:** partial: `tests/character-editor-rendering.e2e.js`, `tests/character-folders.e2e.js` (the reduced-motion click); a new spec that reads `getAnimations()` is not found.
+
+## A box read while a menu opens is scaled
+
+- **Rule:** Read a rect, an offset or a gap of a popover or sheet after its animations have finished: `getAnimations({ subtree: true })`, then `finished` (`readIconGap()` in `tests/action-menu-viewport.e2e.js`).
+- **Why:** A popover opens by scaling from 0.96, so a rect read while it runs is scaled. A 6 px gap reads as 5.5 px, and only a slow page is still inside the motion.
+- **Guard:** partial: `tests/action-menu-viewport.e2e.js` (`keeps the same gap between its icon and its label`); another spec that reads a rect of a menu is not found.

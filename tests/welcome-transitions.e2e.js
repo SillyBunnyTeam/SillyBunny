@@ -392,6 +392,9 @@ function expectDim({ samples, backdropAlpha }, { rising }) {
 /** The length of the Navigation spring in sillybunny-motion.js, in ms. */
 const SLIDE_MS = 334;
 
+/** `MAX_RETARGETS` of dialog.js: the changes of an incoming page that the dialog follows in one slide. */
+const MAX_FOLLOWED_CHANGES = 4;
+
 /**
  * The time from the earliest start to the latest end of the motions that any frame showed, on the document timeline.
  * A motion that is retargeted must keep the end of the slide where it was, and this value does not depend on how late a frame paints.
@@ -400,6 +403,20 @@ const SLIDE_MS = 334;
 function scheduledSlideLength({ samples }) {
     const runs = samples.flatMap(sample => sample.schedule).filter(run => run.end - run.start > 1);
     return Math.max(...runs.map(run => run.end)) - Math.min(...runs.map(run => run.start));
+}
+
+/**
+ * The height motions that any frame showed, earliest first. The animations of one motion (the hold, the clips, the page slide) share its
+ * start and its end, so they are told apart by the start. A retarget that keeps the end starts at the same time as the motion it continues.
+ * @returns {{ start: number, end: number }[]}
+ */
+function distinctMotions({ samples }) {
+    const runs = samples.flatMap(sample => sample.schedule).filter(run => run.end - run.start > 1).sort((a, b) => a.start - b.start);
+    const motions = [];
+    for (const run of runs) {
+        if (!motions.length || run.start - motions.at(-1).start > 2) motions.push({ start: run.start, end: run.end });
+    }
+    return motions;
 }
 
 /**
@@ -710,7 +727,16 @@ inEngines(() => {
                 setTimeout(() => clearInterval(timer), 1500);
             }));
 
-            expect(scheduledSlideLength(live), 'the height motion ends with its own duration').toBeLessThanOrEqual(SLIDE_MS + 1);
+            // The dialog follows a change of the page by continuing its height motion to the new target, with the end where it was. Only a change
+            // that arrives when the page is within 2% of its place (187 ms into the 334 ms spring) starts the motion again, because there is
+            // nothing left to continue. A slow frame can deliver the first change that late, so the test does not ask for one motion. It asks
+            // that no motion starts before the one it follows has nearly arrived, and that the dialog follows a bounded number of changes.
+            const motions = distinctMotions(live);
+            expect(motions.length, 'the slide scheduled a height motion').toBeGreaterThan(0);
+            for (const [index, motion] of motions.slice(1).entries()) {
+                expect(motion.start - motions[index].start, `motion ${index + 2} starts only when the one before it has nearly arrived`).toBeGreaterThanOrEqual(SLIDE_MS / 2);
+            }
+            expect(motions.length, 'the dialog follows a bounded number of changes').toBeLessThanOrEqual(MAX_FOLLOWED_CHANGES + 1);
         });
 
         for (const how of ['cancel', 'close']) {

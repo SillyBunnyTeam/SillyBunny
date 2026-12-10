@@ -135,6 +135,8 @@ const assistantMenuButton = card => card.locator('button[id$="-menu"]');
 async function readIconGap(page, name) {
     const row = page.locator('.sb-action-popover .sb-action-menu-item, .sb-action-sheet .sb-action-menu-item').filter({ hasText: name });
     await expect(row).toHaveCount(1);
+    // A popover opens by scaling from 0.96, and a box read while it runs is scaled with it, which makes the gap shorter by a fraction of a pixel.
+    await row.evaluate(item => Promise.all(item.closest('.sb-action-popover, .sb-action-sheet').getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))));
     return row.evaluate((item) => {
         const icon = item.firstElementChild;
         const box = icon.getBoundingClientRect();

@@ -813,7 +813,9 @@ inEngines(() => {
             test(`stays where a person has scrolled it with the ${gesture}`, async ({ page }) => {
                 await openWatched(page);
                 expect((await viewOf(page)).holding).toBe(true);
-                await page.evaluate(() => document.activeElement?.blur());
+                // The app focuses the composer a moment after each load of a chat, and a script blur does not keep it away. A key that reaches
+                // the composer scrolls nothing. The picture's button is the one control in the chat that this focus step leaves alone.
+                await page.locator(`${FIGURES} .sbGreetingArtOpen`).focus();
                 await page.mouse.move(720, 450);
 
                 await scrollBy(page);
