@@ -21,7 +21,7 @@ const workflows = loadWorkflows(WORKFLOWS_DIRECTORY);
 const jobsOf = workflow => Object.entries(workflow.jobs ?? {});
 const stepsOf = job => job.steps ?? [];
 const isCheckout = step => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@');
-const runsNpmCi = job => stepsOf(job).some(step => /\bnpm ci\b/.test(step.run ?? ''));
+const installsDependencies = job => stepsOf(job).some(step => /\b(npm ci|bun install)\b/.test(step.run ?? ''));
 const triggersOf = workflow => Object.keys(workflow.on ?? {});
 
 // --- The token of a job that pushes a branch or opens a PR ---------------------------------------
@@ -69,13 +69,13 @@ function tokenViolations(all) {
         .map(({ key, where, token }) => `${key}: ${where} is ${JSON.stringify(token)}`));
 }
 
-// --- The checkout of a job that runs `npm ci` ---------------------------------------------------
+// --- The checkout of a job that installs dependencies (`npm ci` or `bun install`) ------------------
 
 // A scheduled, dispatched or called workflow runs in the cache scope of the default branch, which a chosen ref could poison.
 // A pull request or tag workflow has a scope of its own, but a job there still takes its ref from an expression only by name below.
 const PR_HEAD = '${{ github.event.pull_request.head.sha }}';
 const PR_REASON = 'a pull_request run: its caches are scoped to the PR merge ref, so the head SHA cannot poison the default branch; its token is read-only and no secret reaches it; `npm ci --ignore-scripts` runs no install script';
-const PR_CHECKS_JOBS = ['run-eslint', 'server-typecheck', 'run-tests', 'run-tests-windows', 'frontend-budgets', 'run-node-checks', 'run-e2e-smoke'];
+const PR_CHECKS_JOBS = ['run-eslint', 'server-typecheck', 'run-tests', 'run-tests-windows', 'frontend-budgets', 'run-bun-checks', 'run-node-checks', 'run-e2e-smoke'];
 // A checkout that takes its ref from an expression, by workflow, job and step name, with the expression and why it is safe.
 const EXPRESSION_REF_EXCEPTIONS = {
     ...Object.fromEntries(PR_CHECKS_JOBS.map(job => [`pr-checks.yml#${job}#Checkout Repository`, { ref: PR_HEAD, reason: PR_REASON }])),
@@ -86,10 +86,10 @@ const EXPRESSION_REF_EXCEPTIONS = {
     },
 };
 
-/** The checkouts of the jobs that run `npm ci`, with the key that the exception list uses. */
+/** The checkouts of the jobs that install dependencies, with the key that the exception list uses. */
 function npmCiCheckouts(all) {
     return Object.entries(all).flatMap(([name, workflow]) => jobsOf(workflow)
-        .filter(([, job]) => runsNpmCi(job))
+        .filter(([, job]) => installsDependencies(job))
         .flatMap(([jobName, job]) => stepsOf(job).filter(isCheckout).map(step => ({ key: `${name}#${jobName}#${step.name}`, step }))));
 }
 
@@ -109,7 +109,7 @@ function checkoutViolations(all) {
     return violations;
 }
 
-/** Exceptions that no checkout of a job that runs `npm ci` uses any more. */
+/** Exceptions that no checkout of a job that installs dependencies uses any more. */
 function unusedExceptions(all) {
     const used = new Set(npmCiCheckouts(all).filter(({ step }) => hasExpression(step.with?.ref)).map(({ key }) => key));
     return Object.keys(EXPRESSION_REF_EXCEPTIONS).filter(key => !used.has(key));
@@ -167,7 +167,22 @@ const REQUIRED_JOBS = {
         'check-android-version': '✅ Check Android APK Version',
         'check-whats-new': '✅ Check What\'s New',
     },
+    'pr-checks.yml': {
+        'block-default-user-state': '✅ Block tracked default-user state',
+        'run-eslint': '✅ Check ESLint on PR',
+        'server-typecheck': '✅ Check Server Types',
+        'run-tests': '✅ Run Unit Tests on PR',
+        'run-tests-windows': '✅ Run Unit Tests on Windows',
+        'frontend-budgets': '✅ Check Frontend Assets',
+        'run-bun-checks': '✅ Check Bun Runtime',
+        'run-node-checks': '✅ Check Node Runtime',
+        'run-e2e-smoke': '✅ Run E2E Smoke on PR',
+        'run-chromium-e2e': '✅ Run Chromium E2E on PR',
+    },
 };
+
+// A job that runs on `if: always()` reports a result whatever the jobs before it did, so a pull request never waits for a check that GitHub skipped.
+const ALWAYS_REPORTING = ['pr-checks.yml'];
 
 function requiredJobViolations(all, required = REQUIRED_JOBS) {
     const violations = [];
@@ -176,6 +191,9 @@ function requiredJobViolations(all, required = REQUIRED_JOBS) {
         for (const [id, expected] of Object.entries(jobs)) {
             if (workflow?.jobs?.[id]?.name !== expected) {
                 violations.push(`${name}#${id}: name is ${JSON.stringify(workflow?.jobs?.[id]?.name)}, not ${JSON.stringify(expected)}`);
+            }
+            if (ALWAYS_REPORTING.includes(name) && workflow?.jobs?.[id]?.if !== 'always()') {
+                violations.push(`${name}#${id}: if is ${JSON.stringify(workflow?.jobs?.[id]?.if)}, not "always()"`);
             }
         }
         for (const [event, trigger] of Object.entries(workflow?.on ?? {})) {
@@ -187,6 +205,28 @@ function requiredJobViolations(all, required = REQUIRED_JOBS) {
         }
     }
     return violations;
+}
+
+// --- Calls of a reusable workflow -----------------------------------------------------------------
+
+/** Local workflow calls that name a file that does not exist, pass an input the callee does not declare, or leave out a required one. */
+function callInputViolations(all) {
+    return Object.entries(all).flatMap(([name, workflow]) => jobsOf(workflow)
+        .filter(([, job]) => typeof job.uses === 'string' && job.uses.startsWith('./.github/workflows/'))
+        .flatMap(([jobName, job]) => {
+            const callee = all[path.basename(job.uses)];
+            if (!callee) {
+                return [`${name}#${jobName}: ${job.uses} does not exist`];
+            }
+            const declared = callee.on?.workflow_call?.inputs ?? {};
+            const passed = Object.keys(job.with ?? {});
+            return [
+                ...passed.filter(input => !(input in declared)).map(input => `${name}#${jobName}: passes ${input}, which ${job.uses} does not declare`),
+                ...Object.entries(declared)
+                    .filter(([input, definition]) => definition.required && !passed.includes(input))
+                    .map(([input]) => `${name}#${jobName}: leaves out ${input}, which ${job.uses} requires`),
+            ];
+        }));
 }
 
 /** A deep copy of the workflows, for a test to break one rule in. */
@@ -239,7 +279,7 @@ describe('workflow files', () => {
         });
     });
 
-    describe('a job that runs npm ci', () => {
+    describe('a job that installs dependencies', () => {
         test('checks out no ref from an expression but the named ones, and keeps no credentials', () => {
             expect(checkoutViolations(workflows)).toEqual([]);
         });
@@ -259,6 +299,7 @@ describe('workflow files', () => {
                 'e2e-chromium-shards.yml#shard',
                 'android-smoke.yml#smoke',
                 'pr-checks.yml#run-tests',
+                'pr-checks.yml#run-bun-checks',
                 'art-derive.yml#run-art-tests',
                 'release.yml#build-assets',
             ]));
@@ -368,6 +409,51 @@ describe('workflow files', () => {
             delete broken['release-checks.yml'].jobs['check-release-version'];
             broken['release-checks.yml'].on.pull_request['paths-ignore'] = ['**/*.md'];
             expect(requiredJobViolations(broken)).toHaveLength(3);
+        });
+
+        test('covers every job of the pull request checks, which report whatever the jobs before them did', () => {
+            expect(Object.keys(REQUIRED_JOBS['pr-checks.yml']).sort()).toEqual(Object.keys(workflows['pr-checks.yml'].jobs).filter(id => workflows['pr-checks.yml'].jobs[id].name?.startsWith('✅ ') && workflows['pr-checks.yml'].jobs[id].if === 'always()').sort());
+        });
+
+        test('fails on a pull request job that a condition can skip, and on a renamed Chromium E2E check', () => {
+            const broken = cloneWorkflows();
+            broken['pr-checks.yml'].jobs['run-chromium-e2e'].if = 'success()';
+            broken['pr-checks.yml'].jobs['run-e2e-smoke'].name = '✅ Run E2E Smoke';
+            expect(requiredJobViolations(broken)).toEqual([
+                'pr-checks.yml#run-e2e-smoke: name is "✅ Run E2E Smoke", not "✅ Run E2E Smoke on PR"',
+                'pr-checks.yml#run-chromium-e2e: if is "success()", not "always()"',
+            ]);
+        });
+    });
+
+    describe('a call of a reusable workflow', () => {
+        test('names a file that exists and passes the inputs that the file declares', () => {
+            expect(callInputViolations(workflows)).toEqual([]);
+        });
+
+        test('is found in the nightly, pull request and release workflows', () => {
+            const found = Object.entries(workflows).flatMap(([name, workflow]) => jobsOf(workflow)
+                .filter(([, job]) => job.uses?.startsWith('./'))
+                .map(([jobName]) => `${name}#${jobName}`));
+            expect(found).toEqual(expect.arrayContaining([
+                'nightly.yml#e2e-chromium',
+                'nightly.yml#android',
+                'nightly.yml#android-unit',
+                'pr-checks.yml#e2e-chromium',
+                'release-e2e.yml#e2e-shards',
+            ]));
+        });
+
+        test('fails on an input that the callee does not declare, a missing required input and a missing file', () => {
+            const broken = cloneWorkflows();
+            broken['nightly.yml'].jobs['e2e-chromium'].with['fail-on-flakey'] = true;
+            delete broken['pr-checks.yml'].jobs['e2e-chromium'].with['artifact-prefix'];
+            broken['release-e2e.yml'].jobs['e2e-shards'].uses = './.github/workflows/e2e-chromium-shard.yml';
+            expect(callInputViolations(broken)).toEqual([
+                'nightly.yml#e2e-chromium: passes fail-on-flakey, which ./.github/workflows/e2e-chromium-shards.yml does not declare',
+                'pr-checks.yml#e2e-chromium: leaves out artifact-prefix, which ./.github/workflows/e2e-chromium-shards.yml requires',
+                'release-e2e.yml#e2e-shards: ./.github/workflows/e2e-chromium-shard.yml does not exist',
+            ]);
         });
     });
 });
