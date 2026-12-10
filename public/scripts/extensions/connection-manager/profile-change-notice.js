@@ -293,7 +293,7 @@ const SNAPSHOT_READERS = Object.freeze({
  * snapshot: it selects no entries and changes no reading
  * @returns {Snapshot} Deep-cloned values, one per watch entry
  */
-export function readProfileSnapshot(mainApi = main_api) {
+function readProfileSnapshot(mainApi = main_api) {
     /** @type {Record<string, unknown>} */
     const values = {};
     for (const entry of PROFILE_WATCH_LIST) {

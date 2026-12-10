@@ -4,7 +4,7 @@ import { createLazyImage } from '../sillybunny-editor/lazy-image.js';
 import { buildLibraryItems, listTagChips, matchesAllTags } from './character-library.js';
 
 /** The roleplay list's batch is 50 as well, so the pickers show as many rows as a first page of that list. */
-export const CHARACTER_PICKER_PAGE_SIZE = 50;
+const CHARACTER_PICKER_PAGE_SIZE = 50;
 
 /**
  * What `openPicker` and `mountPicker` need to list the characters of the library at any size: items sorted with

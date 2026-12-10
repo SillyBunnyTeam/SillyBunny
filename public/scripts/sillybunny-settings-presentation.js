@@ -478,7 +478,7 @@ function collectRowButtons(row) {
  * element, and every category title carries the group heading class.
  * @param {HTMLElement} scope
  */
-export function adoptGroupHeadings(scope) {
+function adoptGroupHeadings(scope) {
     for (const title of scope.querySelectorAll('.sb-settings-category-heading > b > .sb-settings-category-title')) {
         const bold = title.parentElement;
         if (!bold || bold.children.length !== 1) continue;
@@ -575,7 +575,7 @@ function adoptLooseButtonRows(scope) {
 }
 
 /** @param {HTMLElement} row @param {boolean} insensitive */
-export function setRowInsensitive(row, insensitive) {
+function setRowInsensitive(row, insensitive) {
     if (row.classList.contains('is-insensitive') === insensitive) return;
     const controller = sbRowControllers.get(row);
     if (controller) {

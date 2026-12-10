@@ -15,7 +15,7 @@ const SAVE_ENDPOINT = '/api/server-admin/config/chat-completions/save';
 const TOAST_TITLE = 'Server config';
 const GROUP_ID = 'sb-openai-prompt-caching';
 
-export const SETTING_KEYS = Object.freeze({
+const SETTING_KEYS = Object.freeze({
     claudeSystemPromptCache: 'claude.enableSystemPromptCache',
     geminiSystemPromptCache: 'gemini.enableSystemPromptCache',
     cachingAtDepth: 'claude.cachingAtDepth',
@@ -80,7 +80,7 @@ export function isPromptCachingOn(settings) {
  * The depth that turning the switch on writes when there is none to write back. Depth 0 marks the last message of the
  * chat, so the cache reaches as far as it can; `config.yaml` names the same value as the one that suits most chats.
  */
-export const FIRST_ENABLE_DEPTH = 0;
+const FIRST_ENABLE_DEPTH = 0;
 
 /**
  * The keys that the master switch writes. Turning it on leaves the Gemini flag as it is: on OpenRouter a Gemini marker

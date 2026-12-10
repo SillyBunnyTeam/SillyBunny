@@ -29,13 +29,6 @@ export function listConnectionProfiles() {
     return [];
 }
 
-export function buildConnectionProfileNameMap() {
-    return new Map(
-        listConnectionProfiles()
-            .map(profile => [profile.id, profile.name || profile.id]),
-    );
-}
-
 export function getConnectionProfileDisplayName(profileId = '') {
     const normalizedProfileId = String(profileId ?? '').trim();
     if (!normalizedProfileId) {

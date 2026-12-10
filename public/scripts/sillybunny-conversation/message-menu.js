@@ -95,7 +95,7 @@ function getTrigger(item) {
     return item.querySelector(`:scope ${selector}`);
 }
 
-export function openConversationMessageMenu(trigger, { point = null, keyboard = false } = {}) {
+function openConversationMessageMenu(trigger, { point = null, keyboard = false } = {}) {
     const item = trigger.closest(MESSAGE_SELECTOR);
     const actionBar = item?.querySelector('.sb-conversation-message-actions');
     // Selection mode turns the per-message actions off; a keyboard route must not bring one back.

@@ -297,37 +297,6 @@ export function ensureEntityDateAdded(userRoot, entityType, id, fallback, now = 
 }
 
 /**
- * Non-blocking async counterpart to ensureEntityDateAdded.
- */
-export async function ensureEntityDateAddedAsync(userRoot, entityType, id, fallback, now = Date.now()) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
-    }
-
-    const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const scope = getScope(cachedStore, entityType);
-        const existing = scope.entries[id];
-        if (isValidTimestamp(existing) && !Object.hasOwn(scope.deleted, id)) {
-            return existing;
-        }
-    }
-
-    const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStoreAsync(userRoot, entityType, (scope) => {
-        let timestamp = scope.entries[id];
-        if (!isValidTimestamp(timestamp)) {
-            timestamp = scope.initialized
-                ? discoveredAt
-                : normalizeTimestamp(fallback, discoveredAt);
-            scope.entries[id] = timestamp;
-        }
-        delete scope.deleted[id];
-        return timestamp;
-    });
-}
-
-/**
  * Assigns a new immutable date-added timestamp after an entity file is created.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.

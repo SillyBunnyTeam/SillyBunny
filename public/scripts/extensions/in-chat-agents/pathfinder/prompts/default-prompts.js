@@ -3,7 +3,7 @@
  */
 
 /** @type {import('./prompt-store.js').PipelinePrompt} */
-export const CANDIDATE_SELECTOR_PROMPT = {
+const CANDIDATE_SELECTOR_PROMPT = {
     id: 'candidate-selector',
     name: 'Candidate Selector',
     description: 'First-pass selection of potentially relevant lorebook entries based on narrative context',
@@ -57,7 +57,7 @@ Return a JSON array of entry names that should be retrieved. Format:
 };
 
 /** @type {import('./prompt-store.js').PipelinePrompt} */
-export const RELEVANCE_FILTER_PROMPT = {
+const RELEVANCE_FILTER_PROMPT = {
     id: 'relevance-filter',
     name: 'Relevance Filter',
     description: 'Second-pass filtering to select the most relevant entries from candidates',
@@ -110,7 +110,7 @@ Return a JSON array of entry names to include. Format:
 };
 
 /** @type {import('./prompt-store.js').Pipeline} */
-export const DEFAULT_PIPELINE = {
+const DEFAULT_PIPELINE = {
     id: 'default',
     name: 'Two-Stage Predictive Retrieval',
     description: 'Candidate selection followed by relevance filtering',
@@ -138,7 +138,7 @@ export const DEFAULT_PIPELINE = {
 };
 
 /** @type {import('./prompt-store.js').Pipeline} */
-export const SINGLE_PASS_PIPELINE = {
+const SINGLE_PASS_PIPELINE = {
     id: 'single-pass',
     name: 'Single-Pass Selection',
     description: 'Quick candidate selection without filtering (faster, less precise)',

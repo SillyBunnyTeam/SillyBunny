@@ -16,7 +16,7 @@ let installed = false;
 /**
  * @param {HTMLElement} list The `.ui-autocomplete` element.
  */
-export function clampAutocompleteList(list) {
+function clampAutocompleteList(list) {
     if (!(list instanceof HTMLElement) || !list.getClientRects().length) return;
     const { width, height, left: originX, top: originY } = getVisibleViewportRect();
 

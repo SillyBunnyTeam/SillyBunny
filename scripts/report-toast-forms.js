@@ -17,10 +17,10 @@ import { NOTIFICATION_FORM, TOAST_FORM } from '../public/scripts/sillybunny-toas
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
 
-export const RUN_TIME_FORM = 'run time';
+const RUN_TIME_FORM = 'run time';
 
 /** A literal text of this many characters or more is left to run time. At 0.6em for a character that is 27em, under the 34em limit. */
-export const ESTIMATED_TOAST_MAX_CHARACTERS = 45;
+const ESTIMATED_TOAST_MAX_CHARACTERS = 45;
 
 const TOAST_KINDS = new Set(['info', 'success', 'warning', 'error']);
 const FORM_ORDER = [TOAST_FORM, NOTIFICATION_FORM, RUN_TIME_FORM];
@@ -213,7 +213,7 @@ const isBooleanLiteral = (node, value) => node.type === 'Literal' && node.value 
  * @param {{ arguments: object[] }} call The `CallExpression` of a toastr call.
  * @returns {Prediction}
  */
-export function predictCall(call) {
+function predictCall(call) {
     const [message, title, optionsNode] = call.arguments;
     if (call.arguments.some(argument => argument.type === 'SpreadElement')) {
         return { form: RUN_TIME_FORM, reason: 'spread arguments' };

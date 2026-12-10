@@ -14,7 +14,7 @@ import { isServerPluginUpdateSupervised } from './server-plugin-update-ipc.js';
 const require = createRequire(import.meta.url);
 const lockfile = require('proper-lockfile');
 
-export const SERVER_PLUGIN_UPDATE_API_VERSION = 1;
+const SERVER_PLUGIN_UPDATE_API_VERSION = 1;
 export const SERVER_PLUGIN_RELEASE_MARKER = '.sillybunny-release.json';
 export const SERVER_PLUGIN_UPDATE_DIRECTORY = '.server-plugin-updates';
 export const SERVER_PLUGIN_BACKUP_DIRECTORY = '.server-plugin-backups';
@@ -34,7 +34,7 @@ const UNSUPPORTED_DIRECTORY_SYNC_ERRORS = new Set(['EBADF', 'EINVAL', 'EISDIR', 
 const WINDOWS_FILE_SYNC_RETRY_DELAYS_MS = [0, 50, 125, 250];
 const WINDOWS_FILE_SYNC_RETRY_ERRORS = new Set(['EACCES', 'EBUSY', 'EPERM']);
 
-export class ServerPluginUpdateError extends Error {
+class ServerPluginUpdateError extends Error {
     constructor(status, code, message) {
         super(message);
         this.name = 'ServerPluginUpdateError';

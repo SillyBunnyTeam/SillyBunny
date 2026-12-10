@@ -56,7 +56,7 @@ import { tryWriteFileSync } from './util.js';
 export const MARKER_FILE_NAME = 'migration-in-progress.json';
 export const DONE_MARKER_FILE_NAME = 'migration-done.json';
 export const BACKUP_FOLDER_NAME = '_conversation_migration';
-export const BACKUP_FILE_NAME = 'sillybunny_conversation.json';
+const BACKUP_FILE_NAME = 'sillybunny_conversation.json';
 
 /** A failed migration is tried again on a later request, but not on every request. */
 export const RETRY_AFTER_MS = 60_000;

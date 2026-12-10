@@ -77,7 +77,7 @@ async function toBytes(content) {
  * The pin of the files that a card or a pack entry derives: what the manifest held for them before their masters were delivered.
  * @param {any} asset A card entry, a pack entry or a pin.
  */
-export function pinnedFrom(asset) {
+function pinnedFrom(asset) {
     const outputs = asset.type === 'pack' ? Object.values(asset.frames).flatMap((frame) => frame.outputs) : asset.outputs;
     return { type: 'pinned', key: null, reason: 'Built elsewhere.', outputs: outputs.map(({ path, sha256: digest }) => ({ path, sha256: digest })) };
 }

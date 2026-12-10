@@ -8,8 +8,8 @@
 import { USER_REACTOR, readReactions } from './reaction-model.js';
 
 /** Reactions older than this many messages of the transcript are not worth a line. */
-export const REACTION_CONTEXT_MESSAGES = 8;
-export const REACTION_CONTEXT_MAX_LINES = 6;
+const REACTION_CONTEXT_MESSAGES = 8;
+const REACTION_CONTEXT_MAX_LINES = 6;
 const QUOTE_LENGTH = 48;
 
 function quote(text) {

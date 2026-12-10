@@ -129,7 +129,7 @@ export function makeEntry(kind, args, ts = Date.now(), stack) {
     };
 }
 
-export function isFailedStatus(status) {
+function isFailedStatus(status) {
     return status >= 400;
 }
 

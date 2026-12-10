@@ -533,7 +533,7 @@ export function resolveThemeBarState(doc = document) {
  * @param {Document} doc
  * @returns {{ color: string, foreground: string } | null}
  */
-export function resolveHeaderBarColors(doc = document) {
+function resolveHeaderBarColors(doc = document) {
     const topBar = doc?.getElementById?.('top-bar');
     const getStyle = doc?.defaultView?.getComputedStyle;
     if (!topBar || typeof getStyle !== 'function') {

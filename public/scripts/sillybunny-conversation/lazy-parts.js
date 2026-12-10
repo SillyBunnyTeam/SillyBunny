@@ -38,7 +38,7 @@ export function createLazyPart(importPart) {
 }
 
 /** The worker, the asides and the reply stream. */
-export const conversationRuntime = createLazyPart(() => import('./runtime.js'));
+const conversationRuntime = createLazyPart(() => import('./runtime.js'));
 
 /**
  * The interface: the list, the header, the timeline, the composer, the pickers, the selection mode and the details window.
@@ -57,7 +57,7 @@ const WORKSPACE_INTENT_SELECTOR = '#sb-mode-toggle, #sb-mode-menu';
 const INTENT_EVENTS = ['pointerover', 'focusin', 'touchstart'];
 
 /** Starts loading the workspace and the runtime without opening anything, so that the open that follows finds them. A failed load is tried again by the next call. */
-export function prefetchConversationWorkspace() {
+function prefetchConversationWorkspace() {
     if (conversationWorkspace.loaded) {
         return;
     }

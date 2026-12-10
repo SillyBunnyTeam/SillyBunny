@@ -16,7 +16,7 @@ const WINDOWS_ONLY_DEFAULT_DIRECTORY_RULE = 'on Windows only the default compile
  * @param {{ platform?: NodeJS.Platform }} [options]
  * @returns {boolean} True when the directory may hold the compile cache
  */
-export function isPrivateCacheDirectory(directory, { platform = process.platform } = {}) {
+function isPrivateCacheDirectory(directory, { platform = process.platform } = {}) {
     if (platform === 'win32' || typeof process.getuid !== 'function') {
         return true;
     }

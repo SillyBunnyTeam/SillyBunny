@@ -29,11 +29,11 @@ export const SUPERVISOR_RELOAD_EXIT_CODE = 77;
 export const SERVER_CRASH_EXIT_CODE = 1;
 export const SUPERVISED_ENV = 'SILLYBUNNY_SUPERVISED';
 export const LAUNCHER_ENV = 'SILLYBUNNY_LAUNCHER';
-export const ANDROID_APP_ENV = 'SILLYBUNNY_ANDROID_APP';
+const ANDROID_APP_ENV = 'SILLYBUNNY_ANDROID_APP';
 const SERVER_PLUGINS_ENV = 'SILLYTAVERN_ENABLESERVERPLUGINS';
 export const SUPERVISOR_SHUTDOWN_MESSAGE = 'sillybunny:shutdown';
 export const SUPERVISOR_FORCE_KILL_TIMEOUT_MS = 5000;
-export const SERVER_PLUGIN_ACTIVATION_TIMEOUT_MS = 150_000;
+const SERVER_PLUGIN_ACTIVATION_TIMEOUT_MS = 150_000;
 export const SERVER_PLUGIN_PREPARE_LEASE_MS = 2 * 60_000;
 export const SUPERVISOR_CRASH_RESTART_DELAY_MS = 1000;
 export const SUPERVISOR_CRASH_RESTART_LIMIT = 5;
@@ -144,7 +144,7 @@ function resolveConfigPathFromArgv(argv, defaultConfigPath) {
  * @param {string[]} [options.argv] Process argv for `--configPath` / `--global`
  * @returns {boolean} True when server plugins are enabled or cannot be confirmed disabled
  */
-export function isServerPluginsEnabledForSupervisor(env = process.env, options = {}) {
+function isServerPluginsEnabledForSupervisor(env = process.env, options = {}) {
     if (typeof options.enableServerPlugins === 'boolean') {
         return options.enableServerPlugins;
     }
