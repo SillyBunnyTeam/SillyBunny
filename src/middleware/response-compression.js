@@ -9,7 +9,7 @@ import compression from 'compression';
 import mime from 'mime-types';
 
 import { hasForwardingHeaders, isLoopbackAddress } from '../loopback-request.js';
-import { isBunRuntime, isNativeTermuxEnvironment } from '../runtime.js';
+import { isNativeTermuxEnvironment } from '../runtime.js';
 import { getConfigValue } from '../util.js';
 
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -363,13 +363,13 @@ function parseEncodingQuality(rawHeader, encodingName) {
 }
 
 /**
- * Selects the preferred static encoding (`br` on Node, `gzip` on Bun) from `Accept-Encoding`.
+ * Selects the preferred static encoding (`br` by default, or `gzip` when `preferGzip` is true) from `Accept-Encoding`.
  * @param {string | string[] | undefined} acceptEncoding Raw header
  * @param {object} [options]
- * @param {boolean} [options.preferGzip] Prefer gzip over brotli
+ * @param {boolean} [options.preferGzip=false] Prefer gzip over brotli
  * @returns {'br' | 'gzip' | null}
  */
-function negotiateStaticEncoding(acceptEncoding, { preferGzip = isBunRuntime() } = {}) {
+function negotiateStaticEncoding(acceptEncoding, { preferGzip = false } = {}) {
     const raw = Array.isArray(acceptEncoding) ? acceptEncoding.join(', ') : String(acceptEncoding || '');
     if (!raw) {
         return null;
@@ -1197,7 +1197,7 @@ function attachStaticCompressionCapture(request, response) {
  * @param {object} [options]
  * @param {ReturnType<typeof createStaticCompressionCache>} [options.cache]
  * @param {unknown} [options.loopbackBypass]
- * @param {boolean} [options.preferGzip]
+ * @param {boolean} [options.preferGzip=false]
  * @param {NodeJS.ProcessEnv} [options.env]
  * @param {(res: import('express').Response, filePath: string, stat: fs.Stats) => void} [options.setHeaders]
  * @param {(filePath: string, stat: fs.Stats) => boolean} [options.canServe] Called with the resolved absolute path and its
@@ -1209,7 +1209,7 @@ function attachStaticCompressionCapture(request, response) {
 export function createCompressedStaticMiddleware(rootDir, {
     cache = getDefaultStaticCompressionCache(),
     loopbackBypass,
-    preferGzip = isBunRuntime(),
+    preferGzip = false,
     env = process.env,
     setHeaders,
     canServe,
