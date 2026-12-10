@@ -12,7 +12,7 @@
 import { FIXTURES } from './fixture-data.js';
 import { closeDialogs, closeFrame, closeMenus, DIALOG_FRAME, oncePerPage, openAuditChat, settleFrame, WINDOW_FRAME, within } from './dialog-steps.js';
 import { openCharacterEditor } from './header-steps.js';
-import { chooseMenuItem, openExtensionsList, selectBackend } from './steps.js';
+import { chooseMenuItem, clickLikeUser, openExtensionsList, selectBackend } from './steps.js';
 import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
@@ -80,7 +80,7 @@ async function chooseScraper(page, name) {
     });
     await openAuditChat(page);
     // The Data Bank is reached through the control that the Extensions menu binds, which no visible button stands for.
-    await page.evaluate(() => document.getElementById('manageAttachments').click());
+    await clickLikeUser(page, '#manageAttachments');
     await page.locator(within(WINDOW_FRAME, '.dataBankAttachments .openActionModalButton')).first().click();
     await page.locator(within(WINDOW_FRAME, '.actionButtonsModal .actionButton')).filter({ hasText: name }).click();
     await settleFrame(page, DIALOG_FRAME);
@@ -242,7 +242,7 @@ export const surfaces = [
                 void set.qrList[0].onTransfer();
             }, FIXTURES['quick-replies'].main.name);
         },
-        sources: [`${SCRIPTS}/extensions/quick-reply/src/QuickReply.js`, ...UTILITY_SOURCES],
+        sources: [`${SCRIPTS}/extensions/quick-reply/src/QuickReply.js`, `${SCRIPTS}/extensions/quick-reply/src/QuickReplySet.js`, ...UTILITY_SOURCES],
     }),
     ...[
         ['web', 'Web', 'Web scraper (a list of addresses in one stacked entry row)', '[data-sb-editor-field="scrape-source"] textarea, [data-sb-editor-field="scrape-source"] input'],
@@ -309,7 +309,7 @@ export const surfaces = [
         async open(page) {
             await closeDialogs(page);
             await openAuditChat(page);
-            await page.evaluate(() => document.querySelector('#chat .mes .mes_screenshot').click());
+            await clickLikeUser(page, '#chat .mes .mes_screenshot');
             await settleFrame(page, DIALOG_FRAME);
         },
         sources: [`${ADAPTERS}/misc-dialogs.js`],
@@ -481,7 +481,7 @@ export const surfaces = [
                 }
             });
             await page.locator('#world_batch_import_embedded').waitFor({ state: 'attached' });
-            await page.evaluate(() => document.getElementById('world_batch_import_embedded').click());
+            await clickLikeUser(page, '#world_batch_import_embedded');
             await settleFrame(page, DIALOG_FRAME);
         },
         sources: [`${SCRIPTS}/world-info.js`, `${ADAPTERS}/preset-lorebook-dialogs.js`],
@@ -574,7 +574,7 @@ export const surfaces = [
                 }
             }, FIXTURES['connection-profile'].id);
             await page.waitForFunction(id => !document.getElementById(id).classList.contains('disabled') && !document.getElementById(id).hasAttribute('disabled'), button);
-            await page.evaluate(id => document.getElementById(id).click(), button);
+            await clickLikeUser(page, `#${button}`);
             await settleFrame(page, DIALOG_FRAME);
         },
         sources: [`${SCRIPTS}/extensions/connection-manager/sillybunny-dialogs.js`, `${SCRIPTS}/extensions/connection-manager/index.js`],

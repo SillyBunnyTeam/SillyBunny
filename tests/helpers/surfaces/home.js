@@ -75,13 +75,32 @@ async function windowSettled(page) {
         }
         // A loop that never ends (a spinner, a blink) would hold the wait for ever, so only motion that ends counts.
         const moving = surface.getAnimations({ subtree: true }).some(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
-        // A lazy image starts to load only when it is shown inside the viewport. One that is off screen, hidden or without a box has not started, and would hold the wait for ever.
+        // A lazy image starts to load only when it is shown inside the viewport and inside every scroller around it. One that is off screen, clipped by
+        // a scroller, hidden or without a box has not started, and would hold the wait for ever (a list taller than its window clips its last rows).
+        const clipped = (image) => {
+            let { top, bottom, left, right } = image.getBoundingClientRect();
+            top = Math.max(top, 0);
+            left = Math.max(left, 0);
+            bottom = Math.min(bottom, innerHeight);
+            right = Math.min(right, innerWidth);
+            for (let ancestor = image.parentElement; ancestor; ancestor = ancestor.parentElement) {
+                const style = getComputedStyle(ancestor);
+                if (/auto|scroll|hidden|clip/.test(`${style.overflowX}${style.overflowY}`)) {
+                    const box = ancestor.getBoundingClientRect();
+                    top = Math.max(top, box.top);
+                    left = Math.max(left, box.left);
+                    bottom = Math.min(bottom, box.bottom);
+                    right = Math.min(right, box.right);
+                }
+            }
+            return bottom > top && right > left;
+        };
         const waiting = [...surface.querySelectorAll('img')].some((image) => {
             if (image.complete) {
                 return false;
             }
             const box = image.getBoundingClientRect();
-            const shown = box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && getComputedStyle(image).visibility !== 'hidden';
+            const shown = box.width > 0 && box.height > 0 && clipped(image) && getComputedStyle(image).visibility !== 'hidden';
             return image.loading !== 'lazy' || shown;
         });
         return !moving && !waiting;
@@ -480,6 +499,7 @@ const home = {
     root: HOME,
     open: openHome,
     ready: HOME_SHOWN,
+    readyBeforeOpen: 'the app boots on Home, so the menu button of the Home panel is shown before the step runs',
     states: [
         {
             // The boot of a run shows the tile (its checklist has the character step done, which the character fixture

@@ -12,6 +12,8 @@ import { FIXTURES } from './fixture-data.js';
 import { openCharacterEditor } from './header-steps.js';
 import { chooseMenuItem } from './steps.js';
 import { settle } from './settle.js';
+import { chooseItem, openAuditConversation, openFrom } from './menu-steps.js';
+import { openPage } from '../../support/app/open.js';
 
 const SCRIPTS = 'public/scripts';
 const POPUP_ALERT = 'dialog.popup.sb-dialog--alert[open]:not([closing])';
@@ -106,6 +108,34 @@ export const surfaces = [
         },
         sources: [`${SCRIPTS}/welcome-screen.js`, `${SCRIPTS}/sillybunny-home/menu.js`, `${SCRIPTS}/popup.js`],
         primaryFlow: true,
+    }),
+    alert({
+        id: 'usage-stats',
+        title: 'Popup text (Usage Stats: the figures of the account, opened from the Data and Security page)',
+        root: POPUP_ALERT,
+        ready: `${POPUP_ALERT} .rm_stat_block`,
+        async open(page) {
+            await closeDialogs(page);
+            await openPage(page, 'right:data-security');
+            await page.locator('[data-sb-panel="data-security"] button:has-text("Usage Stats")').click();
+            await settleFrame(page, POPUP_ALERT);
+        },
+        sources: [`${SCRIPTS}/stats.js`, `${SCRIPTS}/sillybunny-data-security.js`, `${SCRIPTS}/popup.js`],
+    }),
+    alert({
+        id: 'conversation-delete',
+        title: 'Popup confirm (Delete the conversation with the character?, opened from the Conversation menu)',
+        root: POPUP_ALERT,
+        ready: [`${POPUP_ALERT} .popup-button-ok`, `${POPUP_ALERT} .popup-button-cancel`],
+        needs: ['character'],
+        async open(page) {
+            await closeDialogs(page);
+            await openAuditConversation(page);
+            await openFrom(page, '[data-sb-conversation-action="open-conversation-menu"]');
+            // The dialog is only shown: the audit never answers it, so the conversation stays.
+            await chooseItem(page, 'Delete Conversation', POPUP_ALERT);
+        },
+        sources: [`${SCRIPTS}/sillybunny-conversation/dialogs.js`, `${SCRIPTS}/sillybunny-conversation/chrome.js`, `${SCRIPTS}/popup.js`],
     }),
     alert({
         id: 'home-chat-rename',

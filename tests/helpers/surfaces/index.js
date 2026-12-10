@@ -60,6 +60,9 @@
  * @property {boolean} [primaryFlow] The surface is part of a primary flow, so the small-phone viewports apply to it.
  * @property {boolean} [overlay] The surface is an overlay (a window, sheet or menu) although its family is not an overlay family, so the overlay viewports apply to it as well.
  * @property {boolean} [upstreamMarkup] An A surface whose markup is upstream's, restyled by SillyBunny.
+ * @property {string} [readyBeforeOpen] Why the surface's `ready` is already shown in the booted page, before `open` runs (the app boots on
+ * Home, so Home and the top bar are open at boot). The smoke check proves that `ready` differs from the open step, and skips that proof for a
+ * surface that names its reason here.
  */
 
 import fs from 'node:fs';
@@ -70,7 +73,7 @@ import { BACKENDS, DEFAULT_BACKEND, EDITOR_TYPES, FAMILIES, ID_PATTERN, NEEDS, O
 
 export { BACKENDS, DEFAULT_BACKEND, EDITOR_TYPES, FAMILIES, NEEDS, OWNER_CLASSES };
 
-const ALLOWED_KEYS = new Set(['id', 'family', 'owner', 'title', 'root', 'open', 'close', 'states', 'masks', 'viewports', 'needs', 'sources', 'editorType', 'backends', 'primaryFlow', 'overlay', 'upstreamMarkup', 'ready']);
+const ALLOWED_KEYS = new Set(['id', 'family', 'owner', 'title', 'root', 'open', 'close', 'states', 'masks', 'viewports', 'needs', 'sources', 'editorType', 'backends', 'primaryFlow', 'overlay', 'upstreamMarkup', 'ready', 'readyBeforeOpen']);
 const STATE_KEYS = new Set(['id', 'open', 'root', 'ready', 'viewports']);
 const STATE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -217,6 +220,12 @@ export function validateSurfaces(surfaces = SURFACES) {
         }
         if (surface.upstreamMarkup !== undefined && typeof surface.upstreamMarkup !== 'boolean') {
             problem('upstreamMarkup must be true or false.');
+        }
+        if (surface.readyBeforeOpen !== undefined && !isText(surface.readyBeforeOpen)) {
+            problem('readyBeforeOpen must say why the ready elements are shown before the open step runs.');
+        }
+        if (surface.readyBeforeOpen !== undefined && surface.ready === undefined) {
+            problem('readyBeforeOpen is only for a surface that has a ready.');
         }
         if (surface.ready !== undefined && !isReady(surface.ready)) {
             problem('ready must be a selector, a non-empty list of selectors, or a function of the context.');

@@ -442,7 +442,7 @@ const chatsArchive = {
     ],
     masks: [`${ARCHIVE} .sbca-row .ds-entity-row__subtitle`],
     needs: ['character', 'characters-many', 'archived-chats'],
-    sources: [`${EXTENSIONS}/sillybunny-chats-archive/src/ui/list.js`, `${EXTENSIONS}/sillybunny-chats-archive/src/ui/rows.js`, `${EXTENSIONS}/sillybunny-chats-archive/src/ui/selection.js`],
+    sources: [`${EXTENSIONS}/sillybunny-chats-archive/src/ui/archive.js`, `${EXTENSIONS}/sillybunny-chats-archive/src/ui/list.js`, `${EXTENSIONS}/sillybunny-chats-archive/src/ui/rows.js`, `${EXTENSIONS}/sillybunny-chats-archive/src/ui/selection.js`],
 };
 
 const HISTORY_ROWS = '.sb-chat-history-row';

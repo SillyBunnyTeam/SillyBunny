@@ -212,9 +212,10 @@ export const AUDIT_FOLDERS = Object.freeze([
  * Gives the page of the audit persona two folders and files the audit conversation in the first. The folders are the
  * page's own: the answer of `/folders/get` is replaced for this page, so the account that every surface of a run shares
  * keeps none, and the page reads the file again at once. Run it after `openAuditConversation()`. A surface that goes on to
- * change a folder would send the change to the real route, which does not know these folders.
+ * change a folder would send the change to the real route, which does not know these folders. `alsoInFirstFolder` lists the ids of
+ * other conversations to file in the first folder.
  */
-export async function showAuditConversationFolders(page) {
+export async function showAuditConversationFolders(page, { alsoInFirstFolder = [] } = {}) {
     const { personaId, conversationId } = await page.evaluate(async (avatar) => {
         const { getRequestHeaders } = await import('/script.js');
         const { user_avatar: personaId } = await import('/scripts/personas.js');
@@ -226,7 +227,8 @@ export async function showAuditConversationFolders(page) {
         }
         return { personaId, conversationId: conversation.id };
     }, FIXTURES.character.avatar);
-    const file = { version: 1, personas: { [personaId]: { folders: AUDIT_FOLDERS, members: { [conversationId]: AUDIT_FOLDERS[0].id } } } };
+    const members = Object.fromEntries([conversationId, ...alsoInFirstFolder].map(id => [id, AUDIT_FOLDERS[0].id]));
+    const file = { version: 1, personas: { [personaId]: { folders: AUDIT_FOLDERS, members } } };
     await page.route('**/api/sillybunny-conversation/folders/get', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(file) }));
     await page.evaluate(async () => {
         const { conversationFolders } = await import('/scripts/sillybunny-conversation/conversation-folders-browser.js');
@@ -234,6 +236,34 @@ export async function showAuditConversationFolders(page) {
     });
     await page.locator(`#sb_conversation_list_items [data-section="folder:${AUDIT_FOLDERS[0].id}"]`).waitFor({ state: 'attached' });
     await settle(page);
+}
+
+/**
+ * Gives the Conversation list two rows in each of its three sections, so that a row can move within a section and across sections: two
+ * favourites, the first folder with the audit conversation and one more, and two conversations in no folder. The others are made from the
+ * characters of the `characters-many` need, and run on the page's own persona like the audit conversation. Run it after
+ * `openAuditConversation()`, with the `character` and `characters-many` needs.
+ */
+export async function showAuditConversationSections(page) {
+    const avatars = FIXTURES['characters-many'].characters.slice(0, 5).map(character => character.avatar);
+    const ids = [];
+    for (const avatar of avatars) {
+        const { conversationId } = await seedConversation(page, { avatar, chats: [{ messages: alternatingMessages(['A second row of the list.', 'Yes, a row to move.']) }] });
+        ids.push(conversationId);
+    }
+    // The first two are favourites; the third is filed in the first folder with the audit conversation; the last two stay in no folder.
+    await page.evaluate(async (favorites) => {
+        const { getRequestHeaders } = await import('/script.js');
+        for (const id of favorites) {
+            const response = await fetch('/api/sillybunny-conversation/update', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ id, patch: { favorite: true } }) });
+            if (!response.ok) {
+                throw new Error(`The conversation ${id} could not be made a favourite (${response.status}).`);
+            }
+        }
+        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+        await conversationData.refresh();
+    }, ids.slice(0, 2));
+    await showAuditConversationFolders(page, { alsoInFirstFolder: [ids[2]] });
 }
 
 /**
