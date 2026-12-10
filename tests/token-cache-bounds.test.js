@@ -17,10 +17,15 @@ await jest.unstable_mockModule('../public/lib.js', () => ({
     localforage: { createInstance: () => mockStore },
 }));
 
+const eventListeners = new Map();
 await jest.unstable_mockModule('../public/script.js', () => ({
     characters: [],
-    event_types: {},
-    eventSource: { on: jest.fn() },
+    event_types: { CHAT_DELETED: 'chat_deleted' },
+    eventSource: {
+        on: jest.fn((eventName, handler) => {
+            eventListeners.set(eventName, handler);
+        }),
+    },
     main_api: 'openai',
     nai_settings: {},
     online_status: 'no_connection',
@@ -231,5 +236,35 @@ describe('token cache bounds', () => {
         const newestIds = entryIds(saved['old-chat-29']);
         expect(newestIds.slice(0, -1)).toEqual(Array.from({ length: 499 }, (_, i) => 29_000 + 201 + i));
         expect(newestIds.at(-1)).toBe(hashIds.get(JSON.stringify(message(0))));
+    });
+
+    test('CHAT_DELETED drops only the deleted chat bucket from memory and storage', async () => {
+        await initTokenizers();
+        const onChatDeleted = eventListeners.get('chat_deleted');
+        expect(typeof onChatDeleted).toBe('function');
+
+        useChat('chat-0');
+        expect(countRange(0, 3)).toBe(3);
+        useChat('chat-1');
+        expect(countRange(10, 13)).toBe(3);
+
+        mockStore.setItem.mockClear();
+        onChatDeleted('chat-0');
+        await Promise.resolve();
+
+        expect(mockStore.setItem).toHaveBeenCalledTimes(1);
+        const [storeKey, saved] = mockStore.setItem.mock.calls[0];
+        expect(storeKey).toBe('tokenCache');
+        expect(Object.keys(saved)).toEqual(['chat-1']);
+
+        mockStore.setItem.mockClear();
+        onChatDeleted('chat-missing');
+        await Promise.resolve();
+        expect(mockStore.setItem).not.toHaveBeenCalled();
+
+        useChat('chat-1');
+        expect(countRange(10, 13)).toBe(0);
+        useChat('chat-0');
+        expect(countRange(0, 3)).toBe(3);
     });
 });

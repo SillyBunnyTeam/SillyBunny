@@ -41,9 +41,41 @@ const isCoreSource = source => String(source).startsWith('core:');
 let instance;
 export { instance as MacroEngine };
 
-// SillyBunny: bound the CST parse LRU cache so repeated macro evaluations skip Chevrotain lexing/parsing without leaking memory.
+// SillyBunny: bound the CST parse LRU cache by entry count and estimated memory so dense macro templates cannot pin large CST trees.
 const MAX_CST_PARSE_CACHE_ENTRIES = 512;
-const MAX_CST_PARSE_CACHE_KEY_LENGTH = 262144;
+const MAX_CST_PARSE_CACHE_KEY_LENGTH = 65536;
+const MAX_CST_PARSE_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_CST_PARSE_CACHE_ENTRY_BYTES = 4 * 1024 * 1024;
+
+function estimateCstParseResultBytes(text, parsed) {
+    let bytes = 64 + text.length * 2;
+    const stack = parsed?.cst ? [parsed.cst] : [];
+    while (stack.length > 0) {
+        const item = stack.pop();
+        if (!item || typeof item !== 'object') {
+            continue;
+        }
+        if (typeof item.image === 'string') {
+            bytes += 192 + item.image.length * 2;
+            continue;
+        }
+        bytes += 320;
+        const children = item.children;
+        if (children && typeof children === 'object') {
+            for (const list of Object.values(children)) {
+                if (!Array.isArray(list)) {
+                    continue;
+                }
+                for (let i = 0; i < list.length; i++) {
+                    stack.push(list[i]);
+                }
+            }
+        }
+    }
+    const errorCount = (parsed?.lexingErrors?.length ?? 0) + (parsed?.parserErrors?.length ?? 0);
+    bytes += errorCount * 256;
+    return bytes;
+}
 
 class MacroEngine {
     /** @type {MacroEngine} */ static #instance;
@@ -55,9 +87,10 @@ class MacroEngine {
     #postProcessors = [];
     // SillyBunny: tracks non-core processors so plain strings can skip lexing when only core processors exist.
     #customProcessorCount = 0;
-    // SillyBunny: bounded 512-entry LRU mapping preprocessed macro text to immutable Chevrotain parse results.
-    /** @type {Map<string, ReturnType<typeof MacroParser.parseDocument>>} */
+    // SillyBunny: entry- and byte-bounded LRU mapping preprocessed macro text to immutable Chevrotain parse results.
+    /** @type {Map<string, { parsed: ReturnType<typeof MacroParser.parseDocument>, bytes: number }>} */
     #parseCache = new Map();
+    #parseCacheBytes = 0;
 
     constructor() {
         this.#registerCorePreProcessors();
@@ -65,7 +98,7 @@ class MacroEngine {
     }
 
     /**
-     * SillyBunny: parses a preprocessed macro document using a bounded 512-entry LRU cache.
+     * SillyBunny: parses a preprocessed macro document using an entry- and byte-bounded LRU cache.
      * Chevrotain CST nodes are read-only during MacroCstWalker evaluation.
      * @param {string} text
      * @returns {ReturnType<typeof MacroParser.parseDocument>}
@@ -79,15 +112,30 @@ class MacroEngine {
         if (cached !== undefined) {
             this.#parseCache.delete(text);
             this.#parseCache.set(text, cached);
-            return cached;
+            return cached.parsed;
         }
 
         const parsed = MacroParser.parseDocument(text);
-        if (this.#parseCache.size >= MAX_CST_PARSE_CACHE_ENTRIES) {
-            const oldestKey = this.#parseCache.keys().next().value;
-            this.#parseCache.delete(oldestKey);
+        const entryBytes = estimateCstParseResultBytes(text, parsed);
+        if (entryBytes > MAX_CST_PARSE_CACHE_ENTRY_BYTES) {
+            return parsed;
         }
-        this.#parseCache.set(text, parsed);
+        while (
+            this.#parseCache.size > 0
+            && (
+                this.#parseCache.size >= MAX_CST_PARSE_CACHE_ENTRIES
+                || this.#parseCacheBytes + entryBytes > MAX_CST_PARSE_CACHE_BYTES
+            )
+        ) {
+            const oldestKey = this.#parseCache.keys().next().value;
+            const oldest = this.#parseCache.get(oldestKey);
+            this.#parseCache.delete(oldestKey);
+            if (oldest) {
+                this.#parseCacheBytes = Math.max(0, this.#parseCacheBytes - oldest.bytes);
+            }
+        }
+        this.#parseCache.set(text, { parsed, bytes: entryBytes });
+        this.#parseCacheBytes += entryBytes;
         return parsed;
     }
 
@@ -96,6 +144,7 @@ class MacroEngine {
      */
     clearParseCache() {
         this.#parseCache.clear();
+        this.#parseCacheBytes = 0;
     }
 
     /**
@@ -104,6 +153,14 @@ class MacroEngine {
      */
     getParseCacheSize() {
         return this.#parseCache.size;
+    }
+
+    /**
+     * SillyBunny: returns the estimated byte size of the CST parse LRU cache.
+     * @returns {number}
+     */
+    getParseCacheBytes() {
+        return this.#parseCacheBytes;
     }
 
     /**

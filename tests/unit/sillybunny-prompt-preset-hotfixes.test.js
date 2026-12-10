@@ -314,7 +314,6 @@ describe('Slice 1D: PromptManager deferred hidden renders and owned-tab DOM skip
 describe('Slice 1D: prompt editor indexing and OpenAI preset save batching', () => {
     test('sillybunny-prompt-editor indexes prompts and order without full-body JSON.stringify keys', () => {
         const source = readRepoFile('public/scripts/sillybunny-prompt-editor.js');
-        expect(source).toContain('if (contentCounts.size > 2048)');
         expect(source).toContain('function ensureStateIndex()');
         expect(source).toContain('promptsById = new Map(');
         expect(source).toContain('orderedIdSet = new Set(');

@@ -222,11 +222,6 @@
     pointer-events: auto;
 }
 
-body.sb-topbar-dragging {
-    -webkit-user-select: none;
-    user-select: none;
-}
-
 #sb-topbar-stack {
     position: relative;
     /* The stack is the bar's only child and keeps the top edge, so a taller bar (safe-area inset, open search row) does not centre it. */

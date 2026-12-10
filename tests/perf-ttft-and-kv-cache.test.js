@@ -422,6 +422,42 @@ this.ChatCompletion = ChatCompletion;`;
             getImageSize,
         });
         expect(fetchDataUrl.mock.calls.length).toBe(callsBefore + 1);
+
+        context.clearMultimodalImageCache();
+        expect(context.getMultimodalImageCacheBytes()).toBe(0);
+
+        const largeChunk = `data:image/png;base64,${'A'.repeat(6 * 1024 * 1024)}`;
+        const fetchLarge = jest.fn(async () => largeChunk);
+        const identity = jest.fn(async img => img);
+        for (let i = 0; i < 4; i++) {
+            await context.prepareMultimodalImage(`https://example.com/large-${i}.png`, {
+                compressMode: 'passthrough',
+                quality: 'low',
+                fetchDataUrl: fetchLarge,
+                compressImage: identity,
+                getImageSize,
+            });
+        }
+        expect(context.getMultimodalImageCacheSize()).toBe(2);
+        expect(context.getMultimodalImageCacheBytes()).toBeLessThanOrEqual(32 * 1024 * 1024);
+
+        const sizeBeforeOversized = context.getMultimodalImageCacheSize();
+        const bytesBeforeOversized = context.getMultimodalImageCacheBytes();
+        const hugePayload = `data:image/png;base64,${'B'.repeat(17 * 1024 * 1024)}`;
+        const hugeResult = await context.prepareMultimodalImage('https://example.com/huge.png', {
+            compressMode: 'passthrough',
+            quality: 'low',
+            fetchDataUrl: async () => hugePayload,
+            compressImage: identity,
+            getImageSize,
+        });
+        expect(hugeResult.dataUrl).toBe(hugePayload);
+        expect(context.getMultimodalImageCacheSize()).toBe(sizeBeforeOversized);
+        expect(context.getMultimodalImageCacheBytes()).toBe(bytesBeforeOversized);
+
+        context.clearMultimodalImageCache();
+        expect(context.getMultimodalImageCacheSize()).toBe(0);
+        expect(context.getMultimodalImageCacheBytes()).toBe(0);
     });
 });
 
@@ -537,7 +573,7 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
     test('script.js guards OpenAI shadow prompt counting, uses lazy card fields, and avoids sync getTokenCount in Generate', () => {
         const scriptSource = readRepoFile('public/script.js');
         expect(scriptSource).toContain('let tokenCount = main_api === \'openai\' ? 0 : await getMessagesTokenCount();');
-        expect(scriptSource).toContain('typeof getCharacterCardFieldsLazy === \'function\' ? getCharacterCardFieldsLazy() : getCharacterCardFields()');
+        expect(scriptSource).toContain('} = getCharacterCardFieldsLazy();');
         expect(scriptSource).toContain('await pingServer({ allowRecentContact: true })');
         expect(scriptSource).toContain('const bufferedAutoContinueTokens =');
         expect(scriptSource).toContain('const streamedAutoContinueTokens =');
@@ -612,6 +648,28 @@ describe('Track A: Macro Engine 512-entry CST LRU, {{if}} fast-path, and Handleb
             MacroEngine.evaluate(`Template #${i}: {{user}}`, env);
         }
         expect(MacroEngine.getParseCacheSize()).toBe(512);
+        expect(MacroEngine.getParseCacheBytes()).toBeGreaterThan(0);
+        expect(MacroEngine.getParseCacheBytes()).toBeLessThanOrEqual(16 * 1024 * 1024);
+
+        MacroEngine.clearParseCache();
+        expect(MacroEngine.getParseCacheBytes()).toBe(0);
+        const denseBase = '{{user}}'.repeat(1800);
+        for (let i = 0; i < 10; i++) {
+            MacroEngine.evaluate(`${denseBase} #${i}`, env);
+        }
+        expect(MacroEngine.getParseCacheSize()).toBeLessThan(10);
+        expect(MacroEngine.getParseCacheBytes()).toBeLessThanOrEqual(16 * 1024 * 1024);
+
+        const sizeBeforeOversized = MacroEngine.getParseCacheSize();
+        const bytesBeforeOversized = MacroEngine.getParseCacheBytes();
+        const oversizedTemplate = '{{user}}'.repeat(4000);
+        expect(MacroEngine.evaluate(oversizedTemplate, env)).toBe('Alice'.repeat(4000));
+        expect(MacroEngine.getParseCacheSize()).toBe(sizeBeforeOversized);
+        expect(MacroEngine.getParseCacheBytes()).toBe(bytesBeforeOversized);
+
+        MacroEngine.clearParseCache();
+        expect(MacroEngine.getParseCacheSize()).toBe(0);
+        expect(MacroEngine.getParseCacheBytes()).toBe(0);
     });
 
     test('core-macros {{if}} avoids parsing bodies without {{else}} and caches top-level {{else}} splits', async () => {

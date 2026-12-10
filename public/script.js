@@ -357,7 +357,8 @@ import { extractReasoningFromData, extractReasoningSignatureFromData, initReason
 import { accountStorage } from './scripts/util/AccountStorage.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
-import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts } from './scripts/itemized-prompts.js';
+// SillyBunny: import trimItemizedPrompts so Generate() shares the itemized-prompts cap.
+import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts, trimItemizedPrompts } from './scripts/itemized-prompts.js';
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
@@ -8723,7 +8724,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = typeof getCharacterCardFieldsLazy === 'function' ? getCharacterCardFieldsLazy() : getCharacterCardFields();
+        } = getCharacterCardFieldsLazy();
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -9838,15 +9839,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
-                // SillyBunny: keep only the latest prompt snapshots inline so extracted VM test harnesses need no extra import.
-                if (itemizedPrompts.length > 500) {
-                    itemizedPrompts.splice(0, itemizedPrompts.length - 500);
-                }
+                // SillyBunny: bound retained prompt snapshots with the shared itemized-prompts cap.
+                trimItemizedPrompts(itemizedPrompts);
             }
             // SillyBunny: mark itemizedPrompts dirty only when a prompt snapshot is written.
-            if (typeof markItemizedPromptsDirty === 'function') {
-                markItemizedPromptsDirty();
-            }
+            markItemizedPromptsDirty();
 
             console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
@@ -13811,9 +13808,7 @@ async function saveSettingsInner(loopCounter = 0) {
             throw new Error(`Failed to save settings: ${result.statusText}`);
         }
         // SillyBunny: record recent server contact after a successful settings save.
-        if (typeof recordSuccessfulServerContact === 'function') {
-            recordSuccessfulServerContact();
-        }
+        recordSuccessfulServerContact();
 
         const saveResult = await result.json().catch(() => ({}));
         const savedSettingsVersion = normalizeSettingsVersion(saveResult?.version);
