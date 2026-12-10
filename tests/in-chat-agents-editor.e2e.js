@@ -1476,11 +1476,30 @@ for (const width of [1440, 390]) {
     );
 
     test(
-        `${width}px property bar matches Prompt geometry and preserves Stage, Execution and Pin semantics`,
+        `${width}px property bar matches Prompt geometry`,
         async ({ page, baseURL }, testInfo) => {
             const editor = await setup(page, baseURL, width);
             await editor.open('pre');
             const agentGeometry = await samplePropertyGeometry(editor.detail, 'Category', 'Stage', 'Pin', 'Execution');
+            await editor.back();
+            await openPage(page, 'left:editor');
+            await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
+            const prompt = page.locator('.sb-prompt-detail');
+            await expect(prompt).toBeVisible();
+            const promptGeometry = await samplePropertyGeometry(prompt, 'Role', 'Position', 'Forbid Overrides');
+            await testInfo.attach('Q54 property geometry', {
+                body: JSON.stringify({ width, agents: agentGeometry, prompt: promptGeometry }, null, 2),
+                contentType: 'application/json',
+            });
+            expect(agentGeometry).toEqual(promptGeometry);
+        },
+    );
+
+    test(
+        `${width}px agent header holds only the item menu, with its tasks in order`,
+        async ({ page, baseURL }) => {
+            const editor = await setup(page, baseURL, width);
+            await editor.open('pre');
             // The header holds only the item menu; Sections, Preview Prompt in Context and Refine live in it.
             const headerTasks = editor.detail.locator('.sb-persona-entry-actions > button:visible');
             await expect.poll(() => headerTasks.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))))
@@ -1495,13 +1514,19 @@ for (const width of [1440, 390]) {
             await expect(itemMenu.getByRole('menuitem', { name: 'Preview', exact: true })).toHaveCount(width === 390 ? 1 : 0);
             await page.keyboard.press('Escape');
             await expectAgentHeaderIcons(editor.detail);
-            await editor.back();
-            for (const [id, category, companion] of [
-                ['pre', 'custom', false],
-                ['companion', 'companion', true],
-                ['tracker', 'tracker', false],
-                ['tool', 'tool', false],
-            ]) {
+        },
+    );
+
+    for (const [id, category, companion] of [
+        ['pre', 'custom', false],
+        ['companion', 'companion', true],
+        ['tracker', 'tracker', false],
+        ['tool', 'tool', false],
+    ]) {
+        test(
+            `${width}px property bar of a ${category} agent shows its Stage, Execution and Pin`,
+            async ({ page, baseURL }) => {
+                const editor = await setup(page, baseURL, width);
                 await editor.open(id);
                 await openAgentProperties(editor.detail);
                 const bar = page.locator('.ica-agent-properties:visible');
@@ -1523,8 +1548,14 @@ for (const width of [1440, 390]) {
                     return !summary.getClientRects().length || document.activeElement === summary;
                 })).toBe(true);
                 await expect(editor.detail).toBeVisible();
-                await editor.back();
-            }
+            },
+        );
+    }
+
+    test(
+        `${width}px property bar edits Stage, Execution, Pin and Category and Save stores them`,
+        async ({ page, baseURL }) => {
+            const editor = await setup(page, baseURL, width);
             await editor.open('pre');
             await openAgentProperties(editor.detail);
             const bar = page.locator('.ica-agent-properties:visible');
@@ -1545,17 +1576,6 @@ for (const width of [1440, 390]) {
             await expect(editor.detail).toHaveAttribute('aria-busy', 'false');
             expect(editor.saves()).toHaveLength(1);
             expect(editor.saves()[0]).toMatchObject({ category: 'custom', execution: 'inline', phase: 'both', favorite: true });
-            await editor.back();
-            await openPage(page, 'left:editor');
-            await page.locator('.sb-prompt-row[data-prompt-id="main"] .sb-prompt-row-name').click();
-            const prompt = page.locator('.sb-prompt-detail');
-            await expect(prompt).toBeVisible();
-            const promptGeometry = await samplePropertyGeometry(prompt, 'Role', 'Position', 'Forbid Overrides');
-            await testInfo.attach('Q54 property geometry', {
-                body: JSON.stringify({ width, agents: agentGeometry, prompt: promptGeometry }, null, 2),
-                contentType: 'application/json',
-            });
-            expect(agentGeometry).toEqual(promptGeometry);
         },
     );
 
