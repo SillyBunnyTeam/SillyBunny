@@ -22,6 +22,7 @@ import { mountCompanionsPage } from './companions-page.js';
 import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
 
+const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
 
@@ -189,7 +190,8 @@ export function mountAgentsPanel(column) {
     const requests = new Set();
     let tokenizer = '';
     let activeTokenKeys = new Set();
-    const filters = { categories: [], onlyOn: accountStorage.getItem('ica--agent-list-only-on') === 'true' };
+    const filters = { categories: [], onlyOn: accountStorage.getItem(ONLY_ON_KEY) === 'true' };
+    const filtersActive = () => filters.onlyOn || filters.categories.length > 0;
     const list = element('div', 'ica-agents-list');
     const body = element('div', 'ica-agents-body');
     const searchField = element('div', 'ica-agents-search');
@@ -284,7 +286,7 @@ export function mountAgentsPanel(column) {
                 {
                     label: t`Only Agents That Are On`, kind: 'check', checked: filters.onlyOn, onSelect: () => {
                         filters.onlyOn = !filters.onlyOn;
-                        accountStorage.setItem('ica--agent-list-only-on', String(filters.onlyOn));
+                        accountStorage.setItem(ONLY_ON_KEY, String(filters.onlyOn));
                         refresh();
                     },
                 },
@@ -310,7 +312,20 @@ export function mountAgentsPanel(column) {
     filterButton.append(filterIcon);
     filterButton.addEventListener('click', () => showMenu(filterButton, filterSections(), t`Filter Agents`));
     searchField.append(searchEntry.element, filterButton);
-    const search = createListSearch({ field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true });
+    const search = createListSearch({
+        field: searchField, input, trigger: header.button('search'), scope: list, scroller: body, onChange: refreshSoon, closeEmptyOnBlur: true,
+        filters: {
+            active: filtersActive,
+            reset() {
+                filters.onlyOn = false;
+                filters.categories = [];
+                accountStorage.setItem(ONLY_ON_KEY, 'false');
+                refresh();
+            },
+        },
+    });
+    // The only-on filter is saved, so it can be on when the list is built: the bar opens to show it.
+    if (filtersActive()) search.open({ focus: false, animate: false });
 
     function openTemplates(companionTemplates) {
         preparePopup(null);
@@ -520,8 +535,7 @@ export function mountAgentsPanel(column) {
         const entries = adapter.getEntries();
         const categories = Object.fromEntries(Object.entries(adapter.categories).map(([key, value]) => [key, { ...value, label: translate(value.label) }]));
         model = buildAgentListModel({ entries, categories, enabledKeys: state.enabledKeys, search: input.value, filters });
-        const filtersActive = filters.onlyOn || filters.categories.length > 0;
-        filterButton.setAttribute('aria-pressed', String(filtersActive));
+        filterButton.setAttribute('aria-pressed', String(filtersActive()));
         tokenizer = getTokenizerModel();
         activeTokenKeys = new Set(entries.map(entry => `${tokenizer}:${entry.agent.prompt || ''}`));
         for (const key of counts.keys()) {
@@ -744,8 +758,8 @@ export function mountAgentsPanel(column) {
         restoreState(state) {
             if (!state) return;
             search.setQuery(state.query ?? '', { notify: false });
-            if (input.value) search.open();
             Object.assign(filters, state.filters);
+            if (input.value || filtersActive()) search.open();
             refresh();
             body.scrollTop = state.scrollTop ?? 0;
             const row = [...body.querySelectorAll('[data-sb-list-key]')].find(row => row.dataset.sbListKey === state.focusKey);

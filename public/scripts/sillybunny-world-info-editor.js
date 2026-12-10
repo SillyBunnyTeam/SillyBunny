@@ -140,12 +140,15 @@ function customSort() {
     return transport('world_info_sort_order')?.selectedOptions?.[0]?.dataset.rule === 'custom';
 }
 
+function viewFiltered(worldInfo) {
+    return [...worldInfo.querySelectorAll('.world_info_view_filter.is-active')].some(control => control.dataset.filter !== 'all');
+}
+
 /** True while the sort is not Priority (the saved choice stands in for a search's temporary sort) or a view filter other than All is on. */
 function viewAltered(worldInfo) {
     const sort = transport('world_info_sort_order');
     const sortValue = sort?.selectedOptions?.[0]?.dataset.rule === 'search' ? accountStorage.getItem(SORT_ORDER_KEY) || '0' : sort?.value ?? '0';
-    const filtered = [...worldInfo.querySelectorAll('.world_info_view_filter.is-active')].some(control => control.dataset.filter !== 'all');
-    return sortValue !== '0' || filtered;
+    return sortValue !== '0' || viewFiltered(worldInfo);
 }
 
 function showStatus(host, options) {
@@ -387,12 +390,18 @@ export function mountWorldInfoEditor(container) {
         scroller: listBody,
         debounce: 300,
         closeEmptyOnBlur: true,
+        // The view filter is saved, so it can be on when the editor is built: the bar opens to show it.
+        filters: {
+            active: () => viewFiltered(worldInfo),
+            reset: () => { if (viewFiltered(worldInfo)) worldInfo.querySelector('.world_info_view_filter[data-filter="all"]')?.click(); },
+        },
         onChange: query => {
             heldOrder = null;
             if (transport('world_info_search')) transport('world_info_search').value = query;
             worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, query);
         },
     });
+    if (viewFiltered(worldInfo)) searchControl.open({ focus: false, animate: false });
     const pagination = createListPagination({
         pageSizes: [10, 25, 50, 100, 500, 1000],
         readPageSize: () => accountStorage.getItem('WI_PerPage'),
@@ -1316,7 +1325,7 @@ export function mountWorldInfoEditor(container) {
         async restoreState(snapshot, isCurrent = () => true) {
             if (!snapshot || destroyed || !isCurrent() || snapshot.name !== state.name) return false;
             searchControl.setQuery(snapshot.query, { notify: false });
-            if (snapshot.searchOpen) searchControl.open({ focus: false, animate: false });
+            if (snapshot.searchOpen || viewFiltered(worldInfo)) searchControl.open({ focus: false, animate: false });
             else searchControl.close({ focus: false, animate: false });
             if (transport('world_info_search')) transport('world_info_search').value = snapshot.query;
             worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, snapshot.query, true);

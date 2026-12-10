@@ -181,6 +181,7 @@
     ],
     "search": [
       {"name": "filter", "value": "live; hides the rows that do not match, for assistive technology too; shows how many rows match in each section it covers; marks the matched text where the engine can; a status page when nothing matches", "libadwaita": "HIG Search", "purpose": "A search that filters a list of rows."},
+      {"name": "ending", "value": "the header button and Esc end the search and return its filters to their defaults; a sort or view stays; a press or Tab outside closes only an empty bar (no query, no filter); a filter saved before the page was built opens the bar; the header button is pressed while the bar is shown, and the Sort and Filter buttons while they differ from their defaults", "libadwaita": "GNOME Files", "purpose": "A filter in a search bar belongs to the search, so a closed search filters nothing; the order of the rows already shows a sort, and a stray press must not drop a filter."},
       {"name": "tolerance", "value": "each word of the query matches at the start of a word; no approximate matching", "purpose": "Deviation: the HIG asks a search to tolerate mistakes in its terms; a search that filters rows by their titles matches word starts, because a title is a few words and an approximate match would let unrelated rows through in a list of hundreds. Review when such a filter ranks its results."}
     ]
   },
