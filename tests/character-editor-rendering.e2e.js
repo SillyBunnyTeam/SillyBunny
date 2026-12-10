@@ -110,13 +110,23 @@ async function openExportMenu(page) {
     }
 }
 
+const PREVIEW_FIELDS = [
+    'description_textarea',
+    'personality_textarea',
+    'scenario_pole',
+    'system_prompt_textarea',
+    'post_history_instructions_textarea',
+    'depth_prompt_prompt',
+    'mes_example_textarea',
+];
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
-    test(`preview replaces every enabled source field at ${viewport.width}px`, async ({ page }) => {
-        await page.setViewportSize(viewport);
-        await openEditor(page);
-        const fields = await page.locator('[data-sb-segment-for]').evaluateAll(nodes => nodes.map(node => node.dataset.sbSegmentFor));
-        expect(fields).toHaveLength(7);
-        for (const id of fields) {
+    for (const id of PREVIEW_FIELDS) {
+        test(`preview replaces the ${id} field at ${viewport.width}px`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await openEditor(page);
+            const fields = await page.locator('[data-sb-segment-for]').evaluateAll(nodes => nodes.map(node => node.dataset.sbSegmentFor));
+            expect(fields).toEqual(PREVIEW_FIELDS);
             const segment = page.locator(`[data-sb-segment-for="${id}"]`);
             const source = page.locator(`#${id}`);
             await source.scrollIntoViewIfNeeded();
@@ -132,10 +142,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
             await expect(source).toBeVisible();
             await expect(preview).toBeHidden();
             await expect(source).toHaveValue(value);
-        }
-        await expect(page.locator('#sb_character_editor_save')).toBeDisabled();
-    });
+            await expect(page.locator('#sb_character_editor_save')).toBeDisabled();
+        });
+    }
+}
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     test(`export downloads each format through the shell menu at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
         // Exercise save-before-export without writing the user's character or chat.
@@ -496,10 +508,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     });
 }
 
-test('dirty draft recovers after page reload', async ({ page }) => {
+test('a draft stored at a reload is offered again and Restore brings the edit back', async ({ page }) => {
     await openEditor(page);
     const name = page.locator('#character_name_pole');
-    const initialName = await name.inputValue();
     await name.fill('Draft Recovery Test');
     await expect(page.locator('#sb_character_editor_dirty')).toBeVisible();
     // beforeunload writes the draft and arms the browser's leave prompt; reloadApp() accepts it.
@@ -509,7 +520,18 @@ test('dirty draft recovers after page reload', async ({ page }) => {
     await page.locator('#sb_draft_restore_btn').click();
     await expect(name).toHaveValue('Draft Recovery Test');
     await expect(page.locator('#sb_character_editor_dirty')).toBeVisible();
-    // Escape runs the dirty guard; Discard reverts to the saved card and drops the draft.
+});
+
+test('Discard reverts a dirty edit to the saved card and drops its stored draft', async ({ page }) => {
+    await openEditor(page);
+    const name = page.locator('#character_name_pole');
+    const initialName = await name.inputValue();
+    await name.fill('Draft Recovery Test');
+    await expect(page.locator('#sb_character_editor_dirty')).toBeVisible();
+    // pagehide writes the draft at once, as a reload does, without waiting for the backup interval.
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('sb-editor-draft-')))).toBe(true);
+    // Escape runs the dirty guard.
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(name).toHaveValue(initialName);
