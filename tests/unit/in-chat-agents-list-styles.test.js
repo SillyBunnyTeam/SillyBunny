@@ -101,6 +101,25 @@ describe('the entity list sheet of the Agents list', () => {
         controller.destroy();
     });
 
+    test('waits for the editor sheets too, and shows the list unstyled with a warning when one fails', async () => {
+        const sheet = deferred();
+        window.SillyBunnyAssets = {
+            loadStylesheetAsync: jest.fn(href => (href.endsWith('agent-editor.css') ? sheet.promise : Promise.resolve({}))),
+        };
+        const { controller, root, body } = connectPanel();
+        await flush();
+        expect(root.hidden).toBe(true);
+
+        const failure = new Error('stylesheet failed');
+        sheet.reject(failure);
+        await flush();
+
+        expect(root.hidden).toBe(false);
+        expect(body.children.length).toBeGreaterThan(0);
+        expect(console.warn).toHaveBeenCalledWith('Failed to load an agent editor stylesheet:', failure);
+        controller.destroy();
+    });
+
     test('a failed load shows the list unstyled and warns instead of rejecting', async () => {
         const { sheet } = holdEntityListSheet();
         const { controller, root, body } = connectPanel();

@@ -79,3 +79,9 @@
 - **Rule:** In a real-time test of a slide, read each motion's start and end on the document timeline (`scheduledSlideLength()`), and require the page part-way in each frame that the motion's own curve puts part-way. Do not count frames.
 - **Why:** The frame rate and a late first frame belong to the machine: a loaded WebKit paints one frame inside the slide. A schedule does not move.
 - **Guard:** `tests/welcome-transitions.e2e.js` (`expectLiveSlide()`, `Shared page chain`)
+
+## An animation that a step starts is counted when it starts
+
+- **Rule:** To prove that a step plays or skips a motion, wrap `Element.prototype.animate` before the step and count the calls on its nodes, as `recordAnimations()` in `tests/character-editor-rendering.e2e.js` does. Do not read `getAnimations()` after the step.
+- **Why:** The motion of an earlier step can still be running and counts as this one, and a motion of this step can already be over when a slow page reads it.
+- **Guard:** partial: `tests/character-editor-rendering.e2e.js`, `tests/character-folders.e2e.js` (the reduced-motion click); a new spec that reads `getAnimations()` is not found.
