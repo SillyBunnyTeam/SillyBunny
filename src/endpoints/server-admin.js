@@ -540,8 +540,6 @@ export async function scheduleServerPluginUpdate(response, stagedUpdate, {
         }, restartDelayMs);
     });
     response.once('close', () => void cancel());
-    // Bun raises no response 'close' when the client leaves, but the socket does.
-    response.socket?.once('close', () => void cancel());
     return cancel;
 }
 
