@@ -36,9 +36,19 @@ const CHECKS = {
 
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
-/** Waits until no message is sliding in or out, so that a box that is read is the one it rests at. */
-const settled = page => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-container > .toast, #sb-toast-overlay > .toast')]
-    .reduce((count, node) => count + node.getAnimations().filter(animation => animation.playState !== 'finished').length, 0))).toBe(0);
+/**
+ * Waits until the placement has been written for the composer where it is now, and no message and no container is moving,
+ * so that a box that is read is the one it rests at. A bar that moves while messages are shown makes the containers glide to
+ * their new place by a transition on the container, which the animations of the messages do not list, and the glide starts
+ * a moment after the bar moved.
+ */
+const settled = page => expect.poll(() => page.evaluate(() => {
+    const composer = document.getElementById('sb_conversation_form').getBoundingClientRect();
+    const inset = document.getElementById('sb-toast-overlay').style.getPropertyValue('--sb-toast-bottom-inset');
+    const moving = [...document.querySelectorAll('#toast-container, #sb-toast-overlay, #toast-container > .toast, #sb-toast-overlay > .toast')]
+        .reduce((count, node) => count + node.getAnimations().filter(animation => animation.playState !== 'finished').length, 0);
+    return { placed: inset === `${Math.round(document.documentElement.clientHeight - composer.top)}px`, moving };
+}), { message: 'the toasts are placed above the composer of the Conversation and have stopped moving' }).toEqual({ placed: true, moving: 0 });
 
 async function openConversation(page, viewport, position) {
     await page.setViewportSize(viewport);
