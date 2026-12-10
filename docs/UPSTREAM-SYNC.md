@@ -89,6 +89,8 @@ The sections "Rules" to "Check the Result" are the procedure. The last section, 
      > tests/fixtures/upstream-origin-public-files.json
    ```
 
+   Then regenerate the upstream template fixture from `refs/remotes/upstream/release` in `tests/`, and commit it: `WRITE_UPSTREAM_TEMPLATE_FIXTURE=1 npm run test:unit -- upstream-template-compatibility`.
+
 6. If the tag is a new SillyTavern minor version, add an entry to `public/scripts/sillybunny-version-map.js` under the SillyBunny top-level version number (for example, `2` for v2.x, nested by the second number `0` for v2.0). Update `tests/sillybunny-version-map.test.js` to match. The map tells extensions which SillyTavern version SillyBunny matches.
 7. Update the ledger entries that your conflict work changed. Fill in "Validation" and "Last reviewed".
 8. Commit the merge. In the message, say which side you kept for each conflicted file.

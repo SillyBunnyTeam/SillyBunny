@@ -2790,7 +2790,7 @@
     "Delete Chat": "Удалить чат",
     "Deleting chat…": "Удаление чата…",
     "Loading chat…": "Загрузка чата…",
-    "Loading Chat": "Загрузка чата…",
+    "Loading Chat": "Загрузка чата",
     "Bulk Delete": "Массовое удаление",
     "Deleting ${0} character(s)…": "Удаление ${0} персонажа(ей)…",
     "OpenAI-style options: low, medium, high, xhigh. Every effort is sent exactly as picked, aside from Minimum which is sent as 'minimal'. None is sent verbatim to GPT-5.1 and newer; other models get no effort level.": "Параметры в стиле OpenAI: low, medium, high, xhigh. Каждый уровень отправляется ровно таким, каким он выбран, кроме «Минимальные», который отправляется как 'minimal'. None отправляется дословно в GPT-5.1 и новее; остальные модели уровень не получают.",

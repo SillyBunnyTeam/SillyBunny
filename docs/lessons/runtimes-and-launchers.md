@@ -28,9 +28,9 @@
 
 ## Client disconnect under Bun
 
-- **Rule:** Under Bun 1.3.x an Express response emits no `close` when the client leaves; the request socket does. A streamed route watches the socket too. Use `whenClientGone()` in `src/resumable-generations.js`, which runs its cleanup once, or `abortOnRequestClose()` in `src/util.js`.
-- **Why:** A route that listens to `response.on('close')` only keeps its upstream request open after the client left.
-- **Guard:** partial: `tests/server-generation-commit.test.js` (socket-only close under Bun, response-inside-socket close under Node.js), `tests/chat-archive-endpoint.test.js`, `tests/server-plugin-admin-routes.test.js`; `src/server-listen.js` still listens to the response only, and the parity check `cancelled-generation` covers generation routes alone.
+- **Rule:** SillyBunny supports the Bun version pinned in `package.json` (`packageManager`). Add no code and no test for an older Bun version, such as a socket listener that stands in for a response `close` event.
+- **Why:** The pinned Bun raises the response `close` event when the client leaves, so a listener for an older Bun is dead code that no supported runtime exercises.
+- **Guard:** none: a rule about what not to add.
 
 ## Fetch idle timeout under Bun
 

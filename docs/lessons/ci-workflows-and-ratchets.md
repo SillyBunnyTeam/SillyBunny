@@ -22,9 +22,9 @@
 
 ## Checkout ref from an expression
 
-- **Rule:** In a scheduled or dispatched workflow that runs `npm ci` and tests, no checkout `ref` contains `${{ }}`. Check out `refs/heads/staging`, then pin a 40-hex SHA that `git merge-base --is-ancestor` finds in that history. Set `persist-credentials: false` on every checkout.
-- **Why:** These runs share the default branch's cache scope, so a chosen ref can poison caches (CodeQL `actions/cache-poisoning/poisonable-step`).
-- **Guard:** partial: `tests/workflows-common.test.js` (every scheduled, dispatched or called workflow), `tests/nightly-workflow.test.js`.
+- **Rule:** In a job that runs `npm ci`, no checkout `ref` contains `${{ }}`, except the ones that `EXPRESSION_REF_EXCEPTIONS` names with a reason. Otherwise check out `refs/heads/staging` and pin a SHA that `git merge-base --is-ancestor` finds in it. Set `persist-credentials: false`.
+- **Why:** Scheduled, dispatched and called runs share the default branch's cache scope, so a chosen ref can poison it (CodeQL `actions/cache-poisoning/poisonable-step`).
+- **Guard:** partial: `tests/workflows-common.test.js` (every job that runs `npm ci`), `tests/nightly-workflow.test.js`.
 
 ## Steps that must report after a cancel
 

@@ -337,12 +337,12 @@ export function clearLegacyConversationUnreadStorage() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Chats of a conversation
 
-// TODO(copy): what the list shows for a chat whose last message holds only an attachment, by the kind of attachment.
+// What the list shows for a chat whose last message holds only an attachment, by the kind of attachment.
 const PREVIEW_KIND_LABELS = Object.freeze({
-    image: 'TODO(copy)',
-    video: 'TODO(copy)',
-    audio: 'TODO(copy)',
-    file: 'TODO(copy)',
+    image: 'Picture',
+    video: 'Video',
+    audio: 'Audio',
+    file: 'File',
 });
 
 function toChatHandle(view, entry) {

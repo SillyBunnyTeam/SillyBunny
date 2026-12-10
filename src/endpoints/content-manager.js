@@ -208,6 +208,7 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '87426170fa7018df583aeda71f440ceb8f6234794265b6427371706d7fb064b1',
         '74959a9c276c60e4d1deaab37f6cc6b0b2f2fd2246184aac59d9cb014beaa0f0',
     ],
+    'Black Orange': 'c1c2ac9c5ca42978701452c8e5a25664e39ceb40759627ecc41af14015f1826a',
     'Burnt Orange': [
         '2cde7d3f33c697ce1a70173c873722c5a814bf8580caf743680ad84ca5b7c988',
         '873c70e6bf24b5207865c89343acaeb338ec871888778fc3f54f92f2078cfc78',
@@ -231,7 +232,11 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '5405e21c56021529831098d7e82c68471d8169ddd2b3859937b57194ae218400',
     ],
     'Dark Lite': 'f894d42f22426d645f4b742ecf927a5901540050c26de3524bf9b3990c49f497',
-    'Dark V 1.0': 'cda9c1274c89350bc35c29ebca0edf251fd8b10be2b94f060c5b2a47b68d7018',
+    'Dark V 1.0': [
+        'cda9c1274c89350bc35c29ebca0edf251fd8b10be2b94f060c5b2a47b68d7018',
+        '72b9adb0b173ce007abb37e5ab13d36def301764a5bba45ce08f218501fb03e3',
+        '9433552cc4bd9095955bb5c106fb5037bc1d46668efb1c22fa84d3d3fd876e23',
+    ],
     Dracula: [
         'c2bc89024d193955028b24d602568004e9b85d0ee0b6982e5273d35bfa497317',
         '1ba1d5ce34c621ff08473a08c6c5bf75753e05407b639805c58ea2cb7fc34cf8',

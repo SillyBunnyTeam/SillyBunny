@@ -384,9 +384,17 @@ describe('conversation mode scoped connection profile', () => {
         await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 32000 }, { connection_profile: 'Scoped Profile' });
         await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 100 }, { connection_profile: 'Scoped Profile' });
 
-        expect(harness.capToPresetResponseLength).toHaveBeenNthCalledWith(1, 32000, { id: 'prof-1', name: 'Scoped Profile' });
+        expect(harness.capToPresetResponseLength).toHaveBeenNthCalledWith(1, 32000, { id: 'prof-1', name: 'Scoped Profile' }, undefined);
         expect(harness.cmrsSendRequest.mock.calls.map(call => call[2])).toEqual([420, 100]);
         expect(harness.getProfileResponseLength).not.toHaveBeenCalled();
+    });
+
+    test('a request that names a floor passes it on with its ceiling', async () => {
+        const harness = await importGenerationAndPromptHarness();
+
+        await harness.generation.generateConversationRaw({ prompt: 'schedule', responseLengthCeiling: 8000, responseLengthFloor: 2048 }, { connection_profile: 'Scoped Profile' });
+
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(8000, { id: 'prof-1', name: 'Scoped Profile' }, 2048);
     });
 
     test('a request that names a ceiling asks the active API for no more than the preset of the connection allows', async () => {
@@ -395,7 +403,7 @@ describe('conversation mode scoped connection profile', () => {
         await harness.generation.generateConversationRaw({ prompt: 'summarise', responseLengthCeiling: 32000 }, { connection_profile: '' });
 
         expect(harness.cmrsSendRequest).not.toHaveBeenCalled();
-        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(32000, undefined);
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(32000, undefined, undefined);
         expect(harness.getActiveApiResponseLength).toHaveBeenCalledWith(250);
         expect(harness.generateRaw).toHaveBeenCalledWith(expect.objectContaining({ responseLength: 250 }));
     });
@@ -416,7 +424,7 @@ describe('conversation mode scoped connection profile', () => {
 
         await harness.promptMod.updateConversationMemorySummary('alice.png', { force: true });
 
-        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' });
+        expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' }, undefined);
         expect(harness.cmrsSendRequest.mock.calls[0][2]).toBe(420);
     });
 

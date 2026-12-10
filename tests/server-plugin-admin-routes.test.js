@@ -131,22 +131,6 @@ describe('server plugin admin routes', () => {
         expect(cancelHandoff).toHaveBeenCalledTimes(1);
     });
 
-    test('cancels a prepared update when only the socket reports the client left, as under Bun', async () => {
-        const response = new EventEmitter();
-        response.destroyed = false;
-        response.socket = new EventEmitter();
-        const cancelHandoff = jest.fn(async () => undefined);
-
-        await scheduleServerPluginUpdate(response, {
-            transactionId: '11111111-1111-4111-8111-111111111111',
-            directoryName: 'ExamplePlugin',
-        }, { prepareHandoff: async () => undefined, cancelHandoff });
-        response.socket.emit('close');
-        await new Promise(resolve => setImmediate(resolve));
-
-        expect(cancelHandoff).toHaveBeenCalledTimes(1);
-    });
-
     test('does not delete a possibly queued update until an unacknowledged handoff lease expires', async () => {
         jest.useFakeTimers();
         const response = new EventEmitter();
