@@ -100,8 +100,8 @@
 
 ## A journey near its timeout
 
-- **Rule:** When a test fails only at its limit, time its steps against an older tree before you raise the limit. A journey about data may run with `reducedMotion: 'reduce'` if the motion has its own test and the spec stubs the settings save.
-- **Why:** A raised limit hides a slow product change, and a long journey fails when the app slows slightly.
+- **Rule:** When a test fails only at its limit, time its steps against an older tree before you raise the limit, and split the journey by part. A journey about data may run with `reducedMotion: 'reduce'` if its motion has its own test and the spec stubs the settings save.
+- **Why:** A raised limit hides a slow product change. A timeout names the call in flight, which reads as a hang.
 - **Guard:** none: no test covers it.
 
 ## A state that one short motion holds
