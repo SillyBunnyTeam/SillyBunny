@@ -35,8 +35,8 @@ const ALLOW_OWN = process.env[ALLOW_VARIABLE] === '1';
 const FIXTURE = process.env[FIXTURE_VARIABLE] ? path.resolve(process.env[FIXTURE_VARIABLE]) : BASELINE_PATH;
 const OUTPUT = path.resolve(process.env.SURFACE_KEYBOARD_DIR || path.join(os.tmpdir(), 'surface-keyboard'));
 const ONLY_VIEWPORT = process.env.SURFACE_KEYBOARD_VIEWPORT;
-/** The budget of one surface at one viewport: a boot, six checks, and the reopens between them. */
-const CELL_TIMEOUT_MS = 240_000;
+/** The budget of one surface at one viewport: a boot, six checks, and the reopens between them. A page with 12,000 elements takes over a second for each Tab press. */
+const CELL_TIMEOUT_MS = 600_000;
 
 const selection = selectSurfaces();
 const viewportsOf = surface => viewportsFor(surface).filter(viewport => VIEWPORTS.includes(viewport) && (!ONLY_VIEWPORT || viewport === ONLY_VIEWPORT));
