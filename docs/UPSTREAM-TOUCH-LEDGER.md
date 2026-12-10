@@ -4264,6 +4264,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-01. |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/slash-commands.js` - `/model` for Azure OpenAI, Gemini Interactions and KoboldCpp
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/slash-commands.js` [`getModelOptions()` (four rows of `modelSelectMap`, `exactOnly`), `modelCallback()` (exact-only match and the wait for the files)] |
+| Area | The model of a connection profile for backends whose form `/model` did not read. |
+| Divergence reason | Upstream has no row for these sources, so Update recorded no model and the unsaved-changes mark ignored it. A change of a KoboldCpp select makes KoboldCpp reload, so a fuzzy guess there would load the wrong file. |
+| Target seam | None yet. |
+| Adapter shape | `modelSelectMap` names `azure_openai_model`, `makersuite_model_id` (Gemini Interactions shows the Google form), `koboldcpp_chat_model` and `koboldcpp_model`. The two KoboldCpp rows are `exactOnly`: only an option value that equals the name sets the select, and an empty select is awaited for up to 5 s, as the status check fills it. |
+| Protecting tests | `tests/unit/connection-profile-backend-reads.test.js`; `tests/connection-profile-model-backends.e2e.js`. |
+| Validation | 2026-12-10: `npm run lint`, the unit suite, `tests/connection-profile-model-backends.e2e.js` in Chromium. |
+| Rollback path | Remove the four rows, `exactOnly` and the wait; profiles that hold a model stay valid, and `/model` answers as before for these backends. |
+| Last reviewed | 2026-12-10, model of four backends in profiles. |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
 
 | Field | Value |
@@ -4332,11 +4347,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Character and chat path containment, create response type, and auth rate-limit enforcement. |
 | Divergence reason | Stripping `.png` from `...png` or `..png` re-exposes dot stems that escape into `chats/` or `userRoot` on rename and search. Unauthenticated `/recover-step2` probes bypassed `recoverLimiter`, and `>` lockout checks in `users-private.js` let exhausted clients verify one more reset code. |
 | Target seam | `resolveCharacterAvatarPath()` and `resolveCharacterChatsPath()` in `src/endpoints/characters.js`; `resolveCharacterChatsDirectory()` in `src/endpoints/chats.js`. |
-| Adapter shape | `characters.js` re-sanitises after `.png` stripping in `getPngName()`, rejects dot stems in `getPreservedName()` and `resolveCharacterAvatarPath()`, enforces direct-child avatar and chat folders on every character route (a backslash passes only in the name of a card file that exists on POSIX), returns `text/plain` from `POST /create`, and uses static `'%s'` log strings. `chats.js` enforces strict child-directory containment on `/search` and sibling routes and uses static `'%s'` log strings. `users-public.js` consumes `recoverLimiter` on unknown or disabled handles in `/recover-step2` and checks `consumedPoints >= points`, as `users-private.js` does. `users-admin.js` trims single boundary hyphens. |
-| Protecting tests | `tests/security-path-and-auth-limits.test.js` (dot stems, containment, rate limits); `tests/character-names-with-backslash.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/character-card-metadata-preservation.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/util/hostile-file-names-routes.js`. |
+| Adapter shape | `characters.js` re-sanitises after `.png` stripping in `getPngName()`, rejects dot stems in `getPreservedName()` and `resolveCharacterAvatarPath()`, enforces direct-child avatar and chat folders on every character route (`hasPathSeparator()` lets a backslash pass in an existing card file name and in a chat folder name off Windows), returns `text/plain` from `POST /create`, and uses static `'%s'` log strings. `chats.js` enforces strict child-directory containment on `/search` and sibling routes and uses static `'%s'` log strings. `users-public.js` consumes `recoverLimiter` on unknown or disabled handles in `/recover-step2` and checks `consumedPoints >= points`, as `users-private.js` does. `users-admin.js` trims single boundary hyphens. |
+| Protecting tests | `tests/security-path-and-auth-limits.test.js` (dot stems, containment, rate limits); `tests/character-names-with-backslash.test.js`; `tests/chat-folders-with-backslash.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/character-card-metadata-preservation.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/util/hostile-file-names-routes.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused security and hostile-filename Jest suites, full unit suite. |
 | Rollback path | Revert the `SillyBunny:` marked hunks in the five files and remove `tests/security-path-and-auth-limits.test.js` and the added `.png` dot-stem cases from `tests/util/hostile-file-names-routes.js`. No stored user data format changes. |
-| Last reviewed | 2026-12-09, phase 5 fix s3. |
+| Last reviewed | 2026-12-10, backslash card chats on POSIX. |
 | Owner | Server security integrator. |
 
 ### `src/endpoints/azure.js`, `src/endpoints/google.js`, `src/vectors/google-vectors.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/openai.js`, `src/vectors/openai-vectors.js`, `src/endpoints/minimax.js`, `src/endpoints/stable-diffusion.js`, `src/endpoints/speech.js`, and `src/endpoints/horde.js` - provider URL validation and credential boundary guards

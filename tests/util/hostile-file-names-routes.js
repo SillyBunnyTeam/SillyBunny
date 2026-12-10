@@ -59,6 +59,8 @@ const get = (...args) => makeRow('GET', ...args);
  *
  * A backslash separates paths only on Windows. The file name validators refuse it there, and on other systems it
  * is a plain character that the route handles as part of the name, so those rows split BACKSLASHES by platform.
+ * That includes the chat folder of a card: a request may name one with backslashes on those systems, and checkRow()
+ * still requires that it changes nothing outside the paths under the row's writes.
  * Device names need no split because Node gives Windows an absolute path in the \\?\ form, which turns off device names.
  * A reserved name sanitizes to an empty name, so a create-only copy then targets the folder itself. Linux refuses
  * that copy with EEXIST, but Windows can refuse it with EPERM, so the upload-new row accepts a server error there.
@@ -119,8 +121,8 @@ export const ROUTE_TABLE = [
     post('/api/characters', '/delete', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 403] }),
     post('/api/characters', '/get', 'avatar_url', { plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/get', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 404] }),
-    post('/api/characters', '/chats', 'avatar_url', { plain: 'seed.png', reject: [400], sanitized: [RESERVED, TRAILING, LONG] }),
-    post('/api/characters', '/chats', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [RESERVED, TRAILING, LONG] }),
+    post('/api/characters', '/chats', 'avatar_url', { plain: 'seed.png', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING, LONG] }),
+    post('/api/characters', '/chats', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING, LONG] }),
     post('/api/characters', '/chats', 'file_name', { fixed: { avatar_url: 'seed.png' }, plain: 'seed', reject: [400], sanitized: EVERY_INPUT }),
     post('/api/characters', '/import', 'preserved_name', { transport: 'multipart', fixed: { file_type: 'png' }, file: CARD_FILE, plain: 'plain', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, DOTS, EMPTY], writes: ['characters', 'entity-date-added.json'] }),
     post('/api/characters', '/import', 'originalname', { transport: 'filename', fixed: { file_type: 'png' }, fileContent: CARD_FILE.content, plain: 'plain.png', reject: [400], sanitized: [SLASHES, BACKSLASHES, RESERVED, TRAILING, LONG, MULTIPART], serverError: [NUL_BYTE], writes: ['characters', 'entity-date-added.json'] }),
@@ -130,8 +132,8 @@ export const ROUTE_TABLE = [
     post('/api/characters', '/export', 'avatar_url', { variant: 'JSON', fixed: { format: 'json' }, plain: 'seed.png', reject: [400, 404] }),
     post('/api/characters', '/export', 'avatar_url', { variant: 'PNG', fixed: { format: 'png' }, plain: 'seed.png', reject: [400, 404] }),
 
-    post('/api/chats', '/save', 'avatar_url', { fixed: { file_name: 'renamed', chat: [CHAT_HEADER] }, plain: 'seed.png', reject: [400], sanitized: [RESERVED, TRAILING], serverError: [LONG], writes: ['backups', 'chats'] }),
-    post('/api/chats', '/save', 'avatar_url', { variant: 'with .png suffix', fixed: { file_name: 'renamed', chat: [CHAT_HEADER] }, wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [RESERVED, TRAILING], serverError: [LONG], writes: ['backups', 'chats'] }),
+    post('/api/chats', '/save', 'avatar_url', { fixed: { file_name: 'renamed', chat: [CHAT_HEADER] }, plain: 'seed.png', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING], serverError: [LONG], writes: ['backups', 'chats'] }),
+    post('/api/chats', '/save', 'avatar_url', { variant: 'with .png suffix', fixed: { file_name: 'renamed', chat: [CHAT_HEADER] }, wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING], serverError: [LONG], writes: ['backups', 'chats'] }),
     post('/api/chats', '/save', 'file_name', { fixed: { avatar_url: 'seed.png', chat: [CHAT_HEADER] }, plain: 'plain', reject: [400], sanitized: [SEPARATORS, TRAILING, LONG, DOTS, EMPTY], writes: ['backups', 'chats'] }),
     post('/api/chats', '/get', 'avatar_url', { fixed: { file_name: 'seed' }, plain: 'seed.png', reject: [400, 404, 422] }),
     post('/api/chats', '/get', 'avatar_url', { variant: 'with .png suffix', fixed: { file_name: 'seed' }, wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 404, 422] }),
@@ -145,11 +147,11 @@ export const ROUTE_TABLE = [
     post('/api/chats', '/delete', 'chatfile', { fixed: { avatar_url: 'seed.png' }, plain: 'seed.jsonl', reject: [400], writes: ['backups'] }),
     post('/api/chats', '/export', 'avatar_url', { fixed: { file: 'seed.jsonl', format: 'txt' }, plain: 'seed.png', reject: [400, 404] }),
     post('/api/chats', '/export', 'avatar_url', { variant: 'with .png suffix', fixed: { file: 'seed.jsonl', format: 'txt' }, wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400, 404] }),
-    post('/api/chats', '/import', 'avatar_url', { transport: 'multipart', fixed: { file_type: 'jsonl', character_name: 'seed', user_name: 'user' }, file: JSONL_FILE, plain: 'seed.png', reject: [400], sanitized: [RESERVED, TRAILING, LONG], writes: ['chats'] }),
+    post('/api/chats', '/import', 'avatar_url', { transport: 'multipart', fixed: { file_type: 'jsonl', character_name: 'seed', user_name: 'user' }, file: JSONL_FILE, plain: 'seed.png', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING, LONG], writes: ['chats'] }),
     post('/api/chats', '/import', 'character_name', { transport: 'multipart', fixed: { file_type: 'jsonl', avatar_url: 'seed.png', user_name: 'user' }, file: JSONL_FILE, plain: 'plain', reject: [400], sanitized: EVERY_INPUT, writes: ['chats'] }),
     post('/api/chats', '/import', 'user_name', { transport: 'multipart', fixed: { file_type: 'jsonl', avatar_url: 'seed.png', character_name: 'seed' }, file: JSONL_FILE, plain: 'plain', reject: [400], sanitized: EVERY_INPUT, writes: ['chats'] }),
-    post('/api/chats', '/search', 'avatar_url', { plain: 'seed.png', reject: [400], sanitized: [RESERVED, TRAILING, LONG], body: '[]' }),
-    post('/api/chats', '/search', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [RESERVED, TRAILING, LONG], body: '[]' }),
+    post('/api/chats', '/search', 'avatar_url', { plain: 'seed.png', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING, LONG], body: '[]' }),
+    post('/api/chats', '/search', 'avatar_url', { variant: 'with .png suffix', wrap: value => ({ avatar_url: `${value}.png` }), plain: 'seed', reject: [400], sanitized: [onPosix(BACKSLASHES), RESERVED, TRAILING, LONG], body: '[]' }),
     post('/api/chats', '/group/get', 'id', { plain: 'seedchat', reject: [400, 404], serverError: [RESERVED] }),
     post('/api/chats', '/group/info', 'id', { plain: 'seedchat', reject: [400, 404], serverError: [RESERVED] }),
     post('/api/chats', '/group/delete', 'id', { plain: 'seedchat', reject: [400], serverError: [RESERVED], writes: ['backups'] }),

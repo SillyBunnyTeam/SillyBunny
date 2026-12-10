@@ -21,6 +21,7 @@ import {
     writeDurableAtomicFileSync,
 } from './chat-io-fastpath.js';
 import { sameFileIdentity } from './file-identity.js';
+import { hasPathSeparator } from './path-containment.js';
 import { fsyncDirectorySync, recoverFileWriteSync } from './util.js';
 
 export const CHAT_RECOVERY_DIRECTORY = '_chat_recovery';
@@ -384,7 +385,7 @@ function normalizeDirectory(directory, label) {
 }
 
 function normalizeOwner(owner) {
-    if (typeof owner !== 'string' || owner.length === 0 || owner === '.' || owner === '..' || owner.includes('\0') || /[\\/]/.test(owner)) {
+    if (typeof owner !== 'string' || owner.length === 0 || owner === '.' || owner === '..' || owner.includes('\0') || hasPathSeparator(owner)) {
         throw new TypeError('Character chat owner must be one safe path segment.');
     }
     return owner;
