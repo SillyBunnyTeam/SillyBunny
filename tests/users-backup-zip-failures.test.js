@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import archiver from 'archiver';
 import yauzl from 'yauzl';
@@ -210,5 +211,103 @@ describe('POST /api/users/import-sillytavern/zip, failures', () => {
 
         expect(reply.status).toBe(400);
         expect(next.status).toBe(200);
+    });
+});
+
+describe('POST /api/users/import-sillytavern/zip, partial files of an import that stopped', () => {
+    const STALE = '.import-0123456789abcdef.partial';
+    const OTHER_NAMES = [
+        '.import-0123456789abcde.partial',
+        '.import-0123456789abcdefg.partial',
+        '.import-0123456789ABCDEF.partial',
+        'import-0123456789abcdef.partial',
+        'a.import-0123456789abcdef.partial',
+        '.import-0123456789abcdef.partial.bak',
+    ];
+
+    function plant(relativePath, content = 'half a file') {
+        fs.mkdirSync(path.dirname(memberFile(relativePath)), { recursive: true });
+        fs.writeFileSync(memberFile(relativePath), content);
+    }
+
+    test('removes the partial files that an earlier import left in the folders of the account', async () => {
+        const folders = ['', 'characters', 'chats/Probe', 'user/images/Ada'];
+        folders.forEach(folder => plant(path.posix.join(folder, STALE)));
+
+        const reply = await importZip(await createZip(SETTINGS));
+
+        expect(reply.status).toBe(200);
+        for (const folder of folders) {
+            expect(fs.existsSync(memberFile(path.posix.join(folder, STALE)))).toBe(false);
+        }
+    });
+
+    test.each(OTHER_NAMES)('keeps %s, which is not the name of a partial file', async name => {
+        plant(`characters/${name}`, 'mine');
+
+        const reply = await importZip(await createZip(SETTINGS));
+
+        expect(reply.status).toBe(200);
+        expect(fs.readFileSync(memberFile(`characters/${name}`), 'utf8')).toBe('mine');
+    });
+
+    test('keeps a folder that is named like a partial file, and what is in it', async () => {
+        plant(`characters/${STALE}/card.png`, 'mine');
+
+        await importZip(await createZip(SETTINGS));
+
+        expect(fs.readFileSync(memberFile(`characters/${STALE}/card.png`), 'utf8')).toBe('mine');
+    });
+
+    test('keeps a link that is named like a partial file, and the file it points to', async () => {
+        const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-import-outside-'));
+        try {
+            const secret = path.join(outside, 'secret.txt');
+            fs.writeFileSync(secret, 'outside the account');
+            fs.mkdirSync(memberFile('characters'), { recursive: true });
+            fs.symlinkSync(secret, memberFile(`characters/${STALE}`));
+
+            const reply = await importZip(await createZip(SETTINGS));
+
+            expect(reply.status).toBe(200);
+            expect(fs.readFileSync(secret, 'utf8')).toBe('outside the account');
+            expect(fs.lstatSync(memberFile(`characters/${STALE}`)).isSymbolicLink()).toBe(true);
+        } finally {
+            fs.rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    test('does not enter a link to a folder, and leaves the partial file in the folder it points to', async () => {
+        const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-import-outside-'));
+        try {
+            fs.writeFileSync(path.join(outside, STALE), 'outside the account');
+            fs.mkdirSync(memberFile('characters'), { recursive: true });
+            fs.symlinkSync(outside, memberFile('characters/linked'), 'dir');
+            // The link stands where the import writes, so a followed link would reach the outside folder.
+            fs.symlinkSync(outside, memberFile('chats'), 'dir');
+
+            await importZip(await createZip(SETTINGS));
+
+            expect(fs.readFileSync(path.join(outside, STALE), 'utf8')).toBe('outside the account');
+        } finally {
+            fs.rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    test('keeps a partial file in a folder that an import never writes to', async () => {
+        plant(`notes/${STALE}`);
+
+        await importZip(await createZip(SETTINGS));
+
+        expect(fs.existsSync(memberFile(`notes/${STALE}`))).toBe(true);
+    });
+
+    test('removes nothing when the archive is refused before the import starts', async () => {
+        plant(`characters/${STALE}`);
+
+        const reply = await importZip(await createZip({ ...SETTINGS, 'characters/CON.png': 'x' }));
+
+        expect(reply.status).toBe(400);
+        expect(fs.existsSync(memberFile(`characters/${STALE}`))).toBe(true);
     });
 });
