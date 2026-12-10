@@ -692,15 +692,27 @@ test('keyboard reorder and Move Up/Down persist identical saved slots without ma
     await expect(page.getByRole('menuitem', { name: /^Move / })).toHaveCount(0);
 });
 
-test('bulk roles, six-field properties, companion-output eligibility and conversion skip unchanged saved records', async ({ page, baseURL }) => {
-    const { root, saves } = await openAgents(page, baseURL);
+async function selectAllQaAgents(page, root) {
     await searchAgents(root, 'QA ');
     await selectMode(page, root);
     await root.getByRole('button', { name: 'Select All', exact: true }).click();
-    const overflow = async label => {
+    return async label => {
         await menu(page, root, 'Selection Menu');
         await page.getByRole('menuitem', { name: label, exact: true }).click();
     };
+}
+
+/** Edit Properties with all six fields set, which makes every selected saved record eligible for the companion-output actions. */
+async function editSixProperties(page, root) {
+    await root.getByRole('button', { name: 'Edit Properties…', exact: true }).click();
+    const fields = { role: '0', phase: 'both', promptMode: 'append', promptEnabled: 'true', ppEnabled: 'true', scan: 'true' };
+    for (const [field, value] of Object.entries(fields)) await page.locator(`#ica--bulkEdit-${field}`).selectOption(value);
+    await page.locator('dialog[open] .popup-button-ok').click();
+}
+
+test('bulk role changes save each changed saved record once and skip the unchanged ones', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL);
+    const overflow = await selectAllQaAgents(page, root);
     await overflow('Role: System');
     await expect(root.getByRole('button', { name: 'Selection Menu', exact: true })).toBeEnabled();
     expect(saves()).toHaveLength(0);
@@ -709,29 +721,43 @@ test('bulk roles, six-field properties, companion-output eligibility and convers
     await overflow('Role: User');
     await expect(root.getByRole('button', { name: 'Selection Menu', exact: true })).toBeEnabled();
     expect(saves()).toHaveLength(3);
+});
+
+test('Run on Companion Outputs skips saved records that are not eligible for it', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL);
+    const overflow = await selectAllQaAgents(page, root);
     await overflow('Run on Companion Outputs');
     await expect(root.getByRole('button', { name: 'Selection Menu', exact: true })).toBeEnabled();
-    expect(saves()).toHaveLength(3);
-    await root.getByRole('button', { name: 'Edit Properties…', exact: true }).click();
-    const fields = { role: '0', phase: 'both', promptMode: 'append', promptEnabled: 'true', ppEnabled: 'true', scan: 'true' };
-    for (const [field, value] of Object.entries(fields)) await page.locator(`#ica--bulkEdit-${field}`).selectOption(value);
-    await page.locator('dialog[open] .popup-button-ok').click();
-    await expect.poll(() => saves().length).toBe(6);
+    expect(saves()).toHaveLength(0);
+});
+
+test('six-field properties save each selected saved record once', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL);
+    await selectAllQaAgents(page, root);
+    await editSixProperties(page, root);
+    await expect.poll(() => saves().length).toBe(3);
     const edited = JSON.parse(saves().at(-1).body);
     expect(edited).toMatchObject({ injection: { role: 0, scan: true }, phase: 'both', postProcess: { promptTransformMode: 'append', promptTransformEnabled: true, enabled: true } });
+    expect(await page.evaluate(() => window.__agentsMaxDialogs)).toBeLessThanOrEqual(1);
+});
+
+test('Run on Companion Outputs and Convert to Companion save each eligible saved record once and skip the unchanged ones', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL);
+    const overflow = await selectAllQaAgents(page, root);
+    await editSixProperties(page, root);
+    await expect.poll(() => saves().length).toBe(3);
     await overflow('Run on Companion Outputs');
-    await expect.poll(() => saves().length).toBe(9);
+    await expect.poll(() => saves().length).toBe(6);
     expect(JSON.parse(saves().at(-1).body).conditions.runOnCompanionOutputs).toBe(true);
     await overflow('Run on Companion Outputs');
     await expect(root.getByRole('button', { name: 'Selection Menu', exact: true })).toBeEnabled();
-    expect(saves()).toHaveLength(9);
+    expect(saves()).toHaveLength(6);
     await overflow('Convert to Companion');
-    await expect.poll(() => saves().length).toBe(12);
+    await expect.poll(() => saves().length).toBe(9);
     expect(JSON.parse(saves().at(-1).body).execution).toBe('companion');
     await overflow('Convert to Companion');
     await expect(root.getByRole('button', { name: 'Selection Menu', exact: true })).toBeEnabled();
-    expect(saves()).toHaveLength(12);
-    expect(await page.evaluate(() => window.__agentsMaxDialogs)).toBeLessThanOrEqual(1);
+    expect(saves()).toHaveLength(9);
 });
 
 test('saved bulk no-ops do not write; a changed role saves once and keeps canonical selection', async ({ page, baseURL }) => {
@@ -816,7 +842,7 @@ test('failed saved bulk save retains selection and retries without changing row 
     await expect(root.locator('.sb-selection-title')).toHaveText('1 selected');
 });
 
-test('new drafts, manual-target cancel, pin, duplicate, import and saved-only export keep catalogue boundaries', async ({ page, baseURL }) => {
+test('new agent and new companion open a draft without a dialog or a save', async ({ page, baseURL }) => {
     const { root, saves } = await openAgents(page, baseURL, 1440, { withChat: true });
     for (const label of ['New Agent', 'New Companion']) {
         await menu(page, root, 'Add Agent');
@@ -828,6 +854,12 @@ test('new drafts, manual-target cancel, pin, duplicate, import and saved-only ex
             exact: true,
         }).click();
     }
+    expect(saves()).toHaveLength(0);
+    expect(await page.evaluate(() => window.__agentsMaxDialogs)).toBeLessThanOrEqual(1);
+});
+
+test('manual-target cancel, duplicate and pin keep catalogue boundaries', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL, 1440, { withChat: true });
     const unused = root.locator('[data-sb-list-key="agent:qa-bravo"]');
     const name = await unused.getAttribute('aria-label');
     await page.locator('#send_textarea').fill('QA composer target');
@@ -845,17 +877,21 @@ test('new drafts, manual-target cancel, pin, duplicate, import and saved-only ex
     await page.getByRole('menuitem', { name: 'Pin to Top', exact: true }).click();
     await expect.poll(() => saves().length).toBe(2);
     expect(JSON.parse(saves()[1].body)).toMatchObject({ enabled: false, favorite: true });
+    expect(await page.evaluate(() => window.__agentsMaxDialogs)).toBeLessThanOrEqual(1);
+});
+
+test('an import gets a new id and Export All holds only saved agents', async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL, 1440, { withChat: true });
     await page.locator('#ica--importFile').setInputFiles({ name: 'qa-import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ id: 'old-import-id', name: 'QA imported', prompt: 'Imported QA', enabled: false })) });
-    await expect.poll(() => saves().length).toBe(3);
-    expect(JSON.parse(saves()[2].body).id).not.toBe('old-import-id');
+    await expect.poll(() => saves().length).toBe(1);
+    const importedId = JSON.parse(saves()[0].body).id;
+    expect(importedId).not.toBe('old-import-id');
     await menu(page, root);
     const download = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: 'Export All…', exact: true }).click();
     const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
-    expect((exported.agents ?? exported).map(agent => agent.id).sort()).toEqual([
-        'qa-alpha', 'qa-bravo', 'qa-charlie', JSON.parse(saves()[0].body).id, JSON.parse(saves()[2].body).id,
-    ].sort());
-    expect(saves()).toHaveLength(3);
+    expect((exported.agents ?? exported).map(agent => agent.id).sort()).toEqual(['qa-alpha', 'qa-bravo', 'qa-charlie', importedId].sort());
+    expect(saves()).toHaveLength(1);
     expect(await page.evaluate(() => window.__agentsMaxDialogs)).toBeLessThanOrEqual(1);
 });
 
