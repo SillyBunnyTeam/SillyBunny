@@ -680,15 +680,15 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 }
                 await closeMenu(opened);
             }
-        } else if (rightClickOpens) {
-            gap('menu', 'menu-key', target);
         }
+        // A row that holds no control that can take the focus cannot take the Menu key either: that is a gap of reach, which the walk records.
     }
     await ensureOpen();
 
-    // ---- drag: Alt+Down or Alt+Up moves the row ----------------------------------------------------------------------------------------------
+    // ---- drag: Alt+Down or Alt+Up moves the row, or the row's menu holds Move Up or Move Down ---------------------------------------------------
     step('drag');
-    for (const item of await ev(() => window.__kb.dragTargets())) {
+    // A list in selection mode or filtered by a search has its moves off (DESIGN.md, Reordering).
+    for (const item of /selection|search/.test(stateId ?? '') ? [] : await ev(() => window.__kb.dragTargets())) {
         if (item.siblings < 2) {
             continue;
         }
@@ -704,6 +704,15 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     await press(key === 'Alt+ArrowDown' ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
                     break;
                 }
+            }
+        }
+        if (!moved) {
+            // The other route: Move Up and Move Down in the row's menu, which the menu key or its button opens.
+            const trigger = await ev(id => window.__kb.rowMenuTrigger(id), item.row.id);
+            if (trigger !== null && await ev(id => window.__kb.focusId(id), trigger)) {
+                await press('Enter');
+                moved = await ev(() => window.__kb.menuHasMove());
+                await press('Escape');
             }
         }
         if (!moved) {

@@ -623,6 +623,10 @@ export function installKeyboardProbe() {
         const HANDLES = '[draggable="true"], .ui-sortable-handle, .drag-handle, [class*="drag-handle"], [data-sb-drag-handle], [aria-roledescription*="sort" i], .ui-sortable [class*="grip"], [class*="sortable"] [class*="grip"], .ui-sortable .fa-grip-lines, .ui-sortable .fa-grip-vertical';
         const rows = [];
         const add = (row, handle) => {
+            // A list whose sorting is switched off (jQuery UI's disabled sortable, the locked sampler orders, the World Info entries that are ordered by a field) is not dragged.
+            if (row?.closest('.ui-sortable-disabled, [aria-disabled="true"]')) {
+                return;
+            }
             // A template is not rendered, and a row that is the root or holds it is the surface itself.
             if (!row || handle?.matches('template') || row === kb.root || row.contains(kb.root) || row === handle || rows.some(item => item.row === row) || row.matches('template, [class*="header"], header, h1, h2, h3, summary') || !isVisible(row)) {
                 return;
@@ -640,6 +644,10 @@ export function installKeyboardProbe() {
             add([...section.querySelectorAll('.sb-conversation-list-row')].find(isVisible), null);
         }
         for (const container of kb.root.querySelectorAll('.ui-sortable, [class*="sortable"]')) {
+            // A container whose name only says "sortable" counts when its rows carry a handle: a list that is ordered by a field is not dragged.
+            if (!container.matches('.ui-sortable') && !container.querySelector(HANDLES)) {
+                continue;
+            }
             add([...container.children].find(child => isVisible(child) && !child.matches('[class*="header"], header, h1, h2, h3')), null);
         }
         return rows.slice(0, 4).map(({ row, handle }) => {
@@ -655,6 +663,16 @@ export function installKeyboardProbe() {
             };
         });
     };
+    /** The control that opens the menu of a row (its actions button), as a focusable id, or null. */
+    kb.rowMenuTrigger = id => {
+        const row = els[id];
+        const trigger = [...row.querySelectorAll('button, [role="button"], [tabindex="0"]')].find(element => isVisible(element) && element.tabIndex >= 0
+            && (element.hasAttribute('aria-haspopup') || /actions|menu|more/i.test(`${element.getAttribute('aria-label') ?? ''} ${element.className}`)));
+        return trigger ? reg(trigger) : null;
+    };
+    /** Whether an open menu holds a move that reorders the row: Move Up, Move Down, Move to Top or Move to Bottom. */
+    kb.menuHasMove = () => [...document.querySelectorAll('.sb-action-menu [role^="menuitem"], .sb-action-popover button, .sb-action-sheet button')]
+        .some(item => isVisible(item) && /^move (up|down|to top|to bottom)\b/i.test(text(item)));
     kb.orderOf = id => {
         const parent = els[id]?.parentElement;
         return parent ? [...parent.children].map(child => `${child.id}|${clip(text(child), 25)}`).join('\n') : '';
