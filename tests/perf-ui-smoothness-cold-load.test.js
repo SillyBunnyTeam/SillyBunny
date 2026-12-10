@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -8,33 +7,117 @@ import { JSDOM } from 'jsdom';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const readPublic = relPath => readFileSync(path.join(repoRoot, 'public', relPath), 'utf8');
 
-/**
- * Best wall time of each run over several interleaved repetitions. The minimum
- * drops garbage collection pauses and scheduler noise, and interleaving makes a
- * burst of machine load hit both runs, so the ratio of the two times reflects
- * how the work grows with the input and not how busy the machine is.
- * @param {() => void} runSmall
- * @param {() => void} runLarge
- * @returns {{ smallMs: number, largeMs: number }}
- */
-function bestTimesMs(runSmall, runLarge, repetitions = 9) {
-    const time = run => {
-        const start = performance.now();
-        run();
-        return performance.now() - start;
-    };
-    let smallMs = Infinity;
-    let largeMs = Infinity;
-    for (let repetition = 0; repetition < repetitions; repetition++) {
-        smallMs = Math.min(smallMs, time(runSmall));
-        largeMs = Math.min(largeMs, time(runLarge));
-    }
-    return { smallMs, largeMs };
+function isArrayIndexKey(prop) {
+    if (typeof prop !== 'string' || prop.length === 0) return false;
+    const index = Number(prop);
+    return Number.isInteger(index) && index >= 0 && String(index) === prop;
 }
 
-// A fourfold input takes about fourfold time when the work is linear and about
-// sixteenfold when it is quadratic, so this limit sits between the two.
-const MAX_LINEAR_GROWTH_FOR_4X_INPUT = 8;
+// Placing one character reply at the midpoint forces both forward and backward lookaheads into quadratic work.
+function measureReceiptMapWork(count) {
+    const midpoint = Math.floor(count / 2);
+    const counts = { arrayReads: 0, fieldReads: 0 };
+    const raw = Array.from({ length: count }, (_, i) => {
+        const id = `m-${i}`;
+        const role = i === midpoint ? 'character' : 'user';
+        const createdAt = 1000 + i;
+        return {
+            get id() {
+                counts.fieldReads += 1;
+                return id;
+            },
+            get role() {
+                counts.fieldReads += 1;
+                return role;
+            },
+            get created_at() {
+                counts.fieldReads += 1;
+                return createdAt;
+            },
+        };
+    });
+    const proxy = new Proxy(raw, {
+        get(target, prop, receiver) {
+            if (isArrayIndexKey(prop)) {
+                counts.arrayReads += 1;
+            }
+            return Reflect.get(target, prop, receiver);
+        },
+    });
+    const map = buildConversationReceiptMap(proxy, 0);
+    return { map, midpoint, counts };
+}
+
+// Wrap the script in a boxed String proxy to verify linear work by exact operation counts without wall-clock jitter.
+function measureSlashCommandParseWork(parser, raw) {
+    const counts = {
+        charReads: 0,
+        sliceCalls: 0,
+        slicedChars: 0,
+        startsWithCalls: 0,
+        fullTextScanCalls: 0,
+        toPrimitiveCalls: 0,
+        nonStickyRegexTests: 0,
+    };
+    const boxed = new String(raw);
+    const fullScanMethods = new Set(['split', 'match', 'matchAll', 'replace', 'replaceAll', 'search', 'indexOf', 'lastIndexOf', 'includes', 'endsWith']);
+    const proxy = new Proxy(boxed, {
+        get(target, prop, receiver) {
+            if (isArrayIndexKey(prop)) {
+                counts.charReads += 1;
+                return Reflect.get(target, prop, receiver);
+            }
+            if (prop === 'charCodeAt' || prop === 'codePointAt' || prop === 'charAt') {
+                return (...args) => {
+                    counts.charReads += 1;
+                    return String.prototype[prop].apply(raw, args);
+                };
+            }
+            if (prop === 'slice' || prop === 'substring' || prop === 'substr') {
+                return (...args) => {
+                    counts.sliceCalls += 1;
+                    const out = String.prototype[prop].apply(raw, args);
+                    counts.slicedChars += out.length;
+                    return out;
+                };
+            }
+            if (prop === 'startsWith') {
+                return (...args) => {
+                    counts.startsWithCalls += 1;
+                    return raw.startsWith(...args);
+                };
+            }
+            if (typeof prop === 'string' && fullScanMethods.has(prop)) {
+                return (...args) => {
+                    counts.fullTextScanCalls += 1;
+                    return String.prototype[prop].apply(raw, args);
+                };
+            }
+            if (prop === Symbol.toPrimitive || prop === 'toString' || prop === 'valueOf') {
+                return () => {
+                    counts.toPrimitiveCalls += 1;
+                    return raw;
+                };
+            }
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === 'function' ? value.bind(raw) : value;
+        },
+    });
+
+    const originalExec = RegExp.prototype.exec;
+    RegExp.prototype.exec = function countedExec(str) {
+        if ((str === raw || str === proxy) && !this.sticky) {
+            counts.nonStickyRegexTests += 1;
+        }
+        return originalExec.call(this, str);
+    };
+    try {
+        const closure = parser.parse(proxy);
+        return { closure, counts };
+    } finally {
+        RegExp.prototype.exec = originalExec;
+    }
+}
 
 /** Splits a selector list at its top-level commas. */
 function splitSelectorList(list) {
@@ -641,7 +724,7 @@ describe('Workstream 1: side-panel dock smoothness & offscreen content-visibilit
 });
 
 describe('Workstream 2: Conversation Mode O(N) receipts, delegated hover & cross-tab worker lock', () => {
-    test('buildConversationReceiptMap matches O(N^2) semantics and its time grows linearly with the message count', () => {
+    test('buildConversationReceiptMap matches O(N^2) semantics and scales linearly in operation count', () => {
         const messages = [
             { id: 'u1', role: 'user', created_at: 1000 },
             { id: 'c1', role: 'character', created_at: 2000 },
@@ -656,25 +739,24 @@ describe('Workstream 2: Conversation Mode O(N) receipts, delegated hover & cross
         expect(map.get('s1')).toBe(''); // system message
         expect(map.get('u3')).toBe('Delivered'); // created_at > seenAt and no reply after
 
-        const buildThread = count => Array.from({ length: count }, (_, i) => ({
-            id: `m-${i}`,
-            role: i % 2 === 0 ? 'user' : 'character',
-            created_at: 1000 + i,
-        }));
-        const smallThread = buildThread(20000);
-        const largeThread = buildThread(80000);
-        const largeMap = buildConversationReceiptMap(largeThread, 0);
-        expect(largeMap.size).toBe(80000);
-        expect(largeMap.get('m-0')).toBe('Seen');
-        expect(largeMap.get('m-79998')).toBe('Seen');
-        expect(largeMap.get('m-79999')).toBe('');
+        const smallCount = 500;
+        const largeCount = 2000;
+        const small = measureReceiptMapWork(smallCount);
+        const large = measureReceiptMapWork(largeCount);
 
-        buildConversationReceiptMap(smallThread, 0);
-        const { smallMs, largeMs } = bestTimesMs(
-            () => buildConversationReceiptMap(smallThread, 0),
-            () => buildConversationReceiptMap(largeThread, 0),
-        );
-        expect(largeMs / smallMs).toBeLessThan(MAX_LINEAR_GROWTH_FOR_4X_INPUT);
+        expect(large.map.size).toBe(largeCount);
+        expect(large.map.get('m-0')).toBe('Seen');
+        expect(large.map.get(`m-${large.midpoint - 1}`)).toBe('Seen');
+        expect(large.map.get(`m-${large.midpoint}`)).toBe('');
+        expect(large.map.get(`m-${large.midpoint + 1}`)).toBe('Delivered');
+        expect(large.map.get(`m-${largeCount - 1}`)).toBe('Delivered');
+
+        expect(large.counts.arrayReads).toBeGreaterThanOrEqual(largeCount);
+        expect(large.counts.fieldReads).toBeGreaterThanOrEqual(largeCount);
+        expect(large.counts.arrayReads).toBeLessThanOrEqual(3 * largeCount);
+        expect(large.counts.fieldReads).toBeLessThanOrEqual(8 * largeCount);
+        expect((large.counts.arrayReads / largeCount) / (small.counts.arrayReads / smallCount)).toBeLessThan(1.5);
+        expect((large.counts.fieldReads / largeCount) / (small.counts.fieldReads / smallCount)).toBeLessThan(1.5);
 
         const timelineSrc = readPublic('scripts/sillybunny-conversation/timeline-render.js');
         expect(timelineSrc).toContain('getCachedEffectiveStatus');
@@ -784,7 +866,7 @@ describe('Workstream 2: Conversation Mode O(N) receipts, delegated hover & cross
 });
 
 describe('Workstream 3: O(N) STScript parser benchmark, Quick Reply run isolation, and MacroAutoComplete wiring', () => {
-    test('parses piped STScript commands with embedded macro pipes in time that grows linearly with the command count', () => {
+    test('parses piped STScript commands with embedded macro pipes with linear operation counts', () => {
         if (!SlashCommandParser.commands.echo) {
             SlashCommandParser.addCommandObjectUnsafe(SlashCommand.fromProps({
                 name: 'echo',
@@ -797,23 +879,27 @@ describe('Workstream 3: O(N) STScript parser benchmark, Quick Reply run isolatio
                 ? `/echo {{random::alpha|beta|gamma}} item ${i}`
                 : `/echo item ${i}`
         )).join(' | ');
-        const smallScript = buildScript(1000);
-        const largeScript = buildScript(4000);
+        const smallScript = buildScript(250);
+        const largeScript = buildScript(1000);
         const parser = new SlashCommandParser();
 
         const closure = parser.parse(largeScript);
-        expect(closure.executorList).toHaveLength(4000);
+        expect(closure.executorList).toHaveLength(1000);
         expect(closure.executorList[0].unnamedArgumentList[0].value).toBe('{{random::alpha|beta|gamma}} item 0');
-        expect(closure.executorList[3999].unnamedArgumentList[0].value).toBe('item 3999');
+        expect(closure.executorList[999].unnamedArgumentList[0].value).toBe('item 999');
 
-        // Warm up the JIT on both sizes so tier-up cost does not land in the first measurement.
-        parser.parse(smallScript);
-        parser.parse(smallScript);
-        const { smallMs, largeMs } = bestTimesMs(
-            () => parser.parse(smallScript),
-            () => parser.parse(largeScript),
-        );
-        expect(largeMs / smallMs).toBeLessThan(MAX_LINEAR_GROWTH_FOR_4X_INPUT);
+        const small = measureSlashCommandParseWork(parser, smallScript);
+        const large = measureSlashCommandParseWork(parser, largeScript);
+
+        expect(large.closure.executorList).toHaveLength(1000);
+        expect(large.counts.charReads).toBeGreaterThanOrEqual(largeScript.length);
+        expect(large.counts.fullTextScanCalls).toBe(0);
+        expect(large.counts.nonStickyRegexTests).toBe(0);
+        expect(large.counts.sliceCalls).toBeLessThanOrEqual(small.counts.sliceCalls + 2);
+        expect(large.counts.slicedChars).toBeLessThanOrEqual(2 * largeScript.length);
+        expect((large.counts.charReads / largeScript.length) / (small.counts.charReads / smallScript.length)).toBeLessThan(1.5);
+        expect(large.counts.startsWithCalls).toBeLessThanOrEqual(Math.max(1, small.counts.startsWithCalls) * (largeScript.length / smallScript.length) * 1.5);
+        expect(large.counts.toPrimitiveCalls).toBeLessThanOrEqual(Math.max(1, small.counts.toPrimitiveCalls) * (largeScript.length / smallScript.length) * 1.5);
     });
 
     test('incremental isInsideMacroBraces and zero-slice testSymbol preserve split-brace and escaping edge cases', () => {

@@ -8,8 +8,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(__dirname, '..');
 
 // Ratchet budgets: lower ceilings as cleanup lands, and never raise them without a review note explaining why.
-// Every `backdrop-filter` and `-webkit-backdrop-filter` declaration in fork CSS counts (including `none` resets),
-// so a rule with a `-webkit-` companion counts as two.
+// Only active `will-change` and `backdrop-filter` / `-webkit-backdrop-filter` declarations in fork CSS count
+// (resets such as `auto`, `none`, and CSS-wide keywords are excluded), and a rule with a `-webkit-` companion counts as two.
 export const FRONTEND_BUDGETS = Object.freeze({
     blockingStylesheetCount: 16,
     blockingStylesheetBytes: 1024 * 1024,
@@ -20,8 +20,8 @@ export const FRONTEND_BUDGETS = Object.freeze({
     startupScriptCount: 26,
     startupScriptBytes: 3_600 * 1024,
     extensionLargeAssetBytes: 2_250 * 1024,
-    forkWillChangeCount: 3,
-    forkBackdropFilterCount: 38,
+    forkWillChangeCount: 2,
+    forkBackdropFilterCount: 4,
 });
 
 // Local user CSS is intentionally gitignored and may be absent in CI.
@@ -54,6 +54,21 @@ export function formatBytes(bytes) {
     return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
+const WILL_CHANGE_RESET_VALUE_RE = /^(?:auto|initial|unset|revert|revert-layer)(?:\s*!\s*important)?$/i;
+const BACKDROP_FILTER_RESET_VALUE_RE = /^(?:none|initial|unset|revert|revert-layer)(?:\s*!\s*important)?$/i;
+const EMPTY_DECLARATION_VALUE_RE = /^(?:!\s*important)?$/i;
+// Match declaration starts after `{`, `}`, `;`, or start-of-input so `@supports (backdrop-filter: ...)` and custom properties do not count.
+const FORK_CSS_HAZARD_DECL_RE = /(?:^|[{};])\s*((?:-webkit-)?backdrop-filter|will-change)\s*:\s*([^;{}]*)/gi;
+// Strip comments and mask both quote styles in one left-to-right pass so quotes inside strings, `/*` in strings, and escaped newlines stay scoped.
+const CSS_COMMENT_OR_STRING_RE = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g;
+
+function sanitizeCssForHazardScan(cssSource) {
+    return String(cssSource ?? '').replace(
+        CSS_COMMENT_OR_STRING_RE,
+        token => (token.startsWith('/*') ? ' ' : `${token[0]}${token[0]}`),
+    );
+}
+
 export function countForkCssHazards(publicRoot) {
     const cssDir = path.join(publicRoot, 'css');
     if (!fs.existsSync(cssDir)) {
@@ -65,9 +80,25 @@ export function countForkCssHazards(publicRoot) {
     const files = [];
 
     for (const fileName of fs.readdirSync(cssDir).filter(name => name.startsWith('sillybunny-') && name.endsWith('.css')).sort()) {
-        const source = stripCssComments(fs.readFileSync(path.join(cssDir, fileName), 'utf8'));
-        const fileWillChange = (source.match(/\bwill-change\s*:/gi) ?? []).length;
-        const fileBackdropFilter = (source.match(/(?:-webkit-)?backdrop-filter\s*:/gi) ?? []).length;
+        const source = sanitizeCssForHazardScan(fs.readFileSync(path.join(cssDir, fileName), 'utf8'));
+        let fileWillChange = 0;
+        let fileBackdropFilter = 0;
+
+        for (const match of source.matchAll(FORK_CSS_HAZARD_DECL_RE)) {
+            const property = match[1].toLowerCase();
+            const normalizedValue = match[2].replace(/\s+/g, ' ').trim();
+            if (EMPTY_DECLARATION_VALUE_RE.test(normalizedValue)) {
+                continue;
+            }
+            if (property === 'will-change') {
+                if (!WILL_CHANGE_RESET_VALUE_RE.test(normalizedValue)) {
+                    fileWillChange += 1;
+                }
+            } else if (!BACKDROP_FILTER_RESET_VALUE_RE.test(normalizedValue)) {
+                fileBackdropFilter += 1;
+            }
+        }
+
         willChange += fileWillChange;
         backdropFilter += fileBackdropFilter;
         if (fileWillChange > 0 || fileBackdropFilter > 0) {
@@ -233,10 +264,10 @@ export function evaluateFrontendBudgets(snapshot, budgets = FRONTEND_BUDGETS) {
         over(`Startup script bytes ${formatBytes(snapshot.startupScriptBytes)} exceed budget ${formatBytes(budgets.startupScriptBytes)}.`);
     }
     if ((snapshot.forkCssHazards?.willChange ?? 0) > budgets.forkWillChangeCount) {
-        over(`Fork CSS will-change declarations ${snapshot.forkCssHazards.willChange} exceed budget ${budgets.forkWillChangeCount}; every declaration counts, including \`auto\`.${listHazardFiles(snapshot.forkCssHazards, 'willChange')}`);
+        over(`Fork CSS will-change declarations ${snapshot.forkCssHazards.willChange} exceed budget ${budgets.forkWillChangeCount}; only active declarations count (resets such as \`auto\` are excluded).${listHazardFiles(snapshot.forkCssHazards, 'willChange')}`);
     }
     if ((snapshot.forkCssHazards?.backdropFilter ?? 0) > budgets.forkBackdropFilterCount) {
-        over(`Fork CSS backdrop-filter declarations ${snapshot.forkCssHazards.backdropFilter} exceed budget ${budgets.forkBackdropFilterCount}; a rule that declares backdrop-filter and its -webkit- companion counts as two, and a \`none\` reset counts like any other declaration.${listHazardFiles(snapshot.forkCssHazards, 'backdropFilter')}`);
+        over(`Fork CSS backdrop-filter declarations ${snapshot.forkCssHazards.backdropFilter} exceed budget ${budgets.forkBackdropFilterCount}; a rule that declares backdrop-filter and its -webkit- companion counts as two, and resets such as \`none\` are excluded.${listHazardFiles(snapshot.forkCssHazards, 'backdropFilter')}`);
     }
     for (const { asset, size } of snapshot.largeExtensionAssets ?? []) {
         if (size > budgets.extensionLargeAssetBytes) {
