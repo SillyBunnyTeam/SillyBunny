@@ -528,11 +528,13 @@ async function expectTemplateNodesRehomed(page, baseURL, apis) {
     }
 }
 
-for (const [part, apis] of [
-    ['from Chat Completions through Text Completions, KoboldAI and Horde', ['openai', 'textgenerationwebui', 'kobold', 'koboldhorde']],
-    ['through NovelAI and back to Chat Completions and Text Completions', ['novel', 'openai', 'textgenerationwebui']],
+for (const apis of [
+    ['openai', 'textgenerationwebui'],
+    ['kobold', 'koboldhorde'],
+    ['novel', 'openai'],
+    ['textgenerationwebui', 'kobold'],
 ]) {
-    test(`Prompting and Formatting rehome live template nodes across repeated backend changes ${part}`, async ({ page, baseURL }) => {
+    test(`Prompting and Formatting rehome live template nodes across repeated backend changes through ${apis.join(' and ')}`, async ({ page, baseURL }) => {
         // Multiple backend switches follow app startup.
         test.slow();
         await expectTemplateNodesRehomed(page, baseURL, apis);

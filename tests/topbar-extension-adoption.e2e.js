@@ -271,19 +271,17 @@ test.describe('third-party top-bar button adoption', () => {
         document.getElementById('user-settings-block-content').appendChild(drawer);
     });
 
-    test('a third-party settings drawer is shown on no other Customize page than Extensions', async ({ page }) => {
-        await openBarForTest(page);
-        await openPage(page, 'right:appearance');
-        await expect(page.locator('#sb-settings-page')).toBeVisible();
-        await addLegacyDrawer(page);
-
-        const shown = page.locator(':text-is("E2E Ext"):visible');
-        for (const tab of ['appearance', 'interface', 'messages', 'data-security', 'logs']) {
+    for (const tab of ['appearance', 'interface', 'messages', 'data-security', 'logs']) {
+        test(`a third-party settings drawer is not shown on the ${tab} page`, async ({ page }) => {
+            await openBarForTest(page);
+            await openPage(page, 'right:appearance');
+            await expect(page.locator('#sb-settings-page')).toBeVisible();
+            await addLegacyDrawer(page);
             await openPage(page, `right:${tab}`);
             await expect(page.locator('#sb-settings-page [aria-current="page"], #sb-settings-page .sb-settings-tab[aria-selected="true"]').first()).toBeVisible();
-            await expect(shown, `the drawer is not shown on ${tab}`).toHaveCount(0);
-        }
-    });
+            await expect(page.locator(':text-is("E2E Ext"):visible'), `the drawer is not shown on ${tab}`).toHaveCount(0);
+        });
+    }
 
     test('a third-party settings drawer is a row of the Extensions page, which opens it as a page', async ({ page }) => {
         await openBarForTest(page);

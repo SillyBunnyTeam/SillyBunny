@@ -1210,7 +1210,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect.poll(() => list(page).locator('.sb-character-list__box').evaluate(box => box.scrollTop)).toBeGreaterThan(0);
         });
 
-        test(`${view} Enter and Space on the current row activate it again, and the list returns to its page and its selected look at ${viewport.width}px`, async ({ page }) => {
+        test(`${view} Enter and Space on the current row activate it again at ${viewport.width}px`, async ({ page }) => {
             const key = await activateLastRow(page);
             const current = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
             for (const gesture of ['Enter', ' ']) {
@@ -1219,6 +1219,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await waitForChatActivation(page);
                 await showView(page, view);
             }
+            await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
+        });
+
+        test(`${view} reopening the list after a close returns to the page of the current row, with its selected look, at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
             await page.evaluate(async view => (await import('/scripts/sillybunny-character-list-state.js')).setListPage(view, 1), view);
             await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
             await waitForChatActivation(page);
