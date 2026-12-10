@@ -407,6 +407,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             const stops = [];
             const seen = new Set();
             let end = 'limit';
+            let bodyStops = 0;
             for (let count = 0; count < WALK_LIMIT; count++) {
                 await page.keyboard.press(key);
                 const state = await snap();
@@ -415,8 +416,14 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     break;
                 }
                 if (state.kind === 'body') {
-                    end = 'document-wrap';
-                    break;
+                    // After the last control, the browser sometimes lets the focus rest on the page before it comes to the first one, and sometimes not:
+                    // the walk goes on past one such stop, so that the stops it counts are the page's own.
+                    bodyStops++;
+                    if (bodyStops > 1) {
+                        end = 'document-wrap';
+                        break;
+                    }
+                    continue;
                 }
                 if (state.kind === 'outside') {
                     end = 'outside';
