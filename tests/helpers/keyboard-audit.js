@@ -552,10 +552,12 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 gap('reach', 'too-many-stops', rootDescription);
             }
             // A trap: Tab stays on one control and controls lie beyond it.
+            // Each direction is judged by the stops it made: what the other direction reaches is the asymmetry, and the trap is the cause.
             for (const run of [forward, backward]) {
                 if (run.end === 'stuck') {
-                    const [info] = await ev(id => window.__kb.stopsInfo([id]), run.stops.at(-1));
-                    if (candidates.some(candidate => !stopSet.has(candidate.id) && candidate.tabIndex >= 0)) {
+                    const own = new Set(run.stops);
+                    if (candidates.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
+                        const [info] = await ev(id => window.__kb.stopsInfo([id]), run.stops.at(-1));
                         gap('reach', 'trap', info);
                         trapped = true;
                     }
