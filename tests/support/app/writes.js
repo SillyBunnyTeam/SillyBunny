@@ -186,9 +186,9 @@ const cutContexts = new WeakSet();
  *
  * The app saves its settings from a debounce timer, so the save of a test's last change is often on its way as the test ends.
  * From the first call of `context.close()` Playwright answers no request with a route of the test, page route or context route,
- * and leaves the request pending until the page is gone. Chromium and Firefox then abort it; WebKit sends it to the server,
- * with the whole state of the page. No stub can be asked then, and no test is running to be told, so the context goes offline
- * while the stubs still answer. Playwright calls `context.close()` right after the test and its hooks, and a spec that makes its
+ * and leaves the request pending until the page is gone. Chromium and Firefox drop the save of the app with the page; WebKit
+ * sends it to the server, with the whole state of the page. No stub can be asked then, and no test is running to be told, so
+ * the context goes offline while the stubs still answer. Playwright calls `context.close()` right after the test and its hooks, and a spec that makes its
  * own context calls it too, so the call is the one place that every test passes. Nothing is waited for: a save that is cut
  * is a save of a page that nobody reads.
  * @param {import('@playwright/test').BrowserContext} context
