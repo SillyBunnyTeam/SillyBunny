@@ -286,8 +286,8 @@ for (const mobile of [false, true]) {
             await expect(rowTrigger(page, 'model_nanogpt_select')).not.toHaveAttribute('aria-describedby', /.+/);
         });
 
-        test('live catalogues and service tiers respect saved choices and PAYG eligibility', async ({ page, baseURL }, testInfo) => {
-            const routes = await setupNanoGpt(page, baseURL);
+        /** The service tier row, and the choice of one of its tiers, through the picker a user opens. */
+        const tierRow = page => {
             const tier = page.locator('#nanogpt_service_tier');
             const tierTrigger = rowTrigger(page, 'nanogpt_service_tier');
             const chooseTier = async (label, value) => {
@@ -297,6 +297,16 @@ for (const mobile of [false, true]) {
                 await expect(tier).toHaveValue(value);
                 await expect(tierTrigger.locator('.ds-select-row__value')).toHaveText(label);
             };
+            return { tier, tierTrigger, chooseTier };
+        };
+        const getTier = page => page.evaluate(async () => {
+            const { getNanoGptServiceTier, oai_settings } = await import('/scripts/openai.js');
+            return (await getNanoGptServiceTier(oai_settings, oai_settings.nanogpt_model)) ?? null;
+        });
+
+        test('service tiers wait for PAYG eligibility and keep a saved choice while the provider list changes', async ({ page, baseURL }) => {
+            await setupNanoGpt(page, baseURL);
+            const { tier, tierTrigger, chooseTier } = tierRow(page);
             await expect(tier).toBeDisabled();
             await expect(tierTrigger).toBeDisabled();
             await page.locator('#nanogpt_payg_override').check();
@@ -308,18 +318,18 @@ for (const mobile of [false, true]) {
             await expect(pickerRow(tierMenu, 'Priority')).toHaveAttribute('aria-disabled', 'true');
             await closePicker(page, mobile, 'nanogpt_service_tier');
             await chooseTier('Flex', 'flex');
-            const getTier = () => page.evaluate(async () => {
-                const { getNanoGptServiceTier, oai_settings } = await import('/scripts/openai.js');
-                return (await getNanoGptServiceTier(oai_settings, oai_settings.nanogpt_model)) ?? null;
-            });
-            expect(await getTier()).toBe('flex');
+            expect(await getTier(page)).toBe('flex');
             await page.locator('#nanogpt_payg_override').uncheck();
-            expect(await getTier()).toBeNull();
+            expect(await getTier(page)).toBeNull();
             await expect(tier.locator('option[value="flex"]')).toBeDisabled();
             await toggleProvider(page, mobile, 'ignored', 'Cerebras');
-            expect(await getTier()).toBe('flex');
+            expect(await getTier(page)).toBe('flex');
             await expect(page.locator('#nanogpt_payg_override')).not.toBeChecked();
+        });
 
+        test('a live catalogue adds its providers to both lists, and a failed one keeps them', async ({ page, baseURL }) => {
+            const routes = await setupNanoGpt(page, baseURL);
+            await toggleProvider(page, mobile, 'ignored', 'Cerebras');
             routes.catalogue.json = [{ id: 'brand-new', label: 'Live Provider' }];
             const refresh = () => page.evaluate(async () => {
                 const { syncNanoGptProvidersForModel } = await import('/scripts/textgen-models.js');
@@ -333,12 +343,15 @@ for (const mobile of [false, true]) {
             await refresh();
             await expect(page.locator('#nanogpt_allowed_providers option[value="brand-new"]')).toHaveCount(1);
             await expectRouting(page, [], ['cerebras'], false);
-            routes.catalogue.status = 200;
-            await toggleProvider(page, mobile, 'ignored', 'Cerebras', true);
+        });
+
+        test('the Priority tier is offered for a model that has it, and the tier row is as tall as the model row', async ({ page, baseURL }, testInfo) => {
+            await setupNanoGpt(page, baseURL);
+            const { tier, tierTrigger, chooseTier } = tierRow(page);
             await chooseModel(page, mobile, MODELS[2]);
             await expect(tier.locator('option[value="priority"]')).toBeEnabled();
             await chooseTier('Priority', 'priority');
-            expect(await getTier()).toBe('priority');
+            expect(await getTier(page)).toBe('priority');
             await expect(page.locator('#nanogpt_payg_override')).not.toBeChecked();
             await tierTrigger.scrollIntoViewIfNeeded();
             // Touch layouts size row triggers to 44px; fine pointers keep the 32px floor and share the model row's trigger height.
@@ -349,9 +362,8 @@ for (const mobile of [false, true]) {
             await screenshot(page, testInfo, `${layout}-service-tiers`);
         });
 
-        test('provider controls preserve restrictions through discovery, reload and removal', async ({ page, baseURL }, testInfo) => {
-            test.setTimeout(90000);
-            const routes = await setupNanoGpt(page, baseURL);
+        test('provider controls align with the model row and show the billing warning only while a restriction needs it', async ({ page, baseURL }, testInfo) => {
+            await setupNanoGpt(page, baseURL);
             const billing = page.locator('#nanogpt_billing_warning');
             const warning = page.locator('#nanogpt_provider_warning');
             await expectRouting(page, [], [], false);
@@ -391,7 +403,12 @@ for (const mobile of [false, true]) {
             await expectRouting(page, [], [], true);
             await expect(billing).toBeHidden();
             await page.locator('#nanogpt_payg_override').uncheck();
+        });
 
+        test('provider choices and PAYG are stored, and a reload brings them back', async ({ page, baseURL }, testInfo) => {
+            await setupNanoGpt(page, baseURL);
+            const billing = page.locator('#nanogpt_billing_warning');
+            const allowedPicker = rowTrigger(page, 'nanogpt_allowed_providers');
             await toggleProvider(page, mobile, 'allowed', 'Chutes');
             await toggleProvider(page, mobile, 'allowed', NEW_PROVIDER);
             await toggleProvider(page, mobile, 'ignored', 'Cerebras');
@@ -417,7 +434,20 @@ for (const mobile of [false, true]) {
             await expectRouting(page, ['chutes', NEW_PROVIDER], ['cerebras'], true);
             await page.locator('#nanogpt_payg_override').uncheck();
             await expect(billing).toBeVisible();
+        });
 
+        /** Chooses the providers that the tests below hold on to while the model changes. */
+        const chooseRestrictions = async page => {
+            await toggleProvider(page, mobile, 'allowed', 'Chutes');
+            await toggleProvider(page, mobile, 'allowed', NEW_PROVIDER);
+            await toggleProvider(page, mobile, 'ignored', 'Cerebras');
+            await expectRouting(page, ['chutes', NEW_PROVIDER], ['cerebras'], false);
+        };
+
+        test('providers that the chosen model does not offer are disabled and kept, and a failed or dropped discovery keeps them', async ({ page, baseURL }) => {
+            const routes = await setupNanoGpt(page, baseURL);
+            const warning = page.locator('#nanogpt_provider_warning');
+            await chooseRestrictions(page);
             await chooseModel(page, mobile, MODELS[1]);
             await expect(page.locator('#nanogpt_allowed_providers option[value="chutes"]')).toBeDisabled();
             await expect(warning).toBeVisible();
@@ -436,7 +466,12 @@ for (const mobile of [false, true]) {
             await chooseModel(page, mobile, MODELS[0]);
             await disconnectedDiscovery;
             await expectRouting(page, ['chutes', NEW_PROVIDER], ['cerebras'], false);
+        });
 
+        test('a discovery that answers after the model changed again does not change the providers', async ({ page, baseURL }, testInfo) => {
+            const routes = await setupNanoGpt(page, baseURL);
+            const warning = page.locator('#nanogpt_provider_warning');
+            await chooseRestrictions(page);
             await chooseModel(page, mobile, MODELS[1]);
             routes.discovery.set(MODELS[0].id, 'hold');
             await chooseModel(page, mobile, MODELS[0]);
@@ -453,7 +488,15 @@ for (const mobile of [false, true]) {
             await expectRouting(page, ['chutes', NEW_PROVIDER], ['cerebras'], false);
             await page.locator('#nanogpt_payg_override').scrollIntoViewIfNeeded();
             await screenshot(page, testInfo, `${layout}-inapplicable-providers`);
+        });
 
+        test('a provider that the chosen model does not offer can still be removed, and the warnings end with the last one', async ({ page, baseURL }) => {
+            await setupNanoGpt(page, baseURL);
+            const billing = page.locator('#nanogpt_billing_warning');
+            const warning = page.locator('#nanogpt_provider_warning');
+            await chooseRestrictions(page);
+            await chooseModel(page, mobile, MODELS[1]);
+            await expect(warning).toBeVisible();
             await toggleProvider(page, mobile, 'allowed', 'Chutes', true);
             await expectRouting(page, [NEW_PROVIDER], ['cerebras'], false);
             await toggleProvider(page, mobile, 'allowed', NEW_PROVIDER, true);
