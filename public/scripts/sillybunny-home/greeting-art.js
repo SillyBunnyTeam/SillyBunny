@@ -33,6 +33,9 @@ export function createGreetingImage(art, className, doc = document) {
     image.alt = getGreetingArtAlt(art.assistantId);
     image.setAttribute('width', String(art.width));
     image.setAttribute('height', String(art.height));
+    // WebKit takes no height from the size attributes before the file has loaded, and the fit of the chat reads its overflow
+    // before that, so the box carries its ratio itself.
+    image.style.aspectRatio = `${art.width} / ${art.height}`;
     image.decoding = 'async';
     image.draggable = false;
     return image;

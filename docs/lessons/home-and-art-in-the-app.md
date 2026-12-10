@@ -6,7 +6,7 @@
 
 - **Rule:** A block above pixel art keeps a whole-pixel height. The Home header rounds the version line up with `round(up, …, 1px)` in `--sb-home-version-line`.
 - **Why:** A fractional offset above the hero draws its art pixels in blocks of uneven size.
-- **Guard:** `tests/art-pixel-evenness.e2e.js` (`the day hero stays even with the version below the title`, scales 1.1 to 2; Chromium only, so the fallback of a browser without `round()` is not covered)
+- **Guard:** `tests/art-pixel-evenness.e2e.js` (`the day hero stays even with the version below the title`, scales 1.1 to 2; Chromium and WebKit, so the fallback of a browser without `round()` is not covered)
 
 ## A Home render does not wait for the server
 
@@ -37,3 +37,9 @@
 - **Rule:** Widen a window for its content (`writeDialogAside()`) in the task that opens it, never from a frame callback. A layout inside that follows the width a frame later listens for `DIALOG_ASIDE_EVENT`.
 - **Why:** A write after the first frame paints the plain width first. A page that slides has a frozen width, so the art reads no gain and picks the banner.
 - **Guard:** `tests/art-panels.e2e.js` and `tests/settings-content-clamp.e2e.js` (`opens at the width it settles at`, through `tests/helpers/window-first-frame.js`)
+
+## An image has a box before its file loads
+
+- **Rule:** Give an image that code measures before its file loads an `aspect-ratio` style (`createGreetingImage()` in `public/scripts/sillybunny-home/greeting-art.js`). Width and height attributes are not enough.
+- **Why:** WebKit takes no height from the attributes until the file loads, so a fit that reads the overflow of the chat at once leaves the picture out and never runs again.
+- **Guard:** `tests/greeting-art.e2e.js` (`is fitted again when the tray opens, and keeps its size while the keyboard is up`, in WebKit)
