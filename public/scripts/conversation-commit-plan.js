@@ -12,7 +12,7 @@ const CONVERSATION_REPLY_KIND = 'reply';
  * `reply`: an answer to a message of the user. `auto`: a message to the user that a character starts (messaging first).
  * `auto_chat`: members of a group talking to each other. `reminder`: a reminder that the user set, named in `reply.reminder`.
  */
-const CONVERSATION_REPLY_ORIGINS = Object.freeze(['reply', 'auto', 'auto_chat', 'reminder']);
+export const CONVERSATION_REPLY_ORIGINS = Object.freeze(['reply', 'auto', 'auto_chat', 'reminder']);
 /** `profile`: the connection profile route. `raw`: generateRaw(). The route decides which text clean-up the page applies later. */
 const CONVERSATION_REPLY_ROUTES = Object.freeze(['profile', 'raw']);
 const MAX_CONVERSATION_ROUND = 2;

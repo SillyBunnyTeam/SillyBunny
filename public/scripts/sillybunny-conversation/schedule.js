@@ -170,7 +170,7 @@ export function setStatusOverride(avatar, status) {
     conversationData.patchCharacter(avatar, { statusOverride: status });
 }
 
-async function generateCharacterSchedule(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
+export async function generateCharacterSchedule(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
     if (!character) {
         return null;
     }
