@@ -273,7 +273,7 @@ function rewriteFontDisplayBlock(cssText) {
 
 function parseImportStatement(statement) {
     const match = statement.match(
-        /^@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)|"([^"]*)"|'([^']*)')\s*([\s\S]*?)\s*;$/i,
+        /^@import(?:\s+url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]+))\s*\)|\s*(?:"([^"]*)"|'([^']*)'))\s*([\s\S]*?)\s*;$/i,
     );
     if (!match) {
         return null;
@@ -328,7 +328,7 @@ function findImportStatements(source) {
             continue;
         }
 
-        if (char === '@' && /^@import\s/i.test(source.slice(index, index + 8))) {
+        if (char === '@' && /^@import(?:\s|["'])/i.test(source.slice(index, index + 8))) {
             let cursor = index + '@import'.length;
             let parenDepth = 0;
             let end = -1;

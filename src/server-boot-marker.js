@@ -222,7 +222,10 @@ function readExtensionTreeSignature(extensionPath, limits) {
         entriesLeft -= names.length;
         if (status !== 'ok') {
             markUnverified(relativePrefix);
-            stopped = status === 'limit';
+            if (status === 'limit') {
+                console.warn(`Extension fingerprint walk for "${extensionPath}" hit the ${limits.maxEntries}-entry limit; browser caches will clear on restart.`);
+                stopped = true;
+            }
         }
 
         names.sort(compareAscii);
@@ -251,6 +254,7 @@ function readExtensionTreeSignature(extensionPath, limits) {
             if (stats.isDirectory()) {
                 if (depth >= limits.maxDepth) {
                     markUnverified(relativePath);
+                    console.warn(`Extension fingerprint walk for "${extensionPath}" hit the ${limits.maxDepth}-level depth limit; browser caches will clear on restart.`);
                     stopped = true;
                     return;
                 }
@@ -289,6 +293,9 @@ function readExtensionsDirectorySignature(extensionsDir, limits) {
     const hash = createHash('sha256');
     if (status !== 'ok') {
         hash.update(`=unverified:${createChangedToken()};`);
+        if (status === 'limit') {
+            console.warn(`Extensions directory fingerprint walk for "${extensionsDir}" hit the ${limits.maxEntries}-entry limit; browser caches will clear on restart.`);
+        }
     }
     for (const name of names.sort(compareAscii)) {
         try {
