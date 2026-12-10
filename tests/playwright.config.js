@@ -20,6 +20,8 @@ export default defineConfig({
     testIgnore: [...SUITE_IGNORE],
     // SillyBunny: retry once on CI to surface flakes without hiding local regressions.
     retries: process.env.CI ? 1 : 0,
+    // SillyBunny: a test that passes only on its retry is green unless a run sets SILLYBUNNY_FAIL_ON_FLAKY_TESTS=1. The nightly sets it, so a flaky test turns its shard red and the report names it; each workflow that runs this config chooses for itself.
+    failOnFlakyTests: process.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS === '1',
     use: {
         baseURL,
         // SillyBunny: `page.route()` does not see a request that the app's service worker answers, so a stub or an injected failure is skipped, and a destructive write reaches the server. A worker that outlives a test also keeps a cache that the next test meets. A spec that tests the worker states `test.use({ serviceWorkers: 'allow' })`.

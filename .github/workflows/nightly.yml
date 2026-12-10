@@ -222,6 +222,7 @@ jobs:
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
+      SILLYBUNNY_FAIL_ON_FLAKY_TESTS: '1'
 
     steps:
       - name: Checkout the dispatched commit
@@ -339,6 +340,7 @@ jobs:
       shards: 12
       timeout-minutes: 60
       artifact-prefix: nightly-chromium
+      fail-on-flaky: true
 
   # Client coverage serves raw scripts and is only a reach report, so it runs on request and never decides the result.
   e2e-chromium-coverage:
@@ -449,13 +451,12 @@ jobs:
       matrix:
         browser: [webkit, firefox]
         # Keep in step with BROWSER_SHARDS below.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    # Firefox stays non-blocking until maintainers triage its first nightly run; the report job lists its failures.
-    continue-on-error: ${{ matrix.browser == 'firefox' }}
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
-      BROWSER_SHARDS: '9'
+      SILLYBUNNY_FAIL_ON_FLAKY_TESTS: '1'
+      BROWSER_SHARDS: '11'
 
     steps:
       - name: Checkout the dispatched commit
@@ -621,6 +622,7 @@ jobs:
     env:
       CI: 'true'
       PLAYWRIGHT_HTML_OPEN: never
+      SILLYBUNNY_FAIL_ON_FLAKY_TESTS: '1'
       FOUNDATION_SHARDS: '3'
 
     steps:
@@ -714,7 +716,7 @@ jobs:
 
   report:
     name: 🌙 Report result
-    needs: [gate, checks, e2e-smoke, e2e-chromium, e2e-browsers, e2e-foundation, android]
+    needs: [gate, checks, e2e-smoke, e2e-chromium, e2e-browsers, e2e-foundation, android, android-unit]
     # A cancelled run must not record a failure status or touch the failure issue.
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -745,10 +747,9 @@ jobs:
           set -euo pipefail
           short="${SHA:0:9}"
 
-          # `needs.<job>.result` reports success for a matrix whose failed legs are continue-on-error and says nothing
-          # about single legs, so every leg's own conclusion is read from the jobs API. The `latest` filter returns the
-          # most recent execution of each job, so legs that passed on an earlier attempt stay listed after
-          # "Re-run failed jobs".
+          # `needs.<job>.result` says nothing about single legs of a matrix, so every leg's own conclusion is read from
+          # the jobs API. The `latest` filter returns the most recent execution of each job, so legs that passed on an
+          # earlier attempt stay listed after "Re-run failed jobs".
           jobs_file="$RUNNER_TEMP/jobs.tsv"
           api_error=''
           if ! gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --paginate \
@@ -773,14 +774,10 @@ jobs:
           check_group smoke 'E2E smoke'
           check_group chromium 'nightly-chromium shard'
           check_group webkit 'E2E webkit '
+          check_group firefox 'E2E firefox '
           check_group foundation 'Foundation E2E'
           check_group android 'android / Result'
-
-          firefox_problems=$(awk -F'\t' '$1 ~ "E2E firefox " && $2 != "success" { printf "%s (%s); ", $1, $2 }' "$jobs_file")
-          firefox_problems="${firefox_problems%; }"
-          if ! awk -F'\t' '$1 ~ "E2E firefox " { found = 1 } END { exit !found }' "$jobs_file"; then
-            firefox_problems='no job ran'
-          fi
+          check_group 'android unit tests' 'Android unit tests'
 
           flaky=''
           if compgen -G "$RUNNER_TEMP/flaky/*/flaky*.txt" > /dev/null; then
@@ -807,13 +804,9 @@ jobs:
               echo "Blocking failures:"
               printf -- '- %s\n' "${blocking_problems[@]}"
             fi
-            if [ -n "$firefox_problems" ]; then
-              echo
-              echo "Firefox (does not affect the result): $firefox_problems"
-            fi
             if [ -n "$flaky" ]; then
               echo
-              echo "Flaky tests (passed only on retry):"
+              echo "Flaky tests (passed only on retry, so their shards failed):"
               while IFS= read -r line; do echo "- \`$line\`"; done <<< "$flaky"
             fi
           } > "$body"
@@ -889,4 +882,14 @@ jobs:
     uses: ./.github/workflows/android-smoke.yml
     with:
       default-ref: staging
+      staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}
+
+  android-unit:
+    name: 🌙 Android unit tests
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-unit.yml
+    with:
       staging-sha: ${{ needs.gate.outputs.mode == 'staging' && needs.gate.outputs.sha || '' }}

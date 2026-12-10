@@ -6,13 +6,13 @@
 
 - **Rule:** A `pull_request` workflow runs from the PR's merge ref, so a PR into `release` uses the `release` copy unless it changes the file. A `push` workflow runs from the pushed commit, a `workflow_dispatch` workflow from the chosen branch. A reusable workflow that a scheduled caller names by local path reaches `release` with its callers.
 - **Why:** A caller on `release` fails to find a callee that is only on `staging`.
-- **Guard:** partial: `tests/nightly-workflow.test.js` (a called local workflow exists on the checked-out branch, not on `release`)
+- **Guard:** partial: `tests/nightly-workflow.test.js` (a called local workflow exists on the checked-out branch, not on `release`), `tests/workflows-common.test.js` (the inputs of every local call)
 
 ## Required checks
 
-- **Rule:** A required job keeps its `name`, sits in a workflow with no `paths` filter, and has `if: always()`. A gathering job (`run-release-e2e`) fails unless `needs.<job>.result` is `success`. A path-filtered workflow cannot be required: skip steps inside the job instead (`scope` of `run-e2e-smoke`).
+- **Rule:** A required job keeps its `name`, sits in a workflow with no `paths` filter, and has `if: always()`. A gathering job (`run-release-e2e`, `run-chromium-e2e`) fails unless `needs.<job>.result` is `success`. A path-filtered workflow cannot be required: skip steps inside the job instead (`scope` of `run-e2e-smoke`), and read a draft state through the API.
 - **Why:** A renamed or skipped job leaves the check without a report, and every PR stays blocked.
-- **Guard:** partial: `tests/pr-checks-workflow.test.js` (five jobs), `tests/release-workflows.test.js` (`Run Chromium E2E suite`; `✅ Check What's New`), `tests/workflows-common.test.js` (the names of `✅ Validate PR Metadata` and the five jobs of `release-checks.yml`, and no path filter). Which checks are required is set in GitHub, not in the repository.
+- **Guard:** partial: `tests/pr-checks-workflow.test.js` (the Chromium E2E scope and gate), `tests/release-workflows.test.js`, `tests/workflows-common.test.js` (names, `if: always()` of `pr-checks.yml`, no path filter). Which checks are required is set in GitHub, not in the repository.
 
 ## Events that `GITHUB_TOKEN` causes
 
@@ -22,9 +22,9 @@
 
 ## Checkout ref from an expression
 
-- **Rule:** In a job that runs `npm ci`, no checkout `ref` contains `${{ }}`, except the ones that `EXPRESSION_REF_EXCEPTIONS` names with a reason. Otherwise check out `refs/heads/staging` and pin a SHA that `git merge-base --is-ancestor` finds in it. Set `persist-credentials: false`.
+- **Rule:** In a job that runs `npm ci` or `bun install`, no checkout `ref` contains `${{ }}`, except the ones that `EXPRESSION_REF_EXCEPTIONS` names with a reason. Otherwise check out `refs/heads/staging` and pin a SHA that `git merge-base --is-ancestor` finds in it. Set `persist-credentials: false`.
 - **Why:** Scheduled, dispatched and called runs share the default branch's cache scope, so a chosen ref can poison it (CodeQL `actions/cache-poisoning/poisonable-step`).
-- **Guard:** partial: `tests/workflows-common.test.js` (every job that runs `npm ci`), `tests/nightly-workflow.test.js`.
+- **Guard:** partial: `tests/workflows-common.test.js` (every job that runs `npm ci` or `bun install`), `tests/nightly-workflow.test.js`.
 
 ## Steps that must report after a cancel
 

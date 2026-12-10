@@ -1,9 +1,88 @@
 import { describe, expect, test } from '@jest/globals';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { parse } from 'yaml';
 
+import { isolatedGitEnv } from './util/isolated-git-env.js';
+
 const workflow = parse(fs.readFileSync(new URL('../.github/workflows/pr-checks.yml', import.meta.url), 'utf8'));
+const shardsWorkflow = parse(fs.readFileSync(new URL('../.github/workflows/e2e-chromium-shards.yml', import.meta.url), 'utf8'));
 const runCommands = job => workflow.jobs[job].steps.map(step => step.run ?? '').join('\n');
+
+/** What the pull request API answers for a ready pull request into staging: the draft state and the base, separated by a tab. */
+const READY_INTO_STAGING = 'false\tstaging';
+
+/**
+ * Runs the scope script of the Chromium E2E jobs in bash, in a throwaway repository with one base commit and one head
+ * commit that changes the given files. The stub `gh` answers the pull request API, and the stub `git fetch` accepts the
+ * base that the repository already has.
+ */
+function runScope({ changed, api = READY_INTO_STAGING, flakySwitch = 'false' }) {
+    const step = workflow.jobs['e2e-scope'].steps.find(candidate => candidate.id === 'scope');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-scope-'));
+    const git = (...args) => execFileSync('git', args, { cwd: directory, env: isolatedGitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    try {
+        git('init', '-q');
+        fs.writeFileSync(path.join(directory, 'README.md'), 'base\n');
+        git('add', '-A');
+        git('commit', '-q', '-m', 'base');
+        const base = git('rev-parse', 'HEAD');
+        for (const file of changed) {
+            fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
+            fs.writeFileSync(path.join(directory, file), 'changed\n');
+        }
+        git('add', '-A');
+        git('commit', '-q', '--allow-empty', '-m', 'head');
+        const outputFile = path.join(directory, '..', `${path.basename(directory)}.out`);
+        const script = `gh() {
+            if [ "$STUB_API" = fail ]; then return 1; fi
+            printf '%s\\n' "$STUB_API"
+        }
+        git() { if [ "$1" = fetch ]; then return 0; fi; command git "$@"; }
+        bash_script() { ${step.run}
+        }
+        bash_script`;
+        execFileSync('bash', ['-c', script], {
+            cwd: directory,
+            env: isolatedGitEnv({
+                GITHUB_OUTPUT: outputFile,
+                STUB_API: api,
+                GH_TOKEN: 'x',
+                REPO: 'SillyBunnyTeam/SillyBunny',
+                PR_NUMBER: '1',
+                BASE_REPOSITORY: 'SillyBunnyTeam/SillyBunny',
+                BASE_SHA: base,
+                PR_FAIL_ON_FLAKY_TESTS: flakySwitch,
+            }),
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        const written = fs.readFileSync(outputFile, 'utf8');
+        fs.rmSync(outputFile, { force: true });
+        return Object.fromEntries(written.split('\n').filter(Boolean).map(line => line.split(/=(.*)/s).slice(0, 2)));
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+/** Runs the gate script of the Chromium E2E check in bash and returns its exit status. */
+function runGate(env) {
+    const step = workflow.jobs['run-chromium-e2e'].steps[0];
+    try {
+        execFileSync('bash', ['-c', step.run], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        return 0;
+    } catch (error) {
+        return error.status;
+    }
+}
+
+/** The arms of the `case "$file"` of a job's scope script, without the blank spacing. */
+function caseArms(run) {
+    const body = /case "\$file" in([\s\S]*?)esac/.exec(run)[1];
+    return body.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+}
 
 describe('pull request checks workflow', () => {
     test('lints the tests package inside the required ESLint job', () => {
@@ -254,7 +333,7 @@ describe('pull request checks workflow', () => {
     test('checks out without persisted credentials and passes no event data straight into run lines', () => {
         const steps = ['pr-checks.yml', 'art-derive.yml'].flatMap(file => {
             const parsed = parse(fs.readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8'));
-            return Object.values(parsed.jobs).flatMap(job => job.steps);
+            return Object.values(parsed.jobs).flatMap(job => job.steps ?? []);
         });
         const checkouts = steps.filter(step => step.uses?.startsWith('actions/checkout@'));
         expect(checkouts.length).toBeGreaterThan(0);
@@ -262,8 +341,107 @@ describe('pull request checks workflow', () => {
         expect(steps.filter(step => /\$\{\{\s*github\.event\./.test(step.run ?? ''))).toEqual([]);
     });
 
+    describe('full Chromium suite', () => {
+        test('starts again when a draft is marked ready for review, and keeps the opened, pushed and reopened events', () => {
+            expect(workflow.on.pull_request.types).toEqual(['opened', 'synchronize', 'reopened', 'ready_for_review']);
+        });
+
+        test('calls the shard workflow with the nightly\'s shard count and limits, under its own artifact prefix', () => {
+            const job = workflow.jobs['e2e-chromium'];
+            expect(job.uses).toBe('./.github/workflows/e2e-chromium-shards.yml');
+            expect(job.needs).toBe('e2e-scope');
+            expect(job.if).toBe('needs.e2e-scope.outputs.run == \'true\'');
+            expect(job.with).toMatchObject({ shards: 12, 'timeout-minutes': 60, 'artifact-prefix': 'pr-chromium' });
+            expect(job.with).not.toHaveProperty('staging-sha');
+            expect(job.permissions).toEqual({ contents: 'read' });
+            // The nightly names its artifacts `nightly-chromium`, which its report counts, and this prefix stays out of that pattern.
+            expect(job.with['artifact-prefix']).not.toMatch(/^nightly-/);
+        });
+
+        test('passes only inputs that the shard workflow declares', () => {
+            const declared = Object.keys(shardsWorkflow.on.workflow_call.inputs);
+            expect(Object.keys(workflow.jobs['e2e-chromium'].with).filter(name => !declared.includes(name))).toEqual([]);
+        });
+
+        test('reports one check, whatever the shard count, and fails it for anything but success when the suite applies', () => {
+            const gate = workflow.jobs['run-chromium-e2e'];
+            expect(gate.name).toBe('✅ Run Chromium E2E on PR');
+            expect(gate.if).toBe('always()');
+            expect(gate.needs).toEqual(['e2e-scope', 'e2e-chromium']);
+            const base = { SCOPE_RESULT: 'success', RUN_SUITE: 'true', SHARDS_RESULT: 'success' };
+            expect(runGate(base)).toBe(0);
+            expect(runGate({ ...base, SHARDS_RESULT: 'failure' })).toBe(1);
+            expect(runGate({ ...base, SHARDS_RESULT: 'cancelled' })).toBe(1);
+            // A skipped shard job counts as a pass in GitHub's own logic, and here it must not when the suite applies.
+            expect(runGate({ ...base, SHARDS_RESULT: 'skipped' })).toBe(1);
+            expect(runGate({ ...base, SCOPE_RESULT: 'failure', RUN_SUITE: '' })).toBe(1);
+            expect(runGate({ SCOPE_RESULT: 'success', RUN_SUITE: 'false', SHARDS_RESULT: 'skipped' })).toBe(0);
+        });
+
+        test('keeps its job names, and the gate and the scope job report on every pull request', () => {
+            expect(workflow.jobs['e2e-scope'].name).toBe('✅ Detect changes for Chromium E2E on PR');
+            expect(workflow.jobs['e2e-chromium'].name).toBe('✅ Chromium E2E shards on PR');
+            expect(workflow.jobs['e2e-scope'].if).toBeUndefined();
+        });
+
+        describe('scope', () => {
+            test('runs the suite for a ready pull request into staging that changes the app or its end-to-end tests', () => {
+                for (const changed of [['src/server-main.js'], ['public/scripts/sillybunny-tabs.js'], ['tests/some.e2e.js'], ['docs/a.md', 'package.json'], ['.github/workflows/pr-checks.yml']]) {
+                    expect({ changed, run: runScope({ changed }).run }).toEqual({ changed, run: 'true' });
+                }
+            });
+
+            test('skips the suite for documentation, Android, issue templates and unit tests alone', () => {
+                for (const changed of [['docs/a.md'], ['README.md'], ['android/app/build.gradle.kts'], ['.github/ISSUE_TEMPLATE/bug.yml'], ['tests/some.test.js']]) {
+                    expect({ changed, run: runScope({ changed }).run }).toEqual({ changed, run: 'false' });
+                }
+            });
+
+            test('keeps drafts on the smoke suite, and leaves a pull request into release to release-e2e.yml', () => {
+                expect(runScope({ changed: ['src/a.js'], api: 'true\tstaging' }).run).toBe('false');
+                expect(runScope({ changed: ['src/a.js'], api: 'false\trelease' }).run).toBe('false');
+                expect(runScope({ changed: ['src/a.js'], api: 'true\trelease' }).run).toBe('false');
+            });
+
+            test('treats a pull request API that cannot be read as a ready pull request into staging', () => {
+                expect(runScope({ changed: ['src/a.js'], api: 'fail' }).run).toBe('true');
+                expect(runScope({ changed: ['docs/a.md'], api: 'fail' }).run).toBe('false');
+            });
+
+            test('uses the same file rule as the smoke job', () => {
+                const smoke = caseArms(workflow.jobs['run-e2e-smoke'].steps.find(step => step.id === 'scope').run);
+                const full = caseArms(workflow.jobs['e2e-scope'].steps.find(step => step.id === 'scope').run);
+                expect(smoke.length).toBeGreaterThan(1);
+                expect(full).toEqual(smoke);
+            });
+
+            test('reads the draft state and the base at run time, because a re-run replays the event payload', () => {
+                const step = workflow.jobs['e2e-scope'].steps.find(candidate => candidate.id === 'scope');
+                expect(step.run).toContain('gh api "repos/$REPO/pulls/$PR_NUMBER"');
+                expect(JSON.stringify(workflow.jobs['e2e-scope'])).not.toContain('pull_request.draft');
+                expect(workflow.jobs['e2e-scope'].permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+            });
+        });
+
+        describe('flaky tests', () => {
+            test('are allowed on a pull request by default, with one switch in this file that both Playwright runs follow', () => {
+                expect(workflow.env.PR_FAIL_ON_FLAKY_TESTS).toBe('false');
+                const smoke = workflow.jobs['run-e2e-smoke'].steps.find(step => step.name === 'Run Chromium E2E smoke suite');
+                expect(smoke.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS).toBe('${{ env.PR_FAIL_ON_FLAKY_TESTS == \'true\' && \'1\' || \'\' }}');
+                expect(workflow.jobs['e2e-chromium'].with['fail-on-flaky']).toBe('${{ needs.e2e-scope.outputs.fail-on-flaky == \'true\' }}');
+                expect(workflow.jobs['e2e-scope'].outputs['fail-on-flaky']).toBe('${{ steps.scope.outputs.fail-on-flaky }}');
+                expect(Object.keys(workflow.env)).toEqual(['PR_FAIL_ON_FLAKY_TESTS']);
+            });
+
+            test('reach the shard job as the switch says', () => {
+                expect(runScope({ changed: ['src/a.js'], flakySwitch: 'false' })['fail-on-flaky']).toBe('false');
+                expect(runScope({ changed: ['src/a.js'], flakySwitch: 'true' })['fail-on-flaky']).toBe('true');
+            });
+        });
+    });
+
     test('pins every action to a full commit SHA', () => {
-        const uses = Object.values(workflow.jobs).flatMap(job => job.steps.map(step => step.uses).filter(Boolean));
+        const uses = Object.values(workflow.jobs).flatMap(job => [job.uses, ...(job.steps ?? []).map(step => step.uses)]).filter(reference => reference && !reference.startsWith('./'));
         expect(uses.length).toBeGreaterThan(0);
         for (const reference of uses) {
             expect(reference).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
