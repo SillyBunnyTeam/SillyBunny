@@ -48,6 +48,7 @@ describe('More Reactions when the emoji chooser cannot be loaded', () => {
         await openReactionChooser('m1', trigger);
 
         expect(globalThis.toastr.warning).toHaveBeenCalledTimes(1);
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('The emoji chooser could not load.');
         expect(message.classList.contains('has-open-menu')).toBe(false);
     });
 

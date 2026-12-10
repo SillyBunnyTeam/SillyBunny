@@ -269,6 +269,8 @@ async function createUser(form, callback) {
  * @returns {Promise<void>}
  */
 async function backupUserData(handle, callback) {
+    // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
+    let reported = false;
     try {
         toastr.info('Please wait for the download to start.', 'Backup Requested');
         const response = await fetch('/api/users/backup', {
@@ -278,8 +280,11 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
-            toastr.error(data.error || 'Unknown error', 'Failed to backup user data');
+            const data = await response.json().catch(() => ({}));
+            if (data.error) {
+                toastr.error(data.error, 'Failed to backup user data');
+                reported = true;
+            }
             throw new Error('Failed to backup user data');
         }
 
@@ -301,6 +306,9 @@ async function backupUserData(handle, callback) {
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
+        if (!reported) {
+            toastr.error('Backup export failed. Please try again.');
+        }
     }
 }
 

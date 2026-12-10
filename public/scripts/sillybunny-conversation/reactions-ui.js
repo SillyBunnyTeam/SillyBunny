@@ -220,7 +220,7 @@ export async function openReactionChooser(messageId, trigger) {
         chooser = await import('./emoji/emoji-chooser.js');
     } catch (error) {
         console.warn('Conversation Mode: the emoji chooser could not be loaded', error);
-        toast('warning', 'TODO(copy)');
+        toast('warning', 'The emoji chooser could not load.');
         return;
     }
 
