@@ -30,7 +30,7 @@ This document explains in greater detail how to install, start and update SillyB
 The following is required to install SillyBunny:
 
 - **Git** — Every install except Docker and the Android app needs Git, because updates are reliant on it. The installer and the launchers automatically install Git when it is missing.
-- **Bun** — Version 1.3.14 or later. The launchers automatically install Bun when it is missing.
+- **Bun** — Version 1.4.5 or later. The launchers automatically install Bun when it is missing.
 - **Node.js** — Version 22.13 or later, with npm. It is required when choosing Node.js, and on macOS, where it is the default. On macOS, Termux and Linux the launchers automatically install it when it is missing. On Windows, you will have to install it yourself from [https://nodejs.org/](https://nodejs.org/). Please note that Node.js versions older than 22.13 turn off the character cache and the conversation index features.
 - **Internet** — The first start downloads packages from npm. The installer and the Android app also download directly from GitHub.
 - **Docker** — For the Docker install only: Docker with the `docker compose` command.

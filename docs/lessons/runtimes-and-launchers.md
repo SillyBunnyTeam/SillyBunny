@@ -46,7 +46,7 @@
 
 ## Child processes that keep the listen port
 
-- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while `engines.bun` allows Bun before 1.4.0.
+- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
 - **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
 - **Guard:** partial: `tests/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`), `tests/server-admin-status-restore.test.js` (`GIT_OPTIONS` reach git and git reads them).
 

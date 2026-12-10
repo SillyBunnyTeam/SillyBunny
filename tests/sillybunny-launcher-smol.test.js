@@ -221,7 +221,7 @@ describe('launcher parity', () => {
 
     test('pins runtimes that support supervised Windows shutdown', () => {
         expect(packageJson.engines).toEqual({
-            bun: '>= 1.3.14',
+            bun: '>= 1.4.5',
             node: '>= 22.13',
         });
         expect(packageJson.packageManager).toBe('bun@1.4.5');
