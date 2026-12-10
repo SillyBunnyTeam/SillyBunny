@@ -72,11 +72,13 @@ inEngines(() => {
                     const style = getComputedStyle(element);
                     return { shadow: style.boxShadow, outline: style.outlineStyle };
                 });
-                await input.focus();
+                // The sidebar puts the focus in the field a moment after it opens, so a focus or a blur before that step is undone by it.
+                await expect(input).toBeFocused();
                 await expect.poll(async () => (await ringOf(entry)).shadow).toContain('inset');
                 expect(await ringOf(input)).toEqual({ shadow: 'none', outline: 'none' });
 
-                await input.blur();
+                await page.keyboard.press('Tab');
+                await expect(input).not.toBeFocused();
                 await expect.poll(async () => (await ringOf(entry)).shadow).not.toContain('inset');
             });
 

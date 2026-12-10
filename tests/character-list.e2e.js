@@ -8,6 +8,7 @@ import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { ENGINES_TAG, EXCLUDED_FROM } from './support/engines.js';
 
 const list = page => page.locator('.sb-character-list[data-mounted="true"]');
 const listRows = (page, view) => list(page).locator(view === 'groups' ? '.group_select' : '.character_select');
@@ -1608,7 +1609,8 @@ test.describe('touch selection', () => {
  * their widths and not the strip's, so the strips are fitted again when the fonts finish loading. The chips here take a web
  * font that is held, in a size that is narrower than the fallback, so the strip has room for one more chip when it arrives.
  */
-test.describe('tag strips of the Characters list when a web font arrives late', () => {
+// The engines run this group because Safari has to refit the strips too. Firefox refuses `isMobile` contexts, so it cannot start the group.
+test.describe('tag strips of the Characters list when a web font arrives late', { tag: [ENGINES_TAG, EXCLUDED_FROM.firefox] }, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('are fitted again for the font that arrives, and show no chip that is cut', async ({ page }) => {
@@ -1645,16 +1647,19 @@ test.describe('tag strips of the Characters list when a web font arrives late', 
         }), count);
 
         await requested;
+        // The strips are fitted when the next frame delivers their size. Until then they show every chip of the limit, and
+        // the held font is already requested by the layout that made them visible, so the fit is waited for here.
+        await expect.poll(async () => (await readStrips()).map(strip => strip.cut), { message: 'the strips are fitted for the fallback font' }).toEqual([0, 0, 0, 0, 0, 0]);
         const before = await readStrips();
         expect(before.length, 'the list shows strips').toBeGreaterThan(0);
         release();
         await expect.poll(() => page.evaluate(() => document.fonts.check('12px QaLate')), { message: 'the held font has loaded' }).toBe(true);
-        await frames(2);
+        // The fit again follows the font event, and a state that a reader sees before it still shows the old chips.
+        await expect.poll(async () => (await readStrips()).map(strip => strip.shown > before[0].shown), { message: 'every strip has room for another chip in the narrower font' }).toEqual([true, true, true, true, true, true]);
         const after = await readStrips();
         await frames(2);
         const later = await readStrips();
 
-        expect(after.map(strip => strip.shown > before[0].shown), 'every strip has room for another chip in the narrower font').toEqual(after.map(() => true));
         expect(after.map(strip => strip.cut), 'no chip is cut').toEqual(after.map(() => 0));
         expect(later, 'a second capture of the strips is the same').toEqual(after);
     });

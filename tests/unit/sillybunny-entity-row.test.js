@@ -815,8 +815,20 @@ describe('limitTagChips', () => {
             expect(second.querySelector('.sb-tag-overflow').textContent).toBe('+2');
         });
 
-        test('measures every observed strip again, once per frame, when fonts finish loading', () => {
+        test('measures every observed strip again, once per frame, when fonts finish loading', async () => {
+            // WebKit never fires `loadingdone`, so the strips follow `loading` and the `ready` promise of that load.
             const fonts = new EventTarget();
+            fonts.status = 'loaded';
+            fonts.ready = Promise.resolve();
+            const loadFonts = async (events) => {
+                let finish;
+                fonts.status = 'loading';
+                fonts.ready = new Promise((resolve) => { finish = resolve; });
+                for (let event = 0; event < events; event++) fonts.dispatchEvent(new Event('loading'));
+                fonts.status = 'loaded';
+                finish();
+                await fonts.ready;
+            };
             Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
             const frames = [];
             const frame = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
@@ -836,8 +848,7 @@ describe('limitTagChips', () => {
                 released.closest('.ds-entity-row').remove();
                 observe.mockClear();
                 unobserve.mockClear();
-                fonts.dispatchEvent(new Event('loadingdone'));
-                fonts.dispatchEvent(new Event('loadingdone'));
+                await loadFonts(2);
                 expect(frame).toHaveBeenCalledTimes(1);
                 frames.shift()();
                 expect(unobserve).toHaveBeenCalledWith(container);
@@ -847,13 +858,45 @@ describe('limitTagChips', () => {
                 expect(container.querySelectorAll('.tag:not([hidden], .sb-tag-overflow)')).toHaveLength(1);
                 expect(container.querySelector('.sb-tag-overflow').textContent).toBe('+4');
 
-                fonts.dispatchEvent(new Event('loadingdone'));
+                await loadFonts(1);
                 expect(frame).toHaveBeenCalledTimes(2);
             } finally {
                 frame.mockRestore();
                 delete document.fonts;
             }
         });
+    });
+});
+
+describe('tag strips and a font load that began before the first strip', () => {
+    test('are measured again when that load finishes, as no `loading` event is left to wait for', async () => {
+        let finish;
+        const fonts = new EventTarget();
+        fonts.status = 'loading';
+        fonts.ready = new Promise((resolve) => { finish = resolve; });
+        Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+        globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+        const frames = [];
+        const frame = jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+        try {
+            // A new copy of the module has not bound its font listener yet.
+            const { limitTagChips: limitFresh } = await import('../../public/scripts/sillybunny-editor/entity-row.js?font-load-before-first-strip');
+            const container = node('div');
+            container.className = 'ds-entity-row__tags';
+            container.append(node('span', 'One'), node('span', 'Two'));
+            container.children[0].className = 'tag';
+            container.children[1].className = 'tag';
+            document.body.append(container);
+            limitFresh(container);
+            frames.splice(0);
+            finish();
+            await fonts.ready;
+            expect(frames).toHaveLength(1);
+        } finally {
+            frame.mockRestore();
+            delete globalThis.ResizeObserver;
+            delete document.fonts;
+        }
     });
 });
 
