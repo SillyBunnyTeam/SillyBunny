@@ -367,16 +367,23 @@ describeWin32('Start.bat warns when the Bun it runs is older than the required o
 
         const compiled = spawnSync(powershellExe, [
             '-NoProfile',
+            '-NonInteractive',
+            '-InputFormat', 'None',
             '-ExecutionPolicy', 'Bypass',
             '-File', compileScript,
             '-SourcePath', csharpPath,
             '-OutPath', stubBunExe,
-        ], { encoding: 'utf8', timeout: 25_000, windowsHide: true });
+        ], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 40_000,
+            windowsHide: true,
+        });
 
         if (compiled.status !== 0 || !fs.existsSync(stubBunExe)) {
             throw new Error(`Failed to compile fake bun.exe (${compiled.status}): ${compiled.stdout}${compiled.stderr}`);
         }
-    }, 30_000);
+    }, 45_000);
 
     function createStartBatFixture({
         packageJsonText = `{\r\n    "name": "sillybunny",\r\n    "type": "module",\r\n    "packageManager": "bun@${PINNED}"\r\n}\r\n`,
@@ -607,9 +614,13 @@ describeWin32('Install-Prerequisites.ps1 reads and passes the required Bun versi
         const scriptsDir = path.join(appDir, 'scripts');
         const profileDir = path.join(root, 'profile');
         const binDir = path.join(root, 'bin');
+        const emptyModulesDir = path.join(root, 'empty-modules');
+        const emptyLocalAppData = path.join(root, 'empty-localappdata');
         fs.mkdirSync(scriptsDir, { recursive: true });
         fs.mkdirSync(profileDir, { recursive: true });
         fs.mkdirSync(binDir, { recursive: true });
+        fs.mkdirSync(emptyModulesDir, { recursive: true });
+        fs.mkdirSync(emptyLocalAppData, { recursive: true });
 
         fs.copyFileSync(prerequisitesPs1Path, path.join(scriptsDir, 'Install-Prerequisites.ps1'));
         const manifest = { name: 'sillybunny', ...(packageManager ? { packageManager } : {}) };
@@ -621,8 +632,11 @@ describeWin32('Install-Prerequisites.ps1 reads and passes the required Bun versi
 
         const logPath = path.join(root, 'ps1-calls.log');
         const harnessPath = path.join(root, 'run-harness.ps1');
+        // Isolate PSModulePath and disable auto-loading so Get-Command does not scan pre-installed runner modules when LocalAppData is empty.
         const harnessBody = [
             'param([string]$ScriptPath)',
+            '$PSModuleAutoLoadingPreference = \'None\'',
+            'Import-Module "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\Modules\\Microsoft.PowerShell.Management", "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\Modules\\Microsoft.PowerShell.Utility"',
             'function global:Invoke-RestMethod {',
             '    param([string]$Uri)',
             '    Add-Content -LiteralPath $env:SB_TEST_LOG -Value "IRM:$Uri"',
@@ -643,18 +657,26 @@ describeWin32('Install-Prerequisites.ps1 reads and passes the required Bun versi
         const systemRoot = process.env.SystemRoot || 'C:\\Windows';
         const env = {
             SystemRoot: systemRoot,
+            WINDIR: systemRoot,
+            SystemDrive: process.env.SystemDrive || 'C:',
+            ComSpec: process.env.ComSpec || path.join(systemRoot, 'System32', 'cmd.exe'),
+            TEMP: root,
+            TMP: root,
             PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
             PATH: `${binDir};${path.join(systemRoot, 'System32')};${path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0')}`,
+            PSModulePath: emptyModulesDir,
             USERPROFILE: profileDir,
             ProgramFiles: path.join(root, 'empty-pf'),
             'ProgramFiles(x86)': path.join(root, 'empty-pf86'),
-            LocalAppData: path.join(root, 'empty-localappdata'),
+            LocalAppData: emptyLocalAppData,
             SB_TEST_LOG: logPath,
             SB_TEST_BUN_BIN: path.join(profileDir, '.bun', 'bin'),
         };
 
         const result = spawnSync(powershellExe, [
             '-NoProfile',
+            '-NonInteractive',
+            '-InputFormat', 'None',
             '-ExecutionPolicy', 'Bypass',
             '-File', harnessPath,
             '-ScriptPath', path.join(scriptsDir, 'Install-Prerequisites.ps1'),
@@ -662,7 +684,8 @@ describeWin32('Install-Prerequisites.ps1 reads and passes the required Bun versi
             cwd: appDir,
             env,
             encoding: 'utf8',
-            timeout: 20_000,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 30_000,
             windowsHide: true,
         });
 
@@ -682,27 +705,30 @@ describeWin32('Install-Prerequisites.ps1 reads and passes the required Bun versi
             'IRM:https://bun.sh/install.ps1',
             `VERSION:${PINNED}`,
         ]);
-    }, 25_000);
+    }, 35_000);
 
     test('strips hash metadata from packageManager before passing -Version', () => {
         const result = runPrerequisitesPs1({ packageManager: 'bun@9.1.2+sha512.0f0f' });
+        expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
         expect(result.calls).toEqual([
             'IRM:https://bun.sh/install.ps1',
             'VERSION:9.1.2',
         ]);
-    }, 25_000);
+    }, 35_000);
 
     test.each(['', 'bun@9.1.2.0', 'bun@9.1.2foo'])('fails with a clear error when packageManager is invalid (%s)', (packageManager) => {
         const result = runPrerequisitesPs1({ packageManager });
+        expect(result.error).toBeUndefined();
         expect(result.status).not.toBe(0);
         expect(result.output).toContain('packageManager');
         expect(result.calls).toEqual([]);
-    }, 25_000);
+    }, 35_000);
 
     test('does not download or replace Bun when Bun is already available', () => {
         const result = runPrerequisitesPs1({ hasExistingBun: true });
+        expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
         expect(result.calls).toEqual([]);
-    }, 25_000);
+    }, 35_000);
 });
