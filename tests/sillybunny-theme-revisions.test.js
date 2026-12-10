@@ -37,6 +37,12 @@ const unrevisedNames = bundledNames.filter(name => !Object.hasOwn(REVISED_THEMES
 const RENAMED_BEFORE_REPAIR = ['Dark V 1.0'];
 
 /**
+ * Managed themes whose file the server replaces, but whose saved palette no revision repairs: the user keeps the colors that were
+ * copied into the settings until the theme is selected again, and then gets the colors of the new file.
+ */
+const REPLACED_WITHOUT_PALETTE_REPAIR = ['Black Orange'];
+
+/**
  * Bundled themes that replace a retired file of another name. The server does not replace a copy of them, but the client renames a saved
  * selection of the retired theme before the repair runs, so a saved palette of the retired theme is found under the new name.
  */
@@ -152,11 +158,11 @@ describe('revised theme text colors: the data', () => {
         const managed = managedThemeNames();
 
         expect(managed.filter(name => !bundledNames.includes(name))).toEqual([]);
-        expect(Object.keys(REVISED_THEMES).sort()).toEqual(managed.filter(name => !RENAMED_BEFORE_REPAIR.includes(name)).sort());
+        expect(Object.keys(REVISED_THEMES).sort()).toEqual(managed.filter(name => ![...RENAMED_BEFORE_REPAIR, ...REPLACED_WITHOUT_PALETTE_REPAIR].includes(name)).sort());
     });
 
-    test('has no entry for a theme the Dark V migration renames', () => {
-        for (const name of RENAMED_BEFORE_REPAIR) {
+    test('has no entry for a theme the Dark V migration renames, or for a theme that is replaced without a palette repair', () => {
+        for (const name of [...RENAMED_BEFORE_REPAIR, ...REPLACED_WITHOUT_PALETTE_REPAIR]) {
             expect(Object.hasOwn(REVISED_THEMES, name)).toBe(false);
         }
     });

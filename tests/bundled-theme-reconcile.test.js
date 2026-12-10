@@ -190,6 +190,37 @@ describe('bundled theme text contrast revision', () => {
         expect(fs.readFileSync(targetPath, 'utf8')).toBe(userContent);
     });
 
+    // The versions of these themes from before the first revision, which no earlier stale list named.
+    test.each([
+        ['Dark V 1.0', 'Dark V 1.0 (2024-06).json'],
+        ['Dark V 1.0', 'Dark V 1.0 (2024-08).json'],
+        ['Black Orange', 'Black Orange (2026-05).json'],
+    ])('replaces an unmodified copy of an older version of %s (%s) with the bundled theme', (name, olderCopy) => {
+        const directories = makeThemesDirectory();
+        const targetPath = path.join(directories.themes, `${name}.json`);
+        const older = fs.readFileSync(path.join(testsDirectory, 'fixtures', 'stale-bundled-themes', 'older-versions', olderCopy));
+        fs.writeFileSync(targetPath, older);
+
+        contentManager.reconcileManagedBundledThemes(directories);
+
+        const reconciled = fs.readFileSync(targetPath);
+        expect(sha256(reconciled)).toBe(sha256(fs.readFileSync(path.join(bundledThemesDirectory, `${name}.json`))));
+        expect(sha256(reconciled)).not.toBe(sha256(older));
+    });
+
+    test('leaves an edited copy of an older version of Black Orange untouched', () => {
+        const directories = makeThemesDirectory();
+        const targetPath = path.join(directories.themes, 'Black Orange.json');
+        const edited = JSON.parse(fs.readFileSync(path.join(testsDirectory, 'fixtures', 'stale-bundled-themes', 'older-versions', 'Black Orange (2026-05).json'), 'utf8'));
+        edited.italics_text_color = 'rgba(200, 120, 90, 0.5)';
+        const userContent = `${JSON.stringify(edited, null, 4)}\n`;
+        fs.writeFileSync(targetPath, userContent);
+
+        contentManager.reconcileManagedBundledThemes(directories);
+
+        expect(fs.readFileSync(targetPath, 'utf8')).toBe(userContent);
+    });
+
     test('does not create a copy the user no longer has', () => {
         const directories = makeThemesDirectory();
 

@@ -1906,7 +1906,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/default-preset-deletions.test.js`; `tests/sillybunny-launcher-smol.test.js`; `tests/launch-token.test.js`; `tests/launch-token-server-wiring.test.js`; `tests/bundled-theme-reconcile.test.js`; `tests/managed-content-seeding.test.js` (thumbnail hook); `tests/managed-content-app-roundtrip.test.js` (thumbnail route); CI `bun src/server-init.js` smoke; root lint. |
 | Validation | 2026-12-04: Android hooks (`node --check server.js src/server-main.js`; `launch-token.test.js` and `launch-token-server-wiring.test.js`); `npm run init`, `node --check src/server-init.js`, `npm run lint`. |
 | Rollback path | Revert default and content reconciliation; upstream config initialisation and startup stay. For the Android hooks, remove from `src/server-main.js` the `createLaunchTokenMiddleware()` mount, the `/__sillybunny/trim` route and `memory_trim` listener, the exit `flushNodeCompileCache()`, the `delete process.env.SILLYBUNNY_LAUNCH_TOKEN` line and the `LAUNCH_COOKIE_NAME` exemption; delete `src/middleware/launchToken.js` and its tests. The hooks write no saved data. |
-| Last reviewed | 2026-12-04, PR #918 (Android launch token and `/__sillybunny/trim`). |
+| Last reviewed | 2026-12-10, older Dark V 1.0 and Black Orange stale hashes. |
 | Owner | Runtime and release integrator. |
 
 ### Chat backups, characters, and thumbnails

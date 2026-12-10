@@ -14,7 +14,8 @@ const contentManagerSource = fs.readFileSync(path.join(testsDirectory, '..', 'sr
  * theme file, append its new hash here. The hash of the file it replaces then has to be in the stale list of
  * src/endpoints/content-manager.js (CONTRAST_REVISED_THEME_HASHES, or the Libadwaita Light entry of
  * MANAGED_BUNDLED_THEMES). Without it, a user who still has the old copy never gets the new file.
- * The table starts at the version that the first contrast revision replaced, because earlier versions have no stale list.
+ * The table starts at the version that the first contrast revision replaced, because earlier versions have no stale list,
+ * except that it also holds the older versions of Dark V 1.0 and Black Orange.
  */
 const hashes = JSON.parse(fs.readFileSync(path.join(testsDirectory, 'fixtures', 'bundled-theme-hashes.json'), 'utf8'));
 
