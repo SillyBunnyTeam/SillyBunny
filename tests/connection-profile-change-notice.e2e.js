@@ -641,39 +641,57 @@ const typeInComposer = (page, text) => page.locator('#send_textarea').evaluate((
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
 }, text);
 
-test('the mark reads the live settings only while the Connections tab is shown', async ({ page }) => {
-    // Every read of the Update comparison logs this line once, so it counts the reads from the page.
-    let reads = 0;
+/** Counts the reads of the Update comparison, each of which logs one line. */
+function countComparisonReads(page) {
+    const counter = { reads: 0 };
     page.on('console', message => {
-        if (message.text().includes('No name provided for /preset command')) reads += 1;
+        if (message.text().includes('No name provided for /preset command')) counter.reads += 1;
     });
+    return counter;
+}
+
+test('the mark does not read the live settings while another tab than Connections is shown', async ({ page }) => {
+    const counter = countComparisonReads(page);
     await loadApp(page);
     await openConnections(page);
     await startFrom(page, 'CC_A');
     await sleep(page, MARK_SETTLE_MS);
-    expect(reads).toBeGreaterThan(0);
-    const { trigger, mark } = profileRowLocators(page);
+    expect(counter.reads).toBeGreaterThan(0);
+    const { mark } = profileRowLocators(page);
     await expect(mark).toBeHidden();
 
     const presets = await openPanel(page, 'prompting');
     await sleep(page, 700);
-    reads = 0;
+    counter.reads = 0;
     await presets.locator('#openai_reasoning_effort').selectOption('low');
     await typeInComposer(page, 'typing in the composer');
     await sleep(page, MARK_SETTLE_MS);
-    expect(reads).toBe(0);
+    expect(counter.reads).toBe(0);
+});
 
+test('the mark shows a change made away from Connections when the tab is shown again, and reads stop once it is left', async ({ page }) => {
+    const counter = countComparisonReads(page);
+    await loadApp(page);
+    await openConnections(page);
+    await startFrom(page, 'CC_A');
+    await sleep(page, MARK_SETTLE_MS);
+    const { trigger, mark } = profileRowLocators(page);
+    await expect(mark).toBeHidden();
+    const presets = await openPanel(page, 'prompting');
+    await presets.locator('#openai_reasoning_effort').selectOption('low');
+
+    counter.reads = 0;
     await openConnections(page);
     await expect(mark).toBeVisible({ timeout: MARK_TIMEOUT_MS });
     await expect(trigger).toHaveAccessibleDescription(UNSAVED_CHANGES);
-    expect(reads).toBeGreaterThan(0);
+    expect(counter.reads).toBeGreaterThan(0);
 
     await openPanel(page, 'prompting');
     await sleep(page, 700);
-    reads = 0;
+    counter.reads = 0;
     await typeInComposer(page, 'typing again');
     await sleep(page, MARK_SETTLE_MS);
-    expect(reads).toBe(0);
+    expect(counter.reads).toBe(0);
 });
 
 test('a profile in the upstream format shows no mark once it has settled', async ({ page }) => {
