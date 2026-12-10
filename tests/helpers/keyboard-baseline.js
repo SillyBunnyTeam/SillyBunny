@@ -16,9 +16,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normaliseTarget, withFileLock, writeFileAtomically } from './axe-baseline.js';
+import { normaliseTarget as normaliseAxeTarget, withFileLock, writeFileAtomically } from './axe-baseline.js';
 
-export { normaliseTarget, withFileLock, writeFileAtomically };
+export { withFileLock, writeFileAtomically };
+
+/** A word of an id that is a generated base-36 token (`bbsm1ua` in `sb-list-search-bbsm1ua-field`): it has digits and letters, which a counter or a word does not. */
+const isGeneratedToken = token => token.length >= 5 && token.length <= 9 && /^[a-z0-9]+$/.test(token) && /\d/.test(token) && /[a-z]/.test(token);
+
+/**
+ * The control's selector without what changes from boot to boot: what the axe baseline drops, and a random token inside an id.
+ * @param {string | readonly unknown[]} target
+ * @returns {string}
+ */
+export function normaliseTarget(target) {
+    const stable = Array.isArray(target)
+        ? target
+        : String(target).replace(/#([\w-]+)/g, (match, id) => `#${id.split('-').map((token, index) => (index > 0 && isGeneratedToken(token) ? '*' : token)).join('-')}`);
+    return normaliseAxeTarget(stable);
+}
 
 export const BASELINE_VERSION = 1;
 export const BASELINE_PATH = fileURLToPath(new URL('../fixtures/keyboard-baseline.json', import.meta.url));

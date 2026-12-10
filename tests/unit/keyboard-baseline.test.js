@@ -14,6 +14,7 @@ import {
     groupRecords,
     isClean,
     normaliseName,
+    normaliseTarget,
     ownAdditions,
     readBaseline,
     recordKey,
@@ -42,6 +43,15 @@ describe('normaliseName', () => {
 
     test('an absent name is empty', () => {
         expect(normaliseName(undefined)).toBe('');
+    });
+});
+
+describe('normaliseTarget', () => {
+    it('drops a generated token inside an id and keeps words and counters as the axe baseline does', () => {
+        expect(normaliseTarget('input#sb-list-search-bbsm1ua')).toBe('input#sb-list-search-*');
+        expect(normaliseTarget('div#sb-list-search-x4lir-field > button')).toBe('div#sb-list-search-*-field > button');
+        expect(normaliseTarget('div#sb-popup-title-12')).toBe('div#sb-popup-title-*');
+        expect(normaliseTarget('button#sb-list-search-header')).toBe('button#sb-list-search-header');
     });
 });
 
