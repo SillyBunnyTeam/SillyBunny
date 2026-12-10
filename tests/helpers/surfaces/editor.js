@@ -43,8 +43,8 @@ const PHONE_READOUT_WIDTH = 560;
 const PHONE_READOUT_OVER_BUDGET = '#sb_character_editor_toolbar .sb-editor-tokens--row.is-over-budget';
 const isPhoneReadout = ctx => Number(String(ctx?.viewport ?? '1440x900').split('x')[0]) <= PHONE_READOUT_WIDTH;
 
-/** The text that pushes a character card over the half of the context that the token readout warns at. */
-const OVER_BUDGET = 'The audit repeats this sentence to pass the context warning of the token readout. '.repeat(500);
+/** A sentence that is repeated until the character card holds more than the half of the context that the token readout warns at. */
+const OVER_BUDGET_SENTENCE = 'The audit repeats this sentence to pass the context warning of the token readout. ';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // States that every editor of a kind has
@@ -540,7 +540,9 @@ export const surfaces = [
                     ? [PHONE_READOUT_OVER_BUDGET, `${PHONE_READOUT_OVER_BUDGET} .sb-editor-tokens__warning`]
                     : ['#sb_character_editor_tokens.is-over-budget', '#sb_character_editor_token_warning']),
                 async open(page) {
-                    await page.locator('#description_textarea').fill(OVER_BUDGET);
+                    // The warning shows when the card holds more than half of the context size, so the text is sized from the page's own setting (a token is about four characters).
+                    const halfContext = await page.evaluate(() => Number(document.getElementById(document.getElementById('main_api')?.value === 'openai' ? 'openai_max_context_counter' : 'max_context_counter').value) / 2);
+                    await page.locator('#description_textarea').fill(OVER_BUDGET_SENTENCE.repeat(Math.ceil(halfContext * 6 / OVER_BUDGET_SENTENCE.length)));
                     // Filling scrolls the field into view; the step returns to the top, where the readout is.
                     await page.locator('#sb_character_editor_tokens.is-over-budget').waitFor({ state: 'attached', timeout: 30_000 });
                     await scrollToTop(page, CHARACTER.scroller);
