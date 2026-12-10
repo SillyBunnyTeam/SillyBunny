@@ -22,9 +22,9 @@
 
 ## A save that falls due as a test ends
 
-- **Rule:** Keep the cut of `stubWrites()`, which takes a context offline as `context.close()` starts. Boot a spec's own context with `bootApp()` or `stubWrites()`; a `writes: 'real'` page that stubs its saves calls `cutNetworkAtClose()`. Wait for no late save.
+- **Rule:** Keep the cut of `bootApp()` and `stubWrites()`, which takes a context offline as `context.close()` starts, with `writes: 'real'` too. Boot a spec's own context with `bootApp()`. Wait for no late save.
 - **Why:** Once `close()` begins no route of the test answers, and WebKit sends the pending save with the whole page state to the server, where the next test of the worker boots.
-- **Guard:** `tests/support-modules.e2e.js` (a save that falls due after a test with stubbed writes) and `tests/unit/support-app-writes.test.js`.
+- **Guard:** `tests/support-modules.e2e.js` (a save that falls due after a test) and `tests/unit/support-app-writes.test.js`.
 
 ## A save stub answers like the server
 

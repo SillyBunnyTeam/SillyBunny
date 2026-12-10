@@ -64,15 +64,26 @@ async function stubCharacterMutations(page) {
     await page.route('**/api/characters/save*', route => route.fulfill({ body: 'ok' }));
 }
 
-async function hasGreetingMotion(page) {
-    return page.evaluate(() => {
-        const list = document.querySelector('.alternate_greetings_list');
-        if (!list) return false;
-        return document.getAnimations().some(animation => {
-            const target = animation.effect?.target;
-            return target === list || (target instanceof Node && list.contains(target));
-        });
+/**
+ * Counts the animations that start on `scope` or inside it from now on, by wrapping `Element.prototype.animate` (the app's
+ * motion helpers all start theirs with it). A poll of `document.getAnimations()` after the act misses a 200 to 250ms animation
+ * that a busy machine spent before the poll's first read, so the recorder is installed before the act.
+ * @param {import('@playwright/test').Locator} scope Every element that it matches is a scope.
+ * @returns {Promise<() => Promise<number>>} Reads the count.
+ */
+async function recordAnimations(scope) {
+    const slot = await scope.evaluateAll((nodes) => {
+        const counts = (globalThis.sbAnimationCounts ??= []);
+        const slot = counts.length;
+        counts.push(0);
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+            if (nodes.some(node => node === this || node.contains(this))) counts[slot] += 1;
+            return animate.apply(this, args);
+        };
+        return slot;
     });
+    return () => scope.page().evaluate(slot => globalThis.sbAnimationCounts[slot], slot);
 }
 
 /** Animations inside the editor form; unrelated app motion (e.g. loading spinners) is ignored. */
@@ -301,9 +312,10 @@ test('alternate greeting additions skip motion when reduced motion is enabled', 
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
     const list = page.locator('.alternate_greetings_list');
     const count = await list.locator('.sb-greeting-row').count();
+    const started = await recordAnimations(list);
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
-    expect(await hasGreetingMotion(page)).toBe(false);
+    expect(await started()).toBe(0);
 });
 
 test('alternate greeting additions animate the greeting list', async ({ page }) => {
@@ -312,9 +324,10 @@ test('alternate greeting additions animate the greeting list', async ({ page }) 
     await openEditor(page);
     const list = page.locator('.alternate_greetings_list');
     const count = await list.locator('.sb-greeting-row').count();
+    const started = await recordAnimations(list);
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
-    await expect.poll(() => hasGreetingMotion(page)).toBe(true);
+    await expect.poll(started).toBeGreaterThan(0);
 });
 
 test('edit and preview transitions honor reduced motion', async ({ page }) => {
@@ -323,26 +336,16 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await openEditor(page);
     const wrapper = page.locator('#descriptionWrapper');
     const preview = page.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Preview', exact: true });
-    // Count the animations of the field as they start: the crossfade lasts 200ms, which a busy machine spends before a
-    // poll first reads `getAnimations()`.
-    await wrapper.evaluate((node) => {
-        const animate = Element.prototype.animate;
-        globalThis.sbFieldAnimations = 0;
-        Element.prototype.animate = function (...args) {
-            if (this === node || node.contains(this)) globalThis.sbFieldAnimations += 1;
-            return animate.apply(this, args);
-        };
-    });
-    const fieldAnimations = () => page.evaluate(() => globalThis.sbFieldAnimations);
+    const started = await recordAnimations(wrapper);
     await preview.check();
-    await expect.poll(fieldAnimations).toBeGreaterThan(0);
+    await expect.poll(started).toBeGreaterThan(0);
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const started = await fieldAnimations();
+    const before = await started();
     await wrapper.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Edit', exact: true }).check();
     // The switch runs in the change handler of the radio, so any animation of it has started when check() returns.
-    expect(await fieldAnimations()).toBe(started);
+    expect(await started()).toBe(before);
 });
 
 test('opening an alternate greeting row reveals its content with motion', async ({ page }) => {
@@ -359,17 +362,9 @@ test('opening an alternate greeting row reveals its content with motion', async 
     await toggle.click();
     await expect(row.locator('.ds-row-expander-content')).toBeHidden();
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
-    // Record the reveal when it starts: a poll for a running 250ms animation misses it on a busy machine.
-    await row.evaluate(node => {
-        const animate = Element.prototype.animate;
-        globalThis.sbGreetingRevealAnimated = false;
-        Element.prototype.animate = function (...args) {
-            if (this === node || node.contains(this)) globalThis.sbGreetingRevealAnimated = true;
-            return animate.apply(this, args);
-        };
-    });
+    const started = await recordAnimations(row);
     await toggle.click();
-    await expect.poll(() => page.evaluate(() => globalThis.sbGreetingRevealAnimated)).toBe(true);
+    await expect.poll(started).toBeGreaterThan(0);
 });
 
 test('opening an alternate greeting row skips motion with reduced motion', async ({ page }) => {
@@ -399,12 +394,11 @@ async function countQuickEditRevealFades(page) {
     });
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
+    const started = await recordAnimations(page.locator('#form_create .sb-editor-section:not([data-sb-section="essentials"])'));
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    return page.evaluate(() => document.getAnimations().filter(animation => {
-        const target = animation.effect?.target;
-        return target instanceof HTMLElement && target.matches('#form_create .sb-editor-section:not([data-sb-section="essentials"])');
-    }).length);
+    // The fades start in the click handler, so they have all started when click() returns.
+    return started();
 }
 
 test('leaving Quick Edit fades the revealed sections in', async ({ page }) => {

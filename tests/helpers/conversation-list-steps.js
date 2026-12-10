@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test';
 import { seedConversation, uniquePersona } from './conversation-seed.js';
 import { bootApp } from '../support/app/boot.js';
-import { cutNetworkAtClose } from '../support/app/writes.js';
 import { fetchJsonOrSkip } from './route-fetch.js';
 import { applyWelcomeSettings } from './welcome-dialog.js';
 
@@ -57,10 +56,6 @@ export async function bootConversationPage(page, baseURL, { theme = '' } = {}) {
         }
         return route.fallback();
     });
-
-    // The routes stop answering when the context begins to close, and WebKit then sends a save that falls due to the server, so
-    // the context goes offline first, as a context of stubbed writes does.
-    cutNetworkAtClose(page.context());
 
     // The catch-all above answers every write, so the writes are real to bootApp(): it keeps the account's first-run state,
     // and the settings here end the first run and close Welcome.

@@ -253,8 +253,10 @@ test.describe('character list and editor header icon parity', () => {
                 const createButton = page.locator('#PersonaManagement .sb-status-page__action.is-suggested');
                 await expect(createButton).toHaveText('New');
                 await expect(createButton).toBeVisible();
-                expect(await createButton.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(await readColorToken(page, '--sb-accent'));
-                expect(await createButton.evaluate(node => getComputedStyle(node).color)).toBe(await readColorToken(page, '--sb-on-solid-accent'));
+                // The list rebuilds its empty page on every render, so the button that was found may be replaced before it is read. A
+                // detached node answers every computed style with an empty string. toHaveCSS() looks the button up again on each try.
+                await expect(createButton).toHaveCSS('background-color', await readColorToken(page, '--sb-accent'));
+                await expect(createButton).toHaveCSS('color', await readColorToken(page, '--sb-on-solid-accent'));
                 await expect(createButton).toHaveCSS('min-height', width === 390 ? '44px' : '38px');
             });
         });

@@ -183,6 +183,8 @@ const cutContexts = new WeakSet();
 
 /**
  * Cuts the network of the context when its close begins, so that a save that falls due after the test cannot reach the server.
+ * `bootApp()` does it for each context that it boots, with real writes as well: a spec that answers its own saves with a route
+ * of the page needs the cut as much as one of stubbed writes does.
  *
  * The app saves its settings from a debounce timer, so the save of a test's last change is often on its way as the test ends.
  * From the first call of `context.close()` Playwright answers no request with a route of the test, page route or context route,

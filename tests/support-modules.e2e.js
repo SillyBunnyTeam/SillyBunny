@@ -310,10 +310,11 @@ inEngines(() => {
         });
     });
 
-    test.describe('a save that falls due after a test with stubbed writes', () => {
+    test.describe('a save that falls due after a test', () => {
         const TESTS = [
             'a page that bootApp() started',
             'a context that the test made and closed as its last act',
+            'a page of real writes whose test stubs its saves with its own route',
             'a page that only called stubWrites()',
             'a popup of the booted page',
         ];

@@ -34,6 +34,14 @@ test('a context that the test made and closed as its last act', async ({ browser
     await context.close();
 });
 
+test('a page of real writes whose test stubs its saves with its own route', async ({ page }) => {
+    let version = Date.now();
+    await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++version } }));
+    await bootApp(page, { writes: 'real' });
+
+    await changeSettingAndStartSave(page);
+});
+
 test('a page that only called stubWrites()', async ({ page }) => {
     await stubWrites(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
