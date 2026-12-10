@@ -38,6 +38,12 @@
 - **Why:** The app focuses the composer on a timer after a load. That focus closes a menu, and a shortcut such as Ctrl+O does nothing in a text field. A late timer undoes `scrollIntoView()`.
 - **Guard:** none: `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
 
+## A field that the page focuses a moment after it opens
+
+- **Rule:** After a click that opens a field the page focuses itself, such as the search of the settings sidebar, wait for `toBeFocused()` before the spec acts on the field, and leave it with Tab, as a user does. Do not call `blur()`.
+- **Why:** The page calls `focus()` on a timer after the click. A script `blur()` that comes first is undone, and the focus ring stays.
+- **Guard:** `tests/settings-style-guards.e2e.js` (`the search entry of the sidebar draws one focus ring…`)
+
 ## A key press or a fill right after an overlay opens
 
 - **Rule:** After a click or key opens a sheet, menu, picker or panel, call `waitForFocusInside()` (`tests/helpers/overlay-focus.js`) before Escape, a row focus or a `fill()`, and wait for its removal before the next click (`escapeOpenMenu()` in `tests/home-layout.e2e.js`).

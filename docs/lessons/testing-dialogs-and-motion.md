@@ -50,6 +50,12 @@
 - **Why:** The detail keeps that class while its spring runs. Its header still moves when the coordinate passes a threshold, so two reads in a row differ by pixels.
 - **Guard:** `tests/persona-editor.e2e.js` (`the editor header holds Save and the menu at 320px…`)
 
+## A toast container glides by a transition of its own
+
+- **Rule:** Before a spec reads the box of a toast or a notification, wait until the placement has been written for the bar and the containers and the messages have no unfinished animation (`settled()` in `tests/toast-conversation-composer.e2e.js`). Do not count the animations of the messages alone.
+- **Why:** A bar that moves makes the container glide with a transition that starts a moment later, and the animations of the messages do not list it.
+- **Guard:** partial: `tests/toast-conversation-composer.e2e.js`; no test makes the bar move while a toast is shown.
+
 ## Layout transitions in specs
 
 - **Rule:** To prove that a resize starts no transition, count `transitionrun` events on the element, as `tests/chat-column-resize.e2e.js` does. Do not read a box two frames later.
