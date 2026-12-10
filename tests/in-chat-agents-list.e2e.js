@@ -176,6 +176,11 @@ for (const width of [1440, 390]) {
         await testInfo.attach('q56 selection button states', { body: JSON.stringify({ reference, selection }), contentType: 'application/json' });
         await expectRaisedSelectionButtons(page, selection, reference);
         expect(saves()).toHaveLength(0);
+    });
+
+    test(`q56 ${width}px the Select All button of the Agents selection keeps a focus indicator in forced colours`, async ({ page, baseURL }) => {
+        const { root } = await openAgents(page, baseURL, width);
+        await selectMode(page, root);
         await page.emulateMedia({ forcedColors: 'active' });
         await root.locator('.sb-selection-select-all').focus();
         await page.keyboard.press('Tab');
