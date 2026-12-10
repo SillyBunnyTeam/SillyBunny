@@ -363,12 +363,10 @@ for (const mobile of [false, true]) {
             await screenshot(page, testInfo, `${layout}-service-tiers`);
         });
 
-        test('provider controls align with the model row and show the billing warning only while a restriction needs it', async ({ page, baseURL }, testInfo) => {
+        test('provider controls align with the model row', async ({ page, baseURL }, testInfo) => {
             await setupNanoGpt(page, baseURL);
-            const billing = page.locator('#nanogpt_billing_warning');
-            const warning = page.locator('#nanogpt_provider_warning');
             await expectRouting(page, [], [], false);
-            await expect(billing).toBeHidden();
+            await expect(page.locator('#nanogpt_billing_warning')).toBeHidden();
             const allowedPicker = rowTrigger(page, 'nanogpt_allowed_providers');
             await expect(allowedPicker).toBeVisible();
             await expect(allowedPicker.locator('.ds-select-row__value')).toHaveText('Select providers');
@@ -389,6 +387,14 @@ for (const mobile of [false, true]) {
                 await expect(field).toHaveCSS('border-radius', modelRadius);
             }
             await screenshot(page, testInfo, `${layout}-provider-alignment`);
+        });
+
+        test('the billing warning shows only while a restriction needs it', async ({ page, baseURL }) => {
+            await setupNanoGpt(page, baseURL);
+            const billing = page.locator('#nanogpt_billing_warning');
+            const warning = page.locator('#nanogpt_provider_warning');
+            await expectRouting(page, [], [], false);
+            await expect(billing).toBeHidden();
             await toggleProvider(page, mobile, 'allowed', 'Chutes');
             await expect(billing).toHaveText(BILLING_WARNING);
             await expect(billing).toBeVisible();
