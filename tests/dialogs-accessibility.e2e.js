@@ -83,15 +83,24 @@ function expectFocusIndicators(stops) {
  * wraps the focus through them, and one without keeps it on the last control, so a wrap is not required.
  * @returns The forward walk, whose stops carry the focus indicator fields.
  */
-async function expectTabStaysInside(page, surface) {
+async function expectTabForwardStaysInside(page, surface) {
     const forward = await walkSurface(page, surface);
     expect(outsideLabels(forward.stops), 'Tab reached the page behind').toEqual([]);
     expect(forward.wrapped || forward.stuck, 'Tab ends inside the modal').toBe(true);
     expect(forward.reachedLast, 'Tab reaches the last control of the modal').toBe(true);
+    return forward;
+}
+
+async function expectTabBackwardStaysInside(page, surface) {
     const backward = await walkTabOrder(page, surface.rootSelector, { backwards: true });
     expect(outsideLabels(backward.stops), 'Shift+Tab reached the page behind').toEqual([]);
     expect(backward.wrapped || backward.stuck, 'Shift+Tab ends inside the modal').toBe(true);
     expect(backward.reachedFirst, 'Shift+Tab reaches the first control of the modal').toBe(true);
+}
+
+async function expectTabStaysInside(page, surface) {
+    const forward = await expectTabForwardStaysInside(page, surface);
+    await expectTabBackwardStaysInside(page, surface);
     return forward;
 }
 
@@ -133,7 +142,7 @@ inEngines(() => {
 
                 test.describe(size, () => {
                 // The walk of the focus indicators shares this test's page and its forward walk: a test of its own would boot the page again for the same Tab stops.
-                    test('keyboard: opens with focus inside, every Tab stop shows a focus indicator, and Tab and Shift+Tab stay inside a modal', async ({ page, baseURL }) => {
+                    test('keyboard: opens with focus inside, every Tab stop shows a focus indicator, and Tab stays inside a modal', async ({ page, baseURL }) => {
                         const context = await surface.boot(page, baseURL, viewport, { motion: false });
                         await surface.open(page, context);
                         const initial = await focusStateOf(page, surface);
@@ -152,8 +161,16 @@ inEngines(() => {
                             expect(returned, 'Shift+Tab returns into the panel').toBe(true);
                             return;
                         }
-                        expectFocusIndicators((await expectTabStaysInside(page, surface)).stops);
+                        expectFocusIndicators((await expectTabForwardStaysInside(page, surface)).stops);
                     });
+
+                    if (surface.modal) {
+                        test('keyboard: Shift+Tab stays inside a modal and reaches its first control', async ({ page, baseURL }) => {
+                            const context = await surface.boot(page, baseURL, viewport, { motion: false });
+                            await surface.open(page, context);
+                            await expectTabBackwardStaysInside(page, surface);
+                        });
+                    }
 
                     if (surface.modal && surface.pushPage) {
                         test('keyboard: after a page is pushed, focus is inside and Tab and Shift+Tab stay inside the modal', async ({ page, baseURL }) => {
