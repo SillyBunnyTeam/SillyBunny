@@ -69,31 +69,50 @@ function tokenViolations(all) {
         .map(({ key, where, token }) => `${key}: ${where} is ${JSON.stringify(token)}`));
 }
 
-// --- The checkout of a scheduled or dispatched job that runs `npm ci` ---------------------------
+// --- The checkout of a job that runs `npm ci` ---------------------------------------------------
 
-// A workflow of these triggers runs in the cache scope of the default branch, which a chosen ref could poison.
-const SHARED_CACHE_TRIGGERS = ['schedule', 'workflow_dispatch', 'workflow_call'];
+// A scheduled, dispatched or called workflow runs in the cache scope of the default branch, which a chosen ref could poison.
+// A pull request or tag workflow has a scope of its own, but a job there still takes its ref from an expression only by name below.
+const PR_HEAD = '${{ github.event.pull_request.head.sha }}';
+const PR_REASON = 'a pull_request run: its caches are scoped to the PR merge ref, so the head SHA cannot poison the default branch; its token is read-only and no secret reaches it; `npm ci --ignore-scripts` runs no install script';
+const PR_CHECKS_JOBS = ['run-eslint', 'server-typecheck', 'run-tests', 'run-tests-windows', 'frontend-budgets', 'run-node-checks', 'run-e2e-smoke'];
+// A checkout that takes its ref from an expression, by workflow, job and step name, with the expression and why it is safe.
+const EXPRESSION_REF_EXCEPTIONS = {
+    ...Object.fromEntries(PR_CHECKS_JOBS.map(job => [`pr-checks.yml#${job}#Checkout Repository`, { ref: PR_HEAD, reason: PR_REASON }])),
+    'art-derive.yml#run-art-tests#Checkout Repository': { ref: PR_HEAD, reason: PR_REASON },
+    'release.yml#build-assets#Checkout tag': {
+        ref: '${{ github.sha }}',
+        reason: 'a push of a release tag, which needs push access: github.sha is the commit of that tag, not a ref that someone chooses; the job has contents: read and no secret',
+    },
+};
 
-/** Checkouts of those jobs with an expression in `ref` or credentials left in the checkout. */
+/** The checkouts of the jobs that run `npm ci`, with the key that the exception list uses. */
+function npmCiCheckouts(all) {
+    return Object.entries(all).flatMap(([name, workflow]) => jobsOf(workflow)
+        .filter(([, job]) => runsNpmCi(job))
+        .flatMap(([jobName, job]) => stepsOf(job).filter(isCheckout).map(step => ({ key: `${name}#${jobName}#${step.name}`, step }))));
+}
+
+const hasExpression = ref => String(ref ?? '').includes('${{');
+
+/** Checkouts of those jobs with an expression in `ref` that no exception names, or credentials left in the checkout. */
 function checkoutViolations(all) {
     const violations = [];
-    for (const [name, workflow] of Object.entries(all)) {
-        if (!triggersOf(workflow).some(trigger => SHARED_CACHE_TRIGGERS.includes(trigger))) {
-            continue;
+    for (const { key, step } of npmCiCheckouts(all)) {
+        if (hasExpression(step.with?.ref) && EXPRESSION_REF_EXCEPTIONS[key]?.ref !== step.with.ref) {
+            violations.push(`${key}: ref is ${JSON.stringify(step.with.ref)}`);
         }
-        for (const [jobName, job] of jobsOf(workflow).filter(([, candidate]) => runsNpmCi(candidate))) {
-            for (const step of stepsOf(job).filter(isCheckout)) {
-                const where = `${name}#${jobName} checkout`;
-                if (String(step.with?.ref ?? '').includes('${{')) {
-                    violations.push(`${where}: ref is ${JSON.stringify(step.with.ref)}`);
-                }
-                if (step.with?.['persist-credentials'] !== false) {
-                    violations.push(`${where}: persist-credentials is not false`);
-                }
-            }
+        if (step.with?.['persist-credentials'] !== false) {
+            violations.push(`${key}: persist-credentials is not false`);
         }
     }
     return violations;
+}
+
+/** Exceptions that no checkout of a job that runs `npm ci` uses any more. */
+function unusedExceptions(all) {
+    const used = new Set(npmCiCheckouts(all).filter(({ step }) => hasExpression(step.with?.ref)).map(({ key }) => key));
+    return Object.keys(EXPRESSION_REF_EXCEPTIONS).filter(key => !used.has(key));
 }
 
 // --- One SHA for each action --------------------------------------------------------------------
@@ -220,20 +239,28 @@ describe('workflow files', () => {
         });
     });
 
-    describe('a scheduled, dispatched or called job that runs npm ci', () => {
-        test('checks out no ref from an expression and keeps no credentials', () => {
+    describe('a job that runs npm ci', () => {
+        test('checks out no ref from an expression but the named ones, and keeps no credentials', () => {
             expect(checkoutViolations(workflows)).toEqual([]);
         });
 
-        test('is found in the nightly, shard and smoke workflows', () => {
-            const found = Object.entries(workflows)
-                .filter(([, workflow]) => triggersOf(workflow).some(trigger => SHARED_CACHE_TRIGGERS.includes(trigger)))
-                .flatMap(([name, workflow]) => jobsOf(workflow).filter(([, job]) => runsNpmCi(job)).map(([jobName]) => `${name}#${jobName}`));
+        test('has no exception that nothing uses, and each exception has a reason', () => {
+            expect(unusedExceptions(workflows)).toEqual([]);
+            for (const [key, exception] of Object.entries(EXPRESSION_REF_EXCEPTIONS)) {
+                expect([key, exception.reason.length > 20]).toEqual([key, true]);
+            }
+        });
+
+        test('is found in the nightly, shard, smoke, pull request and release workflows', () => {
+            const found = npmCiCheckouts(workflows).map(({ key }) => key.split('#').slice(0, 2).join('#'));
             expect(found).toEqual(expect.arrayContaining([
                 'nightly.yml#checks',
                 'nightly.yml#e2e-smoke',
                 'e2e-chromium-shards.yml#shard',
                 'android-smoke.yml#smoke',
+                'pr-checks.yml#run-tests',
+                'art-derive.yml#run-art-tests',
+                'release.yml#build-assets',
             ]));
         });
 
@@ -246,11 +273,27 @@ describe('workflow files', () => {
             expect(checkoutViolations(broken)).toHaveLength(4);
         });
 
-        test('is not checked in a workflow that no schedule, dispatch or call starts', () => {
-            // A pull_request workflow runs in the cache scope of the PR's merge ref, which is why pr-checks.yml names the head SHA.
+        test('is checked in a pull_request workflow: a new job, another expression and a new workflow fail', () => {
             expect(triggersOf(workflows['pr-checks.yml'])).toEqual(['pull_request']);
-            const noted = checkoutViolations({ 'pr-checks.yml': workflows['pr-checks.yml'] });
-            expect(noted).toEqual([]);
+
+            const broken = cloneWorkflows();
+            broken['pr-checks.yml'].jobs['run-eslint'].steps.find(isCheckout).with.ref = '${{ github.event.pull_request.base.ref }}';
+            broken['pr-checks.yml'].jobs['new-job'] = structuredClone(broken['pr-checks.yml'].jobs['run-eslint']);
+            broken['pr-checks.yml'].jobs['new-job'].steps.find(isCheckout).with.ref = PR_HEAD;
+            broken['new-workflow.yml'] = { on: { pull_request: null }, jobs: { check: structuredClone(workflows['pr-checks.yml'].jobs['run-eslint']) } };
+
+            expect(checkoutViolations(broken)).toEqual([
+                'pr-checks.yml#run-eslint#Checkout Repository: ref is "${{ github.event.pull_request.base.ref }}"',
+                'pr-checks.yml#new-job#Checkout Repository: ref is "${{ github.event.pull_request.head.sha }}"',
+                'new-workflow.yml#check#Checkout Repository: ref is "${{ github.event.pull_request.head.sha }}"',
+            ]);
+        });
+
+        test('finds an exception that its checkout no longer uses', () => {
+            const fixed = cloneWorkflows();
+            fixed['art-derive.yml'].jobs['run-art-tests'].steps.find(isCheckout).with.ref = 'refs/heads/staging';
+
+            expect(unusedExceptions(fixed)).toEqual(['art-derive.yml#run-art-tests#Checkout Repository']);
         });
     });
 
