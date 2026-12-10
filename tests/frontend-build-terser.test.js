@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
 
 import {
     buildFrontendAssets,
+    flattenCssFile,
+    minifyCss,
     parseCliArgs,
 } from '../scripts/build-frontend-assets.js';
 
@@ -154,5 +156,73 @@ describe('build-frontend-assets --require-terser enforcement', () => {
         expect(result.status).toBe(1);
         expect(result.stderr).toContain('terser is required for JS minification (--require-terser)');
         expect(fs.existsSync(distRoot)).toBe(false);
+    });
+});
+
+describe('build-frontend-assets CSS @import flattening', () => {
+    let tempDir = '';
+
+    beforeEach(() => {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-frontend-css-import-'));
+    });
+
+    afterEach(() => {
+        if (tempDir) {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+            tempDir = '';
+        }
+    });
+
+    test('flattenCssFile recognizes whitespace-free string and standard url() @import statements while preserving layer/supports, user.css, and string literals', () => {
+        const publicRoot = path.join(tempDir, 'css-imports');
+        fs.mkdirSync(path.join(publicRoot, 'nested'), { recursive: true });
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'url.css'), '.from-url { color: navy; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'double.css'), '.from-double { color: red; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'single.css'), '.from-single { color: blue; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'media.css'), '.from-media { color: green; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'layered.css'), '.from-layered { color: purple; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'supported.css'), '.from-supported { color: orange; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'commented.css'), '.from-commented { color: teal; }\n', 'utf8');
+        fs.writeFileSync(path.join(publicRoot, 'nested', 'ignored.css'), '.from-ignored { color: pink; }\n', 'utf8');
+        fs.writeFileSync(
+            path.join(publicRoot, 'entry.css'),
+            [
+                '@charset "UTF-8";',
+                '@import url("./nested/url.css");',
+                '@import"./nested/double.css";',
+                '@import\'./nested/single.css\';',
+                '@import"./nested/media.css"screen and (max-width: 768px);',
+                '@import"./nested/layered.css"layer(base);',
+                '@import"./nested/supported.css"supports(display: grid);',
+                '@import/*gap*/"./nested/commented.css";',
+                '@import"/css/user.css";',
+                '@importurl("./nested/ignored.css");',
+                '.literal::before { content: "@import\\"./nested/double.css\\";"; }',
+                '',
+            ].join('\n'),
+            'utf8',
+        );
+
+        const flattened = flattenCssFile('entry.css', { publicRoot, assets: {} });
+        const minified = minifyCss(flattened.css);
+
+        expect(flattened.inlinedImports).toEqual([
+            'nested/url.css',
+            'nested/double.css',
+            'nested/single.css',
+            'nested/media.css',
+            'nested/commented.css',
+        ]);
+        expect(minified).toContain('.from-url{color:navy}');
+        expect(minified).toContain('.from-double{color:red}');
+        expect(minified).toContain('.from-single{color:blue}');
+        expect(minified).toContain('@media screen and (max-width:768px){.from-media{color:green}}');
+        expect(minified).toContain('.from-commented{color:teal}');
+        expect(minified).toContain('@import url("/nested/layered.css") layer(base);');
+        expect(minified).toContain('@import url("/nested/supported.css") supports(display:grid);');
+        expect(minified).toContain('@import"/css/user.css";');
+        expect(minified).toContain('@importurl("/nested/ignored.css");');
+        expect(minified).not.toContain('.from-ignored');
+        expect(minified).toContain('.literal::before{content:"@import\\"./nested/double.css\\";"}');
     });
 });
