@@ -509,11 +509,50 @@ function initializeScrollResetBehaviors(element = document) {
 }
 
 /**
+ * The keyboard interactable that holds `element`, or null when there is none or it is disabled.
+ *
+ * @param {HTMLElement} element - The focused element
+ * @returns {HTMLElement|null}
+ */
+function findActivatableInteractable(element) {
+    // Traverse up the DOM tree to find the actual interactable element
+    let target = element;
+    while (target && !isKeyboardInteractable(target)) {
+        target = target.parentElement;
+    }
+    return target && !target.classList.contains(DISABLED_CONTROL_CLASS) ? target : null;
+}
+
+// SillyBunny: a native button, link or summary clicks itself on Enter, so the synthetic click skips them.
+const NATIVE_ENTER_SELECTOR = 'button, summary, a[href], input:is([type="button"], [type="submit"], [type="reset"], [type="image"])';
+// SillyBunny: Space belongs to the browser on every native control and in every field that types: a checkbox toggles, a field gets a space.
+const SPACE_OWN_SELECTOR = `${NATIVE_ENTER_SELECTOR}, input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]), :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) *`;
+
+/** SillyBunny: the interactable whose Space press waits for its release, as a native button clicks on release. */
+let spacePress = null;
+
+/**
  * Handles keydown events on the document to trigger click on Enter key press for interactables
  *
  * @param {KeyboardEvent} event - The keyboard event
  */
 function handleGlobalKeyDown(event) {
+    if (event.key === ' ') {
+        // SillyBunny: Space activates what Enter activates. A key that a handler of the app took, a modifier, a native control and a field that types are left alone.
+        spacePress = null;
+        if (!(event.target instanceof HTMLElement) || event.defaultPrevented || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)
+            return;
+        if (event.target.matches(SPACE_OWN_SELECTOR))
+            return;
+        const control = findActivatableInteractable(event.target);
+        if (!control)
+            return;
+        // The page must not scroll while the key is down; a repeat of a held key keeps the same press.
+        event.preventDefault();
+        spacePress = { focused: event.target, control };
+        return;
+    }
+
     if (event.key === 'Enter') {
         if (!(event.target instanceof HTMLElement))
             return;
@@ -521,24 +560,35 @@ function handleGlobalKeyDown(event) {
         // SillyBunny: a native button, link, summary or button-like input already clicks on Enter, so the
         // synthetic click below would run its handler twice, and the second click lands on whatever took focus
         // after the first. Checkbox and radio stay out of this list because Enter does not toggle them.
-        if (event.target.matches('button, summary, a[href], input:is([type="button"], [type="submit"], [type="reset"], [type="image"])'))
+        if (event.target.matches(NATIVE_ENTER_SELECTOR))
             return;
 
         // Only count enter on this interactable if no modifier key is pressed
         if (event.altKey || event.ctrlKey || event.shiftKey)
             return;
 
-        // Traverse up the DOM tree to find the actual interactable element
-        let target = event.target;
-        while (target && !isKeyboardInteractable(target)) {
-            target = target.parentElement;
-        }
-
         // Trigger click if a valid interactable is found and it's not disabled
-        if (target && !target.classList.contains(DISABLED_CONTROL_CLASS)) {
+        const target = findActivatableInteractable(event.target);
+        if (target) {
             console.debug('Triggering click on keyboard-focused interactable control via Enter', target);
             target.click();
         }
+    }
+}
+
+/**
+ * SillyBunny: clicks the interactable when the Space key that pressed it is released on the same element.
+ *
+ * @param {KeyboardEvent} event - The keyboard event
+ */
+function handleGlobalKeyUp(event) {
+    if (event.key !== ' ' || !spacePress)
+        return;
+    const { focused, control } = spacePress;
+    spacePress = null;
+    if (event.target === focused && control.isConnected && !control.classList.contains(DISABLED_CONTROL_CLASS)) {
+        console.debug('Triggering click on keyboard-focused interactable control via Space', control);
+        control.click();
     }
 }
 
@@ -561,4 +611,6 @@ export function initKeyboard() {
 
     // Add a global keydown listener
     document.addEventListener('keydown', handleGlobalKeyDown);
+    // SillyBunny: Space clicks on release.
+    document.addEventListener('keyup', handleGlobalKeyUp);
 }

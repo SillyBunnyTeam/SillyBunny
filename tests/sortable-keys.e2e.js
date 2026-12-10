@@ -125,6 +125,55 @@ test('a sampler order list moves by keyboard once unlocked, and saves through it
     await expect(rows.first()).not.toHaveAttribute('tabindex', /.*/);
 });
 
+/**
+ * The sampler order lists of the other backends. Each starts locked, like the KoboldCpp list above, and the lock is the drag's lock
+ * too, so a locked list has no keyboard route on purpose. Unlocked, each moves by Alt+Arrow like a drag and saves where its own handler saves.
+ */
+const SAMPLER_LISTS = [
+    {
+        name: 'Kobold and Horde',
+        backend: 'horde',
+        list: '#kobold_order',
+        key: 'id',
+        saved: saved => saved?.kai_settings?.sampler_order,
+        // The list stays disabled under the built-in GUI preset, because a drag cannot move it there either.
+        prepare: page => page.locator('#settings_preset').evaluate((select) => { select.append(new Option('Test preset', 'test-preset')); select.value = 'test-preset'; }),
+        asSaved: order => order.map(Number),
+    },
+    { name: 'llama.cpp', backend: 'llamacpp', list: '#llamacpp_samplers_sortable', key: 'name', saved: saved => saved?.textgenerationwebui_settings?.samplers },
+    { name: 'Aphrodite', backend: 'aphrodite', list: '#sampler_priority_container_aphrodite', key: 'name', saved: saved => saved?.textgenerationwebui_settings?.samplers_priorities },
+];
+
+for (const { name, backend, list: selector, key, saved, prepare = async () => {}, asSaved = order => order } of SAMPLER_LISTS) {
+    test(`the ${name} sampler order moves by keyboard once unlocked, keeps the focus on the moved row, and saves as a drag does`, async ({ page, baseURL }) => {
+        test.setTimeout(120000);
+        const store = await loadSettings(page, baseURL);
+        await selectBackend(page, backend);
+        await showList(page, selector);
+        await prepare(page);
+
+        const list = page.locator(selector);
+        const rows = list.locator(':scope > div');
+        const ids = () => rows.evaluateAll((nodes, dataKey) => nodes.map(node => node.dataset[dataKey]), key);
+        const before = await ids();
+        expect(before.length).toBeGreaterThan(2);
+
+        await expect(list).toHaveClass(/ui-sortable-disabled/);
+        await expect(rows.first()).not.toHaveAttribute('tabindex', /.*/);
+
+        await page.locator(`[data-sampler-order-lock="${selector.slice(1)}"]`).click();
+        await expect(list).not.toHaveClass(/ui-sortable-disabled/);
+        await expect(rows.first()).toHaveAttribute('tabindex', '0');
+
+        await rows.first().focus();
+        await page.keyboard.press('Alt+ArrowDown');
+        const moved = [before[1], before[0], ...before.slice(2)];
+        expect(await ids()).toEqual(moved);
+        await expect(rows.nth(1), 'the focus stays on the moved row').toBeFocused();
+        await expect.poll(() => saved(store.saved), { timeout: 15000 }).toEqual(asSaved(moved));
+    });
+}
+
 test('the logit bias list moves by its handle, and a keyboard move is saved in the list\'s own inverted order', async ({ page, baseURL }) => {
     test.setTimeout(120000);
     const store = await loadSettings(page, baseURL);

@@ -107,6 +107,7 @@ import { eventSource, event_types } from './events.js';
 import { registerHelpKeys } from './sillybunny-help/help-keys.js';
 import { openHelp, openKeyboardShortcuts } from './sillybunny-home/windows.js';
 import { BOTTOM_BAR_COMPACT_QUERY, LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
+import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
 const sbSearchRenderRequests = new WeakMap();
@@ -12404,6 +12405,51 @@ const SB_SETTINGS_SHORTCUTS = Object.freeze([
     { key: 'p', run: () => openShell('characters') },
 ]);
 
+/** The menus that the F10 key opens: a header menu of a window or dialog, and the Main Menu of Home or of the conversation list. */
+const PRIMARY_MENU_HEADER_BUTTON = '.sb-dialog__header [aria-haspopup="menu"]';
+const PRIMARY_MENU_PAGE_BUTTONS = '.sbHomeMenuButton, [data-sb-conversation-action="open-main-menu"]';
+
+/**
+ * The button of the primary menu of the surface on top, or null when that surface has none. A modal on top has its header
+ * menu (the ellipsis button of its shown page) or none, and never lets the page behind it answer. Without a modal the
+ * Main Menu of the page counts only while the page shows it, so a settings page that covers Home keeps its menu shut.
+ * @returns {HTMLElement|null}
+ */
+function findPrimaryMenuButton() {
+    const usable = node => node instanceof HTMLElement && !node.disabled && node.getAttribute('aria-disabled') !== 'true' && node.getClientRects().length > 0;
+    const modal = getTopmostDialog();
+    if (modal) {
+        const shownPage = [...modal.querySelectorAll('.sb-dialog__page:not([hidden]):not(.is-underlay):not(.is-leaving)')].at(-1) ?? modal;
+        return [...shownPage.querySelectorAll(PRIMARY_MENU_HEADER_BUTTON)]
+            .find(button => usable(button) && (button.classList.contains('sb-dialog__menu') || button.querySelector('.fa-ellipsis-vertical'))) ?? null;
+    }
+    return [...document.querySelectorAll(PRIMARY_MENU_PAGE_BUTTONS)].find((button) => {
+        if (!usable(button)) return false;
+        const rect = button.getBoundingClientRect();
+        const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return top instanceof Element && button.contains(top);
+    }) ?? null;
+}
+
+/**
+ * F10 on its own opens the primary menu of the surface on top, as a click on its button does. A key with a modifier is not
+ * this one (Shift+F10 is the context menu key), and the key of an input method that composes belongs to it.
+ * @param {KeyboardEvent} event
+ */
+function openPrimaryMenuByKey(event) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+        return;
+    }
+    const button = findPrimaryMenuButton();
+    if (!button) {
+        return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+        button.click();
+    }
+}
+
 function initSettingsKeyboardShortcuts() {
     if (document.documentElement.dataset.sbSettingsShortcutsBound === 'true') {
         return;
@@ -12412,6 +12458,11 @@ function initSettingsKeyboardShortcuts() {
     document.documentElement.dataset.sbSettingsShortcutsBound = 'true';
 
     document.addEventListener('keydown', event => {
+        if (event.key === 'F10') {
+            openPrimaryMenuByKey(event);
+            return;
+        }
+
         const ctrl = isApplePlatform() ? event.metaKey : event.ctrlKey;
         if (!ctrl || event.altKey) {
             return;

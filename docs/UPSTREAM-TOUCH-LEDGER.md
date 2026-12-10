@@ -2749,19 +2749,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-28, PR #1033. |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/keyboard.js` - Enter on native controls
+### `public/scripts/keyboard.js` - Enter on native controls, and Space
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/keyboard.js` [`handleGlobalKeyDown()`: early return for native controls] |
-| Area | Keyboard activation of `.interactable` controls. |
-| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`. SillyBunny renders many `.menu_button` controls as real `<button>` elements, which already click on Enter, so one press ran the handler twice. |
-| Target seam | `handleGlobalKeyDown()` in `public/scripts/keyboard.js`. |
-| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Every other `.interactable` element, including checkboxes and radios, keeps the upstream synthetic click. |
-| Protecting tests | `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/dialogs-accessibility.e2e.js` (Enter on a real button activates once); `tests/native-dialog-replacements.e2e.js`. |
-| Validation | 2026-10-28: full Jest suite, `dialogs-accessibility` on Chromium, root and tests lint. |
-| Rollback path | Delete the marked early return in `handleGlobalKeyDown()`. A native button that also carries `.interactable` then activates twice on Enter, so first remove `.interactable` from the SillyBunny `<button>` controls that have it, or keep the return. Drop `tests/unit/sillybunny-keyboard-enter.test.js` and the Enter tests in `tests/dialogs-accessibility.e2e.js`. |
-| Last reviewed | 2026-10-28, PR #870. |
+| File | `public/scripts/keyboard.js` [`handleGlobalKeyDown()`: early return for native controls, and a Space branch; `handleGlobalKeyUp()`; `findActivatableInteractable()`] |
+| Area | Keyboard activation of `.interactable` controls, by Enter and by Space. |
+| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`, and answers no other key. A real `<button>` already clicks on Enter, so one press ran its handler twice. A Tab stop that is a `div` did nothing on Space. |
+| Target seam | `handleGlobalKeyDown()` and `handleGlobalKeyUp()` in `public/scripts/keyboard.js`. |
+| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Space on an interactable prevents the scroll on keydown and clicks on keyup. It leaves every native control, text field, contenteditable, modifier key and key that a handler already took. |
+| Protecting tests | `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-keyboard-space.test.js`; `tests/keyboard-space-activation.e2e.js`; `tests/dialogs-accessibility.e2e.js` (Enter on a real button activates once); `tests/native-dialog-replacements.e2e.js`. |
+| Validation | 2026-12-09: Jest keyboard tests, `keyboard-space-activation` in Chromium, WebKit and Firefox. |
+| Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice on Enter. Drop the Space tests. |
+| Last reviewed | 2026-12-09, Space branch added. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import
@@ -4398,6 +4398,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Revert the `SillyBunny:` marked hunks in the eleven files, remove added mock exports from the five unit test harnesses, and delete `tests/security-client-hardening.test.js`. No stored settings or chat data format changes. |
 | Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Client security and UI integrator. |
+
+### `public/scripts/RossAscends-mods.js` and `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` - Escape on floating panels and the Quick Reply menu
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/RossAscends-mods.js` [Escape handler: the moving-panel loop and the draggable fallback]; `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` [`show()`, `hide()`, `escapeHandler`] |
+| Area | Escape on moving panels and the Quick Reply context menu. |
+| Divergence reason | Upstream closes a moving panel on Escape and leaves the focus on the page body, never closes the group members popout, which names its Close button by id, and gives the Quick Reply context menu no Escape key. |
+| Target seam | `returnFocusAfterFloatingClose()` in `public/scripts/sillybunny-editor/side-panel.js`, which reads the activation history and calls `returnFocusTo()`. |
+| Adapter shape | The loop also clicks `#groupMemberListPopoutClose`. A panel that held the focus hands it to `returnFocusAfterFloatingClose()` after it closes, in the loop and in the draggable fallback. The menu listens for Escape in the capture phase while it is shown, closes itself, and stops the key. |
+| Protecting tests | `tests/floating-panels-escape.e2e.js`. |
+| Validation | 2026-12-09: `floating-panels-escape` in Chromium, WebKit and Firefox. |
+| Rollback path | Remove the `returnFocusAfterFloatingClose` calls and the `#groupMemberListPopoutClose` selector in `RossAscends-mods.js`, and the `escapeHandler` in `ContextMenu.js`. Drop the spec. |
+| Last reviewed | 2026-12-09, Escape and focus return. |
+| Owner | UI overhaul integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

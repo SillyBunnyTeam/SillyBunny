@@ -5,7 +5,8 @@ import { createSwitchRow, releaseRowIds } from './rows.js';
 import { OVERLAY_SHEET_QUERY } from './breakpoints.js';
 import { MODAL_ATTRIBUTE, releaseOverlayLayers } from './overlay-host.js';
 import { bindHeaderLayout, bindKeyboardInset, bindSheetGestures, bindWindowHeightLock, layoutWithoutTransitions, createIconButton } from './dialog.js';
-import { closeChain, coverSurface, findCoveredSurface, registerChainLevel, restoreChainFocus, unregisterChainLevel } from './page-chain.js';
+import { FOCUSABLE_SELECTOR, closeChain, coverSurface, findCoveredSurface, registerChainLevel, restoreChainFocus, unregisterChainLevel } from './page-chain.js';
+import { shouldSkipAutoFocus } from './touch-focus.js';
 
 // POPUP_TYPE values (popup.js), duplicated to avoid an import cycle.
 const TYPE_TEXT = 1;
@@ -416,6 +417,7 @@ export function framePopup(popup, { tier = null, title = null, size = 'fill', al
     function opened() {
         frameOpened();
         runOpening();
+        if (framed) guardOpening(settleInitialFocus);
     }
 
     /**
@@ -558,6 +560,33 @@ export function framePopup(popup, { tier = null, title = null, size = 'fill', al
         // Moving controls into the header/body can change the native autofocus target. Re-apply the
         // Popup contract after framing so destructive Alerts focus Cancel and INPUTs focus their field.
         popup.setAutoFocus?.();
+    }
+
+    /**
+     * Puts the focus inside the dialog when it is not there. A window or a dialog hides the popup's default button, which the browser
+     * cannot focus, and an `onOpening` handler can remove the control that took the focus, so it runs after the handler. The order is
+     * the one in docs/DIALOGS.md: the first control of the body, Cancel, Close, the first control of the header, then the dialog itself.
+     * A text entry is skipped on a touch device.
+     */
+    function settleInitialFocus() {
+        const active = document.activeElement;
+        if (active instanceof Node && active !== dlg && dlg.contains(active)) return;
+        const shown = node => node instanceof HTMLElement && node.getClientRects().length > 0 && !node.closest('[hidden], [inert]');
+        const firstShown = root => [...(root?.querySelectorAll(FOCUSABLE_SELECTOR) ?? [])].find(node => shown(node) && !shouldSkipAutoFocus(node));
+        const target = [
+            firstShown(dlg.querySelector('.popup-body')),
+            popup.cancelButton,
+            popup.closeButton,
+            firstShown(dlg.querySelector('.sb-dialog__header')),
+        ].find(node => shown(node) && !node.matches(':disabled, [aria-disabled="true"]'));
+        if (target) {
+            // Cancel and Close are divs that get their `tabindex` from the keyboard layer a moment later, and a div without one takes no focus.
+            if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = 0;
+            target.focus({ preventScroll: true });
+        } else if (active !== dlg) {
+            if (!dlg.hasAttribute('tabindex')) dlg.tabIndex = -1;
+            dlg.focus({ preventScroll: true });
+        }
     }
 
     /**

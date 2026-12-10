@@ -257,6 +257,19 @@ export function getMenuTriggerFor(opener) {
     return previouslyActivatedControl instanceof HTMLElement ? previouslyActivatedControl : null;
 }
 
+/**
+ * Gives the focus back after Escape closed a floating panel that held it. Such a panel is not a side panel and records no opener,
+ * so the control that was activated last outside it stands in: the control that opened it, unless another was pressed since.
+ * The send box is the fallback when that control is gone.
+ * @param {Element} panel
+ */
+export function returnFocusAfterFloatingClose(panel) {
+    const opener = [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
+    // The panel fades out while it still holds the focus, and `returnFocusTo()` leaves a focus that is not lost alone.
+    if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
+    returnFocusTo(opener, { fallback: document.getElementById('send_textarea'), container: opener?.parentElement ?? null });
+}
+
 function requireFiniteNumber(value, name, { allowZero = true } = {}) {
     if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0)) {
         throw new TypeError(`${name} must be a ${allowZero ? 'non-negative' : 'positive'} finite number`);
@@ -1172,5 +1185,6 @@ globalThis.SillyBunnySidePanels = {
     resetSidePanelSides,
     isSidePanelElement,
     closeTopmostSidePanelOnEscape,
+    returnFocusAfterFloatingClose,
     refreshSidePanelLayout,
 };

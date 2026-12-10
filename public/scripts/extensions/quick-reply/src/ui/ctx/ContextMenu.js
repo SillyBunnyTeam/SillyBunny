@@ -14,6 +14,7 @@ export class ContextMenu {
     /**@type {HTMLElement}*/ menu;
 
     /**@type {function|null}*/ viewportResizeHandler = null;
+    /**@type {function|null}*/ escapeHandler = null; // SillyBunny: Escape closes the menu.
 
 
     constructor(/**@type {QuickReply}*/qr) {
@@ -142,8 +143,20 @@ export class ContextMenu {
         window.addEventListener('resize', this.viewportResizeHandler, { passive: true });
         window.visualViewport?.addEventListener('resize', this.viewportResizeHandler, { passive: true });
         window.visualViewport?.addEventListener('scroll', this.viewportResizeHandler, { passive: true });
+        // SillyBunny: Escape closes this menu and nothing else, so the keys of the panels below it do not also fire.
+        this.escapeHandler = (evt) => {
+            if (evt.key !== 'Escape' || evt.isComposing) return;
+            evt.preventDefault();
+            evt.stopImmediatePropagation();
+            this.hide();
+        };
+        document.addEventListener('keydown', this.escapeHandler, true);
     }
     hide() {
+        if (this.escapeHandler) {
+            document.removeEventListener('keydown', this.escapeHandler, true);
+            this.escapeHandler = null;
+        }
         this.itemList.forEach(item => item.collapse?.());
         if (this.viewportResizeHandler) {
             window.removeEventListener('resize', this.viewportResizeHandler);
