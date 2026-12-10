@@ -816,6 +816,8 @@ export const surfaces = [
         async open(page) {
             await openAuditChat(page);
             await page.locator('#send_textarea').click();
+            // The app restores the draft of the chat: after a reload the field already holds "/", and filling the same text makes no change that the list answers.
+            await page.locator('#send_textarea').fill('');
             await page.locator('#send_textarea').fill('/');
             await settleOverlay(page, '.autoComplete-wrap');
         },
