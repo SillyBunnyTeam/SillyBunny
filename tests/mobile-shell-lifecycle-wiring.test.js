@@ -427,8 +427,8 @@ describe('mobile shell lifecycle wiring', () => {
     test('character drawer Escape closes locally while deferring nested editors, stop buttons, and open dialogs', async () => {
         loaded = await importTabsModule({ mobile: false });
         const panel = document.getElementById('right-nav-panel');
-        // The settings page keeps its role="dialog"; the panel inside it still handles Escape itself.
-        expect(document.getElementById('sb-settings-page').getAttribute('role')).toBe('dialog');
+        // The settings page is a region, so a dialog check does not match it; the panel inside it handles Escape itself.
+        expect(document.getElementById('sb-settings-page').getAttribute('role')).toBe('region');
         const bubbledEscapes = [];
         panel.parentElement.addEventListener('keydown', evt => {
             if (evt.key === 'Escape') {

@@ -19,7 +19,7 @@ const defaultTag = (strings, ...values) => (
 
 export const DEFAULT_TABS_DOM = `
     <div id="top-bar"></div>
-    <div id="sb-settings-page" hidden aria-modal="true" role="dialog" aria-label="Settings">
+    <div id="sb-settings-page" hidden role="region" aria-labelledby="sb-settings-sidebar-title">
         <div id="sb-settings-inner">
             <aside id="sb-settings-sidebar" aria-label="Settings Navigation">
                 <div id="sb-settings-sidebar-header">

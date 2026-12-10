@@ -28,7 +28,7 @@ async function mountFixture(page, { platform = 'iPhone', userAgent = safariUA } 
         <div id="sheld"><div id="chat"></div><div id="form_sheld"><form id="send_form">
             <div id="nonQRFormItems"><div id="leftSendForm"></div><textarea id="send_textarea"></textarea><div id="rightSendForm"></div></div>
         </form></div></div>
-        <div id="sb-settings-page" hidden aria-modal="true" role="dialog" aria-label="Settings">
+        <div id="sb-settings-page" hidden role="region" aria-label="Settings">
             <div id="sb-settings-inner">
                 <aside id="sb-settings-sidebar"></aside>
                 <div id="sb-settings-content">
