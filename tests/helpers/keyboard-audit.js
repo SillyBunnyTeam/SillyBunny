@@ -114,7 +114,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     const judged = { reach: false, ring: false, activate: false, escape: false, menu: false, drag: false };
     const state = stateId === undefined ? undefined : surface.states?.find(candidate => candidate.id === stateId);
     // A state with a root of its own (a menu or a dialog that the surface opens) is an overlay whatever the surface is.
-    const overlay = isOverlaySurface(surface) || state?.root !== undefined;
+    let overlay = isOverlaySurface(surface) || state?.root !== undefined;
     /** The selector of what is open: the state's root when it has one, else the surface's. */
     const rootSelector = state?.root ?? surface.root;
     const ev = (work, argument) => page.evaluate(work, argument);
@@ -212,29 +212,39 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         }
         return false;
     }
-    /** Opens the surface again the way a keyboard user does: the focus on the opener, and Return. Says whether the surface opened. */
+    /**
+     * Opens the surface again the way a keyboard user does: the focus on the opener, and Return (Shift+F10 for a secondary click). Says whether the
+     * opener answered the key (`responded`) and whether the surface is open with what its ready check names (`opened`). An opener that answered
+     * and did not open the surface is one step of several (a Search button of a window whose surface is a search with no result), and no gap.
+     * @returns {Promise<{ opened: boolean, responded: boolean }>}
+     */
     async function openFromOpener() {
         if (!opener?.focusable || !await ev(id => window.__kb.focusId(id), opener.id)) {
-            return false;
+            return { opened: false, responded: true };
         }
+        await ev(id => window.__kb.beginMeasure(id), opener.id);
         await press(opener.via === 'contextmenu' ? 'Shift+F10' : 'Enter');
+        const measured = await ev(() => window.__kb.endMeasure());
+        const responded = measured.clicks > 0 || measured.stateChanged || measured.overlayDelta > 0 || measured.keyHandled;
         // The surface's root is a new element once it is built again, so it is asked for by its selector.
         if (!await page.locator(rootSelector).first().isVisible()) {
-            return false;
+            return { opened: false, responded };
         }
         // The surface's own ready check says when what it shows is there (a dialog that fetches its rows).
-        for (const selector of readySelectors(surface, { stateId, backend, viewport })) {
-            await page.locator(selector).first().waitFor({ state: 'visible' });
+        const ready = readySelectors(surface, { stateId, backend, viewport });
+        const shown = await Promise.all(ready.map(selector => page.locator(selector).first().waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)));
+        if (!shown.every(Boolean)) {
+            return { opened: false, responded };
         }
         const handle = await page.locator(rootSelector).first().elementHandle();
         await ev(element => window.__kb.setRoot(element), handle);
         await handle.dispose();
-        return true;
+        return { opened: true, responded };
     }
     /** Starts again from a fresh page and, for an overlay that has an opener, opens it from the opener with the keyboard. The ids that the page handed out belong to the old page. */
     async function reopenAsUser() {
         await reopen();
-        if (!stateId && overlay && opener?.focusable && await escapeFromSurface() && !await openFromOpener()) {
+        if (!stateId && overlay && opener?.focusable && await escapeFromSurface() && !(await openFromOpener()).opened) {
             await reopen();
         }
     }
@@ -262,6 +272,14 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
         await open();
     }
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
+    // A surface that is the content of a frame (a status page in a window) is closed and opened by the frame, which is a surface of its own.
+    if (overlay && await ev(() => {
+        const frame = 'dialog, [role="dialog"], section.sb-dialog, .sb-action-popover, .sb-action-sheet, .sb-custom-popover, .sb-picker, .sb-picker-sheet';
+        return !window.__kb.root.matches(frame) && Boolean(window.__kb.root.parentElement?.closest(frame));
+    })) {
+        overlay = false;
+        note('the surface is the content of a frame, whose own surface carries the Esc and the opener checks');
+    }
     if (NOT_INTERACTIVE.test(surface.id)) {
         note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
         return { observations, notes, judged, opener: null };
@@ -303,8 +321,14 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             // A state is opened by its own steps on top of the surface, so only a surface is opened again from its opener.
             if (!stateId && opener?.focusable && where !== 'opener-gone') {
                 step('keyboard open');
-                if (!await openFromOpener()) {
-                    gap(opener.via === 'contextmenu' ? 'menu' : 'reach', opener.via === 'contextmenu' ? 'shift-f10' : 'no-keyboard-open', opener, { native: opener.native });
+                const result = await openFromOpener();
+                if (!result.opened) {
+                    // An opener that does not answer its key is a gap; one that answers and opens only the first step of the surface is not.
+                    if (!result.responded) {
+                        gap(opener.via === 'contextmenu' ? 'menu' : 'reach', opener.via === 'contextmenu' ? 'shift-f10' : 'no-keyboard-open', opener, { native: opener.native });
+                    } else {
+                        note('reach: the opener answers its key and opens the first step of the surface only, so the surface is judged as the step opened it');
+                    }
                     await reopen();
                 }
             } else {
