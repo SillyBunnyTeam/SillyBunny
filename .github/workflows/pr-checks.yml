@@ -2,10 +2,16 @@ name: ✅ Pull Request Checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # ready_for_review starts the full Chromium suite for a pull request that was a draft until now.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
+
+env:
+  # The one switch for flaky tests in this workflow. 'true' fails a Playwright run of a pull request that holds a test
+  # which passed only on its retry, in the smoke job and in the Chromium shards. The nightly sets it on its own.
+  PR_FAIL_ON_FLAKY_TESTS: 'false'
 
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number }}
@@ -428,6 +434,7 @@ jobs:
           SILLYBUNNY_TEST_SERVERS: '1'
           SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+          SILLYBUNNY_FAIL_ON_FLAKY_TESTS: ${{ env.PR_FAIL_ON_FLAKY_TESTS == 'true' && '1' || '' }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
         run: npm run test:e2e:smoke --prefix tests -- --workers=2 --reporter=line,html,json
 
@@ -454,3 +461,111 @@ jobs:
             tests/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  e2e-scope:
+    name: ✅ Detect changes for Chromium E2E on PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      fail-on-flaky: ${{ steps.scope.outputs.fail-on-flaky }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          persist-credentials: false
+
+      - name: Decide whether the full Chromium suite runs
+        # The suite runs for a pull request into staging that is ready for review and changes more than documentation.
+        # Drafts keep the smoke suite, and a pull request into release is covered by release-e2e.yml. The draft state
+        # and the base are read from the API at run time, because "Re-run failed jobs" and "Re-run all jobs" replay the
+        # event payload from when the run started. A failure to read or to compare leaves run=true, so the suite is
+        # never skipped by accident. The file list follows the smoke job's rule.
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo "fail-on-flaky=$PR_FAIL_ON_FLAKY_TESTS" >> "$GITHUB_OUTPUT"
+          draft=false
+          base=staging
+          if state=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.draft, .base.ref] | @tsv'); then
+            draft=${state%%$'\t'*}
+            base=${state#*$'\t'}
+          fi
+          run_suite=true
+          if [ "$base" != staging ]; then
+            run_suite=false
+            echo "The pull request targets $base, where release-e2e.yml runs the suite."
+          elif [ "$draft" = true ]; then
+            run_suite=false
+            echo 'The pull request is a draft, so only the smoke suite runs. Marking it ready for review starts the full suite.'
+          elif git fetch --no-tags --depth=1 "https://github.com/$BASE_REPOSITORY.git" "$BASE_SHA"; then
+            changed=0
+            needs_suite=0
+            while IFS= read -r -d '' file; do
+              changed=1
+              case "$file" in
+                # Markdown under these folders is read by the app at runtime.
+                public/*|default/*|src/*|plugins/*) needs_suite=1 ;;
+                *.md|docs/*|android/*|.github/ISSUE_TEMPLATE/*|tests/*.test.js) ;;
+                *) needs_suite=1 ;;
+              esac
+            done < <(git diff --name-only -z "$BASE_SHA" HEAD)
+            if [ "$changed" = 1 ] && [ "$needs_suite" = 0 ]; then
+              run_suite=false
+              echo 'The pull request changes only documentation, Android, issue templates or unit tests, so the full suite is skipped.'
+            fi
+          fi
+          echo "run=$run_suite" >> "$GITHUB_OUTPUT"
+
+  e2e-chromium:
+    name: ✅ Chromium E2E shards on PR
+    needs: e2e-scope
+    if: needs.e2e-scope.outputs.run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-chromium-shards.yml
+    with:
+      shards: 12
+      timeout-minutes: 60
+      artifact-prefix: pr-chromium
+      fail-on-flaky: ${{ needs.e2e-scope.outputs.fail-on-flaky == 'true' }}
+
+  # Branch protection requires this job name, so it stays one job whatever the shard count is.
+  run-chromium-e2e:
+    name: ✅ Run Chromium E2E on PR
+    needs: [e2e-scope, e2e-chromium]
+    # A skipped, cancelled or failed shard job must fail this check when the suite applies, and a skipped job would count as a pass.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every shard to pass when the suite applies
+        env:
+          SCOPE_RESULT: ${{ needs.e2e-scope.result }}
+          RUN_SUITE: ${{ needs.e2e-scope.outputs.run }}
+          SHARDS_RESULT: ${{ needs.e2e-chromium.result }}
+        run: |
+          if [ "$SCOPE_RESULT" != "success" ]; then
+            echo "The scope job finished with: $SCOPE_RESULT" >&2
+            exit 1
+          fi
+          if [ "$RUN_SUITE" != "true" ]; then
+            echo 'The full Chromium suite does not apply to this pull request.'
+            exit 0
+          fi
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "The Chromium E2E shards finished with: $SHARDS_RESULT" >&2
+            exit 1
+          fi
