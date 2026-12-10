@@ -34,7 +34,7 @@ import {
     shellQuote,
 } from './android-smoke/adb.js';
 import { appPageTarget, DevToolsPage, isAppPageUrl, redactLabel } from './android-smoke/cdp.js';
-import { DEVICE_PORT_MAX, isFixturePort } from './android-smoke/ports.js';
+import { DEVICE_EPHEMERAL_MIN, DEVICE_PORT_MAX, isFixturePort } from './android-smoke/ports.js';
 import { DEFAULT_IDLE_WAIT_MINUTES, integerOption, parseRunOptions, redactHandoff, runSummary, UsageError } from './android-smoke/run-smoke.js';
 import {
     bunEntries,
@@ -815,6 +815,12 @@ describe('smoke-config', () => {
             expect([port, isFixturePort(port, { max: DEVICE_PORT_MAX })]).toEqual([port, true]);
         }
         expect(new Set(Object.values(GUEST_PORTS)).size).toBe(3);
+    });
+
+    test('the guest ports are below the ephemeral range of the guest, where no connection of the guest can hold them', () => {
+        for (const port of Object.values(GUEST_PORTS)) {
+            expect([port, port < DEVICE_EPHEMERAL_MIN]).toEqual([port, true]);
+        }
     });
 
     test('builds the guest URLs and the Gradle fixture overrides from the guest ports', () => {
