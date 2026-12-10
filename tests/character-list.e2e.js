@@ -8,6 +8,7 @@ import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { ENGINES_TAG, EXCLUDED_FROM } from './support/engines.js';
 
 const list = page => page.locator('.sb-character-list[data-mounted="true"]');
 const listRows = (page, view) => list(page).locator(view === 'groups' ? '.group_select' : '.character_select');
@@ -1608,7 +1609,8 @@ test.describe('touch selection', () => {
  * their widths and not the strip's, so the strips are fitted again when the fonts finish loading. The chips here take a web
  * font that is held, in a size that is narrower than the fallback, so the strip has room for one more chip when it arrives.
  */
-test.describe('tag strips of the Characters list when a web font arrives late', () => {
+// The engines run this group because Safari has to refit the strips too. Firefox refuses `isMobile` contexts, so it cannot start the group.
+test.describe('tag strips of the Characters list when a web font arrives late', { tag: [ENGINES_TAG, EXCLUDED_FROM.firefox] }, () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('are fitted again for the font that arrives, and show no chip that is cut', async ({ page }) => {
