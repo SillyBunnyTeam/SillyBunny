@@ -200,7 +200,7 @@ inEngines(() => {
     });
 
     /** The bundled themes in groups, so that each test switches and reads a few of them and stays well inside the time of a test. */
-    const THEMES_PER_TEST = 6;
+    const THEMES_PER_TEST = 3;
     const THEME_GROUPS = Array.from({ length: Math.ceil(BUNDLED_THEME_NAMES.length / THEMES_PER_TEST) },
         (_, index) => BUNDLED_THEME_NAMES.slice(index * THEMES_PER_TEST, (index + 1) * THEMES_PER_TEST));
     const HEADER_BUTTONS = '#WorldInfo .sb-wi-entry .sb-wi-entry-header .sb-header-icon-button';

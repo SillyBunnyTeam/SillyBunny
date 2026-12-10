@@ -484,32 +484,31 @@ test('Sampling uses the shared full-width rows at desktop and mobile widths', as
         }))).toEqual([]);
 });
 
-test('Prompting and Formatting rehome live template nodes across repeated backend changes', async ({ page, baseURL }) => {
-    // Multiple backend switches follow app startup.
-    test.slow();
+const UNIQUE_TEMPLATE_SELECTORS = [
+    '#SystemPromptBlock', '#InstructSettingsColumn', '#context_presets', '#always-force-name2-checkbox',
+    '#n_textgenerationwebui', '[name="startReplyWithBlock"]',
+    '#completion_prompt_manager', '#sb-openai-prompt-manager', '#InstructSequencesColumn',
+    '#sysprompt_content', '#sysprompt_post_history', '#context_story_string', '#context_story_string_position',
+    '#context_story_string_depth', '#context_story_string_role', '#context_example_separator', '#context_chat_start',
+    '#impersonation_prompt_textarea', '#wi_format_textarea', '#scenario_format_textarea', '#personality_format_textarea',
+    '#group_nudge_prompt_textarea', '#newchat_prompt_textarea', '#newgroupchat_prompt_textarea',
+    '#newexamplechat_prompt_textarea', '#continue_nudge_prompt_textarea', '#send_if_empty_textarea',
+    '#reasoning_select', '#reasoning_prefix', '#reasoning_suffix', '#reasoning_separator',
+];
+
+async function expectTemplateNodesRehomed(page, baseURL, apis) {
     await loadSettings(page, baseURL);
-    const uniqueSelectors = [
-        '#SystemPromptBlock', '#InstructSettingsColumn', '#context_presets', '#always-force-name2-checkbox',
-        '#n_textgenerationwebui', '[name="startReplyWithBlock"]',
-        '#completion_prompt_manager', '#sb-openai-prompt-manager', '#InstructSequencesColumn',
-        '#sysprompt_content', '#sysprompt_post_history', '#context_story_string', '#context_story_string_position',
-        '#context_story_string_depth', '#context_story_string_role', '#context_example_separator', '#context_chat_start',
-        '#impersonation_prompt_textarea', '#wi_format_textarea', '#scenario_format_textarea', '#personality_format_textarea',
-        '#group_nudge_prompt_textarea', '#newchat_prompt_textarea', '#newgroupchat_prompt_textarea',
-        '#newexamplechat_prompt_textarea', '#continue_nudge_prompt_textarea', '#send_if_empty_textarea',
-        '#reasoning_select', '#reasoning_prefix', '#reasoning_suffix', '#reasoning_separator',
-    ];
     await openPanel(page, 'prompting');
-    await page.evaluate(selectors => { window.phase45Nodes = selectors.map(selector => document.querySelector(selector)); }, uniqueSelectors);
-    for (const api of ['openai', 'textgenerationwebui', 'kobold', 'koboldhorde', 'novel', 'openai', 'textgenerationwebui']) {
+    await page.evaluate(selectors => { window.phase45Nodes = selectors.map(selector => document.querySelector(selector)); }, UNIQUE_TEMPLATE_SELECTORS);
+    for (const api of apis) {
         await selectBackend(page, api, api === 'openai' ? 'openrouter' : 'mancer');
         const prompting = await openPanel(page, 'prompting');
         await expect(prompting.locator('[name="startReplyWithBlock"]')).toHaveCount(0);
         await expect(page.locator('#AdvancedFormatting #sb-af-reply-prefix [name="startReplyWithBlock"]')).toHaveCount(1);
-        for (const selector of uniqueSelectors) {
+        for (const selector of UNIQUE_TEMPLATE_SELECTORS) {
             await expect.poll(() => page.locator(selector).count()).toBe(1);
         }
-        expect(await page.evaluate(selectors => window.phase45Nodes.every((node, index) => node === document.querySelector(selectors[index])), uniqueSelectors)).toBe(true);
+        expect(await page.evaluate(selectors => window.phase45Nodes.every((node, index) => node === document.querySelector(selectors[index])), UNIQUE_TEMPLATE_SELECTORS)).toBe(true);
         const editor = await openPanel(page, 'editor');
         await expect(editor.locator('#completion_prompt_manager, #InstructSequencesColumn, #sysprompt_content, #context_story_string')).toHaveCount(4);
         await expect(prompting.locator('#reasoning_select, #reasoning_prefix, #reasoning_suffix, #reasoning_separator')).toHaveCount(4);
@@ -527,7 +526,23 @@ test('Prompting and Formatting rehome live template nodes across repeated backen
             await expect(sampling.locator('#n_textgenerationwebui')).toHaveCount(0);
         }
     }
+}
 
+for (const apis of [
+    ['openai', 'textgenerationwebui'],
+    ['kobold', 'koboldhorde'],
+    ['novel', 'openai'],
+    ['textgenerationwebui', 'kobold'],
+]) {
+    test(`Prompting and Formatting rehome live template nodes across repeated backend changes through ${apis.join(' and ')}`, async ({ page, baseURL }) => {
+        // Multiple backend switches follow app startup.
+        test.slow();
+        await expectTemplateNodesRehomed(page, baseURL, apis);
+    });
+}
+
+test('Formatting lists its groups for Chat Completions and for Text Completions', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
     await selectBackend(page, 'openai', 'openrouter');
     const formatting = await openPanel(page, 'context');
     await expect(page.locator('[data-sb-settings-tab="context"]')).toContainText('Formatting');
@@ -546,9 +561,9 @@ test('Prompting and Formatting rehome live template nodes across repeated backen
     ]);
 });
 
-test('Backend tabs, aliases and Presets/Editor links are stable in every mode', async ({ page, baseURL }) => {
-    await loadSettings(page, baseURL);
-    for (const api of ['openai', 'textgenerationwebui', 'kobold', 'koboldhorde', 'novel']) {
+for (const api of ['openai', 'textgenerationwebui', 'kobold', 'koboldhorde', 'novel']) {
+    test(`Backend tabs, aliases and Presets/Editor links are stable in ${api} mode`, async ({ page, baseURL }) => {
+        await loadSettings(page, baseURL);
         await selectBackend(page, api);
         const presets = await openPanel(page, 'prompting');
         await expect(page.locator('#sb-settings-tab-list button')).toHaveText(['Connections', 'Sampling', 'Presets', 'Editor', 'Formatting', 'Agents']);
@@ -579,7 +594,12 @@ test('Backend tabs, aliases and Presets/Editor links are stable in every mode', 
         await expect(editor.locator('.sb-backend-disclaimer')).toHaveCount(0);
         await editor.getByRole('button', { name: 'Presets', exact: true }).click();
         await expect(presets).toHaveAttribute('aria-hidden', 'false');
-    }
+    });
+}
+
+test('Settings search finds the Presets and Editor tabs by their aliases', async ({ page, baseURL }) => {
+    await loadSettings(page, baseURL);
+    await openPanel(page, 'prompting');
     await page.locator('#sb-settings-search-toggle').click();
     const search = page.locator('#sb-settings-search-input');
     for (const [query, tab] of [['Prompting', 'prompting'], ['Import Preset', 'prompting'], ['Prompt Manager', 'editor'], ['Prompts', 'editor']]) {
@@ -1187,13 +1207,35 @@ test('Agents globals and Connections switches use the shared row semantics', asy
     await expectSwitchGeometry(list);
 });
 
-test('Chat Completions lists Text Completions-only samplers as inert rows in the shared order', async ({ page, baseURL }) => {
+const PLACEHOLDER_SAMPLER_IDS = [
+    'typical_p', 'tfs', 'epsilon_cutoff', 'eta_cutoff', 'nsigma', 'min_keep', 'skew',
+    'rep_pen_range', 'rep_pen_slope', 'rep_pen_decay', 'encoder_rep_pen', 'no_repeat_ngram',
+    'adaptive_p', 'smoothing', 'xtc', 'dry', 'dynatemp', 'mirostat',
+];
+
+for (const source of ['openai', 'custom', 'openrouter']) {
+    test(`Chat Completions lists Text Completions-only samplers as inert rows for ${source}`, async ({ page, baseURL }) => {
+        await loadSettings(page, baseURL);
+        await selectBackend(page, 'openai', source);
+        const sampling = await openPanel(page, 'sampling');
+        const cc = sampling.locator('#sb-sampling-openai');
+        for (const id of PLACEHOLDER_SAMPLER_IDS) {
+            const row = cc.locator(`[data-sb-sampling-placeholder][data-sb-sampler-id="${id}"]`);
+            await expect(row, `${source} ${id}`).toBeVisible();
+            await expect(row.locator('input, select, textarea, button')).toHaveCount(0);
+            await expect(row.locator('.ds-row-subtitle')).toHaveText('Not available in Chat Completions. Custom endpoints can send it with Additional Parameters.');
+            await expect(row.locator('.sb-sampling-unavailable-badge')).toHaveText('Unavailable');
+        }
+        await expect(cc.locator('[data-sb-sampling-placeholder]')).toHaveCount(PLACEHOLDER_SAMPLER_IDS.length);
+        await expect(cc.locator('[data-sb-sampling-group="algorithms"]')).toBeVisible();
+        // Placeholders never borrow Text Completions controls.
+        await expect(cc.locator('[id$="_textgenerationwebui"], #dryBlock, #xtc_block, #smoothingBlock')).toHaveCount(0);
+        await expect(cc.locator('[data-sb-sampler-id="sampler_priority"], [data-sb-sampler-id="json_schema"], [data-sb-sampler-id="beam_search"]')).toHaveCount(0);
+    });
+}
+
+test('Chat Completions lists its samplers in the order of Text Completions, with the same group and label', async ({ page, baseURL }) => {
     await loadSettings(page, baseURL);
-    const placeholderIds = [
-        'typical_p', 'tfs', 'epsilon_cutoff', 'eta_cutoff', 'nsigma', 'min_keep', 'skew',
-        'rep_pen_range', 'rep_pen_slope', 'rep_pen_decay', 'encoder_rep_pen', 'no_repeat_ngram',
-        'adaptive_p', 'smoothing', 'xtc', 'dry', 'dynatemp', 'mirostat',
-    ];
     const readCards = section => page.locator(`#sb-sampling-${section}`).evaluate(root => [...root.querySelectorAll('[data-sb-sampling-control], [data-sb-sampling-placeholder]')].map(card => ({
         id: card.dataset.sbSamplerId,
         group: card.closest('[data-sb-sampling-group]').dataset.sbSamplingGroup,
@@ -1201,24 +1243,8 @@ test('Chat Completions lists Text Completions-only samplers as inert rows in the
         label: (card.querySelector(':scope > .ds-row-expander__header .ds-row-label') ?? card.querySelector('.ds-row-label'))?.textContent.replace(/\s+/g, ' ').trim(),
     })));
 
-    for (const source of ['openai', 'custom', 'openrouter']) {
-        await selectBackend(page, 'openai', source);
-        const sampling = await openPanel(page, 'sampling');
-        const cc = sampling.locator('#sb-sampling-openai');
-        for (const id of placeholderIds) {
-            const row = cc.locator(`[data-sb-sampling-placeholder][data-sb-sampler-id="${id}"]`);
-            await expect(row, `${source} ${id}`).toBeVisible();
-            await expect(row.locator('input, select, textarea, button')).toHaveCount(0);
-            await expect(row.locator('.ds-row-subtitle')).toHaveText('Not available in Chat Completions. Custom endpoints can send it with Additional Parameters.');
-            await expect(row.locator('.sb-sampling-unavailable-badge')).toHaveText('Unavailable');
-        }
-        await expect(cc.locator('[data-sb-sampling-placeholder]')).toHaveCount(placeholderIds.length);
-        await expect(cc.locator('[data-sb-sampling-group="algorithms"]')).toBeVisible();
-        // Placeholders never borrow Text Completions controls.
-        await expect(cc.locator('[id$="_textgenerationwebui"], #dryBlock, #xtc_block, #smoothingBlock')).toHaveCount(0);
-        await expect(cc.locator('[data-sb-sampler-id="sampler_priority"], [data-sb-sampler-id="json_schema"], [data-sb-sampler-id="beam_search"]')).toHaveCount(0);
-    }
-
+    await selectBackend(page, 'openai', 'openai');
+    await openPanel(page, 'sampling');
     const cc = await readCards('openai');
     const tc = await readCards('textgenerationwebui');
     const ccIds = cc.map(card => card.id);

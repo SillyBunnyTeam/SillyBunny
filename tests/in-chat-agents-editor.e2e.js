@@ -659,47 +659,39 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
 });
 
 for (const width of [1440, 768, 390, 360]) {
-    test(
-        `${width}px every agent fixture renders the specified groups without overflow`,
-        async ({
-            page,
-            baseURL,
-        }) => {
-            // Twelve fixtures each exercise both the narrow overflow and section menus. The journey takes about 30 s on a phone
-            // width and 40 s when workers share a server, so the limit leaves room for a slower start.
-            test.setTimeout(120000);
-            const editor = await setup(page, baseURL, width);
-            for (const fixture of editorCases) {
-                await test.step(
-                    fixture.id,
-                    async () => {
-                        await editor.open(fixture.id);
-                        const groups = await editor.detail.locator('[data-sb-section]:visible').evaluateAll(nodes => nodes.map(node => node.dataset.sbSection));
-                        expect(groups).toEqual(fixture.groups);
-                        await expectAgentHeaderIcons(editor.detail);
-                        await activateAgentEditorAction(page, editor.detail, 'Sections');
-                        await expectAgentMenuIcons(page);
-                        await page.keyboard.press('Escape');
-                        await editor.detail.getByRole('button', { name: 'Agent Actions', exact: true }).click();
-                        await expectAgentMenuIcons(page);
-                        await page.keyboard.press('Escape');
-                        const overflow = await editor.detail.evaluate(node => ({
-                            detail: node.scrollWidth - node.clientWidth,
-                            page: document.documentElement.scrollWidth - innerWidth,
-                            body: node.querySelector('.sb-persona-entry-body').scrollWidth - node.querySelector('.sb-persona-entry-body').clientWidth,
-                        }));
-                        expect(overflow.detail).toBeLessThanOrEqual(1);
-                        expect(overflow.page).toBeLessThanOrEqual(1);
-                        expect(overflow.body).toBeLessThanOrEqual(1);
-                        await screenshot(page, `${fixture.id}-${width}`);
-                        await editor.back();
-                    },
-                );
-            }
-            expect(editor.saves()).toHaveLength(0);
-            await expect(page.locator('#ica--editor, .ica--editor-fullscreen')).toHaveCount(0);
-        },
-    );
+    for (const fixture of editorCases) {
+        test(
+            `${width}px the ${fixture.id} agent fixture renders the specified groups without overflow`,
+            async ({
+                page,
+                baseURL,
+            }) => {
+                const editor = await setup(page, baseURL, width);
+                await editor.open(fixture.id);
+                const groups = await editor.detail.locator('[data-sb-section]:visible').evaluateAll(nodes => nodes.map(node => node.dataset.sbSection));
+                expect(groups).toEqual(fixture.groups);
+                await expectAgentHeaderIcons(editor.detail);
+                await activateAgentEditorAction(page, editor.detail, 'Sections');
+                await expectAgentMenuIcons(page);
+                await page.keyboard.press('Escape');
+                await editor.detail.getByRole('button', { name: 'Agent Actions', exact: true }).click();
+                await expectAgentMenuIcons(page);
+                await page.keyboard.press('Escape');
+                const overflow = await editor.detail.evaluate(node => ({
+                    detail: node.scrollWidth - node.clientWidth,
+                    page: document.documentElement.scrollWidth - innerWidth,
+                    body: node.querySelector('.sb-persona-entry-body').scrollWidth - node.querySelector('.sb-persona-entry-body').clientWidth,
+                }));
+                expect(overflow.detail).toBeLessThanOrEqual(1);
+                expect(overflow.page).toBeLessThanOrEqual(1);
+                expect(overflow.body).toBeLessThanOrEqual(1);
+                await screenshot(page, `${fixture.id}-${width}`);
+                await editor.back();
+                expect(editor.saves()).toHaveLength(0);
+                await expect(page.locator('#ica--editor, .ica--editor-fullscreen')).toHaveCount(0);
+            },
+        );
+    }
 
     test(
         `${width}px Save, Discard, inline validation, Ctrl/Cmd+S and legacy regex preserve persisted semantics`,
@@ -944,7 +936,7 @@ for (const width of [1440, 390]) {
     );
 
     test(
-        `${width}px regex edits, switches, ordering, deletion and bundled reset remain local until Save`,
+        `${width}px regex edits, switches, ordering and deletion remain local until Save`,
         async ({
             page,
             baseURL,
@@ -1018,7 +1010,18 @@ for (const width of [1440, 390]) {
                 replaceString: 'replacement',
                 findRegex: '/QA/g',
             });
-            await editor.back();
+        },
+    );
+
+    test(
+        `${width}px a template's regex scripts can be deleted and loaded again as bundled, with no save`,
+        async ({
+            page,
+            baseURL,
+        }) => {
+            const editor = await setup(page, baseURL, width);
+            const dialog = page.locator('dialog[open]');
+            const rows = editor.detail.locator('.ica-agent-regex-list .ds-row');
             const name = await page.evaluate(async () => (await (await fetch('/scripts/extensions/in-chat-agents/templates/index.json')).json()).find(template => template.id === 'tpl-drift-tracker').name);
             await chooseAgentTemplate(page, editor.root, { name });
             await expect(rows).not.toHaveCount(0);
@@ -1042,7 +1045,7 @@ for (const width of [1440, 390]) {
                 exact: true,
             }).click();
             await expect(rows).toHaveCount(originalCount);
-            expect(editor.saves()).toHaveLength(1);
+            expect(editor.saves()).toHaveLength(0);
         },
     );
 
@@ -1238,8 +1241,18 @@ for (const width of [1440, 390]) {
             await acceptPopup(dialog);
             await expect(editor.prompt).toHaveValue('Mock tracker prompt');
             expect(editor.saves()).toHaveLength(0);
-            await editor.discard.click();
-            await editor.back();
+        },
+    );
+
+    test(
+        `${width}px AI Maker and Preview Feedback of a companion remain local edits until Save`,
+        async ({
+            page,
+            baseURL,
+        }) => {
+            const editor = await setup(page, baseURL, width);
+            await mockEditorModel(page);
+            const dialog = page.locator('dialog[open]');
             await editor.open('companion');
             await editor.detail.getByRole('switch', { name: 'Keep in Chat History', exact: true }).check();
             await editor.detail.getByRole('switch', { name: 'Keep All', exact: true }).uncheck();
@@ -1270,7 +1283,17 @@ for (const width of [1440, 390]) {
                 includeAllChatHistory: false,
                 chatHistoryDepth: 7,
             });
-            await editor.back();
+        },
+    );
+
+    test(
+        `${width}px a failed model request falls back to a scaffold that Cancel leaves unapplied`,
+        async ({
+            page,
+            baseURL,
+        }) => {
+            const editor = await setup(page, baseURL, width);
+            const dialog = page.locator('dialog[open]');
             await editor.open('tracker');
             await page.evaluate(() => {
                 window.SillyTavern.getContext().ConnectionManagerRequestService.sendRequest = async () => {
@@ -1283,7 +1306,7 @@ for (const width of [1440, 390]) {
             await expect(dialog).toContainText('Fallback scaffold used.');
             await dialog.locator('.popup-button-cancel').click();
             await expect(editor.prompt).not.toHaveValue('Mock tracker prompt');
-            expect(editor.saves()).toHaveLength(1);
+            expect(editor.saves()).toHaveLength(0);
         },
     );
 

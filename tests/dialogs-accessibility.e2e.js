@@ -83,15 +83,24 @@ function expectFocusIndicators(stops) {
  * wraps the focus through them, and one without keeps it on the last control, so a wrap is not required.
  * @returns The forward walk, whose stops carry the focus indicator fields.
  */
-async function expectTabStaysInside(page, surface) {
+async function expectTabForwardStaysInside(page, surface) {
     const forward = await walkSurface(page, surface);
     expect(outsideLabels(forward.stops), 'Tab reached the page behind').toEqual([]);
     expect(forward.wrapped || forward.stuck, 'Tab ends inside the modal').toBe(true);
     expect(forward.reachedLast, 'Tab reaches the last control of the modal').toBe(true);
+    return forward;
+}
+
+async function expectTabBackwardStaysInside(page, surface) {
     const backward = await walkTabOrder(page, surface.rootSelector, { backwards: true });
     expect(outsideLabels(backward.stops), 'Shift+Tab reached the page behind').toEqual([]);
     expect(backward.wrapped || backward.stuck, 'Shift+Tab ends inside the modal').toBe(true);
     expect(backward.reachedFirst, 'Shift+Tab reaches the first control of the modal').toBe(true);
+}
+
+async function expectTabStaysInside(page, surface) {
+    const forward = await expectTabForwardStaysInside(page, surface);
+    await expectTabBackwardStaysInside(page, surface);
     return forward;
 }
 
@@ -133,7 +142,7 @@ inEngines(() => {
 
                 test.describe(size, () => {
                 // The walk of the focus indicators shares this test's page and its forward walk: a test of its own would boot the page again for the same Tab stops.
-                    test('keyboard: opens with focus inside, every Tab stop shows a focus indicator, and Tab and Shift+Tab stay inside a modal', async ({ page, baseURL }) => {
+                    test('keyboard: opens with focus inside, every Tab stop shows a focus indicator, and Tab stays inside a modal', async ({ page, baseURL }) => {
                         const context = await surface.boot(page, baseURL, viewport, { motion: false });
                         await surface.open(page, context);
                         const initial = await focusStateOf(page, surface);
@@ -152,14 +161,27 @@ inEngines(() => {
                             expect(returned, 'Shift+Tab returns into the panel').toBe(true);
                             return;
                         }
-                        expectFocusIndicators((await expectTabStaysInside(page, surface)).stops);
-                        if (surface.pushPage) {
+                        expectFocusIndicators((await expectTabForwardStaysInside(page, surface)).stops);
+                    });
+
+                    if (surface.modal) {
+                        test('keyboard: Shift+Tab stays inside a modal and reaches its first control', async ({ page, baseURL }) => {
+                            const context = await surface.boot(page, baseURL, viewport, { motion: false });
+                            await surface.open(page, context);
+                            await expectTabBackwardStaysInside(page, surface);
+                        });
+                    }
+
+                    if (surface.modal && surface.pushPage) {
+                        test('keyboard: after a page is pushed, focus is inside and Tab and Shift+Tab stay inside the modal', async ({ page, baseURL }) => {
+                            const context = await surface.boot(page, baseURL, viewport, { motion: false });
+                            await surface.open(page, context);
                             await surface.pushPage(page, context);
                             const onPage = await focusStateOf(page, surface);
                             expect.soft(onPage.inside, `focus after the page is pushed is ${onPage.label ?? 'the document'}`).toBe(true);
                             await expectTabStaysInside(page, surface);
-                        }
-                    });
+                        });
+                    }
 
                     if (surface.hasEscape !== false) {
                         test('keyboard: Escape closes or pops one level and focus returns to the opener', async ({ page, baseURL }) => {
@@ -245,22 +267,26 @@ inEngines(() => {
                         }
                     });
 
-                    test('forced colours: buttons, switches and the focus ring stay visible', async ({ page, baseURL }) => {
-                        expectKnownBugs(surface, 'forced-controls', viewport);
-                        const context = await surface.boot(page, baseURL, viewport, { motion: false });
-                        await page.emulateMedia({ forcedColors: 'active' });
-                        await surface.open(page, context);
-                        for (const state of surface.states) {
-                            await state.enter(page, context);
-                            await settleTransitions(page);
+                    // A state is reached through the ones before it, so each test replays them and checks only its own.
+                    for (const [index, checked] of surface.states.entries()) {
+                        const suffix = surface.states.length > 1 ? ` (${checked.name})` : '';
+                        test(`forced colours: buttons, switches and the focus ring stay visible${suffix}`, async ({ page, baseURL }) => {
+                            expectKnownBugs(surface, 'forced-controls', viewport);
+                            const context = await surface.boot(page, baseURL, viewport, { motion: false });
+                            await page.emulateMedia({ forcedColors: 'active' });
+                            await surface.open(page, context);
+                            for (const state of surface.states.slice(0, index + 1)) {
+                                await state.enter(page, context);
+                                await settleTransitions(page);
+                            }
                             const report = await page.evaluate(([root, frame]) => window.sbA11y.forcedColours(root, frame), [surface.rootSelector, surface.frameSelector]);
                             const bounded = report.controls.filter(control => !surface.flatControls?.test(control));
-                            expect.soft(bounded, `${state.name}: control boundaries or fills`).toEqual([]);
-                            expect.soft(report.selected, `${state.name}: selected segment`).toEqual([]);
+                            expect.soft(bounded, `${checked.name}: control boundaries or fills`).toEqual([]);
+                            expect.soft(report.selected, `${checked.name}: selected segment`).toEqual([]);
                             const { stops } = await walkSurface(page, surface);
-                            expect.soft(focusProblems(stops, { forcedColours: true }), `${state.name}: focus indicator`).toEqual([]);
-                        }
-                    });
+                            expect.soft(focusProblems(stops, { forcedColours: true }), `${checked.name}: focus indicator`).toEqual([]);
+                        });
+                    }
 
                     test('200% text: no label is clipped', async ({ page, baseURL }) => {
                         expectKnownBugs(surface, 'clipped-labels', viewport);

@@ -1178,7 +1178,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     }
 
     for (const view of ['characters', 'groups']) {
-        test(`${view} activation closes the shell and reopening reveals the current row at ${viewport.width}px`, async ({ page }) => {
+        /** Activates the last row of the view with the pointer and returns to the list, as a user does. */
+        const activateLastRow = async page => {
             await prepareList(page, viewport);
             await showView(page, view);
             await showAllRows(page);
@@ -1193,6 +1194,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await waitForChatActivation(page);
             await list(page).locator('.sb-character-list__box').evaluate(box => { box.scrollTop = 0; });
             await showView(page, view);
+            return key;
+        };
+
+        test(`${view} activation closes the shell and reopening reveals the current row at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
             const current = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
             await expect(current).toHaveAttribute('aria-current', 'true');
             await expect(current).toHaveClass(/is-selected/);
@@ -1202,12 +1208,22 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(await current.evaluate(element => element === window.__sbActivationRow)).toBe(true);
             await expect(current).not.toBeFocused();
             await expect.poll(() => list(page).locator('.sb-character-list__box').evaluate(box => box.scrollTop)).toBeGreaterThan(0);
+        });
+
+        test(`${view} Enter and Space on the current row activate it again at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
+            const current = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
             for (const gesture of ['Enter', ' ']) {
                 await current.focus();
                 await page.keyboard.press(gesture);
                 await waitForChatActivation(page);
                 await showView(page, view);
             }
+            await expect(list(page).locator('[aria-current="true"]')).toHaveCount(1);
+        });
+
+        test(`${view} reopening the list after a close returns to the page of the current row, with its selected look, at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
             await page.evaluate(async view => (await import('/scripts/sillybunny-character-list-state.js')).setListPage(view, 1), view);
             await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
             await waitForChatActivation(page);
@@ -1468,16 +1484,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(reopened.picker).toBeHidden();
     });
 
-    test(`selection gestures, ranges and all filtered pages preserve the chat at ${viewport.width}px`, async ({ page }) => {
+    test(`a click, a Shift range and typed keys in selection mode preserve the chat at ${viewport.width}px`, async ({ page }) => {
         await prepareList(page, viewport);
         const before = await chatState(page);
-        const total = await page.evaluate(async () => (await import('/script.js')).characters.length);
-        await page.evaluate(async () => {
-            const { eventSource, event_types } = await import('/scripts/events.js');
-            window.__sbSelectionEvents = [];
-            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_BEFORE, state => { window.__sbSelectionEvents.push(['before', state]); });
-            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_AFTER, state => { window.__sbSelectionEvents.push(['after', state]); });
-        });
         await enterSelection(page);
         await expect(list(page).locator('.sb-character-list__header')).toBeHidden();
         await expect(list(page).locator('.sb-character-list__filters')).toBeHidden();
@@ -1498,6 +1507,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(listRows(page, 'characters')).toHaveCount(visibleCharacterCount);
         }
         expect(await chatState(page)).toEqual(before);
+    });
+
+    test(`Select All holds across pages, and Escape ends the selection and returns the focus at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
+        const total = await page.evaluate(async () => (await import('/script.js')).characters.length);
+        await page.evaluate(async () => {
+            const { eventSource, event_types } = await import('/scripts/events.js');
+            window.__sbSelectionEvents = [];
+            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_BEFORE, state => { window.__sbSelectionEvents.push(['before', state]); });
+            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_AFTER, state => { window.__sbSelectionEvents.push(['after', state]); });
+        });
+        await enterSelection(page);
         await list(page).getByRole('button', { name: 'Select All', exact: true }).click();
         await expect(list(page).locator('.sb-selection-title')).toHaveText(`${total} selected`);
         await showMore(page).click();
@@ -1508,12 +1529,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(list(page)).toHaveAttribute('data-selection-mode', 'false');
         await expect(list(page).locator('.sb-character-list__header [data-action-id="more"]')).toBeFocused();
         await expect.poll(() => page.evaluate(() => window.__sbSelectionEvents)).toEqual([['before', 1], ['after', 1], ['before', 0], ['after', 0]]);
+    });
+
+    test(`a right click on a row starts the selection, and Escape returns the focus to the row at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
         const row = listRows(page, 'characters').first();
         await row.locator('.ch_name').click({ button: 'right' });
         await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');
         await expect(list(page).locator('.sb-selection-title')).toHaveText('1 selected');
         await page.keyboard.press('Escape');
         await expect(row).toBeFocused();
+    });
+
+    test(`the grid layout draws a selection check that selects its row, and another view ends the selection at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
+        const before = await chatState(page);
         await chooseSortItem(page, 'Grid');
         await enterSelection(page);
         const check = listRows(page, 'characters').first().locator('.sb-selection-check');
