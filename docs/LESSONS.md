@@ -145,5 +145,5 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests
-- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (13): page slides, toasts, reduced motion
+- [Testing: dialogs, motion and notifications](lessons/testing-dialogs-and-motion.md) (14): page slides, toasts, reduced motion
 - [Testing: layout, art, Home and chat specs](lessons/testing-layout-art-and-chat-specs.md) (15): fit helpers, scale, art pictures, chat specs

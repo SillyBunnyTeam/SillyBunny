@@ -331,12 +331,24 @@ inEngines(() => {
 
                 await page.emulateMedia({ reducedMotion: 'reduce' });
                 await expect(members).toHaveCount(2);
-                const still = await header.evaluate(node => {
+                // The reveal of the rows from the click before can still be running, and getAnimations() counts it. Count the
+                // animations that the closing click itself starts.
+                const started = await header.evaluate(node => {
                     const rows = [...node.parentElement.querySelectorAll('.is-folder-member')];
-                    node.click();
-                    return rows.map(row => row.getAnimations().length);
+                    const animate = Element.prototype.animate;
+                    let count = 0;
+                    Element.prototype.animate = function (...args) {
+                        if (rows.includes(this)) count += 1;
+                        return animate.apply(this, args);
+                    };
+                    try {
+                        node.click();
+                    } finally {
+                        Element.prototype.animate = animate;
+                    }
+                    return count;
                 });
-                expect(still).toEqual([0, 0]);
+                expect(started).toBe(0);
                 await expect(members).toHaveCount(0);
             });
 

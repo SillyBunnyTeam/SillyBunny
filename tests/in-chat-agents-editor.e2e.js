@@ -107,6 +107,26 @@ test('q56 dropdown sweep toggles each trigger closed on its second pointer click
     expect(editor.saves()).toHaveLength(0);
 });
 
+test('q56 360px the Agents list stays hidden until its stylesheet applies, so the Prompt opens at its styled height', async ({ page, baseURL }) => {
+    let sheetRequested;
+    const requested = new Promise(resolve => { sheetRequested = resolve; });
+    let releaseSheet;
+    const held = new Promise(resolve => { releaseSheet = resolve; });
+    await page.context().route(/ui\/agent-editor\.css/, async (route) => {
+        sheetRequested();
+        await held;
+        await route.fallback();
+    });
+    const opening = setup(page, baseURL, 360);
+    // The sheet is the one that only this list loads, so nothing else in the app waits for it.
+    await requested;
+    await expect(page.locator('.ica-agents-editor')).toBeHidden();
+    releaseSheet();
+    const editor = await opening;
+    await editor.open('pre');
+    expect((await editor.prompt.boundingBox()).height).toBeGreaterThanOrEqual(360);
+});
+
 for (const width of [360, 390, 430, 768]) {
     test(`q56 ${width}px every Agent textarea has a useful phone minimum`, async ({ page, baseURL }, testInfo) => {
         test.setTimeout(120000);

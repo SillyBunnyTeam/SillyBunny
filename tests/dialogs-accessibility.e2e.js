@@ -91,7 +91,13 @@ async function expectTabForwardStaysInside(page, surface) {
     return forward;
 }
 
+/**
+ * The walk starts on the last control, where a user who tabbed through the modal is. A modal can open with its focus on the
+ * first control, and Shift+Tab from there leaves the controls in a browser that does not wrap the focus (Firefox puts it on
+ * the dialog and keeps it there), so a walk from the opening focus never passes the rest.
+ */
 async function expectTabBackwardStaysInside(page, surface) {
+    await page.evaluate(selector => window.sbA11y.focusLastTabbable(selector), surface.rootSelector);
     const backward = await walkTabOrder(page, surface.rootSelector, { backwards: true });
     expect(outsideLabels(backward.stops), 'Shift+Tab reached the page behind').toEqual([]);
     expect(backward.wrapped || backward.stuck, 'Shift+Tab ends inside the modal').toBe(true);
