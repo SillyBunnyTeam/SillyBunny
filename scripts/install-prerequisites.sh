@@ -78,10 +78,9 @@ have_working_bun() {
     have_command bun && bun --version >/dev/null 2>&1
 }
 
-# Prints the Bun version that "packageManager" in package.json pins, such as 1.4.5.
 required_bun_version() {
     local version
-    version="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' "$PACKAGE_JSON_PATH" 2>/dev/null | head -n 1)" || true
+    version="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)["+-].*/\1/p' "$PACKAGE_JSON_PATH" 2>/dev/null | head -n 1)" || true
 
     if [[ -z "$version" ]]; then
         echo "Could not read the Bun version that \"packageManager\" names in $PACKAGE_JSON_PATH." >&2
@@ -135,6 +134,22 @@ add_to_path() {
     esac
 }
 
+append_to_path() {
+    local candidate="$1"
+
+    if [[ -z "$candidate" || ! -d "$candidate" ]]; then
+        return
+    fi
+
+    case ":$PATH:" in
+        *":$candidate:"*)
+            ;;
+        *)
+            export PATH="${PATH:+$PATH:}$candidate"
+            ;;
+    esac
+}
+
 refresh_known_paths() {
     add_to_path "$BUN_INSTALL_DIR/bin"
     if [[ "$OS_NAME" == Darwin ]]; then
@@ -143,8 +158,10 @@ refresh_known_paths() {
     if is_termux; then
         add_to_path "$TERMUX_PREFIX/bin"
     fi
-    add_to_path /opt/homebrew/bin
-    add_to_path /usr/local/bin
+    # Append fallback system bins so they do not shadow BUN_INSTALL_DIR or caller PATH entries.
+    append_to_path /opt/homebrew/bin
+    append_to_path /usr/local/bin
+    hash -r 2>/dev/null || true
 }
 
 run_with_privilege() {
@@ -555,7 +572,15 @@ install_bun() {
         echo "Termux Bun installation finished, but a Termux-compatible Bun wrapper is still unavailable in this session." >&2
         echo "SillyBunny uses bun-termux on native Termux so Bun can install packages and run from normal home-directory checkouts." >&2
         echo "If it still fails, rerun with network access or install manually via:" >&2
-        echo "curl -fsSL '$TERMUX_BUN_MANAGER_URL' | bash -s install" >&2
+        local manual_install_cmd="curl -fsSL '$TERMUX_BUN_MANAGER_URL' | bash -s install"
+        if [[ ! -e "$BUN_INSTALL_DIR/bin/buno" ]]; then
+            local manual_required=""
+            manual_required="$(required_bun_version 2>/dev/null)" || true
+            if [[ -n "$manual_required" ]]; then
+                manual_install_cmd+=" --bun-version $manual_required"
+            fi
+        fi
+        echo "$manual_install_cmd" >&2
         exit 1
     fi
 

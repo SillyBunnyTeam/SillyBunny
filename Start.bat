@@ -203,6 +203,8 @@ if "%_need_git%"=="0" if "%_auto_update%"=="1" (
     echo.
 )
 
+if "!_server_runtime!"=="bun" if defined RUNTIME_CMD call :warn_if_bun_is_outdated
+
 set NODE_ENV=production
 set NODE_NO_WARNINGS=1
 set SILLYBUNNY_LAUNCHER=1
@@ -315,8 +317,6 @@ if "!_warm_boot_hit!"=="1" (
         (echo(!_boot_stamp!)>"!_boot_stamp_file!"
     )
 )
-
-if "!_server_runtime!"=="bun" if defined RUNTIME_CMD call :warn_if_bun_is_outdated
 
 REM Normalise SILLYBUNNY_BUN_SMOL to a 0/1 flag so the accepted spellings match
 REM is_truthy in start.sh, rather than only the literal 1.
@@ -443,26 +443,125 @@ exit /b 0
 
 :warn_if_bun_is_outdated
 REM SillyBunny: the launcher keeps the Bun that an install already has, so an older one only gets a notice.
-REM The required version is the one that "packageManager" in package.json pins. A suffix such as -canary.1 is ignored, and each part of a version is below 1000.
+setlocal disabledelayedexpansion
+set "_pm_line="
+for /f "usebackq delims=" %%L in (`findstr /R /C:"\"packageManager\"[ 	]*:[ 	]*\"bun@.*\"" "package.json" 2^>nul`) do if not defined _pm_line set "_pm_line=%%L"
+if not defined _pm_line (
+    endlocal
+    exit /b 0
+)
+set "_found_bun_raw="
+REM Leading @ stops cmd /c from stripping quotes around special characters in RUNTIME_CMD.
+for /f "usebackq delims=" %%V in (`@"%%RUNTIME_CMD%%" --version 2^>nul`) do if not defined _found_bun_raw set "_found_bun_raw=%%V"
 setlocal enabledelayedexpansion
+if not defined _found_bun_raw (
+    endlocal
+    endlocal
+    exit /b 0
+)
+set "_req_raw=!_pm_line:"=	!"
+set "_req_raw=!_req_raw:*	packageManager	=!"
+set "_req_raw=!_req_raw:*	bun@=!"
 set "_required_bun="
-for /f "usebackq tokens=2 delims=@" %%V in (`findstr /L /C:"packageManager" "%~dp0package.json" 2^>nul ^| findstr /L /C:"bun@"`) do if not defined _required_bun set "_required_bun=%%V"
-set "_required_bun=!_required_bun:"=!"
-for /f "tokens=1 delims=+, " %%V in ("!_required_bun!") do set "_required_bun=%%V"
+for /f "tokens=1 delims=+-	" %%V in ("!_req_raw!") do set "_required_bun=%%V"
+set "_found_q1=!_found_bun_raw:"=X!"
+set "_found_q2=!_found_bun_raw:"=Y!"
+if not "!_found_q1!"=="!_found_q2!" (
+    endlocal
+    endlocal
+    exit /b 0
+)
 set "_found_bun="
-for /f "tokens=1 delims=-+ " %%V in ('"%RUNTIME_CMD%" --version 2^>nul') do if not defined _found_bun set "_found_bun=%%V"
-set "_version_ok=0"
-echo(!_required_bun!| findstr /R /X "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" > nul 2>&1
-if !errorlevel! equ 0 (
-    echo(!_found_bun!| findstr /R /X "[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" > nul 2>&1
-    if !errorlevel! equ 0 set "_version_ok=1"
+for /f "tokens=1 delims=-+" %%V in ("!_found_bun_raw!") do set "_found_bun=%%V"
+call :parse_semver _required_bun _r
+if errorlevel 1 (
+    endlocal
+    endlocal
+    exit /b 0
 )
-if "!_version_ok!"=="1" (
-    for /f "tokens=1-3 delims=." %%A in ("!_required_bun!") do set /a "_required_rank=%%A*1000000+%%B*1000+%%C"
-    for /f "tokens=1-3 delims=." %%A in ("!_found_bun!") do set /a "_found_rank=%%A*1000000+%%B*1000+%%C"
-    if !_found_rank! lss !_required_rank! echo [SillyBunny] Bun !_found_bun! is older than the supported !_required_bun!. Update Bun with `bun upgrade`.
+REM Confirm exact prefix and boundary delimiter so leading delimiters and delayed-expansion tokens cannot pass as valid versions.
+for /f "delims=" %%T in ("!_required_bun!") do set "_req_tail=!_req_raw:*%%T=!"
+if not defined _req_tail (
+    endlocal
+    endlocal
+    exit /b 0
 )
+if not "!_required_bun!!_req_tail!"=="!_req_raw!" (
+    endlocal
+    endlocal
+    exit /b 0
+)
+set "_req_delim=!_req_tail:~0,1!"
+if not "!_req_delim!"=="	" if not "!_req_delim!"=="-" if not "!_req_delim!"=="+" (
+    endlocal
+    endlocal
+    exit /b 0
+)
+call :parse_semver _found_bun _f
+if errorlevel 1 (
+    endlocal
+    endlocal
+    exit /b 0
+)
+for /f "delims=" %%T in ("!_found_bun!") do set "_found_tail=!_found_bun_raw:*%%T=!"
+if not "!_found_bun!!_found_tail!"=="!_found_bun_raw!" (
+    endlocal
+    endlocal
+    exit /b 0
+)
+if defined _found_tail (
+    set "_found_delim=!_found_tail:~0,1!"
+    if not "!_found_delim!"=="-" if not "!_found_delim!"=="+" (
+        endlocal
+        endlocal
+        exit /b 0
+    )
+)
+set "_is_older=0"
+if !_f_1! lss !_r_1! (
+    set "_is_older=1"
+) else if !_f_1! equ !_r_1! (
+    if !_f_2! lss !_r_2! (
+        set "_is_older=1"
+    ) else if !_f_2! equ !_r_2! (
+        if !_f_3! lss !_r_3! set "_is_older=1"
+    )
+)
+if "!_is_older!"=="1" echo [SillyBunny] Bun !_found_bun_raw! is older than the supported !_required_bun!. Update Bun to !_required_bun!.
 endlocal
+endlocal
+exit /b 0
+
+:parse_semver
+REM Pure-batch X.Y.Z parser so cmd.exe never re-parses values across a pipe and set /a never treats leading zeros as octal.
+set "_sv=!%~1!"
+if not defined _sv exit /b 1
+if "!_sv:~0,1!"=="." exit /b 1
+if "!_sv:~-1!"=="." exit /b 1
+if not "!_sv:..=!"=="!_sv!" exit /b 1
+set "_sv_1="
+set "_sv_2="
+set "_sv_3="
+set "_sv_extra="
+for /f "tokens=1-4 delims=." %%A in ("!_sv!") do (
+    set "_sv_1=%%A"
+    set "_sv_2=%%B"
+    set "_sv_3=%%C"
+    set "_sv_extra=%%D"
+)
+if not defined _sv_3 exit /b 1
+if defined _sv_extra exit /b 1
+for /L %%I in (1,1,3) do (
+    set "_sv_part=!_sv_%%I!"
+    if not defined _sv_part exit /b 1
+    if not "!_sv_part:~6,1!"=="" exit /b 1
+    set "_sv_rem=!_sv_part!"
+    for %%D in (0 1 2 3 4 5 6 7 8 9) do if defined _sv_rem set "_sv_rem=!_sv_rem:%%D=!"
+    if defined _sv_rem exit /b 1
+    set "_sv_pad=000000!_sv_part!"
+    set "_sv_pad=!_sv_pad:~-6!"
+    set /a "%~2_%%I=1!_sv_pad! - 1000000"
+)
 exit /b 0
 
 :warn_ignored_compile_cache

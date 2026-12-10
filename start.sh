@@ -437,6 +437,49 @@ resolve_runtime_commands() {
 
 resolve_runtime_commands
 
+# SillyBunny: packageManager in package.json is the single source of truth for the supported Bun version.
+required_bun_version() {
+    sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)["+-].*/\1/p' "$SCRIPT_DIR/package.json" 2>/dev/null | head -n 1 || true
+}
+
+# Strip prerelease and build suffixes and return false for non-X.Y.Z values so unexpected strings never trigger a false notice.
+bun_version_is_older() {
+    local pattern='^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$'
+    local found="${1%%[-+]*}" required="${2%%[-+]*}"
+    local found_major found_minor found_patch required_major required_minor required_patch
+
+    [[ "$found" =~ $pattern && "$required" =~ $pattern ]] || return 1
+
+    IFS=. read -r found_major found_minor found_patch <<<"$found"
+    IFS=. read -r required_major required_minor required_patch <<<"$required"
+
+    (( 10#$found_major * 1000000000000 + 10#$found_minor * 1000000 + 10#$found_patch \
+        < 10#$required_major * 1000000000000 + 10#$required_minor * 1000000 + 10#$required_patch ))
+}
+
+# The launcher keeps the Bun that an install already has, so an older one only gets a notice.
+warn_if_bun_is_outdated() {
+    local required found
+
+    [[ "$runtime_kind" == bun ]] || return 0
+    # The APK bundles the Bun that it is tested with.
+    if is_android_app; then
+        return 0
+    fi
+
+    required="$(required_bun_version)" || return 0
+    [[ -n "$required" ]] || return 0
+    found="$("$RUNTIME_CMD" --version 2>/dev/null)" || return 0
+    found="${found%%$'\n'*}"
+    found="${found%$'\r'}"
+
+    if bun_version_is_older "$found" "$required"; then
+        echo "[SillyBunny] Bun $found is older than the supported $required. Update Bun to $required."
+    fi
+}
+
+warn_if_bun_is_outdated
+
 has_existing_dev_dependencies() {
     [[ -f "$SCRIPT_DIR/node_modules/eslint/package.json" ]]
 }
@@ -735,48 +778,6 @@ configure_compile_cache() {
         fi
     fi
 }
-
-# SillyBunny: only one Bun version is supported, the one that "packageManager" in package.json pins. This prints
-# it, such as 1.4.5, or prints nothing when package.json names none.
-required_bun_version() {
-    sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' "$SCRIPT_DIR/package.json" 2>/dev/null | head -n 1
-}
-
-# Succeeds when version $1 is lower than version $2. A suffix such as -canary.1 or +abc123 is ignored, and a
-# value that is not major.minor.patch never counts as older.
-bun_version_is_older() {
-    local pattern='^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$'
-    local found="${1%%[-+]*}" required="${2%%[-+]*}"
-    local found_major found_minor found_patch required_major required_minor required_patch
-
-    [[ "$found" =~ $pattern && "$required" =~ $pattern ]] || return 1
-
-    IFS=. read -r found_major found_minor found_patch <<<"$found"
-    IFS=. read -r required_major required_minor required_patch <<<"$required"
-
-    (( 10#$found_major * 1000000000000 + 10#$found_minor * 1000000 + 10#$found_patch \
-        < 10#$required_major * 1000000000000 + 10#$required_minor * 1000000 + 10#$required_patch ))
-}
-
-# The launcher keeps the Bun that an install already has, so an older one only gets a notice.
-warn_if_bun_is_outdated() {
-    local required found
-
-    [[ "$runtime_kind" == bun ]] || return 0
-    # The APK bundles the Bun that it is tested with.
-    if is_android_app; then
-        return 0
-    fi
-
-    required="$(required_bun_version)" || return 0
-    found="$("$RUNTIME_CMD" --version 2>/dev/null | head -n 1)" || return 0
-
-    if bun_version_is_older "$found" "$required"; then
-        echo "[SillyBunny] Bun $found is older than the supported $required. Update Bun with \`bun upgrade\`."
-    fi
-}
-
-warn_if_bun_is_outdated
 
 echo "Entering SillyBunny..."
 export NODE_NO_WARNINGS=1

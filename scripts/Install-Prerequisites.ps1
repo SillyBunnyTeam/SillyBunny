@@ -51,10 +51,9 @@ function Refresh-KnownCommandPaths {
     }
 }
 
-# Returns the Bun version that "packageManager" in package.json pins.
 function Get-RequiredBunVersion {
     $packageJsonPath = Join-Path $PSScriptRoot '..\package.json'
-    $match = Select-String -LiteralPath $packageJsonPath -Pattern '"packageManager"\s*:\s*"bun@(\d+\.\d+\.\d+)' | Select-Object -First 1
+    $match = Select-String -LiteralPath $packageJsonPath -CaseSensitive -Pattern '"packageManager"\s*:\s*"bun@([0-9]+\.[0-9]+\.[0-9]+)(?=["+-])' | Select-Object -First 1
 
     if (-not $match) {
         throw "Could not read the Bun version that `"packageManager`" names in $packageJsonPath."
@@ -71,8 +70,9 @@ function Install-Bun {
     $requiredVersion = Get-RequiredBunVersion
 
     Write-Host 'Bun was not found. Installing it automatically...'
-    # The install script takes the version as its -Version parameter.
-    Invoke-Expression "& {$(Invoke-RestMethod -Uri 'https://bun.sh/install.ps1')} -Version $requiredVersion"
+    # Parse the downloaded script into a script block so -Version passes as a real parameter without string concatenation.
+    $installScript = [scriptblock]::Create((Invoke-RestMethod -Uri 'https://bun.sh/install.ps1'))
+    & $installScript -Version $requiredVersion
     Refresh-KnownCommandPaths
 
     if (-not (Test-Command 'bun')) {
