@@ -63,10 +63,11 @@ inEngines(() => {
         test.describe(`Character folders on ${label}`, () => {
             test.use({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
 
-            test('Manager create, editor assignment, bulk move, search expansion, and delete preserve characters', async ({ page }) => {
-            // With motion this journey takes 20 s on desktop and 30 s on a phone, the whole default timeout: each sheet springs
-            // in before it can be tapped, and a folder and the manager animate out. Without motion it takes 18 s on both. The
-            // motion has its own test below.
+            // The motion has its own test below, and each sheet springs in before it can be tapped, so these run without it.
+            const QA_FOLDER = { id: 'qa-folder', name: 'QA Folder', color: 'rgb(53, 132, 228)', expanded: true };
+
+            /** Starts the Characters list with `folder` (when given) holding `members`, and returns the list and the settings that the page saves. */
+            async function startFolders(page, { folder = null, members = {} } = {}) {
                 await page.emulateMedia({ reducedMotion: 'reduce' });
                 const characters = makeCharacters(3);
                 const settingsState = await routeSettings(page, settings => {
@@ -74,46 +75,58 @@ inEngines(() => {
                     settings.power_user.sb_folders = {
                         version: 1,
                         migratedFromTags: true,
-                        characters: { folders: [], members: {} },
+                        characters: { folders: folder ? [structuredClone(folder)] : [], members },
                         groups: { folders: [], members: {} },
                     };
                 });
                 await routeCharacters(page, characters);
                 await page.route('**/api/characters/edit', route => route.fulfill({ body: 'ok' }));
                 await settingsState.boot();
-                let list = await openCharacters(page);
+                return { list: await openCharacters(page), settingsState };
+            }
 
+            async function openManager(page, list) {
                 await list.locator('[data-action-id="more"]').click();
                 await page.getByRole('menuitem', { name: 'Manage Folders', exact: true }).click();
                 const manager = page.locator('.sb-dialog-host[open]:has(> .sb-folder-manager)');
                 await expect(manager).toBeVisible();
-                const createFolder = async name => {
-                    const addFolder = manager.locator('.sb-dialog__header-end').getByRole('button', { name: 'New Folder', exact: true });
-                    if (page.viewportSize().width > 450) {
-                        await addFolder.focus();
-                        await page.keyboard.press('Enter');
-                    } else {
-                        await addFolder.click();
-                    }
-                    const input = page.locator(`.sb-custom-popover:visible, ${OPEN_ACTION_SHEET}`).getByRole('textbox', { name: 'New Folder', exact: true });
-                    // A fine pointer moves focus to the entry on a later frame. Typing and Tab before that frame run would
-                    // have focus pulled back to the entry afterwards, which a user cannot outpace. A tap focuses it at once.
+                return manager;
+            }
+
+            async function createFolder(page, manager, name) {
+                const addFolder = manager.locator('.sb-dialog__header-end').getByRole('button', { name: 'New Folder', exact: true });
+                if (page.viewportSize().width > 450) {
+                    await addFolder.focus();
+                    await page.keyboard.press('Enter');
+                } else {
+                    await addFolder.click();
+                }
+                const input = page.locator(`.sb-custom-popover:visible, ${OPEN_ACTION_SHEET}`).getByRole('textbox', { name: 'New Folder', exact: true });
+                // A fine pointer moves focus to the entry on a later frame. Typing and Tab before that frame run would
+                // have focus pulled back to the entry afterwards, which a user cannot outpace. A tap focuses it at once.
+                await expect(input).toBeFocused();
+                await input.fill(name);
+                if (page.viewportSize().width > 450) {
+                    const create = page.locator('.sb-custom-popover:visible').getByRole('button', { name: 'Create', exact: true });
+                    await page.keyboard.press('Tab');
+                    await expect(create).toBeFocused();
+                    await page.keyboard.press('Shift+Tab');
                     await expect(input).toBeFocused();
-                    await input.fill(name);
-                    if (page.viewportSize().width > 450) {
-                        const create = page.locator('.sb-custom-popover:visible').getByRole('button', { name: 'Create', exact: true });
-                        await page.keyboard.press('Tab');
-                        await expect(create).toBeFocused();
-                        await page.keyboard.press('Shift+Tab');
-                        await expect(input).toBeFocused();
-                        await page.keyboard.press('Tab');
-                        await page.keyboard.press('Space');
-                    } else {
-                        await input.press('Enter');
-                    }
-                };
-                await createFolder('QA Folder');
-                const folderId = await page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolders('characters')[0].id);
+                    await page.keyboard.press('Tab');
+                    await page.keyboard.press('Space');
+                } else {
+                    await input.press('Enter');
+                }
+            }
+
+            const folderIdOf = (page, name) => page.evaluate(async name => (await import('/scripts/sillybunny-folders.js')).getFolders('characters').find(folder => folder.name === name).id, name);
+            const memberFolderOf = (page, avatar) => page.evaluate(async avatar => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', avatar), avatar);
+
+            test('Manager creates a folder, searches its folders and opens a folder by pointer and keyboard', async ({ page }) => {
+                const { list } = await startFolders(page);
+                const manager = await openManager(page, list);
+                await createFolder(page, manager, 'QA Folder');
+                const folderId = await folderIdOf(page, 'QA Folder');
                 await expect(manager.locator(`[data-folder-id="${folderId}"]`)).toBeVisible();
                 await manager.getByRole('button', { name: 'Search', exact: true }).click();
                 const managerSearch = manager.getByRole('searchbox', { name: 'Search', exact: true });
@@ -134,8 +147,13 @@ inEngines(() => {
                 await page.keyboard.press('Enter');
                 await expect(manager.locator('.sb-dialog__back').last()).toBeVisible();
                 await manager.locator('.sb-dialog__back').last().click();
-                await createFolder('QA Delete Folder');
-                const deleteFolderId = await page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolders('characters').find(folder => folder.name === 'QA Delete Folder').id);
+            });
+
+            test('Manager deletes a folder only after its confirmation, and the characters in it stay', async ({ page }) => {
+                const { list } = await startFolders(page, { folder: QA_FOLDER });
+                const manager = await openManager(page, list);
+                await createFolder(page, manager, 'QA Delete Folder');
+                const deleteFolderId = await folderIdOf(page, 'QA Delete Folder');
                 const deleteFolderRow = manager.locator(`[data-folder-id="${deleteFolderId}"]`);
                 await deleteFolderRow.locator('.sb-folder-manager__row-menu').click();
                 await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
@@ -150,8 +168,13 @@ inEngines(() => {
                 await expect(confirmDelete).toContainText('The characters in this folder stay in your library.');
                 await confirmDelete.getByRole('button', { name: 'Delete', exact: true }).click();
                 await expect.poll(() => page.evaluate(async id => (await import('/scripts/sillybunny-folders.js')).getFolders('characters').some(folder => folder.id === id), deleteFolderId)).toBe(false);
+                expect(await page.evaluate(async () => (await import('/script.js')).characters.length)).toBe(3);
+            });
 
-                await manager.locator(`[data-folder-id="${folderId}"] .sb-folder-manager__count`).click();
+            test('Manager adds a character to a folder from its picker and removes it again', async ({ page }) => {
+                const { list } = await startFolders(page, { folder: QA_FOLDER });
+                const manager = await openManager(page, list);
+                await manager.locator(`[data-folder-id="${QA_FOLDER.id}"] .sb-folder-manager__count`).click();
                 await expect(manager.locator('.sb-dialog__back').last()).toBeVisible();
                 await manager.locator('.sb-folder-manager__add-member').click();
                 const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
@@ -159,14 +182,16 @@ inEngines(() => {
                 await picker.locator('.sb-picker__search').fill('Folder QA 2');
                 await picker.getByRole('option', { name: /Folder QA 2/ }).click();
                 await expect(manager.locator('.sb-folder-manager__member-row')).toHaveCount(1);
-                await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', 'folder-qa-2.png'))).toBe(folderId);
+                await expect.poll(() => memberFolderOf(page, 'folder-qa-2.png')).toBe(QA_FOLDER.id);
                 await manager.locator('.sb-folder-manager__remove').click();
-                await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', 'folder-qa-2.png'))).toBeNull();
+                await expect.poll(() => memberFolderOf(page, 'folder-qa-2.png')).toBeNull();
                 await manager.locator('.sb-dialog__back').last().click();
-
                 await (await visiblePageClose(manager)).click();
+            });
 
-                let firstRow = list.locator('[data-sb-list-key="character:folder-qa-0.png"]');
+            test('the editor assigns a character to a folder, and the folder header collapses its section', async ({ page }) => {
+                const { list, settingsState } = await startFolders(page, { folder: QA_FOLDER });
+                const firstRow = list.locator('[data-sb-list-key="character:folder-qa-0.png"]');
                 await firstRow.getByRole('button', { name: 'Edit', exact: true }).click();
                 // The Folder field is a select row: its trigger opens the shared picker.
                 const folderTrigger = page.locator('#character_folder_row .ds-select-row__trigger');
@@ -177,24 +202,25 @@ inEngines(() => {
                 await expect(folderTrigger).toHaveAccessibleName('Folder QA Folder');
                 await expect(page.locator('#sb_character_editor_save')).toBeEnabled();
                 await page.locator('#sb_character_editor_save').click();
-                await expect.poll(() => page.evaluate(async () => {
-                    const folders = await import('/scripts/sillybunny-folders.js');
-                    return folders.getFolderId('characters', 'folder-qa-0.png');
-                })).toBe(folderId);
-                await expect.poll(() => settingsState.saved.at(-1)?.power_user?.sb_folders?.characters?.members?.['folder-qa-0.png']).toBe(folderId);
+                await expect.poll(() => memberFolderOf(page, 'folder-qa-0.png')).toBe(QA_FOLDER.id);
+                await expect.poll(() => settingsState.saved.at(-1)?.power_user?.sb_folders?.characters?.members?.['folder-qa-0.png']).toBe(QA_FOLDER.id);
                 await page.locator('#sb_character_editor_back').click();
 
-                let folderHeader = list.locator(`[data-sb-list-key="folder:characters:${folderId}"]`);
+                const folderHeader = list.locator(`[data-sb-list-key="folder:characters:${QA_FOLDER.id}"]`);
                 await folderHeader.click();
                 await expect(folderHeader).toHaveAttribute('aria-expanded', 'false');
                 await expect(list.locator('.character_select')).toHaveCount(2);
-                await expect.poll(() => settingsState.saved.at(-1)?.power_user?.sb_folders?.characters?.folders?.find(folder => folder.id === folderId)?.expanded).toBe(false);
+                await expect.poll(() => settingsState.saved.at(-1)?.power_user?.sb_folders?.characters?.folders?.find(folder => folder.id === QA_FOLDER.id)?.expanded).toBe(false);
+            });
+
+            test('a bulk move puts a character in a folder, a search opens the folder, and a bulk move out takes it back', async ({ page }) => {
+                const { list } = await startFolders(page, { folder: { ...QA_FOLDER, expanded: false }, members: { 'folder-qa-0.png': QA_FOLDER.id } });
                 await list.locator('[data-action-id="more"]').click();
                 await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
                 await list.locator('[data-sb-list-key="character:folder-qa-1.png"] .ch_name').click();
                 await list.locator('[data-action-id="folder"]').click();
                 await page.getByRole('menuitemradio', { name: 'QA Folder', exact: true }).click();
-                await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', 'folder-qa-1.png'))).toBe(folderId);
+                await expect.poll(() => memberFolderOf(page, 'folder-qa-1.png')).toBe(QA_FOLDER.id);
 
                 const search = page.locator('#character_search_bar');
                 if (!await search.isVisible()) {
@@ -206,22 +232,20 @@ inEngines(() => {
                     }
                 }
                 await search.fill('Folder QA 1');
-                await expect(list.locator(`[data-sb-list-key="folder:characters:${folderId}"]`)).toHaveAttribute('aria-expanded', 'true');
+                await expect(list.locator(`[data-sb-list-key="folder:characters:${QA_FOLDER.id}"]`)).toHaveAttribute('aria-expanded', 'true');
                 await expect(list.locator('[data-sb-list-key="character:folder-qa-1.png"]')).toBeVisible();
                 await search.fill('');
                 await expect.poll(() => page.evaluate(() => window.SillyBunnyCharacterListController.captureState().query)).toBe('');
-                await expect(list.locator(`[data-sb-list-key="folder:characters:${folderId}"]`)).toHaveAttribute('aria-expanded', 'false');
+                await expect(list.locator(`[data-sb-list-key="folder:characters:${QA_FOLDER.id}"]`)).toHaveAttribute('aria-expanded', 'false');
 
-                await list.locator(`[data-sb-list-key="folder:characters:${folderId}"]`).click();
+                await list.locator(`[data-sb-list-key="folder:characters:${QA_FOLDER.id}"]`).click();
                 await expect(list.locator('[data-sb-list-key="character:folder-qa-1.png"]')).toBeVisible();
                 await list.locator('[data-action-id="more"]').click();
                 await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
                 await list.locator('[data-sb-list-key="character:folder-qa-1.png"] .ch_name').click();
                 await list.locator('[data-action-id="folder"]').click();
                 await page.getByRole('menuitemradio', { name: 'No Folder', exact: true }).click();
-                await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', 'folder-qa-1.png'))).toBeNull();
-
-                await expect.poll(() => page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', 'folder-qa-1.png'))).toBeNull();
+                await expect.poll(() => memberFolderOf(page, 'folder-qa-1.png')).toBeNull();
                 expect(await page.evaluate(async () => (await import('/script.js')).characters.length)).toBe(3);
             });
 
