@@ -728,7 +728,6 @@ export async function generateSelfieFromContext(context, settings, avatar = getC
         imagePrompt = await generateConversationRaw({
             prompt: metaPrompt,
             systemPrompt: 'You output only a raw image generation prompt with no preamble.',
-            responseLength: 200,
             trimNames: false,
         }, resolvedSettings);
     } catch (error) {
@@ -780,7 +779,6 @@ async function generateSelfieCaption(context, settings, avatar, imagePrompt) {
         const rawCaption = await generateConversationRaw({
             prompt: captionPrompt,
             systemPrompt: 'You write only a short in-character chat caption. No speaker labels, no stage directions, no preamble.',
-            responseLength: 80,
             trimNames: false,
         }, settings || {});
         const caption = normalizeConversationOutputText(stripSpeakerPrefix(formatPromptText(rawCaption, 240), charName));

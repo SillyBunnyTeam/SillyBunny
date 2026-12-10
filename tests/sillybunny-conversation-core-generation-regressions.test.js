@@ -454,6 +454,24 @@ describe('Conversation core generated reply regressions', () => {
         chatMessages.pop();
     });
 
+    test('selfie requests for the image prompt and the caption name no response length, so a reasoning model gets the length of the connection', async () => {
+        generateConversationImage.mockResolvedValue('/img/beach.png');
+        generateRaw.mockClear().mockResolvedValue('a short text');
+        const options = { anchorAvatar: 'char.png', chatId: 'branch-a', groupId: '', personaId: 'persona-a.png', force: true, name: 'Aster' };
+        globalThis.window = {};
+
+        try {
+            await generateSelfieFromContext('beach', settings, 'char.png', options);
+        } finally {
+            delete globalThis.window;
+        }
+
+        expect(generateRaw).toHaveBeenCalledTimes(2);
+        for (const [request] of generateRaw.mock.calls) {
+            expect(request.responseLength).toBeUndefined();
+        }
+    });
+
     describe('a reply that carries a commit plan', () => {
         const PROFILE = { name: 'Fast', id: 'profile-1' };
         const profileSettings = { connection_profile: 'Fast' };
