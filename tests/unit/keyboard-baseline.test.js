@@ -294,6 +294,7 @@ describe('causeOf', () => {
         [{ check: 'reach', kind: 'no-keyboard-open', hints: { native: false } }, 'K-2'],
         [{ check: 'reach', kind: 'no-keyboard-open', hints: { native: true } }, ''],
         [{ check: 'reach', kind: 'unreached', surface: 'dialog.window.quick-reply-editor', hints: { beyondTrap: true } }, 'K-4'],
+        [{ check: 'reach', kind: 'unreached', surface: 'editor.quick-reply', hints: { beyondTrap: true } }, 'K-4'],
         [{ check: 'reach', kind: 'unreached', surface: 'dialog.window.token-counter', hints: { beyondTrap: true } }, ''],
         [{ check: 'ring', kind: 'two-rings' }, 'K-6'],
         [{ check: 'ring', kind: 'no-ring' }, 'K-11'],

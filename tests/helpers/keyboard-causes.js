@@ -43,7 +43,7 @@ export function causeOf(gap) {
         return 'K-4';
     }
     // The controls beyond a trap are unreached because of it.
-    if (check === 'reach' && (kind === 'unreached' || kind === 'asymmetric') && hints.beyondTrap && surface.endsWith('quick-reply-editor')) {
+    if (check === 'reach' && (kind === 'unreached' || kind === 'asymmetric') && hints.beyondTrap && /quick-reply/.test(surface)) {
         return 'K-4';
     }
     if (check === 'reach' && kind === 'asymmetric' && /qr--modal-message/.test(target)) {

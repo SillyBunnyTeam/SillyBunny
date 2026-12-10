@@ -571,7 +571,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     }
                     let reachedGroup = false;
                     for (const anchor of group.anchors) {
-                        for (const key of ['ArrowDown', 'ArrowRight']) {
+                        for (const key of ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft']) {
                             const overlaysBefore = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
                             const chain = await arrowChain(key, anchor);
                             const reached = chain.landed.filter(id => group.members.includes(id));
