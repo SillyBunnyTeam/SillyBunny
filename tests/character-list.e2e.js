@@ -1178,7 +1178,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     }
 
     for (const view of ['characters', 'groups']) {
-        test(`${view} activation closes the shell and reopening reveals the current row at ${viewport.width}px`, async ({ page }) => {
+        /** Activates the last row of the view with the pointer and returns to the list, as a user does. */
+        const activateLastRow = async page => {
             await prepareList(page, viewport);
             await showView(page, view);
             await showAllRows(page);
@@ -1193,6 +1194,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await waitForChatActivation(page);
             await list(page).locator('.sb-character-list__box').evaluate(box => { box.scrollTop = 0; });
             await showView(page, view);
+            return key;
+        };
+
+        test(`${view} activation closes the shell and reopening reveals the current row at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
             const current = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
             await expect(current).toHaveAttribute('aria-current', 'true');
             await expect(current).toHaveClass(/is-selected/);
@@ -1202,6 +1208,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             expect(await current.evaluate(element => element === window.__sbActivationRow)).toBe(true);
             await expect(current).not.toBeFocused();
             await expect.poll(() => list(page).locator('.sb-character-list__box').evaluate(box => box.scrollTop)).toBeGreaterThan(0);
+        });
+
+        test(`${view} Enter and Space on the current row activate it again, and the list returns to its page and its selected look at ${viewport.width}px`, async ({ page }) => {
+            const key = await activateLastRow(page);
+            const current = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
             for (const gesture of ['Enter', ' ']) {
                 await current.focus();
                 await page.keyboard.press(gesture);
