@@ -26,6 +26,11 @@ async function radiiAt(page, viewport) {
     const radii = {};
     for (const id of PAGES) {
         await openPage(page, id);
+        if (id === 'right:appearance') {
+            // The Background gallery mounts when the browser is idle after the page opens, and it adopts the search field of
+            // the page and gives it a class. A read before that sees the raw field, and a read after it sees the adopted one.
+            await expect(page.locator('#bg-filter')).toHaveClass(/\bsb-search-entry__input\b/);
+        }
         radii[id] = await radiiOfOpenPage(page);
     }
     return radii;
