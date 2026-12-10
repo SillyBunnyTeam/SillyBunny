@@ -959,13 +959,17 @@ function isVisibleSurface(element) {
     return element.getClientRects().length > 0 && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
 }
 
+// The settings page is a region and has no `aria-modal`, but it covers the whole window, so a shown one ranks as a modal surface.
+function findShownModalSurface() {
+    return [...document.querySelectorAll('[aria-modal="true"], #sb-settings-page')].find(isVisibleSurface);
+}
+
 function hasHigherPriorityEscapeSurface(event) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) {
         return true;
     }
 
-    const openModal = [...document.querySelectorAll('[aria-modal="true"]')].find(isVisibleSurface);
-    if (openModal) return true;
+    if (findShownModalSurface()) return true;
 
     const activeElement = document.activeElement;
     if (activeElement instanceof HTMLElement && (activeElement.matches('input, textarea, select') || activeElement.isContentEditable)) {
@@ -989,7 +993,7 @@ export function closeTopmostSidePanelOnEscape(event) {
 }
 
 function hasModalSurface() {
-    return Boolean(document.querySelector('dialog[open]')) || [...document.querySelectorAll('[aria-modal="true"]')].some(isVisibleSurface);
+    return Boolean(document.querySelector('dialog[open]')) || Boolean(findShownModalSurface());
 }
 
 // F9 hides the open panels and brings the same ones back, in the order they were opened. With nothing open and nothing

@@ -107,18 +107,6 @@ describe('createListHeader', () => {
         expect(header.button('sort').getAttribute('aria-expanded')).toBe('false');
     });
 
-    test('updates toggle pressed state without adding it to other controls', () => {
-        const header = createListHeader({ title: 'Characters', actions: actions() });
-
-        header.setPressed('search', true);
-        expect(header.button('search').getAttribute('aria-pressed')).toBe('true');
-        header.setPressed('search', false);
-        expect(header.button('search').getAttribute('aria-pressed')).toBe('false');
-        header.setPressed('sort', true);
-        expect(header.button('sort').hasAttribute('aria-pressed')).toBe(false);
-        expect(() => header.setPressed('missing', true)).not.toThrow();
-    });
-
     test('updates title and subtitle text without replacing their elements or action buttons', () => {
         const header = createListHeader({ title: 'Characters', actions: actions() });
         const title = header.element.querySelector('.sb-list-header__title');

@@ -137,6 +137,41 @@ describe('createListSearch', () => {
         expect(mockAnimateOut).toHaveBeenCalledWith(field, expect.any(Array), expect.any(Function), { duration: 300 });
     });
 
+    test('a toggle button that has aria-pressed is pressed while the field is shown, whatever the query', () => {
+        const { search, input, trigger } = makeSearch();
+        trigger.setAttribute('aria-pressed', 'false');
+
+        search.open();
+        expect(trigger.getAttribute('aria-pressed')).toBe('true');
+        typeQuery(input, 'term');
+        expect(trigger.getAttribute('aria-pressed')).toBe('true');
+        input.value = '';
+        search.clear();
+        expect(trigger.getAttribute('aria-pressed')).toBe('true');
+        typeQuery(input, 'term');
+        search.close();
+
+        expect(search.query).toBe('');
+        expect(trigger.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    test('a toggle button without aria-pressed gets none, and a field that starts shown starts pressed', () => {
+        const plain = makeSearch();
+        plain.search.open();
+        expect(plain.trigger.hasAttribute('aria-pressed')).toBe(false);
+
+        const field = document.createElement('div');
+        const input = document.createElement('input');
+        field.append(input);
+        const trigger = document.createElement('button');
+        trigger.setAttribute('aria-pressed', 'false');
+        document.body.append(trigger, field);
+        const shown = createListSearch({ field, input, trigger, onChange: jest.fn() });
+        cleanups.push(() => shown.destroy());
+
+        expect(trigger.getAttribute('aria-pressed')).toBe('true');
+    });
+
     test('Escape clears the query first, then closes search without reaching document listeners', () => {
         const { search, input, field, onChange } = makeSearch({ escapeClearsFirst: true });
         search.open();

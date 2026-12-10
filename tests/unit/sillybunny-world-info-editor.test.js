@@ -592,23 +592,39 @@ describe('World Info shell', () => {
         expect([...container.querySelectorAll('.sb-wi-list-header .sb-list-header__button')].map(button => button.dataset.actionId)).toEqual(['search', 'new', 'book']);
     });
 
-    test('the search toggle and the sort button show pressed while the sort or the view filter is not the default', async () => {
+    test('the search toggle is pressed while the search field is shown, and the sort button while the sort or the view filter is not the default', async () => {
         await mount({ name: 'Book A', data: book() });
         const toggle = container.querySelector('.sb-wi-list-header [aria-label="Search"]');
         const sort = container.querySelector('.sb-wi-sort-button');
+        const input = container.querySelector('.sb-wi-search');
         const pressed = () => [toggle.getAttribute('aria-pressed'), sort.getAttribute('aria-pressed')];
         expect(pressed()).toEqual(['false', 'false']);
         document.getElementById('world_info_sort_order').value = '13';
         await render({ name: 'Book A', data: book() });
-        expect(pressed()).toEqual(['true', 'true']);
+        expect(pressed()).toEqual(['false', 'true']);
         document.getElementById('world_info_sort_order').value = '0';
         container.querySelector('.world_info_view_filter[data-filter="all"]').classList.remove('is-active');
         container.querySelector('.world_info_view_filter[data-filter="active"]').classList.add('is-active');
         await render({ name: 'Book A', data: book() });
-        expect(pressed()).toEqual(['true', 'true']);
+        expect(pressed()).toEqual(['false', 'true']);
         container.querySelector('.world_info_view_filter[data-filter="active"]').classList.remove('is-active');
         container.querySelector('.world_info_view_filter[data-filter="all"]').classList.add('is-active');
         await render({ name: 'Book A', data: book() });
+        expect(pressed()).toEqual(['false', 'false']);
+
+        toggle.click();
+        await settle();
+        expect(pressed()).toEqual(['true', 'false']);
+        input.value = 'Entry';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await render({ name: 'Book A', data: book() });
+        expect(pressed()).toEqual(['true', 'false']);
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await render({ name: 'Book A', data: book() });
+        expect(pressed()).toEqual(['true', 'false']);
+        toggle.click();
+        await settle();
         expect(pressed()).toEqual(['false', 'false']);
     });
 

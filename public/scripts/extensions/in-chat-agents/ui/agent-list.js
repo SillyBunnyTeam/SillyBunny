@@ -522,7 +522,6 @@ export function mountAgentsPanel(column) {
         model = buildAgentListModel({ entries, categories, enabledKeys: state.enabledKeys, search: input.value, filters });
         const filtersActive = filters.onlyOn || filters.categories.length > 0;
         filterButton.setAttribute('aria-pressed', String(filtersActive));
-        header.setPressed('search', filtersActive);
         tokenizer = getTokenizerModel();
         activeTokenKeys = new Set(entries.map(entry => `${tokenizer}:${entry.agent.prompt || ''}`));
         for (const key of counts.keys()) {

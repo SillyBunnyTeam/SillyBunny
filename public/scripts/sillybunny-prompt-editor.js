@@ -826,9 +826,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
         const sortOrder = readSortOrder();
         const sorted = !textCompletion && sortOrder !== DEFAULT_SORT;
-        for (const control of [sortButton, searchButton]) {
-            if (control.getAttribute('aria-pressed') !== String(sorted)) control.setAttribute('aria-pressed', String(sorted));
-        }
+        if (sortButton.getAttribute('aria-pressed') !== String(sorted)) sortButton.setAttribute('aria-pressed', String(sorted));
         listHeader.setTitle(textCompletion ? t`Prompt templates` : t`Prompts`);
         scheduleFit();
         syncSectionVisibility(textCompletion);

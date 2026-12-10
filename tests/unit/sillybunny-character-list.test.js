@@ -667,7 +667,7 @@ describe('shared Characters/Groups list', () => {
         expect(button('search').hidden).toBe(true);
     });
 
-    test('the sort button ends the search bar, and the Search toggle and the button show a non-default sort or grid', async () => {
+    test('the sort button ends the search bar and shows a non-default sort or grid, and the Search toggle shows only whether the search field is shown', async () => {
         await mount();
         const field = document.querySelector('.sb-character-list__search');
         const sort = button('sort');
@@ -677,11 +677,15 @@ describe('shared Characters/Groups list', () => {
         expect([sort.getAttribute('aria-pressed'), button('search').getAttribute('aria-pressed')]).toEqual(['false', 'false']);
         sorts.characters = { field: 'create_date', order: 'desc' };
         await mounted.render(model);
-        expect([sort.getAttribute('aria-pressed'), button('search').getAttribute('aria-pressed')]).toEqual(['true', 'true']);
+        expect([sort.getAttribute('aria-pressed'), button('search').getAttribute('aria-pressed')]).toEqual(['true', 'false']);
         sorts.characters = { field: 'name', order: 'asc' };
         power_user.charListGrid = true;
         await mounted.render(model);
         expect(sort.getAttribute('aria-pressed')).toBe('true');
+        button('search').click();
+        expect(button('search').getAttribute('aria-pressed')).toBe('true');
+        button('search').click();
+        expect(button('search').getAttribute('aria-pressed')).toBe('false');
     });
 
     test('late extension buttons retain their intrinsic width when the slot flex-shrinks', async () => {

@@ -277,6 +277,26 @@ The rules a user sees are in [Dialogs](DESIGN.md#dialogs) (Pages and stacking). 
   from inside a menu, such as a picker, calls `linkChildLayer(surface, owner, onParentClosed)`, so a
   press on it does not close the menu under it.
 
+## The Settings Page
+
+`#sb-settings-page` (markup in `public/index.html`, opened and closed by `sillybunny-tabs.js`) is a page of the
+application. It is not an Alert, a Dialog or a Window, and it does not use the frame. What it looks like is in
+[Shell](DESIGN.md#shell).
+
+- **Role:** a `<div>` with `role="region"`, named by `aria-labelledby="sb-settings-sidebar-title"`, so a screen
+  reader announces the title of the section ("Backend", "Customize" or "Characters"). It has no `role="dialog"` and no
+  `aria-modal`. A dialog check, such as `closest('[role="dialog"]')`, does not match it, and a modal check on
+  `[aria-modal="true"]` does not find it.
+- **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()`, the page chain and `framePopup` do not
+  list it, and `fixToastrForDialogs()` does not move the toasts into it. A Dialog, Window or Alert opened from the page
+  is an ordinary frame above it, with `bounds` set to the page.
+- **Above the shell:** it covers the whole window, and while it is open the chat is inert. Code that must rank it above
+  the shell, as `side-panel.js` does for F9 and Escape (`findShownModalSurface()`), names `#sb-settings-page`.
+- **Escape:** the page closes on Escape from inside it, and from the top-bar button that opened it. A dialog or popup
+  above it takes Escape first, and so do a composing or already handled key.
+- **Focus:** when the page opens, focus goes to Close, or on a phone that shows the sidebar to the selected tab. When
+  it closes, focus goes back to the top-bar button that opened it, provided focus was in the page.
+
 ## Selection Mode, Menus and Popovers
 
 Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIGN.md#menus-and-popovers).

@@ -836,15 +836,21 @@ describe('Persona editor shell', () => {
                 .toEqual(['Search', 'New', 'Persona Management']);
         });
 
-        test('the Search toggle and the sort button show a non-default order', async () => {
+        test('the sort button shows a non-default order, and the Search toggle shows only whether the search field is shown', async () => {
             await mount();
             const sort = container.querySelector('.sb-persona-sort-button');
             const search = container.querySelector('.sb-persona-list-header button[aria-label="Search"]');
             expect([sort.getAttribute('aria-pressed'), search.getAttribute('aria-pressed')]).toEqual(['false', 'false']);
             await menuAction('Z-A', '.sb-persona-sort-button');
+            expect([sort.getAttribute('aria-pressed'), search.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+            search.click();
+            await settle();
             expect([sort.getAttribute('aria-pressed'), search.getAttribute('aria-pressed')]).toEqual(['true', 'true']);
             await menuAction('A-Z', '.sb-persona-sort-button');
-            expect([sort.getAttribute('aria-pressed'), search.getAttribute('aria-pressed')]).toEqual(['false', 'false']);
+            expect([sort.getAttribute('aria-pressed'), search.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
+            search.click();
+            await settle();
+            expect(search.getAttribute('aria-pressed')).toBe('false');
         });
 
         test('pressing the sort button keeps an empty search open', async () => {

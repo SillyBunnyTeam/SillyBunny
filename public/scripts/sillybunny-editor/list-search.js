@@ -12,7 +12,7 @@ import { avoidsAutoTextFocus, focusAutoTarget, focusForTyping } from './touch-fo
  * @param {object} options
  * @param {HTMLElement} options.field        Wrapper revealed/hidden by `toggle()`.
  * @param {HTMLInputElement} options.input
- * @param {HTMLElement} [options.trigger]    Header toggle button; gets aria-expanded/aria-controls.
+ * @param {HTMLElement} [options.trigger]    Header toggle button; gets aria-expanded/aria-controls, and aria-pressed when it has the attribute. Both say whether the field is shown, not whether a query, sort or filter changes the list.
  * @param {HTMLElement} [options.scope]      Ctrl/Cmd+F and type-to-search apply while focus is inside it.
  * @param {HTMLElement} [options.scroller]   Scroll position is restored when a search is cleared.
  * @param {HTMLElement} [options.status]     Polite live region for result announcements.
@@ -62,9 +62,15 @@ export function createListSearch({
     let menuWatch = null;
 
     if (!input.id) input.id = `sb-list-search-${Math.random().toString(36).slice(2, 9)}`;
+    function syncTrigger() {
+        if (!trigger) return;
+        trigger.setAttribute('aria-expanded', String(!field.hidden));
+        if (trigger.hasAttribute('aria-pressed')) trigger.setAttribute('aria-pressed', String(!field.hidden));
+    }
+
     if (trigger) {
         trigger.setAttribute('aria-controls', field.id || (field.id = `${input.id}-field`));
-        trigger.setAttribute('aria-expanded', String(!field.hidden));
+        syncTrigger();
     }
     field.setAttribute('aria-hidden', String(Boolean(field.hidden)));
     field.inert = Boolean(field.hidden);
@@ -88,10 +94,6 @@ export function createListSearch({
         const declared = heightProperty ? parseFloat(getComputedStyle(field).getPropertyValue(heightProperty)) : 0;
         // A height that comes from a token expression does not parse, so the shown field is measured instead.
         return `${declared || field.getBoundingClientRect().height || 40}px`;
-    }
-
-    function syncTrigger() {
-        trigger?.setAttribute('aria-expanded', String(!field.hidden));
     }
 
     // `typing` marks a call that a tap or key press makes to ask for a search. Any other call would open the touch keyboard without a request, so it never focuses there.

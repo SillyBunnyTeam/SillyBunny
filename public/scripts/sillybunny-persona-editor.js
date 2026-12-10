@@ -275,11 +275,9 @@ export function mountPersonaEditor(container) {
         }]);
     }
 
-    /** The Search toggle and the sort button show that the list is not in its default order. */
+    /** The sort button shows that the list is not in its default order. */
     function syncSortState() {
-        const altered = power_user.persona_sort_order !== 'asc';
-        sortButton.setAttribute('aria-pressed', String(altered));
-        searchButton.setAttribute('aria-pressed', String(altered));
+        sortButton.setAttribute('aria-pressed', String(power_user.persona_sort_order !== 'asc'));
     }
 
     async function duplicatePersona(avatarId) {

@@ -400,17 +400,26 @@ describe('asset routes with unexpected input and failing downloads', () => {
     });
 
     test('POST /api/assets/download keeps its answer for a character file when the temp file cannot be removed', async () => {
-        const unlinkSync = jest.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => {
+        const tempFile = path.join(directories.assets, 'temp', 'char.png');
+        const realUnlinkSync = fs.unlinkSync;
+        let reportRemovalFailed;
+        const removalFailed = new Promise(resolve => { reportRemovalFailed = resolve; });
+        // Only the route's own temp file fails. Any other caller in this process keeps the real function.
+        const unlinkSync = jest.spyOn(fs, 'unlinkSync').mockImplementation((target, ...rest) => {
+            if (path.resolve(String(target)) !== path.resolve(tempFile)) {
+                return realUnlinkSync(target, ...rest);
+            }
+            reportRemovalFailed();
             throw Object.assign(new Error('EBUSY: resource busy or locked, unlink'), { code: 'EBUSY' });
         });
         try {
             const result = await post('/api/assets/download', { url: `${remoteBase}/char.png`, category: 'character', filename: 'char.png' });
-            // The route removes the temp file after it answers, so the test waits for that step.
-            await new Promise(resolve => setTimeout(resolve, 200));
+            // The route removes the temp file right after it sends the answer.
+            await removalFailed;
 
             expect(result.status).toBe(200);
             expect(result.text).toBe('remote-file');
-            expect(unlinkSync).toHaveBeenCalledTimes(1);
+            expect(unlinkSync.mock.calls.filter(([target]) => path.resolve(String(target)) === path.resolve(tempFile))).toHaveLength(1);
         } finally {
             unlinkSync.mockRestore();
         }

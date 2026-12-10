@@ -152,8 +152,8 @@
     <!-- top bar central settings buttons -->
     <div id="top-bar">
     </div>
-    <!-- SillyBunny: full-screen settings page that replaces the drawer overlays. -->
-    <div id="sb-settings-page" hidden aria-modal="true" role="dialog" aria-label="Settings">
+    <!-- SillyBunny: full-screen settings page that replaces the drawer overlays. It is a page of the application, so it is a region named by its sidebar title and takes no dialog role (docs/DIALOGS.md, The Settings Page). -->
+    <div id="sb-settings-page" hidden role="region" aria-labelledby="sb-settings-sidebar-title">
         <div id="sb-settings-inner">
             <aside id="sb-settings-sidebar" aria-label="Settings Navigation">
                 <div id="sb-settings-sidebar-header">

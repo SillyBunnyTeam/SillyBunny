@@ -14,6 +14,7 @@ const TRIGGER_SELECTOR = `${MESSAGE_SELECTOR} [data-sb-conversation-menu]`;
 const OPEN_CLASS = 'has-open-menu';
 const META_COVERED_ATTRIBUTE = 'data-sb-meta-covered';
 const META_CLEARANCE = 6;
+const TOOLBAR_PULL_PROPERTY = '--sb-toolbar-pull';
 
 let initialized = false;
 let coarseQuery = null;
@@ -177,13 +178,35 @@ function syncMetaClearance(target) {
     if (item.hasAttribute(META_COVERED_ATTRIBUTE) !== covered) {
         item.toggleAttribute(META_COVERED_ATTRIBUTE, covered);
     }
+    syncToolbarPull(item, toolbar);
 }
 
-/** Holding Shift widens the toolbar of the message under the pointer or focus, so its clearance is measured again. */
-function syncHoveredMetaClearance(event) {
-    if (event.key !== 'Shift') {
+/**
+ * The toolbar of a message that continues a group rests beside its bubble. Where the bubble leaves no room for it between
+ * the bubble and the edge of the row, the toolbar moves back over the top corner of the bubble by the overflow, so it stays
+ * in the row. The overflow is measured with no pull, because the box moves with it. A coarse pointer has no toolbar and
+ * gets no pull. The pull is in physical pixels, so it needs no case for right-to-left text.
+ */
+function syncToolbarPull(item, toolbar) {
+    if (!(toolbar instanceof HTMLElement) || item.dataset.showHeader === 'true' || item.dataset.role === 'system') {
         return;
     }
+    item.style.removeProperty(TOOLBAR_PULL_PROPERTY);
+    let pull = 0;
+    if (!isCoarsePointer()) {
+        const bar = toolbar.getBoundingClientRect();
+        const row = item.getBoundingClientRect();
+        if (bar.width > 0) {
+            pull = bar.right > row.right ? row.right - bar.right : Math.max(0, row.left - bar.left);
+        }
+    }
+    if (pull !== 0) {
+        item.style.setProperty(TOOLBAR_PULL_PROPERTY, `${Math.round(pull)}px`);
+    }
+}
+
+/** Measures the clearance of the message under the pointer or focus again, after the layout changed under it. */
+function syncPointedMessages() {
     const timeline = document.getElementById('sb_conversation_timeline');
     if (!(timeline instanceof HTMLElement)) {
         return;
@@ -192,6 +215,13 @@ function syncHoveredMetaClearance(event) {
     requestAnimationFrame(() => {
         timeline.querySelectorAll(`${MESSAGE_SELECTOR}:hover, ${MESSAGE_SELECTOR}:focus-within`).forEach(syncMetaClearance);
     });
+}
+
+/** Holding Shift widens the toolbar of the message under the pointer or focus, so its clearance is measured again. */
+function syncHoveredMetaClearance(event) {
+    if (event.key === 'Shift') {
+        syncPointedMessages();
+    }
 }
 
 function handleClickCapture(event) {
@@ -295,4 +325,5 @@ export function initializeConversationMessageMenu() {
     bindConversationMessageMenuTimeline(document.getElementById('sb_conversation_timeline'));
     window.addEventListener('keydown', syncHoveredMetaClearance, { passive: true });
     window.addEventListener('keyup', syncHoveredMetaClearance, { passive: true });
+    window.addEventListener('resize', syncPointedMessages, { passive: true });
 }

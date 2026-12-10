@@ -6048,9 +6048,7 @@ function shouldDeferCharacterDrawerEscape(event, panel) {
     }
 
     const target = event.target instanceof Element ? event.target : null;
-    // The settings page is a dialog by role and hosts this panel, so only a dialog inside it is an open dialog.
-    const enclosingDialog = target?.closest('dialog[open], [role="dialog"], .popup, .popover, .sb-conversation-picker, .sb-conversation-status-picker');
-    if (enclosingDialog && enclosingDialog !== getSettingsPage()) {
+    if (target?.closest('dialog[open], [role="dialog"], .popup, .popover, .sb-conversation-picker, .sb-conversation-status-picker')) {
         return true;
     }
 

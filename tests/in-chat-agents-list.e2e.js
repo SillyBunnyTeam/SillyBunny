@@ -317,7 +317,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-    test(`${width}px filters live beside search and remain visibly active when search closes`, async ({ page, baseURL }) => {
+    test(`${width}px filters live beside search and keep filtering when search closes, and the search toggle is pressed while the field is shown`, async ({ page, baseURL }) => {
         const { root, saves } = await openAgents(page, baseURL, width);
         const trigger = root.getByRole('button', { name: 'Search Agents', exact: true });
         const filter = root.getByRole('button', { name: 'Filter Agents', exact: true });
@@ -329,6 +329,7 @@ for (const width of [1440, 390]) {
         await expect(filter).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-pressed', 'false');
         await trigger.click();
+        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await expect(filter).toBeVisible();
         await expect(root.locator('.ica-agents-search').getByRole('button', { name: 'Filter Agents', exact: true })).toBeVisible();
         await menu(page, root, 'Filter Agents');
@@ -338,31 +339,29 @@ for (const width of [1440, 390]) {
         await expect(filter).toHaveAttribute('aria-pressed', 'true');
         await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await expect(root.locator('.sb-status-page').getByRole('heading')).toHaveText('No Results Found');
-        const activeFill = await trigger.evaluate(node => getComputedStyle(node).backgroundColor);
         await trigger.click();
         await expect(search).toBeHidden();
-        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
+        await expect(trigger).toHaveAttribute('aria-pressed', 'false');
         await expect(root.locator('.ica-agent-row')).toHaveCount(0);
         await trigger.click();
         await menu(page, root, 'Filter Agents');
         await expect(page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true })).toHaveAttribute('aria-checked', 'true');
         await page.getByRole('menuitemcheckbox', { name: 'Only Agents That Are On', exact: true }).click();
         await expect(filter).toHaveAttribute('aria-pressed', 'false');
-        await expect(trigger).toHaveAttribute('aria-pressed', 'false');
-        expect(await trigger.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(activeFill);
+        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await menu(page, root, 'Filter Agents');
         await page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true }).click();
         await expect(filter).toHaveAttribute('aria-pressed', 'true');
         await search.fill('QA ');
         await page.keyboard.press('Escape');
         await expect(search).toBeHidden();
-        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
+        await expect(trigger).toHaveAttribute('aria-pressed', 'false');
         await expect(root.locator('.ica-agent-row')).toHaveCount(0);
         await trigger.click();
         await menu(page, root, 'Filter Agents');
         await page.getByRole('menuitemcheckbox', { name: 'Tracker', exact: true }).click();
         await expect(filter).toHaveAttribute('aria-pressed', 'false');
-        await expect(trigger).toHaveAttribute('aria-pressed', 'false');
+        await expect(trigger).toHaveAttribute('aria-pressed', 'true');
         await expect(root.locator('.ica-agent-row')).toHaveCount(4);
         expect(await page.evaluate(async () => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('ica--agent-list-only-on'))).toBe('false');
         expect(saves()).toHaveLength(0);
