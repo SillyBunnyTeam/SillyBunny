@@ -1,6 +1,6 @@
 # Testing: state that specs share through one server
 
-**Read this when you change:** `tests/support/app/boot.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/support/app/boot.js`, `tests/support/app/writes.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## A spec must not save into the shared data root
 
@@ -17,8 +17,14 @@
 ## Saved reduced motion and font scale
 
 - **Rule:** Set what a test depends on in the `/api/settings/get` answer of its boot: `reduced_motion: false` for motion, `waifuMode: false` where the chat column is measured (`tests/side-panel-engine.e2e.js`), `font_scale: 1` where size matters (`bootMiscDialogs()` in `tests/helpers/misc-dialogs.js`).
-- **Why:** A save queued as a test ends reaches the server after the stubs are gone, with the whole page state, and no stub can stop it. Later tests then fail.
+- **Why:** A `writes: 'real'` test, or an earlier run, leaves its changes in the account of the worker, and a stubbed boot loads that account. Later tests then fail.
 - **Guard:** none: each boot helper sets the value itself.
+
+## A save that falls due as a test ends
+
+- **Rule:** Leave the cut in `stubWrites()`: it takes the context offline when `context.close()` starts. Boot a context that a spec makes itself with `bootApp()` or `stubWrites()`. Add no route or wait for a late save.
+- **Why:** From the first call of `close()` no route of the test answers, and WebKit then sends the pending save to the server with the whole page state, which the next test of the worker boots with.
+- **Guard:** `tests/support-modules.e2e.js` (a save that falls due after a test with stubbed writes) and `tests/unit/support-app-writes.test.js`.
 
 ## A save stub answers like the server
 

@@ -22,24 +22,25 @@ test.setTimeout(120_000);
 
 const MARKER_KEY = 'sbSupportModulesMarker';
 
-const FIXTURE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/write-escape.config.js', import.meta.url));
+const WRITE_ESCAPE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/write-escape.config.js', import.meta.url));
+const LATE_SAVE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/late-save.config.js', import.meta.url));
 const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 
 /**
- * Runs the fixture of tests/fixtures/write-escape in a child Playwright process, in the browser of this project, and
+ * Runs a fixture of tests/fixtures/write-escape in a child Playwright process, in the browser of this project, and
  * returns how each of its tests ended: `{ [title]: { status, message, annotations } }`. The child needs its own process
  * because a test that must fail cannot be asserted from inside itself.
+ * @param {string} config The config of the fixture.
  * @param {string} browserName
  * @param {string} outputDir
- * @param {'fail' | 'report'} mode What the guard does with a write that reaches the server: `'fail'` is its default, and `'report'` is
- *   what `SILLYBUNNY_WRITE_ESCAPES=report` asks for.
+ * @param {Record<string, string>} fixtureEnv What the config of the fixture reads.
  */
-const runWriteEscapeFixture = (browserName, outputDir, mode) => new Promise((resolve, reject) => {
+const runFixture = (config, browserName, outputDir, fixtureEnv = {}) => new Promise((resolve, reject) => {
     // The worker's own variables would make the child believe that it runs inside this worker, and the report variables
     // of a wrapper would send the child's report to the file of the run that this test belongs to.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:PW_TEST|TEST_|SILLYBUNNY_|PLAYWRIGHT_(?:JSON|HTML|BLOB))/.test(name)));
-    execFile(process.execPath, [playwrightCli, 'test', '-c', FIXTURE_CONFIG, '--reporter=json'], {
-        env: { ...env, ...(mode === 'report' ? { SILLYBUNNY_WRITE_ESCAPES: 'report' } : {}), SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
+    execFile(process.execPath, [playwrightCli, 'test', '-c', config, '--reporter=json'], {
+        env: { ...env, ...fixtureEnv, SB_FIXTURE_BROWSER: browserName, SB_FIXTURE_OUTPUT: outputDir },
         maxBuffer: 16 * 1024 * 1024,
     }, (error, stdout, stderr) => {
         let report;
@@ -65,6 +66,14 @@ const runWriteEscapeFixture = (browserName, outputDir, mode) => new Promise((res
         resolve(outcomes);
     });
 });
+
+/**
+ * @param {string} browserName
+ * @param {string} outputDir
+ * @param {'fail' | 'report'} mode What the guard does with a write that reaches the server: `'fail'` is its default, and `'report'` is
+ *   what `SILLYBUNNY_WRITE_ESCAPES=report` asks for.
+ */
+const runWriteEscapeFixture = (browserName, outputDir, mode) => runFixture(WRITE_ESCAPE_CONFIG, browserName, outputDir, mode === 'report' ? { SILLYBUNNY_WRITE_ESCAPES: 'report' } : {});
 
 const SETTINGS_PAGES = [
     'left:connections', 'left:sampling', 'left:prompting', 'left:editor', 'left:context', 'left:agents',
@@ -298,6 +307,36 @@ inEngines(() => {
             }
             expect(outcomes[SENT_ON].annotations).toEqual([]);
             expect(outcomes[NEXT_TEST].annotations).toEqual([]);
+        });
+    });
+
+    test.describe('a save that falls due after a test with stubbed writes', () => {
+        const TESTS = [
+            'a page that bootApp() started',
+            'a context that the test made and closed as its last act',
+            'a page that only called stubWrites()',
+            'a popup of the booted page',
+        ];
+        const keyOf = title => `sbLateSave ${title}`;
+
+        test('never reaches the server, whichever way the page and its context were made', async ({ browserName, request, baseURL }, testInfo) => {
+            test.setTimeout(300_000);
+            assertIsolatedServer(baseURL, 'Support modules');
+            const { storageState, extraHTTPHeaders } = testInfo.project.use;
+            const use = { baseURL, storageState, extraHTTPHeaders };
+
+            try {
+                const outcomes = await runFixture(LATE_SAVE_CONFIG, browserName, testInfo.outputPath('late-save'), { SB_FIXTURE_USE: JSON.stringify(use) });
+
+                // The child's pages have closed, and a save that reached the server did so within the close of each context.
+                expect(Object.fromEntries(TESTS.map(title => [title, outcomes[title]?.status]))).toEqual(Object.fromEntries(TESTS.map(title => [title, 'passed'])));
+                const { power_user: saved } = await readServerSettings(request);
+                expect(TESTS.filter(title => keyOf(title) in saved)).toEqual([]);
+            } finally {
+                const restored = await readServerSettings(request);
+                for (const title of TESTS) delete restored.power_user[keyOf(title)];
+                await request.post('/api/settings/save', { headers: await csrfHeaders(request), data: restored });
+            }
         });
     });
 

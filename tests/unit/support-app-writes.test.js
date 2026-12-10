@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { bootApp } from '../support/app/boot.js';
+import { stubWrites } from '../support/app/writes.js';
 import { createFakeContext, createFakePage } from '../util/fake-page.js';
 
 /*
@@ -184,5 +185,74 @@ describe('a page with writes: \'real\'', () => {
         await flush();
 
         expect(reports).toEqual([]);
+    });
+});
+
+describe('a context of stubbed writes that closes', () => {
+    test('goes offline before it closes, so that a save that falls due after the test finds no network', async () => {
+        const context = createFakeContext();
+        const page = createFakePage({ context });
+        await bootApp(page, { writes: 'stubbed' });
+
+        const closed = await context.close({ reason: 'Test ended.' });
+
+        expect(closed).toBe('closed');
+        expect(context.calls).toEqual([['setOffline', true], ['close', { reason: 'Test ended.' }]]);
+    });
+
+    test('stays online until it closes, so that the stubs answer the saves of the test itself', async () => {
+        const context = createFakeContext();
+        const page = createFakePage({ context });
+        await bootApp(page, { writes: 'stubbed' });
+
+        const sent = await page.send(URL_OF('/api/settings/save'), { body: { _version: 1 } });
+
+        expect(sent.type).toBe('fulfill');
+        expect(context.calls).toEqual([]);
+    });
+
+    test('goes offline once when several pages and several boots share it', async () => {
+        const context = createFakeContext();
+        const first = createFakePage({ context });
+        const popup = createFakePage({ context });
+        await bootApp(first, { writes: 'stubbed' });
+        await bootApp(first, { writes: 'stubbed' });
+        await bootApp(popup, { writes: 'stubbed' });
+
+        await context.close();
+
+        expect(context.calls.filter(([name]) => name === 'setOffline')).toHaveLength(1);
+        expect(context.calls.filter(([name]) => name === 'close')).toHaveLength(1);
+    });
+
+    test('goes offline for a page that only called stubWrites(), as the held-start specs do', async () => {
+        const context = createFakeContext();
+        const page = createFakePage({ context });
+        await stubWrites(page);
+
+        await context.close();
+
+        expect(context.calls.map(([name]) => name)).toEqual(['setOffline', 'close']);
+    });
+
+    test('still closes when the context was closed already, and a second close does not fail', async () => {
+        const context = createFakeContext();
+        const page = createFakePage({ context });
+        await bootApp(page, { writes: 'stubbed' });
+
+        await context.close();
+        await expect(context.close()).resolves.toBe('closed');
+
+        expect(context.calls.filter(([name]) => name === 'close')).toHaveLength(2);
+    });
+
+    test('is left online with writes: \'real\', which has no stubs to protect', async () => {
+        const context = createFakeContext();
+        const page = createFakePage({ context });
+        await bootApp(page, { writes: 'real' });
+
+        await context.close();
+
+        expect(context.calls).toEqual([['close', undefined]]);
     });
 });

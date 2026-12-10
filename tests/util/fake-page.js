@@ -19,15 +19,28 @@ function toRegExp(pattern) {
 
 /**
  * A stand-in for a `BrowserContext`: the routes that its pages share, and the listeners of its `response` events, which a
- * page's `send()` emits. Pass one to several pages to make them one context.
- * @returns {{ routes: { pattern: string | RegExp, handler: Function }[], route: (pattern: string | RegExp, handler: Function) => Promise<void>, on: (event: string, handler: Function) => void, emit: (event: string, payload: unknown) => void }}
+ * page's `send()` emits. Pass one to several pages to make them one context. `calls` lists its `setOffline()` and `close()` calls in
+ * order; `setOffline()` rejects once the context is closed, as Playwright's does.
+ * @returns {{ routes: { pattern: string | RegExp, handler: Function }[], calls: Array<[string, ...unknown[]]>, route: (pattern: string | RegExp, handler: Function) => Promise<void>, setOffline: (offline: boolean) => Promise<void>, close: (options?: object) => Promise<string>, on: (event: string, handler: Function) => void, emit: (event: string, payload: unknown) => void }}
  */
 export function createFakeContext() {
     const routes = [];
     const listeners = new Map();
+    const calls = [];
+    let closed = false;
     return {
         routes,
+        calls,
         route: async (pattern, handler) => { routes.unshift({ pattern, handler }); },
+        setOffline: async (offline) => {
+            if (closed) throw new Error('Target page, context or browser has been closed');
+            calls.push(['setOffline', offline]);
+        },
+        close: async (options) => {
+            calls.push(['close', options]);
+            closed = true;
+            return 'closed';
+        },
         on: (event, handler) => { listeners.set(event, [...(listeners.get(event) ?? []), handler]); },
         emit: (event, payload) => { for (const handler of listeners.get(event) ?? []) handler(payload); },
     };

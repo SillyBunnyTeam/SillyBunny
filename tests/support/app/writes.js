@@ -16,7 +16,8 @@ import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
  *
  * A route that ends in `route.continue()` does not hand on: the request goes to the server and skips the stubs. A page of
  * stubbed writes therefore watches its context, and a write that the server answered is held against the test that made it
- * (see `guardWrites()` and `ESCAPED_WRITE`).
+ * (see `guardWrites()` and `ESCAPED_WRITE`). A write that falls due after the test, when the routes no longer answer, is cut
+ * off by the context going offline as its close begins (see `cutNetworkAtClose()`).
  */
 
 /**
@@ -154,9 +155,9 @@ function reportEscape(request) {
 /**
  * Holds a write of the stub list that the server answered against the test that made it (see `ESCAPED_WRITE`). A response that a route fulfilled has no
  * server address, so this holds for every way past the stubs: a page route that ends in `continue()`, a route of a popup, a
- * service worker that fetches. It does not see a request that is still in flight when the context closes (that one is
- * aborted before it reaches the server in most cases), or one that a route sends with `route.fetch()` or a test sends with
- * `page.request`, because those are not requests of the browser.
+ * service worker that fetches. It does not see a request that is still in flight when the context closes (the cut of
+ * `cutNetworkAtClose()` stops that one), or one that a route sends with `route.fetch()` or a test sends with `page.request`,
+ * because those are not requests of the browser.
  * @param {import('@playwright/test').BrowserContext} context
  * @param {ReturnType<typeof writeStubs>} stubs
  */
@@ -176,6 +177,31 @@ function guardWrites(context, stubs) {
             reportEscape(request);
         }, () => {});
     });
+}
+
+const cutContexts = new WeakSet();
+
+/**
+ * Cuts the network of the context when its close begins, so that a save that falls due after the test cannot reach the server.
+ *
+ * The app saves its settings from a debounce timer, so the save of a test's last change is often on its way as the test ends.
+ * From the first call of `context.close()` Playwright answers no request with a route of the test, page route or context route,
+ * and leaves the request pending until the page is gone. Chromium and Firefox drop the save of the app with the page; WebKit
+ * sends it to the server, with the whole state of the page. No stub can be asked then, and no test is running to be told, so
+ * the context goes offline while the stubs still answer. Playwright calls `context.close()` right after the test and its hooks, and a spec that makes its
+ * own context calls it too, so the call is the one place that every test passes. Nothing is waited for: a save that is cut
+ * is a save of a page that nobody reads.
+ * @param {import('@playwright/test').BrowserContext} context
+ */
+function cutNetworkAtClose(context) {
+    if (cutContexts.has(context)) return;
+    cutContexts.add(context);
+    const close = context.close.bind(context);
+    context.close = async (...args) => {
+        // It rejects when the context is closed already, and then there is nothing left to cut.
+        await context.setOffline(true).catch(() => {});
+        return close(...args);
+    };
 }
 
 /** The payload of a request, or one that counts as a write when the body is not JSON. */
@@ -206,6 +232,7 @@ export async function stubWrites(page, { titlePath = [] } = {}) {
     if (!conversationPrefixes.has(context)) conversationPrefixes.set(context, `qa-${randomUUID().slice(0, 8)}-`);
     await isolateConversations(context, conversationPrefixes.get(context));
     guardWrites(context, stubs);
+    cutNetworkAtClose(context);
     // The safety defaults hide toasts so that none covers the page under test. `showToasts()` in `helpers/maintainer-server.js` shows them again.
     await page.addInitScript(() => {
         document.addEventListener('DOMContentLoaded', () => {
