@@ -40,7 +40,7 @@
 
 ## Toolbar size
 
-- **Rule:** Mark an action that belongs only in the message menu with `menuOnly: true` in the action list of `timeline-render.js`, so the toolbar never draws it. The toolbar shares the bubble's grid cell (`grid-area: 1 / 1`), so its padding and button size set the minimum height of every single-line bubble.
+- **Rule:** Mark an action that belongs only in the message menu with `menuOnly: true` in the action list of `timeline-render.js`, so the toolbar never draws it. The toolbar of a message with a name row shares the bubble's grid cell, so its size sets the minimum height of a single-line bubble; a continuation's toolbar is out of the layout.
 - **Why:** One more visible button wraps the expanded toolbar over the message above.
 - **Guard:** partial: `tests/message-selection.e2e.js` (the toolbar is under 48px high with every action expanded; Select Message is hidden). No test covers the bubble height.
 

@@ -1564,8 +1564,9 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
 }
 
 /* The message toolbar is an overlaid control (DESIGN.md, Avatars and Overlaid Controls): the OSD fill and ink over the bubble's
-   top-end corner. It rests above the bubble and reaches 6px into the bubble's padding, so it covers none of the text of its own
-   message. A fine pointer shows it on hover or focus; a coarse pointer has the gutter trigger instead (below). */
+   top-end corner. Here it rests above the bubble and reaches 6px into the bubble's padding, so it covers none of the text of its
+   own message; a message that continues a group places it below. A fine pointer shows it on hover or focus; a coarse pointer
+   has the gutter trigger instead (below). */
 .sb-conversation-message-actions {
     --sb-osd-focus-color: color-mix(in srgb, var(--sb-accent) 50%, white);
     --sb-osd-focus-ring: inset 0 0 0 2px var(--sb-osd-focus-color);
@@ -1588,6 +1589,34 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     transform: translate(0, calc(6px - 100%));
     transition: opacity var(--sb-transition-fast);
     z-index: var(--sb-z-raised, 10);
+}
+
+/* A message that continues a group has the bubble of the same sender 2px above it, so the lifted toolbar would cover that
+   bubble's last line. Its toolbar rests beside its own bubble instead, at the bubble's top, on the side away from the avatar
+   column (the start side of an own message), and it leaves the layout, so the bubble keeps its own size. The room beside a
+   bubble is not known to CSS, so message-menu.js sets --sb-toolbar-pull to the distance that keeps the toolbar inside the row.
+   Where the bubble leaves no room, the toolbar overlaps the top corner of its own bubble and never the bubble above. */
+/* Before a pull is set, the toolbar of a wide bubble lies past the end of the row, invisible. The row clips it, so the
+   timeline gets no hidden width to scroll to when a focus lands on a button of the toolbar. */
+.sb-conversation-message:not([data-show-header='true'], [data-role='system']) {
+    overflow-x: clip;
+}
+
+.sb-conversation-message:not([data-show-header='true'], [data-role='system']) .sb-conversation-message-content {
+    position: relative;
+}
+
+.sb-conversation-message:not([data-show-header='true'], [data-role='system']) .sb-conversation-message-actions {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(100% + var(--spacing-xs));
+    max-inline-size: min(30rem, calc(100cqw - var(--sb-conv-avatar-size) - var(--spacing-xs)));
+    transform: translateX(var(--sb-toolbar-pull, 0px));
+}
+
+.sb-conversation-message[data-role='user']:not([data-show-header='true']) .sb-conversation-message-actions {
+    inset-inline-start: auto;
+    inset-inline-end: calc(100% + var(--spacing-xs));
 }
 
 /* Where the timeline is wide enough for the whole set (447px, from the 44px avatar slot to the bubble's end), every action fits
