@@ -12,14 +12,14 @@ import { gzipSync } from 'node:zlib';
 const SUPPORTED_RUNTIMES = Object.freeze(['bun', 'node']);
 const DEFAULT_READY_TIMEOUT_MS = 120_000;
 const DEFAULT_CANCEL_TIMEOUT_MS = 5_000;
-export const DEFAULT_CHECK_TIMEOUT_MS = 30_000;
+const DEFAULT_CHECK_TIMEOUT_MS = 30_000;
 const LOG_LINES_KEPT = 80;
 const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;]*[a-zA-Z]/;
 
 // Valid 1x1 transparent PNG bytes, so image-metadata readers parse uploads without errors.
 const MINIMAL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-export const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export function createMinimalPngBuffer() {
     return Buffer.from(MINIMAL_PNG_BASE64, 'base64');
@@ -270,7 +270,7 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
  *   stop: () => Promise<void>,
  * }>}
  */
-export async function startParityServer({
+async function startParityServer({
     runtime,
     repositoryRoot = REPOSITORY_ROOT,
     readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
@@ -580,7 +580,7 @@ async function readUntil(reader, predicate, timeoutMs = 5_000) {
     return collected;
 }
 
-export async function runParityChecks(server, upstream, { onCheckPass = null, checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS } = {}) {
+async function runParityChecks(server, upstream, { onCheckPass = null, checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS } = {}) {
     /** @type {{ token: string, cookie: string } | null} */
     let session = null;
 

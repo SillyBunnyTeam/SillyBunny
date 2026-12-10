@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 export const ALLOWLIST_PATH = fileURLToPath(new URL('../../fixtures/parity-allowlist.json', import.meta.url));
 export const RATCHET_PATH = fileURLToPath(new URL('../../fixtures/parity-allowlist-counts.json', import.meta.url));
 
-export const FILE_VERSION = 1;
+const FILE_VERSION = 1;
 
 /**
  * @param {string} [file] `SB_PARITY_ALLOWLIST` when set, else the fixture.

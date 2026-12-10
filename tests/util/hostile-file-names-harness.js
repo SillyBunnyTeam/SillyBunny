@@ -13,7 +13,7 @@ import { setConfigFilePath } from '../../src/util.js';
 
 export const USER_HANDLE = 'default-user';
 export const OUTSIDE_FILE_TEXT = 'outside-file-contents';
-export const OUTSIDE_LISTING_NAME = 'outside-listing-entry.png';
+const OUTSIDE_LISTING_NAME = 'outside-listing-entry.png';
 export const SEED_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=', 'base64');
 
 const BOUNDARY = 'hostile-file-names-boundary';

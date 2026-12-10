@@ -461,7 +461,7 @@ export function createLoopbackNetworkGuard({ getFakeServer, getAllowedPorts = ()
     };
 }
 
-export function createEphemeralUserDirs(prefix = 'sillybunny-lower-risk-') {
+function createEphemeralUserDirs(prefix = 'sillybunny-lower-risk-') {
     const tempRoot = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), prefix));
     const userRoot = path.join(tempRoot, 'user');
     const directories = {

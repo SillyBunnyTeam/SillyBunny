@@ -6,7 +6,7 @@
  * result does not depend on it at the desktop size only.
  */
 
-export const QUICK_MATRIX = process.env.SB_QUICK_MATRIX === '1';
+const QUICK_MATRIX = process.env.SB_QUICK_MATRIX === '1';
 
 export const DESKTOP = { width: 1440, height: 900 };
 export const PHONE = { width: 390, height: 844 };

@@ -12,7 +12,7 @@ export const ITEM = '.sb-conversation-list-item';
 export const SECTION = '.sb-conversation-list-section';
 export const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';
 export const MAIN_MENU = '[data-sb-conversation-action="open-main-menu"]';
-export const FOLDERS_ROUTE = '/api/sillybunny-conversation/folders';
+const FOLDERS_ROUTE = '/api/sillybunny-conversation/folders';
 const BASE_TIME = Date.UTC(2026, 8, 30, 12, 0, 0);
 const minutes = count => BASE_TIME + count * 60_000;
 

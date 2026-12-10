@@ -17,7 +17,7 @@ export const BAR = [
     { property: 'alignItems', value: 'center', ifDisplay: IF_FLEX, source: 'census' },
 ];
 
-export const SHELL_TITLE = '#sb-topbar-title, .sb-brand-title, .sb-settings-title, #sb-settings-sidebar-title';
+const SHELL_TITLE = '#sb-topbar-title, .sb-brand-title, .sb-settings-title, #sb-settings-sidebar-title';
 
 /** A class that holds "title" also holds it in "subtitle" and "titles" (the wrapper of a title and its subtitle), which are not titles. */
 const OWN_TITLE = `:scope :is(h1, h2, h3, input[class*="title" i], input[class*="name" i], [class*="title" i]:not([class*="subtitle" i]):not([class*="titles" i]):not([class*="button" i]), [class*="name" i]:not(button)):not(:is(${SHELL_TITLE}))`;

@@ -20,8 +20,6 @@ const ROTATING = new Set(['Here be dragons', 'Otterly empty', 'Kiwibunga', 'Pump
 /** An icon name (`eye-slash`, `filter-list`) or a path (`/user/files/x`) is code, whatever file holds it. */
 const IDENTIFIER = /^(?:[a-z][a-z0-9]*(?:-[\w${}]+)*|\/[\w./${}-]+)$/;
 
-export const ORIGINS = Object.freeze(['foreign', 'data', 'upstream', 'sillybunny']);
-
 /**
  * @param {{ tree?: { strings: string[], foreign: string[], content?: string[] }, upstream?: { strings: string[] } | null }} [sets] The sets to read; the
  *   defaults are built (and cached) from the working tree and the upstream base commit.

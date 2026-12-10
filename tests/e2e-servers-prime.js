@@ -154,7 +154,7 @@ export function copyPrimedUserFiles(dataRoot, handle) {
  * @param {string} [browserName]
  * @param {{ workerCount?: number, isolateAccounts?: boolean, writeStorageState?: boolean }} [options]
  */
-export async function primeServerList(servers, browserName = 'chromium', options = {}) {
+async function primeServerList(servers, browserName = 'chromium', options = {}) {
     const {
         workerCount = 1,
         isolateAccounts = false,

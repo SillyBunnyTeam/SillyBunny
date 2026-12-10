@@ -55,7 +55,7 @@ export async function startConversationServer() {
  * @param {object} [overrides] Replaces members of the adapter.
  * @returns {object} The adapter of the data module, over `fetch`, with a clock that the test moves.
  */
-export function createRouteAdapter(baseUrl, overrides = {}) {
+function createRouteAdapter(baseUrl, overrides = {}) {
     const clock = overrides.clock ?? createManualClock();
     return {
         async fetchJson(path, body, options = {}) {
@@ -97,7 +97,7 @@ export function createRouteAdapter(baseUrl, overrides = {}) {
  * A clock whose timers fire only in `advance()`. `now()` starts at a fixed time.
  * @param {number} [start]
  */
-export function createManualClock(start = Date.UTC(2026, 5, 1, 12, 0, 0)) {
+function createManualClock(start = Date.UTC(2026, 5, 1, 12, 0, 0)) {
     let time = start;
     let nextId = 1;
     const timers = new Map();

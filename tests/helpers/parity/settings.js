@@ -36,7 +36,7 @@ export const GROUP_HEADING = [
 ];
 
 /** The description under a group heading: the Caption role at regular weight (DESIGN.md Typography). */
-export const GROUP_DESCRIPTION = [
+const GROUP_DESCRIPTION = [
     { property: 'fontSize', token: '--sb-type-caption', source: 'DESIGN.md' },
     { property: 'fontWeight', value: '400', source: 'DESIGN.md' },
 ];

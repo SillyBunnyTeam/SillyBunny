@@ -425,7 +425,7 @@ export async function scrollMessageNearTop(page, messageId, offsetTop = 24) {
 }
 
 /** Scrolls the chat by `delta` pixels (negative moves up through history) and sends the scroll event that a wheel or a touch would. */
-export async function scrollChatBy(page, delta) {
+async function scrollChatBy(page, delta) {
     await page.evaluate((distance) => {
         const chat = document.querySelector('#chat');
 

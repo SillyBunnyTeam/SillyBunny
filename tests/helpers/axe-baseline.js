@@ -23,7 +23,7 @@ export const BASELINE_VERSION = 1;
 export const BASELINE_PATH = fileURLToPath(new URL('../fixtures/axe-baseline.json', import.meta.url));
 export const SECTIONS = Object.freeze(['upstream', 'sillybunny']);
 /** The variant axes of a scan. A record names one of them only where the violation does not occur on every value. */
-export const DIMENSIONS = Object.freeze(['theme', 'viewport', 'backend']);
+const DIMENSIONS = Object.freeze(['theme', 'viewport', 'backend']);
 
 export const UPDATE_VARIABLE = 'SURFACE_AXE_UPDATE';
 export const ALLOW_VARIABLE = 'SURFACE_AXE_ALLOW_SILLYBUNNY';

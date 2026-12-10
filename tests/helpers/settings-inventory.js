@@ -17,16 +17,16 @@ export const KINDS = Object.freeze(['switch', 'checkbox', 'select', 'number', 'r
  * Where a control is when the page is open: `visible` without opening anything, `expander` once the expanders are open,
  * `hidden` when it is in the page but not shown for this backend or state (another provider's key field, a mobile-only row, a popup's form).
  */
-export const WHERES = Object.freeze(['visible', 'expander', 'hidden']);
+const WHERES = Object.freeze(['visible', 'expander', 'hidden']);
 
 /** How a control was identified, from the strongest: the element id, the `name`, a `data-*` hook, the row's editor field, the accessible name. */
-export const IDENTITY_KINDS = Object.freeze(['id', 'name', 'data', 'field', 'label']);
+const IDENTITY_KINDS = Object.freeze(['id', 'name', 'data', 'field', 'label']);
 
 /** The kinds whose value the round trip changes through the control the user sees. */
 export const ROUND_TRIP_KINDS = Object.freeze(['switch', 'checkbox', 'select', 'number', 'range', 'text', 'textarea', 'radio']);
 
 /** The kinds that the spec must round-trip whatever else is recorded (the rest are best effort and may be an exception). */
-export const REQUIRED_ROUND_TRIP_KINDS = Object.freeze(['switch', 'select', 'number', 'range']);
+const REQUIRED_ROUND_TRIP_KINDS = Object.freeze(['switch', 'select', 'number', 'range']);
 
 const DRIVERS = new Set(['select-row', 'select2', 'label']);
 const SECTION_KEY = /^(?<surface>[a-z0-9.-]+)(?:@(?<backend>[a-z0-9-]+)(?::(?<source>[A-Za-z0-9_.-]+))?|#(?<state>[a-z0-9-]+))?$/;

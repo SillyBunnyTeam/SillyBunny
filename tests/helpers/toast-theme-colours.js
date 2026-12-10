@@ -39,7 +39,7 @@ const LIGHT_SURFACE_LUMINANCE = 0.36;
 /** WCAG 2.2 success criterion 1.4.3, for text. */
 export const TEXT_CONTRAST = 4.5;
 /** WCAG 2.2 success criterion 1.4.11, for the glyph that carries a status and for a control's icon. */
-export const GRAPHIC_CONTRAST = 3;
+const GRAPHIC_CONTRAST = 3;
 
 export const STATUS_KINDS = Object.freeze(['error', 'warning', 'success']);
 

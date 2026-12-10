@@ -27,7 +27,7 @@ import { settle } from './surfaces/settle.js';
 /* eslint-disable no-await-in-loop -- a keyboard walk is sequential by nature: each press depends on where the focus is */
 
 /** The stops of one walk before it is cut. A surface with more is a gap of its own (a long run of Tab stops), and what lies beyond is not judged. */
-export const WALK_LIMIT = 60;
+const WALK_LIMIT = 60;
 /** The controls that a ring check confirms with pixels, and the presses of an arrow chain. Counts, so that a run is the same every time. */
 const PIXEL_SUSPECTS = 40;
 const ARROW_CHAIN = 80;

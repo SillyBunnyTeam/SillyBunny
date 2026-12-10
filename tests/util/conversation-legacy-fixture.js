@@ -146,7 +146,7 @@ export const NON_DEFAULT_REMOVED_SETTINGS = Object.freeze({
 });
 
 /** Values that differ from the defaults for every key that S5.6 keeps per conversation. */
-export const NON_DEFAULT_KEPT_SETTINGS = Object.freeze({
+const NON_DEFAULT_KEPT_SETTINGS = Object.freeze({
     proactive_messaging: true,
     inactivity_threshold: 90,
     max_followups: 2,

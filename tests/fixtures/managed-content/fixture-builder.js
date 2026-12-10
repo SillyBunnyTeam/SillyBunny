@@ -97,7 +97,7 @@ export function createCardFile({ seed = 1, card = createCard() } = {}) {
 }
 
 /** The bytes of the smallest valid lossless WebP, for sprite files that nothing decodes. */
-export const SPRITE_FILE = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
+const SPRITE_FILE = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64');
 
 /**
  * A sprite file that differs from every other `variant` and from {@link SPRITE_FILE}.
