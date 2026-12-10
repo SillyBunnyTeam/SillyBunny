@@ -188,7 +188,7 @@ describe('a page with writes: \'real\'', () => {
     });
 });
 
-describe('a context of stubbed writes that closes', () => {
+describe('a context that closes after bootApp()', () => {
     test('goes offline before it closes, so that a save that falls due after the test finds no network', async () => {
         const context = createFakeContext();
         const page = createFakePage({ context });
@@ -246,13 +246,13 @@ describe('a context of stubbed writes that closes', () => {
         expect(context.calls.filter(([name]) => name === 'close')).toHaveLength(2);
     });
 
-    test('is left online with writes: \'real\', which has no stubs to protect', async () => {
+    test('goes offline with writes: \'real\' too, because the spec may answer its saves with a route of its own', async () => {
         const context = createFakeContext();
         const page = createFakePage({ context });
         await bootApp(page, { writes: 'real' });
 
         await context.close();
 
-        expect(context.calls).toEqual([['close', undefined]]);
+        expect(context.calls).toEqual([['setOffline', true], ['close', undefined]]);
     });
 });

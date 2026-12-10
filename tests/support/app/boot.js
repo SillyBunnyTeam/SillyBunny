@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 import { answerFirstRunWelcome, applyWelcomeSettings } from '../../helpers/welcome-dialog.js';
 import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
-import { hasStubbedWrites, stubWrites } from './writes.js';
+import { cutNetworkAtClose, hasStubbedWrites, stubWrites } from './writes.js';
 
 /*
  * The one way a SillyBunny spec starts the app. It installs the answers that the spec asked for before the page loads,
@@ -232,7 +232,8 @@ export async function waitUntilReady(page, { timeout = DEFAULT_TIMEOUT } = {}) {
  *   characters, presets, secrets or agents without sending it to the server, hides toasts (`showToasts()` of
  *   `helpers/maintainer-server.js` shows them again), and gives the pages of its context conversations of their own;
  *   the settings answer then says that the first run is over, because no save can store its end. `'real'` lets writes reach
- *   the account of the worker, and leaves the account's own first-run state.
+ *   the account of the worker, and leaves the account's own first-run state. With either, the context goes offline as its
+ *   close begins, so a save that falls due after the test reaches no server (see `cutNetworkAtClose()` in `writes.js`).
  * @param {'openai' | 'textgenerationwebui' | 'novel' | 'koboldhorde' | 'kobold'} [options.backend] The `main_api` of the
  *   settings. Prompt rows and sampler pages show only for the backend that owns them.
  * @param {SettingsPatch | SettingsPatch[]} [options.settings] Edits the parsed `settings` of the answer, and the other fields
@@ -252,6 +253,9 @@ export async function bootApp(page, options) {
     const { writes, backend, settings, firstRun, timeout = DEFAULT_TIMEOUT, path = '/' } = options;
     bootedPages.set(page, { firstRun, timeout, failure: null });
     armFailure(page);
+    // A spec with `writes: 'real'` often answers its own saves with a route of the page. Once the context closes, that route
+    // stops answering, so the save that falls due then must find no network, as with stubbed writes.
+    cutNetworkAtClose(page.context());
     if (writes === 'stubbed') {
         await stubWrites(page, { titlePath: testTitlePath() });
     }
