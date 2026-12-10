@@ -1479,16 +1479,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(reopened.picker).toBeHidden();
     });
 
-    test(`selection gestures, ranges and all filtered pages preserve the chat at ${viewport.width}px`, async ({ page }) => {
+    test(`a click, a Shift range and typed keys in selection mode preserve the chat at ${viewport.width}px`, async ({ page }) => {
         await prepareList(page, viewport);
         const before = await chatState(page);
-        const total = await page.evaluate(async () => (await import('/script.js')).characters.length);
-        await page.evaluate(async () => {
-            const { eventSource, event_types } = await import('/scripts/events.js');
-            window.__sbSelectionEvents = [];
-            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_BEFORE, state => { window.__sbSelectionEvents.push(['before', state]); });
-            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_AFTER, state => { window.__sbSelectionEvents.push(['after', state]); });
-        });
         await enterSelection(page);
         await expect(list(page).locator('.sb-character-list__header')).toBeHidden();
         await expect(list(page).locator('.sb-character-list__filters')).toBeHidden();
@@ -1509,6 +1502,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(listRows(page, 'characters')).toHaveCount(visibleCharacterCount);
         }
         expect(await chatState(page)).toEqual(before);
+    });
+
+    test(`Select All holds across pages, and Escape ends the selection and returns the focus at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
+        const total = await page.evaluate(async () => (await import('/script.js')).characters.length);
+        await page.evaluate(async () => {
+            const { eventSource, event_types } = await import('/scripts/events.js');
+            window.__sbSelectionEvents = [];
+            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_BEFORE, state => { window.__sbSelectionEvents.push(['before', state]); });
+            eventSource.on(event_types.CHARACTER_GROUP_OVERLAY_STATE_CHANGE_AFTER, state => { window.__sbSelectionEvents.push(['after', state]); });
+        });
+        await enterSelection(page);
         await list(page).getByRole('button', { name: 'Select All', exact: true }).click();
         await expect(list(page).locator('.sb-selection-title')).toHaveText(`${total} selected`);
         await showMore(page).click();
@@ -1519,12 +1524,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect(list(page)).toHaveAttribute('data-selection-mode', 'false');
         await expect(list(page).locator('.sb-character-list__header [data-action-id="more"]')).toBeFocused();
         await expect.poll(() => page.evaluate(() => window.__sbSelectionEvents)).toEqual([['before', 1], ['after', 1], ['before', 0], ['after', 0]]);
+    });
+
+    test(`a right click on a row starts the selection, and Escape returns the focus to the row at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
         const row = listRows(page, 'characters').first();
         await row.locator('.ch_name').click({ button: 'right' });
         await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');
         await expect(list(page).locator('.sb-selection-title')).toHaveText('1 selected');
         await page.keyboard.press('Escape');
         await expect(row).toBeFocused();
+    });
+
+    test(`the grid layout draws a selection check that selects its row, and another view ends the selection at ${viewport.width}px`, async ({ page }) => {
+        await prepareList(page, viewport);
+        const before = await chatState(page);
         await chooseSortItem(page, 'Grid');
         await enterSelection(page);
         const check = listRows(page, 'characters').first().locator('.sb-selection-check');
