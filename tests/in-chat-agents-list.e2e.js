@@ -536,20 +536,31 @@ for (const width of [1440, 768, 390, 360]) {
 }
 
 for (const width of [1440, 390]) {
-    test(`${width}px template draft stays unsaved, Added opens existing copy and sole-copy Delete removes the row`, async ({ page, baseURL }) => {
-        const { root, writes, saves, errors } = await openAgents(page, baseURL, width);
+    /** Saves a new agent made from a template and returns to the list, where its row is. */
+    const saveTemplateAgent = async (page, root, saves) => {
         const name = await chooseAgentTemplate(page, root);
-        await expect(root.locator('.ica-agent-detail')).toBeVisible();
-        await expect(page.locator('dialog[open]')).toHaveCount(0);
-        await back(root);
-        expect(saves()).toHaveLength(0);
-        await chooseAgentTemplate(page, root, { name });
         await root.locator('.ica-agent-detail').getByRole('button', { name: 'Save', exact: true }).click();
         await expect.poll(() => saves().length).toBe(1);
         const id = JSON.parse(saves()[0].body).id;
         await back(root);
         const saved = root.locator(`[data-sb-list-key="agent:${id}"]`);
         await expect(saved).toHaveAttribute('data-saved', 'true');
+        return { saved, name };
+    };
+
+    test(`${width}px a template draft stays unsaved until Save`, async ({ page, baseURL }) => {
+        const { root, saves, errors } = await openAgents(page, baseURL, width);
+        await chooseAgentTemplate(page, root);
+        await expect(root.locator('.ica-agent-detail')).toBeVisible();
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await back(root);
+        expect(saves()).toHaveLength(0);
+        expect(errors).toEqual([]);
+    });
+
+    test(`${width}px a template that is already Added opens its existing copy`, async ({ page, baseURL }) => {
+        const { root, saves, errors } = await openAgents(page, baseURL, width);
+        const { name } = await saveTemplateAgent(page, root, saves);
         await menu(page, root, 'Add Agent');
         await page.getByRole('menuitem', { name: 'New Agent From Template…', exact: true }).click();
         const picker = page.getByRole('dialog', { name: 'New Agent From Template', exact: true });
@@ -560,6 +571,12 @@ for (const width of [1440, 390]) {
         await expect(root.locator('.ica-agent-detail').getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
         await back(root);
         expect(saves()).toHaveLength(1);
+        expect(errors).toEqual([]);
+    });
+
+    test(`${width}px Delete of the sole copy of a template agent asks first and removes the row`, async ({ page, baseURL }) => {
+        const { root, writes, saves, errors } = await openAgents(page, baseURL, width);
+        const { saved } = await saveTemplateAgent(page, root, saves);
         await menu(page, saved, 'Agent Menu');
         await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
         await expect(page.locator('dialog[open] .popup-button-cancel')).toBeFocused();
@@ -570,8 +587,8 @@ for (const width of [1440, 390]) {
         expect(errors).toEqual([]);
     });
 
-    test(`${width}px selection deduplicates Pinned; filtered Select All includes saved rows only and Delete is guarded`, async ({ page, baseURL }) => {
-        const { root, writes, saves } = await openAgents(page, baseURL, width);
+    test(`${width}px the selection check of a row is a round check that a click sets and clears`, async ({ page, baseURL }) => {
+        const { root } = await openAgents(page, baseURL, width);
         await selectMode(page, root);
         const selectionCheck = root.locator('.ica-agent-row[data-agent-id="qa-bravo"] .sb-selection-check');
         await selectionCheck.locator('xpath=..').click();
@@ -612,6 +629,11 @@ for (const width of [1440, 390]) {
         }
         await selectionCheck.locator('xpath=..').click();
         await expect(selectionCheck).not.toBeChecked();
+    });
+
+    test(`${width}px selection deduplicates Pinned; filtered Select All includes saved rows only and Delete is guarded`, async ({ page, baseURL }) => {
+        const { root, writes, saves } = await openAgents(page, baseURL, width);
+        await selectMode(page, root);
         await root.locator('[data-sb-list-key="pinned:agent:qa-alpha"]').click();
         await expect(root.locator('.sb-selection-title')).toHaveText('1 selected');
         await expect(root.locator('[data-sb-list-key="agent:qa-alpha"] .sb-selection-check')).toBeChecked();
