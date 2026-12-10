@@ -47,6 +47,17 @@ async function readHeaderHover(button) {
     }));
 }
 
+async function readBackgroundToken(page, token) {
+    return page.evaluate(variable => {
+        const probe = document.createElement('button');
+        probe.style.backgroundColor = `var(${variable})`;
+        document.body.append(probe);
+        const backgroundColor = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return backgroundColor;
+    }, token);
+}
+
 async function readColorToken(page, token) {
     return page.evaluate(variable => {
         const probe = document.createElement('span');
@@ -157,13 +168,14 @@ test.describe('character list and editor header icon parity', () => {
         test(`${theme} Persona and World Info header icons use the shared hover fill and Chat Archive corner shape`, async ({ page }) => {
             await setTheme(page, theme);
             const archiveRadius = await page.locator('#sbca_drawer_button').evaluate(node => getComputedStyle(node).borderRadius);
-            const hoverFill = await page.evaluate(() => {
-                const probe = document.createElement('button');
-                probe.style.backgroundColor = 'var(--sb-flat-hover-bg)';
-                document.body.append(probe);
-                const backgroundColor = getComputedStyle(probe).backgroundColor;
-                probe.remove();
-                return backgroundColor;
+            // A button that is pressed keeps its checked fill under the pointer, as a checked toggle button does.
+            const hoverFills = {
+                false: await readBackgroundToken(page, '--sb-flat-hover-bg'),
+                true: await readBackgroundToken(page, '--sb-flat-selected-hover-bg'),
+            };
+            const expectedHover = async (button, borderRadius) => ({
+                backgroundColor: hoverFills[(await button.getAttribute('aria-pressed')) === 'true'],
+                borderRadius,
             });
 
             await openPage(page, 'characters:persona');
@@ -175,7 +187,7 @@ test.describe('character list and editor header icon parity', () => {
             for (let index = 0; index < await personaButtons.count(); index++) {
                 const button = personaButtons.nth(index);
                 await expect(button).toBeEnabled();
-                await expect.poll(() => readHeaderHover(button)).toEqual({ backgroundColor: hoverFill, borderRadius: archiveRadius });
+                await expect.poll(() => readHeaderHover(button)).toEqual(await expectedHover(button, archiveRadius));
             }
 
             await openPage(page, 'characters:world-info');
@@ -191,7 +203,7 @@ test.describe('character list and editor header icon parity', () => {
             for (let index = 0; index < await worldInfoButtons.count(); index++) {
                 const button = worldInfoButtons.nth(index);
                 await expect(button).toBeEnabled();
-                await expect.poll(() => readHeaderHover(button)).toEqual({ backgroundColor: hoverFill, borderRadius: archiveRadius });
+                await expect.poll(() => readHeaderHover(button)).toEqual(await expectedHover(button, archiveRadius));
             }
         });
     }
