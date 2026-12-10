@@ -72,4 +72,4 @@
 
 - **Rule:** Publish a new file with `publishNewFile()` (`src/sillybunny-publish-file.js`), or fall back to a copy when `fs.linkSync` fails with `EPERM`, `ENOTSUP`, `EXDEV` or `ENOSYS`, as `HARDLINK_FALLBACK_ERROR_CODES` does in `src/chat-io-fastpath.js`.
 - **Why:** exFAT and some Android storage refuse hard links, and a bare `linkSync` then throws and the write fails.
-- **Guard:** partial: `tests/unit/sillybunny-publish-file.test.js` (the helper); `src/durable-file-write.js` links with only an `EEXIST` branch.
+- **Guard:** partial: `tests/unit/sillybunny-publish-file.test.js` (the helper); `tests/util-durable-write.test.js` (the recovery link of `src/durable-file-write.js`); no test finds a new bare `fs.linkSync`.
