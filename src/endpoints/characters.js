@@ -21,6 +21,8 @@ import { invalidateThumbnail, generateThumbnail } from './thumbnails.js';
 import { importRisuSprites } from './sprites.js';
 import { getChatInfo } from './chats.js';
 import { ByafParser } from '../byaf.js';
+// SillyBunny: names a backslash as a path separator on Windows only.
+import { hasPathSeparator } from '../path-containment.js';
 import { CharXParser, persistCharXAssets } from '../charx.js';
 import { getSuspiciousEmptyCharacterDefinitionFields } from '../character-save-guard.js';
 // SillyBunny: the simple chat listing reads the date of the last message from the end of each file.
@@ -102,7 +104,7 @@ const resolveCharacterAvatarPath = (directory, avatar) => {
     const avatarPath = path.resolve(charactersDirectory, avatar);
     return path.dirname(avatarPath) === charactersDirectory ? avatarPath : null;
 };
-// SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory.
+// SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory. A backslash is a plain character of the name off Windows, so a card file that holds one keeps its folder.
 /**
  * Resolves a single folder name to a direct child directory inside a parent directory.
  * @param {string} parentRoot Parent directory path
@@ -114,8 +116,7 @@ const resolveDirectChildDirectory = (parentRoot, childName) => {
         typeof childName !== 'string'
         || !childName
         || childName.includes('\0')
-        || childName.includes('/')
-        || childName.includes('\\')
+        || hasPathSeparator(childName)
         || path.basename(childName) !== childName
         || childName === '.'
         || childName === '..'
@@ -138,8 +139,7 @@ const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
         typeof avatarOrStem !== 'string'
         || !avatarOrStem
         || avatarOrStem.includes('\0')
-        || avatarOrStem.includes('/')
-        || avatarOrStem.includes('\\')
+        || hasPathSeparator(avatarOrStem)
     ) {
         return null;
     }

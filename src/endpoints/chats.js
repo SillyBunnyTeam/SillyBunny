@@ -12,6 +12,7 @@ import _ from 'lodash';
 
 import { acquireChatFileLock, acquireChatFileLocks } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
+import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: bounded chat state/info/dedupe caches, crash-safe in-place writer, and backup pruning helpers.
@@ -1532,7 +1533,8 @@ export function getGroupChatPath(groupChatsDirectory, chatId) {
  * @returns {{ characterName: string, directoryPath: string } | null} Resolved folder details, or null when invalid
  */
 function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
-    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || avatarUrl.includes('/') || avatarUrl.includes('\\')) {
+    // SillyBunny: a backslash is an ordinary name character off Windows, so a card file that holds one keeps its chats folder, as upstream's validator allows.
+    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || hasPathSeparator(avatarUrl)) {
         return null;
     }
 
