@@ -22,7 +22,7 @@ export const DEBUG_PACKAGE = 'io.github.sillybunnyteam.sillybunny.debug';
 export const REMOTE_CHECKOUT_REL = 'files/SillyBunny';
 
 /** Top-level paths permitted to sync into the device checkout (never user data, secrets, or node_modules). */
-export const ALLOWED_SYNC_PREFIXES = Object.freeze([
+const ALLOWED_SYNC_PREFIXES = Object.freeze([
     'public/',
     'src/',
     'default/',
@@ -32,7 +32,7 @@ export const ALLOWED_SYNC_PREFIXES = Object.freeze([
     'start.sh',
 ]);
 
-export const FORBIDDEN_SYNC_SEGMENTS = Object.freeze([
+const FORBIDDEN_SYNC_SEGMENTS = Object.freeze([
     '.git',
     'node_modules',
     'data',
@@ -218,7 +218,7 @@ export function buildAdbPushTarArgs({ serial = null } = {}) {
  * @param {string} [repoRoot=REPO_ROOT]
  * @returns {string[]}
  */
-export function discoverChangedSyncFiles(repoRoot = REPO_ROOT) {
+function discoverChangedSyncFiles(repoRoot = REPO_ROOT) {
     const result = spawnSync('git', ['status', '--porcelain=v1', '-uall', '--', 'public', 'src', 'default', 'scripts', 'server.js', 'start.sh'], {
         cwd: repoRoot,
         encoding: 'utf8',

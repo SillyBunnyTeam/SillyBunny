@@ -76,7 +76,7 @@ export function focusConversationInput() {
     }
 }
 
-export async function waitForAutoWorker() {
+async function waitForAutoWorker() {
     const startTime = Date.now();
 
     while (conversationState.autoWorkerBusy) {
@@ -89,7 +89,7 @@ export async function waitForAutoWorker() {
     }
 }
 
-export async function waitForRoleplayGeneration() {
+async function waitForRoleplayGeneration() {
     const startTime = Date.now();
     while (is_send_press && Date.now() - startTime < AUTO_WORKER_WAIT_TIMEOUT_MS) {
         await new Promise(resolve => setTimeout(resolve, AUTO_WORKER_WAIT_POLL_MS));

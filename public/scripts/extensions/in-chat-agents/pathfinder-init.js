@@ -1,4 +1,4 @@
-import { getSettings, setSettings, isLorebookEnabled, setLorebookEnabled, clearAllTrees } from './pathfinder/tree-store.js';
+import { isLorebookEnabled, setLorebookEnabled, clearAllTrees } from './pathfinder/tree-store.js';
 import { initEntryManagerAPIs, onPathfinderWorldInfoUpdated } from './pathfinder/entry-manager.js';
 import { getSummaryMemoryState } from './pathfinder/summary-memory-store.js';
 import { initActivityFeed } from './pathfinder/activity-feed.js';
@@ -17,7 +17,6 @@ import { registerActions as registerReorganizeActions } from './pathfinder/tools
 import { registerActions as registerMergeSplitActions } from './pathfinder/tools/merge-split.js';
 import { registerActions as registerNotebookActions } from './pathfinder/tools/notebook.js';
 
-import { buildTreeFromMetadata, buildTreeWithLLM } from './pathfinder/tree-builder.js';
 import { runDiagnostics } from './pathfinder/diagnostics.js';
 
 // Pipeline system imports
@@ -111,15 +110,7 @@ export function teardownPathfinder() {
     console.info('[Pathfinder] Disabled and unregistered.');
 }
 
-export async function buildPathfinderTree(bookName, bookData, useLLM = false, llmGenerate = null) {
-    if (useLLM && llmGenerate) {
-        return await buildTreeWithLLM(bookName, bookData, llmGenerate);
-    }
-    return await buildTreeFromMetadata(bookName, bookData);
-}
-
 export { runDiagnostics };
-export { getSettings as getPathfinderSettings, setSettings as setPathfinderSettings };
 export { isLorebookEnabled, setLorebookEnabled };
 export { getPathfinderToolDefinitions };
 

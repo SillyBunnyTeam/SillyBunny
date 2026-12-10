@@ -913,7 +913,7 @@ export function formatMarkdown(report) {
     return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
 }
 
-export function formatJson(report) {
+function formatJson(report) {
     return `${JSON.stringify(report, null, 4)}\n`;
 }
 

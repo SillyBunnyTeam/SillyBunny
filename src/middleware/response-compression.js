@@ -31,7 +31,7 @@ const TEST_COMPRESSION_ENV_KEY = 'SILLYBUNNY_TEST_COMPRESSION';
 
 export const ANDROID_STATIC_COMPRESSION_CACHE_BYTES = 32 * 1024 * 1024;
 export const DESKTOP_STATIC_COMPRESSION_CACHE_BYTES = 128 * 1024 * 1024;
-export const DEFAULT_COMPRESSION_THRESHOLD_BYTES = 2048;
+const DEFAULT_COMPRESSION_THRESHOLD_BYTES = 2048;
 // Keep half of libuv's default 4-thread pool free for live I/O while static warms run in the background.
 export const MAX_CONCURRENT_STATIC_WARMS = 2;
 export const MAX_QUEUED_STATIC_WARMS = 256;
@@ -369,7 +369,7 @@ function parseEncodingQuality(rawHeader, encodingName) {
  * @param {boolean} [options.preferGzip] Prefer gzip over brotli
  * @returns {'br' | 'gzip' | null}
  */
-export function negotiateStaticEncoding(acceptEncoding, { preferGzip = isBunRuntime() } = {}) {
+function negotiateStaticEncoding(acceptEncoding, { preferGzip = isBunRuntime() } = {}) {
     const raw = Array.isArray(acceptEncoding) ? acceptEncoding.join(', ') : String(acceptEncoding || '');
     if (!raw) {
         return null;
@@ -410,7 +410,7 @@ export function getDefaultStaticCompressionCacheMaxBytes({ env = process.env, pl
  * @param {'br' | 'gzip'} encoding Compression encoding
  * @returns {string}
  */
-export function buildStaticCompressionCacheKey(filePath, size, mtimeMs, encoding) {
+function buildStaticCompressionCacheKey(filePath, size, mtimeMs, encoding) {
     return `${path.resolve(filePath)}|${size}|${Math.trunc(mtimeMs)}|${encoding}`;
 }
 

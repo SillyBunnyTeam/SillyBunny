@@ -31,7 +31,7 @@ function layoutForSheld(sheld) {
 }
 
 /** Sets `#sheld[data-sb-conversation-layout]` to `pages` (mobile, or a #sheld too narrow for two panes) or `panes`. */
-export function syncConversationLayout() {
+function syncConversationLayout() {
     const sheld = document.getElementById('sheld');
     if (!(sheld instanceof HTMLElement)) {
         return;

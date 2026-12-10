@@ -127,7 +127,6 @@ beforeAll(async () => {
         getAgentChatScopeLabel: jest.fn(() => 'Individual chat'),
         getPromptTransformMode: jest.fn(() => 'rewrite'),
         isTrackerFixAgent: jest.fn(() => false),
-        agentMatchesListTab: jest.fn(() => true),
         applyCompanionContextAccessDefaults: jest.fn(() => false),
         applyCompanionPanelDisplayDefault: jest.fn(() => false),
         applyTrackerCompanionAutoLoopDefaults: jest.fn(() => false),
@@ -255,7 +254,6 @@ beforeAll(async () => {
     }));
 
     await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/profile-utils.js', () => ({
-        buildConnectionProfileNameMap: jest.fn(() => new Map()),
         getConnectionManagerRequestService: jest.fn(() => null),
         populateConnectionProfileSelect: jest.fn(),
     }));

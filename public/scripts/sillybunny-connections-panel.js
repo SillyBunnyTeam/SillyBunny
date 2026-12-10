@@ -18,7 +18,7 @@ import { applyConnectionsGroups } from './sillybunny-connections-groups.js';
 import { eventSource, event_types } from '../script.js';
 import { animateIn, animateOut, MOTION_EASE_OUT_QUAD, MOTION_FAST, prefersReducedMotion } from './sillybunny-motion.js';
 
-export const SB_CONNECTIONS_PANEL_CLASS = 'sb-connections-panel';
+const SB_CONNECTIONS_PANEL_CLASS = 'sb-connections-panel';
 const PROFILE_DIRTY_DESCRIPTION_ID = 'sb-connections-profile-dirty-description';
 
 const SB_BACKENDS = Object.freeze([

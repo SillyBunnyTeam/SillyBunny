@@ -139,7 +139,7 @@ function updatePublicSubdirsHash(hash, rootDir) {
  * directory. `maxDepth` counts directory levels below an extension folder. Both sit far above any
  * bundled or common extension, so a real extension never reaches them.
  */
-export const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12 });
+const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12 });
 
 // `.git` has its own signature (`readGitHeadSignature`). A `node_modules` folder is not served as part of
 // the extension, and it is the one folder that is routinely large.

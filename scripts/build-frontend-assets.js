@@ -503,7 +503,7 @@ function extractModuleSpecifiers(source) {
  * @param {string[]} builtJsFiles Relative POSIX paths of built .js/.mjs assets
  * @returns {string[]} Deterministically sorted relative POSIX paths
  */
-export function collectImportMapModules(publicRoot, builtJsFiles) {
+function collectImportMapModules(publicRoot, builtJsFiles) {
     const builtSet = new Set(builtJsFiles);
     const included = new Set();
     const queue = [];
@@ -584,7 +584,7 @@ export function collectImportMapModules(publicRoot, builtJsFiles) {
  * @param {Record<string, { output: string }>} assets Built asset map
  * @returns {{ imports: Record<string, string>, scopes: Record<string, Record<string, string>> }}
  */
-export function buildImportMap(modulePaths, assets) {
+function buildImportMap(modulePaths, assets) {
     const imports = {};
     const frontendAssetsScope = {};
 

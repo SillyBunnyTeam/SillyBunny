@@ -7,7 +7,7 @@
  */
 
 /** A tick that has run for longer than this is taken to be stuck, so that one lost request cannot stop the worker for good. */
-export const DEFAULT_MAX_TICK_MS = 10 * 60 * 1000;
+const DEFAULT_MAX_TICK_MS = 10 * 60 * 1000;
 
 /**
  * @param {object} parts

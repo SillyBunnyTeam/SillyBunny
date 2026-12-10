@@ -30,7 +30,7 @@ export function getUserStatus() {
     return USER_STATUS_OPTIONS.includes(status) ? status : 'online';
 }
 
-export function normalizeUserPersonaStatus(value) {
+function normalizeUserPersonaStatus(value) {
     return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
@@ -80,7 +80,7 @@ export function getConversationPersonaName(personaId, fallback = 'User') {
  * The key under which a persona's Scenario Notes for one conversation are stored: the id of the conversation. A
  * conversation that came from the old store also has its old key, which is read as a fallback.
  */
-export function getConversationPersonaAppendixScopeKey({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getConversationPersonaAppendixScopeKey({ avatar = getCurrentCharAvatar(), groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const targetGroupId = groupId && isAvatarInConversationGroup(avatar, groupId, { personaId }) ? groupId : '';
     const key = getConversationKey(avatar, targetGroupId, { personaId });
     return key && !key.startsWith('pending:') ? key : PERSONA_APPENDICES_DEFAULT_SCOPE_KEY;

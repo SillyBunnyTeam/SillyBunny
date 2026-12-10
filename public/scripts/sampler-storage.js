@@ -1,5 +1,5 @@
 export const SELECTED_SAMPLERS_STORAGE_KEY = 'selectedSamplers';
-export const SELECTED_SAMPLERS_STORAGE_TIMEOUT_MS = 1500;
+const SELECTED_SAMPLERS_STORAGE_TIMEOUT_MS = 1500;
 
 function normalizeSelectedSamplers(value, fallback = {}) {
     return value && typeof value === 'object' ? value : fallback;

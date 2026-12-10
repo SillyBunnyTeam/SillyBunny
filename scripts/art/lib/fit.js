@@ -5,7 +5,7 @@ import { createRaster } from './raster.js';
  * The most master pixels a fit puts into one placement pixel. Past it a cell holds three or more master pixels a side,
  * so one-pixel lines and the 2+2 rings break up; such a placement needs a smaller master drawn at ratio 1.
  */
-export const LARGEST_FIT = 2;
+const LARGEST_FIT = 2;
 
 /**
  * How a master reaches its placement grid at `p` master pixels per `q` placement pixels: as it is, enlarged by a whole
