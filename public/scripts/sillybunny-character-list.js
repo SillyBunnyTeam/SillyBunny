@@ -1359,12 +1359,11 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`Sort`, [{ items: sortItems }, { title: t`View`, items: viewItems }]);
     }
 
-    /** The Search toggle and the sort button show that the list is not in its default order or view. */
+    /** The sort button shows that the list is not in its default order or view. */
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null || Boolean(power_user.charListGrid);
         sortButton.setAttribute('aria-pressed', String(altered));
-        header?.setPressed('search', altered);
     }
 
     function openListMenu(trigger) {

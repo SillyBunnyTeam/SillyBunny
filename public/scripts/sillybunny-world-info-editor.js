@@ -935,7 +935,6 @@ export function mountWorldInfoEditor(container) {
         for (const control of [newEntryButton, searchButton, filterButton]) control.disabled = !state.data;
         const altered = viewAltered(worldInfo);
         filterButton.setAttribute('aria-pressed', String(altered));
-        listHeader.setPressed('search', altered);
         listHeader.setSubtitleHidden(!state.data);
         let total = 0;
         let active = 0;

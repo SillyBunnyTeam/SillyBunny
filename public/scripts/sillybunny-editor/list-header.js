@@ -32,7 +32,7 @@
  * @param {HTMLElement[]} [options.titleBadges] Small state badges shown after the title; the caller shows and hides them. Not with `titleButton`.
  * @returns {{ element: HTMLElement, titleButton: HTMLButtonElement|null, setTitle: (text: string) => void,
  *   setSubtitle: (text: string) => void, setSubtitleHidden: (hidden: boolean) => void,
- *   button: (id: string) => HTMLButtonElement|null, setPressed: (id: string, pressed: boolean) => void,
+ *   button: (id: string) => HTMLButtonElement|null,
  *   setOverflowed: (ids: string[]) => void, destroy: () => void }}
  */
 export function createListHeader({
@@ -128,10 +128,6 @@ export function createListHeader({
             nameTitleButton();
         },
         button: id => buttons.get(id) ?? null,
-        setPressed(id, pressed) {
-            const button = buttons.get(id);
-            if (button?.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(Boolean(pressed)));
-        },
         setOverflowed(ids) {
             const overflowed = new Set(ids);
             for (const [id, button] of buttons) button.hidden = overflowed.has(id);

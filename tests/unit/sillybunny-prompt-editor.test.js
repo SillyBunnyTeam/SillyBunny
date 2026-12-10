@@ -643,7 +643,7 @@ describe('Prompt list sort', () => {
         ]);
     });
 
-    test('Title A-Z shows the prompts by name, keeps the stored order and the Agents row last, and presses both buttons', async () => {
+    test('Title A-Z shows the prompts by name, keeps the stored order and the Agents row last, and presses the sort button', async () => {
         useSortFixture();
         const column = await mountEditor();
         expect(ids(column)).toEqual(['main', 'first', 'zeta', 'marker', 'alpha', 'runtimeAgents']);
@@ -654,7 +654,12 @@ describe('Prompt list sort', () => {
         expect(fakeModel.reorder).not.toHaveBeenCalled();
         expect(accountItems.get('PromptList_SortOrder')).toBe('name-asc');
         expect(sortButton(column).getAttribute('aria-pressed')).toBe('true');
-        expect(column.querySelector('button[aria-label="Search Prompts"]').getAttribute('aria-pressed')).toBe('true');
+        const searchToggle = column.querySelector('button[aria-label="Search Prompts"]');
+        expect(searchToggle.getAttribute('aria-pressed')).toBe('false');
+        searchToggle.click();
+        expect(searchToggle.getAttribute('aria-pressed')).toBe('true');
+        searchToggle.click();
+        expect(searchToggle.getAttribute('aria-pressed')).toBe('false');
         chooseSort(column, 'Title Z-A');
         expect(ids(column)).toEqual(['zeta', 'main', 'first', 'marker', 'alpha', 'runtimeAgents']);
     });
