@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './action-sheet.js';
-import { makeCharacterCard, withoutAssistantAccount } from './assistant-library.js';
+import { makeCharacterCard, REISEN_AVATAR, withoutAssistantAccount } from './assistant-library.js';
 import {
     bootArchive,
     dialog as archiveDialog,
@@ -24,6 +24,7 @@ import { applyHomeTestSettings } from './getting-started-state.js';
 import { LANDSCAPE_PHONE, SHEET_BOUNDARY_PHONE } from './matrix.js';
 import { bootMiscDialogs, openMiscFixtureChat } from './misc-dialogs.js';
 import { bootApp } from '../support/app/boot.js';
+import { openChatFromHome } from '../support/app/chat.js';
 import { openPage } from '../support/app/open.js';
 
 export const DESKTOP = { width: 1440, height: 900 };
@@ -195,6 +196,9 @@ async function bootHome(page, baseURL, viewport, options, { firstRun = false, as
             applyHomeTestSettings(settings, firstRun ? { firstRun: true, value: null, welcome: 'never-seen' } : {});
             configureSettings(settings);
             pinAccount(settings);
+            // Home opens a chat in the mode that the account used last, and a spec of Conversation Mode on the same worker can
+            // leave Conversation there. The surfaces that start a chat from Home read the Roleplay chat.
+            settings.accountStorage = { ...settings.accountStorage, WelcomePage_LastMode: 'roleplay' };
         },
     });
     if (firstRun) {
@@ -491,12 +495,11 @@ const REISEN_CARD_KEY = 'assistant-reisen';
 async function openGreetingPictureViewer(page) {
     const start = page.locator(`#chat > .welcomePanel .sbHomeCard[data-sb-home-key="${REISEN_CARD_KEY}"] .sbHomeFootButton`).first();
     await expect(start).toBeEnabled();
-    await start.focus();
-    await pressKey(page, 'Enter');
+    // The chat is printed once for each load of the start, and a button that a later print replaces loses the focus, so the
+    // picture is focused after the last load.
+    await openChatFromHome(page, start, { avatar: REISEN_AVATAR, timeout: HOME_READY_TIMEOUT });
     const opener = page.locator('#chat .sbGreetingArt .sbGreetingArtOpen');
-    await expect(opener).toBeVisible({ timeout: HOME_READY_TIMEOUT });
-    // The chat is printed more than once while it opens, and a button that is replaced loses the focus.
-    await page.waitForTimeout(800);
+    await expect(opener).toBeVisible();
     await opener.focus();
     await pressKey(page, 'Enter');
     await waitForSurface(page, page.locator(`${OPEN_DIALOG} .sbGreetingArtLarge`));
