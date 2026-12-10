@@ -5,13 +5,14 @@ import { pipeline } from 'node:stream/promises';
 import mime from 'mime-types';
 import express from 'express';
 import sanitize from 'sanitize-filename';
-import fetch from 'node-fetch';
 
 import { UNSAFE_EXTENSIONS } from '../constants.js';
 import { clientRelativePath, isValidUrl } from '../util.js';
 // SillyBunny: validate cached asset directory listings against settled file stamps so same-tick updates miss the cache.
 import { isFileStampCurrent, statFileStamp } from '../file-stamp.js';
 import { getHostFromUrl, isHostWhitelisted } from './content-manager.js';
+// SillyBunny: download remote assets through the Bun/Node-safe untrusted fetch helper with checked redirects.
+import { discardUntrustedResponseBody, fetchUntrustedUrl } from '../provider-url-validation.js';
 
 const VALID_CATEGORIES = ['bgm', 'ambient', 'blip', 'live2d', 'vrm', 'character', 'temp'];
 
@@ -232,7 +233,8 @@ router.post('/get', async (request, response) => {
             const cacheKey = `assets:${path.resolve(folderPath)}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
-                return response.send(cachedOutput);
+                // SillyBunny: send JSON explicitly to prevent content-type sniffing.
+                return response.json(cachedOutput);
             }
 
             ensureFoldersExist(request.user.directories);
@@ -309,7 +311,8 @@ router.post('/get', async (request, response) => {
     } catch (err) {
         console.error(err);
     }
-    return response.send(output);
+    // SillyBunny: send JSON explicitly to prevent content-type sniffing.
+    return response.json(output);
 });
 
 /**
@@ -359,19 +362,31 @@ router.post('/download', async (request, response) => {
         console.info('Request received to download', url, 'to', file_path);
 
         // Download to temp
-        const res = await fetch(url);
-        if (!res.ok || res.body === null) {
-            throw new Error(`Unexpected response ${res.statusText}`);
+        // SillyBunny: use fetchUntrustedUrl so redirect hops stay inside whitelistImportDomains on both Node and Bun.
+        // The operator lists these hosts on purpose, so one may be local or on the LAN (the shipped list has localhost). The per-hop whitelist check is the boundary, not the private-address agent.
+        let res = null;
+        try {
+            res = await fetchUntrustedUrl(url, {
+                validateUrl: nextUrl => isHostWhitelisted(nextUrl.hostname),
+                allowPrivateAddresses: true,
+            });
+            if (!res.ok || res.body === null) {
+                discardUntrustedResponseBody(res);
+                throw new Error(`Unexpected response ${res.statusText}`);
+            }
+            const destination = path.resolve(temp_path);
+            // Delete if previous download failed
+            if (fs.existsSync(temp_path)) {
+                await fs.promises.unlink(temp_path);
+            }
+            const fileStream = fs.createWriteStream(destination, { flags: 'wx' });
+            // SillyBunny: pipe() leaves an error from the download body unhandled, and the file stream then never finishes.
+            // @ts-ignore
+            await pipeline(res.body, fileStream);
+        } catch (downloadError) {
+            discardUntrustedResponseBody(res);
+            throw downloadError;
         }
-        const destination = path.resolve(temp_path);
-        // Delete if previous download failed
-        if (fs.existsSync(temp_path)) {
-            await fs.promises.unlink(temp_path);
-        }
-        const fileStream = fs.createWriteStream(destination, { flags: 'wx' });
-        // SillyBunny: pipe() leaves an error from the download body unhandled, and the file stream then never finishes.
-        // @ts-ignore
-        await pipeline(res.body, fileStream);
 
         if (category === 'character') {
             const fileContent = fs.readFileSync(temp_path);
@@ -484,7 +499,8 @@ router.post('/character', async (request, response) => {
             const cacheKey = `char:${path.resolve(folderPath)}\0${name}\0${category}`;
             const cachedOutput = getCachedAssetsListing(cacheKey);
             if (cachedOutput !== null) {
-                return response.send(cachedOutput);
+                // SillyBunny: send JSON explicitly to prevent content-type sniffing.
+                return response.json(cachedOutput);
             }
 
             /** @type {Map<string, import('../file-stamp.js').FileStamp | null>} */
@@ -508,7 +524,7 @@ router.post('/character', async (request, response) => {
                 }
                 // SillyBunny: populate bounded file-stamp cache with pre-read stamps for all scanned subdirectories.
                 setCachedAssetsListing(cacheKey, dirStamps, output);
-                return response.send(output);
+                return response.json(output);
             }
 
             // Other assets
@@ -523,7 +539,7 @@ router.post('/character', async (request, response) => {
             // SillyBunny: populate bounded file-stamp cache with the pre-read stamp for the scanned directory.
             setCachedAssetsListing(cacheKey, dirStamps, output);
         }
-        return response.send(output);
+        return response.json(output);
     } catch (err) {
         console.error(err);
         return response.sendStatus(500);

@@ -25,6 +25,9 @@ beforeAll(async () => {
 
             diff_cleanupSemantic() {}
         },
+        DOMPurify: {
+            sanitize: jest.fn(value => String(value ?? '')),
+        },
     }));
 
     await jest.unstable_mockModule('../public/scripts/popup.js', () => ({

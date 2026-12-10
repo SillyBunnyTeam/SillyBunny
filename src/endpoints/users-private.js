@@ -1184,7 +1184,8 @@ router.post('/reset-step1', async (request, response) => {
         const rateLimit = await resetLimiter.get(ip);
 
         // Check for existing rate limits, but allow requesting a new code unless locked out
-        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
+        // SillyBunny: lock out as soon as consumedPoints reaches points so exhausted clients cannot request another reset code.
+        if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
             throw rateLimit;
         }
 
@@ -1216,7 +1217,8 @@ router.post('/reset-step2', async (request, response) => {
         const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
         const rateLimit = await resetLimiter.get(ip);
 
-        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
+        // SillyBunny: lock out as soon as consumedPoints reaches points so a client cannot verify a reset code after exhausting the limit.
+        if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
             throw rateLimit;
         }
 

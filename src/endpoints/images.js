@@ -90,7 +90,8 @@ router.post('/list/:folder?', (request, response) => {
         if (order === 'desc') {
             images.reverse();
         }
-        return response.send(images);
+        // SillyBunny: send the image list with response.json so Content-Type is always application/json.
+        return response.json(images);
     } catch (error) {
         console.error(error);
         return response.status(500).send({ error: 'Unable to retrieve files' });
@@ -108,7 +109,8 @@ router.post('/folders', (request, response) => {
             .filter(dirent => dirent.isDirectory())
             .map(dirent => dirent.name);
 
-        return response.send(folders);
+        // SillyBunny: send the folder list with response.json so Content-Type is always application/json.
+        return response.json(folders);
     } catch (error) {
         console.error(error);
         return response.status(500).send({ error: 'Unable to retrieve folders' });

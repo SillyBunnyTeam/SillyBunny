@@ -494,6 +494,70 @@ describe('server admin Android update gate', () => {
         expect(response.listenerCount('finish')).toBe(1);
     });
 
+    test('/update pops its auto-stash once when a step after the merge fails', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        const readStatus = fixture.git.status.getMockImplementation();
+        fixture.git.status.mockImplementation(async () => {
+            if (fixture.git.raw.mock.calls.some(([args]) => args[0] === 'merge')) {
+                throw new Error('status failed after the merge');
+            }
+            return readStatus();
+        });
+
+        const response = await invoke('/update');
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({ error: 'status failed after the merge', stashed: true, stashPopWarning: null });
+        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] === 'merge')).toHaveLength(1);
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(false);
+        expect(response.listenerCount('finish')).toBe(0);
+    });
+
+    test('/update keeps the warning of a failed pop when a later step fails', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+        const readStatus = fixture.git.status.getMockImplementation();
+        fixture.git.status.mockImplementation(async () => {
+            if (fixture.git.raw.mock.calls.some(([args]) => args[0] === 'merge')) {
+                throw new Error('status failed after the merge');
+            }
+            return readStatus();
+        });
+
+        const response = await invoke('/update');
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({
+            error: 'status failed after the merge',
+            stashed: true,
+            stashPopWarning: expect.stringContaining('after update: stash conflict'),
+        });
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(0);
+    });
+
+    test('/update pops its auto-stash once in catch when the merge fails', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        const runRaw = fixture.git.raw.getMockImplementation();
+        fixture.git.raw.mockImplementation(async args => {
+            if (args[0] === 'merge') {
+                throw new Error('merge failed before post-merge pop');
+            }
+            return runRaw(args);
+        });
+
+        const response = await invoke('/update');
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({ error: 'merge failed before post-merge pop', stashed: true, stashPopWarning: null });
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(false);
+        expect(fixture.state.dirty).toBe(true);
+        expect(response.listenerCount('finish')).toBe(0);
+    });
+
     test.each([undefined, '0', 'true'])('/update preserves non-APK git reads when mode is %j', async mode => {
         if (mode === undefined) {
             delete process.env.SILLYBUNNY_ANDROID_APP;

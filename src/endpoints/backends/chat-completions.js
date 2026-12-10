@@ -104,6 +104,8 @@ import { fetchGoogleModels, GoogleModelsHttpError } from './google-models.js';
 import { finalizeKoboldCppChatBody, getKoboldCppChatConnection, getKoboldCppChatRequest } from './koboldcpp-chat.js';
 // SillyBunny: the browser shows the provider's own message instead of only the HTTP reason.
 import { extractProviderMessage } from '../../../public/scripts/sillybunny-provider-message.js';
+// SillyBunny: validate Vertex, Azure, and Workers AI URL segments before sending provider credentials.
+import { encodeSafePathSegment, isSafeVertexRegion } from '../../provider-url-validation.js';
 
 const API_OPENAI = 'https://api.openai.com/v1';
 const API_CLAUDE = 'https://api.anthropic.com/v1';
@@ -818,6 +820,11 @@ async function sendMakerSuiteRequest(request, response) {
 
         const apiVersion = getConfigValue('gemini.apiVersion', 'v1beta');
         const responseType = (stream ? 'streamGenerateContent' : 'generateContent');
+        // SillyBunny: validate model, region, and projectId so crafted inputs cannot redirect Google or Vertex credentials.
+        const encodedModel = encodeSafePathSegment(model);
+        if (!encodedModel) {
+            return response.status(400).send({ error: true });
+        }
 
         let url;
         let headers = {
@@ -831,13 +838,21 @@ async function sendMakerSuiteRequest(request, response) {
                 // For Express mode (API key authentication), use the key parameter
                 const keyParam = authHeader.replace('Bearer ', '');
                 const region = request.body.vertexai_region || 'us-central1';
+                if (!isSafeVertexRegion(region)) {
+                    return response.status(400).send({ error: true });
+                }
                 const projectId = request.body.vertexai_express_project_id;
+                const hasProjectId = projectId !== undefined && projectId !== null && projectId !== '';
+                const encodedProjectId = hasProjectId ? encodeSafePathSegment(projectId) : null;
+                if (hasProjectId && !encodedProjectId) {
+                    return response.status(400).send({ error: true });
+                }
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com'
                     : `https://${region}-aiplatform.googleapis.com`;
-                url = projectId
-                    ? `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`
-                    : `${baseUrl}/${vertexApiVersion}/publishers/google/models/${model}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`;
+                url = encodedProjectId
+                    ? `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`
+                    : `${baseUrl}/${vertexApiVersion}/publishers/google/models/${encodedModel}:${responseType}?key=${keyParam}${stream ? '&alt=sse' : ''}`;
             } else if (authType === 'full') {
                 // For Full mode (service account authentication), use project-specific URL
                 // SillyBunny: reuse cached projectId from getVertexAIAuth instead of reading and parsing the secret twice.
@@ -858,22 +873,26 @@ async function sendMakerSuiteRequest(request, response) {
                     }
                 }
                 const region = request.body.vertexai_region || 'us-central1';
+                const encodedProjectId = encodeSafePathSegment(projectId);
+                if (!isSafeVertexRegion(region) || !encodedProjectId) {
+                    return response.status(400).send({ error: true });
+                }
                 // Handle global region differently - no region prefix in hostname
                 if (region === 'global') {
-                    url = `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                    url = `https://aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 } else {
-                    url = `https://${region}-aiplatform.googleapis.com/${vertexApiVersion}/projects/${projectId}/locations/${region}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                    url = `https://${region}-aiplatform.googleapis.com/${vertexApiVersion}/projects/${encodedProjectId}/locations/${region}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 }
                 headers['Authorization'] = authHeader;
             } else {
                 // For proxy mode, use the original URL with Authorization header
                 const baseUrl = getGoogleApiBaseUrl(apiUrl.toString(), vertexApiVersion);
-                url = `${baseUrl}/publishers/google/models/${model}:${responseType}${stream ? '?alt=sse' : ''}`;
+                url = `${baseUrl}/publishers/google/models/${encodedModel}:${responseType}${stream ? '?alt=sse' : ''}`;
                 headers['Authorization'] = authHeader;
             }
         } else {
             const baseUrl = getGoogleApiBaseUrl(apiUrl.toString(), apiVersion);
-            url = `${baseUrl}/models/${model}:${responseType}?key=${apiKey}${stream ? '&alt=sse' : ''}`;
+            url = `${baseUrl}/models/${encodedModel}:${responseType}?key=${apiKey}${stream ? '&alt=sse' : ''}`;
         }
 
         const sendRequest = requestBody => fetch(url, {
@@ -1864,7 +1883,16 @@ async function sendAzureOpenAIRequest(request, response) {
     }
 
     // 2. PREPARE THE REQUEST
-    const url = new URL(`/openai/deployments/${azure_deployment_name}/chat/completions`, azure_base_url);
+    // SillyBunny: validate the Azure deployment name as a single path segment to prevent path traversal on the Azure host.
+    const encodedDeploymentName = encodeSafePathSegment(azure_deployment_name);
+    if (!encodedDeploymentName) {
+        return response.status(400).send({
+            error: {
+                message: 'Azure OpenAI deployment name is invalid.',
+            },
+        });
+    }
+    const url = new URL(`/openai/deployments/${encodedDeploymentName}/chat/completions`, azure_base_url);
     url.searchParams.set('api-version', azure_api_version);
     const endpointUrl = url.toString();
 
@@ -2159,17 +2187,26 @@ router.post('/status', async function (request, statusResponse) {
             }
 
             const region = request.body.vertexai_region || 'us-central1';
+            // SillyBunny: validate the Vertex AI region and project ID before building the status URL.
+            if (auth.authType !== 'proxy' && !isSafeVertexRegion(region)) {
+                return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI region.' });
+            }
             const vertexHeaders = {};
             let modelsUrl;
 
             if (auth.authType === 'express') {
                 const apiKey = auth.authHeader.replace('Bearer ', '');
                 const projectId = request.body.vertexai_express_project_id;
+                const hasProjectId = projectId !== undefined && projectId !== null && projectId !== '';
+                const encodedProjectId = hasProjectId ? encodeSafePathSegment(projectId) : null;
+                if (hasProjectId && !encodedProjectId) {
+                    return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI project ID.' });
+                }
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com/v1'
                     : `https://${region}-aiplatform.googleapis.com/v1`;
-                const parent = projectId
-                    ? `projects/${projectId}/locations/${region}/publishers/google`
+                const parent = encodedProjectId
+                    ? `projects/${encodedProjectId}/locations/${region}/publishers/google`
                     : 'publishers/google';
                 modelsUrl = new URL(`${baseUrl}/${parent}/models`);
                 vertexHeaders['x-goog-api-key'] = apiKey;
@@ -2191,11 +2228,15 @@ router.post('/status', async function (request, statusResponse) {
                         return statusResponse.status(400).send({ error: true });
                     }
                 }
+                const encodedProjectId = encodeSafePathSegment(projectId);
+                if (!encodedProjectId) {
+                    return statusResponse.status(400).send({ error: true, message: 'Invalid Vertex AI project ID.' });
+                }
 
                 const baseUrl = region === 'global'
                     ? 'https://aiplatform.googleapis.com/v1'
                     : `https://${region}-aiplatform.googleapis.com/v1`;
-                modelsUrl = new URL(`${baseUrl}/projects/${projectId}/locations/${region}/publishers/google/models`);
+                modelsUrl = new URL(`${baseUrl}/projects/${encodedProjectId}/locations/${region}/publishers/google/models`);
                 vertexHeaders['Authorization'] = auth.authHeader;
             } else {
                 const apiUrl = trimTrailingSlash(request.body.reverse_proxy || API_VERTEX_AI);
@@ -2242,11 +2283,17 @@ router.post('/status', async function (request, statusResponse) {
                 console.warn('Azure OpenAI status check failed: missing config from frontend.');
                 return statusResponse.status(400).send({ error: true, message: 'Azure configuration is incomplete.' });
             }
+            // SillyBunny: validate the Azure deployment name as a single path segment to prevent path traversal on the Azure host.
+            const encodedDeploymentName = encodeSafePathSegment(azure_deployment_name);
+            if (!encodedDeploymentName) {
+                console.warn('Azure OpenAI status check failed: invalid deployment name.');
+                return statusResponse.status(400).send({ error: true, message: 'Azure deployment name is invalid.' });
+            }
             // 2) Build URLs using the URL API for consistency and robustness.
             const modelsUrl = new URL('/openai/models', azure_base_url);
             modelsUrl.searchParams.set('api-version', azure_api_version);
 
-            const chatUrl = new URL(`/openai/deployments/${azure_deployment_name}/chat/completions`, azure_base_url);
+            const chatUrl = new URL(`/openai/deployments/${encodedDeploymentName}/chat/completions`, azure_base_url);
             chatUrl.searchParams.set('api-version', azure_api_version);
 
             // Map common status codes to user-friendly error messages
@@ -2327,13 +2374,15 @@ router.post('/status', async function (request, statusResponse) {
             }
 
             try {
-                const accountId = String(request.body.workers_ai_account_id || '').trim();
-                if (!accountId) {
-                    console.warn('Cloudflare Workers AI Account ID is missing.');
+                const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+                // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+                const encodedAccountId = encodeSafePathSegment(rawAccountId);
+                if (!encodedAccountId) {
+                    console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                     return statusResponse.status(400).send({ error: true });
                 }
 
-                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/models/search`);
+                const modelsUrl = new URL(`${API_WORKERS_AI}/${encodedAccountId}/ai/models/search`);
                 modelsUrl.searchParams.set('task', 'Text Generation');
                 modelsUrl.searchParams.set('per_page', '1000');
 
@@ -2479,8 +2528,9 @@ router.post('/bias', async function (request, response) {
         const model = getTokenizerModel(String(request.query.model || ''));
 
         // no bias for claude
+        // SillyBunny: send bias maps with response.json to enforce an application/json content type.
         if (model == 'claude') {
-            return response.send(result);
+            return response.json(result);
         }
 
         let encodeFunction;
@@ -2490,7 +2540,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.error('Tokenizer not initialized:', model);
-                return response.send({});
+                return response.json({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encodeIds(text));
         } else if (webTokenizers.includes(model)) {
@@ -2498,7 +2548,7 @@ router.post('/bias', async function (request, response) {
             const instance = await tokenizer?.get();
             if (!instance) {
                 console.warn('Tokenizer not initialized:', model);
-                return response.send({});
+                return response.json({});
             }
             encodeFunction = (text) => new Uint32Array(instance.encode(text));
         } else {
@@ -2547,10 +2597,10 @@ router.post('/bias', async function (request, response) {
 
         // not needed for cached tokenizers
         //tokenizer.free();
-        return response.send(result);
+        return response.json(result);
     } catch (error) {
         console.error(error);
-        return response.send({});
+        return response.json({});
     }
 });
 
@@ -3980,12 +4030,14 @@ async function handleChatCompletionsGenerate(request, response) {
             }
         } else if (request.body.chat_completion_source === CHAT_COMPLETION_SOURCES.WORKERS_AI) {
             apiKey = readSecret(request.user.directories, SECRET_KEYS.WORKERS_AI, request.body.secret_id);
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
-            if (!accountId) {
-                console.warn('Cloudflare Workers AI Account ID is missing.');
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string' ? request.body.workers_ai_account_id.trim() : '';
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                console.warn('Cloudflare Workers AI Account ID is missing or invalid.');
                 return response.status(400).send({ error: true });
             }
-            apiUrl = `${API_WORKERS_AI}/${encodeURIComponent(accountId)}/ai/v1`;
+            apiUrl = `${API_WORKERS_AI}/${encodedAccountId}/ai/v1`;
             headers = {};
             bodyParams = {
                 repetition_penalty: request.body.repetition_penalty,
@@ -4332,13 +4384,19 @@ multimodalModels.post('/nanogpt', async (_req, res) => {
 multimodalModels.post('/workers_ai', async (req, res) => {
     try {
         const key = readSecret(req.user.directories, SECRET_KEYS.WORKERS_AI);
-        const accountId = String(req.body.workers_ai_account_id || '').trim();
+        const rawAccountId = typeof req.body.workers_ai_account_id === 'string' ? req.body.workers_ai_account_id.trim() : '';
 
-        if (!key || !accountId) {
+        if (!key || !rawAccountId) {
             return res.json([]);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?task=Text+Generation&per_page=1000`;
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            return res.sendStatus(400);
+        }
+
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search?task=Text+Generation&per_page=1000`;
         const response = await fetch(apiUrl, {
             method: 'GET',
             headers: { 'Authorization': 'Bearer ' + key },

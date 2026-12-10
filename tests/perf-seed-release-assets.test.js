@@ -194,7 +194,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
 
         expect(preamble).toMatch(/^ARG APP_HOME=\/home\/bun\/app$/m);
 
-        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine AS builder$/m);
+        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.5-alpine AS builder$/m);
         expect(builderStage).toMatch(/^ARG APP_HOME$/m);
         expect(builderStage).toMatch(/^RUN apk add --no-cache\b[^\n]*\bgcompat\b[^\n]*\bnodejs\b/m);
         expect(builderStage).not.toMatch(/--production\b|--omit(?:=|\s+)dev\b|\bNODE_ENV\s*(?:=|\s)\s*['"]?production\b/);
@@ -213,7 +213,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(builderPostCopy).toContain('node "./scripts/build-frontend-assets.js" --require-terser');
         expect(builderPostCopy).toContain('chown -R bun:bun dist');
 
-        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
+        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.5-alpine$/m);
         expect(runtimeStage).toMatch(/^ARG APP_HOME$/m);
         expect(runtimeStage).toContain('ENV NODE_ENV=production');
         expect(runtimeStage).toContain('ENV SILLYBUNNY_DOCKER=1');

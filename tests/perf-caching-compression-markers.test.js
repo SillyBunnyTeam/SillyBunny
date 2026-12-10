@@ -999,6 +999,8 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             const secondHit = await getRawHttp(url, { 'Accept-Encoding': 'gzip' });
             expect(secondHit.headers['content-encoding']).toBe('gzip');
             expect(secondHit.headers.vary).toContain('Accept-Encoding');
+            expect(secondHit.headers.etag).toBe(firstMiss.headers.etag);
+            expect(secondHit.headers.etag).toMatch(/^W\/"/);
             expect(gunzipSync(secondHit.body).toString('utf8')).toContain('export const a =');
 
             const notModified = await getRawHttp(url, {
@@ -1007,11 +1009,11 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             });
             expect(notModified.statusCode).toBe(304);
 
-            const weakNotModified = await getRawHttp(url, {
+            const strongFormNotModified = await getRawHttp(url, {
                 'Accept-Encoding': 'gzip',
-                'If-None-Match': `W/${secondHit.headers.etag}`,
+                'If-None-Match': secondHit.headers.etag.replace(/^W\//, ''),
             });
-            expect(weakNotModified.statusCode).toBe(304);
+            expect(strongFormNotModified.statusCode).toBe(304);
 
             const wildcardNotModified = await getRawHttp(url, {
                 'Accept-Encoding': 'gzip',
@@ -1190,7 +1192,8 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             });
             expect(proxiedHit.headers['content-encoding']).toBe('gzip');
             expect(proxiedHit.headers['cache-control']).toBe('no-cache');
-            expect(proxiedHit.headers.etag).toMatch(/-gzip"$/);
+            expect(proxiedHit.headers.etag).toBe(proxiedMiss.headers.etag);
+            expect(proxiedHit.headers.etag).toMatch(/^W\/"/);
             expect(proxiedHit.headers.vary).toContain('Accept-Encoding');
             expect(liveCache.stats().hits).toBeGreaterThanOrEqual(1);
             expect(gunzipSync(proxiedHit.body).toString('utf8')).toBe(payloadText);
@@ -1332,7 +1335,7 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
                     expect(response.statusCode).toBe(200);
                     expect(response.headers['content-encoding']).toBeUndefined();
                     expect(response.headers.vary).toBeUndefined();
-                    expect(response.headers.etag).not.toMatch(/-gzip"$/);
+                    expect(response.headers.etag).toMatch(/^W\/"/);
                     expect(response.body.toString('utf8')).toBe(body);
                 }
             });

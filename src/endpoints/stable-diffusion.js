@@ -17,6 +17,8 @@ import { router as imageModelsRouter } from './image-models.js';
 import { getPollinationsImageModels } from '../../public/scripts/image-model-catalogs.js';
 // SillyBunny: downloads a provider's image URL with HTTPS only, the strict agent, and size and time limits.
 import { downloadProviderImage } from '../provider-image-download.js';
+// SillyBunny: validate provider model paths and account segments before building outbound API URLs.
+import { encodeSafePathSegment, isSafePathSegment, normalizeSafeMultiSegmentPath } from '../provider-url-validation.js';
 
 /**
  * Gets the comfy workflows.
@@ -494,7 +496,8 @@ comfy.post('/vaes', async (request, response) => {
 comfy.post('/workflows', async (request, response) => {
     try {
         const data = getComfyWorkflows(request.user.directories);
-        return response.send(data);
+        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
+        return response.json(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -520,7 +523,8 @@ comfy.post('/save-workflow', async (request, response) => {
         const filePath = path.join(request.user.directories.comfyWorkflows, sanitize(String(request.body.file_name)));
         writeFileAtomicSync(filePath, request.body.workflow, 'utf8');
         const data = getComfyWorkflows(request.user.directories);
-        return response.send(data);
+        // SillyBunny: send JSON explicitly so browsers never sniff workflow lists as HTML.
+        return response.json(data);
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -638,7 +642,8 @@ comfy.post('/generate', async (request, response) => {
         return response.send({ format: format, data: Buffer.from(imgBuffer).toString('base64') });
     } catch (error) {
         console.error('ComfyUI error:', error);
-        response.status(500).send(error.message);
+        // SillyBunny: send error text as text/plain so remote exception text is never rendered as HTML.
+        response.status(500).type('text/plain').send(error.message);
         return response;
     }
 });
@@ -742,7 +747,8 @@ comfyRunPod.post('/generate', async (request, response) => {
         return response.send({ format: format, data: item.data });
     } catch (error) {
         console.error('ComfyUI error:', error);
-        response.status(500).send(error.message);
+        // SillyBunny: send error text as text/plain so remote exception text is never rendered as HTML.
+        response.status(500).type('text/plain').send(error.message);
         return response;
     }
 });
@@ -1168,9 +1174,16 @@ huggingface.post('/generate', async (request, response) => {
             return response.sendStatus(400);
         }
 
+        // SillyBunny: validate the Hugging Face model path so traversal or query characters cannot alter the API path.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 2 });
+        if (!modelPath) {
+            console.warn('Hugging Face model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('Hugging Face request:', request.body);
 
-        const result = await fetch(`https://api-inference.huggingface.co/models/${request.body.model}`, {
+        const result = await fetch(`https://api-inference.huggingface.co/models/${modelPath}`, {
             method: 'POST',
             body: JSON.stringify({
                 inputs: request.body.prompt,
@@ -1297,29 +1310,41 @@ electronhub.post('/generate', async (request, response) => {
 });
 
 electronhub.post('/sizes', async (request, response) => {
-    const result = await fetch(`https://api.electronhub.ai/v1/models/${request.body.model}`, {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-    });
+    try {
+        // SillyBunny: validate the Electron Hub model path so traversal or query delimiters cannot alter the API route.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 2 });
+        if (!modelPath) {
+            console.warn('Electron Hub model is missing or invalid.');
+            return response.sendStatus(400);
+        }
 
-    if (!result.ok) {
-        console.warn('Electron Hub returned an error.');
+        const result = await fetch(`https://api.electronhub.ai/v1/models/${modelPath}`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+        });
+
+        if (!result.ok) {
+            console.warn('Electron Hub returned an error.');
+            return response.sendStatus(500);
+        }
+
+        /** @type {any} */
+        const data = await result.json();
+
+        const sizes = data.sizes;
+
+        if (!sizes) {
+            console.warn('Electron Hub returned invalid data.');
+            return response.sendStatus(500);
+        }
+
+        return response.send({ sizes });
+    } catch (error) {
+        console.error(error);
         return response.sendStatus(500);
     }
-
-    /** @type {any} */
-    const data = await result.json();
-
-    const sizes = data.sizes;
-
-    if (!sizes) {
-        console.warn('Electron Hub returned invalid data.');
-        return response.sendStatus(500);
-    }
-
-    return response.send({ sizes });
 });
 
 const chutes = express.Router();
@@ -1557,9 +1582,15 @@ bfl.post('/generate', async (request, response) => {
             delete requestBody.guidance;
         }
 
+        // SillyBunny: validate the BFL model as a single path segment so crafted values cannot traverse /v1/.
+        if (!isSafePathSegment(request.body.model)) {
+            console.warn('BFL model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('BFL request:', requestBody);
 
-        const result = await fetch(`https://api.bfl.ai/v1/${request.body.model}`, {
+        const result = await fetch(`https://api.bfl.ai/v1/${encodeURIComponent(request.body.model)}`, {
             method: 'POST',
             body: JSON.stringify(requestBody),
             headers: {
@@ -1687,9 +1718,16 @@ falai.post('/generate', async (request, response) => {
             safety_tolerance: 6, // Make Flux the least strict
         };
 
+        // SillyBunny: validate the FAL.AI model path so traversal or query characters cannot alter the queue route.
+        const modelPath = normalizeSafeMultiSegmentPath(request.body.model, { minSegments: 1, maxSegments: 4 });
+        if (!modelPath) {
+            console.warn('FAL.AI model is missing or invalid.');
+            return response.sendStatus(400);
+        }
+
         console.debug('FAL.AI request:', requestBody);
 
-        const result = await fetch(`https://queue.fal.run/fal-ai/${request.body.model}`, {
+        const result = await fetch(`https://queue.fal.run/fal-ai/${modelPath}`, {
             method: 'POST',
             body: JSON.stringify(requestBody),
             headers: {
@@ -1759,7 +1797,11 @@ falai.post('/generate', async (request, response) => {
         }
     } catch (error) {
         console.error(error);
-        return response.status(500).send(error.cause || error.message);
+        // SillyBunny: set an explicit text/plain or JSON content type so upstream error details are never rendered as HTML.
+        const payload = error.cause || error.message;
+        return typeof payload === 'string'
+            ? response.status(500).type('text/plain').send(payload)
+            : response.status(500).json(payload);
     }
 });
 
@@ -2095,13 +2137,15 @@ workersai.post('/models', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.account_id || '').trim();
-        if (!accountId) {
-            console.warn('Cloudflare Workers AI Account ID not found.');
+        const rawAccountId = typeof request.body.account_id === 'string' ? request.body.account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Cloudflare Workers AI Account ID missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search`);
+        const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/models/search`);
         apiUrl.searchParams.set('task', 'Text-to-Image');
         apiUrl.searchParams.set('per_page', '1000');
         const result = await fetch(apiUrl, {
@@ -2141,19 +2185,26 @@ workersai.post('/generate', async (request, response) => {
             return response.sendStatus(400);
         }
 
-        const accountId = String(request.body.account_id || '').trim();
-        if (!accountId) {
-            console.warn('Cloudflare Workers AI Account ID not found.');
+        const rawAccountId = typeof request.body.account_id === 'string' ? request.body.account_id.trim() : '';
+        // SillyBunny: validate the Workers AI account ID and model path so traversal or query delimiters cannot leave /ai/run/.
+        const encodedAccountId = encodeSafePathSegment(rawAccountId);
+        if (!encodedAccountId) {
+            console.warn('Cloudflare Workers AI Account ID missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const model = String(request.body.model || '').trim();
-        if (!model) {
-            console.warn('Cloudflare Workers AI model not specified.');
+        const rawModel = typeof request.body.model === 'string' ? request.body.model.trim() : '';
+        const modelPath = normalizeSafeMultiSegmentPath(rawModel, {
+            minSegments: 1,
+            maxSegments: 4,
+            allowAtPrefix: true,
+        });
+        if (!modelPath) {
+            console.warn('Cloudflare Workers AI model missing or invalid.');
             return response.sendStatus(400);
         }
 
-        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`;
+        const apiUrl = `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/run/${modelPath}`;
 
         const body = {
             prompt: request.body.prompt,
@@ -2172,7 +2223,7 @@ workersai.post('/generate', async (request, response) => {
             }
         }
 
-        console.debug('Cloudflare Workers AI request:', model, body);
+        console.debug('Cloudflare Workers AI request:', modelPath, body);
 
         /** @type {import('node-fetch').RequestInit} */
         const apiRequest = {
@@ -2182,7 +2233,7 @@ workersai.post('/generate', async (request, response) => {
             },
         };
 
-        if (/flux-2/.test(model)) {
+        if (/flux-2/.test(modelPath)) {
             const formData = new FormData();
             for (const [key, value] of Object.entries(body)) {
                 formData.append(key, String(value));
