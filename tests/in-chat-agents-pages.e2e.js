@@ -32,6 +32,22 @@ async function closePage(root) {
     await expect(root).toHaveCount(0);
 }
 
+/** Changes one setting of the Settings page through its own control and returns the value that it now holds. */
+async function changeSetting(page, settings, [id, key, kind, choice = 'sequential']) {
+    const input = settings.locator(`#ica--${id}`);
+    const previous = await input.evaluate(node => node.type === 'checkbox' ? node.checked : node.value);
+    const value = kind === 'switch' ? !previous : kind === 'profile' ? 'qa-profile' : kind === 'toggle' ? choice : '[assistant] QA prefill';
+    if (kind === 'switch') await input.setChecked(value);
+    else if (kind === 'textarea') await input.fill(value);
+    else if (kind === 'toggle') await settings.locator(`[data-sb-editor-field="${key}"]`).getByRole('radio', { name: choice === 'parallel' ? 'Parallel' : 'Sequential', exact: true }).check();
+    else {
+        await input.evaluate(node => node.append(new Option('QA Profile', 'qa-profile')));
+        await settings.locator(`[data-sb-editor-field="${key}"] .ds-select-row__trigger`).click();
+        await page.getByRole('option', { name: 'QA Profile', exact: true }).click();
+    }
+    return value;
+}
+
 async function refresh(page) {
     await page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/ui/agent-list.js')).refreshAgentsPanels());
 }
@@ -120,19 +136,18 @@ test('q56 Settings profile rows and Group menus toggle closed without writes', a
 
 for (const width of [1440, 390]) {
     test.describe(`Agents pages ${width}`, () => {
-        test('every setting is searchable before mount and after reopen, with live visible focus', async ({ page, baseURL }) => {
-            test.setTimeout(90000);
-            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
-            await expect(driver.root.locator('[data-agent-page]')).toHaveCount(0);
-            const descriptors = await page.evaluate(async () => {
-                const { getAgentsPanelSearchEntries } = await import('/scripts/extensions/in-chat-agents/ui/agent-list.js');
-                const root = document.querySelector('.ica-agents-editor').parentElement;
-                return getAgentsPanelSearchEntries({ searchRoot: root, label: 'Agents' }).map(({ element, displayText, description, dedupeKey }) => ({ element, displayText, description, dedupeKey }));
-            });
-            expect(descriptors).toHaveLength(11);
-            expect(descriptors.every(item => item.element === null && item.displayText && item.description)).toBe(true);
-            for (const phase of ['before', 'after']) {
-                for (const [id, key, kind] of fields) {
+        for (const [id, key, kind] of fields) {
+            test(`the ${id} setting is searchable before mount and after reopen, with live visible focus`, async ({ page, baseURL }) => {
+                const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
+                await expect(driver.root.locator('[data-agent-page]')).toHaveCount(0);
+                const descriptors = await page.evaluate(async () => {
+                    const { getAgentsPanelSearchEntries } = await import('/scripts/extensions/in-chat-agents/ui/agent-list.js');
+                    const root = document.querySelector('.ica-agents-editor').parentElement;
+                    return getAgentsPanelSearchEntries({ searchRoot: root, label: 'Agents' }).map(({ element, displayText, description, dedupeKey }) => ({ element, displayText, description, dedupeKey }));
+                });
+                expect(descriptors).toHaveLength(11);
+                expect(descriptors.every(item => item.element === null && item.displayText && item.description)).toBe(true);
+                for (const phase of ['before', 'after']) {
                     await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
                     await page.locator('#sb-universal-search input').fill(`ica--${id}`);
                     const result = page.getByRole('group', { name: 'Backend · Agents', exact: true }).getByRole('option');
@@ -152,28 +167,39 @@ for (const width of [1440, 390]) {
                     await expect(page.locator('[data-sb-settings-tab="agents"]')).toHaveAttribute('aria-selected', 'true');
                     await closePage(settings);
                 }
-            }
-            await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
-            await page.locator('#sb-universal-search input').fill('Editor companion');
-            await expect(page.getByRole('group', { name: 'Backend · Agents', exact: true })).toHaveCount(0);
-            await page.keyboard.press('Escape');
-            await expectClean(page, driver);
-        });
-
-        test('all eleven settings apply once, keep native handlers and survive guarded serialization/reload', async ({ page, baseURL }) => {
-            test.setTimeout(90000);
-            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
-            // Startup migrations may already have queued a debounced settings snapshot.
-            await page.waitForTimeout(1500);
-            let saved;
-            let version = 1_000_000_000_000_000;
-            const savedWrites = [];
-            const agents = await page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/agent-store.js')).getAgents());
-            await page.route('**/api/settings/save', async route => {
-                saved = { ...route.request().postDataJSON(), _version: ++version };
-                savedWrites.push(saved);
-                await route.fulfill({ json: { result: 'ok', version } });
+                await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
+                await page.locator('#sb-universal-search input').fill('Editor companion');
+                await expect(page.getByRole('group', { name: 'Backend · Agents', exact: true })).toHaveCount(0);
+                await page.keyboard.press('Escape');
+                await expectClean(page, driver);
             });
+        }
+
+        for (const [id, key, kind, choice = 'sequential'] of fields) {
+            test(`the ${id} setting applies once and is saved once`, async ({ page, baseURL }) => {
+                const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
+                // Startup migrations may already have queued a debounced settings snapshot.
+                await page.waitForTimeout(1500);
+                let saved;
+                let version = 1_000_000_000_000_000;
+                const savedWrites = [];
+                await page.route('**/api/settings/save', async route => {
+                    saved = { ...route.request().postDataJSON(), _version: ++version };
+                    savedWrites.push(saved);
+                    await route.fulfill({ json: { result: 'ok', version } });
+                });
+                const settings = await destination(page, driver, 'Settings', 'settings');
+                const value = await changeSetting(page, settings, [id, key, kind, choice]);
+                await expect.poll(() => savedWrites.length).toBe(1);
+                expect(saved.extension_settings.inChatAgents.globalSettings[key], key).toBe(value);
+                await page.waitForTimeout(1100);
+                expect(savedWrites).toHaveLength(1);
+                await expectClean(page, driver);
+            });
+        }
+
+        test('the Settings page is six groups with one native handler on each setting, one Expand button and the padding of a settings page', async ({ page, baseURL }) => {
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             const settings = await destination(page, driver, 'Settings', 'settings');
             await expect(settings.locator('.ds-pref-group')).toHaveCount(6);
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
@@ -181,32 +207,32 @@ for (const width of [1440, 390]) {
             await expect(settings.locator('.ds-row-textarea:has(#ica--helperPrefillMessages) > .ds-row-textarea__label-row > .editor_maximize')).toHaveCount(1);
             await expect(settings.locator('.ica-agents-page-body')).toHaveCSS('padding-top', '24px');
             await expect(settings.locator('.ica-agents-page-body')).toHaveCSS('padding-left', '12px');
-            const changes = [];
-            for (const [id, key, kind, choice = 'sequential'] of fields) {
-                const input = settings.locator(`#ica--${id}`);
-                const previous = await input.evaluate(node => node.type === 'checkbox' ? node.checked : node.value);
-                const value = kind === 'switch' ? !previous : kind === 'profile' ? 'qa-profile' : kind === 'toggle' ? choice : '[assistant] QA prefill';
-                const before = savedWrites.length;
-                if (kind === 'switch') await input.setChecked(value);
-                else if (kind === 'textarea') await input.fill(value);
-                else if (kind === 'toggle') await settings.locator(`[data-sb-editor-field="${key}"]`).getByRole('radio', { name: choice === 'parallel' ? 'Parallel' : 'Sequential', exact: true }).check();
-                else {
-                    await input.evaluate(node => node.append(new Option('QA Profile', 'qa-profile')));
-                    await settings.locator(`[data-sb-editor-field="${key}"] .ds-select-row__trigger`).click();
-                    await page.getByRole('option', { name: 'QA Profile', exact: true }).click();
-                }
-                await expect.poll(() => savedWrites.length).toBe(before + 1);
-                expect(saved.extension_settings.inChatAgents.globalSettings[key], key).toBe(value);
-                await page.waitForTimeout(1100);
-                expect(savedWrites).toHaveLength(before + 1);
-                changes.push({ id, value });
-            }
             await closePage(settings);
             await destination(page, driver, 'Settings', 'settings');
             const handlers = await settings.locator('input, select, textarea').evaluateAll(inputs => inputs.filter(node => node.id.startsWith('ica--')).map(node =>
                 (window.$._data(node, 'events')?.[node.tagName === 'TEXTAREA' ? 'input' : 'change'] ?? []).filter(handler => !handler.namespace).length));
             expect(handlers).toEqual(fields.map(() => 1));
             await expect(settings.locator('.editor_maximize')).toHaveCount(1);
+            await expectClean(page, driver);
+        });
+
+        test('all eleven settings survive guarded serialization and a reload', async ({ page, baseURL }) => {
+            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
+            // Startup migrations may already have queued a debounced settings snapshot.
+            await page.waitForTimeout(1500);
+            let saved;
+            let version = 1_000_000_000_000_000;
+            const agents = await page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/agent-store.js')).getAgents());
+            await page.route('**/api/settings/save', async route => {
+                saved = { ...route.request().postDataJSON(), _version: ++version };
+                await route.fulfill({ json: { result: 'ok', version } });
+            });
+            const settings = await destination(page, driver, 'Settings', 'settings');
+            const changes = [];
+            for (const field of fields) changes.push({ id: field[0], key: field[1], value: await changeSetting(page, settings, field) });
+            // Saves are debounced, so changes made one after another reach the server together.
+            await expect.poll(() => changes.every(({ key, value }) => saved?.extension_settings.inChatAgents.globalSettings[key] === value)).toBe(true);
+            await closePage(settings);
             // The load reads back what the page saved. The settings function of the first boot is fixed, so this boot has its own.
             await bootApp(page, {
                 writes: 'real',
@@ -342,12 +368,12 @@ for (const width of [1440, 390]) {
             await expectClean(page, driver);
         });
 
-        test('repeated page/tab activation preserves generated groups and tears down queued results', async ({ page, baseURL }) => {
-            const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
-            await seedNotes(page);
-            const baseline = await listenerCount(page);
-            for (let iteration = 0; iteration < 3; iteration++) {
-                for (const [id, label, groups] of [['settings', 'Settings', 6], ['companions', 'Companions Overview', 2], ['groups', 'Agent Groups', 3]]) {
+        for (const [id, label, groups] of [['settings', 'Settings', 6], ['companions', 'Companions Overview', 2], ['groups', 'Agent Groups', 3]]) {
+            test(`repeated page/tab activation preserves the generated groups of ${label} and tears down queued results`, async ({ page, baseURL }) => {
+                const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
+                await seedNotes(page);
+                const baseline = await listenerCount(page);
+                for (let iteration = 0; iteration < 3; iteration++) {
                     const root = await destination(page, driver, label, id);
                     await expect(root.locator('.ds-pref-group')).toHaveCount(groups);
                     const before = await root.locator('.ds-row-subtitle').allTextContents();
@@ -366,9 +392,9 @@ for (const width of [1440, 390]) {
                     await closePage(root);
                     expect(await listenerCount(page)).toBe(baseline);
                 }
-            }
-            await expectClean(page, driver);
-        });
+                await expectClean(page, driver);
+            });
+        }
 
         test('overview preserves note order/macros/tokens, edit origin, Conversation Mode and chat-only Jump', async ({ page, baseURL }) => {
             const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
