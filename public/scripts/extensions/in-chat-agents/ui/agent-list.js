@@ -26,6 +26,12 @@ const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
 
+const AGENT_EDITOR_STYLESHEETS = [
+    'css/sillybunny-persona-detail.css?v=20261130a',
+    'css/sillybunny-prompt-editor.css?v=20261206a',
+    'scripts/extensions/in-chat-agents/ui/agent-editor.css',
+];
+
 let adapter = null;
 const mounts = new WeakMap();
 const controllers = new Set();
@@ -782,11 +788,7 @@ export function mountAgentsPanel(column) {
             // The sheets share selectors of equal specificity, so they must sit in this order; a sheet that another
             // surface already loaded earlier is moved after its predecessor.
             let previous = null;
-            for (const href of [
-                'css/sillybunny-persona-detail.css?v=20261130a',
-                'css/sillybunny-prompt-editor.css?v=20261206a',
-                'scripts/extensions/in-chat-agents/ui/agent-editor.css',
-            ]) {
+            for (const href of AGENT_EDITOR_STYLESHEETS) {
                 let link = document.querySelector(`link[href="${href}"]`);
                 if (!link) {
                     link = document.createElement('link');
@@ -798,6 +800,9 @@ export function mountAgentsPanel(column) {
                 }
                 previous = link;
             }
+            // The editor is shown only once its rules apply: a textarea that opens before them has the height of an unstyled one.
+            await Promise.all(AGENT_EDITOR_STYLESHEETS.map(href => globalThis.SillyBunnyAssets?.loadStylesheetAsync?.(href)
+                .catch(error => console.warn('Failed to load an agent editor stylesheet:', error))));
             if (destroyed) return;
             shell.root.hidden = false;
             refresh();
