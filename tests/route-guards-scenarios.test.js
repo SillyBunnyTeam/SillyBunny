@@ -414,11 +414,11 @@ describe('asset routes with unexpected input and failing downloads', () => {
         });
         try {
             const result = await post('/api/assets/download', { url: `${remoteBase}/char.png`, category: 'character', filename: 'char.png' });
+            expect(result.status).toBe(200);
+            expect(result.text).toBe('remote-file');
             // The route removes the temp file right after it sends the answer.
             await removalFailed;
 
-            expect(result.status).toBe(200);
-            expect(result.text).toBe('remote-file');
             expect(unlinkSync.mock.calls.filter(([target]) => path.resolve(String(target)) === path.resolve(tempFile))).toHaveLength(1);
         } finally {
             unlinkSync.mockRestore();

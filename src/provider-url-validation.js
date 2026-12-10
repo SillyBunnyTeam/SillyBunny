@@ -282,15 +282,11 @@ export async function fetchUntrustedUrl(initialUrl, {
     await assertAllowedUntrustedUrl(currentUrl, validateUrl);
 
     // Load fetch transport helpers lazily so pure URL validators do not pull server config or util modules at import time.
-    const [
-        { default: fetch },
-        { requestWithNodeHttp },
-        { getUntrustedRequestAgent },
-    ] = await Promise.all([
-        import('node-fetch'),
-        import('./external-media-import.js'),
-        import('./private-request-filter.js'),
-    ]);
+    // One after the other: these modules link the same built-in modules, and Jest's ESM linker can fail two such imports that
+    // run at once ("... can not be resolved on module ... that is not linked"), which made the first download answer 500.
+    const { default: fetch } = await import('node-fetch');
+    const { requestWithNodeHttp } = await import('./external-media-import.js');
+    const { getUntrustedRequestAgent } = await import('./private-request-filter.js');
 
     // Bun aliases `node-fetch` to its built-in `fetch()`, which ignores `options.agent`, so Bun routes through `node:http`/`node:https`.
     const useNodeHttp = !requestImpl && typeof process.versions?.bun === 'string';
