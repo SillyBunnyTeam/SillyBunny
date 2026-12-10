@@ -12,7 +12,7 @@
 
 - **Rule:** Read the Bun version that a launcher installs or checks from `packageManager` in `package.json`. Do not write the number into a launcher or an installer. A launcher installs Bun only when none runs, and it never upgrades or replaces one.
 - **Why:** A literal in a launcher goes stale at the next Bun update, and a replaced Bun breaks other projects that share it.
-- **Guard:** partial: `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` run; `Start.bat` runs on `win32` only; `Install-Prerequisites.ps1` is read as text).
+- **Guard:** partial: `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` run on POSIX; `Start.bat` and `Install-Prerequisites.ps1` run on `win32` with stubbed tools); no live network install test runs on Windows.
 
 ## Warm-boot stamp inputs
 

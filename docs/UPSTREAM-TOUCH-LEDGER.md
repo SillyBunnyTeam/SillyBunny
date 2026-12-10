@@ -1913,14 +1913,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `start.sh` [`required_bun_version()`, `bun_version_is_older()`, `warn_if_bun_is_outdated()` and its call before `Entering SillyBunny...`]; `Start.bat` [`:warn_if_bun_is_outdated` and its call before the `SILLYBUNNY_BUN_SMOL` flag] |
+| File | `start.sh` [`required_bun_version()`, `bun_version_is_older()`, `warn_if_bun_is_outdated()` and its call after `resolve_runtime_commands`]; `Start.bat` [`:warn_if_bun_is_outdated`, `:parse_semver` and the call after self-update] |
 | Area | Supported Bun version of the launchers. |
-| Divergence reason | SillyBunny supports one Bun version, which `packageManager` in `package.json` pins. A launcher keeps the Bun that an install has, because other projects can share it, so an older Bun only gets a notice. |
-| Target seam | `scripts/install-prerequisites.sh` and `scripts/Install-Prerequisites.ps1` read the same `packageManager` line to install that Bun when none runs. |
-| Adapter shape | Both launchers read `bun@X.Y.Z` from `package.json`, run `bun --version`, compare major, minor and patch (a `-` or `+` suffix is ignored), and print one `[SillyBunny] Bun <found> is older than the supported <required>.` line. Nothing prints in Node.js mode, in the Android app, or when either version cannot be read. The start goes on. |
-| Protecting tests | `tests/launcher-bun-version.test.js` (`start.sh` runs; `Start.bat` runs on `win32` only); `tests/start-node-bat-syntax.test.js`. |
-| Validation | 2026-12-10: `tests/launcher-bun-version.test.js`, `tests/start-node-bat-syntax.test.js`, and a `start.sh` run with a fake older `bun`; `Start.bat` ran in no test here. |
-| Rollback path | Delete the three functions of `start.sh` with their call, and the `:warn_if_bun_is_outdated` subroutine of `Start.bat` with its call. No stored data changes. |
+| Divergence reason | SillyBunny pins its recommended Bun version in `packageManager` in `package.json` and requires at least that version in `engines.bun`. A launcher keeps the Bun that an install has, because other projects can share it, so an older Bun only gets a notice. |
+| Target seam | none yet for the inline warning; `scripts/install-prerequisites.sh` and `scripts/Install-Prerequisites.ps1` read the same `packageManager` line for fresh installs. |
+| Adapter shape | Before dependency installation, both launchers read `bun@X.Y.Z` from `package.json`, run `bun --version`, compare major, minor and patch (ignoring `-` or `+` suffixes), and print one `[SillyBunny] Bun <found> is older than the supported <required>. Update Bun to <required>.` line. Nothing prints in Node.js mode, in the Android app, or when either version cannot be read. The start goes on. |
+| Protecting tests | `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` on POSIX; `Start.bat` and `Install-Prerequisites.ps1` on `win32`); `tests/start-node-bat-syntax.test.js`. |
+| Validation | 2026-12-10: `tests/launcher-bun-version.test.js`, `tests/start-node-bat-syntax.test.js`, `tests/sillybunny-launcher-smol.test.js`, `tests/termux-bun-bootstrap.test.js`, root and `tests/` lint, and live `Start.bat`/`start.sh` probes. |
+| Rollback path | Delete the three functions of `start.sh` with their call, and `:warn_if_bun_is_outdated` and `:parse_semver` of `Start.bat` with the call. No stored data changes. |
 | Last reviewed | 2026-12-10, branch `fix/launcher-bun-1-4-5`. |
 | Owner | Runtime and release integrator. |
 
