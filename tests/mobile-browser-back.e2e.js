@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
+import { inEngines } from './support/engines.js';
 
 /* eslint-disable playwright/no-conditional-in-test -- Chromium and WebKit differ in which mechanism the page picks. */
 
@@ -139,176 +140,175 @@ async function openTestAvatar(page) {
 
 const markerSurvives = page => page.evaluate(() => window.__backTestMarker === 'alive');
 
-test.describe('history sentinel (no CloseWatcher)', () => {
-    test('Back closes the layers one by one, never reloads the page, and then leaves instead of being trapped', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: false });
-        const root = appUrl(page);
-        expect(await sentinelOnTop(page)).toBe(false);
+inEngines(() => {
+    test.describe('history sentinel (no CloseWatcher)', () => {
+        test('Back closes the layers one by one, never reloads the page, and then leaves instead of being trapped', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: false });
+            const root = appUrl(page);
+            expect(await sentinelOnTop(page)).toBe(false);
 
-        await openSettingsByTap(page);
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
-        const settingsPage = page.locator('#sb-settings-page');
+            await openSettingsByTap(page);
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
+            const settingsPage = page.locator('#sb-settings-page');
 
-        await openTestDialog(page);
-        await page.goBack();
-        await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
-        expect(await markerSurvives(page)).toBe(true);
-        expect(appUrl(page)).toBe(root);
-
-        // The sentinel comes back for the layers that remain.
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
-
-        let guard = 0;
-        while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+            await openTestDialog(page);
             await page.goBack();
+            await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
             expect(await markerSurvives(page)).toBe(true);
-            guard += 1;
-            await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await sentinelOnTop(page)).toBe(true);
-        }
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        expect(appUrl(page)).toBe(root);
-        await expect.poll(() => sentinelOnTop(page)).toBe(false);
+            expect(appUrl(page)).toBe(root);
 
-        // At the root the next Back is the browser's own.
-        await page.goBack();
-        await expect.poll(() => page.url()).toBe('about:blank');
-    });
+            // The sentinel comes back for the layers that remain.
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
 
-    test('a reload with a layer open starts the page once and leaves no sentinel', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: false });
-        await openSettingsByTap(page);
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
+            let guard = 0;
+            while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+                await page.goBack();
+                expect(await markerSurvives(page)).toBe(true);
+                guard += 1;
+                await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await sentinelOnTop(page)).toBe(true);
+            }
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            expect(appUrl(page)).toBe(root);
+            await expect.poll(() => sentinelOnTop(page)).toBe(false);
 
-        // A reload keeps the sentinel entry. The new page pops it with history.back(), which must stay inside the
-        // document: a second load here would mean the browser treats the entry below as another document.
-        // A second load would come after the first one, and reloadApp() waits for app_ready, so it would take a second load that arrives before then for the first.
-        await page.reload();
-        await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget));
-        await page.evaluate(() => {
-            window.__backTestMarker = 'alive';
+            // At the root the next Back is the browser's own.
+            await page.goBack();
+            await expect.poll(() => page.url()).toBe('about:blank');
         });
-        await expect.poll(() => sentinelOnTop(page)).toBe(false);
-        await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- a second load would arrive after the first one settled
-        await page.waitForTimeout(1500);
-        expect(await markerSurvives(page)).toBe(true);
 
-        await openSettingsByTap(page);
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
-        // Settings opens with a page on top of its list, so it takes more than one Back.
-        const settingsPage = page.locator('#sb-settings-page');
-        let guard = 0;
-        while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
-            await page.goBack();
+        test('a reload with a layer open starts the page once and leaves no sentinel', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: false });
+            await openSettingsByTap(page);
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
+
+            // A reload keeps the sentinel entry. The new page pops it with history.back(), which must stay inside the
+            // document: a second load here would mean the browser treats the entry below as another document.
+            // A second load would come after the first one, and reloadApp() waits for app_ready, so it would take a second load that arrives before then for the first.
+            await page.reload();
+            await page.waitForFunction(() => Boolean(window.SillyBunnyShell?.hasBackTarget));
+            await page.evaluate(() => {
+                window.__backTestMarker = 'alive';
+            });
+            await expect.poll(() => sentinelOnTop(page)).toBe(false);
+            await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+            // eslint-disable-next-line playwright/no-wait-for-timeout -- a second load would arrive after the first one settled
+            await page.waitForTimeout(1500);
             expect(await markerSurvives(page)).toBe(true);
-            guard += 1;
-            await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await sentinelOnTop(page)).toBe(true);
-        }
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        await expect.poll(() => sentinelOnTop(page)).toBe(false);
+
+            await openSettingsByTap(page);
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
+            // Settings opens with a page on top of its list, so it takes more than one Back.
+            const settingsPage = page.locator('#sb-settings-page');
+            let guard = 0;
+            while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+                await page.goBack();
+                expect(await markerSurvives(page)).toBe(true);
+                guard += 1;
+                await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await sentinelOnTop(page)).toBe(true);
+            }
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            await expect.poll(() => sentinelOnTop(page)).toBe(false);
+        });
+
+        test('closing a layer with its own button leaves no sentinel behind', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: false });
+            await openSettingsByTap(page);
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
+
+            await page.evaluate(() => document.getElementById('sb-settings-close')?.click());
+            await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+            await expect.poll(() => sentinelOnTop(page)).toBe(false);
+
+            await page.goBack();
+            await expect.poll(() => page.url()).toBe('about:blank');
+        });
+
+        test('Back closes a zoomed avatar and the page stays', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: false });
+            const root = appUrl(page);
+            await openTestAvatar(page);
+            await expect.poll(() => sentinelOnTop(page)).toBe(true);
+
+            await page.goBack();
+            await expect(page.locator('.zoomed_avatar[forChar="back-test"]')).toHaveCount(0);
+            expect(await markerSurvives(page)).toBe(true);
+            expect(appUrl(page)).toBe(root);
+            await expect.poll(() => sentinelOnTop(page)).toBe(false);
+        });
     });
 
-    test('closing a layer with its own button leaves no sentinel behind', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: false });
-        await openSettingsByTap(page);
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
+    // CloseWatcher is a Chromium feature: Firefox and WebKit have none, and they use the history sentinel of the groups above.
+    test.describe('CloseWatcher', { tag: ['@no-firefox', '@no-webkit'] }, () => {
+        const activeWatchers = page => page.evaluate(() => (window.__closeWatchers ?? [])
+            .filter(watcher => !watcher.__destroyed && !watcher.__closed).length);
+        const requestCloseOnNewest = page => page.evaluate(() => {
+            const active = (window.__closeWatchers ?? []).filter(watcher => !watcher.__destroyed && !watcher.__closed);
+            active.at(-1)?.requestClose();
+        });
 
-        await page.evaluate(() => document.getElementById('sb-settings-close')?.click());
-        await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
-        await expect.poll(() => sentinelOnTop(page)).toBe(false);
+        test('one watcher is armed while a layer is open, requestClose() closes exactly one layer, and nothing stays armed at the root', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: true });
+            expect(await page.evaluate(() => typeof window.CloseWatcher)).toBe('function');
+            expect(await activeWatchers(page)).toBe(0);
 
-        await page.goBack();
-        await expect.poll(() => page.url()).toBe('about:blank');
-    });
+            await openSettingsByTap(page);
+            await expect.poll(() => activeWatchers(page)).toBe(1);
+            expect(await sentinelOnTop(page)).toBe(false);
 
-    test('Back closes a zoomed avatar and the page stays', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: false });
-        const root = appUrl(page);
-        await openTestAvatar(page);
-        await expect.poll(() => sentinelOnTop(page)).toBe(true);
+            // A dialog on top: the page keeps one watcher and it is the newest.
+            const created = await page.evaluate(() => window.__closeWatchers.length);
+            await openTestDialog(page);
+            await expect.poll(() => page.evaluate(() => window.__closeWatchers.length)).toBeGreaterThan(created);
+            expect(await activeWatchers(page)).toBe(1);
 
-        await page.goBack();
-        await expect(page.locator('.zoomed_avatar[forChar="back-test"]')).toHaveCount(0);
-        expect(await markerSurvives(page)).toBe(true);
-        expect(appUrl(page)).toBe(root);
-        await expect.poll(() => sentinelOnTop(page)).toBe(false);
-    });
-});
-
-test.describe('CloseWatcher', () => {
-    test.beforeEach(async ({ browserName }) => {
-        test.skip(browserName !== 'chromium', 'CloseWatcher is a Chromium feature.');
-    });
-
-    const activeWatchers = page => page.evaluate(() => (window.__closeWatchers ?? [])
-        .filter(watcher => !watcher.__destroyed && !watcher.__closed).length);
-    const requestCloseOnNewest = page => page.evaluate(() => {
-        const active = (window.__closeWatchers ?? []).filter(watcher => !watcher.__destroyed && !watcher.__closed);
-        active.at(-1)?.requestClose();
-    });
-
-    test('one watcher is armed while a layer is open, requestClose() closes exactly one layer, and nothing stays armed at the root', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: true });
-        expect(await page.evaluate(() => typeof window.CloseWatcher)).toBe('function');
-        expect(await activeWatchers(page)).toBe(0);
-
-        await openSettingsByTap(page);
-        await expect.poll(() => activeWatchers(page)).toBe(1);
-        expect(await sentinelOnTop(page)).toBe(false);
-
-        // A dialog on top: the page keeps one watcher and it is the newest.
-        const created = await page.evaluate(() => window.__closeWatchers.length);
-        await openTestDialog(page);
-        await expect.poll(() => page.evaluate(() => window.__closeWatchers.length)).toBeGreaterThan(created);
-        expect(await activeWatchers(page)).toBe(1);
-
-        const settingsPage = page.locator('#sb-settings-page');
-        await requestCloseOnNewest(page);
-        await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
-        await expect.poll(() => activeWatchers(page)).toBe(1);
-
-        let guard = 0;
-        while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+            const settingsPage = page.locator('#sb-settings-page');
             await requestCloseOnNewest(page);
-            guard += 1;
-            await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await activeWatchers(page) === 1).toBe(true);
-        }
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        await expect.poll(() => activeWatchers(page)).toBe(0);
-        expect(await markerSurvives(page)).toBe(true);
-    });
+            await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
+            await expect.poll(() => activeWatchers(page)).toBe(1);
 
-    test('closing a layer with its own button disarms the watcher', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: true });
-        await openSettingsByTap(page);
-        await expect.poll(() => activeWatchers(page)).toBe(1);
+            let guard = 0;
+            while (await settingsPage.getAttribute('hidden') === null && guard < 6) {
+                await requestCloseOnNewest(page);
+                guard += 1;
+                await expect.poll(async () => (await settingsPage.getAttribute('hidden')) !== null || await activeWatchers(page) === 1).toBe(true);
+            }
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            await expect.poll(() => activeWatchers(page)).toBe(0);
+            expect(await markerSurvives(page)).toBe(true);
+        });
 
-        await page.evaluate(() => document.getElementById('sb-settings-close')?.click());
-        await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
-        await expect.poll(() => activeWatchers(page)).toBe(0);
-    });
+        test('closing a layer with its own button disarms the watcher', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: true });
+            await openSettingsByTap(page);
+            await expect.poll(() => activeWatchers(page)).toBe(1);
 
-    test('requestClose() closes a zoomed avatar', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: true });
-        await openTestAvatar(page);
-        await expect.poll(() => activeWatchers(page)).toBe(1);
+            await page.evaluate(() => document.getElementById('sb-settings-close')?.click());
+            await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+            await expect.poll(() => activeWatchers(page)).toBe(0);
+        });
 
-        await requestCloseOnNewest(page);
-        await expect(page.locator('.zoomed_avatar[forChar="back-test"]')).toHaveCount(0);
-        await expect.poll(() => activeWatchers(page)).toBe(0);
-    });
+        test('requestClose() closes a zoomed avatar', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: true });
+            await openTestAvatar(page);
+            await expect.poll(() => activeWatchers(page)).toBe(1);
 
-    test('Escape on a touch device with a keyboard closes one layer, not two, and the watcher is armed again after it', async ({ page, baseURL }) => {
-        await boot(page, baseURL, { closeWatcher: true });
-        await openSettingsByTap(page);
-        await openTestDialog(page);
-        await expect.poll(() => activeWatchers(page)).toBe(1);
+            await requestCloseOnNewest(page);
+            await expect(page.locator('.zoomed_avatar[forChar="back-test"]')).toHaveCount(0);
+            await expect.poll(() => activeWatchers(page)).toBe(0);
+        });
 
-        await page.keyboard.press('Escape');
-        await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
-        await expect(page.locator('#sb-settings-page')).not.toHaveAttribute('hidden');
-        await expect.poll(() => activeWatchers(page)).toBe(1);
+        test('Escape on a touch device with a keyboard closes one layer, not two, and the watcher is armed again after it', async ({ page, baseURL }) => {
+            await boot(page, baseURL, { closeWatcher: true });
+            await openSettingsByTap(page);
+            await openTestDialog(page);
+            await expect.poll(() => activeWatchers(page)).toBe(1);
+
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#sb-back-test-dialog')).not.toHaveAttribute('open', '');
+            await expect(page.locator('#sb-settings-page')).not.toHaveAttribute('hidden');
+            await expect.poll(() => activeWatchers(page)).toBe(1);
+        });
     });
 });

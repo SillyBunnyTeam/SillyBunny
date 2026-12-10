@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke, selectSampleCharacter, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 // Mobile shell smoke pack: pins the open/close contracts of the SillyBunny
 // mobile shell (settings page, section navigation, character panel) so shell refactors have a net.
@@ -251,921 +252,925 @@ async function captureCheckpoint(page, testInfo, name) {
     await testInfo.attach(name, { path: screenshotPath, contentType: 'image/png' });
 }
 
-test.beforeEach(async ({ page, baseURL }) => {
-    await interceptWrites(page, baseURL);
-});
+inEngines(() => {
+    test.beforeEach(async ({ page, baseURL }) => {
+        await interceptWrites(page, baseURL);
+    });
 
-/**
+    /**
  * What the composer does to a fixed descendant: its container and containment, and where a `position: fixed` box at the top left
  * of the viewport lands inside it. A container or layout containment makes the composer the containing block of its fixed
  * descendants, so a menu sheet would stop sticking to the viewport.
  */
-async function readComposerContainment(page) {
-    return page.evaluate(() => {
-        const composer = document.getElementById('form_sheld');
-        const probe = document.createElement('div');
-        probe.style.cssText = 'position: fixed; top: 0; left: 0; width: 8px; height: 8px;';
-        composer.append(probe);
-        const { top, left } = probe.getBoundingClientRect();
-        probe.remove();
-        const { containerType, contain } = getComputedStyle(composer);
-        return { containerType, contain, top, left };
-    });
-}
+    async function readComposerContainment(page) {
+        return page.evaluate(() => {
+            const composer = document.getElementById('form_sheld');
+            const probe = document.createElement('div');
+            probe.style.cssText = 'position: fixed; top: 0; left: 0; width: 8px; height: 8px;';
+            composer.append(probe);
+            const { top, left } = probe.getBoundingClientRect();
+            probe.remove();
+            const { containerType, contain } = getComputedStyle(composer);
+            return { containerType, contain, top, left };
+        });
+    }
 
-test.describe('mobile shell smoke at iPhone 390x844', () => {
-    test.use({
-        viewport: { width: 390, height: 844 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: IPHONE_USER_AGENT,
-    });
-
-    test.beforeEach(async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-        await clearToasts(page);
-        await waitForAnimationFrames(page, 3);
-    });
-
-    test('primary chat starts without off-canvas document overflow @smoke', async ({ page }) => {
-        const overflow = await getDocumentOverflow(page);
-        expect(overflow.horizontal).toBeLessThanOrEqual(1);
-        expect(overflow.vertical).toBeLessThanOrEqual(1);
-    });
-
-    test('the composer is no container and has no layout containment, so a fixed menu sheet keeps the viewport', async ({ page }) => {
-        await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
-
-        const composer = await readComposerContainment(page);
-
-        expect(composer.containerType).toBe('normal');
-        expect(composer.contain).not.toMatch(/layout|strict|content/);
-        expect([composer.top, composer.left]).toEqual([0, 0]);
-    });
-
-    test('settings page opens without off-canvas document overflow @smoke', async ({ page }, testInfo) => {
-        await openLeftShell(page);
-
-        const settingsPage = page.locator('#sb-settings-page');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
-
-        await captureCheckpoint(page, testInfo, 'settings-page');
-
-        const overflow = await getDocumentOverflow(page);
-        expect(overflow.horizontal).toBeLessThanOrEqual(1);
-        expect(overflow.vertical).toBeLessThanOrEqual(1);
-
-        await closeSettingsPageThroughUi(page);
-
-        await expectNoDocumentOverflow(page);
-    });
-
-    test('settings page opens in mobile sidebar view', async ({ page }, testInfo) => {
-        await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
-
-        await openSettingsSection(page, 'left', 'sampling');
-        const settingsPage = page.locator('#sb-settings-page');
-        const sidebar = settingsPage.locator('#sb-settings-sidebar');
-        const content = settingsPage.locator('#sb-settings-content');
-        const samplingTab = getSettingsTab(page, 'sampling');
-
-        // The named tab is preselected while the sidebar fills the page.
-        await expect(samplingTab).toHaveAttribute('aria-selected', 'true');
-        await expect(sidebar).toBeInViewport({ ratio: 1 });
-        await expect(content).not.toBeInViewport();
-        await expectNoDocumentOverflow(page);
-
-        await showSettingsTab(page, 'sampling');
-        await expect(settingsPage.locator('#sb-settings-content-title')).toHaveText('Sampling');
-        await expect(content).toBeInViewport({ ratio: 1 });
-        await expect(sidebar).not.toBeInViewport();
-
-        await captureCheckpoint(page, testInfo, 'settings-content-view');
-        await expectNoDocumentOverflow(page);
-
-        // Back returns to the sidebar and hands focus to the selected tab.
-        await showSettingsSidebar(page);
-        await expect(samplingTab).toBeFocused();
-        await expect(sidebar).toBeInViewport({ ratio: 1 });
-
-        await showSettingsTab(page, 'sampling');
-        await closeSettingsPageThroughUi(page);
-
-        await expectNoDocumentOverflow(page);
-    });
-
-    test('settings Back and Close are at least 44px touch targets at 390 and 360 wide', async ({ page }) => {
-        expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(true);
-        await openLeftShell(page);
-        await expect(page.locator('#sb-settings-page')).toHaveClass(/sb-settings-page--content/);
-
-        for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
-            await page.setViewportSize(viewport);
-
-            for (const selector of ['#sb-settings-back', '#sb-settings-close']) {
-                const button = page.locator(selector);
-                await expect(button).toBeInViewport({ ratio: 1 });
-                const box = await button.boundingBox();
-                expect.soft(box.width, `${selector} width at ${viewport.width}px`).toBeGreaterThanOrEqual(44);
-                expect.soft(box.height, `${selector} height at ${viewport.width}px`).toBeGreaterThanOrEqual(44);
-            }
-        }
-
-        await closeSettingsPageThroughUi(page);
-    });
-
-    test('chat chip sheet opens, closes on Escape, and stays inside the viewport', async ({ page }, testInfo) => {
-        await selectSampleCharacter(page);
-        const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
-        await expect(chip).toBeVisible();
-        await chip.click();
-        const sheet = page.locator('#sb-bottom-chat-sheet');
-        await expect(sheet).toBeVisible();
-        await expect(chip).toHaveAttribute('aria-expanded', 'true');
-        await expect(sheet.locator('#sb-bottom-chat-select')).toBeAttached();
-        await captureCheckpoint(page, testInfo, 'chat-sheet-open');
-        await expectNoDocumentOverflow(page);
-        await page.keyboard.press('Escape');
-        await expect(sheet).toBeHidden();
-        await expect(chip).toHaveAttribute('aria-expanded', 'false');
-        await expect(chip).toBeFocused();
-    });
-
-    test('opening each overlay closes competing mobile surfaces @smoke', async ({ page }) => {
-        await openLeftShell(page);
-
-        await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
-            leftShellOpen: true,
-            rightShellOpen: false,
-            characterPanelOpen: false,
+    test.describe('mobile shell smoke at iPhone 390x844', () => {
+        test.use({
+            viewport: { width: 390, height: 844 },
+            isMobile: true,
+            hasTouch: true,
+            userAgent: IPHONE_USER_AGENT,
         });
 
-        // toggleCharacterPanel opens Characters in the settings page and
-        // closes the competing mobile surfaces first.
-        await page.evaluate(() => window.SillyBunnyShell.openCharacters());
-
-        await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
-            leftShellOpen: false,
-            rightShellOpen: false,
-            characterPanelOpen: true,
-        });
-
-        // Switching sections leaves exactly one active root.
-        // eslint-disable-next-line no-restricted-syntax -- With no tab the shell shows the page that was last shown, which openPage() does not name.
-        await page.evaluate(() => window.SillyBunnyShell.openTab('right'));
-
-        await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
-            leftShellOpen: false,
-            rightShellOpen: true,
-            characterPanelOpen: false,
-        });
-
-        await expectNoDocumentOverflow(page);
-    });
-
-    test('every primary chat surface stays inside the document viewport', async ({ page }) => {
-        test.setTimeout(120_000);
-        await selectSampleCharacter(page);
-
-        const detachedAutocompleteErrors = [];
-        page.on('pageerror', error => {
-            if (error.message.includes('Cannot read properties of null (reading \'getBoundingClientRect\')')) {
-                detachedAutocompleteErrors.push(error.message);
-            }
-        });
-        const checkpoint = async (label) => {
-            await test.step(label, async () => {
-                await waitForAnimationFrames(page, 2);
-                await expectNoDocumentOverflow(page);
-            });
-        };
-        const settingsPage = page.locator('#sb-settings-page');
-        const visitSection = async (name, shellKey, tabIds) => {
-            await openSettingsSection(page, shellKey, tabIds[0]);
-            await checkpoint(`${name} · sidebar`);
-            for (const tabId of tabIds) {
-                await showSettingsTab(page, tabId);
-                await checkpoint(`${name} · ${tabId}`);
-                await showSettingsSidebar(page);
-            }
-        };
-
-        await visitSection('Backend', 'left', ['connections', 'sampling', 'prompting', 'editor', 'context', 'agents']);
-        await showSettingsTab(page, 'agents');
-        await page.getByRole('button', { name: 'Agents Menu', exact: true }).click();
-        await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-        const textareaFullscreenToggle = page.locator('#left-nav-panel .ds-row-textarea:has(#ica--helperPrefillMessages) .editor_maximize');
-        await expect(textareaFullscreenToggle).toBeVisible();
-        await textareaFullscreenToggle.click();
-        await expect(page.locator('dialog.popup[open] textarea.maximized_textarea')).toBeVisible();
-        await checkpoint('Agents textarea · fullscreen');
-        await page.keyboard.press('Escape');
-        await expect(page.locator('textarea.maximized_textarea')).toHaveCount(0);
-        await checkpoint('Agents textarea · restored');
-        await closeSettingsPageThroughUi(page);
-        await checkpoint('Backend · closed');
-
-        await visitSection('Customize', 'right', ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs']);
-        await page.keyboard.press('Escape');
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        await checkpoint('Customize · closed');
-
-        await visitSection('Characters', 'characters', ['characters', 'groups', 'editor', 'world-info', 'persona', 'import']);
-        await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        await checkpoint('Characters · closed');
-        await page.evaluate(async () => {
-            const { AutoComplete } = await import('/scripts/autocomplete/AutoComplete.js');
-            const detachedTextarea = document.createElement('textarea');
-            document.body.append(detachedTextarea);
-            new AutoComplete(detachedTextarea, () => false, async () => null, true);
-            detachedTextarea.remove();
-            window.dispatchEvent(new Event('resize'));
-            await new Promise(resolve => setTimeout(resolve, 30));
-        });
-        expect(detachedAutocompleteErrors).toEqual([]);
-
-        await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
-        await checkpoint('Global search · open');
-        await page.keyboard.press('Escape');
-        await expect(page.locator('#sb-universal-search')).not.toHaveClass(/\bis-open\b/);
-        await checkpoint('Global search · closed');
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-
-        await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
-        await checkpoint('Persona picker · open');
-        await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
-        await checkpoint('Persona picker · closed');
-
-        for (const buttonId of ['options_button', 'extensionsMenuButton']) {
-            await page.evaluate(id => document.getElementById(id)?.click(), buttonId);
-            await checkpoint(`${buttonId} · open`);
-            await page.evaluate(id => document.getElementById(id)?.click(), buttonId);
-            await checkpoint(`${buttonId} · closed`);
-        }
-
-        const contextMenuBounds = await page.evaluate(async () => {
-            const { ContextMenu } = await import('/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js');
-            const childQuickReply = {
-                icon: '',
-                showLabel: true,
-                label: 'A long contextual quick reply that must remain reachable',
-                title: '',
-                message: '',
-                contextList: [],
-                isHidden: false,
-            };
-            const set = {
-                name: 'Context actions',
-                qrList: [childQuickReply],
-                execute() {},
-            };
-            const menu = new ContextMenu({
-                icon: '',
-                showLabel: true,
-                label: 'Root',
-                title: '',
-                message: '',
-                contextList: [{ set, isChained: false }],
-            });
-
-            menu.show({ clientX: window.innerWidth - 1, clientY: window.innerHeight / 2 });
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const rect = menu.menu.getBoundingClientRect();
-            const bounds = {
-                left: rect.left,
-                top: rect.top,
-                right: rect.right,
-                bottom: rect.bottom,
-                viewportWidth: window.innerWidth,
-                viewportHeight: window.innerHeight,
-            };
-            menu.hide();
-            return bounds;
-        });
-        expect(contextMenuBounds.left).toBeGreaterThanOrEqual(4);
-        expect(contextMenuBounds.top).toBeGreaterThanOrEqual(4);
-        expect(contextMenuBounds.right).toBeLessThanOrEqual(contextMenuBounds.viewportWidth - 4);
-        expect(contextMenuBounds.bottom).toBeLessThanOrEqual(contextMenuBounds.viewportHeight - 4);
-        await checkpoint('Quick Reply context menu · closed');
-
-        const composer = page.locator('#send_textarea');
-        const autocomplete = page.locator('.autoComplete-wrap');
-        const originalComposerValue = await composer.inputValue();
-        try {
-            await composer.fill('');
-            await composer.pressSequentially('/');
-            await expect(autocomplete).toBeVisible();
-            const autocompleteBounds = await autocomplete.boundingBox();
-            expect(autocompleteBounds).not.toBeNull();
-            expect(autocompleteBounds.x).toBeGreaterThanOrEqual(-1);
-            expect(autocompleteBounds.y).toBeGreaterThanOrEqual(-1);
-            expect(autocompleteBounds.x + autocompleteBounds.width).toBeLessThanOrEqual(391);
-            expect(autocompleteBounds.y + autocompleteBounds.height).toBeLessThanOrEqual(845);
-            await checkpoint('Composer autocomplete · open');
-        } finally {
-            await composer.fill(originalComposerValue);
-        }
-        await expect(autocomplete).toBeHidden();
-        await checkpoint('Composer autocomplete · closed');
-
-        const companionHandleStorageKey = 'ica--tracker-panel-handle-top-v2';
-        const storedCompanionHandlePosition = await page.evaluate(key => localStorage.getItem(key), companionHandleStorageKey);
-        try {
-            for (const edge of ['right', 'left', 'top', 'bottom']) {
-                await page.evaluate(async ({ key, panelEdge }) => {
-                    localStorage.setItem(key, JSON.stringify({ edge: panelEdge, fraction: 0.5 }));
-                    const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
-                    panel.openCompanionPanel();
-                }, { key: companionHandleStorageKey, panelEdge: edge });
-                await checkpoint(`Companion panel · ${edge} · open`);
-                await page.evaluate(async () => {
-                    const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
-                    panel.closeCompanionPanel();
-                });
-                await checkpoint(`Companion panel · ${edge} · closed`);
-            }
-        } finally {
-            await page.evaluate(async ({ key, storedValue }) => {
-                const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
-                panel.closeCompanionPanel();
-                if (storedValue === null) {
-                    localStorage.removeItem(key);
-                } else {
-                    localStorage.setItem(key, storedValue);
-                }
-            }, { key: companionHandleStorageKey, storedValue: storedCompanionHandlePosition });
-        }
-
-        await page.evaluate(async () => {
-            const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
-            const popup = new Popup('<p>Viewport containment regression</p>', POPUP_TYPE.CONFIRM);
-            window.__viewportContainmentPopup = popup;
-            void popup.show();
-        });
-        await checkpoint('Generic popup · open');
-        await page.evaluate(async () => {
-            await window.__viewportContainmentPopup?.completeCancelled();
-            delete window.__viewportContainmentPopup;
-        });
-        await checkpoint('Generic popup · closed');
-
-        await page.evaluate(async () => {
-            const { callPopup } = await import('/script.js');
-            window.__viewportContainmentLegacyPopup = callPopup('<p>Legacy viewport containment regression</p>', 'confirm');
-        });
-        await expect(page.locator('#shadow_popup')).toBeVisible();
-        const legacyPopupBounds = await page.locator('#dialogue_popup').boundingBox();
-        expect(legacyPopupBounds).not.toBeNull();
-        expect(legacyPopupBounds.x).toBeGreaterThanOrEqual(-1);
-        expect(legacyPopupBounds.y).toBeGreaterThanOrEqual(-1);
-        expect(legacyPopupBounds.x + legacyPopupBounds.width).toBeLessThanOrEqual(391);
-        expect(legacyPopupBounds.y + legacyPopupBounds.height).toBeLessThanOrEqual(845);
-        await checkpoint('Legacy popup · open');
-        await page.locator('#dialogue_popup_cancel').click();
-        await page.evaluate(async () => {
-            await window.__viewportContainmentLegacyPopup;
-            delete window.__viewportContainmentLegacyPopup;
-        });
-        await checkpoint('Legacy popup · closed');
-    });
-
-    test('the legacy popup is a bottom sheet with the affirmative action above Cancel, and a swipe down closes it', async ({ page }) => {
-        const open = () => page.evaluate(async () => {
-            const { callPopup } = await import('/script.js');
-            window.__legacySheetResult = callPopup('<h3>Delete this chat?</h3><p>Legacy sheet.</p>', 'confirm');
-        });
-        const popup = page.locator('#dialogue_popup');
-        await open();
-        await expect(popup).toBeVisible();
-
-        const sheet = await popup.boundingBox();
-        expect(sheet.x).toBeLessThanOrEqual(1);
-        expect(sheet.width).toBeGreaterThanOrEqual(389);
-        expect(sheet.y + sheet.height).toBeGreaterThanOrEqual(843);
-        const ok = await page.locator('#dialogue_popup_ok').boundingBox();
-        const cancel = await page.locator('#dialogue_popup_cancel').boundingBox();
-        expect(ok.y + ok.height).toBeLessThanOrEqual(cancel.y);
-        for (const box of [ok, cancel]) expect(box.height).toBeGreaterThanOrEqual(32);
-        // Both labels sit in the middle of their buttons: Cancel once had an inline display that put its label at the top.
-        const labelOffsets = await page.locator('#dialogue_popup_controls > .menu_button').evaluateAll(buttons => buttons.map(button => {
-            const range = document.createRange();
-            range.selectNodeContents(button);
-            const label = range.getBoundingClientRect();
-            const box = button.getBoundingClientRect();
-            return Math.abs((label.top + label.bottom) / 2 - (box.top + box.bottom) / 2);
-        }));
-        for (const offset of labelOffsets) expect(offset).toBeLessThanOrEqual(2);
-
-        const handle = await popup.locator(':scope > .sb-dialog__handle').boundingBox();
-        const x = handle.x + handle.width / 2;
-        await page.mouse.move(x, handle.y + handle.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(x, handle.y + 260, { steps: 8 });
-        await page.mouse.up();
-        await expect(page.locator('#shadow_popup')).toBeHidden();
-        expect(await page.evaluate(() => window.__legacySheetResult)).toBe(false);
-        expect(await popup.evaluate(node => node.style.transform)).toBe('');
-
-        await open();
-        await expect(popup).toBeVisible();
-        const reopened = await popup.boundingBox();
-        expect(reopened.y + reopened.height).toBeGreaterThanOrEqual(843);
-        await page.locator('#dialogue_popup_cancel').click();
-        await expect(page.locator('#shadow_popup')).toBeHidden();
-    });
-
-    test('nested Quick Reply menus stay reachable through viewport changes', async ({ page }) => {
-        await page.evaluate(async () => {
-            const { ContextMenu } = await import('/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js');
-            const leafQuickReply = {
-                icon: '',
-                showLabel: true,
-                label: 'Unbroken_nested_action_'.repeat(24),
-                title: '',
-                message: '',
-                contextList: [],
-                isHidden: false,
-            };
-            const nestedSet = {
-                name: 'Nested actions',
-                qrList: [leafQuickReply],
-                execute() {},
-            };
-            const parentQuickReply = {
-                icon: '',
-                showLabel: true,
-                label: 'Nested actions',
-                title: '',
-                message: '',
-                contextList: [{ set: nestedSet, isChained: false }],
-                isHidden: false,
-            };
-            const fillerQuickReplies = Array.from({ length: 30 }, (_, index) => ({
-                icon: '',
-                showLabel: true,
-                label: `Filler action ${index + 1}`,
-                title: '',
-                message: '',
-                contextList: [],
-                isHidden: false,
-            }));
-            const rootSet = {
-                name: 'Root actions',
-                qrList: [parentQuickReply, ...fillerQuickReplies],
-                execute() {},
-            };
-            const menu = new ContextMenu({
-                icon: '',
-                showLabel: true,
-                label: 'Root',
-                title: '',
-                message: '',
-                contextList: [{ set: rootSet, isChained: false }],
-            });
-
-            menu.show({ clientX: window.innerWidth - 1, clientY: window.innerHeight - 1 });
-            window.__viewportContainmentContextMenu = menu;
-        });
-
-        const parentItem = page.locator('.ctx-menu:not(.ctx-sub-menu) > .ctx-has-children').first();
-        await parentItem.locator('.ctx-expander').evaluate(element => element.click());
-        await expect(page.locator('.ctx-sub-menu')).toBeVisible();
-
-        const expectMenusContained = async () => {
+        test.beforeEach(async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
             await clearToasts(page);
-            await waitForAnimationFrames(page, 2);
-            const bounds = await page.locator('.ctx-menu').evaluateAll(menus => menus.map(menu => {
-                const rect = menu.getBoundingClientRect();
-                const hitTarget = document.elementFromPoint(
-                    Math.min(window.innerWidth - 1, Math.max(0, rect.left + (rect.width / 2))),
-                    Math.min(window.innerHeight - 1, Math.max(0, rect.top + (rect.height / 2))),
-                );
-                return {
-                    className: menu.className,
-                    style: menu.getAttribute('style'),
+            await waitForAnimationFrames(page, 3);
+        });
+
+        test('primary chat starts without off-canvas document overflow @smoke', async ({ page }) => {
+            const overflow = await getDocumentOverflow(page);
+            expect(overflow.horizontal).toBeLessThanOrEqual(1);
+            expect(overflow.vertical).toBeLessThanOrEqual(1);
+        });
+
+        test('the composer is no container and has no layout containment, so a fixed menu sheet keeps the viewport', async ({ page }) => {
+            await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
+
+            const composer = await readComposerContainment(page);
+
+            expect(composer.containerType).toBe('normal');
+            expect(composer.contain).not.toMatch(/layout|strict|content/);
+            expect([composer.top, composer.left]).toEqual([0, 0]);
+        });
+
+        test('settings page opens without off-canvas document overflow @smoke', async ({ page }, testInfo) => {
+            await openLeftShell(page);
+
+            const settingsPage = page.locator('#sb-settings-page');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
+
+            await captureCheckpoint(page, testInfo, 'settings-page');
+
+            const overflow = await getDocumentOverflow(page);
+            expect(overflow.horizontal).toBeLessThanOrEqual(1);
+            expect(overflow.vertical).toBeLessThanOrEqual(1);
+
+            await closeSettingsPageThroughUi(page);
+
+            await expectNoDocumentOverflow(page);
+        });
+
+        test('settings page opens in mobile sidebar view', async ({ page }, testInfo) => {
+            await expect(page.locator('html')).toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
+
+            await openSettingsSection(page, 'left', 'sampling');
+            const settingsPage = page.locator('#sb-settings-page');
+            const sidebar = settingsPage.locator('#sb-settings-sidebar');
+            const content = settingsPage.locator('#sb-settings-content');
+            const samplingTab = getSettingsTab(page, 'sampling');
+
+            // The named tab is preselected while the sidebar fills the page.
+            await expect(samplingTab).toHaveAttribute('aria-selected', 'true');
+            await expect(sidebar).toBeInViewport({ ratio: 1 });
+            await expect(content).not.toBeInViewport();
+            await expectNoDocumentOverflow(page);
+
+            await showSettingsTab(page, 'sampling');
+            await expect(settingsPage.locator('#sb-settings-content-title')).toHaveText('Sampling');
+            await expect(content).toBeInViewport({ ratio: 1 });
+            await expect(sidebar).not.toBeInViewport();
+
+            await captureCheckpoint(page, testInfo, 'settings-content-view');
+            await expectNoDocumentOverflow(page);
+
+            // Back returns to the sidebar and hands focus to the selected tab.
+            await showSettingsSidebar(page);
+            await expect(samplingTab).toBeFocused();
+            await expect(sidebar).toBeInViewport({ ratio: 1 });
+
+            await showSettingsTab(page, 'sampling');
+            await closeSettingsPageThroughUi(page);
+
+            await expectNoDocumentOverflow(page);
+        });
+
+        test('settings Back and Close are at least 44px touch targets at 390 and 360 wide', async ({ page }) => {
+            expect(await page.evaluate(() => window.matchMedia('(pointer: coarse)').matches)).toBe(true);
+            await openLeftShell(page);
+            await expect(page.locator('#sb-settings-page')).toHaveClass(/sb-settings-page--content/);
+
+            for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
+                await page.setViewportSize(viewport);
+
+                for (const selector of ['#sb-settings-back', '#sb-settings-close']) {
+                    const button = page.locator(selector);
+                    await expect(button).toBeInViewport({ ratio: 1 });
+                    const box = await button.boundingBox();
+                    expect.soft(box.width, `${selector} width at ${viewport.width}px`).toBeGreaterThanOrEqual(44);
+                    expect.soft(box.height, `${selector} height at ${viewport.width}px`).toBeGreaterThanOrEqual(44);
+                }
+            }
+
+            await closeSettingsPageThroughUi(page);
+        });
+
+        test('chat chip sheet opens, closes on Escape, and stays inside the viewport', async ({ page }, testInfo) => {
+            await selectSampleCharacter(page);
+            const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
+            await expect(chip).toBeVisible();
+            await chip.click();
+            const sheet = page.locator('#sb-bottom-chat-sheet');
+            await expect(sheet).toBeVisible();
+            await expect(chip).toHaveAttribute('aria-expanded', 'true');
+            await expect(sheet.locator('#sb-bottom-chat-select')).toBeAttached();
+            await captureCheckpoint(page, testInfo, 'chat-sheet-open');
+            await expectNoDocumentOverflow(page);
+            await page.keyboard.press('Escape');
+            await expect(sheet).toBeHidden();
+            await expect(chip).toHaveAttribute('aria-expanded', 'false');
+            await expect(chip).toBeFocused();
+        });
+
+        test('opening each overlay closes competing mobile surfaces @smoke', async ({ page }) => {
+            await openLeftShell(page);
+
+            await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
+                leftShellOpen: true,
+                rightShellOpen: false,
+                characterPanelOpen: false,
+            });
+
+            // toggleCharacterPanel opens Characters in the settings page and
+            // closes the competing mobile surfaces first.
+            await page.evaluate(() => window.SillyBunnyShell.openCharacters());
+
+            await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
+                leftShellOpen: false,
+                rightShellOpen: false,
+                characterPanelOpen: true,
+            });
+
+            // Switching sections leaves exactly one active root.
+            // eslint-disable-next-line no-restricted-syntax -- With no tab the shell shows the page that was last shown, which openPage() does not name.
+            await page.evaluate(() => window.SillyBunnyShell.openTab('right'));
+
+            await expect.poll(() => getOverlayStateSnapshot(page)).toEqual({
+                leftShellOpen: false,
+                rightShellOpen: true,
+                characterPanelOpen: false,
+            });
+
+            await expectNoDocumentOverflow(page);
+        });
+
+        test('every primary chat surface stays inside the document viewport', async ({ page }) => {
+            test.setTimeout(120_000);
+            await selectSampleCharacter(page);
+
+            const detachedAutocompleteErrors = [];
+            page.on('pageerror', error => {
+                if (error.message.includes('Cannot read properties of null (reading \'getBoundingClientRect\')')) {
+                    detachedAutocompleteErrors.push(error.message);
+                }
+            });
+            const checkpoint = async (label) => {
+                await test.step(label, async () => {
+                    await waitForAnimationFrames(page, 2);
+                    await expectNoDocumentOverflow(page);
+                });
+            };
+            const settingsPage = page.locator('#sb-settings-page');
+            const visitSection = async (name, shellKey, tabIds) => {
+                await openSettingsSection(page, shellKey, tabIds[0]);
+                await checkpoint(`${name} · sidebar`);
+                for (const tabId of tabIds) {
+                    await showSettingsTab(page, tabId);
+                    await checkpoint(`${name} · ${tabId}`);
+                    await showSettingsSidebar(page);
+                }
+            };
+
+            await visitSection('Backend', 'left', ['connections', 'sampling', 'prompting', 'editor', 'context', 'agents']);
+            await showSettingsTab(page, 'agents');
+            await page.getByRole('button', { name: 'Agents Menu', exact: true }).click();
+            await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+            const textareaFullscreenToggle = page.locator('#left-nav-panel .ds-row-textarea:has(#ica--helperPrefillMessages) .editor_maximize');
+            await expect(textareaFullscreenToggle).toBeVisible();
+            await textareaFullscreenToggle.click();
+            await expect(page.locator('dialog.popup[open] textarea.maximized_textarea')).toBeVisible();
+            await checkpoint('Agents textarea · fullscreen');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('textarea.maximized_textarea')).toHaveCount(0);
+            await checkpoint('Agents textarea · restored');
+            await closeSettingsPageThroughUi(page);
+            await checkpoint('Backend · closed');
+
+            await visitSection('Customize', 'right', ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs']);
+            await page.keyboard.press('Escape');
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            await checkpoint('Customize · closed');
+
+            await visitSection('Characters', 'characters', ['characters', 'groups', 'editor', 'world-info', 'persona', 'import']);
+            await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            await checkpoint('Characters · closed');
+            await page.evaluate(async () => {
+                const { AutoComplete } = await import('/scripts/autocomplete/AutoComplete.js');
+                const detachedTextarea = document.createElement('textarea');
+                document.body.append(detachedTextarea);
+                new AutoComplete(detachedTextarea, () => false, async () => null, true);
+                detachedTextarea.remove();
+                window.dispatchEvent(new Event('resize'));
+                await new Promise(resolve => setTimeout(resolve, 30));
+            });
+            expect(detachedAutocompleteErrors).toEqual([]);
+
+            await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
+            await checkpoint('Global search · open');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#sb-universal-search')).not.toHaveClass(/\bis-open\b/);
+            await checkpoint('Global search · closed');
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+
+            await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
+            await checkpoint('Persona picker · open');
+            await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
+            await checkpoint('Persona picker · closed');
+
+            for (const buttonId of ['options_button', 'extensionsMenuButton']) {
+                await page.evaluate(id => document.getElementById(id)?.click(), buttonId);
+                await checkpoint(`${buttonId} · open`);
+                await page.evaluate(id => document.getElementById(id)?.click(), buttonId);
+                await checkpoint(`${buttonId} · closed`);
+            }
+
+            const contextMenuBounds = await page.evaluate(async () => {
+                const { ContextMenu } = await import('/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js');
+                const childQuickReply = {
+                    icon: '',
+                    showLabel: true,
+                    label: 'A long contextual quick reply that must remain reachable',
+                    title: '',
+                    message: '',
+                    contextList: [],
+                    isHidden: false,
+                };
+                const set = {
+                    name: 'Context actions',
+                    qrList: [childQuickReply],
+                    execute() {},
+                };
+                const menu = new ContextMenu({
+                    icon: '',
+                    showLabel: true,
+                    label: 'Root',
+                    title: '',
+                    message: '',
+                    contextList: [{ set, isChained: false }],
+                });
+
+                menu.show({ clientX: window.innerWidth - 1, clientY: window.innerHeight / 2 });
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const rect = menu.menu.getBoundingClientRect();
+                const bounds = {
                     left: rect.left,
                     top: rect.top,
                     right: rect.right,
                     bottom: rect.bottom,
                     viewportWidth: window.innerWidth,
                     viewportHeight: window.innerHeight,
-                    visualViewportWidth: window.visualViewport?.width ?? null,
-                    hitTestVisible: menu.classList.contains('ctx-sub-menu')
-                        ? Boolean(hitTarget && menu.contains(hitTarget))
-                        : Boolean(hitTarget?.closest('.ctx-menu')),
                 };
-            }));
+                menu.hide();
+                return bounds;
+            });
+            expect(contextMenuBounds.left).toBeGreaterThanOrEqual(4);
+            expect(contextMenuBounds.top).toBeGreaterThanOrEqual(4);
+            expect(contextMenuBounds.right).toBeLessThanOrEqual(contextMenuBounds.viewportWidth - 4);
+            expect(contextMenuBounds.bottom).toBeLessThanOrEqual(contextMenuBounds.viewportHeight - 4);
+            await checkpoint('Quick Reply context menu · closed');
 
-            expect(bounds.length).toBeGreaterThan(1);
-            for (const rect of bounds) {
-                const diagnostic = JSON.stringify(rect);
-                expect(rect.left, diagnostic).toBeGreaterThanOrEqual(4);
-                expect(rect.top, diagnostic).toBeGreaterThanOrEqual(4);
-                expect(rect.right, diagnostic).toBeLessThanOrEqual(rect.viewportWidth - 4);
-                expect(rect.bottom, diagnostic).toBeLessThanOrEqual(rect.viewportHeight - 4);
-                expect(rect.hitTestVisible, diagnostic).toBe(true);
+            const composer = page.locator('#send_textarea');
+            const autocomplete = page.locator('.autoComplete-wrap');
+            const originalComposerValue = await composer.inputValue();
+            try {
+                await composer.fill('');
+                await composer.pressSequentially('/');
+                await expect(autocomplete).toBeVisible();
+                const autocompleteBounds = await autocomplete.boundingBox();
+                expect(autocompleteBounds).not.toBeNull();
+                expect(autocompleteBounds.x).toBeGreaterThanOrEqual(-1);
+                expect(autocompleteBounds.y).toBeGreaterThanOrEqual(-1);
+                expect(autocompleteBounds.x + autocompleteBounds.width).toBeLessThanOrEqual(391);
+                expect(autocompleteBounds.y + autocompleteBounds.height).toBeLessThanOrEqual(845);
+                await checkpoint('Composer autocomplete · open');
+            } finally {
+                await composer.fill(originalComposerValue);
             }
-            await expectNoDocumentOverflow(page);
-        };
+            await expect(autocomplete).toBeHidden();
+            await checkpoint('Composer autocomplete · closed');
 
-        try {
-            await test.step('initial tall menu and nested submenu', async () => {
-                await expectMenusContained();
-                await page.locator('.ctx-sub-menu .ctx-item').first().hover();
-                await expect(page.locator('.ctx-sub-menu')).toBeVisible();
+            const companionHandleStorageKey = 'ica--tracker-panel-handle-top-v2';
+            const storedCompanionHandlePosition = await page.evaluate(key => localStorage.getItem(key), companionHandleStorageKey);
+            try {
+                for (const edge of ['right', 'left', 'top', 'bottom']) {
+                    await page.evaluate(async ({ key, panelEdge }) => {
+                        localStorage.setItem(key, JSON.stringify({ edge: panelEdge, fraction: 0.5 }));
+                        const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
+                        panel.openCompanionPanel();
+                    }, { key: companionHandleStorageKey, panelEdge: edge });
+                    await checkpoint(`Companion panel · ${edge} · open`);
+                    await page.evaluate(async () => {
+                        const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
+                        panel.closeCompanionPanel();
+                    });
+                    await checkpoint(`Companion panel · ${edge} · closed`);
+                }
+            } finally {
+                await page.evaluate(async ({ key, storedValue }) => {
+                    const panel = await import('/scripts/extensions/in-chat-agents/companion/companion-panel.js');
+                    panel.closeCompanionPanel();
+                    if (storedValue === null) {
+                        localStorage.removeItem(key);
+                    } else {
+                        localStorage.setItem(key, storedValue);
+                    }
+                }, { key: companionHandleStorageKey, storedValue: storedCompanionHandlePosition });
+            }
+
+            await page.evaluate(async () => {
+                const { Popup, POPUP_TYPE } = await import('/scripts/popup.js');
+                const popup = new Popup('<p>Viewport containment regression</p>', POPUP_TYPE.CONFIRM);
+                window.__viewportContainmentPopup = popup;
+                void popup.show();
             });
-            await test.step('visual viewport scroll repositions open menus', async () => {
-                const submenuPlacementCount = await page.evaluate(() => {
-                    const rootMenu = window.__viewportContainmentContextMenu;
-                    const subMenu = rootMenu.itemList.find(item => item.subMenu)?.subMenu;
-                    const originalPlace = subMenu.place.bind(subMenu);
-                    let placementCount = 0;
-                    subMenu.place = () => {
-                        placementCount += 1;
-                        return originalPlace();
-                    };
-                    document.querySelector('.ctx-menu:not(.ctx-sub-menu)').style.left = '2000px';
-                    window.visualViewport?.dispatchEvent(new window.Event('scroll'));
-                    return placementCount;
-                });
-                expect(submenuPlacementCount).toBeGreaterThan(0);
-                await expectMenusContained();
+            await checkpoint('Generic popup · open');
+            await page.evaluate(async () => {
+                await window.__viewportContainmentPopup?.completeCancelled();
+                delete window.__viewportContainmentPopup;
             });
-            await test.step('resize viewport', () => page.setViewportSize({ width: 320, height: 568 }));
-            await test.step('keep nested submenu open', async () => {
-                await expect(page.locator('.ctx-sub-menu')).toBeVisible();
+            await checkpoint('Generic popup · closed');
+
+            await page.evaluate(async () => {
+                const { callPopup } = await import('/script.js');
+                window.__viewportContainmentLegacyPopup = callPopup('<p>Legacy viewport containment regression</p>', 'confirm');
             });
-            await test.step('assert resized menu containment', () => expectMenusContained());
-        } finally {
-            await page.evaluate(() => {
-                window.__viewportContainmentContextMenu?.hide();
-                delete window.__viewportContainmentContextMenu;
+            await expect(page.locator('#shadow_popup')).toBeVisible();
+            const legacyPopupBounds = await page.locator('#dialogue_popup').boundingBox();
+            expect(legacyPopupBounds).not.toBeNull();
+            expect(legacyPopupBounds.x).toBeGreaterThanOrEqual(-1);
+            expect(legacyPopupBounds.y).toBeGreaterThanOrEqual(-1);
+            expect(legacyPopupBounds.x + legacyPopupBounds.width).toBeLessThanOrEqual(391);
+            expect(legacyPopupBounds.y + legacyPopupBounds.height).toBeLessThanOrEqual(845);
+            await checkpoint('Legacy popup · open');
+            await page.locator('#dialogue_popup_cancel').click();
+            await page.evaluate(async () => {
+                await window.__viewportContainmentLegacyPopup;
+                delete window.__viewportContainmentLegacyPopup;
             });
-        }
-        await expect(page.locator('.ctx-menu')).toHaveCount(0);
-    });
-
-    test('keyboard-style viewport shrink re-syncs settings page bounds and recovers', async ({ page }) => {
-        await openLeftShell(page);
-
-        // The page sits below the top bar and takes its height from the shell
-        // viewport, so its bottom edge must follow a viewport shrink (standing
-        // in for the on-screen keyboard) and come back on restore.
-        const expectPageFit = (viewportHeight) => expect.poll(async () => {
-            const fit = await getSettingsPageFit(page);
-
-            return fit.isOpen && fit.top > 0 && Math.abs(fit.bottom - viewportHeight) <= 2;
-        }).toBe(true);
-
-        await expectPageFit(844);
-
-        await page.setViewportSize({ width: 390, height: 500 });
-
-        await expectPageFit(500);
-        await expect(page.locator('#sb-settings-close')).toBeInViewport({ ratio: 1 });
-        await expectNoDocumentOverflow(page);
-
-        await page.setViewportSize({ width: 390, height: 844 });
-
-        await expectPageFit(844);
-
-        await closeSettingsPageThroughUi(page);
-        await expect(page.locator('html')).not.toHaveAttribute('data-sb-settings-open');
-
-        await expectNoDocumentOverflow(page);
-    });
-
-    test('composer stays on screen through keyboard-style viewport shrink @smoke', async ({ page }, testInfo) => {
-        await selectSampleCharacter(page);
-        await page.setViewportSize({ width: 390, height: 500 });
-
-        await expect.poll(async () => {
-            const fit = await getComposerViewportFit(page);
-
-            return fit !== null && fit.bottom <= fit.viewportHeight + 1;
-        }).toBe(true);
-
-        await expect(page.locator('#send_textarea')).toBeVisible();
-
-        await captureCheckpoint(page, testInfo, 'composer-short-viewport');
-
-        await page.setViewportSize({ width: 390, height: 844 });
-
-        await expect.poll(async () => {
-            const fit = await getComposerViewportFit(page);
-
-            return fit !== null && fit.bottom <= fit.viewportHeight + 1;
-        }).toBe(true);
-
-        await expectNoDocumentOverflow(page);
-    });
-});
-
-test.describe('mobile shell smoke at narrow 320x568', () => {
-    test.use({
-        viewport: { width: 320, height: 568 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: IPHONE_USER_AGENT,
-    });
-
-    test('composer fits and the send target keeps its current floor', async ({ page }) => {
-        await openQuietChatForSmoke(page, SMOKE_BOOT);
-
-        // Compact mode and connection state come from the linked user profile;
-        // normalize both so this measures the stylesheet contract, not the
-        // profile. The displayNone class on #send_but is only a connection
-        // visibility gate (RossAscends-mods.js), not a sizing rule.
-        await page.evaluate(() => {
-            document.documentElement.setAttribute('data-sb-compact-mode', 'false');
-            document.getElementById('send_but')?.classList.remove('displayNone');
-        });
-        await waitForAnimationFrames(page, 2);
-
-        const sendButtonBox = await page.locator('#send_but').boundingBox();
-
-        // Ratchet floor: today's composer renders the send target at
-        // --sb-composer-action-size (26px tall at this width). The mobile UX
-        // redesign raises this floor to 44px; until then this only guards
-        // against shrinking below the current shipped size.
-        expect(sendButtonBox).not.toBeNull();
-        expect(Math.min(sendButtonBox.width, sendButtonBox.height)).toBeGreaterThanOrEqual(24);
-
-        const composerBox = await page.locator('#form_sheld').boundingBox();
-
-        expect(composerBox).not.toBeNull();
-        expect(composerBox.x).toBeGreaterThanOrEqual(-1);
-        expect(composerBox.x + composerBox.width).toBeLessThanOrEqual(321);
-
-        await expectNoDocumentOverflow(page);
-    });
-});
-
-test.describe('mobile shell smoke at tablet 768x1024', () => {
-    test.use({
-        viewport: { width: 768, height: 1024 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: IPAD_USER_AGENT,
-    });
-
-    test('mobile shell stays active at the 768px boundary', async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-
-        await expect.poll(() => getIsMobileShellViewport(page)).toBe(true);
-
-        // The phone layout applies: one pane at a time, the saved tab in the
-        // content view, and a back button to the sidebar.
-        await openLeftShell(page);
-
-        const settingsPage = page.locator('#sb-settings-page');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
-        await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
-        await expect(page.locator('#sb-settings-back')).toBeVisible();
-        await expect(page.locator('#sb-settings-content')).toBeInViewport({ ratio: 1 });
-        await expect(page.locator('#sb-settings-sidebar')).not.toBeInViewport();
-
-        // Opening another surface closes the settings page.
-        await page.evaluate(() => window.SillyBunnyShell.openCharacters());
-
-        await expect.poll(() => getOverlayStateSnapshot(page)).toMatchObject({
-            characterPanelOpen: true,
-            leftShellOpen: false,
+            await checkpoint('Legacy popup · closed');
         });
 
-        await expectNoDocumentOverflow(page);
-    });
-});
+        // Firefox clamps a drag that ends below the bottom edge of the viewport: the sheet stops following the pointer and no
+        // pointerup arrives, so the swipe down never closes it. Chromium and WebKit deliver both.
+        test('the legacy popup is a bottom sheet with the affirmative action above Cancel, and a swipe down closes it', { tag: '@no-firefox' }, async ({ page }) => {
+            const open = () => page.evaluate(async () => {
+                const { callPopup } = await import('/script.js');
+                window.__legacySheetResult = callPopup('<h3>Delete this chat?</h3><p>Legacy sheet.</p>', 'confirm');
+            });
+            const popup = page.locator('#dialogue_popup');
+            await open();
+            await expect(popup).toBeVisible();
 
-test.describe('compact desktop smoke at 820x1180', () => {
-    test.use({
-        viewport: { width: 820, height: 1180 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: IPAD_USER_AGENT,
-    });
+            const sheet = await popup.boundingBox();
+            expect(sheet.x).toBeLessThanOrEqual(1);
+            expect(sheet.width).toBeGreaterThanOrEqual(389);
+            expect(sheet.y + sheet.height).toBeGreaterThanOrEqual(843);
+            const ok = await page.locator('#dialogue_popup_ok').boundingBox();
+            const cancel = await page.locator('#dialogue_popup_cancel').boundingBox();
+            expect(ok.y + ok.height).toBeLessThanOrEqual(cancel.y);
+            for (const box of [ok, cancel]) expect(box.height).toBeGreaterThanOrEqual(32);
+            // Both labels sit in the middle of their buttons: Cancel once had an inline display that put its label at the top.
+            const labelOffsets = await page.locator('#dialogue_popup_controls > .menu_button').evaluateAll(buttons => buttons.map(button => {
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const label = range.getBoundingClientRect();
+                const box = button.getBoundingClientRect();
+                return Math.abs((label.top + label.bottom) / 2 - (box.top + box.bottom) / 2);
+            }));
+            for (const offset of labelOffsets) expect(offset).toBeLessThanOrEqual(2);
 
-    test('the composer is the container of its own bar outside the mobile layout, which is the condition that the phone layout leaves out', async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-        await expect(page.locator('html')).not.toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
-
-        const composer = await readComposerContainment(page);
-
-        expect(composer.containerType).toBe('inline-size');
-    });
-
-    test('mobile chrome stays dormant in the 769-1000px band', async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-
-        await expect.poll(() => getIsMobileShellViewport(page)).toBe(false);
-
-        // The settings page opens in its desktop layout: sidebar and content
-        // side by side, no content-view switch and no back button.
-        await openLeftShell(page);
-
-        const settingsPage = page.locator('#sb-settings-page');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
-        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
-        await expect(page.locator('#sb-settings-back')).toBeHidden();
-        await expect(page.locator('#sb-settings-sidebar')).toBeInViewport({ ratio: 1 });
-        await expect(page.locator('#sb-settings-content')).toBeInViewport({ ratio: 1 });
-
-        await expectNoDocumentOverflow(page);
-    });
-});
-
-test.describe('desktop MovingUI containment at 1264x800', () => {
-    test.use({ viewport: { width: 1264, height: 800 } });
-
-    test('MovingUI cannot drag or resize registered side panels', async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-        const original = await page.evaluate(async () => {
-            const powerUserModule = await import('/scripts/power-user.js');
-            await window.SillyBunnySidePanels.openSidePanel('floatingPrompt');
-            const panel = document.querySelector('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
-            const source = document.getElementById('floatingPrompt');
-            const snapshot = {
-                movingUI: powerUserModule.power_user.movingUI,
-                movingUIState: powerUserModule.power_user.movingUIState,
-                hadMovingUIClass: document.body.classList.contains('movingUI'),
-                rect: panel.getBoundingClientRect().toJSON(),
-            };
-
-            powerUserModule.power_user.movingUI = true;
-            powerUserModule.power_user.movingUIState = {};
-            document.body.classList.add('movingUI');
-            const { initMovingUI } = await import('/scripts/RossAscends-mods.js');
-            await initMovingUI();
-            window.qaMovingUIPanel = panel;
-            window.qaMovingUISource = source;
-            return snapshot;
-        });
-
-        try {
-            const title = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"] .sb-side-panel__title');
-            const box = await title.boundingBox();
-            expect(box).not.toBeNull();
-            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            const handle = await popup.locator(':scope > .sb-dialog__handle').boundingBox();
+            const x = handle.x + handle.width / 2;
+            await page.mouse.move(x, handle.y + handle.height / 2);
             await page.mouse.down();
-            await page.mouse.move(box.x + box.width / 2 + 300, box.y + box.height / 2 + 150, { steps: 3 });
+            await page.mouse.move(x, handle.y + 260, { steps: 8 });
             await page.mouse.up();
+            await expect(page.locator('#shadow_popup')).toBeHidden();
+            expect(await page.evaluate(() => window.__legacySheetResult)).toBe(false);
+            expect(await popup.evaluate(node => node.style.transform)).toBe('');
 
-            const current = await page.evaluate(async () => {
-                const module = await import('/scripts/power-user.js');
-                return {
-                    rect: window.qaMovingUIPanel.getBoundingClientRect().toJSON(),
-                    dragged: window.qaMovingUISource.hasAttribute('data-dragged'),
-                    resize: getComputedStyle(window.qaMovingUISource).resize,
-                    state: module.power_user.movingUIState,
+            await open();
+            await expect(popup).toBeVisible();
+            const reopened = await popup.boundingBox();
+            expect(reopened.y + reopened.height).toBeGreaterThanOrEqual(843);
+            await page.locator('#dialogue_popup_cancel').click();
+            await expect(page.locator('#shadow_popup')).toBeHidden();
+        });
+
+        test('nested Quick Reply menus stay reachable through viewport changes', async ({ page }) => {
+            await page.evaluate(async () => {
+                const { ContextMenu } = await import('/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js');
+                const leafQuickReply = {
+                    icon: '',
+                    showLabel: true,
+                    label: 'Unbroken_nested_action_'.repeat(24),
+                    title: '',
+                    message: '',
+                    contextList: [],
+                    isHidden: false,
                 };
+                const nestedSet = {
+                    name: 'Nested actions',
+                    qrList: [leafQuickReply],
+                    execute() {},
+                };
+                const parentQuickReply = {
+                    icon: '',
+                    showLabel: true,
+                    label: 'Nested actions',
+                    title: '',
+                    message: '',
+                    contextList: [{ set: nestedSet, isChained: false }],
+                    isHidden: false,
+                };
+                const fillerQuickReplies = Array.from({ length: 30 }, (_, index) => ({
+                    icon: '',
+                    showLabel: true,
+                    label: `Filler action ${index + 1}`,
+                    title: '',
+                    message: '',
+                    contextList: [],
+                    isHidden: false,
+                }));
+                const rootSet = {
+                    name: 'Root actions',
+                    qrList: [parentQuickReply, ...fillerQuickReplies],
+                    execute() {},
+                };
+                const menu = new ContextMenu({
+                    icon: '',
+                    showLabel: true,
+                    label: 'Root',
+                    title: '',
+                    message: '',
+                    contextList: [{ set: rootSet, isChained: false }],
+                });
+
+                menu.show({ clientX: window.innerWidth - 1, clientY: window.innerHeight - 1 });
+                window.__viewportContainmentContextMenu = menu;
             });
-            expect(current.rect.left).toBe(original.rect.left);
-            expect(current.rect.top).toBe(original.rect.top);
-            expect(current.dragged).toBe(false);
-            expect(current.resize).toBe('none');
-            expect(current.state).toEqual({});
-        } finally {
-            await page.evaluate(async (snapshot) => {
-                const module = await import('/scripts/power-user.js');
-                module.power_user.movingUI = snapshot.movingUI;
-                module.power_user.movingUIState = snapshot.movingUIState;
-                document.body.classList.toggle('movingUI', snapshot.hadMovingUIClass);
-                window.SillyBunnySidePanels.closeSidePanel('floatingPrompt', { restoreFocus: false });
-            }, original);
-        }
-    });
 
-    test('contains corrupt persisted panel geometry before it can enlarge the document', async ({ page }) => {
-        await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
-        await openPage(page, 'left:prompting');
-        await waitForAnimationFrames(page, 2);
+            const parentItem = page.locator('.ctx-menu:not(.ctx-sub-menu) > .ctx-has-children').first();
+            await parentItem.locator('.ctx-expander').evaluate(element => element.click());
+            await expect(page.locator('.ctx-sub-menu')).toBeVisible();
 
-        const snapshot = await page.evaluate(async () => {
-            const module = await import('/scripts/power-user.js');
-            const leftPanel = document.getElementById('left-nav-panel');
-            const rightPanel = document.getElementById('right-nav-panel');
-            const warning = document.getElementById('movingUIOffscreenWarning');
-            const original = {
-                movingUI: module.power_user.movingUI,
-                movingUIState: module.power_user.movingUIState,
-                leftStyle: leftPanel.style.cssText,
-                rightStyle: rightPanel.style.cssText,
-                warningClass: warning?.className ?? '',
+            const expectMenusContained = async () => {
+                await clearToasts(page);
+                await waitForAnimationFrames(page, 2);
+                const bounds = await page.locator('.ctx-menu').evaluateAll(menus => menus.map(menu => {
+                    const rect = menu.getBoundingClientRect();
+                    const hitTarget = document.elementFromPoint(
+                        Math.min(window.innerWidth - 1, Math.max(0, rect.left + (rect.width / 2))),
+                        Math.min(window.innerHeight - 1, Math.max(0, rect.top + (rect.height / 2))),
+                    );
+                    return {
+                        className: menu.className,
+                        style: menu.getAttribute('style'),
+                        left: rect.left,
+                        top: rect.top,
+                        right: rect.right,
+                        bottom: rect.bottom,
+                        viewportWidth: window.innerWidth,
+                        viewportHeight: window.innerHeight,
+                        visualViewportWidth: window.visualViewport?.width ?? null,
+                        hitTestVisible: menu.classList.contains('ctx-sub-menu')
+                            ? Boolean(hitTarget && menu.contains(hitTarget))
+                            : Boolean(hitTarget?.closest('.ctx-menu')),
+                    };
+                }));
+
+                expect(bounds.length).toBeGreaterThan(1);
+                for (const rect of bounds) {
+                    const diagnostic = JSON.stringify(rect);
+                    expect(rect.left, diagnostic).toBeGreaterThanOrEqual(4);
+                    expect(rect.top, diagnostic).toBeGreaterThanOrEqual(4);
+                    expect(rect.right, diagnostic).toBeLessThanOrEqual(rect.viewportWidth - 4);
+                    expect(rect.bottom, diagnostic).toBeLessThanOrEqual(rect.viewportHeight - 4);
+                    expect(rect.hitTestVisible, diagnostic).toBe(true);
+                }
+                await expectNoDocumentOverflow(page);
             };
 
             try {
-                module.power_user.movingUI = true;
-                module.power_user.movingUIState = {
-                    'nav-panel-shared-size': {
-                        position: 'fixed',
-                        width: 600,
-                        height: 500,
-                        left: 1800,
-                        top: 100,
-                        right: -1136,
-                        bottom: 200,
-                    },
-                };
-
-                module.loadMovingUIState();
-                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-
-                const rect = leftPanel.getBoundingClientRect();
-                return {
-                    viewportWidth: window.innerWidth,
-                    rootScrollWidth: document.documentElement.scrollWidth,
-                    rect: {
-                        left: rect.left,
-                        right: rect.right,
-                        width: rect.width,
-                    },
-                    state: { ...module.power_user.movingUIState['nav-panel-shared-size'] },
-                    warningVisible: !warning?.classList.contains('displayNone'),
-                };
+                await test.step('initial tall menu and nested submenu', async () => {
+                    await expectMenusContained();
+                    await page.locator('.ctx-sub-menu .ctx-item').first().hover();
+                    await expect(page.locator('.ctx-sub-menu')).toBeVisible();
+                });
+                await test.step('visual viewport scroll repositions open menus', async () => {
+                    const submenuPlacementCount = await page.evaluate(() => {
+                        const rootMenu = window.__viewportContainmentContextMenu;
+                        const subMenu = rootMenu.itemList.find(item => item.subMenu)?.subMenu;
+                        const originalPlace = subMenu.place.bind(subMenu);
+                        let placementCount = 0;
+                        subMenu.place = () => {
+                            placementCount += 1;
+                            return originalPlace();
+                        };
+                        document.querySelector('.ctx-menu:not(.ctx-sub-menu)').style.left = '2000px';
+                        window.visualViewport?.dispatchEvent(new window.Event('scroll'));
+                        return placementCount;
+                    });
+                    expect(submenuPlacementCount).toBeGreaterThan(0);
+                    await expectMenusContained();
+                });
+                await test.step('resize viewport', () => page.setViewportSize({ width: 320, height: 568 }));
+                await test.step('keep nested submenu open', async () => {
+                    await expect(page.locator('.ctx-sub-menu')).toBeVisible();
+                });
+                await test.step('assert resized menu containment', () => expectMenusContained());
             } finally {
-                module.power_user.movingUI = original.movingUI;
-                module.power_user.movingUIState = original.movingUIState;
-                leftPanel.style.cssText = original.leftStyle;
-                rightPanel.style.cssText = original.rightStyle;
-                if (warning) {
-                    warning.className = original.warningClass;
-                }
-                document.getElementById('sb-settings-close')?.click();
+                await page.evaluate(() => {
+                    window.__viewportContainmentContextMenu?.hide();
+                    delete window.__viewportContainmentContextMenu;
+                });
+            }
+            await expect(page.locator('.ctx-menu')).toHaveCount(0);
+        });
+
+        test('keyboard-style viewport shrink re-syncs settings page bounds and recovers', async ({ page }) => {
+            await openLeftShell(page);
+
+            // The page sits below the top bar and takes its height from the shell
+            // viewport, so its bottom edge must follow a viewport shrink (standing
+            // in for the on-screen keyboard) and come back on restore.
+            const expectPageFit = (viewportHeight) => expect.poll(async () => {
+                const fit = await getSettingsPageFit(page);
+
+                return fit.isOpen && fit.top > 0 && Math.abs(fit.bottom - viewportHeight) <= 2;
+            }).toBe(true);
+
+            await expectPageFit(844);
+
+            await page.setViewportSize({ width: 390, height: 500 });
+
+            await expectPageFit(500);
+            await expect(page.locator('#sb-settings-close')).toBeInViewport({ ratio: 1 });
+            await expectNoDocumentOverflow(page);
+
+            await page.setViewportSize({ width: 390, height: 844 });
+
+            await expectPageFit(844);
+
+            await closeSettingsPageThroughUi(page);
+            await expect(page.locator('html')).not.toHaveAttribute('data-sb-settings-open');
+
+            await expectNoDocumentOverflow(page);
+        });
+
+        test('composer stays on screen through keyboard-style viewport shrink @smoke', async ({ page }, testInfo) => {
+            await selectSampleCharacter(page);
+            await page.setViewportSize({ width: 390, height: 500 });
+
+            await expect.poll(async () => {
+                const fit = await getComposerViewportFit(page);
+
+                return fit !== null && fit.bottom <= fit.viewportHeight + 1;
+            }).toBe(true);
+
+            await expect(page.locator('#send_textarea')).toBeVisible();
+
+            await captureCheckpoint(page, testInfo, 'composer-short-viewport');
+
+            await page.setViewportSize({ width: 390, height: 844 });
+
+            await expect.poll(async () => {
+                const fit = await getComposerViewportFit(page);
+
+                return fit !== null && fit.bottom <= fit.viewportHeight + 1;
+            }).toBe(true);
+
+            await expectNoDocumentOverflow(page);
+        });
+    });
+
+    test.describe('mobile shell smoke at narrow 320x568', () => {
+        test.use({
+            viewport: { width: 320, height: 568 },
+            isMobile: true,
+            hasTouch: true,
+            userAgent: IPHONE_USER_AGENT,
+        });
+
+        test('composer fits and the send target keeps its current floor', async ({ page }) => {
+            await openQuietChatForSmoke(page, SMOKE_BOOT);
+
+            // Compact mode and connection state come from the linked user profile;
+            // normalize both so this measures the stylesheet contract, not the
+            // profile. The displayNone class on #send_but is only a connection
+            // visibility gate (RossAscends-mods.js), not a sizing rule.
+            await page.evaluate(() => {
+                document.documentElement.setAttribute('data-sb-compact-mode', 'false');
+                document.getElementById('send_but')?.classList.remove('displayNone');
+            });
+            await waitForAnimationFrames(page, 2);
+
+            const sendButtonBox = await page.locator('#send_but').boundingBox();
+
+            // Ratchet floor: today's composer renders the send target at
+            // --sb-composer-action-size (26px tall at this width). The mobile UX
+            // redesign raises this floor to 44px; until then this only guards
+            // against shrinking below the current shipped size.
+            expect(sendButtonBox).not.toBeNull();
+            expect(Math.min(sendButtonBox.width, sendButtonBox.height)).toBeGreaterThanOrEqual(24);
+
+            const composerBox = await page.locator('#form_sheld').boundingBox();
+
+            expect(composerBox).not.toBeNull();
+            expect(composerBox.x).toBeGreaterThanOrEqual(-1);
+            expect(composerBox.x + composerBox.width).toBeLessThanOrEqual(321);
+
+            await expectNoDocumentOverflow(page);
+        });
+    });
+
+    test.describe('mobile shell smoke at tablet 768x1024', () => {
+        test.use({
+            viewport: { width: 768, height: 1024 },
+            isMobile: true,
+            hasTouch: true,
+            userAgent: IPAD_USER_AGENT,
+        });
+
+        test('mobile shell stays active at the 768px boundary', async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+
+            await expect.poll(() => getIsMobileShellViewport(page)).toBe(true);
+
+            // The phone layout applies: one pane at a time, the saved tab in the
+            // content view, and a back button to the sidebar.
+            await openLeftShell(page);
+
+            const settingsPage = page.locator('#sb-settings-page');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
+            await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+            await expect(page.locator('#sb-settings-back')).toBeVisible();
+            await expect(page.locator('#sb-settings-content')).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#sb-settings-sidebar')).not.toBeInViewport();
+
+            // Opening another surface closes the settings page.
+            await page.evaluate(() => window.SillyBunnyShell.openCharacters());
+
+            await expect.poll(() => getOverlayStateSnapshot(page)).toMatchObject({
+                characterPanelOpen: true,
+                leftShellOpen: false,
+            });
+
+            await expectNoDocumentOverflow(page);
+        });
+    });
+
+    test.describe('compact desktop smoke at 820x1180', () => {
+        test.use({
+            viewport: { width: 820, height: 1180 },
+            isMobile: true,
+            hasTouch: true,
+            userAgent: IPAD_USER_AGENT,
+        });
+
+        test('the composer is the container of its own bar outside the mobile layout, which is the condition that the phone layout leaves out', async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+            await expect(page.locator('html')).not.toHaveAttribute('data-sb-mobile-ui-mode', 'mobile');
+
+            const composer = await readComposerContainment(page);
+
+            expect(composer.containerType).toBe('inline-size');
+        });
+
+        test('mobile chrome stays dormant in the 769-1000px band', async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+
+            await expect.poll(() => getIsMobileShellViewport(page)).toBe(false);
+
+            // The settings page opens in its desktop layout: sidebar and content
+            // side by side, no content-view switch and no back button.
+            await openLeftShell(page);
+
+            const settingsPage = page.locator('#sb-settings-page');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
+            await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
+            await expect(page.locator('#sb-settings-back')).toBeHidden();
+            await expect(page.locator('#sb-settings-sidebar')).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#sb-settings-content')).toBeInViewport({ ratio: 1 });
+
+            await expectNoDocumentOverflow(page);
+        });
+    });
+
+    test.describe('desktop MovingUI containment at 1264x800', () => {
+        test.use({ viewport: { width: 1264, height: 800 } });
+
+        test('MovingUI cannot drag or resize registered side panels', async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+            const original = await page.evaluate(async () => {
+                const powerUserModule = await import('/scripts/power-user.js');
+                await window.SillyBunnySidePanels.openSidePanel('floatingPrompt');
+                const panel = document.querySelector('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
+                const source = document.getElementById('floatingPrompt');
+                const snapshot = {
+                    movingUI: powerUserModule.power_user.movingUI,
+                    movingUIState: powerUserModule.power_user.movingUIState,
+                    hadMovingUIClass: document.body.classList.contains('movingUI'),
+                    rect: panel.getBoundingClientRect().toJSON(),
+                };
+
+                powerUserModule.power_user.movingUI = true;
+                powerUserModule.power_user.movingUIState = {};
+                document.body.classList.add('movingUI');
+                const { initMovingUI } = await import('/scripts/RossAscends-mods.js');
+                await initMovingUI();
+                window.qaMovingUIPanel = panel;
+                window.qaMovingUISource = source;
+                return snapshot;
+            });
+
+            try {
+                const title = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"] .sb-side-panel__title');
+                const box = await title.boundingBox();
+                expect(box).not.toBeNull();
+                await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(box.x + box.width / 2 + 300, box.y + box.height / 2 + 150, { steps: 3 });
+                await page.mouse.up();
+
+                const current = await page.evaluate(async () => {
+                    const module = await import('/scripts/power-user.js');
+                    return {
+                        rect: window.qaMovingUIPanel.getBoundingClientRect().toJSON(),
+                        dragged: window.qaMovingUISource.hasAttribute('data-dragged'),
+                        resize: getComputedStyle(window.qaMovingUISource).resize,
+                        state: module.power_user.movingUIState,
+                    };
+                });
+                expect(current.rect.left).toBe(original.rect.left);
+                expect(current.rect.top).toBe(original.rect.top);
+                expect(current.dragged).toBe(false);
+                expect(current.resize).toBe('none');
+                expect(current.state).toEqual({});
+            } finally {
+                await page.evaluate(async (snapshot) => {
+                    const module = await import('/scripts/power-user.js');
+                    module.power_user.movingUI = snapshot.movingUI;
+                    module.power_user.movingUIState = snapshot.movingUIState;
+                    document.body.classList.toggle('movingUI', snapshot.hadMovingUIClass);
+                    window.SillyBunnySidePanels.closeSidePanel('floatingPrompt', { restoreFocus: false });
+                }, original);
             }
         });
 
-        expect(snapshot.rootScrollWidth).toBe(snapshot.viewportWidth);
-        expect(snapshot.rect.left).toBeGreaterThanOrEqual(-1);
-        expect(snapshot.rect.right).toBeLessThanOrEqual(snapshot.viewportWidth + 1);
-        expect(snapshot.state.left).toBeGreaterThanOrEqual(0);
-        expect(snapshot.state.left + snapshot.state.width).toBe(snapshot.viewportWidth);
-        expect(snapshot.state.right).toBe(0);
-        expect(snapshot.warningVisible).toBe(false);
-        await expectNoDocumentOverflow(page);
-    });
-});
+        test('contains corrupt persisted panel geometry before it can enlarge the document', async ({ page }) => {
+            await openQuietChatForSmoke(page, { ...SMOKE_BOOT, selectCharacter: false });
+            await openPage(page, 'left:prompting');
+            await waitForAnimationFrames(page, 2);
 
-test.describe('desktop Escape at 1264x800', () => {
-    test.use({ viewport: { width: 1264, height: 800 } });
+            const snapshot = await page.evaluate(async () => {
+                const module = await import('/scripts/power-user.js');
+                const leftPanel = document.getElementById('left-nav-panel');
+                const rightPanel = document.getElementById('right-nav-panel');
+                const warning = document.getElementById('movingUIOffscreenWarning');
+                const original = {
+                    movingUI: module.power_user.movingUI,
+                    movingUIState: module.power_user.movingUIState,
+                    leftStyle: leftPanel.style.cssText,
+                    rightStyle: rightPanel.style.cssText,
+                    warningClass: warning?.className ?? '',
+                };
 
-    test('Escape closes one surface at a time, including floating portraits', async ({ page }) => {
-        await openQuietChatForSmoke(page, SMOKE_BOOT);
-        await clearToasts(page);
-        const settingsPage = page.locator('#sb-settings-page');
-        const search = page.locator('#sb-universal-search');
-        const chatSidebar = page.locator('.sb-side-panel[data-sb-side-panel-id="sb-chat-sidebar"]');
+                try {
+                    module.power_user.movingUI = true;
+                    module.power_user.movingUIState = {
+                        'nav-panel-shared-size': {
+                            position: 'fixed',
+                            width: 600,
+                            height: 500,
+                            left: 1800,
+                            top: 100,
+                            right: -1136,
+                            bottom: 200,
+                        },
+                    };
 
-        // Recent Chats is built the first time it opens, and only a chat can open it, so a chat is open here and the panel
-        // is opened and closed once before the presses, as a user does it. It then stays in the page, closed.
-        await page.evaluate(() => window.SillyBunnyShell.toggleChatSidebar());
-        await expect(chatSidebar).toBeVisible();
-        await page.evaluate(() => window.SillyBunnySidePanels.closeSidePanel('sb-chat-sidebar', { restoreFocus: false }));
-        await expect(chatSidebar).toBeHidden();
+                    module.loadMovingUIState();
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-        // Leaving Characters on World Info keeps #WorldInfo laid out in the closed page.
-        await openPage(page, 'characters:world-info');
-        await expect(settingsPage).not.toHaveAttribute('hidden');
+                    const rect = leftPanel.getBoundingClientRect();
+                    return {
+                        viewportWidth: window.innerWidth,
+                        rootScrollWidth: document.documentElement.scrollWidth,
+                        rect: {
+                            left: rect.left,
+                            right: rect.right,
+                            width: rect.width,
+                        },
+                        state: { ...module.power_user.movingUIState['nav-panel-shared-size'] },
+                        warningVisible: !warning?.classList.contains('displayNone'),
+                    };
+                } finally {
+                    module.power_user.movingUI = original.movingUI;
+                    module.power_user.movingUIState = original.movingUIState;
+                    leftPanel.style.cssText = original.leftStyle;
+                    rightPanel.style.cssText = original.rightStyle;
+                    if (warning) {
+                        warning.className = original.warningClass;
+                    }
+                    document.getElementById('sb-settings-close')?.click();
+                }
+            });
 
-        // Built the way the app builds a zoomed portrait: a draggable appended to the body.
-        await page.evaluate(() => {
-            const $ = window.jQuery;
-            const portrait = $($('#zoomed_avatar_template').html());
-            portrait.attr({ id: 'zoomFor_smoke', forChar: 'smoke' }).addClass('draggable');
-            $('body').append(portrait);
-            portrait.css('display', 'flex');
+            expect(snapshot.rootScrollWidth).toBe(snapshot.viewportWidth);
+            expect(snapshot.rect.left).toBeGreaterThanOrEqual(-1);
+            expect(snapshot.rect.right).toBeLessThanOrEqual(snapshot.viewportWidth + 1);
+            expect(snapshot.state.left).toBeGreaterThanOrEqual(0);
+            expect(snapshot.state.left + snapshot.state.width).toBe(snapshot.viewportWidth);
+            expect(snapshot.state.right).toBe(0);
+            expect(snapshot.warningVisible).toBe(false);
+            await expectNoDocumentOverflow(page);
         });
-        const portrait = page.locator('#zoomFor_smoke');
+    });
 
-        // The open page hides the portrait, so Escape from outside the page leaves it alone.
-        await page.evaluate(() => document.activeElement?.blur());
-        await page.keyboard.press('Escape');
-        await expect(portrait).toBeAttached();
+    test.describe('desktop Escape at 1264x800', () => {
+        test.use({ viewport: { width: 1264, height: 800 } });
 
-        const authorsNote = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
-        await page.evaluate(() => window.SillyBunnySidePanels.openSidePanel('floatingPrompt'));
-        await page.locator('#sb-settings-close').focus();
-        await page.keyboard.press('Escape');
-        await expect(settingsPage).toHaveAttribute('hidden', '');
-        await expect(authorsNote).toBeVisible();
-        await page.evaluate(() => window.SillyBunnySidePanels.closeSidePanel('floatingPrompt', { restoreFocus: false }));
+        test('Escape closes one surface at a time, including floating portraits', async ({ page }) => {
+            await openQuietChatForSmoke(page, SMOKE_BOOT);
+            await clearToasts(page);
+            const settingsPage = page.locator('#sb-settings-page');
+            const search = page.locator('#sb-universal-search');
+            const chatSidebar = page.locator('.sb-side-panel[data-sb-side-panel-id="sb-chat-sidebar"]');
 
-        expect(await page.evaluate(() => window.jQuery('#WorldInfo').is(':visible'))).toBe(true);
-        await expect(portrait).toBeVisible();
-        await expect(chatSidebar).toBeAttached();
-        await expect(chatSidebar).toBeHidden();
+            // Recent Chats is built the first time it opens, and only a chat can open it, so a chat is open here and the panel
+            // is opened and closed once before the presses, as a user does it. It then stays in the page, closed.
+            await page.evaluate(() => window.SillyBunnyShell.toggleChatSidebar());
+            await expect(chatSidebar).toBeVisible();
+            await page.evaluate(() => window.SillyBunnySidePanels.closeSidePanel('sb-chat-sidebar', { restoreFocus: false }));
+            await expect(chatSidebar).toBeHidden();
 
-        // Global search marks its Escape as used, so that press leaves the portrait open.
-        await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
-        await expect(search).toHaveClass(/\bis-open\b/);
-        await page.keyboard.press('Escape');
-        await expect(search).not.toHaveClass(/\bis-open\b/);
-        await expect(portrait).toBeVisible();
+            // Leaving Characters on World Info keeps #WorldInfo laid out in the closed page.
+            await openPage(page, 'characters:world-info');
+            await expect(settingsPage).not.toHaveAttribute('hidden');
 
-        await page.keyboard.press('Escape');
+            // Built the way the app builds a zoomed portrait: a draggable appended to the body.
+            await page.evaluate(() => {
+                const $ = window.jQuery;
+                const portrait = $($('#zoomed_avatar_template').html());
+                portrait.attr({ id: 'zoomFor_smoke', forChar: 'smoke' }).addClass('draggable');
+                $('body').append(portrait);
+                portrait.css('display', 'flex');
+            });
+            const portrait = page.locator('#zoomFor_smoke');
 
-        await expect(portrait).toHaveCount(0);
-        await expect(chatSidebar).toBeAttached();
-        await expect(settingsPage).toHaveAttribute('hidden', '');
+            // The open page hides the portrait, so Escape from outside the page leaves it alone.
+            await page.evaluate(() => document.activeElement?.blur());
+            await page.keyboard.press('Escape');
+            await expect(portrait).toBeAttached();
+
+            const authorsNote = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
+            await page.evaluate(() => window.SillyBunnySidePanels.openSidePanel('floatingPrompt'));
+            await page.locator('#sb-settings-close').focus();
+            await page.keyboard.press('Escape');
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+            await expect(authorsNote).toBeVisible();
+            await page.evaluate(() => window.SillyBunnySidePanels.closeSidePanel('floatingPrompt', { restoreFocus: false }));
+
+            expect(await page.evaluate(() => window.jQuery('#WorldInfo').is(':visible'))).toBe(true);
+            await expect(portrait).toBeVisible();
+            await expect(chatSidebar).toBeAttached();
+            await expect(chatSidebar).toBeHidden();
+
+            // Global search marks its Escape as used, so that press leaves the portrait open.
+            await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
+            await expect(search).toHaveClass(/\bis-open\b/);
+            await page.keyboard.press('Escape');
+            await expect(search).not.toHaveClass(/\bis-open\b/);
+            await expect(portrait).toBeVisible();
+
+            await page.keyboard.press('Escape');
+
+            await expect(portrait).toHaveCount(0);
+            await expect(chatSidebar).toBeAttached();
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+        });
     });
 });

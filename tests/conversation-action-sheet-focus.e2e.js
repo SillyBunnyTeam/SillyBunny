@@ -4,9 +4,12 @@ import { resetConversations, seedConversation, uniquePersona } from './helpers/c
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp } from './support/app/boot.js';
+import { inEngines } from './support/engines.js';
 
 // The message trigger these tests press exists for a touch screen; a mouse at the same width gets the hover toolbar.
-test.use({ hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } });
+// The viewport is a setting of the context and not a `setViewportSize()` call: in Playwright's Firefox, which has no mobile mode,
+// that call never returns in an `isMobile` context while the page has no viewport meta.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'reduce' } });
 
 const MESSAGE_TEXT = 'A disposable message for sheet focus checks.';
 
@@ -119,108 +122,106 @@ const dismissals = [
     },
 ];
 
-for (const { name, slug, dismiss } of dismissals) {
-    test(`mobile action sheet ${name} returns focus to the message trigger`, async ({ page, baseURL }, testInfo) => {
+inEngines(() => {
+    for (const { name, slug, dismiss } of dismissals) {
+        test(`mobile action sheet ${name} returns focus to the message trigger`, async ({ page, baseURL }, testInfo) => {
+            test.setTimeout(60000);
+            const message = await openConversation(page, baseURL);
+            const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
+            const sheet = await openSheet(page, trigger);
+            await page.screenshot({ path: testInfo.outputPath(`${slug}-open.png`) });
+            await dismiss(page, sheet);
+            await expect(sheet).toBeHidden();
+            await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+            await expect(trigger).toBeFocused();
+            await page.screenshot({ path: testInfo.outputPath(`${slug}-closed.png`) });
+        });
+    }
+
+    test('mobile action sheet reaction chip returns focus to the message trigger before the reaction applies', async ({ page, baseURL }, testInfo) => {
         test.setTimeout(60000);
-        await page.setViewportSize({ width: 390, height: 844 });
         const message = await openConversation(page, baseURL);
         const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
         const sheet = await openSheet(page, trigger);
-        await page.screenshot({ path: testInfo.outputPath(`${slug}-open.png`) });
-        await dismiss(page, sheet);
+        // The reaction re-renders the message row, so the order of events is recorded on the
+        // original trigger node instead of reading focus back after the row has been replaced.
+        // The data module announces the reaction as it is written, which is when focus must be back on the trigger.
+        await trigger.evaluate(async (node) => {
+            window.__sbFocusLog = [];
+            node.addEventListener('focusin', () => window.__sbFocusLog.push('focus:trigger'));
+            const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
+            conversationData.subscribe((event) => {
+                if (event.type === 'chat' && event.local) {
+                    window.__sbFocusLog.push(document.activeElement === node ? 'reaction:trigger-focused' : 'reaction:trigger-blurred');
+                }
+            });
+        });
+        await page.screenshot({ path: testInfo.outputPath('chip-open.png') });
+        await getMenu(page).getByRole('menuitemcheckbox').first().click();
         await expect(sheet).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-        await expect(trigger).toBeFocused();
-        await page.screenshot({ path: testInfo.outputPath(`${slug}-closed.png`) });
+        await expect.poll(() => page.evaluate(() => window.__sbFocusLog)).toEqual(['focus:trigger', 'reaction:trigger-focused']);
+        await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
+        await page.screenshot({ path: testInfo.outputPath('chip-closed.png') });
     });
-}
 
-test('mobile action sheet reaction chip returns focus to the message trigger before the reaction applies', async ({ page, baseURL }, testInfo) => {
-    test.setTimeout(60000);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const message = await openConversation(page, baseURL);
-    const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
-    const sheet = await openSheet(page, trigger);
-    // The reaction re-renders the message row, so the order of events is recorded on the
-    // original trigger node instead of reading focus back after the row has been replaced.
-    // The data module announces the reaction as it is written, which is when focus must be back on the trigger.
-    await trigger.evaluate(async (node) => {
-        window.__sbFocusLog = [];
-        node.addEventListener('focusin', () => window.__sbFocusLog.push('focus:trigger'));
-        const { conversationData } = await import('/scripts/sillybunny-conversation/conversation-data-browser.js');
-        conversationData.subscribe((event) => {
-            if (event.type === 'chat' && event.local) {
-                window.__sbFocusLog.push(document.activeElement === node ? 'reaction:trigger-focused' : 'reaction:trigger-blurred');
-            }
-        });
-    });
-    await page.screenshot({ path: testInfo.outputPath('chip-open.png') });
-    await getMenu(page).getByRole('menuitemcheckbox').first().click();
-    await expect(sheet).toBeHidden();
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect.poll(() => page.evaluate(() => window.__sbFocusLog)).toEqual(['focus:trigger', 'reaction:trigger-focused']);
-    await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
-    await page.screenshot({ path: testInfo.outputPath('chip-closed.png') });
-});
-
-test('mobile action sheet reaction chip leaves the re-rendered message trigger focused', async ({ page, baseURL }) => {
-    test.setTimeout(60000);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const message = await openConversation(page, baseURL);
-    const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
-    const sheet = await openSheet(page, trigger);
-    await getMenu(page).getByRole('menuitemcheckbox').first().click();
-    await expect(sheet).toBeHidden();
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
-    await expect(trigger).toBeFocused();
-});
-
-test.describe('with a mouse', () => {
-    test.use({ hasTouch: false, isMobile: false });
-
-    test('desktop reaction menu leaves the re-rendered message trigger focused', async ({ page, baseURL }) => {
+    test('mobile action sheet reaction chip leaves the re-rendered message trigger focused', async ({ page, baseURL }) => {
         test.setTimeout(60000);
-        await page.setViewportSize({ width: 1440, height: 900 });
         const message = await openConversation(page, baseURL);
-        const trigger = message.locator('.sb-conversation-message-menu');
-        await trigger.focus();
-        await trigger.press('Enter');
-        const menu = getMenu(page);
-        await expect(menu).toBeVisible();
-        await menu.getByRole('menuitemcheckbox').first().click();
-        await expect(menu).toBeHidden();
+        const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
+        const sheet = await openSheet(page, trigger);
+        await getMenu(page).getByRole('menuitemcheckbox').first().click();
+        await expect(sheet).toBeHidden();
         await expect(trigger).toHaveAttribute('aria-expanded', 'false');
         await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
         await expect(trigger).toBeFocused();
     });
-});
 
-test('a delayed reaction render preserves focus moved to the composer', async ({ page, baseURL }) => {
-    test.setTimeout(60000);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const message = await openConversation(page, baseURL);
-    const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
-    const sheet = await openSheet(page, trigger);
-    await page.evaluate(async () => {
-        const { flushConversationRenders, registerConversationRenderer } = await import('/scripts/sillybunny-conversation/render-scheduler.js');
-        flushConversationRenders();
-        window.__sbPendingTimelineRender = false;
-        registerConversationRenderer('timeline', () => { window.__sbPendingTimelineRender = true; });
+    test.describe('with a mouse', () => {
+        test.use({ hasTouch: false, isMobile: false });
+
+        test('desktop reaction menu leaves the re-rendered message trigger focused', async ({ page, baseURL }) => {
+            test.setTimeout(60000);
+            await page.setViewportSize({ width: 1440, height: 900 });
+            const message = await openConversation(page, baseURL);
+            const trigger = message.locator('.sb-conversation-message-menu');
+            await trigger.focus();
+            await trigger.press('Enter');
+            const menu = getMenu(page);
+            await expect(menu).toBeVisible();
+            await menu.getByRole('menuitemcheckbox').first().click();
+            await expect(menu).toBeHidden();
+            await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+            await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
+            await expect(trigger).toBeFocused();
+        });
     });
-    await getMenu(page).getByRole('menuitemcheckbox').first().click();
-    await expect(sheet).toBeHidden();
-    await expect.poll(() => page.evaluate(() => window.__sbPendingTimelineRender)).toBe(true);
-    await expect(trigger).toBeFocused();
-    await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(0);
-    const composer = page.locator('#sb_conversation_input');
-    await composer.focus();
-    await page.evaluate(async () => {
-        const { registerConversationRenderer } = await import('/scripts/sillybunny-conversation/render-scheduler.js');
-        const { renderConversationTimeline } = await import('/scripts/sillybunny-conversation/timeline-render.js');
-        registerConversationRenderer('timeline', renderConversationTimeline);
-        renderConversationTimeline();
+
+    test('a delayed reaction render preserves focus moved to the composer', async ({ page, baseURL }) => {
+        test.setTimeout(60000);
+        const message = await openConversation(page, baseURL);
+        const trigger = message.locator('.sb-conversation-mobile-menu-trigger');
+        const sheet = await openSheet(page, trigger);
+        await page.evaluate(async () => {
+            const { flushConversationRenders, registerConversationRenderer } = await import('/scripts/sillybunny-conversation/render-scheduler.js');
+            flushConversationRenders();
+            window.__sbPendingTimelineRender = false;
+            registerConversationRenderer('timeline', () => { window.__sbPendingTimelineRender = true; });
+        });
+        await getMenu(page).getByRole('menuitemcheckbox').first().click();
+        await expect(sheet).toBeHidden();
+        await expect.poll(() => page.evaluate(() => window.__sbPendingTimelineRender)).toBe(true);
+        await expect(trigger).toBeFocused();
+        await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(0);
+        const composer = page.locator('#sb_conversation_input');
+        await composer.focus();
+        await page.evaluate(async () => {
+            const { registerConversationRenderer } = await import('/scripts/sillybunny-conversation/render-scheduler.js');
+            const { renderConversationTimeline } = await import('/scripts/sillybunny-conversation/timeline-render.js');
+            registerConversationRenderer('timeline', renderConversationTimeline);
+            renderConversationTimeline();
+        });
+        await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
+        await expect(composer).toBeFocused();
     });
-    await expect(message.locator('.sb-conversation-message-reaction-chip[aria-pressed="true"]')).toHaveCount(1);
-    await expect(composer).toBeFocused();
 });

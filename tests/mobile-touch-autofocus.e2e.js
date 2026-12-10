@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -54,189 +55,191 @@ const isTextFocused = page => page.evaluate(() => {
         || active.isContentEditable;
 });
 
-test.describe('mobile touch devices never auto-focus text inputs on tab or screen transitions', () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+inEngines(() => {
+    test.describe('mobile touch devices never auto-focus text inputs on tab or screen transitions', () => {
+        test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test('switching tabs, pickers, list editors, and settings search keeps text inputs unfocused until tapped', async ({ page, baseURL }) => {
-        test.setTimeout(120000);
-        await bootTouchPage(page, baseURL);
+        test('switching tabs, pickers, list editors, and settings search keeps text inputs unfocused until tapped', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
 
-        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-        await clearFocusLog(page);
+            expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+            await clearFocusLog(page);
 
-        // Backend -> Connections -> Select picker
-        await page.locator('#sb-left-shell-toggle').tap();
-        await expect(page.locator('#sb-settings-page')).toBeVisible();
-        await openPage(page, 'left:connections');
-        const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
-        await expect(pickerTrigger).toBeVisible();
-        await pickerTrigger.tap();
-        const pickerSheet = page.locator('.sb-picker-sheet:visible');
-        await expect(pickerSheet).toBeVisible();
-        await expect(pickerSheet.locator('.sb-picker__search')).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
+            // Backend -> Connections -> Select picker
+            await page.locator('#sb-left-shell-toggle').tap();
+            await expect(page.locator('#sb-settings-page')).toBeVisible();
+            await openPage(page, 'left:connections');
+            const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
+            await expect(pickerTrigger).toBeVisible();
+            await pickerTrigger.tap();
+            const pickerSheet = page.locator('.sb-picker-sheet:visible');
+            await expect(pickerSheet).toBeVisible();
+            await expect(pickerSheet.locator('.sb-picker__search')).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
 
-        // Manual tap on picker search focuses it normally.
-        await pickerSheet.locator('.sb-picker__search').tap();
-        await expect(pickerSheet.locator('.sb-picker__search')).toBeFocused();
-        await page.evaluate(() => document.querySelector('.sb-action-sheet-backdrop')?.click());
-        await expect(pickerSheet).toBeHidden();
-        await clearFocusLog(page);
+            // Manual tap on picker search focuses it normally.
+            await pickerSheet.locator('.sb-picker__search').tap();
+            await expect(pickerSheet.locator('.sb-picker__search')).toBeFocused();
+            await page.evaluate(() => document.querySelector('.sb-action-sheet-backdrop')?.click());
+            await expect(pickerSheet).toBeHidden();
+            await clearFocusLog(page);
 
-        // Prompt Editor -> open first prompt item
-        await openPage(page, 'left:editor');
-        const promptRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
-        await expect(promptRow).toBeVisible();
-        await promptRow.tap();
-        await expect(page.locator('#sb-prompt-form_name')).toBeVisible();
-        await expect(page.locator('#sb-prompt-form_name')).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
+            // Prompt Editor -> open first prompt item
+            await openPage(page, 'left:editor');
+            const promptRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
+            await expect(promptRow).toBeVisible();
+            await promptRow.tap();
+            await expect(page.locator('#sb-prompt-form_name')).toBeVisible();
+            await expect(page.locator('#sb-prompt-form_name')).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
 
-        // Persona Editor -> open first persona item
-        await openPage(page, 'characters:persona');
-        const personaRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
-        await expect(personaRow).toBeVisible();
-        await personaRow.tap();
-        const personaName = page.locator('#sb-settings-content .sb-persona-entry-name');
-        await expect(personaName).toBeVisible();
-        await expect(personaName).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
+            // Persona Editor -> open first persona item
+            await openPage(page, 'characters:persona');
+            const personaRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
+            await expect(personaRow).toBeVisible();
+            await personaRow.tap();
+            const personaName = page.locator('#sb-settings-content .sb-persona-entry-name');
+            await expect(personaName).toBeVisible();
+            await expect(personaName).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
 
-        // Focusing a field manually then switching tabs blurs it so the keyboard dismisses.
-        await personaName.tap();
-        await expect(personaName).toBeFocused();
-        await openPage(page, 'right:appearance');
-        await expect(personaName).not.toBeFocused();
-        expect(await isTextFocused(page)).toBe(false);
+            // Focusing a field manually then switching tabs blurs it so the keyboard dismisses.
+            await personaName.tap();
+            await expect(personaName).toBeFocused();
+            await openPage(page, 'right:appearance');
+            await expect(personaName).not.toBeFocused();
+            expect(await isTextFocused(page)).toBe(false);
 
-        // Returning to the sidebar and tapping Settings Search asks to type, so the search box takes the focus.
-        await clearFocusLog(page);
-        await page.locator('#sb-settings-back').tap();
-        const searchToggle = page.locator('#sb-settings-search-toggle');
-        await expect(searchToggle).toBeVisible();
-        await searchToggle.tap();
-        const searchInput = page.locator('#sb-settings-search-input');
-        await expect(searchInput).toBeVisible();
-        await expect(searchInput).toBeFocused();
+            // Returning to the sidebar and tapping Settings Search asks to type, so the search box takes the focus.
+            await clearFocusLog(page);
+            await page.locator('#sb-settings-back').tap();
+            const searchToggle = page.locator('#sb-settings-search-toggle');
+            await expect(searchToggle).toBeVisible();
+            await searchToggle.tap();
+            const searchInput = page.locator('#sb-settings-search-input');
+            await expect(searchInput).toBeVisible();
+            await expect(searchInput).toBeFocused();
+        });
+
+        test('opening chat, side panels, Conversation Mode, Popup.show.input, and openDialog skips text autofocus', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            await clearFocusLog(page);
+
+            // Open first character chat.
+            await openPage(page, 'characters:characters');
+            const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
+            await expect(firstCharacter).toBeVisible();
+            await firstCharacter.tap();
+            await expect(page.locator('#send_textarea')).toBeVisible();
+            await expect(page.locator('#send_textarea')).not.toBeFocused();
+            // Verify delayed chat autofocus timer does not fire onto #send_textarea.
+            await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
+            await expect(page.locator('#send_textarea')).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
+
+            // Open Author's Note side panel.
+            await page.evaluate(async () => {
+                const { openSidePanel } = await import('/scripts/sillybunny-editor/side-panel.js');
+                openSidePanel('floatingPrompt');
+            });
+            await expect(page.locator('#extension_floating_prompt')).toBeVisible();
+            await expect(page.locator('#extension_floating_prompt')).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
+            await page.evaluate(async () => {
+                const { closeSidePanel } = await import('/scripts/sillybunny-editor/side-panel.js');
+                closeSidePanel('floatingPrompt');
+            });
+
+            // Switch to Conversation Mode.
+            await page.locator('#sb-mode-toggle').tap();
+            const convoOption = page.locator('.sb-mode-menu-item').filter({ hasText: /Conversation/i });
+            await expect(convoOption).toBeVisible();
+            await convoOption.tap();
+            const convoInput = page.locator('#sb_conversation_input');
+            await expect(convoInput).toBeVisible();
+            await expect(convoInput).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
+            await convoInput.tap();
+            await expect(convoInput).toBeFocused();
+
+            // A prompt that no tap opens must not fire even a synchronous focusin on its textarea during showModal().
+            // page.evaluate() and Playwright's polling grant a user activation for a few seconds, so a timer opens it after that.
+            await clearFocusLog(page);
+            await page.evaluate(async () => {
+                const { Popup } = await import('/scripts/popup.js');
+                setTimeout(() => { window.__sbTestPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft'); }, 6000);
+            });
+            await page.waitForTimeout(7000);
+            const popupInput = page.locator('dialog.popup[open] .popup-input');
+            await expect(popupInput).toBeVisible();
+            await expect(popupInput).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
+            await popupInput.tap();
+            await expect(popupInput).toBeFocused();
+            await page.locator('dialog.popup[open] .popup-button-cancel').tap();
+            await page.evaluate(() => window.__sbTestPopupPromise);
+
+            // openDialog with an autofocus text input must not auto-focus it on touch.
+            await clearFocusLog(page);
+            await page.evaluate(async () => {
+                const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
+                const wrap = document.createElement('div');
+                const input = document.createElement('input');
+                input.id = 'sb-touch-test-input';
+                input.type = 'text';
+                input.setAttribute('autofocus', '');
+                wrap.append(input);
+                window.__sbTestDialog = openDialog({ title: 'Touch Test', content: wrap });
+            });
+            const dialogInput = page.locator('#sb-touch-test-input');
+            await expect(dialogInput).toBeVisible();
+            await expect(dialogInput).not.toBeFocused();
+            expect(await readFocusLog(page)).toEqual([]);
+            await page.evaluate(() => window.__sbTestDialog?.forceClose());
+        });
     });
 
-    test('opening chat, side panels, Conversation Mode, Popup.show.input, and openDialog skips text autofocus', async ({ page, baseURL }) => {
-        test.setTimeout(120000);
-        await bootTouchPage(page, baseURL);
-        await clearFocusLog(page);
+    test.describe('desktop fine-pointer devices preserve keyboard auto-focus', () => {
+        test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
 
-        // Open first character chat.
-        await openPage(page, 'characters:characters');
-        const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
-        await expect(firstCharacter).toBeVisible();
-        await firstCharacter.tap();
-        await expect(page.locator('#send_textarea')).toBeVisible();
-        await expect(page.locator('#send_textarea')).not.toBeFocused();
-        // Verify delayed chat autofocus timer does not fire onto #send_textarea.
-        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
-        await expect(page.locator('#send_textarea')).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
+        test('pickers, Popup.show.input, openDialog, and Settings Search still auto-focus on desktop', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
 
-        // Open Author's Note side panel.
-        await page.evaluate(async () => {
-            const { openSidePanel } = await import('/scripts/sillybunny-editor/side-panel.js');
-            openSidePanel('floatingPrompt');
+            expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+
+            await openPage(page, 'left:connections');
+            const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
+            await expect(pickerTrigger).toBeVisible();
+            await pickerTrigger.click();
+            const pickerSearch = page.locator('.sb-picker:visible .sb-picker__search');
+            await expect(pickerSearch).toBeFocused();
+            await page.keyboard.press('Escape');
+
+            await page.locator('#sb-settings-search-toggle').click();
+            await expect(page.locator('#sb-settings-search-input')).toBeFocused();
+
+            await page.evaluate(async () => {
+                const { Popup } = await import('/scripts/popup.js');
+                window.__sbDesktopPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft');
+            });
+            await expect(page.locator('dialog.popup[open] .popup-input')).toBeFocused();
+            await page.locator('dialog.popup[open] .popup-button-cancel').click();
+            await page.evaluate(() => window.__sbDesktopPopupPromise);
+
+            await page.evaluate(async () => {
+                const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
+                const wrap = document.createElement('div');
+                const input = document.createElement('input');
+                input.id = 'sb-desktop-test-input';
+                input.type = 'text';
+                wrap.append(input);
+                window.__sbDesktopDialog = openDialog({ title: 'Desktop Test', content: wrap });
+            });
+            await expect(page.locator('#sb-desktop-test-input')).toBeFocused();
+            await page.evaluate(() => window.__sbDesktopDialog?.forceClose());
         });
-        await expect(page.locator('#extension_floating_prompt')).toBeVisible();
-        await expect(page.locator('#extension_floating_prompt')).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
-        await page.evaluate(async () => {
-            const { closeSidePanel } = await import('/scripts/sillybunny-editor/side-panel.js');
-            closeSidePanel('floatingPrompt');
-        });
-
-        // Switch to Conversation Mode.
-        await page.locator('#sb-mode-toggle').tap();
-        const convoOption = page.locator('.sb-mode-menu-item').filter({ hasText: /Conversation/i });
-        await expect(convoOption).toBeVisible();
-        await convoOption.tap();
-        const convoInput = page.locator('#sb_conversation_input');
-        await expect(convoInput).toBeVisible();
-        await expect(convoInput).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
-        await convoInput.tap();
-        await expect(convoInput).toBeFocused();
-
-        // A prompt that no tap opens must not fire even a synchronous focusin on its textarea during showModal().
-        // page.evaluate() and Playwright's polling grant a user activation for a few seconds, so a timer opens it after that.
-        await clearFocusLog(page);
-        await page.evaluate(async () => {
-            const { Popup } = await import('/scripts/popup.js');
-            setTimeout(() => { window.__sbTestPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft'); }, 6000);
-        });
-        await page.waitForTimeout(7000);
-        const popupInput = page.locator('dialog.popup[open] .popup-input');
-        await expect(popupInput).toBeVisible();
-        await expect(popupInput).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
-        await popupInput.tap();
-        await expect(popupInput).toBeFocused();
-        await page.locator('dialog.popup[open] .popup-button-cancel').tap();
-        await page.evaluate(() => window.__sbTestPopupPromise);
-
-        // openDialog with an autofocus text input must not auto-focus it on touch.
-        await clearFocusLog(page);
-        await page.evaluate(async () => {
-            const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
-            const wrap = document.createElement('div');
-            const input = document.createElement('input');
-            input.id = 'sb-touch-test-input';
-            input.type = 'text';
-            input.setAttribute('autofocus', '');
-            wrap.append(input);
-            window.__sbTestDialog = openDialog({ title: 'Touch Test', content: wrap });
-        });
-        const dialogInput = page.locator('#sb-touch-test-input');
-        await expect(dialogInput).toBeVisible();
-        await expect(dialogInput).not.toBeFocused();
-        expect(await readFocusLog(page)).toEqual([]);
-        await page.evaluate(() => window.__sbTestDialog?.forceClose());
-    });
-});
-
-test.describe('desktop fine-pointer devices preserve keyboard auto-focus', () => {
-    test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
-
-    test('pickers, Popup.show.input, openDialog, and Settings Search still auto-focus on desktop', async ({ page, baseURL }) => {
-        test.setTimeout(120000);
-        await bootTouchPage(page, baseURL);
-
-        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
-
-        await openPage(page, 'left:connections');
-        const pickerTrigger = page.locator('#sb-settings-content .ds-select-row:visible').first();
-        await expect(pickerTrigger).toBeVisible();
-        await pickerTrigger.click();
-        const pickerSearch = page.locator('.sb-picker:visible .sb-picker__search');
-        await expect(pickerSearch).toBeFocused();
-        await page.keyboard.press('Escape');
-
-        await page.locator('#sb-settings-search-toggle').click();
-        await expect(page.locator('#sb-settings-search-input')).toBeFocused();
-
-        await page.evaluate(async () => {
-            const { Popup } = await import('/scripts/popup.js');
-            window.__sbDesktopPopupPromise = Popup.show.input('Rename item', 'Enter a name:', 'Draft');
-        });
-        await expect(page.locator('dialog.popup[open] .popup-input')).toBeFocused();
-        await page.locator('dialog.popup[open] .popup-button-cancel').click();
-        await page.evaluate(() => window.__sbDesktopPopupPromise);
-
-        await page.evaluate(async () => {
-            const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
-            const wrap = document.createElement('div');
-            const input = document.createElement('input');
-            input.id = 'sb-desktop-test-input';
-            input.type = 'text';
-            wrap.append(input);
-            window.__sbDesktopDialog = openDialog({ title: 'Desktop Test', content: wrap });
-        });
-        await expect(page.locator('#sb-desktop-test-input')).toBeFocused();
-        await page.evaluate(() => window.__sbDesktopDialog?.forceClose());
     });
 });

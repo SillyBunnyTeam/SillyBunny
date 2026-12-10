@@ -1,6 +1,6 @@
 # Testing: engine differences, mobile and what emulation cannot show
 
-**Read this when you change:** `tests/support/engines.js`, `tests/playwright.webkit.config.js`, `tests/playwright.firefox.config.js`, `tests/helpers/browser-neutral.js`, `tests/helpers/page-contrast.js`, `tests/splash.e2e.js`, `tests/native-dialog-replacements.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-keyboard-visible-viewport.e2e.js`, `tests/pull-to-reload.e2e.js`, `tests/webkit-prefix-companions.test.js`, `tests/settings-classic-scrollbars.e2e.js`.
+**Read this when you change:** `tests/support/engines.js`, `tests/playwright.webkit.config.js`, `tests/playwright.firefox.config.js`, `tests/helpers/browser-neutral.js`, `tests/helpers/page-contrast.js`, `tests/splash.e2e.js`, `tests/native-dialog-replacements.e2e.js`, `tests/mobile-ios26-keyboard-layout.e2e.js`, `tests/mobile-firefox-selection-viewport.e2e.js`, `tests/mobile-keyboard-visible-viewport.e2e.js`, `tests/mobile-character-toggle-and-panels.e2e.js`, `tests/conversation-action-sheet-focus.e2e.js`, `tests/composer-menu-sheets.e2e.js`, `tests/pull-to-reload.e2e.js`, `tests/webkit-prefix-companions.test.js`, `tests/settings-classic-scrollbars.e2e.js`.
 
 ## Look for an engine helper before a workaround
 
@@ -60,7 +60,7 @@
 
 - **Rule:** A spec that sets `visualViewport` height and offset in Chromium tests the page's code, not the browser. Treat a pass as no evidence for real iOS Safari, an insets-only keyboard or Gecko selection handles. Check keyboard changes on a device.
 - **Why:** Real `visualViewport` events, keyboard animation and WebKit layout are out of reach, so a green spec can hide a device failure.
-- **Guard:** none: no device run covers the keyboard path, and only `mobile-message-edit` of the `mobile-*` specs carries `@engines`. `tests/greeting-art.e2e.js` simulates it too.
+- **Guard:** none: no device run covers the keyboard path, and the `mobile-*` specs run in WebKit and Firefox only with a simulated viewport. `tests/greeting-art.e2e.js` simulates it too.
 
 ## Specs that run extracted production source
 
@@ -103,3 +103,21 @@
 - **Rule:** Create text selections in WebKit Playwright tests by dragging with the mouse instead of calling Selection APIs in `page.evaluate`.
 - **Why:** WebKit clears script-created selections when `contextmenu` fires, so right-click tests lose the selection before the handler reads it.
 - **Guard:** none: WebKit-specific browser behaviour outside unit coverage.
+
+## Firefox and a phone context
+
+- **Rule:** In a spec with `isMobile`, give the phone size to `test.use({ viewport })`. Do not call `setViewportSize()` before the page has a viewport meta (`tests/conversation-action-sheet-focus.e2e.js`). A test that must call it first is `@no-firefox`.
+- **Why:** Playwright's Firefox has no mobile mode, and there the call never returns on a blank page, so the test times out.
+- **Guard:** none: `tests/composer-menu-sheets.e2e.js` and `tests/mobile-character-toggle-and-panels.e2e.js` carry the tag.
+
+## Sampling an animation in WebKit and Firefox
+
+- **Rule:** Run the frame sampler of an opening for a fixed time from the first frame that shows the panel, not from the tap (`tests/mobile-character-toggle-and-panels.e2e.js`).
+- **Why:** Before input arrives, WebKit draws a frame only every 100 ms or so, and the tap takes a while to land, so a window counted from the tap holds too few settled frames.
+- **Guard:** `tests/mobile-character-toggle-and-panels.e2e.js`.
+
+## A fixture page of aborted requests in WebKit
+
+- **Rule:** Strip the `@import` lines from CSS that a spec adds with `addStyleTag()` to a page whose requests are all aborted (`tests/mobile-ios26-keyboard-layout.e2e.js`).
+- **Why:** WebKit fires `error` on a `<style>` whose import fails, so `addStyleTag()` rejects. Chromium does not.
+- **Guard:** `tests/mobile-ios26-keyboard-layout.e2e.js` and `tests/mobile-firefox-selection-viewport.e2e.js`.

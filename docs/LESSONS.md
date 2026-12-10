@@ -134,11 +134,11 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Conversation details window](lessons/conversation-details-window.md) (6): row writer, signatures, bulk actions, icons
 - [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) (11): list redraws, switch guard, drafts, message menu
 - [Derived art files](lessons/art-pipeline.md) (5): masters, derive, managed versions, cache keys
-- [Home page and art in the app](lessons/home-and-art-in-the-app.md) (6): Home render, thumbnails, pixel art, login art, window width
+- [Home page and art in the app](lessons/home-and-art-in-the-app.md) (7): Home render, thumbnails, pixel art, login art, window width
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
 - [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (12): shared data root, save stubs, seen flags, saves as a test ends
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (19): polling, timers, clocks, animation waits
-- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (17): WebKit, Firefox, phone and keyboard emulation
+- [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android

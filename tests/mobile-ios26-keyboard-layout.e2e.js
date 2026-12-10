@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { inEngines } from './support/engines.js';
 
 const publicRoot = new URL('../public/', import.meta.url);
 const safariUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
@@ -16,6 +17,12 @@ function extractDeclaration(source, name) {
     const match = source.match(new RegExp(`^(?:export )?((?:const|let) ${name} = [\\s\\S]*?;)`, 'm'));
     if (!match) throw new Error(`Missing production declaration: ${name}`);
     return match[1];
+}
+
+// Every request of the fixture is aborted, and WebKit fires `error` on a `<style>` whose `@import` fails, which makes
+// `addStyleTag()` reject. The imports never load in Chromium either, so dropping them tests the same CSS.
+function withoutImports(css) {
+    return css.replace(/^@import .*$/gm, '');
 }
 
 test.use({ viewport: { width: 390, height: 844 }, userAgent: safariUA, contextOptions: { reducedMotion: 'reduce' } });
@@ -57,7 +64,7 @@ async function mountFixture(page, { platform = 'iPhone', userAgent = safariUA } 
         ['css/sillybunny-tabs.css', 'all'],
         ['css/sillybunny-mobile-shell.css', '(max-width: 768px)'],
     ]) {
-        const style = await page.addStyleTag({ content: await fs.readFile(new URL(file, publicRoot), 'utf8') });
+        const style = await page.addStyleTag({ content: withoutImports(await fs.readFile(new URL(file, publicRoot), 'utf8')) });
         await style.evaluate((element, media) => { element.media = media; }, media);
     }
     await page.evaluate(({ platform, userAgent }) => {
@@ -138,113 +145,116 @@ async function settingsPageGeometry(page) {
     });
 }
 
-test('modern iOS keeps the composer flush with the keyboard while focused', async ({ page }) => {
-    const session = await page.context().newCDPSession(page);
-    await session.send('Emulation.setSafeAreaInsetsOverride', {
-        insets: { top: 0, right: 0, bottom: 34, left: 0 },
-    });
-    const errors = await mountFixture(page);
-    const root = page.locator('html');
-    const composer = page.locator('#form_sheld');
-    const composerForm = page.locator('#send_form');
-    await page.locator('#send_textarea').focus();
-    await expect(composer).toHaveCSS('padding-bottom', '34px');
-    await expect(root).not.toHaveClass(controlsClass);
+inEngines(() => {
+    // Firefox and WebKit have no Chrome DevTools Protocol session, and `Emulation.setSafeAreaInsetsOverride` is the only way to give the page a safe-area inset.
+    test('modern iOS keeps the composer flush with the keyboard while focused', { tag: ['@no-firefox', '@no-webkit'] }, async ({ page }) => {
+        const session = await page.context().newCDPSession(page);
+        await session.send('Emulation.setSafeAreaInsetsOverride', {
+            insets: { top: 0, right: 0, bottom: 34, left: 0 },
+        });
+        const errors = await mountFixture(page);
+        const root = page.locator('html');
+        const composer = page.locator('#form_sheld');
+        const composerForm = page.locator('#send_form');
+        await page.locator('#send_textarea').focus();
+        await expect(composer).toHaveCSS('padding-bottom', '34px');
+        await expect(root).not.toHaveClass(controlsClass);
 
-    // Chromium does not implement the iOS-only CSS supports block; composer geometry uses offset zero.
-    await setVisualViewport(page, 500);
-    await expect(root).toHaveClass(controlsClass);
-    await expect(composer).toHaveCSS('padding-bottom', '0px');
-    const bounds = await composer.boundingBox();
-    expect(bounds.y + bounds.height).toBeLessThanOrEqual(500);
-    expect(bounds.y + bounds.height).toBeGreaterThanOrEqual(498);
-    const formBounds = await composerForm.boundingBox();
-    expect(formBounds.y + formBounds.height).toBeLessThanOrEqual(500);
-    expect(formBounds.y + formBounds.height).toBeGreaterThanOrEqual(498);
+        // Chromium does not implement the iOS-only CSS supports block; composer geometry uses offset zero.
+        await setVisualViewport(page, 500);
+        await expect(root).toHaveClass(controlsClass);
+        await expect(composer).toHaveCSS('padding-bottom', '0px');
+        const bounds = await composer.boundingBox();
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(500);
+        expect(bounds.y + bounds.height).toBeGreaterThanOrEqual(498);
+        const formBounds = await composerForm.boundingBox();
+        expect(formBounds.y + formBounds.height).toBeLessThanOrEqual(500);
+        expect(formBounds.y + formBounds.height).toBeGreaterThanOrEqual(498);
 
-    // No resize or direct sync: both focusout and focusin must use the production queue.
-    await page.locator('#send_textarea').evaluate(textarea => textarea.blur());
-    await expect(root).not.toHaveClass(controlsClass);
-    await expect(composer).toHaveCSS('padding-bottom', '34px');
-    await page.locator('#send_textarea').focus();
-    await expect(composer).toHaveCSS('padding-bottom', '0px');
-    await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
-    await page.locator('#first-setting').focus();
-    await expect(composer).toHaveCSS('padding-bottom', '34px');
-    await expect(root).not.toHaveClass(controlsClass);
-    await expect(page.locator('.sb-shell-panel-scroller')).toHaveCSS('padding-bottom', '34px');
-    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset'))).toBe('0px');
-    expect(await page.evaluate(() => [window.innerWidth, window.innerHeight, window.visualViewport.height])).toEqual([390, 844, 500]);
-
-    await page.locator('#sb-settings-page').evaluate(panel => panel.setAttribute('hidden', ''));
-    await page.locator('#send_textarea').focus();
-    await expect(composer).toHaveCSS('padding-bottom', '0px');
-    await setVisualViewport(page, 844);
-    await expect(root).not.toHaveClass(controlsClass);
-    await expect(composer).toHaveCSS('padding-bottom', '34px');
-    expect(errors).toEqual([]);
-});
-
-test('settings follow the visual bottom and keep the final field reachable after viewport panning', async ({ page }) => {
-    const errors = await mountFixture(page);
-    await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
-    await page.locator('#first-setting').focus();
-    await setVisualViewport(page, 500);
-    await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(500, 0);
-    const initial = await settingsPageGeometry(page);
-    expect(initial.height).toBeGreaterThan(300);
-    await setVisualViewport(page, 500, 40, 'scroll');
-    await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(540, 0);
-    const shifted = await settingsPageGeometry(page);
-    expect(shifted.top - initial.top).toBeCloseTo(40, 0);
-    expect(shifted.height).toBeCloseTo(initial.height, 0);
-    await expect(page.locator('.sb-shell-panel-scroller')).toHaveCSS('padding-bottom', '34px');
-
-    // The settings page uses fixed position with inset based on the top-bar offset,
-    // so it follows the visual viewport through CSS only; no inline bounds writes.
-    const cssGeometry = await settingsPageGeometry(page);
-    expect(cssGeometry.bottom).toBeCloseTo(540, 0);
-    expect(cssGeometry.top).toBeCloseTo(shifted.top, 0);
-    expect(cssGeometry.height).toBeCloseTo(shifted.height, 0);
-
-    await page.locator('#last-setting').focus();
-    await expect.poll(() => page.locator('#last-setting').evaluate(field => {
-        const rect = field.getBoundingClientRect();
-        const scroller = field.closest('.sb-shell-panel-scroller');
-        const visible = scroller.getBoundingClientRect();
-        return scroller.scrollTop > 0 && rect.top >= visible.top && rect.bottom <= Math.min(visible.bottom, 540);
-    })).toBe(true);
-    await expect(page.locator('#last-setting')).toBeFocused();
-    await page.locator('#last-setting').fill('Still reachable');
-    await expect(page.locator('#last-setting')).toHaveValue('Still reachable');
-    expect(await page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([390, 844]);
-
-    await setVisualViewport(page, 844);
-    await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(844, 0);
-    await expect(page.locator('#form_sheld')).toHaveCSS('padding-bottom', '0px');
-    expect(errors).toEqual([]);
-});
-
-for (const scenario of [
-    { name: 'legacy iOS phone', width: 390, platform: 'iPhone', userAgent: safariUA.replace('Version/26.1', 'Version/18.7'), inset: '304px' },
-    { name: 'wide modern iPad', width: 900, platform: 'MacIntel', userAgent: safariUA.replace('iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Macintosh; Intel Mac OS X 10_15_7'), inset: '304px' },
-    { name: 'non-iOS phone', width: 390, platform: 'Linux armv8l', userAgent: 'Chrome/140.0', inset: '0px' },
-]) {
-    test(`${scenario.name} retains its keyboard inset policy without composer controls padding`, async ({ page }) => {
-        await page.setViewportSize({ width: scenario.width, height: 844 });
-        const errors = await mountFixture(page, scenario);
+        // No resize or direct sync: both focusout and focusin must use the production queue.
+        await page.locator('#send_textarea').evaluate(textarea => textarea.blur());
+        await expect(root).not.toHaveClass(controlsClass);
+        await expect(composer).toHaveCSS('padding-bottom', '34px');
+        await page.locator('#send_textarea').focus();
+        await expect(composer).toHaveCSS('padding-bottom', '0px');
         await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
         await page.locator('#first-setting').focus();
-        await setVisualViewport(page, 500, 40);
-        await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset'))).toBe(scenario.inset);
-        await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-shell-viewport-height'))).toBe(scenario.inset === '0px' ? '500px' : '844px');
-        await expect(page.locator('html')).not.toHaveClass(controlsClass);
-        await page.locator('#send_textarea').focus();
-        await expect(page.locator('html')).not.toHaveClass(controlsClass);
-        expect(await page.locator('#form_sheld').evaluate(form => getComputedStyle(form).paddingBottom)).not.toBe('48px');
-        await setVisualViewport(page, 844);
+        await expect(composer).toHaveCSS('padding-bottom', '34px');
+        await expect(root).not.toHaveClass(controlsClass);
+        await expect(page.locator('.sb-shell-panel-scroller')).toHaveCSS('padding-bottom', '34px');
         await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset'))).toBe('0px');
-        await expect(page.locator('html')).not.toHaveClass(/\bsb-ios-keyboard-inset-active\b/);
+        expect(await page.evaluate(() => [window.innerWidth, window.innerHeight, window.visualViewport.height])).toEqual([390, 844, 500]);
+
+        await page.locator('#sb-settings-page').evaluate(panel => panel.setAttribute('hidden', ''));
+        await page.locator('#send_textarea').focus();
+        await expect(composer).toHaveCSS('padding-bottom', '0px');
+        await setVisualViewport(page, 844);
+        await expect(root).not.toHaveClass(controlsClass);
+        await expect(composer).toHaveCSS('padding-bottom', '34px');
         expect(errors).toEqual([]);
     });
-}
+
+    test('settings follow the visual bottom and keep the final field reachable after viewport panning', async ({ page }) => {
+        const errors = await mountFixture(page);
+        await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
+        await page.locator('#first-setting').focus();
+        await setVisualViewport(page, 500);
+        await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(500, 0);
+        const initial = await settingsPageGeometry(page);
+        expect(initial.height).toBeGreaterThan(300);
+        await setVisualViewport(page, 500, 40, 'scroll');
+        await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(540, 0);
+        const shifted = await settingsPageGeometry(page);
+        expect(shifted.top - initial.top).toBeCloseTo(40, 0);
+        expect(shifted.height).toBeCloseTo(initial.height, 0);
+        await expect(page.locator('.sb-shell-panel-scroller')).toHaveCSS('padding-bottom', '34px');
+
+        // The settings page uses fixed position with inset based on the top-bar offset,
+        // so it follows the visual viewport through CSS only; no inline bounds writes.
+        const cssGeometry = await settingsPageGeometry(page);
+        expect(cssGeometry.bottom).toBeCloseTo(540, 0);
+        expect(cssGeometry.top).toBeCloseTo(shifted.top, 0);
+        expect(cssGeometry.height).toBeCloseTo(shifted.height, 0);
+
+        await page.locator('#last-setting').focus();
+        await expect.poll(() => page.locator('#last-setting').evaluate(field => {
+            const rect = field.getBoundingClientRect();
+            const scroller = field.closest('.sb-shell-panel-scroller');
+            const visible = scroller.getBoundingClientRect();
+            return scroller.scrollTop > 0 && rect.top >= visible.top && rect.bottom <= Math.min(visible.bottom, 540);
+        })).toBe(true);
+        await expect(page.locator('#last-setting')).toBeFocused();
+        await page.locator('#last-setting').fill('Still reachable');
+        await expect(page.locator('#last-setting')).toHaveValue('Still reachable');
+        expect(await page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([390, 844]);
+
+        await setVisualViewport(page, 844);
+        await expect.poll(async () => (await settingsPageGeometry(page)).bottom).toBeCloseTo(844, 0);
+        await expect(page.locator('#form_sheld')).toHaveCSS('padding-bottom', '0px');
+        expect(errors).toEqual([]);
+    });
+
+    for (const scenario of [
+        { name: 'legacy iOS phone', width: 390, platform: 'iPhone', userAgent: safariUA.replace('Version/26.1', 'Version/18.7'), inset: '304px' },
+        { name: 'wide modern iPad', width: 900, platform: 'MacIntel', userAgent: safariUA.replace('iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Macintosh; Intel Mac OS X 10_15_7'), inset: '304px' },
+        { name: 'non-iOS phone', width: 390, platform: 'Linux armv8l', userAgent: 'Chrome/140.0', inset: '0px' },
+    ]) {
+        test(`${scenario.name} retains its keyboard inset policy without composer controls padding`, async ({ page }) => {
+            await page.setViewportSize({ width: scenario.width, height: 844 });
+            const errors = await mountFixture(page, scenario);
+            await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
+            await page.locator('#first-setting').focus();
+            await setVisualViewport(page, 500, 40);
+            await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset'))).toBe(scenario.inset);
+            await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-shell-viewport-height'))).toBe(scenario.inset === '0px' ? '500px' : '844px');
+            await expect(page.locator('html')).not.toHaveClass(controlsClass);
+            await page.locator('#send_textarea').focus();
+            await expect(page.locator('html')).not.toHaveClass(controlsClass);
+            expect(await page.locator('#form_sheld').evaluate(form => getComputedStyle(form).paddingBottom)).not.toBe('48px');
+            await setVisualViewport(page, 844);
+            await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--sb-ios-keyboard-bottom-inset'))).toBe('0px');
+            await expect(page.locator('html')).not.toHaveClass(/\bsb-ios-keyboard-inset-active\b/);
+            expect(errors).toEqual([]);
+        });
+    }
+});
