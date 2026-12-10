@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, tes
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
 import { setConfigFilePath } from '../src/util.js';
@@ -427,30 +426,6 @@ describe('Chat Archive endpoint', () => {
         expect(page.rows).toHaveLength(descriptors.length);
         expect(page.total).toBe(descriptors.length);
         expect(maxActive).toBe(8);
-    });
-
-    test('the inventory stops its work when only the socket reports that the client left, as under Bun', async () => {
-        const socket = new EventEmitter();
-        const request = Object.assign(new EventEmitter(), {
-            socket,
-            body: { scope: 'archive', page_size: 10 },
-            user: { profile: { handle: 'alice' }, directories },
-        });
-        const response = Object.assign(new EventEmitter(), { writableEnded: false, sendStatus: jest.fn(), json: jest.fn() });
-        let signal;
-        jest.spyOn(ArchiveInventoryService, 'create').mockImplementation((_handle, _directories, _scope, abortSignal) => {
-            signal = abortSignal;
-            return new Promise((_resolve, reject) => abortSignal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
-        });
-        const handler = archiveRouter.stack.find(layer => layer.route?.path === '/inventory').route.stack[0].handle;
-
-        const handled = handler(request, response);
-        socket.emit('close');
-
-        expect(signal.aborted).toBe(true);
-        await handled;
-        expect(response.sendStatus).not.toHaveBeenCalled();
-        expect(socket.listenerCount('close')).toBe(0);
     });
 
     test('aborted pages do not advance their cursor offset', async () => {

@@ -6,7 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import express from 'express';
 import sanitize from 'sanitize-filename';
 
-import { abortOnRequestClose, formatBytes, isPathUnderParent, tryParse } from '../util.js';
+import { formatBytes, isPathUnderParent, tryParse } from '../util.js';
 import { sameFileIdentity as compareFileIdentity } from '../file-identity.js';
 
 const INVENTORY_SCOPES = new Set(['archive', 'orphans']);
@@ -663,6 +663,25 @@ function parsePageSize(value) {
     return value;
 }
 
+function requestAbortController(request, response) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const abortOnClosedResponse = () => {
+        if (!response.writableEnded) {
+            abort();
+        }
+    };
+    request.once('aborted', abort);
+    response.once('close', abortOnClosedResponse);
+    return {
+        signal: controller.signal,
+        cleanup: () => {
+            request.removeListener('aborted', abort);
+            response.removeListener('close', abortOnClosedResponse);
+        },
+    };
+}
+
 export const router = express.Router();
 
 router.post('/inventory', async (request, response) => {
@@ -680,7 +699,7 @@ router.post('/inventory', async (request, response) => {
         return response.sendStatus(400);
     }
 
-    const cancellation = abortOnRequestClose(request, new AbortController(), response);
+    const cancellation = requestAbortController(request, response);
     const handle = request.user.profile.handle;
     let cursor = null;
     try {
