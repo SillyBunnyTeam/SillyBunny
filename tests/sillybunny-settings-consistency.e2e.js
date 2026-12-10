@@ -359,24 +359,25 @@ async function expectAnimatedBackgroundStructure(appearance, { geometry = true }
 test.describe('Settings switch-row consistency', () => {
     test.beforeEach(async ({ page, baseURL }) => loadSettings(page, baseURL));
 
-    test('all tabs and backend modes expose switch semantics and row geometry', async ({ page }) => {
-        test.setTimeout(120000);
-        for (const { id, shell } of SETTINGS_TABS) {
+    for (const { id, shell } of SETTINGS_TABS) {
+        test(`the ${id} tab exposes switch semantics and row geometry`, async ({ page }) => {
             const panel = await openSettingsTab(page, id, shell);
             await expect(panel).toBeVisible();
             await expectSwitchSemantics(panel);
             await expectSwitchGeometry(panel);
-        }
+        });
+    }
 
-        for (const backend of BACKENDS) {
+    for (const backend of BACKENDS) {
+        test(`the ${backend} backend mode exposes switch semantics and row geometry`, async ({ page }) => {
             await switchBackend(page, backend);
             for (const tab of ['sampling', 'prompting', 'editor', 'context']) {
                 const panel = await openSettingsTab(page, tab);
                 await expectSwitchSemantics(panel);
                 await expectSwitchGeometry(panel);
             }
-        }
-    });
+        });
+    }
 });
 
 test.describe('Settings header consistency', () => {
@@ -659,26 +660,27 @@ test.describe('Prompting and Sampling consistency', () => {
         expect(textContent.every(content => content.length > 0)).toBe(true);
     });
 
-    test('Presets live in Prompting, not Sampling, for every backend', async ({ page }) => {
-        for (const backend of BACKENDS) {
+    for (const backend of BACKENDS) {
+        test(`Presets are not a Sampling group for ${backend}`, async ({ page }) => {
             await switchBackend(page, backend);
             const sampling = await openSettingsTab(page, 'sampling');
             await expect(sampling.locator('.sb-sampling-group:visible > .sb-settings-category-header .sb-settings-category-title').first()).toHaveText('Sampling');
             await expect(sampling.locator('.sb-sampling-group[data-sb-sampling-group="presets"]:visible')).toHaveCount(0);
-        }
+        });
+    }
 
-        for (const backend of TEXT_BACKENDS) {
+    for (const backend of TEXT_BACKENDS) {
+        test(`Presets are the first Prompting group for ${backend}`, async ({ page }) => {
             await switchBackend(page, backend);
             const prompting = await openSettingsTab(page, 'prompting');
             await expect.poll(() => getPromptingGroupTitles(prompting).then(titles => titles[0])).toBe('Presets');
-        }
-    });
+        });
+    }
 
-    test('Backend categories keep 24px boundaries (18px compact) and 6px internal gaps across layouts', async ({ page }) => {
-        test.setTimeout(120000);
-        for (const width of [1440, 390]) {
-            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-            for (const compact of [false, true]) {
+    for (const width of [1440, 390]) {
+        for (const compact of [false, true]) {
+            test(`Backend categories keep ${compact ? '18px compact' : '24px'} boundaries and 6px internal gaps at ${width}px`, async ({ page }) => {
+                await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
                 await page.evaluate(compact => { document.documentElement.dataset.sbCompactMode = String(compact); }, compact);
                 for (const backend of ['openai', 'textgenerationwebui']) {
                     await switchBackend(page, backend);
@@ -695,9 +697,9 @@ test.describe('Prompting and Sampling consistency', () => {
                         expect(metrics.boundaries).toBeGreaterThan(0);
                     }
                 }
-            }
+            });
         }
-    });
+    }
 
     test('Formatting controls stay unchanged when a Chat Completions preset loads', async ({ page }) => {
         await switchBackend(page, 'openai');
@@ -793,106 +795,118 @@ test.describe('Customize consistency', () => {
         await expectNoHorizontalOverflow(scroller);
     });
 
-    test('every Customize and Backend page, and Characters Import, keeps the one page frame: the same side inset and top space, and a scroller that reaches the page bottom', async ({ page }) => {
-        test.setTimeout(300000);
-        // The Prompt editor and the Agents list are list pages with their own header and scroller, so they have no group to measure.
-        const pages = [
-            { id: 'appearance', shell: 'right' }, { id: 'extensions', shell: 'right' }, { id: 'interface', shell: 'right' },
-            { id: 'messages', shell: 'right' }, { id: 'data-security', shell: 'right' }, { id: 'logs', shell: 'right' },
-            { id: 'connections', shell: 'left' }, { id: 'sampling', shell: 'left' }, { id: 'prompting', shell: 'left' }, { id: 'context', shell: 'left' },
-            { id: 'characters-import', shell: 'characters' },
-        ];
-        const readFrame = selector => page.evaluate(rootSelector => {
-            const settingsPage = document.getElementById('sb-settings-page');
-            const root = document.querySelector(rootSelector);
-            const hidden = node => node.closest('[hidden], [aria-hidden="true"]') !== null;
-            const shown = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden' && !hidden(node);
-            const scrollers = [root, ...root.querySelectorAll('*')].filter(node => /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)
-                && !['TEXTAREA', 'INPUT', 'SELECT', 'PRE'].includes(node.tagName) && node.clientHeight > 0 && shown(node));
-            // The outermost box that scrolls, or the outermost that would when the content were longer.
-            const scroller = scrollers.find(node => node.scrollHeight > node.clientHeight + 1) ?? scrollers[0];
-            if (!scroller) return { error: `${rootSelector} has no scroller` };
-            scroller.scrollTop = 0;
-            const box = scroller.getBoundingClientRect();
-            // The page's own box, not the scroller's: a page whose scroller sits inside another box that pads it must show that padding.
-            const frame = root.getBoundingClientRect();
-            const group = [...scroller.querySelectorAll('.ds-pref-group')].find(shown);
-            if (!group) return { error: `${rootSelector} has no group` };
-            const flowing = [...scroller.querySelectorAll('*')].filter(node => shown(node) && !['absolute', 'fixed'].includes(getComputedStyle(node).position) && node.getBoundingClientRect().height > 0);
-            // Content is a flowing box with no flowing box inside it. A wrapper starts where its own padding starts, and a
-            // zero-height sibling that `display: flex` keeps in a flex column pushes the content down by a gap without
-            // moving any wrapper's top, so the wrappers' tops cannot show it.
-            const flowingSet = new Set(flowing);
-            const leaves = flowing.filter(node => ![...node.children].some(child => flowingSet.has(child)));
-            // A row's text sits inside the row's padding, so a leaf in a boxed group counts from the group's top edge.
-            const contentTop = Math.min(...leaves.map(node => (node.closest('.ds-pref-group') ?? node).getBoundingClientRect().top));
-            const resolve = value => {
-                const probe = document.createElement('div');
-                probe.style.cssText = `position:absolute;visibility:hidden;padding-left:${value}`;
-                settingsPage.append(probe);
-                const resolved = parseFloat(getComputedStyle(probe).paddingLeft);
-                probe.remove();
-                return resolved;
-            };
-            return {
-                inset: resolve('var(--sb-settings-inset)'),
-                pane: frame.width,
-                insetTop: resolve('var(--sb-settings-inset-top)'),
-                left: Math.round((group.getBoundingClientRect().left - frame.left) * 10) / 10,
-                right: Math.round((frame.right - group.getBoundingClientRect().right) * 10) / 10,
-                top: Math.round((contentTop - frame.top) * 10) / 10,
-                bottomGap: Math.round((settingsPage.getBoundingClientRect().bottom - box.bottom) * 10) / 10,
-                scroller: `${scroller.tagName.toLowerCase()}.${[...scroller.classList].join('.')}`,
-            };
-        }, selector);
+    // The Prompt editor and the Agents list are list pages with their own header and scroller, so they have no group to measure.
+    const FRAME_PAGES = [
+        { id: 'appearance', shell: 'right' }, { id: 'extensions', shell: 'right' },
+        { id: 'messages', shell: 'right' }, { id: 'data-security', shell: 'right' }, { id: 'logs', shell: 'right' },
+        { id: 'connections', shell: 'left' }, { id: 'sampling', shell: 'left' }, { id: 'prompting', shell: 'left' }, { id: 'context', shell: 'left' },
+        { id: 'characters-import', shell: 'characters' },
+    ];
+    // Formatting, Sampling, Prompting and Connections show other groups for each API type, and a group that one type
+    // hides can leave space behind, so each pair is measured. The Characters Import page does not depend on the type.
+    // The page's content is an AdwClamp above 768px, so its sides sit further in than the inset while Limit Content Width is on, and
+    // the same for every page. With the switch off the sides are the inset again, as they are at every width on a phone.
+    const frameRuns = [[1440, 900, 'openai', 'on'], [1440, 900, 'textgenerationwebui', 'on'], [1440, 900, 'openai', 'off'], [390, 844, 'openai', 'on'], [390, 844, 'textgenerationwebui', 'on']];
 
-        // Formatting, Sampling, Prompting and Connections show other groups for each API type, and a group that one type
-        // hides can leave space behind, so each pair is measured. The Characters Import page does not depend on the type.
-        // The page's content is an AdwClamp above 768px, so its sides sit further in than the inset while Limit Content Width is on, and
-        // the same for every page. With the switch off the sides are the inset again, as they are at every width on a phone.
-        const frameRuns = [[1440, 900, 'openai', 'on'], [1440, 900, 'textgenerationwebui', 'on'], [1440, 900, 'openai', 'off'], [390, 844, 'openai', 'on'], [390, 844, 'textgenerationwebui', 'on']];
-        for (const [width, height, backend, clamp] of frameRuns) {
-            await page.setViewportSize({ width, height });
-            await page.evaluate(state => (state === 'off' ? document.documentElement.setAttribute('data-sb-content-clamp', 'off') : document.documentElement.removeAttribute('data-sb-content-clamp')), clamp);
-            await switchBackend(page, backend);
-            const frames = {};
-            for (const { id, shell } of pages) {
-                if (shell === 'characters') {
-                    // The Characters list is shown first: its panel keeps matching the list's `:has()` rules on the scroll box afterwards.
-                    await openPage(page, 'characters:characters');
-                    await page.waitForTimeout(600);
-                    await openPage(page, 'characters:import');
-                    await expect(page.locator('#sb_character_import_content')).toBeVisible();
-                    await page.waitForTimeout(400);
-                    frames[id] = await readFrame('#right-nav-panel');
-                } else {
-                    await openSettingsTab(page, id, shell);
-                    await page.waitForTimeout(300);
-                    // Some pages build their groups after the tab opens; under load Data & Security had none yet at 300ms.
-                    await expect.poll(async () => (await readFrame(`[data-sb-panel="${id}"]`)).error ?? '', { timeout: 10_000 }).not.toMatch(/has no group/);
-                    frames[id] = await readFrame(`[data-sb-panel="${id}"]`);
-                }
-            }
-            const problems = [];
-            const reference = frames.interface;
-            expect(reference.error).toBeUndefined();
-            expect(reference.inset).toBe(12);
-            // AdwClamp of 1000sp, its threshold at 2/3 of that, over the room between the insets: 950px at 1440px, centred in the pane.
-            const side = clamp === 'on' && width > 768 ? (reference.pane - 950) / 2 : reference.inset;
-            expect(reference.left, `${width} ${backend} ${clamp}: the Interface page's side`).toBeCloseTo(side, 0);
-            for (const [id, frame] of Object.entries(frames)) {
-                if (frame.error) { problems.push(`${width} ${backend}: ${frame.error}`); continue; }
-                if (Math.abs(frame.left - reference.left) > 0.5) problems.push(`${width} ${backend} ${clamp} ${id}: left side ${frame.left}, not ${reference.left}`);
-                if (Math.abs(frame.right - reference.left) > 0.5) problems.push(`${width} ${backend} ${clamp} ${id}: right side ${frame.right}, not ${reference.left}`);
-                if (Math.abs(frame.top - reference.insetTop) > 1) problems.push(`${width} ${backend} ${id}: top space ${frame.top}, not ${reference.insetTop}`);
-                if (Math.abs(frame.bottomGap - reference.bottomGap) > 1) problems.push(`${width} ${backend} ${id}: scroller (${frame.scroller}) ends ${frame.bottomGap}px above the page's bottom, Interface ${reference.bottomGap}px`);
-            }
-            expect(problems).toEqual([]);
+    const readFrame = (page, selector) => page.evaluate(rootSelector => {
+        const settingsPage = document.getElementById('sb-settings-page');
+        const root = document.querySelector(rootSelector);
+        const hidden = node => node.closest('[hidden], [aria-hidden="true"]') !== null;
+        const shown = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden' && !hidden(node);
+        const scrollers = [root, ...root.querySelectorAll('*')].filter(node => /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)
+        && !['TEXTAREA', 'INPUT', 'SELECT', 'PRE'].includes(node.tagName) && node.clientHeight > 0 && shown(node));
+        // The outermost box that scrolls, or the outermost that would when the content were longer.
+        const scroller = scrollers.find(node => node.scrollHeight > node.clientHeight + 1) ?? scrollers[0];
+        if (!scroller) return { error: `${rootSelector} has no scroller` };
+        scroller.scrollTop = 0;
+        const box = scroller.getBoundingClientRect();
+        // The page's own box, not the scroller's: a page whose scroller sits inside another box that pads it must show that padding.
+        const frame = root.getBoundingClientRect();
+        const group = [...scroller.querySelectorAll('.ds-pref-group')].find(shown);
+        if (!group) return { error: `${rootSelector} has no group` };
+        const flowing = [...scroller.querySelectorAll('*')].filter(node => shown(node) && !['absolute', 'fixed'].includes(getComputedStyle(node).position) && node.getBoundingClientRect().height > 0);
+        // Content is a flowing box with no flowing box inside it. A wrapper starts where its own padding starts, and a
+        // zero-height sibling that `display: flex` keeps in a flex column pushes the content down by a gap without
+        // moving any wrapper's top, so the wrappers' tops cannot show it.
+        const flowingSet = new Set(flowing);
+        const leaves = flowing.filter(node => ![...node.children].some(child => flowingSet.has(child)));
+        // A row's text sits inside the row's padding, so a leaf in a boxed group counts from the group's top edge.
+        const contentTop = Math.min(...leaves.map(node => (node.closest('.ds-pref-group') ?? node).getBoundingClientRect().top));
+        const resolve = value => {
+            const probe = document.createElement('div');
+            probe.style.cssText = `position:absolute;visibility:hidden;padding-left:${value}`;
+            settingsPage.append(probe);
+            const resolved = parseFloat(getComputedStyle(probe).paddingLeft);
+            probe.remove();
+            return resolved;
+        };
+        return {
+            inset: resolve('var(--sb-settings-inset)'),
+            pane: frame.width,
+            insetTop: resolve('var(--sb-settings-inset-top)'),
+            left: Math.round((group.getBoundingClientRect().left - frame.left) * 10) / 10,
+            right: Math.round((frame.right - group.getBoundingClientRect().right) * 10) / 10,
+            top: Math.round((contentTop - frame.top) * 10) / 10,
+            bottomGap: Math.round((settingsPage.getBoundingClientRect().bottom - box.bottom) * 10) / 10,
+            scroller: `${scroller.tagName.toLowerCase()}.${[...scroller.classList].join('.')}`,
+        };
+    }, selector);
 
-            // An extension's own page, opened from its row, keeps the frame too, and Back returns to the list where it was.
-            const extensions = await openSettingsTab(page, 'extensions', 'right');
-            await expect.poll(() => extensions.locator('.sb-subpage-row').count()).toBeGreaterThan(0);
-            for (const label of backend === 'openai' && clamp === 'on' ? ['Character Expressions', 'Quick Reply', 'Regex'] : []) {
+    /** Measures the frame of one page, opening it the way a user does. */
+    async function measureFrame(page, { id, shell }) {
+        if (shell === 'characters') {
+            // The Characters list is shown first: its panel keeps matching the list's `:has()` rules on the scroll box afterwards.
+            await openPage(page, 'characters:characters');
+            await openPage(page, 'characters:import');
+            await expect(page.locator('#sb_character_import_content')).toBeVisible();
+            return readFrame(page, '#right-nav-panel');
+        }
+        await openSettingsTab(page, id, shell);
+        // Some pages build their groups after the tab opens.
+        await expect.poll(async () => (await readFrame(page, `[data-sb-panel="${id}"]`)).error ?? '', { timeout: 10_000 }).not.toMatch(/has no group/);
+        return readFrame(page, `[data-sb-panel="${id}"]`);
+    }
+
+    /** The Interface page is the reference that every other page is held to. */
+    async function startFrameRun(page, [width, height, backend, clamp]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(state => (state === 'off' ? document.documentElement.setAttribute('data-sb-content-clamp', 'off') : document.documentElement.removeAttribute('data-sb-content-clamp')), clamp);
+        await switchBackend(page, backend);
+        const reference = await measureFrame(page, { id: 'interface', shell: 'right' });
+        expect(reference.error).toBeUndefined();
+        expect(reference.inset).toBe(12);
+        // AdwClamp of 1000sp, its threshold at 2/3 of that, over the room between the insets: 950px at 1440px, centred in the pane.
+        const side = clamp === 'on' && width > 768 ? (reference.pane - 950) / 2 : reference.inset;
+        expect(reference.left, `${width} ${backend} ${clamp}: the Interface page's side`).toBeCloseTo(side, 0);
+        return reference;
+    }
+
+    for (const frameRun of frameRuns) {
+        const [width, , backend, clamp] = frameRun;
+        const where = `at ${width}px, on ${backend}, with Limit Content Width ${clamp}`;
+
+        test(`the Interface page keeps the page frame ${where}`, async ({ page }) => {
+            await startFrameRun(page, frameRun);
+        });
+
+        for (const framePage of FRAME_PAGES) {
+            test(`the ${framePage.id} page keeps the same side inset and top space as Interface, and a scroller that reaches the page bottom, ${where}`, async ({ page }) => {
+                const reference = await startFrameRun(page, frameRun);
+                const frame = await measureFrame(page, framePage);
+                expect(frame.error).toBeUndefined();
+                expect.soft(Math.abs(frame.left - reference.left), `${framePage.id}: left side ${frame.left}, not ${reference.left}`).toBeLessThanOrEqual(0.5);
+                expect.soft(Math.abs(frame.right - reference.left), `${framePage.id}: right side ${frame.right}, not ${reference.left}`).toBeLessThanOrEqual(0.5);
+                expect.soft(Math.abs(frame.top - reference.insetTop), `${framePage.id}: top space ${frame.top}, not ${reference.insetTop}`).toBeLessThanOrEqual(1);
+                expect.soft(Math.abs(frame.bottomGap - reference.bottomGap), `${framePage.id}: scroller (${frame.scroller}) ends ${frame.bottomGap}px above the page's bottom, Interface ${reference.bottomGap}px`).toBeLessThanOrEqual(1);
+            });
+        }
+
+        // An extension's own page, opened from its row, keeps the frame too, and Back returns to the list where it was.
+        for (const label of backend === 'openai' && clamp === 'on' ? ['Character Expressions', 'Quick Reply', 'Regex'] : []) {
+            test(`the ${label} extension page keeps the page frame ${where}, and Back returns to the list where it was`, async ({ page }) => {
+                const reference = await startFrameRun(page, frameRun);
+                const extensions = await openSettingsTab(page, 'extensions', 'right');
+                await expect.poll(() => extensions.locator('.sb-subpage-row').count()).toBeGreaterThan(0);
                 const scrolled = await page.evaluate(() => {
                     const list = document.querySelector('[data-sb-panel="extensions"] .sb-subpage-list');
                     list.scrollTop = 300;
@@ -901,7 +915,6 @@ test.describe('Customize consistency', () => {
                 await page.evaluate(name => [...document.querySelectorAll('[data-sb-panel="extensions"] .sb-subpage-row')].find(row => row.textContent.includes(name)).click(), label);
                 const detail = extensions.locator('.sb-subpage-detail[aria-hidden="false"]');
                 await expect(detail).toBeVisible();
-                await page.waitForTimeout(300);
                 const sides = await detail.evaluate(node => {
                     const panel = document.querySelector('[data-sb-panel="extensions"]').getBoundingClientRect();
                     const group = [...node.querySelectorAll('.ds-pref-group')].find(candidate => candidate.getClientRects().length).getBoundingClientRect();
@@ -914,13 +927,12 @@ test.describe('Customize consistency', () => {
                 await detail.locator('.sb-subpage-back').click();
                 await expect(extensions.locator('.sb-subpage-detail[aria-hidden="false"]')).toHaveCount(0);
                 expect(await page.evaluate(() => document.querySelector('[data-sb-panel="extensions"] .sb-subpage-list').scrollTop), `${label} list scroll at ${width}`).toBe(scrolled);
-            }
+            });
         }
-    });
+    }
 
-    test('settings have no plain checkboxes or title-only descriptions', async ({ page }) => {
-        const violations = [];
-        for (const { id, shell } of SETTINGS_TABS) {
+    for (const { id, shell } of SETTINGS_TABS) {
+        test(`the ${id} tab has no plain checkboxes or title-only descriptions`, async ({ page }) => {
             const panel = await openSettingsTab(page, id, shell);
             const panelViolations = await panel.evaluate(root => {
                 const visible = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
@@ -951,10 +963,9 @@ test.describe('Customize consistency', () => {
                 }
                 return results;
             });
-            violations.push(...panelViolations.map(violation => `${id}: ${violation}`));
-        }
-        expect(violations).toEqual([]);
-    });
+            expect(panelViolations).toEqual([]);
+        });
+    }
 
     test('Reasoning Template keeps visible copy and live preset controls across layouts', async ({ page }, testInfo) => {
         // Both settings layouts and their backend transitions run after app startup.
