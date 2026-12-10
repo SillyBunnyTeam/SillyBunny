@@ -732,7 +732,7 @@ inEngines(() => {
             // nothing left to continue. A slow frame can deliver the first change that late, so the test does not ask for one motion. It asks
             // that no motion starts before the one it follows has nearly arrived, and that the dialog follows a bounded number of changes.
             const motions = distinctMotions(live);
-            expect(motions.length, 'the jitter reaches the dialog').toBeGreaterThan(0);
+            expect(motions.length, 'the slide scheduled a height motion').toBeGreaterThan(0);
             for (const [index, motion] of motions.slice(1).entries()) {
                 expect(motion.start - motions[index].start, `motion ${index + 2} starts only when the one before it has nearly arrived`).toBeGreaterThanOrEqual(SLIDE_MS / 2);
             }
