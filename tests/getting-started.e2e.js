@@ -11,6 +11,13 @@ import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
+// A test boots Home once and reads this many themes, so that none of them nears its limit.
+const THEMES_PER_TEST = 6;
+
+function chunksOf(items, size) {
+    return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+}
+
 test.describe.configure({ timeout: 90_000 });
 
 const STARTUP_TIMEOUT = 30_000;
@@ -254,31 +261,33 @@ for (const { name, options, checksColours } of VIEWPORTS) {
             });
 
             if (checksColours) {
-                test('keeps the Done chip, the Skipped chip and the check readable in the dark theme, the light theme and every bundled theme', async ({ page, browserName }) => {
-                    // eslint-disable-next-line playwright/no-slowed-test -- an engine speed difference, not a test to fix later
-                    test.slow(browserName === 'webkit', 'Switching and reading every bundled theme takes WebKit about three times as long as Chromium');
-                    await bootHome(page, { value: gettingStartedValue({ steps: STATES.steps }) });
-                    const host = await openWindow(page);
-                    // The window focuses its first button, which WebKit draws with a focus ring on the pixels that sit under the chip.
-                    await page.evaluate(() => document.activeElement?.blur());
-                    const readings = [];
+                for (const themes of chunksOf(BUNDLED_THEME_NAMES, THEMES_PER_TEST)) {
+                    test(`keeps the Done chip, the Skipped chip and the check readable in the bundled themes ${themes[0]} to ${themes.at(-1)}`, async ({ page, browserName }) => {
+                        // eslint-disable-next-line playwright/no-slowed-test -- an engine speed difference, not a test to fix later
+                        test.slow(browserName === 'webkit', 'Switching and reading every bundled theme takes WebKit about three times as long as Chromium');
+                        await bootHome(page, { value: gettingStartedValue({ steps: STATES.steps }) });
+                        const host = await openWindow(page);
+                        // The window focuses its first button, which WebKit draws with a focus ring on the pixels that sit under the chip.
+                        await page.evaluate(() => document.activeElement?.blur());
+                        const readings = [];
 
-                    for (const theme of BUNDLED_THEME_NAMES) {
-                        await selectTheme(page, theme);
-                        const done = rowOf(host, 'Connect a Model');
-                        readings.push(...await readChipsContrast(page, [
-                            { chip: chipOf(done), where: `${theme}, Done chip` },
-                            { chip: chipOf(rowOf(host, 'Set Up a Preset')), where: `${theme}, Skipped chip` },
-                            { chip: markOf(done), where: `${theme}, check of the row` },
-                        ]));
-                    }
+                        for (const theme of themes) {
+                            await selectTheme(page, theme);
+                            const done = rowOf(host, 'Connect a Model');
+                            readings.push(...await readChipsContrast(page, [
+                                { chip: chipOf(done), where: `${theme}, Done chip` },
+                                { chip: chipOf(rowOf(host, 'Set Up a Preset')), where: `${theme}, Skipped chip` },
+                                { chip: markOf(done), where: `${theme}, check of the row` },
+                            ]));
+                        }
 
-                    // The text of a chip needs 4.5:1. The check of the row is a glyph, which needs 3:1 (DESIGN.md Contrast Rule), and the Done chip says the same in words.
-                    const floorOf = reading => (reading.where.endsWith('check of the row') ? GLYPH_CONTRAST : reading.floor);
-                    const below = readings.filter(reading => reading.ratio < floorOf(reading));
-                    expect([...new Set(below.map(reading => `${reading.where}: ${reading.part} ${reading.ratio.toFixed(2)} < ${floorOf(reading)}`))]).toEqual([]);
-                    expect(readings.filter(reading => reading.where.endsWith('Done chip') && reading.part === 'check')).toHaveLength(BUNDLED_THEME_NAMES.length * 2);
-                });
+                        // The text of a chip needs 4.5:1. The check of the row is a glyph, which needs 3:1 (DESIGN.md Contrast Rule), and the Done chip says the same in words.
+                        const floorOf = reading => (reading.where.endsWith('check of the row') ? GLYPH_CONTRAST : reading.floor);
+                        const below = readings.filter(reading => reading.ratio < floorOf(reading));
+                        expect([...new Set(below.map(reading => `${reading.where}: ${reading.part} ${reading.ratio.toFixed(2)} < ${floorOf(reading)}`))]).toEqual([]);
+                        expect(readings.filter(reading => reading.where.endsWith('Done chip') && reading.part === 'check')).toHaveLength(themes.length * 2);
+                    });
+                }
             }
         });
 
