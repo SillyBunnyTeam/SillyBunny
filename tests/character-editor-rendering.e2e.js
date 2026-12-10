@@ -323,16 +323,26 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await openEditor(page);
     const wrapper = page.locator('#descriptionWrapper');
     const preview = page.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Preview', exact: true });
+    // Count the animations of the field as they start: the crossfade lasts 200ms, which a busy machine spends before a
+    // poll first reads `getAnimations()`.
+    await wrapper.evaluate((node) => {
+        const animate = Element.prototype.animate;
+        globalThis.sbFieldAnimations = 0;
+        Element.prototype.animate = function (...args) {
+            if (this === node || node.contains(this)) globalThis.sbFieldAnimations += 1;
+            return animate.apply(this, args);
+        };
+    });
+    const fieldAnimations = () => page.evaluate(() => globalThis.sbFieldAnimations);
     await preview.check();
-    await expect.poll(() => wrapper.evaluate(node => document.getAnimations().some(animation => {
-        const target = animation.effect?.target;
-        return target === node || (target instanceof Node && node.contains(target));
-    }))).toBe(true);
+    await expect.poll(fieldAnimations).toBeGreaterThan(0);
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    const started = await fieldAnimations();
     await wrapper.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Edit', exact: true }).check();
-    expect(await countEditorAnimations(page)).toBe(0);
+    // The switch runs in the change handler of the radio, so any animation of it has started when check() returns.
+    expect(await fieldAnimations()).toBe(started);
 });
 
 test('opening an alternate greeting row reveals its content with motion', async ({ page }) => {

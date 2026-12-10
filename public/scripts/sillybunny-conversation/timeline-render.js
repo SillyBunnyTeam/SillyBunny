@@ -785,12 +785,22 @@ function scrollConversationTimelineToBottom(timeline) {
 
 function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
     const token = ++timelineBottomScrollToken;
+    /** @type {number|null} */
+    let anchoredTop = null;
     const applyScroll = () => {
         if (token !== timelineBottomScrollToken || !timeline.isConnected || conversationState.lastRenderedConversationKey !== renderConversationKey) {
             return false;
         }
+        // Layout that settles after the render (an image, a font) changes the height of the timeline but leaves scrollTop
+        // where the last pass put it, or keeps the timeline at the bottom. A timeline that has moved since the last pass and
+        // is not at the bottom was scrolled by the reader, and the later passes must not take that place away.
+        const atBottom = timeline.scrollHeight - timeline.clientHeight - timeline.scrollTop <= 1;
+        if (anchoredTop !== null && timeline.scrollTop !== anchoredTop && !atBottom) {
+            return false;
+        }
 
         scrollConversationTimelineToBottom(timeline);
+        anchoredTop = timeline.scrollTop;
         return true;
     };
 

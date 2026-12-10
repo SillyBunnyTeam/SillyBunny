@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { bootApp } from '../support/app/boot.js';
+import { openPage } from '../support/app/open.js';
 
 // What the specs of the settings content width read from the pages: where a column sits in its pane, and how wide it is.
 // A page is booted with its writes blocked, so nothing reaches the server.
@@ -48,12 +49,10 @@ export function adwClamp(available, max, threshold) {
 export const preferenceContent = (viewport, scale = 1) => adwClamp(viewport - sidebarWidth(viewport, scale) - 2 * INSET, 1000 * scale, (1000 * scale * 2) / 3);
 export const wideContent = (viewport, scale = 1) => adwClamp(viewport - sidebarWidth(viewport, scale) - 2 * INSET, 1440 * scale, (1440 * scale * 2) / 3);
 
+/** Opens a settings page and returns its panel once the page is built: a deferred page keeps its rows hidden until then. */
 export async function openHosted(page, shell, tab) {
-    await page.evaluate(({ shell, tab }) => window.SillyBunnyShell.openTab(shell, tab), { shell, tab });
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(element => element.click());
-    const panel = page.locator(`[data-sb-panel="${tab}"]`);
-    await expect(panel).toHaveAttribute('aria-hidden', 'false');
-    return panel;
+    await openPage(page, `${shell}:${tab}`);
+    return page.locator(`[data-sb-panel="${tab}"]`);
 }
 
 export async function openCharactersTab(page, tab) {

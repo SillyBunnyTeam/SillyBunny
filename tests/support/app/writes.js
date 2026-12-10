@@ -193,7 +193,7 @@ const cutContexts = new WeakSet();
  * is a save of a page that nobody reads.
  * @param {import('@playwright/test').BrowserContext} context
  */
-function cutNetworkAtClose(context) {
+export function cutNetworkAtClose(context) {
     if (cutContexts.has(context)) return;
     cutContexts.add(context);
     const close = context.close.bind(context);
