@@ -14,6 +14,8 @@ export default defineConfig({
     testMatch: '*.e2e.js',
     timeout: 60000,
     retries: process.env.CI ? 1 : 0,
+    // This config does not extend the shared base, so it reads the switch of `playwright.config.js` itself.
+    failOnFlakyTests: process.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS === '1',
     workers: 1,
     outputDir: process.env.SB_UI_ARTIFACTS || 'test-results/foundation',
     // A service worker answers a request before `page.route()` sees it, so a stub would be skipped.

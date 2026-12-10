@@ -1,7 +1,7 @@
 name: Chromium E2E shards
 
-# Shared by nightly.yml and release-e2e.yml, so both run the default Playwright config the same way:
-# managed servers on each runner, no hand-started server.
+# Shared by nightly.yml, pr-checks.yml and release-e2e.yml, so all three run the default Playwright config the same
+# way: managed servers on each runner, no hand-started server.
 
 on:
   workflow_call:
@@ -26,6 +26,10 @@ on:
         description: Prefix of every artifact name, so two calls in one run do not collide
         type: string
         required: true
+      fail-on-flaky:
+        description: Fail a shard that holds a test which passed only on its retry
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -147,6 +151,7 @@ jobs:
           SILLYBUNNY_TEST_SERVERS: '2'
           SILLYBUNNY_TEST_ISOLATE_ACCOUNTS: '1'
           SILLYBUNNY_TEST_SERVER_LOG: ${{ runner.temp }}/sillybunny-server.log
+          SILLYBUNNY_FAIL_ON_FLAKY_TESTS: ${{ inputs.fail-on-flaky && '1' || '' }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-report.json
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ inputs.shards }}

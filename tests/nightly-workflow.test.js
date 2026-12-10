@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +73,75 @@ function allCheckouts(wf) {
     return Object.entries(wf.jobs).flatMap(([name, job]) => (job.steps ?? []).filter(isCheckout).map(step => ({ name, step })));
 }
 
+/** The name that the jobs API gives to each leg of a matrix job, from the job's own `name` template. */
+function legNames(job, templateValues) {
+    const keys = Object.keys(templateValues);
+    const combinations = keys.reduce((rows, key) => rows.flatMap(row => templateValues[key].map(value => ({ ...row, [key]: value }))), [{}]);
+    return combinations.map(values => job.name.replace(/\$\{\{\s*matrix\.(\w+)\s*\}\}/g, (_, key) => String(values[key])));
+}
+
+/**
+ * Runs the report script in bash with a stub `gh` that answers the jobs API with the given tab-separated lines, and
+ * returns the state that the script wrote to its summary. `PUBLISH=false` ends the script before it writes a status.
+ */
+function runReport({ jobs, flaky = [] }) {
+    const step = workflow.jobs.report.steps.find(candidate => candidate.run?.includes('statuses/'));
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'nightly-report-'));
+    const summary = path.join(directory, 'summary.md');
+    try {
+        if (flaky.length > 0) {
+            mkdirSync(path.join(directory, 'flaky', 'one'), { recursive: true });
+            writeFileSync(path.join(directory, 'flaky', 'one', 'flaky-tests.txt'), `${flaky.join('\n')}\n`);
+        }
+        writeFileSync(path.join(directory, 'api-jobs.tsv'), jobs.map(([name, conclusion]) => `${name}\t${conclusion}`).join('\n'));
+        writeFileSync(path.join(directory, 'run.sh'), step.run);
+        const stub = `gh() {
+            case "$*" in
+                *actions/runs/*/jobs*) cat "$RUNNER_TEMP/api-jobs.tsv" ;;
+                *) echo "unexpected gh call: $*" >&2; return 1 ;;
+            esac
+        }
+        export -f gh
+        bash "$RUNNER_TEMP/run.sh"`;
+        execFileSync('bash', ['-c', stub], {
+            env: {
+                PATH: process.env.PATH,
+                RUNNER_TEMP: directory,
+                GITHUB_STEP_SUMMARY: summary,
+                GH_REPO: 'SillyBunnyTeam/SillyBunny',
+                SHA: 'a'.repeat(40),
+                REF: 'staging',
+                PUBLISH: 'false',
+                RUN_ID: '1',
+                RUN_URL: 'https://example.invalid/run/1',
+                NIGHTLY_STATUS_CONTEXT: 'nightly',
+                FAILURE_LABEL: 'nightly-failure',
+            },
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        const text = readFileSync(summary, 'utf8');
+        return { state: /: \*\*(\w+)\*\*\./.exec(text)?.[1], text };
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+/** A job list in which every leg that the nightly waits for passed. */
+function allPassingJobs() {
+    const matrixLegs = (job, values) => legNames(job, values).map(name => [name, 'success']);
+    const browsers = workflow.jobs['e2e-browsers'];
+    return [
+        ['🌙 Lint, unit tests, budgets and runtime parity', 'success'],
+        ...matrixLegs(workflow.jobs['e2e-smoke'], { leg: ['node-server', 'single-user'] }),
+        ...Array.from({ length: workflow.jobs['e2e-chromium'].with.shards }, (_, index) => [`🌙 Chromium E2E / nightly-chromium shard ${index + 1}/12`, 'success']),
+        ...matrixLegs(browsers, { browser: browsers.strategy.matrix.browser, shard: browsers.strategy.matrix.shard }),
+        ...matrixLegs(workflow.jobs['e2e-foundation'], { shard: workflow.jobs['e2e-foundation'].strategy.matrix.shard }),
+        ['android / Result', 'success'],
+        ['🌙 Android unit tests / Android unit tests', 'success'],
+    ];
+}
+
 describe('nightly workflow', () => {
     test('pins every action to a full commit SHA, and every local workflow it calls exists', () => {
         const references = [source, shardsSource].flatMap(text => [...text.matchAll(/^\s*(?:- )?uses:\s*([^\s#]+)/gm)].map(match => match[1]));
@@ -91,7 +160,7 @@ describe('nightly workflow', () => {
         const direct = testing.filter(([, job]) => job.steps);
         const called = testing.filter(([, job]) => job.uses);
         expect(direct.length + called.length).toBe(testing.length);
-        expect(called.map(([name]) => name).sort()).toEqual(['android', 'e2e-chromium', 'e2e-chromium-coverage']);
+        expect(called.map(([name]) => name).sort()).toEqual(['android', 'android-unit', 'e2e-chromium', 'e2e-chromium-coverage']);
 
         for (const [name, job] of direct) {
             const checkouts = job.steps.map((step, index) => ({ step, index })).filter(({ step }) => isCheckout(step));
@@ -245,14 +314,66 @@ describe('nightly workflow', () => {
         expect([...workflow.jobs.report.needs].sort()).toEqual([...waitedFor, 'gate'].sort());
     });
 
-    test('lets only Firefox and the coverage report fail without failing the nightly', () => {
+    test('lets only the coverage report fail without failing the nightly', () => {
         const nonBlocking = Object.entries(workflow.jobs)
             .filter(([, job]) => job['continue-on-error'] !== undefined)
             .map(([name, job]) => [name, job['continue-on-error']]);
-        expect(nonBlocking).toEqual([
-            ['e2e-coverage-report', true],
-            ['e2e-browsers', '${{ matrix.browser == \'firefox\' }}'],
-        ]);
+        expect(nonBlocking).toEqual([['e2e-coverage-report', true]]);
+    });
+
+    describe('report', () => {
+        test('passes when every leg of every group passed', () => {
+            expect(runReport({ jobs: allPassingJobs() }).state).toBe('success');
+        });
+
+        test('reads the Firefox shards as blocking, like the WebKit shards', () => {
+            const jobs = allPassingJobs();
+            const index = jobs.findIndex(([name]) => name.includes('E2E firefox shard 7'));
+            jobs[index][1] = 'failure';
+            const result = runReport({ jobs });
+            expect(result.state).toBe('failure');
+            expect(result.text).toContain('firefox: 🌙 E2E firefox shard 7 (failure)');
+            expect(result.text).not.toContain('does not affect the result');
+        });
+
+        test('fails for a failed shard of every other group, and for a group with no job', () => {
+            for (const marker of ['E2E webkit shard 11', 'nightly-chromium shard 12/12', 'Foundation E2E', 'E2E smoke single-user', 'Android unit tests /', 'android / Result', 'Lint, unit tests']) {
+                const jobs = allPassingJobs();
+                jobs[jobs.findIndex(([name]) => name.includes(marker))][1] = 'failure';
+                expect({ marker, state: runReport({ jobs }).state }).toEqual({ marker, state: 'failure' });
+            }
+            for (const group of ['E2E firefox ', 'Android unit tests']) {
+                const jobs = allPassingJobs().filter(([name]) => !name.includes(group));
+                const result = runReport({ jobs });
+                expect({ group, state: result.state }).toEqual({ group, state: 'failure' });
+                expect(result.text).toContain('no job ran');
+            }
+        });
+
+        test('lists the flaky tests under the failure that they caused', () => {
+            const jobs = allPassingJobs();
+            jobs[jobs.findIndex(([name]) => name.includes('E2E webkit shard 3'))][1] = 'failure';
+            const result = runReport({ jobs, flaky: ['x.e2e.js:1:1 › a flaky test [webkit]'] });
+            expect(result.state).toBe('failure');
+            expect(result.text).toContain('Flaky tests (passed only on retry, so their shards failed):');
+            expect(result.text).toContain('a flaky test');
+        });
+    });
+
+    test('fails a shard that holds a flaky test, in every leg that runs Playwright for the result', () => {
+        for (const name of ['e2e-smoke', 'e2e-browsers', 'e2e-foundation']) {
+            expect({ name, flaky: workflow.jobs[name].env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS }).toEqual({ name, flaky: '1' });
+        }
+        expect(workflow.jobs['e2e-chromium'].with['fail-on-flaky']).toBe(true);
+        // The coverage run only reports reach and never decides the result.
+        expect(workflow.jobs['e2e-chromium-coverage'].with['fail-on-flaky']).toBeUndefined();
+    });
+
+    test('counts the Android unit tests as a blocking job of the result', () => {
+        expect(workflow.jobs['android-unit'].uses).toBe('./.github/workflows/android-unit.yml');
+        expect(workflow.jobs['android-unit'].if).toBe('needs.gate.outputs.run == \'true\'');
+        expect(workflow.jobs.report.needs).toContain('android-unit');
+        expect(workflow.jobs['android-unit'].permissions).toEqual({ contents: 'read' });
     });
 
     test('runs a missing test harness as a failure instead of skipping the job', () => {
@@ -387,6 +508,11 @@ describe('nightly workflow', () => {
 describe('reusable Chromium shard workflow', () => {
     const job = shardsWorkflow.jobs.shard;
     const runStep = job.steps.find(step => step.name === 'Run Chromium e2e shard');
+
+    test('fails a shard on a flaky test only when the caller asks for it', () => {
+        expect(shardsWorkflow.on.workflow_call.inputs['fail-on-flaky']).toMatchObject({ type: 'boolean', default: false });
+        expect(runStep.env.SILLYBUNNY_FAIL_ON_FLAKY_TESTS).toBe('${{ inputs.fail-on-flaky && \'1\' || \'\' }}');
+    });
 
     test('uses managed servers on the runner instead of a server that runs already', () => {
         expect(shardsSource).not.toContain('SILLYBUNNY_TEST_BASE_URL');
