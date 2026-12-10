@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
-import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
@@ -526,21 +526,24 @@ inEngines(() => {
                 expect(await page.evaluate(async () => (await import('/scripts/tags.js')).tag_map['qa-tag-character.png'])).toEqual(['qa-tag-beta']);
             });
 
-            test('the search bar closes on a press outside it, also after the sort menu was used', async ({ page }) => {
-                await prepare(page, width);
-                await openFromList(page);
-                const field = manager(page).locator('.sb-dialog__search');
-                await expectSortKeepsSearchDismissable({
-                    page,
-                    reveal: () => manager(page).locator('.sb-dialog__search-toggle').click(),
-                    field,
-                    input: field.locator('.sb-dialog__search-input'),
-                    sort: field.locator('.sb-tag-manager__sort'),
-                    chooseSort: () => page.getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
-                    outside: manager(page).locator('.sb-dialog__titles'),
-                    focusable: manager(page).locator('.sb-dialog__menu'),
-                });
-                await expect(field).toBeHidden();
+            declareSearchDismissTests({
+                label: 'the search bar',
+                focusable: true,
+                setup: async ({ page }) => {
+                    await prepare(page, width);
+                    await openFromList(page);
+                    const field = manager(page).locator('.sb-dialog__search');
+                    return {
+                        page,
+                        reveal: () => manager(page).locator('.sb-dialog__search-toggle').click(),
+                        field,
+                        input: field.locator('.sb-dialog__search-input'),
+                        sort: field.locator('.sb-tag-manager__sort'),
+                        chooseSort: () => page.getByRole('menuitemradio', { name: 'Alphabetical (A-Z)', exact: true }).click(),
+                        outside: manager(page).locator('.sb-dialog__titles'),
+                        focusable: manager(page).locator('.sb-dialog__menu'),
+                    };
+                },
             });
 
             test('header and row menus retain sort, Backup, Restore, Prune and delete/merge flows', async ({ page }) => {

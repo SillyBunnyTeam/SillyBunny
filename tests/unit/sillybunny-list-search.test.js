@@ -465,6 +465,89 @@ describe('createListSearch', () => {
         expect(escape.defaultPrevented).toBe(false);
     });
 
+    describe('filters', () => {
+        // The list's filters live in the list; the control only asks whether one is on and tells the list to end them.
+        function makeFiltered(options = {}) {
+            const state = { on: false };
+            const filters = { active: jest.fn(() => state.on), reset: jest.fn(() => { state.on = false; }) };
+            const bar = makeSearch({ filters, closeEmptyOnBlur: true, ...options });
+            return { ...bar, state, filters };
+        }
+        const blur = (target, relatedTarget) => target.dispatchEvent(new FocusEvent('focusout', { relatedTarget, bubbles: true }));
+        const press = (target, type) => target.dispatchEvent(new Event(type, { bubbles: true }));
+
+        test('the toggle ends the filters together with the query', () => {
+            const { search, state, filters, input } = makeFiltered();
+            search.toggle(true);
+            state.on = true;
+            typeQuery(input, 'abc');
+            search.toggle(false);
+            expect(filters.reset).toHaveBeenCalledTimes(1);
+            expect(state.on).toBe(false);
+            expect(search.query).toBe('');
+        });
+
+        test('Escape in the field ends the filters when the field closes', () => {
+            const { search, state, filters, input } = makeFiltered();
+            search.open();
+            state.on = true;
+            keydown(input, 'Escape');
+            expect(search.isOpen).toBe(false);
+            expect(filters.reset).toHaveBeenCalledTimes(1);
+        });
+
+        test('with escapeClearsFirst the first Escape keeps the filters and the closing one ends them', () => {
+            const { search, state, filters, input } = makeFiltered({ escapeClearsFirst: true });
+            search.open();
+            state.on = true;
+            typeQuery(input, 'abc');
+            keydown(input, 'Escape');
+            expect(search.isOpen).toBe(true);
+            expect(filters.reset).not.toHaveBeenCalled();
+            keydown(input, 'Escape');
+            expect(search.isOpen).toBe(false);
+            expect(filters.reset).toHaveBeenCalledTimes(1);
+        });
+
+        test('closing a field that is already closed ends nothing', () => {
+            const { search, filters } = makeFiltered();
+            search.close();
+            expect(filters.reset).not.toHaveBeenCalled();
+        });
+
+        test('a bar with an active filter and no query stays open when the focus leaves it', async () => {
+            const { search, state, input, row } = makeFiltered();
+            search.open();
+            state.on = true;
+            blur(input, row);
+            await Promise.resolve();
+            expect(search.isOpen).toBe(true);
+        });
+
+        test('a bar with an active filter stays open on a press outside it', () => {
+            const { search, state, input, row } = makeFiltered();
+            search.open();
+            input.focus();
+            state.on = true;
+            press(row, 'pointerdown');
+            press(row, 'pointerup');
+            press(row, 'click');
+            expect(search.isOpen).toBe(true);
+        });
+
+        test('a bar whose filters are back at their defaults closes as an empty one does, and ends nothing twice', async () => {
+            const { search, state, filters, input, row } = makeFiltered();
+            search.open();
+            state.on = true;
+            blur(input, row);
+            state.on = false;
+            blur(input, row);
+            await Promise.resolve();
+            expect(search.isOpen).toBe(false);
+            expect(filters.reset).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('closeEmptyOnBlur', () => {
         // The field listens to `focusout`, which the browser fires after `blur` and which bubbles from any control in the field.
         const blur = (target, relatedTarget) => target.dispatchEvent(new FocusEvent('focusout', { relatedTarget, bubbles: true }));

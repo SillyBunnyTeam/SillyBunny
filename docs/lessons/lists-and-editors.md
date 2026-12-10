@@ -50,6 +50,12 @@
 - **Why:** `animate: false` hides the field at once, so a blur-close cannot race the restore after a view switch.
 - **Guard:** `tests/unit/sillybunny-list-search-callers.test.js` (each list that sets `closeEmptyOnBlur` writes no `hidden` on its field after it creates the search), `tests/unit/sillybunny-list-search.test.js` (`open and close can restore the field without moving the focus or playing motion`)
 
+## A filter in a list's search bar
+
+- **Rule:** A filter in a list's search bar goes to `createListSearch` as `filters: { active, reset }`. A sort or view is not a filter and stays.
+- **Why:** Otherwise the filter outlives the search with no visible sign, because the bar that shows it is hidden, and a press outside closes the bar over it.
+- **Guard:** `tests/unit/sillybunny-list-search.test.js` (`filters`), `tests/helpers/list-search-dismiss.js` (the filter steps, run by the World Info and Agents specs)
+
 ## Header icon controls and the editors' button rules
 
 - **Rule:** Give each editor header icon control (Back, item menu, Edit/Preview toggle) the classes `sb-editor-icon-button sb-header-icon-button`. A rule that restyles `.menu_button` inside an editor excludes it with `:not(.sb-header-icon-button)`.

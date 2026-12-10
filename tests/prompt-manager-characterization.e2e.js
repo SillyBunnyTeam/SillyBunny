@@ -4,7 +4,7 @@ import { acceptPopup } from './helpers/popup.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
-import { expectSortKeepsSearchDismissable } from './helpers/list-search-dismiss.js';
+import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -1117,22 +1117,23 @@ test.describe('Prompt Manager characterization', () => {
         await expect(page.getByRole('menuitem', { name: 'Move Down', exact: true })).toBeVisible();
     });
 
-    test('the search bar closes on a press outside it, also after the sort menu was used', async ({ page }) => {
-        await setup(page);
-        const toggle = page.getByRole('button', { name: 'Search Prompts', exact: true });
-        const field = page.locator('.sb-prompt-search-field');
-        const input = page.getByRole('searchbox', { name: 'Search Prompts', exact: true });
-        await expectSortKeepsSearchDismissable({
-            page,
-            reveal: () => toggle.click(),
-            field,
-            input,
-            sort: field.locator('.sb-prompt-sort-button'),
-            chooseSort: () => page.getByRole('menuitemradio', { name: 'Title Z-A', exact: true }).click(),
-            outside: page.locator('.sb-prompt-list-header'),
-            focusable: page.getByRole('button', { name: 'Prompt List Actions', exact: true }),
-        });
-        await expect(field).toBeHidden();
+    declareSearchDismissTests({
+        label: 'the search bar',
+        focusable: true,
+        setup: async ({ page }) => {
+            await setup(page);
+            const field = page.locator('.sb-prompt-search-field');
+            return {
+                page,
+                reveal: () => page.getByRole('button', { name: 'Search Prompts', exact: true }).click(),
+                field,
+                input: page.getByRole('searchbox', { name: 'Search Prompts', exact: true }),
+                sort: field.locator('.sb-prompt-sort-button'),
+                chooseSort: () => page.getByRole('menuitemradio', { name: 'Title Z-A', exact: true }).click(),
+                outside: page.locator('.sb-prompt-list-header'),
+                focusable: page.getByRole('button', { name: 'Prompt List Actions', exact: true }),
+            };
+        },
     });
 
     test('runtime Agents align with prompt columns without interactive placeholders', async ({ page }) => {
