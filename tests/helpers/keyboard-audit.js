@@ -247,7 +247,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     /** Starts again from a fresh page and, for an overlay that has an opener, opens it from the opener with the keyboard. The ids that the page handed out belong to the old page. */
     async function reopenAsUser() {
         await reopen();
-        if (!stateId && overlay && opener?.focusable && await escapeFromSurface() && !(await openFromOpener()).opened) {
+        if (!stateId && !TYPE_AHEAD.test(surface.id) && overlay && opener?.focusable && await escapeFromSurface() && !(await openFromOpener()).opened) {
             await reopen();
         }
     }
@@ -322,7 +322,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 }
             }
             // A state is opened by its own steps on top of the surface, so only a surface is opened again from its opener.
-            if (!stateId && opener?.focusable && where !== 'opener-gone') {
+            if (!stateId && !TYPE_AHEAD.test(surface.id) && opener?.focusable && where !== 'opener-gone') {
+                // (A type-ahead list opens when its field is typed in, not when a key presses the field.)
                 step('keyboard open');
                 const result = await openFromOpener();
                 if (!result.opened) {
