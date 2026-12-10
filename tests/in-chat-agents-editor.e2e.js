@@ -659,47 +659,39 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
 });
 
 for (const width of [1440, 768, 390, 360]) {
-    test(
-        `${width}px every agent fixture renders the specified groups without overflow`,
-        async ({
-            page,
-            baseURL,
-        }) => {
-            // Twelve fixtures each exercise both the narrow overflow and section menus. The journey takes about 30 s on a phone
-            // width and 40 s when workers share a server, so the limit leaves room for a slower start.
-            test.setTimeout(120000);
-            const editor = await setup(page, baseURL, width);
-            for (const fixture of editorCases) {
-                await test.step(
-                    fixture.id,
-                    async () => {
-                        await editor.open(fixture.id);
-                        const groups = await editor.detail.locator('[data-sb-section]:visible').evaluateAll(nodes => nodes.map(node => node.dataset.sbSection));
-                        expect(groups).toEqual(fixture.groups);
-                        await expectAgentHeaderIcons(editor.detail);
-                        await activateAgentEditorAction(page, editor.detail, 'Sections');
-                        await expectAgentMenuIcons(page);
-                        await page.keyboard.press('Escape');
-                        await editor.detail.getByRole('button', { name: 'Agent Actions', exact: true }).click();
-                        await expectAgentMenuIcons(page);
-                        await page.keyboard.press('Escape');
-                        const overflow = await editor.detail.evaluate(node => ({
-                            detail: node.scrollWidth - node.clientWidth,
-                            page: document.documentElement.scrollWidth - innerWidth,
-                            body: node.querySelector('.sb-persona-entry-body').scrollWidth - node.querySelector('.sb-persona-entry-body').clientWidth,
-                        }));
-                        expect(overflow.detail).toBeLessThanOrEqual(1);
-                        expect(overflow.page).toBeLessThanOrEqual(1);
-                        expect(overflow.body).toBeLessThanOrEqual(1);
-                        await screenshot(page, `${fixture.id}-${width}`);
-                        await editor.back();
-                    },
-                );
-            }
-            expect(editor.saves()).toHaveLength(0);
-            await expect(page.locator('#ica--editor, .ica--editor-fullscreen')).toHaveCount(0);
-        },
-    );
+    for (const fixture of editorCases) {
+        test(
+            `${width}px the ${fixture.id} agent fixture renders the specified groups without overflow`,
+            async ({
+                page,
+                baseURL,
+            }) => {
+                const editor = await setup(page, baseURL, width);
+                await editor.open(fixture.id);
+                const groups = await editor.detail.locator('[data-sb-section]:visible').evaluateAll(nodes => nodes.map(node => node.dataset.sbSection));
+                expect(groups).toEqual(fixture.groups);
+                await expectAgentHeaderIcons(editor.detail);
+                await activateAgentEditorAction(page, editor.detail, 'Sections');
+                await expectAgentMenuIcons(page);
+                await page.keyboard.press('Escape');
+                await editor.detail.getByRole('button', { name: 'Agent Actions', exact: true }).click();
+                await expectAgentMenuIcons(page);
+                await page.keyboard.press('Escape');
+                const overflow = await editor.detail.evaluate(node => ({
+                    detail: node.scrollWidth - node.clientWidth,
+                    page: document.documentElement.scrollWidth - innerWidth,
+                    body: node.querySelector('.sb-persona-entry-body').scrollWidth - node.querySelector('.sb-persona-entry-body').clientWidth,
+                }));
+                expect(overflow.detail).toBeLessThanOrEqual(1);
+                expect(overflow.page).toBeLessThanOrEqual(1);
+                expect(overflow.body).toBeLessThanOrEqual(1);
+                await screenshot(page, `${fixture.id}-${width}`);
+                await editor.back();
+                expect(editor.saves()).toHaveLength(0);
+                await expect(page.locator('#ica--editor, .ica--editor-fullscreen')).toHaveCount(0);
+            },
+        );
+    }
 
     test(
         `${width}px Save, Discard, inline validation, Ctrl/Cmd+S and legacy regex preserve persisted semantics`,
