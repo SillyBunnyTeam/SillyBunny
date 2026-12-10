@@ -38,6 +38,166 @@ export const CHATROOM_STYLE_VALUES = new Set([
 
 export const CHATROOM_REPLY_MAX_CHARS = 2000;
 
+const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
+const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
+const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
+const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
+const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
+export const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
+const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
+const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
+const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
+const DIRECTOR_COMMENTARY_VOICE_VALUES = new Set([
+    'active',
+    'conspiratorial-absurdity',
+    'bureaucratic-irony',
+    'cosmic-playbook',
+    'beige-undercurrents',
+    'gossipy-voyeurism',
+    'cruel-realism',
+    'solemn-witness',
+    'grand-satirical-stage',
+    'randomised',
+    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
+]);
+
+export function normalizeChatroomStyle(value = '') {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return CHATROOM_STYLE_VALUES.has(normalized) ? normalized : 'mixed';
+}
+
+function normalizeChatroomCustomStyles(value = '') {
+    return String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
+}
+
+export function normalizeChatroomCustomStyleName(value = '') {
+    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
+}
+
+export function parseChatroomCustomStyles(value = '') {
+    const seenNames = new Set();
+    return normalizeChatroomCustomStyles(value)
+        .split('\n')
+        .map(line => {
+            const separatorIndex = line.indexOf(':');
+            if (separatorIndex <= 0) return null;
+
+            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
+            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
+            const normalizedName = name.toLowerCase();
+
+            if (!name || !prompt || seenNames.has(normalizedName)) return null;
+            seenNames.add(normalizedName);
+            return { name, prompt };
+        })
+        .filter(Boolean);
+}
+
+export function getChatroomCustomStylesSetting(settings = {}) {
+    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
+    if (customStyles) return customStyles;
+
+    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
+    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
+}
+
+export function normalizeChatroomExtraCharacterAvatars(value = []) {
+    const rawValues = Array.isArray(value)
+        ? value
+        : String(value ?? '').split(/[\n,]/);
+    const seenAvatars = new Set();
+    const avatars = [];
+
+    for (const rawValue of rawValues) {
+        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
+        const key = avatar.toLowerCase();
+        if (!avatar || seenAvatars.has(key)) continue;
+
+        seenAvatars.add(key);
+        avatars.push(avatar);
+        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
+    }
+
+    return avatars;
+}
+
+// The caller passes the context, because this module imports nothing.
+export function getActiveChatroomCharacterAvatarKeys(context) {
+    const activeAvatars = new Set();
+    const characters = Array.isArray(context?.characters) ? context.characters : [];
+
+    if (context?.groupId) {
+        const activeGroup = Array.isArray(context?.groups)
+            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
+            : null;
+        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
+        for (const avatar of members) {
+            const value = String(avatar ?? '').trim();
+            if (value) activeAvatars.add(value.toLowerCase());
+        }
+        return activeAvatars;
+    }
+
+    const characterIndex = Number(context?.characterId);
+    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
+        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
+    }
+
+    return activeAvatars;
+}
+
+export function normalizeDirectorCommentaryVoice(value = '') {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return DIRECTOR_COMMENTARY_VOICE_VALUES.has(normalized) ? normalized : 'active';
+}
+
+function normalizeDirectorCustomVoices(value = '') {
+    return String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
+}
+
+export function normalizeDirectorCustomVoiceName(value = '') {
+    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
+}
+
+export function parseDirectorCustomVoices(value = '') {
+    const seenNames = new Set();
+    return normalizeDirectorCustomVoices(value)
+        .split('\n')
+        .map(line => {
+            const separatorIndex = line.indexOf(':');
+            if (separatorIndex <= 0) return null;
+
+            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
+            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
+            const normalizedName = name.toLowerCase();
+
+            if (!name || !prompt || seenNames.has(normalizedName)) return null;
+            seenNames.add(normalizedName);
+            return { name, prompt };
+        })
+        .filter(Boolean);
+}
+
+export function getDirectorCustomVoicesSetting(settings = {}) {
+    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
+    if (customVoices) return customVoices;
+
+    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
+    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
+}
+
 // SillyBunny: an agent with nothing to report returns one of these instead of prose or an empty
 // string, so "nothing happened" is a deliberate answer rather than a failed run. Tracker companions
 // are taught their sentinel automatically; other custom companions can opt in through their prompt.

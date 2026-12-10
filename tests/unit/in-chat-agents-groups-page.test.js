@@ -58,6 +58,10 @@ async function realDependencies() {
         uuidv4: () => `groups-page-uuid-${++nextId}`,
         regexFromString: value => new RegExp(String(value ?? '')),
     }));
+    // The real tool definitions import the Pathfinder tool tree, which needs a browser environment.
+    await jest.unstable_mockModule('../../public/scripts/extensions/in-chat-agents/pathfinder/tool-definitions.js', () => ({
+        getPathfinderToolDefinitions: () => [],
+    }));
     globalThis.fetch = jest.fn(async () => ({ ok: true }));
     const store = await import('../../public/scripts/extensions/in-chat-agents/agent-store.js');
     const catalogue = await import('../../public/scripts/extensions/in-chat-agents/catalogue.js');
