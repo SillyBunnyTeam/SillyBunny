@@ -1917,11 +1917,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat recovery, character assets, thumbnails, and media metadata. |
 | Divergence reason | SillyBunny adds backup recovery presentation and mobile-aware character and media handling, and keeps upstream chat and image formats. |
 | Target seam | `public/scripts/sillybunny-tabs.js`; the thumbnail and image-metadata helpers. |
-| Adapter shape | Upstream archive and image routes stay stable; fork behaviour is limited to recovery UI, mobile presets and metadata helpers. Disconnected backup controls count as stale, so the browser recreates them after Chat History restores its legacy tree. In `chat-backups.css`, the cleanup row's age, keep and unit fields take `--sb-control-min-height`, and its buttons keep the shared `.menu_button` floor, not a fixed `34px`. |
-| Protecting tests | `tests/backups-hardening.test.js`; `tests/character-save-guard.test.js`; `tests/thumbnails-endpoint.test.js`; `tests/mobile-thumbnail-preset.test.js`; `tests/chat-avatar-thumbnail-urls.test.js`; `tests/sillybunny-overlays.e2e.js` (includes "Backups cleanup controls reach the target floor of the pointer"). |
-| Validation | Focused unit tests; Chat History overlay e2e; `node --check` on endpoint and client files; `npm run lint`. |
+| Adapter shape | Upstream archive and image routes stay stable; fork behaviour is limited to recovery UI, mobile presets and metadata helpers. Disconnected backup controls count as stale, so the browser recreates them after Chat History restores its legacy tree. In `image-metadata.js`, every writer of the metadata index runs its read, change and write inside `withMetadataIndexLock()` (the shared lock of `src/file-lock.js`), and `getOrGenerateMetadataBatch()` and `ensureAddedTimestamps()` lock only the merge, not the decode. In `chat-backups.css`, the cleanup row's age, keep and unit fields take `--sb-control-min-height`, and its buttons keep the shared `.menu_button` floor, not a fixed `34px`. |
+| Protecting tests | `tests/backups-hardening.test.js`; `tests/character-save-guard.test.js`; `tests/thumbnails-endpoint.test.js`; `tests/image-metadata-concurrent-writes.test.js` (no lost folder or metadata write); `tests/mobile-thumbnail-preset.test.js`; `tests/chat-avatar-thumbnail-urls.test.js`; `tests/sillybunny-overlays.e2e.js` (includes "Backups cleanup controls reach the target floor of the pointer"). |
+| Validation | 2026-12-10: `tests/image-metadata-concurrent-writes.test.js`, thumbnail and metadata unit tests, `npm run lint`. |
 | Rollback path | Revert the backup UI and the mobile and media adapters. User chat and character data stay. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.7a). |
+| Last reviewed | 2026-12-10, lock of the metadata index writers. |
 | Owner | Chat and media integrator. |
 
 ### `start.sh` - Android app runtime
