@@ -338,15 +338,24 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                 return { landed: [], closed: false };
             }
             const landed = new Set();
-            for (let count = 0; count < ARROW_CHAIN; count++) {
-                await page.keyboard.press(key);
-                const state = await snap();
-                const descendant = await ev(() => window.__kb.activeDescendant());
-                const next = state.kind === 'inside' && state.id !== anchorId ? state.id : descendant;
-                if (next === null || next === undefined || landed.has(next)) {
-                    break;
+            try {
+                for (let count = 0; count < ARROW_CHAIN; count++) {
+                    await page.keyboard.press(key);
+                    const state = await snap();
+                    const descendant = await ev(() => window.__kb.activeDescendant());
+                    const next = state.kind === 'inside' && state.id !== anchorId ? state.id : descendant;
+                    if (next === null || next === undefined || landed.has(next)) {
+                        break;
+                    }
+                    landed.add(next);
                 }
-                landed.add(next);
+            } catch (error) {
+                // An arrow key that makes the page load another one (a carousel that reloads) has left the surface.
+                if (!/Execution context was destroyed|Cannot read properties of undefined/.test(error.message)) {
+                    throw error;
+                }
+                await page.waitForLoadState('load');
+                return { landed: [...landed], closed: true };
             }
             return { landed: [...landed], closed: !await stillOpen() };
         };
