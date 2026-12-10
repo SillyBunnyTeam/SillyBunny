@@ -67,7 +67,8 @@ export { splitMemberChatroomMessages } from './reply-steps.js';
  * no profile is configured, the scoped request path is unavailable, or the
  * profile name cannot be resolved.
  * @param {Object} options - Same option shape as generateRaw (prompt, systemPrompt, responseLength, trimNames, signal, cacheScope), and `commit`.
- * `responseLengthCeiling` instead of `responseLength` asks for as much as the preset of the connection allows, up to that ceiling.
+ * `responseLengthCeiling` instead of `responseLength` asks for as much as the preset of the connection allows, up to that ceiling,
+ * and `responseLengthFloor` keeps a short preset from lowering the request under that many tokens.
  * `commit` is `{ createPlan(route), state }` for a reply that the server may write into the chat when this page is gone:
  * `createPlan('profile' | 'raw')` makes the commit plan of the request that the route sends, and `state` is set to what the
  * server answered when the page claimed the reply (`claimed`, `committed`, `unknown`, `missing`), or stays null.
@@ -91,7 +92,7 @@ function markServerOwnedReplyMissingError(error) {
 }
 
 async function getRequestedLength(options, profile) {
-    return options.responseLengthCeiling > 0 ? capToPresetResponseLength(options.responseLengthCeiling, profile) : options.responseLength;
+    return options.responseLengthCeiling > 0 ? capToPresetResponseLength(options.responseLengthCeiling, profile, options.responseLengthFloor) : options.responseLength;
 }
 
 export async function generateConversationRaw(options, settings) {

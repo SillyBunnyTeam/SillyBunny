@@ -56,12 +56,12 @@ describe('Conversation schedule', () => {
         expect(getStoredSchedule('char.png')).toMatchObject({ generatedAt: 1234, days: { 1: [{ activity: 'working' }] } });
     });
 
-    test('is asked for with a ceiling on its length, so that the preset can lower it, and not with a length of its own', async () => {
+    test('is asked for with a ceiling on its length, which the preset can lower down to a floor, and not with a length of its own', async () => {
         generateConversationRaw.mockResolvedValueOnce('{"days":{"1":[{"time":"08:00-12:00","activity":"working","status":"dnd"}]}}');
 
         await generateCharacterSchedule({ avatar: 'char.png', name: 'Nova' });
 
-        expect(generateConversationRaw.mock.calls[0][0]).toMatchObject({ responseLengthCeiling: expect.any(Number) });
+        expect(generateConversationRaw.mock.calls[0][0]).toMatchObject({ responseLengthCeiling: 8000, responseLengthFloor: 2048 });
         expect(generateConversationRaw.mock.calls[0][0]).not.toHaveProperty('responseLength');
     });
 

@@ -56,9 +56,10 @@ export async function getProfileResponseLength(profile) {
  * one of the scoped profile, or the one of the active connection when the request has no profile.
  * @param {number} ceiling Tokens that the request would ask for at most
  * @param {{ api?: string, preset?: string }} [profile]
+ * @param {number} [floor] Tokens that the request asks for at least when the preset is shorter, so that its answer is not cut; the ceiling still wins
  * @returns {Promise<number>}
  */
-export async function capToPresetResponseLength(ceiling, profile) {
+export async function capToPresetResponseLength(ceiling, profile, floor = 0) {
     const presetLength = await getProfileResponseLength(profile);
-    return presetLength > 0 ? Math.min(ceiling, presetLength) : ceiling;
+    return presetLength > 0 ? Math.min(ceiling, Math.max(floor, presetLength)) : ceiling;
 }

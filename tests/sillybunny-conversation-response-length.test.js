@@ -173,6 +173,25 @@ describe('Conversation Mode request that names a ceiling for its response length
         await expect(capToPresetResponseLength(32000, { api: 'openai', preset: 'Warm' })).resolves.toBe(700);
     });
 
+    test.each([
+        [512, 2048],
+        [2048, 2048],
+        [4096, 4096],
+        [16000, 8000],
+    ])('with a floor of 2048 and a ceiling of 8000, a preset of %i tokens gives %i', async (presetLength, expected) => {
+        oaiSettings.openai_max_tokens = presetLength;
+        const { capToPresetResponseLength } = await loadProfileLength('openai');
+
+        await expect(capToPresetResponseLength(8000, undefined, 2048)).resolves.toBe(expected);
+    });
+
+    test('never lets a floor lift a request above its ceiling', async () => {
+        oaiSettings.openai_max_tokens = 100;
+        const { capToPresetResponseLength } = await loadProfileLength('openai');
+
+        await expect(capToPresetResponseLength(1000, undefined, 2048)).resolves.toBe(1000);
+    });
+
     test('keeps the ceiling when no response length of a preset is known', async () => {
         oaiSettings.openai_max_tokens = 0;
         const { capToPresetResponseLength } = await loadProfileLength('openai');
