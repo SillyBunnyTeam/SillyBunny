@@ -123,7 +123,7 @@ for (const { surface, state, viewports } of runnable) {
                 // A page that asks to confirm leaving (a reload with unsaved edits) is not an answer that the probe wants.
                 page.on('dialog', dialog => (dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss()).catch(() => {}));
                 await page.addInitScript(initScript);
-                const pending = trackPending(page);
+                const pending = trackPending(page, baseURL);
                 const progress = { step: 'start' };
                 const result = await stalledAfter(CELL_TIMEOUT_MS, `${surface.id}${state ? ` state ${state.id}` : ''} at ${viewport}`, progress, auditSurface({ page, baseURL, surface, viewport, pending, stateId: state?.id, progress }));
                 results.push({ viewport, ...result });

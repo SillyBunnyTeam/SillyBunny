@@ -53,11 +53,14 @@ const VERBOSE = process.env.SURFACE_KEYBOARD_VERBOSE === '1';
 /**
  * Tracks the requests in flight of a page, so that `quiet()` can wait for them.
  * @param {import('@playwright/test').Page} page
+ * @param {string} baseURL The app's address: only requests to it are tracked.
  * @returns {Set<import('@playwright/test').Request>}
  */
-export function trackPending(page) {
+export function trackPending(page, baseURL) {
     const pending = new Set();
-    page.on('request', request => TRACKED_TYPES.has(request.resourceType()) && pending.add(request));
+    const origin = new URL(baseURL).origin;
+    // Only what the app's own server answers: a font or style from another host may never answer on a machine with no route to it.
+    page.on('request', request => TRACKED_TYPES.has(request.resourceType()) && request.url().startsWith(origin) && pending.add(request));
     page.on('requestfinished', request => pending.delete(request));
     page.on('requestfailed', request => pending.delete(request));
     return pending;
@@ -576,6 +579,10 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                                 chain.landed.forEach(id => viaArrows.add(id));
                                 const peers = await ev(([landed, members]) => window.__kb.rovingPeers(landed, members), [reached[0], group.members]);
                                 peers.forEach(id => viaArrows.add(id));
+                                // A grid of hundreds of cells outlasts the chain: a key that moved through the whole chain moves through the rest.
+                                if (chain.landed.length >= ARROW_CHAIN - 1) {
+                                    group.members.forEach(id => viaArrows.add(id));
+                                }
                                 reachedGroup = true;
                             }
                             const after = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
