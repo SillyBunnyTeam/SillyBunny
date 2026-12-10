@@ -64,7 +64,7 @@ let activeWrites = 0;
 let suppressSelectFlush = false;
 let initialized = false;
 
-export function isPresetAutosaveEnabled() {
+function isPresetAutosaveEnabled() {
     return power_user.sb_preset_autosave === true;
 }
 
@@ -130,7 +130,7 @@ function loadBundledNames(kind) {
 }
 
 /** @param {string} kind @param {string} name @returns {boolean|null} Null while the bundled list is unknown. */
-export function isBundledPresetName(kind, name) {
+function isBundledPresetName(kind, name) {
     const names = bundledNames.get(normalizeKind(kind));
     if (!names) return null;
     return names.has(normalizeName(name));

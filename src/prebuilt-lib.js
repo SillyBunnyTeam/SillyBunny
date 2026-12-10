@@ -12,7 +12,7 @@ export const PREBUILT_LIB_FILENAME = 'lib.js';
 // The minifier writes the notices it extracts from third-party code to `<output filename>.LICENSE.txt`, and the first line of lib.js points at it.
 export const PREBUILT_LIB_LICENSE_FILENAME = `${PREBUILT_LIB_FILENAME}.LICENSE.txt`;
 export const PREBUILT_LIB_MANIFEST_FILENAME = 'lib.manifest.json';
-export const PREBUILT_LIB_INPUT_FILES = Object.freeze([
+const PREBUILT_LIB_INPUT_FILES = Object.freeze([
     'public/lib.js',
     'webpack.config.js',
     'package.json',
@@ -44,7 +44,7 @@ export function sha256Hex(data) {
  * @param {Record<string, string|undefined>} [options.env=process.env] Environment variables.
  * @returns {string} Absolute path to the prebuilt lib directory.
  */
-export function resolvePrebuiltLibDir({ prebuiltDir = undefined, rootDir = serverDirectory, env = process.env } = {}) {
+function resolvePrebuiltLibDir({ prebuiltDir = undefined, rootDir = serverDirectory, env = process.env } = {}) {
     if (typeof prebuiltDir === 'string' && prebuiltDir.trim()) {
         return path.resolve(prebuiltDir);
     }

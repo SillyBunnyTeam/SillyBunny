@@ -9,10 +9,6 @@ export function registerGracefulShutdown(fn) {
     registeredShutdownFn = fn;
 }
 
-export function isShutdownInProgress() {
-    return isShutdownRequested;
-}
-
 export function normalizeExitCode(exitCode = 0) {
     const numericExitCode = Number(exitCode ?? 0);
 

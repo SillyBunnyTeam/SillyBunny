@@ -11,8 +11,8 @@ import { buildSandboxDocument } from './card-script-sandbox/wrapper.js';
 import { eventSource, event_types } from './events.js';
 
 export const CARD_SCRIPT_CONFIRMATION_STORAGE_KEY = 'card_scripts_confirmed';
-export const CARD_SCRIPT_RUN_BUTTON_SELECTOR = '.mes_run_card_scripts';
-export const MAX_ACTIVE_CARD_SCRIPT_SANDBOXES = 5;
+const CARD_SCRIPT_RUN_BUTTON_SELECTOR = '.mes_run_card_scripts';
+const MAX_ACTIVE_CARD_SCRIPT_SANDBOXES = 5;
 
 const activeSandboxes = new Map();
 const completedSandboxRuns = new Set();
@@ -104,7 +104,7 @@ export function initCardScriptRuntime() {
     runtimeInitialized = true;
 }
 
-export function teardownCardScriptRuntime() {
+function teardownCardScriptRuntime() {
     if (!runtimeInitialized) {
         return;
     }
@@ -309,7 +309,7 @@ export function destroySandbox(messageId) {
     return true;
 }
 
-export function destroyAllSandboxes({ clearRunHistory = false } = {}) {
+function destroyAllSandboxes({ clearRunHistory = false } = {}) {
     const messageIds = [...activeSandboxes.keys()];
     for (const messageId of messageIds) {
         destroySandbox(messageId);
@@ -320,21 +320,11 @@ export function destroyAllSandboxes({ clearRunHistory = false } = {}) {
     }
 }
 
-export function isSandboxActive(messageId) {
-    const normalizedMessageId = normalizeMessageId(messageId);
-    return normalizedMessageId !== null && activeSandboxes.has(normalizedMessageId);
-}
-
 export function getActiveSandboxCount() {
     return activeSandboxes.size;
 }
 
-export function getActiveSandbox(messageId) {
-    const normalizedMessageId = normalizeMessageId(messageId);
-    return normalizedMessageId === null ? null : activeSandboxes.get(normalizedMessageId) ?? null;
-}
-
-export async function syncAllCardScriptButtons() {
+async function syncAllCardScriptButtons() {
     const documentRef = getRuntimeDocument();
     const buttons = Array.from(documentRef?.querySelectorAll?.(CARD_SCRIPT_RUN_BUTTON_SELECTOR) ?? []);
 
@@ -377,7 +367,7 @@ export async function syncCardScriptButtonForMessage(messageId, { messageElement
     return shouldShow;
 }
 
-export function messageHasCardScriptMarker(messageElement, messageId) {
+function messageHasCardScriptMarker(messageElement, messageId) {
     const normalizedMessageId = normalizeMessageId(messageId);
     if (!messageElement?.querySelectorAll || normalizedMessageId === null) {
         return false;
@@ -387,12 +377,12 @@ export function messageHasCardScriptMarker(messageElement, messageId) {
     return markers.some(marker => Number(marker?.dataset?.msgId) === normalizedMessageId);
 }
 
-export async function isCardScriptRuntimeEnabled() {
+async function isCardScriptRuntimeEnabled() {
     const powerUser = await getPowerUserSettings();
     return Boolean(powerUser?.allow_card_scripts);
 }
 
-export async function getCardScriptRuntimePolicy() {
+async function getCardScriptRuntimePolicy() {
     const enabled = await isCardScriptRuntimeEnabled();
     return createDefaultPolicy({
         mode: enabled ? POLICY_MODES.ALLOWLIST : POLICY_MODES.DISABLED,

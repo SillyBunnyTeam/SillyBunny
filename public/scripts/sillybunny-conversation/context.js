@@ -214,7 +214,7 @@ export function normalizeConversationQuietHour(value) {
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-export function getConversationMinuteOfDay(value) {
+function getConversationMinuteOfDay(value) {
     const normalized = normalizeConversationQuietHour(value);
     if (!normalized) {
         return null;

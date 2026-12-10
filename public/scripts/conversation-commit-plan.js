@@ -7,15 +7,15 @@
  * of imports from the conversation mode, so that the generic plan file can depend on it.
  */
 
-export const CONVERSATION_REPLY_KIND = 'reply';
+const CONVERSATION_REPLY_KIND = 'reply';
 /**
  * `reply`: an answer to a message of the user. `auto`: a message to the user that a character starts (messaging first).
  * `auto_chat`: members of a group talking to each other. `reminder`: a reminder that the user set, named in `reply.reminder`.
  */
-export const CONVERSATION_REPLY_ORIGINS = Object.freeze(['reply', 'auto', 'auto_chat', 'reminder']);
+const CONVERSATION_REPLY_ORIGINS = Object.freeze(['reply', 'auto', 'auto_chat', 'reminder']);
 /** `profile`: the connection profile route. `raw`: generateRaw(). The route decides which text clean-up the page applies later. */
-export const CONVERSATION_REPLY_ROUTES = Object.freeze(['profile', 'raw']);
-export const MAX_CONVERSATION_ROUND = 2;
+const CONVERSATION_REPLY_ROUTES = Object.freeze(['profile', 'raw']);
+const MAX_CONVERSATION_ROUND = 2;
 export const MAX_REPLY_TRIGGERS = 24;
 
 /** Every chat key of a conversation chat starts with this; roleplay keys start with `character:` or `group:`. */

@@ -239,7 +239,7 @@ function getEffectiveLorebooks(lorebooks, settings) {
         .filter(book => book?.name);
 }
 
-export function normalizeSummaryIntervalInput(value) {
+function normalizeSummaryIntervalInput(value) {
     return normalizeAutoSummaryInterval(value);
 }
 

@@ -12,11 +12,11 @@ import { stripVTControlCharacters } from 'node:util';
 
 export const DEFAULT_CONTAINER_PORT = 4444;
 export const DEFAULT_CONTAINER_DATA_DIR = '/home/bun/app/data';
-export const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
-export const DEFAULT_STABILIZE_MS = 3_000;
+const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
+const DEFAULT_STABILIZE_MS = 3_000;
 export const DEFAULT_POLL_INTERVAL_MS = 1_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
-export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
+const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 const START_CLEANUP_WAIT_MS = 5_000;
 
 // First-run seeding writes the default user's folder before the server listens, so a volume that holds only
@@ -29,7 +29,7 @@ const HEALTHCHECK_ATTEMPTS = 10;
 // Mirrors docker/docker-compose.yml: the heartbeat makes src/healthcheck.js check something, and PUID/PGID select the su-exec path of the entrypoint.
 const COMPOSE_HEARTBEAT_INTERVAL_SECONDS = 2;
 const COMPOSE_FALLBACK_ID = 1000;
-export const DEFAULT_SMOKE_PASSES = Object.freeze(['default', 'compose']);
+const DEFAULT_SMOKE_PASSES = Object.freeze(['default', 'compose']);
 
 export const EXIT = Object.freeze({
     ok: 0,
@@ -71,7 +71,7 @@ export const REQUIRED_IMAGE_COMMANDS = Object.freeze([
  * "Resource not found, copying from defaults: config.yaml" and DNS warnings for
  * host.docker.internal on Linux runners.
  */
-export const FATAL_LOG_PATTERNS = Object.freeze([
+const FATAL_LOG_PATTERNS = Object.freeze([
     Object.freeze({ reason: 'uncaught exception', pattern: /\bUncaught exception\b/i }),
     Object.freeze({ reason: 'unhandled rejection', pattern: /\b(?:Unhandled rejection|UnhandledPromiseRejection)\b/i }),
     Object.freeze({
@@ -184,7 +184,7 @@ export function parseCliArgs(argv) {
     return parsed;
 }
 
-export function stripAnsi(text) {
+function stripAnsi(text) {
     return stripVTControlCharacters(String(text ?? ''));
 }
 
@@ -293,7 +293,7 @@ export function findMissingDockerfilePackages(dockerfileContent, commands = REQU
     return missing;
 }
 
-export function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
+function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
     return new Promise((resolve, reject) => {
         execFile('docker', args, {
             encoding: 'utf8',

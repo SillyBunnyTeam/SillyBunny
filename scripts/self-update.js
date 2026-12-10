@@ -242,7 +242,7 @@ function readStandardUpstreamFromConfig(commonDir, currentBranch) {
     return upstreamRef;
 }
 
-export function runSelfUpdate({
+function runSelfUpdate({
     optional = false,
     repoDir = DEFAULT_REPO_DIR,
     env = process.env,
@@ -567,7 +567,7 @@ export function runSelfUpdate({
     return 0;
 }
 
-export function parseSelfUpdateArgs(argv) {
+function parseSelfUpdateArgs(argv) {
     let optional = false;
     let repoDir = DEFAULT_REPO_DIR;
 

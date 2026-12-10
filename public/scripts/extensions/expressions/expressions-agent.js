@@ -240,7 +240,7 @@ function getExpressionSpritePromptContext(characterName, characterAvatar) {
  * Find the enabled expressions agent among active in-chat agents.
  * @returns {Promise<object|null>}
  */
-export async function getExpressionsAgent() {
+async function getExpressionsAgent() {
     const agentStore = await getAgentStore();
     if (!agentStore) return null;
 
@@ -283,25 +283,6 @@ function getQigLlmOverrideProfileId() {
     const qigSettings = extension_settings?.[QIG_EXTENSION_NAME];
     if (!qigSettings?.llmOverrideEnabled) return '';
     return String(qigSettings.llmOverrideProfileId || '').trim();
-}
-
-/**
- * Resolve the Connection Manager profile id that should be used by the Expressions Agent.
- *
- * When the user has enabled "Use Quick Image Gen LLM override profile" in the expression
- * settings, the agent shares that profile so classification and QIG's LLM tasks use the
- * same model/endpoint.
- *
- * @param {object} agent - The expressions agent.
- * @returns {string}
- */
-export function resolveExpressionsAgentProfile(agent) {
-    if (!agent) return '';
-    if (extension_settings.expressions.agentUseQigLlmProfile) {
-        const qigProfileId = getQigLlmOverrideProfileId();
-        if (qigProfileId) return qigProfileId;
-    }
-    return String(agent.connectionProfile || '');
 }
 
 /**

@@ -36,7 +36,7 @@ const PENDING_VALUE = '…';
  * @param {string[]} disabled Names the user turned off.
  * @returns {number}
  */
-export function countEnabledExtensions(installed, disabled) {
+function countEnabledExtensions(installed, disabled) {
     return installed.filter(name => !disabled.includes(name)).length;
 }
 

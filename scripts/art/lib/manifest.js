@@ -6,7 +6,7 @@ import { checkPackEntry } from './pack-entry.js';
 export const MANIFEST_PATH = 'assets-src/art/art-manifest.json';
 export const MASTER_ROOT = 'assets-src/art/master';
 
-export const ASSET_TYPES = Object.freeze(['still', 'scene', 'pair', 'icon', 'ico', 'copy', 'pinned', 'card', 'pack']);
+const ASSET_TYPES = Object.freeze(['still', 'scene', 'pair', 'icon', 'ico', 'copy', 'pinned', 'card', 'pack']);
 export const KEY_GROUPS = Object.freeze(['home', 'splash']);
 const PINNED_CHECKS = Object.freeze(['nearest-pair']);
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/;

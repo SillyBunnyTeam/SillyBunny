@@ -9,15 +9,6 @@ export function setConversationTimeout(callback, delay) {
     return timeoutId;
 }
 
-export function clearConversationTimeout(timeoutId) {
-    if (!timeoutId) {
-        return;
-    }
-
-    window.clearTimeout(timeoutId);
-    conversationTimeouts.delete(timeoutId);
-}
-
 export function clearConversationTimeouts() {
     for (const timeoutId of conversationTimeouts) {
         window.clearTimeout(timeoutId);

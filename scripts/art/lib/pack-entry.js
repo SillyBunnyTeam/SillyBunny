@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 
 /** The most files a sprites item may hold: the app's limit, `MAX_SPRITE_FILES` in `src/sillybunny-managed-content.js`. */
-export const MAX_PACK_FILES = 256;
+const MAX_PACK_FILES = 256;
 const PACK_KEYS = Object.freeze(['type', 'key', 'grid', 'frames']);
 const FOLDER_PATTERN = /^default\/content\/[^/]+$/;
 

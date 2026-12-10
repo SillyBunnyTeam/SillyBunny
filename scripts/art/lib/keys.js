@@ -53,7 +53,7 @@ export function nextKey(current, today) {
  * @param {string} root
  * @returns {{ keys: Record<string, Record<string, string>>, problems: object[] }} The key of each field of each group, as the files hold it.
  */
-export function readKeys(root) {
+function readKeys(root) {
     const keys = {};
     const problems = [];
     for (const [group, sources] of Object.entries(KEY_SOURCES)) {

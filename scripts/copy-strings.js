@@ -20,7 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const UPSTREAM_BASE = 'ad29cbda62e92f145e44d7a10398a38af22ca986';
+const UPSTREAM_BASE = 'ad29cbda62e92f145e44d7a10398a38af22ca986';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(import.meta.url);
 

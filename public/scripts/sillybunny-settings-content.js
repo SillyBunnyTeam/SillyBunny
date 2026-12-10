@@ -295,7 +295,7 @@ function flattenSettingsDrawer(drawer, isTopLevel) {
  * It carries the flat-section class so search labels and reveal targeting resolve the category
  * name for the controls inside it, exactly as they did for the drawer the rows came from.
  */
-export const SB_SETTINGS_CATEGORY_CLASS = 'sb-settings-category';
+const SB_SETTINGS_CATEGORY_CLASS = 'sb-settings-category';
 
 /**
  * Reading order for each Backend and Customize tab.

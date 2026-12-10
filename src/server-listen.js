@@ -13,8 +13,8 @@ import { stripVTControlCharacters } from 'node:util';
 // straggler instead of permanently breaking the restart after five seconds.
 export const LISTEN_RETRY_ATTEMPTS = 20;
 export const LISTEN_RETRY_DELAY_MS = 1500;
-export const LISTEN_CLOSE_TIMEOUT_MS = 2000;
-export const PORT_HOLDER_LOOKUP_TIMEOUT_MS = 3000;
+const LISTEN_CLOSE_TIMEOUT_MS = 2000;
+const PORT_HOLDER_LOOKUP_TIMEOUT_MS = 3000;
 export const BUN_SOCKET_INHERIT_ISSUE_URL = 'https://github.com/oven-sh/bun/issues/36936';
 
 /** @type {Set<{ server: import('node:net').Server, sockets: Set<import('node:net').Socket> }>} */

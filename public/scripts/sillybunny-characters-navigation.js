@@ -23,7 +23,7 @@ const EDITOR_READY_INTERVAL = 50;
 let createOrigin = 'characters';
 let createNavigationRevision = 0;
 
-export function recordCharacterCreateOrigin(view = 'characters') {
+function recordCharacterCreateOrigin(view = 'characters') {
     createOrigin = view === 'groups' ? 'groups' : 'characters';
     createNavigationRevision++;
 }

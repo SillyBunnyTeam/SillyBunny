@@ -64,7 +64,7 @@ const PREBUILT_LIB_FILENAME = 'lib.js';
 const PREBUILT_LIB_MANIFEST_FILENAME = 'lib.manifest.json';
 const FRONTEND_MANIFEST_FILE = 'asset-manifest.json';
 
-export const RELEASE_ASSET_TARGETS = Object.freeze([
+const RELEASE_ASSET_TARGETS = Object.freeze([
     {
         key: 'prebuiltLib',
         tarballName: 'sillybunny-prebuilt-lib.tar.gz',
@@ -426,7 +426,7 @@ export function extractSafeTarGz(gzBuffer, { expectedPrefix, destDir, validate =
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {string}
  */
-export function resolveExactReleaseTag(repoDir = DEFAULT_REPO_DIR, env = process.env) {
+function resolveExactReleaseTag(repoDir = DEFAULT_REPO_DIR, env = process.env) {
     const result = spawnSync('git', ['describe', '--tags', '--exact-match', 'HEAD'], {
         cwd: repoDir,
         env,

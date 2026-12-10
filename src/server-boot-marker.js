@@ -141,7 +141,7 @@ function updatePublicSubdirsHash(hash, rootDir) {
  * add up to a long start. All three sit far above any bundled or common set of extensions, so a real
  * install never reaches them.
  */
-export const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12, maxTotalEntries: 100_000 });
+const EXTENSION_WALK_LIMITS = Object.freeze({ maxEntries: 5000, maxDepth: 12, maxTotalEntries: 100_000 });
 
 /**
  * @typedef {typeof EXTENSION_WALK_LIMITS & { totalEntriesLeft: number }} ExtensionWalkBudget
