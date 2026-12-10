@@ -4264,6 +4264,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-01. |
 | Owner | Built-in extensions and API compatibility integrator. |
 
+### `public/scripts/slash-commands.js` - `/model` for Azure OpenAI, Gemini Interactions and KoboldCpp
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/slash-commands.js` [`getModelOptions()` (four rows of `modelSelectMap`, `exactOnly`), `modelCallback()` (exact-only match and the wait for the files)] |
+| Area | The model of a connection profile for backends whose form `/model` did not read. |
+| Divergence reason | Upstream has no row for these sources, so Update recorded no model and the unsaved-changes mark ignored it. A change of a KoboldCpp select makes KoboldCpp reload, so a fuzzy guess there would load the wrong file. |
+| Target seam | None yet. |
+| Adapter shape | `modelSelectMap` names `azure_openai_model`, `makersuite_model_id` (Gemini Interactions shows the Google form), `koboldcpp_chat_model` and `koboldcpp_model`. The two KoboldCpp rows are `exactOnly`: only an option value that equals the name sets the select, and an empty select is awaited for up to 5 s, as the status check fills it. |
+| Protecting tests | `tests/unit/connection-profile-backend-reads.test.js`; `tests/connection-profile-model-backends.e2e.js`. |
+| Validation | 2026-12-10: `npm run lint`, the unit suite, `tests/connection-profile-model-backends.e2e.js` in Chromium. |
+| Rollback path | Remove the four rows, `exactOnly` and the wait; profiles that hold a model stay valid, and `/model` answers as before for these backends. |
+| Last reviewed | 2026-12-10, model of four backends in profiles. |
+| Owner | Built-in extensions and API compatibility integrator. |
+
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
 
 | Field | Value |

@@ -6332,10 +6332,10 @@ function setBackgroundCallback(_, bg) {
  * Retrieves the available model options based on the currently selected main API and its subtype
  * @param {boolean} quiet - Whether to suppress toasts
  *
- * @returns {{control: HTMLSelectElement|HTMLInputElement, options: HTMLOptionElement[]}?} An array of objects representing the available model options, or null if not supported
+ * @returns {{control: HTMLSelectElement|HTMLInputElement, options: HTMLOptionElement[], exactOnly: boolean}?} An array of objects representing the available model options, or null if not supported
  */
 function getModelOptions(quiet) {
-    const nullResult = { control: null, options: null };
+    const nullResult = { control: null, options: null, exactOnly: false };
     const modelSelectMap = [
         { id: 'generic_model_textgenerationwebui', api: 'textgenerationwebui', type: textgen_types.GENERIC },
         { id: 'custom_model_textgenerationwebui', api: 'textgenerationwebui', type: textgen_types.OOBA },
@@ -6380,6 +6380,12 @@ function getModelOptions(quiet) {
         { id: 'linkapi_model_id', optionsId: 'model_linkapi_select', api: 'openai', type: chat_completion_sources.LINKAPI },
         { id: 'model_novel_select', api: 'novel', type: null },
         { id: 'horde_model', api: 'koboldhorde', type: null },
+        // SillyBunny: Azure's control holds the model that the deployment reports, and Gemini Interactions shows the Google form.
+        { id: 'azure_openai_model', api: 'openai', type: chat_completion_sources.AZURE_OPENAI },
+        { id: 'makersuite_model_id', api: 'openai', type: chat_completion_sources.GEMINI_INTERACTIONS },
+        // SillyBunny: a change of a KoboldCpp select makes KoboldCpp reload, so only an exact name may set it.
+        { id: 'koboldcpp_chat_model', api: 'openai', type: chat_completion_sources.KOBOLDCPP, exactOnly: true },
+        { id: 'koboldcpp_model', api: 'textgenerationwebui', type: textgen_types.KOBOLDCPP, exactOnly: true },
     ];
 
     function getSubType() {
@@ -6433,18 +6439,19 @@ function getModelOptions(quiet) {
         ? getInputOptionsFromSelect(modelSelectControl, document.getElementById(modelSelectEntry.optionsId))
         : getOptions(modelSelectControl);
     const options = rawOptions.filter(x => x.value).filter(onlyUnique);
-    return { control: modelSelectControl, options };
+    return { control: modelSelectControl, options, exactOnly: modelSelectEntry.exactOnly === true };
 }
 
 /**
  * Sets a model for the current API.
  * @param {object} args Named arguments
  * @param {string} model New model name
- * @returns {string} New or existing model name
+ * @param {boolean} [listWaited] Whether the wait for the options of an exact-only control has run
+ * @returns {string|Promise<string>} New or existing model name, or a promise of it while the options of the control are awaited
  */
-function modelCallback(args, model) {
+function modelCallback(args, model, listWaited = false) {
     const quiet = isTrueBoolean(args?.quiet);
-    const { control: modelSelectControl, options } = getModelOptions(quiet);
+    const { control: modelSelectControl, options, exactOnly } = getModelOptions(quiet);
 
     // If no model was found, the reason was already logged, we just return here
     if (options === null) {
@@ -6455,6 +6462,12 @@ function modelCallback(args, model) {
 
     if (!model) {
         return modelSelectControl.value;
+    }
+
+    // SillyBunny: KoboldCpp fills its select after the status check, which a connection profile has just started, so the files get a moment to arrive.
+    if (exactOnly && !options.length && !listWaited) {
+        return waitUntilCondition(() => getModelOptions(true).options?.length > 0, 5000, 100, { rejectOnTimeout: false })
+            .then(() => modelCallback(args, model, true));
     }
 
     console.log('Set model to ' + model);
@@ -6473,11 +6486,14 @@ function modelCallback(args, model) {
 
     let newSelectedOption = null;
 
+    // SillyBunny: an exact-only control takes a name that matches an option value as it is, with no fuzzy or text match.
     const fuse = new Fuse(options, { keys: ['text', 'value'] });
-    const fuzzySearchResult = fuse.search(model);
+    const fuzzySearchResult = exactOnly ? [] : fuse.search(model);
 
-    const exactValueMatch = options.find(x => x.value.trim().toLowerCase() === model.trim().toLowerCase());
-    const exactTextMatch = options.find(x => x.text.trim().toLowerCase() === model.trim().toLowerCase());
+    const exactValueMatch = exactOnly
+        ? options.find(x => x.value === model)
+        : options.find(x => x.value.trim().toLowerCase() === model.trim().toLowerCase());
+    const exactTextMatch = exactOnly ? undefined : options.find(x => x.text.trim().toLowerCase() === model.trim().toLowerCase());
 
     if (exactValueMatch) {
         newSelectedOption = exactValueMatch;
