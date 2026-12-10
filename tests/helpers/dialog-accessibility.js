@@ -104,6 +104,20 @@ export async function installProbes(page) {
         const GROUP_MEMBERS = 'button, [role="button"], .sb-dialog__title, .sb-dialog__subtitle, .sb-dialog__heading, .sb-dialog__search-entry, h2';
         const RESPONSES = '[data-response], .sb-dialog__response, .popup-controls [role="button"], .popup-controls button, .sb-dialog__close, .sb-dialog__back, .sb-side-panel__header button, .sb-action-sheet-close';
 
+        const tabbableStops = rootSelector => {
+            const root = topVisible(rootSelector);
+            if (!root) return null;
+            const isRadioStop = radio => {
+                const group = [...document.querySelectorAll('input[type="radio"]')].filter(other => other.name === radio.name && other.form === radio.form);
+                return radio.checked || (!group.some(other => other.checked) && group[0] === radio);
+            };
+            const stops = [...root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')]
+                .filter(element => element.tabIndex >= 0 && !element.disabled && isVisible(element) && !element.closest('[inert]')
+                    && !(element instanceof HTMLInputElement && element.type === 'hidden')
+                    && !(element instanceof HTMLInputElement && element.type === 'radio' && element.name && !isRadioStop(element)));
+            return stops.length === 0 ? null : stops;
+        };
+
         const seenStops = [];
         window.sbA11y = {
             alphaOf,
@@ -139,21 +153,17 @@ export async function installProbes(page) {
              * button is a stop only when it is checked, or when no radio of its group is.
              */
             tabbableEnds(rootSelector) {
-                const root = topVisible(rootSelector);
-                if (!root) return null;
+                const stops = tabbableStops(rootSelector);
+                if (stops === null) return null;
                 const idOf = element => {
                     if (!seenStops.includes(element)) seenStops.push(element);
                     return seenStops.indexOf(element);
                 };
-                const isRadioStop = radio => {
-                    const group = [...document.querySelectorAll('input[type="radio"]')].filter(other => other.name === radio.name && other.form === radio.form);
-                    return radio.checked || (!group.some(other => other.checked) && group[0] === radio);
-                };
-                const stops = [...root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')]
-                    .filter(element => element.tabIndex >= 0 && !element.disabled && isVisible(element) && !element.closest('[inert]')
-                        && !(element instanceof HTMLInputElement && element.type === 'hidden')
-                        && !(element instanceof HTMLInputElement && element.type === 'radio' && element.name && !isRadioStop(element)));
-                return stops.length === 0 ? null : { first: idOf(stops[0]), last: idOf(stops.at(-1)) };
+                return { first: idOf(stops[0]), last: idOf(stops.at(-1)) };
+            },
+            /** Puts the focus on the last control that Tab reaches inside the root, where a user ends a forward walk. */
+            focusLastTabbable(rootSelector) {
+                tabbableStops(rootSelector)?.at(-1).focus();
             },
             /** Frame boundary, control boundaries and fills, transparent text: what forced colours can lose. */
             forcedColours(rootSelector, frameSelector) {
