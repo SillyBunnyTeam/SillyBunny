@@ -10,6 +10,7 @@ import {
     readEntityLastChats,
     removeEntityLastChat,
     setEntityLastChat,
+    setEntityLastChatAsync,
 } from '../src/entity-last-chat.js';
 
 const tempDirectories = [];
@@ -123,5 +124,16 @@ describe('entity last chat metadata', () => {
         expect(() => setEntityLastChat(userRoot, null, 'chat')).toThrow(TypeError);
         expect(() => removeEntityLastChat(userRoot, undefined)).toThrow(TypeError);
         expect(() => prepareEntityLastChatMove(userRoot, 'Alice.png', '')).toThrow(TypeError);
+    });
+
+    test('concurrent A -> B -> A setEntityLastChatAsync writes preserve FIFO order without bypassing the queue', async () => {
+        const userRoot = createUserRoot();
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-A');
+
+        const first = setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-B');
+        const second = setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-A');
+        await Promise.all([first, second]);
+
+        expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('chat-A');
     });
 });

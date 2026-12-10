@@ -10,7 +10,8 @@ import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import _ from 'lodash';
 
-import { acquireChatFileLock, acquireChatFileLocks } from '../chat-file-lock.js';
+// SillyBunny: serialize chat saves and renames through non-blocking async file locks.
+import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
@@ -1662,18 +1663,19 @@ function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
  * @param {boolean} [options.allowShrink] The client is deliberately removing messages, so allow a smaller chat.
  * @param {boolean} [options.persistDerivedMetadata] Persist metadata normally ignored during load-only saves.
  * @param {string} [options.integrity] Integrity slug to write instead of a fresh one; only for restoring a chat's exact earlier state.
+ * @param {boolean} [options.createDirectory=true] Create the target chat folder when missing; pass false when a deleted parent must not be recreated.
  */
 export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory, options = {}) {
     if (!isValidChatSavePayload(chatData)) {
         throw new InvalidChatDataError('Invalid chat save payload. Expected a non-empty chat array with a metadata header.');
     }
 
-    const release = acquireChatFileLock(filePath);
-    try {
-        return trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options);
-    } finally {
-        release();
-    }
+    // SillyBunny: serialize concurrent saves with a non-blocking async lock so lock contention does not block the event loop.
+    return await withChatFileLockAsync(
+        filePath,
+        () => trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options),
+        { createDirectory: options.createDirectory !== false },
+    );
 }
 
 function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory, { deferBackup = false, deferSequenceId = undefined, recoveryTarget = null, allowShrink = false, persistDerivedMetadata = false, integrity = '' } = {}) {
@@ -2232,13 +2234,18 @@ async function updateChatRecordsAt(user, { cardName, filePath, recoveryTarget },
     const [header, ...messages] = next.records;
     const records = [{ ...header, chat_metadata: { ...(/** @type {any} */ (header)?.chat_metadata ?? {}), integrity: previousIntegrity } }, ...messages];
     try {
+        // SillyBunny: keep createDirectory off so an in-flight update cannot recreate a deleted conversation or character folder while awaiting the chat lock.
         const result = await trySaveChat(records, filePath, false, user.profile.handle, cardName, user.directories.backups, {
             recoveryTarget,
             integrity: next.integrity,
             allowShrink: next.allowShrink === true,
+            createDirectory: false,
         });
         return { status: 'saved', integrity: result.integrity, previousIntegrity };
     } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return { status: 'missing', reason: 'missing' };
+        }
         if (error instanceof IntegrityMismatchError || error instanceof DestructiveChatSaveError || error instanceof InvalidChatDataError) {
             return { status: 'conflict', reason: error.message };
         }
@@ -2374,75 +2381,88 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         console.debug('Old chat name', pathToOriginalFile);
         console.debug('New chat name', pathToRenamedFile);
 
-        const releaseRenameLocks = acquireChatFileLocks([pathToOriginalFile, pathToRenamedFile]);
+        // SillyBunny: lock both paths asynchronously in canonical order and send after release so renames avoid deadlocks, event-loop stalls, and leftover lock files.
+        let renameOutcome;
+        let enteredCallback = false;
         try {
-            if (!fs.existsSync(pathToOriginalFile) || fs.existsSync(pathToRenamedFile)) {
+            renameOutcome = await withChatFileLocksAsync([pathToOriginalFile, pathToRenamedFile], () => {
+                enteredCallback = true;
+                if (!fs.existsSync(pathToOriginalFile) || fs.existsSync(pathToRenamedFile)) {
+                    console.error('Either Source or Destination files are not available');
+                    return { ok: false };
+                }
+
+                const sourceRecoveryTarget = createChatRecoveryTarget(request, request.body.is_group, originalFileName);
+                const destinationRecoveryTarget = createChatRecoveryTarget(request, request.body.is_group, renamedFileName);
+                const requestedChatIdHash = request.body.chat_id_hash;
+                if (Number.isSafeInteger(requestedChatIdHash)) {
+                    const sourceChat = readChatJsonlStrict(pathToOriginalFile);
+                    const storedChatIdHash = sourceChat.records?.[0]?.chat_metadata?.chat_id_hash;
+                    const storedMainChat = sourceChat.records?.[0]?.chat_metadata?.main_chat;
+                    const hasStableMainChat = typeof storedMainChat === 'string' && storedMainChat.trim().length > 0;
+                    if (sourceChat.status === 'ok' && !Number.isSafeInteger(storedChatIdHash) && !hasStableMainChat) {
+                        sourceChat.records[0] = {
+                            ...sourceChat.records[0],
+                            chat_metadata: {
+                                ...(sourceChat.records[0].chat_metadata || {}),
+                                chat_id_hash: requestedChatIdHash,
+                            },
+                        };
+                        trySaveChatLocked(
+                            sourceChat.records,
+                            pathToOriginalFile,
+                            false,
+                            request.user.profile.handle,
+                            path.parse(originalFileName).name,
+                            request.user.directories.backups,
+                            { deferBackup: true, recoveryTarget: sourceRecoveryTarget, persistDerivedMetadata: true },
+                        );
+                    }
+                }
+                if (isBackupEnabled) {
+                    runChatRecoveryBestEffort(
+                        () => seedLatestChatSnapshot(sourceRecoveryTarget),
+                        'Failed to prepare chat recovery state; continuing with chat rename.',
+                    );
+                }
+
+                // SillyBunny: atomic renames prevent interrupted chat renames from leaving cloned files behind.
+                const renameResult = renameChatFile(pathToOriginalFile, pathToRenamedFile);
+                chatStateCache.invalidate(pathToOriginalFile);
+                chatStateCache.invalidate(pathToRenamedFile);
+                chatInfoCache.invalidate(pathToOriginalFile);
+                chatInfoCache.invalidate(pathToRenamedFile);
+                clearDeferredPreWriteBackupSequence(pathToOriginalFile);
+                if (isBackupEnabled) {
+                    const rekeyResult = runChatRecoveryBestEffort(
+                        () => rekeyChatRecoveryState(sourceRecoveryTarget, destinationRecoveryTarget),
+                        'Failed to move chat recovery state; continuing with renamed chat.',
+                    );
+                    if (!rekeyResult.ok) {
+                        runChatRecoveryBestEffort(
+                            () => clearChatRecoveryState(sourceRecoveryTarget),
+                            'Failed to clear source chat recovery state after rename.',
+                        );
+                        runChatRecoveryBestEffort(
+                            () => clearChatRecoveryState(destinationRecoveryTarget),
+                            'Failed to clear destination chat recovery state after rename.',
+                        );
+                    }
+                }
+                console.info(`Successfully renamed chat file (${renameResult.method}).`);
+                return { ok: true, sanitizedFileName };
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
                 console.error('Either Source or Destination files are not available');
                 return response.status(400).send({ error: true });
             }
-
-            const sourceRecoveryTarget = createChatRecoveryTarget(request, request.body.is_group, originalFileName);
-            const destinationRecoveryTarget = createChatRecoveryTarget(request, request.body.is_group, renamedFileName);
-            const requestedChatIdHash = request.body.chat_id_hash;
-            if (Number.isSafeInteger(requestedChatIdHash)) {
-                const sourceChat = readChatJsonlStrict(pathToOriginalFile);
-                const storedChatIdHash = sourceChat.records?.[0]?.chat_metadata?.chat_id_hash;
-                const storedMainChat = sourceChat.records?.[0]?.chat_metadata?.main_chat;
-                const hasStableMainChat = typeof storedMainChat === 'string' && storedMainChat.trim().length > 0;
-                if (sourceChat.status === 'ok' && !Number.isSafeInteger(storedChatIdHash) && !hasStableMainChat) {
-                    sourceChat.records[0] = {
-                        ...sourceChat.records[0],
-                        chat_metadata: {
-                            ...(sourceChat.records[0].chat_metadata || {}),
-                            chat_id_hash: requestedChatIdHash,
-                        },
-                    };
-                    trySaveChatLocked(
-                        sourceChat.records,
-                        pathToOriginalFile,
-                        false,
-                        request.user.profile.handle,
-                        path.parse(originalFileName).name,
-                        request.user.directories.backups,
-                        { deferBackup: true, recoveryTarget: sourceRecoveryTarget, persistDerivedMetadata: true },
-                    );
-                }
-            }
-            if (isBackupEnabled) {
-                runChatRecoveryBestEffort(
-                    () => seedLatestChatSnapshot(sourceRecoveryTarget),
-                    'Failed to prepare chat recovery state; continuing with chat rename.',
-                );
-            }
-
-            // SillyBunny: atomic renames prevent interrupted chat renames from leaving cloned files behind.
-            const renameResult = renameChatFile(pathToOriginalFile, pathToRenamedFile);
-            chatStateCache.invalidate(pathToOriginalFile);
-            chatStateCache.invalidate(pathToRenamedFile);
-            chatInfoCache.invalidate(pathToOriginalFile);
-            chatInfoCache.invalidate(pathToRenamedFile);
-            clearDeferredPreWriteBackupSequence(pathToOriginalFile);
-            if (isBackupEnabled) {
-                const rekeyResult = runChatRecoveryBestEffort(
-                    () => rekeyChatRecoveryState(sourceRecoveryTarget, destinationRecoveryTarget),
-                    'Failed to move chat recovery state; continuing with renamed chat.',
-                );
-                if (!rekeyResult.ok) {
-                    runChatRecoveryBestEffort(
-                        () => clearChatRecoveryState(sourceRecoveryTarget),
-                        'Failed to clear source chat recovery state after rename.',
-                    );
-                    runChatRecoveryBestEffort(
-                        () => clearChatRecoveryState(destinationRecoveryTarget),
-                        'Failed to clear destination chat recovery state after rename.',
-                    );
-                }
-            }
-            console.info(`Successfully renamed chat file (${renameResult.method}).`);
-            return response.send({ ok: true, sanitizedFileName });
-        } finally {
-            releaseRenameLocks();
+            throw lockError;
         }
+        if (!renameOutcome.ok) {
+            return response.status(400).send({ error: true });
+        }
+        return response.send(renameOutcome);
     } catch (error) {
         console.error('Error renaming chat file:', error);
         return response.status(500).send({ error: true });

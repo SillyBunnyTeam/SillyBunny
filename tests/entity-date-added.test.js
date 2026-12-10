@@ -5,12 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {
     createEntityDateAdded,
+    createEntityDateAddedAsync,
     ENTITY_DATE_ADDED_FILE,
     ensureEntityDateAdded,
+    ensureEntityDateAddedAsync,
     importEntityDateAdded,
     prepareEntityDateAddedMove,
     reconcileEntityDateAdded,
+    reconcileEntityDateAddedAsync,
     removeEntityDateAdded,
+    removeEntityDateAddedAsync,
 } from '../src/entity-date-added.js';
 
 const tempDirectories = [];
@@ -172,6 +176,28 @@ describe('entity date added metadata', () => {
         expect(dates.get('Alice.png')).toBe(1_000);
         expect(fs.readdirSync(userRoot).some(file => file.startsWith(`${ENTITY_DATE_ADDED_FILE}.corrupt-`))).toBe(true);
         expect(() => JSON.parse(fs.readFileSync(path.join(userRoot, ENTITY_DATE_ADDED_FILE), 'utf8'))).not.toThrow();
+    });
+
+    test('reconcileEntityDateAddedAsync validates userRoot and entityType before creating directories or locking', async () => {
+        const missingRoot = path.join(createUserRoot(), 'never-created');
+        await expect(reconcileEntityDateAddedAsync('', 'characters', [])).rejects.toThrow(TypeError);
+        await expect(reconcileEntityDateAddedAsync(missingRoot, 'unknown', [])).rejects.toThrow(TypeError);
+        expect(fs.existsSync(missingRoot)).toBe(false);
+    });
+
+    test('ensureEntityDateAddedAsync and reconcileEntityDateAddedAsync serialize behind in-flight async mutations', async () => {
+        const userRoot = createUserRoot();
+        await createEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 1_000);
+
+        const removePending = removeEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 2_000);
+        const ensurePending = ensureEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 3_000, 3_000);
+        const [, ensured] = await Promise.all([removePending, ensurePending]);
+        expect(ensured).toBe(3_000);
+
+        const overwritePending = createEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 4_000);
+        const reconcilePending = reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 5_000 }], 5_000);
+        const [, reconciled] = await Promise.all([overwritePending, reconcilePending]);
+        expect(reconciled.get('Alice.png')).toBe(4_000);
     });
 });
 

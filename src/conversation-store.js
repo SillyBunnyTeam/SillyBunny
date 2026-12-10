@@ -663,8 +663,12 @@ export async function createChatFromMessages(user, conversationId, input) {
 
     let integrity;
     try {
-        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, { recoveryTarget: target.recoveryTarget }));
+        // Keep createDirectory off so a folder removed by a concurrent deleteConversation is not recreated while awaiting the chat lock.
+        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, { recoveryTarget: target.recoveryTarget, createDirectory: false }));
     } catch (error) {
+        if (error?.code === 'ENOENT' && !directoryExists(conversationDirectory(user, conversationId))) {
+            throw notFound('The conversation');
+        }
         // A file that appeared since the check above is another writer's chat of the same id, so it stays.
         throw error instanceof IntegrityMismatchError ? new ConversationStoreError('exists', `The chat "${entry.id}" already exists.`) : translateSaveError(error);
     }
@@ -753,10 +757,14 @@ export async function saveChat(user, conversationId, chatId, records, { allowShr
             allowShrink: allowShrink === true,
             deferBackup: deferBackup === true,
             deferSequenceId: typeof deferSequenceId === 'string' ? deferSequenceId : undefined,
+            createDirectory: false,
         });
         recordChatSummary(user, conversationId, entry, records, result.integrity);
         return { integrity: result.integrity };
     } catch (error) {
+        if (error?.code === 'ENOENT' && !directoryExists(conversationDirectory(user, conversationId))) {
+            throw notFound('The conversation');
+        }
         throw translateSaveError(error);
     }
 }

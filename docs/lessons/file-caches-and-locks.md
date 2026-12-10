@@ -16,9 +16,15 @@
 
 ## Chat-file locks in synchronous sections
 
-- **Rule:** Hold `acquireChatFileLock()` only in a section with no `await`. Lock the folder of the conversation, not conversation.json.
-- **Why:** The lock is not reentrant: the same process that asks again gets `ELOCKED` at once. A lock beside a file inside the folder goes with the folder when a deleter removes it.
-- **Guard:** partial: `tests/conversation-folders-store.test.js` (`ELOCKED` while the path is held). Nothing checks for an `await` inside a lock.
+- **Rule:** Hold `acquireChatFileLock()` only without `await`, and lock the conversation folder, not conversation.json. Async routes use `withChatFileLockAsync()` or `*Async` sidecar helpers, and `lockFileSync()` fast-fails with `ELOCKED` if an in-process async lock owns the path.
+- **Why:** Reentering a sync lock throws `ELOCKED`, waiting in `Atomics.wait` on an async holder deadlocks for 5 s, and an inner lock goes with a deleted folder.
+- **Guard:** partial: `tests/conversation-folders-store.test.js` (`ELOCKED` while held), `tests/file-lock.test.js` (sync-vs-async fast-fail), `tests/chat-recovery-endpoints.test.js` (async concurrency). Nothing checks for an `await` inside a sync lock.
+
+## Async file locks release before HTTP send and never recreate deleted parents
+
+- **Rule:** Send HTTP responses only after `withChatFileLockAsync()` or `withChatFileLocksAsync()` resolves, pass `createDirectory: false` when the parent folder must already exist, and keep retry timers referenced.
+- **Why:** Early sends flush before `.lock` removal, recursive `mkdir` resurrects deleted folders while awaiting the mutex, and unrefed timers exit standalone processes early.
+- **Guard:** partial: `tests/hostile-file-names-chats.test.js` (`/rename` release before send), `tests/file-lock.test.js` (`createDirectory: false`), `tests/chat-save-interprocess-lock.test.js` (child retries). Nothing checks new routes for early sends or missing `createDirectory: false`.
 
 ## Order of two locks
 

@@ -1,3 +1,4 @@
+/* global Atomics */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ const {
     markChatDeleted,
     writeLatestChatSnapshot,
 } = await import('../src/chat-recovery.js');
-const { router: chatsRouter, trySaveChat } = await import('../src/endpoints/chats.js');
+const { IntegrityMismatchError, router: chatsRouter, trySaveChat } = await import('../src/endpoints/chats.js');
 const { router: charactersRouter } = await import('../src/endpoints/characters.js');
 const { router: groupsRouter } = await import('../src/endpoints/groups.js');
 
@@ -316,7 +317,7 @@ describe('chat recovery endpoint fallbacks', () => {
 
         expect(response.status).toBe(200);
         expect(destinationSave).toBeDefined();
-        await expect(destinationSave).rejects.toMatchObject({ code: 'ELOCKED' });
+        await expect(destinationSave).rejects.toBeInstanceOf(IntegrityMismatchError);
         expect(fs.readFileSync(destinationPath, 'utf8')).toContain('rename source');
         expect(fs.readFileSync(destinationPath, 'utf8')).not.toContain('destination winner');
     });
@@ -570,6 +571,41 @@ describe('chat recovery endpoint fallbacks', () => {
         expect(fs.existsSync(recoveryPaths.latestPath)).toBe(false);
         expect(fs.existsSync(recoveryPaths.tombstonePath)).toBe(false);
         expect(recoveryPaths.quarantinePaths.every(filePath => !fs.existsSync(filePath))).toBe(true);
+    });
+
+    test('concurrent async chat saves, character last-chat writes, and group list reconciliations serialize without Atomics.wait', async () => {
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+        const owner = 'Async Lock Card';
+        const chatDirectory = path.join(directories.chats, owner);
+        const chatPath = path.join(chatDirectory, 'Concurrent.jsonl');
+        fs.mkdirSync(chatDirectory, { recursive: true });
+        fs.writeFileSync(chatPath, createChatData('initial'));
+
+        fs.writeFileSync(
+            path.join(directories.groups, 'g-async.json'),
+            JSON.stringify({ id: 'g-async', name: 'Async Group', chats: [] }),
+        );
+
+        const [saveA, saveB, lastChatA, lastChatB, groupsA, groupsB] = await Promise.all([
+            trySaveChat(createChatPayload(undefined, 'write A'), chatPath, true, 'async-user', owner, directories.backups, { deferBackup: true }),
+            trySaveChat(createChatPayload(undefined, 'write B'), chatPath, true, 'async-user', owner, directories.backups, { deferBackup: true }),
+            postJson('/api/characters/last-chat', { avatar: 'alpha.png', chat: 'Chat Alpha' }),
+            postJson('/api/characters/last-chat', { avatar: 'beta.png', chat: 'Chat Beta' }),
+            postJson('/api/groups/all', {}),
+            postJson('/api/groups/all', {}),
+        ]);
+
+        expect(saveA).toBeTruthy();
+        expect(saveB).toBeTruthy();
+        expect(lastChatA.status).toBe(200);
+        expect(lastChatB.status).toBe(200);
+        expect(groupsA.status).toBe(200);
+        expect(groupsB.status).toBe(200);
+        expect(waitSpy).not.toHaveBeenCalled();
+
+        const lastChatStore = JSON.parse(fs.readFileSync(path.join(tempRoot, 'entity-last-chat.json'), 'utf8'));
+        expect(lastChatStore.characters.entries['alpha.png']).toBe('Chat Alpha');
+        expect(lastChatStore.characters.entries['beta.png']).toBe('Chat Beta');
     });
 
     function postJson(resource, body) {
