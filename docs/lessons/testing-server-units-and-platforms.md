@@ -80,6 +80,12 @@
 - **Why:** Unprivileged Windows rejects `symlinkSync` with `EPERM` or `EACCES`, so a test that links directly fails on the Windows job and never reaches its assertion.
 - **Guard:** none: no test asserts that a symlink test uses the helpers.
 
+## Fixture names and links in a git test on Windows
+
+- **Rule:** Leave a newline and `<>:"|?*` out of fixture file names on Windows. In a git test, read a committed link from the link or from the plain file that holds its target.
+- **Why:** Windows rejects those characters in a name, and Git for Windows writes a link as a plain file when `core.symlinks` is off, so `readlinkSync` fails with `EINVAL`.
+- **Guard:** none: only the Windows unit job meets them.
+
 ## Android update tests and the build versionCode
 
 - **Rule:** An Android unit test never reads the build's `versionCode`. Pin the installed version in set-up with `CoreTestFixtures.pinInstalledVersion(context)` (`INSTALLED_VERSION` is 1), write each other version as a distance from it, or inject `installedVersionCode`. For another installed version, call `pinInstalledVersion(context, version)`.
