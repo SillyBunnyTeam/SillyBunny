@@ -53,9 +53,10 @@ function pageHeightOf(element) {
  * @param {() => HTMLElement[]} [options.trailingStops] Controls after the last row, reached by Down from it, such as Show More.
  * @param {boolean} [options.singleTabStop] False keeps every row in the Tab order and only adds the arrow keys; for a short list.
  * @param {(row: HTMLElement) => boolean} [options.isSelected] The selected row holds the Tab stop until focus has been in the list.
+ * @param {(row: HTMLElement) => boolean} [options.isSkipped] A row that the page keeps laid out but has filtered out (the icon picker marks them `hidden`); arrow keys and the Tab stop pass it by.
  * @returns {{ sync: () => void, focusRow: (row: HTMLElement) => void, destroy: () => void }}
  */
-export function bindListFocus(container, { rowSelector, keySourceSelector = '', trailingStops = () => [], singleTabStop = true, isSelected = defaultIsSelected }) {
+export function bindListFocus(container, { rowSelector, keySourceSelector = '', trailingStops = () => [], singleTabStop = true, isSelected = defaultIsSelected, isSkipped = null }) {
     let current = null;
     let currentKey = null;
     let hasHadFocus = false;
@@ -64,7 +65,7 @@ export function bindListFocus(container, { rowSelector, keySourceSelector = '', 
     let destroyed = false;
 
     const allRows = () => [...container.querySelectorAll(rowSelector)].filter(row => row instanceof HTMLElement);
-    const isNavigable = row => row.isConnected && row.getAttribute('aria-disabled') !== 'true' && isRendered(row);
+    const isNavigable = row => row.isConnected && row.getAttribute('aria-disabled') !== 'true' && !isSkipped?.(row) && isRendered(row);
     const visibleTrailing = () => trailingStops().filter(stop => stop instanceof HTMLElement && !stop.disabled && isRendered(stop));
     const rowOf = target => {
         const row = target instanceof Element ? target.closest(rowSelector) : null;
@@ -275,7 +276,7 @@ export function bindListFocus(container, { rowSelector, keySourceSelector = '', 
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['hidden', 'inert', 'aria-disabled', 'aria-current', 'tabindex'],
+        attributeFilter: isSkipped ? ['hidden', 'inert', 'aria-disabled', 'aria-current', 'tabindex', 'class'] : ['hidden', 'inert', 'aria-disabled', 'aria-current', 'tabindex'],
     });
     const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
         if (!current || !isNavigable(current)) sync();
