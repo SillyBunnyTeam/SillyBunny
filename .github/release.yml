@@ -1,11 +1,10 @@
 # Categories for `gh release create --generate-notes` (see .github/workflows/release.yml).
-# The generated list is a starting point; maintainers write the release notes by hand.
+# The release body starts with the `## vX.Y.Z` section of docs/CHANGELOG.md, and this generated list of merged PRs follows it.
 changelog:
   exclude:
     labels:
       - duplicate
       - invalid
-      - 📥 Dependencies
     authors:
       - dependabot
       - dependabot[bot]
@@ -15,6 +14,7 @@ changelog:
     - title: Breaking Changes
       labels:
         - breaking
+        - 💥💣 Breaking Changes
     - title: Features
       labels:
         - ✨ New Feature
@@ -23,6 +23,7 @@ changelog:
     - title: Fixes
       labels:
         - 🦋 Bug Fix
+        - 🚑 Hot Fix
         - bug
     - title: Upstream Sync
       labels:

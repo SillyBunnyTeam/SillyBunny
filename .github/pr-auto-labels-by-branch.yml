@@ -1,6 +1,12 @@
-####################################
-# Labels based on PR branch name   #
-####################################
+##########################################################
+# Labels based on PR branch name and target branch       #
+##########################################################
+# The branch names that may target `release` match pr-metadata.yml and pr-auto-manager.yml: change all three together.
+❗ Against Release Branch:
+- all:
+  - base-branch: ['^release$']
+  - head-branch: ['^(?!release/v|hotfix/|rollback/v|actions/)']
+
 🦋 Bug Fix:
 - head-branch: ['^fix[/-]', '\bfixes\b']
 
@@ -13,14 +19,26 @@
 ✨ Feature Changes:
 - head-branch: ['^feat(ure)?[/-](?!.*\badd\b)', '\bchanges?\b']
 
+📱 Android:
+- head-branch: ['\bandroid\b']
+
 🤖 API / Model:
 - head-branch: ['\bapi\b', '\bmodels?\b']
 
 🏭 Backend Changes:
 - head-branch: ['\bbackend\b', '\bendpoints?\b']
 
+🛠️ Build Changes:
+- head-branch: ['^(ci|build|actions)[/-]']
+
+🧹 Chore:
+- head-branch: ['^chore[/-]']
+
 🐋 Docker:
 - head-branch: ['\bdocker\b']
+
+documentation:
+- head-branch: ['^docs?[/-]']
 
 ➕ Extension:
 - head-branch: ['\bextension\b', '\bext\b']
@@ -61,11 +79,23 @@
 🚚 Refactor:
 - head-branch: ['^refactor[/-]', '\brefactor(s|ed)?\b']
 
+⏪ Revert:
+- head-branch: ['^revert[/-]']
+
 📜 STscript:
 - head-branch: ['\bstscript\b', '\bslash-commands\b']
 
+🎨 Style:
+- head-branch: ['^style[/-]']
+
+sync:
+- head-branch: ['^sync[/-]']
+
 🏷️ Tags / Folders:
 - head-branch: ['\btags\b']
+
+🧪 Tests:
+- head-branch: ['^tests?[/-]']
 
 🎙️ TTS / Voice:
 - head-branch: ['\btts\b', '\bvoice\b']
