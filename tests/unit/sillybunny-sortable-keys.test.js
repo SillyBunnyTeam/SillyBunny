@@ -374,6 +374,58 @@ describe('attachSortableKeys: disabled and excluded rows', () => {
         press(list.children[0], 'ArrowDown');
         expect(order(list)).toEqual(['B', 'C', 'A', 'D']);
     });
+
+    describe('a list whose page is shown after the list was attached', () => {
+        let observers;
+        const original = window.IntersectionObserver;
+
+        beforeEach(() => {
+            observers = [];
+            window.IntersectionObserver = class {
+                constructor(callback) {
+                    this.callback = callback;
+                    this.targets = new Set();
+                    this.disconnected = false;
+                    observers.push(this);
+                }
+
+                observe(target) {
+                    this.targets.add(target);
+                }
+
+                disconnect() {
+                    this.disconnected = true;
+                }
+            };
+        });
+
+        afterEach(() => {
+            window.IntersectionObserver = original;
+        });
+
+        test('takes its rows when it comes into view, because showing a page changes no row', () => {
+            const page = document.createElement('div');
+            page.hidden = true;
+            const list = document.createElement('div');
+            list.innerHTML = ['A', 'B'].map(name => `<div data-id="${name}">${name}</div>`).join('');
+            page.append(list);
+            document.body.append(page);
+            $(list).sortable();
+            const attachment = attachSortableKeys(list, { name: row => row.textContent });
+            expect(list.children[0].hasAttribute('tabindex')).toBe(false);
+            const observer = observers.at(-1);
+            expect([...observer.targets]).toEqual([list]);
+
+            page.hidden = false;
+            observer.callback([{ isIntersecting: false }]);
+            expect(list.children[0].hasAttribute('tabindex')).toBe(false);
+            observer.callback([{ isIntersecting: true }]);
+            expect(list.children[0].getAttribute('tabindex')).toBe('0');
+
+            attachment.detach();
+            expect(observer.disconnected).toBe(true);
+        });
+    });
 });
 
 describe('attachSortableKeys: one tab stop per list', () => {

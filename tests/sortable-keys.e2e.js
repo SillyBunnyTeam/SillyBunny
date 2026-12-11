@@ -12,7 +12,7 @@ test.use({ contextOptions: { reducedMotion: 'reduce' } });
  * Boots the app with every write intercepted, and keeps the last settings save for the spec to read. With `keepSaves` the
  * settings save still reaches the server of the worker, so that a reload shows what was saved.
  */
-async function loadSettings(page, baseURL, { keepSaves = false } = {}) {
+async function loadSettings(page, baseURL, { keepSaves = false, patch = null } = {}) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     const store = { saved: null, saves: 0 };
@@ -48,6 +48,7 @@ async function loadSettings(page, baseURL, { keepSaves = false } = {}) {
             settings.firstRun = false;
             settings.power_user.sb_preset_autosave = false;
             applyWelcomeSettings(settings);
+            patch?.(settings);
         },
     });
     return store;
@@ -207,6 +208,43 @@ test('the logit bias list moves by its handle, and a keyboard move is saved in t
         return saved?.bias_presets?.[saved.bias_preset_selected]?.map(entry => entry.text);
     }, { timeout: 15000 }).toEqual(['two', 'one', 'three']);
 });
+
+/**
+ * The list is built when the settings load, before anyone has opened the Sampling page, so its rows are in a page that is not
+ * shown. Its keys must still be there once the page is shown, with no row added or removed first.
+ */
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+    test(`a logit bias list built before its page was shown takes the keys when the page is shown, at ${width}x${height}`, async ({ page, baseURL }) => {
+        test.setTimeout(120000);
+        await page.setViewportSize({ width, height });
+        const store = await loadSettings(page, baseURL, {
+            patch: (settings) => {
+                const entries = ['one', 'two', 'three'].map((text, index) => ({ id: `bias-${index}`, text, value: 0 }));
+                settings.oai_settings = { ...settings.oai_settings, bias_presets: { 'Keys preset': entries }, bias_preset_selected: 'Keys preset' };
+            },
+        });
+        await selectBackend(page, 'chat-completion');
+        await showList(page, '.openai_logit_bias_list');
+
+        const list = page.locator('.openai_logit_bias_list');
+        const texts = () => list.locator('.openai_logit_bias_text').evaluateAll(nodes => nodes.map(node => node.value));
+        // The list prepends each entry of the preset, so the last one is on top.
+        expect(await texts()).toEqual(['three', 'two', 'one']);
+        const first = list.locator(':scope > *').first().locator('.drag-handle');
+        await expect(first).toHaveAttribute('aria-keyshortcuts', /Alt\+ArrowDown/);
+        await expect(first).toHaveAttribute('tabindex', '0');
+
+        await first.focus();
+        await page.keyboard.press('Alt+ArrowDown');
+        expect(await texts()).toEqual(['two', 'three', 'one']);
+        await expect(list.locator(':scope > *').nth(1).locator('.drag-handle'), 'the focus stays on the moved row').toBeFocused();
+        await expect(page.locator('.sb-reorder-status')).toHaveText('Moved three to position 2 of 3');
+        await expect.poll(async () => {
+            const saved = store.saved?.oai_settings;
+            return saved?.bias_presets?.[saved.bias_preset_selected]?.map(entry => entry.text);
+        }, { timeout: 15000 }).toEqual(['one', 'three', 'two']);
+    });
+}
 
 test('a drag still moves a logit bias row', async ({ page, baseURL }) => {
     test.setTimeout(120000);
