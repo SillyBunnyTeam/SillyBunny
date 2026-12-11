@@ -151,3 +151,132 @@ export function createChatScrollGuard({ getChatElement, isMobile }) {
 
     return { isMobileLayout, isNearBottom, renderBatchSize };
 }
+
+const CHAT_SHELL_WHEEL_SURFACE_SELECTOR = '#sheld, #chat_wrapper, #form_sheld, #top-bar, #send_form';
+
+// Same one-line clamp as `utils.js`, which imports `script.js` and so cannot be imported here.
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+function isVerticallyScrollableElement(element) {
+    if (!(element instanceof HTMLElement)) {
+        return false;
+    }
+
+    const style = getComputedStyle(element);
+    const canScrollY = style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowY === 'overlay';
+
+    return canScrollY && element.scrollHeight - element.clientHeight > 1;
+}
+
+function getChatShellWheelBoundary(target) {
+    if (!(target instanceof Element)) {
+        return null;
+    }
+
+    return target.closest(CHAT_SHELL_WHEEL_SURFACE_SELECTOR);
+}
+
+function isInteractiveShellWheelTarget(target) {
+    if (!(target instanceof Element)) {
+        return false;
+    }
+
+    return Boolean(target.closest([
+        '#left-nav-panel',
+        '#right-nav-panel',
+        '.popup',
+        'dialog',
+        '.scrollableInner',
+        '.inline-drawer-content',
+        '.select2-container',
+        'input',
+        'textarea',
+        'select',
+        'button',
+        'a',
+        '[contenteditable="true"]',
+    ].join(',')));
+}
+
+function getWheelDeltaYPixels(event, scrollElement) {
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        return event.deltaY * scrollElement.clientHeight;
+    }
+
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        return event.deltaY * 16;
+    }
+
+    return event.deltaY;
+}
+
+/**
+ * Creates the wheel listener that scrolls the chat when the wheel turns over the shell chrome around it.
+ * The listener must be non-passive, because it prevents the default scroll of a routed event.
+ * @param {object} options Options.
+ * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
+ * @param {() => void} options.onRouted Runs once for each routed wheel event, before the chat scrolls.
+ * @returns {(event: WheelEvent) => void}
+ */
+export function createShellWheelRouter({ getChatElement, onRouted }) {
+    function hasScrollableWheelTarget(target, boundaryElement) {
+        if (!(target instanceof Element)) {
+            return false;
+        }
+
+        const chatNode = getChatElement();
+
+        for (let element = target; element && element !== boundaryElement; element = element.parentElement) {
+            if (element === chatNode || isVerticallyScrollableElement(element)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    return function routeShellWheelToChat(event) {
+        const chatNode = getChatElement();
+
+        if (!(chatNode instanceof HTMLElement) || event.defaultPrevented || event.ctrlKey || event.metaKey) {
+            return;
+        }
+
+        if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+            return;
+        }
+
+        if (event.target instanceof Node && chatNode.contains(event.target)) {
+            return;
+        }
+
+        const shellBoundary = getChatShellWheelBoundary(event.target);
+        if (!shellBoundary) {
+            return;
+        }
+
+        if (isInteractiveShellWheelTarget(event.target)) {
+            return;
+        }
+
+        if (hasScrollableWheelTarget(event.target, shellBoundary)) {
+            return;
+        }
+
+        const maxScrollTop = Math.max(0, chatNode.scrollHeight - chatNode.clientHeight);
+        if (maxScrollTop <= 0) {
+            return;
+        }
+
+        const currentScrollTop = chatNode.scrollTop;
+        const nextScrollTop = clamp(currentScrollTop + getWheelDeltaYPixels(event, chatNode), 0, maxScrollTop);
+
+        if (Math.abs(nextScrollTop - currentScrollTop) < 1) {
+            return;
+        }
+
+        onRouted();
+        chatNode.scrollTop = nextScrollTop;
+        event.preventDefault();
+    };
+}

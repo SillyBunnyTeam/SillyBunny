@@ -20,6 +20,7 @@ import {
 import {
     CHAT_SCROLL_STATE,
     createChatScrollGuard,
+    createShellWheelRouter,
     resolveChatScrollStateTransition,
 } from './scroll-state.js';
 import {
@@ -80,6 +81,7 @@ export {
     createFrameWriteScheduler,
     createMobileViewportObserver,
     createOffscreenMessageTracker,
+    createShellWheelRouter,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
