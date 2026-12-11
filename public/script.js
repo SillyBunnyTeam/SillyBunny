@@ -13175,8 +13175,8 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
-            // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away.
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt')) return;
+            // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away. So does an open dialog: the textarea behind a modal cannot take the focus, and WebKit still drops the focus from the dialog to the document.
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
@@ -13226,7 +13226,7 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
                 return;
             }
             // SillyBunny: a menu keeps the focus it was opened with (see getChat()).
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt')) return;
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;

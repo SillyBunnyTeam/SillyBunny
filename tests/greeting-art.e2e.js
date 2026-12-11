@@ -259,6 +259,8 @@ inEngines(() => {
         await page.locator('#send_textarea').press('Enter');
         await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().chat.length), { timeout: 30_000 }).toBe(expectedMessages);
         await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().chat.at(-1)?.mes), { timeout: 30_000 }).toBe(REPLY);
+        // The reply shows before its save ends, and the app answers a choice of another character with nothing until the generation has ended.
+        await expect.poll(() => page.evaluate(async () => (await import('/script.js')).isGenerating()), { timeout: 30_000 }).toBe(false);
     }
 
     for (const { name, options } of VIEWPORTS) {

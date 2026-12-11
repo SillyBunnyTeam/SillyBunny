@@ -571,9 +571,12 @@ inEngines(() => {
                 window.__ptrHandlerMs = durations;
                 const originalAdd = EventTarget.prototype.addEventListener;
                 const originalRemove = EventTarget.prototype.removeEventListener;
+                // Only the events that scrolling waits for are the rule's subject. The module also starts a stylesheet, and the
+                // loader listens for `load` and `error` on the <link>, which cannot hold a scroll.
+                const scrollEvents = new Set(['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'mousewheel', 'DOMMouseScroll', 'scroll', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']);
                 const fromModule = () => /sillybunny-pull-to-reload/.test(new Error().stack || '');
                 EventTarget.prototype.addEventListener = function (type, listener, options) {
-                    if (typeof listener === 'function' && fromModule()) {
+                    if (typeof listener === 'function' && scrollEvents.has(type) && fromModule()) {
                         const passive = typeof options === 'object' && options !== null && options.passive === true;
                         records.push({ op: 'add', type, passive });
                         const wrapped = function (...args) {
