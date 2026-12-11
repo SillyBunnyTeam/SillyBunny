@@ -374,9 +374,11 @@ let previouslyActivatedControl = null;
 let activationHistoryBound = false;
 let shortcutBound = false;
 let panelsHiddenByShortcut = [];
+/** For a floating panel: the control that opened it and the trigger of the menu that held that control, read when it took the focus. */
+const floatingOpeners = new WeakMap();
 
-// Menus that close when an item is chosen. #options is the composer Options menu, which has no ARIA role.
-const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options';
+// Menus that close when an item is chosen. #options and #extensionsMenu are the composer menus, which have no ARIA role.
+const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options, #extensionsMenu';
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
 // A menu item that opens a panel closes its menu, so the item is hidden when the panel closes. The
@@ -411,7 +413,10 @@ export function getMenuTriggerFor(opener) {
  * @param {Element} panel
  */
 export function returnFocusAfterFloatingClose(panel) {
-    const opener = [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
+    // The record made when the panel took the focus: the control that opened it, or the trigger of the menu that held that control.
+    const record = floatingOpeners.get(panel);
+    const recorded = [record?.opener, record?.menuTrigger].find(control => control instanceof HTMLElement && control.isConnected && control.getClientRects().length > 0);
+    const opener = recorded ?? [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
     // The panel fades out while it still holds the focus, and `returnFocusTo()` leaves a focus that is not lost alone.
     if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
     returnFocusTo(opener, { fallback: document.getElementById('send_textarea'), container: opener?.parentElement ?? null });
@@ -427,6 +432,7 @@ export function returnFocusAfterFloatingClose(panel) {
  */
 export function focusFloatingPanel(panel, { prefer = '' } = {}) {
     if (!(panel instanceof HTMLElement)) return;
+    floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl) });
     // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.
     requestAnimationFrame(() => {
         if (!panel.isConnected || panel.contains(document.activeElement)) return;
