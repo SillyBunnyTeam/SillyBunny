@@ -27,6 +27,7 @@ import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdateUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,6 +93,12 @@ class DeviceUpdateControls : UpdateControls {
         get() = state.enabled
         set(value) {
             state = state.copy(enabled = value)
+        }
+
+    override var channel: AppUpdateChannel
+        get() = state.channel
+        set(value) {
+            state = state.copy(channel = value)
         }
 
     override fun checkNow() {

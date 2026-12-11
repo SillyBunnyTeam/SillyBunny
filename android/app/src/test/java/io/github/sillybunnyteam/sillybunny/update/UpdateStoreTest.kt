@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.update
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -325,6 +326,79 @@ class UpdateStoreTest {
         assertTrue(store.beginInstall(6, "next-token", apk, 3))
         assertNull(store.consentWaitStartedAt(store.activeCallback()!!))
         assertFalse(context.getSharedPreferences("app_updates", Context.MODE_PRIVATE).contains("consent_wait_started"))
+    }
+
+    @Test
+    fun channelDefaultsFromDefaultRefPersistsAndIgnoresUnknownValues() {
+        assertEquals(AppUpdateChannel.STABLE, UpdateStore(context, defaultRef = "release").channel)
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context, defaultRef = "staging").channel)
+
+        store.channel = AppUpdateChannel.STABLE
+        assertEquals(AppUpdateChannel.STABLE, UpdateStore(context, defaultRef = "staging").channel)
+
+        store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context, defaultRef = "release").channel)
+
+        context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+            .edit().putString("update_channel", "bogus").commit()
+        assertEquals(AppUpdateChannel.STABLE, UpdateStore(context, defaultRef = "release").channel)
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context, defaultRef = "staging").channel)
+    }
+
+    @Test
+    fun stableReplacementAndVersionChangeMoveReleaseCandidateUsersToStable() {
+        CoreTestFixtures.trackCheckout(context, "release")
+        val stagingStore = UpdateStore(context, defaultRef = "staging")
+        stagingStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        stagingStore.recordReplacement(4, defaultRef = "staging")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context, defaultRef = "release").channel)
+
+        val releaseStore = UpdateStore(context, defaultRef = "release")
+        releaseStore.recordReplacement(5, defaultRef = "release")
+        assertEquals(AppUpdateChannel.STABLE, UpdateStore(context, defaultRef = "staging").channel)
+
+        releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        releaseStore.reconcileInstalledVersion(5, defaultRef = "release")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+
+        releaseStore.reconcileInstalledVersion(6, defaultRef = "release")
+        assertEquals(AppUpdateChannel.STABLE, releaseStore.channel)
+
+        releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        releaseStore.reconcileInstalledVersion(7, defaultRef = "staging")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+    }
+
+    @Test
+    fun aStableBuildKeepsTheChannelWhenTheCheckoutTracksAnotherBranchOrCannotBeRead() {
+        val releaseStore = UpdateStore(context, defaultRef = "release")
+        var version = 10L
+        fun assertKeepsReleaseCandidates() {
+            releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+            releaseStore.recordReplacement(version++, defaultRef = "release")
+            assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+            releaseStore.reconcileInstalledVersion(version++, defaultRef = "release")
+            assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+        }
+
+        CoreTestFixtures.trackCheckout(context, "staging")
+        assertKeepsReleaseCandidates()
+
+        RuntimePaths.checkoutIn(context.filesDir).deleteRecursively()
+        assertKeepsReleaseCandidates()
+
+        CoreTestFixtures.trackCheckout(context, "release")
+        releaseStore.recordReplacement(version, defaultRef = "release")
+        assertEquals(AppUpdateChannel.STABLE, releaseStore.channel)
+    }
+
+    @Test
+    fun initialLaunchReconciliationPreservesAnExistingPreference() {
+        val releaseStore = UpdateStore(context, defaultRef = "release")
+        releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        // First launch has no last_seen_version yet, so it records the version without overwriting the preference.
+        releaseStore.reconcileInstalledVersion(5, defaultRef = "release")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
     }
 
     private fun download(): File = File(updates, "candidate.apk").apply { writeText("apk") }

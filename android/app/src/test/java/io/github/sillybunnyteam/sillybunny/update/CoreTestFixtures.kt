@@ -6,7 +6,9 @@ import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -38,6 +40,24 @@ internal object CoreTestFixtures {
     /** Pins what `PackageManager` reports as the installed version of this app; call it in every set-up. */
     fun pinInstalledVersion(context: Context, version: Long = INSTALLED_VERSION) {
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).longVersionCode = version
+    }
+
+    /** Writes the git files of an app checkout whose local branch follows `origin/<branch>`. */
+    fun trackCheckout(context: Context, branch: String) {
+        val git = File(RuntimePaths.checkoutIn(context.filesDir), ".git")
+        git.deleteRecursively()
+        check(git.mkdirs())
+        File(git, "HEAD").writeText("ref: refs/heads/$branch\n")
+        File(git, "config").writeText(
+            """
+            [remote "origin"]
+                url = https://example.test/repo.git
+                fetch = +refs/heads/*:refs/remotes/origin/*
+            [branch "$branch"]
+                remote = origin
+                merge = refs/heads/$branch
+            """.trimIndent(),
+        )
     }
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
