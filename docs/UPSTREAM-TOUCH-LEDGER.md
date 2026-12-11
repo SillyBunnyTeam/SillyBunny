@@ -2794,6 +2794,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, Space branch added. |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/keyboard.js` - Tab stops for the rows of two menus
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#sd_dropdown .list-group-item` and `.actionButtonsModal > .actionButton`] |
+| Area | Keyboard focus for the image-generation drop-down and the Data Bank Add menu. |
+| Divergence reason | Upstream's rows in these two menus are bare `li` and `div` elements that no key reaches. SillyBunny gives each a Tab stop so that the arrow keys of the menu presenter have rows to move between. |
+| Target seam | `presentMenuAsSheet()` and `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js`. |
+| Adapter shape | Two selectors after `'#options a'` in `interactableSelectors`, under one `// SillyBunny:` marker. |
+| Protecting tests | `tests/composer-menu-sheets.e2e.js` (arrow keys in the drop-down, desktop and phone); `tests/window-dialogs.e2e.js` (the Data Bank Add menu by keyboard). |
+| Validation | 2026-12-11: both specs in Chromium, WebKit and Firefox at 1440×900 and 390×844 (Firefox desktop only). |
+| Rollback path | Remove the two selectors. The rows leave the Tab order again and the arrow keys find no row in these two menus. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard menus. |
+| Owner | UI overhaul integrator. |
+
 ### `public/style.css` - Home stylesheet import
 
 | Field | Value |

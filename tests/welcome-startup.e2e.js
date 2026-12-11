@@ -394,6 +394,28 @@ test.describe('an existing account', () => {
     });
 });
 
+for (const [name, viewport, touch] of [['1440x900', { width: 1440, height: 900 }, false], ['390x844', { width: 390, height: 844 }, true]]) {
+    test.describe(`a reopened Welcome at ${name}`, () => {
+        test.use({ viewport, isMobile: touch, hasTouch: touch });
+
+        test('closes on Escape on its first page, and the focus returns to the button that opened it', async ({ page }) => {
+            await boot(page, { showAtStartup: 'false', seen: true });
+            await expectNoWelcome(page);
+
+            const menuButton = page.locator('#chat > .welcomePanel .sbHomeMenuButton');
+            await menuButton.click();
+            await page.getByRole('menuitem', { name: 'Show Welcome', exact: true }).click();
+            const host = hosts(page);
+            await expect(titleOf(host)).toHaveText('Welcome');
+            await expect(shownPage(host).getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+
+            await page.keyboard.press('Escape');
+            await expect(hosts(page)).toHaveCount(0);
+            await expect(menuButton).toBeFocused();
+        });
+    });
+}
+
 test.describe('an existing account whose persona is still the default', () => {
     const nameField = host => shownPage(host).getByRole('textbox', { name: 'Your Name' });
     const stored = page => page.evaluate(async () => {

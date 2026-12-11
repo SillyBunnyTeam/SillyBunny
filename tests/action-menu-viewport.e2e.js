@@ -334,6 +334,34 @@ test.describe('phone (390x844), where the menu is a bottom sheet', () => {
         });
     }
 
+    test('the arrow keys, Home and End enter the rows of a sheet that a tap opened, and Escape returns the focus to its button', async ({ page }) => {
+        await bootHome(page);
+        await homeMenuButton(page).click();
+        const sheet = page.locator('.sb-action-sheet');
+        await expect(sheet).toBeVisible({ timeout: UI_TIMEOUT });
+        await expect(sheet).toBeFocused({ timeout: UI_TIMEOUT });
+        const rows = sheet.locator('[role^="menuitem"]:not([aria-disabled="true"])');
+        expect(await rows.count()).toBeGreaterThan(3);
+
+        await page.keyboard.press('ArrowDown');
+        await expect(rows.first()).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(rows.nth(1)).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(rows.last()).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(rows.first()).toBeFocused();
+        await sheet.locator('.sb-action-sheet-close').focus();
+        await page.keyboard.press('ArrowUp');
+        await expect(rows.last()).toBeFocused();
+        await page.keyboard.press('Home');
+        await expect(rows.first()).toBeFocused();
+
+        await page.keyboard.press('Escape');
+        await expect(page.locator(SHEET_LEFTOVERS)).toHaveCount(0, { timeout: UI_TIMEOUT });
+        await expect(homeMenuButton(page)).toBeFocused();
+    });
+
     test('a menu that opens as a popover after a sheet closed is the one its trigger controls', async ({ page }) => {
         await bootHome(page);
         await homeMenuButton(page).click();

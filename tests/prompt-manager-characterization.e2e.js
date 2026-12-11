@@ -5,6 +5,7 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
+import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -1007,6 +1008,20 @@ test.describe('Prompt Manager characterization', () => {
         await expect(page.getByRole('button', { name: /^Triggers:/ })).toContainText('All Triggers');
     });
 
+    test('the arrow keys, Home and End move between the generation triggers, and Escape returns the focus to Triggers', async ({ page }) => {
+        const { ui } = await setup(page);
+        await ui.openEditor('sbFixtureRelative');
+        await ui.fill({ position: 1 });
+        const opener = page.getByRole('button', { name: /^Triggers:/ });
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('dialog', { name: 'Generation Triggers', exact: true })).toBeVisible();
+        await expectArrowKeysMoveBetweenRows(page, { node: '.sb-prompt-triggers', rows: 'input[type="checkbox"]' });
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Generation Triggers', exact: true })).toBeHidden();
+        await expect(opener).toBeFocused();
+    });
+
     test('Preview renders macros from the draft instead of the edit form', async ({ page }) => {
         const { ui, baseline } = await setup(page);
         await ui.openEditor('sbFixtureRelative');
@@ -1335,6 +1350,23 @@ test.describe('Prompt editor mobile interaction', () => {
         const triggers = page.getByRole('dialog', { name: 'Generation Triggers', exact: true });
         await expect(triggers).toBeVisible();
         for (const row of await triggers.locator('label').all()) expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    });
+
+    test('the arrow keys, Home and End move between the generation triggers of the sheet', async ({ page }) => {
+        await installFixture(page);
+        const ui = promptEditorDriver(page);
+        await ui.open();
+        await ui.openEditor('main');
+        await page.locator('.sb-prompt-detail').getByRole('button', { name: /^Prompt Properties:/ }).click();
+        const sheet = page.getByRole('dialog', { name: 'Prompt Properties', exact: true });
+        const opener = sheet.getByRole('button', { name: /^Triggers:/ });
+        await opener.focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('dialog', { name: 'Generation Triggers', exact: true })).toBeVisible();
+        await expectArrowKeysMoveBetweenRows(page, { node: '.sb-prompt-triggers', rows: 'input[type="checkbox"]' });
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Generation Triggers', exact: true })).toBeHidden();
+        await expect(opener).toBeFocused();
     });
 
     for (const mode of ['edit', 'preview']) {
