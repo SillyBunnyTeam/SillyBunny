@@ -767,7 +767,7 @@ function getControls(root) {
 
 /** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */
 function handleControlsKeydown(event) {
-    if (!open?.arrowKeys || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) {
+    if (!open?.arrowKeys || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) {
         return;
     }
     const root = open.kind === 'popover' ? open.popover : open.frame.body;

@@ -333,7 +333,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     }
 
     function onKeydown(event) {
-        if (!open || closing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) return;
+        if (!open || closing || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) return;
         const target = getMenuKeyTarget(event.key, getRows(), document.activeElement);
         if (!target) return;
         event.preventDefault();

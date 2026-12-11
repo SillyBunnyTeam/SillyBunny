@@ -625,6 +625,18 @@ describe('the arrow keys of a presented menu', () => {
         expect(document.activeElement).toBe(checkbox);
     });
 
+    test('do nothing for a key of a text composition', async () => {
+        const parts = makeMenu();
+        present(parts);
+        await show(parts.node);
+        const [one] = parts.wrapper.children;
+        one.focus();
+
+        expect(key(one, 'ArrowDown', { isComposing: true }).defaultPrevented).toBe(false);
+        expect(key(one, 'ArrowDown', { keyCode: 229 }).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(one);
+    });
+
     test('leave a one-line field its caret keys and take the others', async () => {
         const parts = makeMenu();
         const field = Object.assign(document.createElement('input'), { type: 'text' });
