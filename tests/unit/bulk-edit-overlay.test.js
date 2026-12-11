@@ -21,8 +21,9 @@ const overlayProxy = Object.fromEntries([
     'selectState', 'browseState', 'updateSelectedCount', 'onPageLoad', 'handleContextMenuDelete', 'toggleSingleCharacter',
 ].map(name => [name, (...args) => overlay[name](...args)]));
 Object.defineProperty(overlayProxy, 'legacyRowSelectionEnabled', { get: () => overlay.legacyRowSelectionEnabled });
+const characters = [];
 await jest.unstable_mockModule('../../public/script.js', () => ({
-    clearChat: jest.fn(), characterGroupOverlay: overlayProxy, characters: [], eventSource, event_types,
+    clearChat: jest.fn(), characterGroupOverlay: overlayProxy, characters, eventSource, event_types,
     getCharacters, getRequestHeaders: jest.fn(() => ({})), buildAvatarList: jest.fn(),
     characterToEntity: jest.fn(), groupToEntity: jest.fn(), printMessages: jest.fn(),
     printCharactersDebounced: jest.fn(), deleteCharacter, resetChatState: jest.fn(),
@@ -43,7 +44,12 @@ await jest.unstable_mockModule('../../public/scripts/power-user.js', () => ({ po
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn(), closeActionMenu: jest.fn() }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/object-navigation.js', () => ({ objectNavigation: {} }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-auto-load.js', () => ({ rememberOpenedEntity: jest.fn() }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-character-list-state.js', () => ({ getListPage: () => 1, getListPageSize: () => 10 }));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: jest.fn(),
+    resolveGroupRowData: jest.fn(),
+    getListPage: () => 1,
+    getListPageSize: () => 10,
+}));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () => ({ animateListChange: (_rows, update) => update(), animateIn() {}, play() {}, stopMotion() {}, animateOut() {}, MOTION_SLOW: 0, MOTION_FAST: 200, MOTION_EASE_OUT_CUBIC: 'ease-out', SPRING_DIALOG: {}, SPRING_NAVIGATION: {}, SPRING_SHEET: {}, prefersReducedMotion: () => true }));
 const { BulkEditOverlay } = await import('../../public/scripts/BulkEditOverlay.js');
 const { initBulkEdit } = await import('../../public/scripts/bulk-edit.js');
@@ -113,6 +119,40 @@ describe('explicit bulk actions', () => {
         await expect(overlay.runBulkAction('unknown', [0])).rejects.toThrow('Unknown bulk action');
         await expect(overlay.runBulkAction('tag', [null])).rejects.toThrow('Bulk entity ids');
         expect(overlay.selectedCharacters).toEqual([]);
+    });
+
+    test('bulk favorite skips missing characters and unmounted virtualized rows without rejecting, and toggles off existing favorites', async () => {
+        characters.length = 0;
+        characters.push(
+            { name: 'Mounted', avatar: 'mounted.png', data: { extensions: { fav: false } } },
+            { name: 'Offscreen', avatar: 'offscreen.png', data: {} },
+            { name: 'Unfav', avatar: 'unfav.png', fav: true, data: { extensions: { fav: true } } },
+        );
+        const mountedRow = document.createElement('div');
+        mountedRow.id = 'CharID0';
+        const unfavRow = document.createElement('div');
+        unfavRow.id = 'CharID2';
+        unfavRow.classList.add('is_fav');
+        document.getElementById('rm_print_characters_block').append(mountedRow, unfavRow);
+
+        const fetchCalls = [];
+        globalThis.fetch = jest.fn(async (url, init) => {
+            fetchCalls.push({ url, body: JSON.parse(init.body) });
+            return { ok: true, json: async () => ({}) };
+        });
+
+        const settledSpy = jest.spyOn(Promise, 'allSettled');
+        await overlay.runBulkAction('favorite', [0, 1, 2, 999]);
+
+        expect(fetchCalls).toHaveLength(3);
+        expect(fetchCalls[0].body).toMatchObject({ avatar: 'mounted.png', fav: true });
+        expect(fetchCalls[1].body).toMatchObject({ avatar: 'offscreen.png', fav: true });
+        expect(fetchCalls[2].body).toMatchObject({ avatar: 'unfav.png', fav: false });
+        expect(mountedRow.classList.contains('is_fav')).toBe(true);
+        expect(unfavRow.classList.contains('is_fav')).toBe(false);
+        const settledResults = await settledSpy.mock.results[0].value;
+        expect(settledResults.every(result => result.status === 'fulfilled')).toBe(true);
+        expect(getCharacters).toHaveBeenCalledTimes(1);
     });
 
     test('an overlapping action cannot replace the running handler selection', async () => {

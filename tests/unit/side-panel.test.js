@@ -2,7 +2,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
-const { computeSheetGeometry, computeSidePanelLayout, getSheetAnchorTop } = await import('../../public/scripts/sillybunny-editor/side-panel.js');
+const { computeSheetGeometry, computeSidePanelLayout, getSheetAnchorTop, resolveCssLengthPx } = await import('../../public/scripts/sillybunny-editor/side-panel.js');
 
 function panel(id, side = 'left') {
     return { id, side };
@@ -149,5 +149,71 @@ describe('sheet geometry', () => {
         const result = computeSheetGeometry({ shellRect: { top: 54, bottom: 200 }, anchorTop: 200, viewportHeight: 844 });
 
         expect(result).toEqual({ sheetHeight: 140, panelTop: 54, chatHeight: 0 });
+    });
+});
+
+describe('resolveCssLengthPx extended units, env(), and balanced calls', () => {
+    const vars = new Map([
+        ['--a', '200px'],
+        ['--b', '50px'],
+    ]);
+    const envVars = new Map([
+        ['safe-area-inset-left', '16px'],
+        ['safe-area-inset-right', '12px'],
+    ]);
+    const options = {
+        viewportWidth: 1400,
+        viewportHeight: 800,
+        rootFontSize: 16,
+        readVar: name => vars.get(name) ?? '',
+        readEnv: name => envVars.get(name) ?? '',
+    };
+
+    test('evaluates adjacent function calls without greedy paren capture', () => {
+        expect(resolveCssLengthPx('var(--a) + var(--b)', options)).toBe(250);
+        expect(resolveCssLengthPx('calc(100vw - 40px) - env(safe-area-inset-left, 0px)', options)).toBe(1344);
+        expect(resolveCssLengthPx('min(var(--a) + var(--b), 300px)', options)).toBe(250);
+    });
+
+    test('evaluates vmin/vmax/vi/vb variants, absolute CSS units, and env() fallbacks', () => {
+        expect(resolveCssLengthPx('50vmin', options)).toBe(400);
+        expect(resolveCssLengthPx('50dvmin', options)).toBe(400);
+        expect(resolveCssLengthPx('10vmax', options)).toBe(140);
+        expect(resolveCssLengthPx('10lvmax', options)).toBe(140);
+        expect(resolveCssLengthPx('50vi', options)).toBe(700);
+        expect(resolveCssLengthPx('50vb', options)).toBe(400);
+        expect(resolveCssLengthPx('1in', options)).toBe(96);
+        expect(resolveCssLengthPx('2.54cm', options)).toBeCloseTo(96, 5);
+        expect(resolveCssLengthPx('25.4mm', options)).toBeCloseTo(96, 5);
+        expect(resolveCssLengthPx('101.6q', options)).toBeCloseTo(96, 5);
+        expect(resolveCssLengthPx('72pt', options)).toBeCloseTo(96, 5);
+        expect(resolveCssLengthPx('6pc', options)).toBe(96);
+        expect(resolveCssLengthPx('env(safe-area-inset-left, 4px)', options)).toBe(16);
+        expect(resolveCssLengthPx('env(safe-area-inset-top, 10px)', options)).toBe(10);
+        expect(resolveCssLengthPx('calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))', options)).toBe(1372);
+    });
+
+    test('returns NaN for unsupported CSS units, functions, or unreadable env() values so callers can fall back to the lazy probe', () => {
+        expect(Number.isNaN(resolveCssLengthPx('20ch', options))).toBe(true);
+        expect(Number.isNaN(resolveCssLengthPx('abs(-20px)', options))).toBe(true);
+        expect(Number.isNaN(resolveCssLengthPx('env(safe-area-inset-top, 0px)', {
+            ...options,
+            readEnv: () => null,
+        }))).toBe(true);
+        expect(Number.isNaN(resolveCssLengthPx('env(safe-area-inset-top, 0px)', {
+            viewportWidth: 1400,
+            viewportHeight: 800,
+            rootFontSize: 16,
+        }))).toBe(true);
+        expect(Number.isNaN(resolveCssLengthPx('var(--sheldWidth, 50vw)', {
+            ...options,
+            readVar: name => (name === '--sheldWidth' ? '60ch' : ''),
+        }))).toBe(true);
+        expect(Number.isNaN(resolveCssLengthPx('calc(700px - var(--sb-safe-area-left, 0px))', {
+            ...options,
+            readVar: name => (name === '--sb-safe-area-left' ? 'env(safe-area-inset-left, 0px)' : ''),
+            readEnv: () => null,
+        }))).toBe(true);
+        expect(resolveCssLengthPx('var(--missing-prop, 50vw)', options)).toBe(700);
     });
 });

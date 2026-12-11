@@ -894,7 +894,7 @@ describe('group-editor opening boundary', () => {
 });
 
 describe('native group stylesheet readiness', () => {
-    test('an errored sheet prevents reveal and reopening retries the actual deferred dependencies', async () => {
+    test('an errored sheet releases the group editor unstyled with a toast and reopening retries the failed dependency', async () => {
         const { groupChats, mocks } = await setupGroupApp({
             selectEditor: false,
             extraOptions: {
@@ -917,7 +917,8 @@ describe('native group stylesheet readiness', () => {
             document.getElementById(ids[3]).dispatchEvent(new Event('load'));
             failed.dispatchEvent(new Event('error'));
             await expect(opening).resolves.toBe(false);
-            expect(root.style.visibility).toBe('hidden');
+            expect(root.style.visibility).toBe('');
+            expect(root.inert).toBe(false);
             expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
 
             const reopening = groupChats.openGroupEditor('group-1');

@@ -7030,4 +7030,76 @@ Helper context.`;
         expect(chat[0].mes).toBe('Second existing swipe');
         expect(saveChatDebounced).not.toHaveBeenCalled();
     });
+
+    test('releases lastStreamRegexSnapshotProcessor on generation end, stop, chat change, and cancel', async () => {
+        enabledAgents = [
+            {
+                id: 'agent-stream-regex',
+                name: 'Stream Regex',
+                phase: 'post',
+                prompt: '',
+                injection: { order: 100 },
+                regexScripts: [{
+                    id: 'r1',
+                    scriptName: 'Hide status',
+                    findRegex: '/\\[STATUS\\|[^\\]]+\\]/g',
+                    replaceString: '',
+                    placement: [2],
+                    disabled: false,
+                    markdownOnly: true,
+                    promptOnly: false,
+                }],
+                conditions: {
+                    triggerKeywords: [],
+                    triggerProbability: 100,
+                    generationTypes: ['normal'],
+                },
+            },
+        ];
+
+        const { cancelAgentGeneration, deleteAgentExtraValue, initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: '',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        Object.assign(streamingProcessor, {
+            messageId: 0,
+            type: 'normal',
+            isFinished: false,
+            isStopped: false,
+            abortController: { signal: { aborted: false } },
+        });
+
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk1');
+        expect(chat[0].extra.inChatAgents).toBeDefined();
+
+        deleteAgentExtraValue(chat[0], 'inChatAgents');
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk2');
+        expect(chat[0].extra.inChatAgents).toBeUndefined();
+
+        await eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk3');
+        expect(chat[0].extra.inChatAgents).toBeDefined();
+
+        deleteAgentExtraValue(chat[0], 'inChatAgents');
+        await eventSource.emit(eventTypes.GENERATION_STOPPED);
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk4');
+        expect(chat[0].extra.inChatAgents).toBeDefined();
+
+        deleteAgentExtraValue(chat[0], 'inChatAgents');
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk5');
+        expect(chat[0].extra.inChatAgents).toBeDefined();
+
+        deleteAgentExtraValue(chat[0], 'inChatAgents');
+        cancelAgentGeneration();
+        await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk6');
+        expect(chat[0].extra.inChatAgents).toBeDefined();
+    });
 });

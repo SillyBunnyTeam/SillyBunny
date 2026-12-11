@@ -14,19 +14,21 @@ function createFakePerformance(entries = []) {
 }
 
 describe('the boot marks', () => {
-    test('are the four moments of a start, in the order they happen', () => {
-        expect(BOOT_MARK_NAMES).toEqual(['sb-boot-inline', 'sb-boot-init-start', 'sb-boot-dismiss', 'sb-app-ready']);
+    test('are the five moments of a start, in the order they happen', () => {
+        expect(BOOT_MARK_NAMES).toEqual(['sb-boot-inline', 'sb-boot-init-start', 'sb-boot-dismiss', 'sb-welcome-shown', 'sb-app-ready']);
     });
 
-    test('are read in boot order, whatever order they were made in', () => {
+    test('are read in boot order including sb-welcome-shown when present, whatever order they were made in', () => {
         const performanceLike = createFakePerformance([
             { name: 'sb-app-ready', startTime: 900 },
+            { name: 'sb-welcome-shown', startTime: 420 },
             { name: 'sb-boot-inline', startTime: 12.5 },
             { name: 'unrelated', startTime: 1 },
         ]);
 
         expect(readBootMarks(performanceLike)).toEqual([
             { name: 'sb-boot-inline', startTime: 12.5 },
+            { name: 'sb-welcome-shown', startTime: 420 },
             { name: 'sb-app-ready', startTime: 900 },
         ]);
     });
