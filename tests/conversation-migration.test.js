@@ -641,6 +641,36 @@ describe('importLegacyThreads', () => {
         expect(fs.readFileSync(charactersPath, 'utf8')).toBe(previousCharacters);
     });
 
+    test('restores characters.json before it waits to delete an appended chat', async () => {
+        const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
+        const { conversation } = createConversation(created.user, { kind: 'direct', personaId: PERSONA, characters: ['Nova.png'] });
+        const previousCharacters = JSON.stringify({ version: 1, characters: { 'Orion.png': { statusOverride: 'idle' } } });
+        const charactersPath = path.join(created.user.directories.conversations, 'characters.json');
+        fs.writeFileSync(charactersPath, previousCharacters);
+        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }) };
+        const original = fs.readFileSync;
+        let settingsReads = 0;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+            const data = original(file, ...rest);
+            return String(file) === created.settingsPath && ++settingsReads === 2 ? `${data} ` : data;
+        });
+        // The file removal of an appended chat runs after its delete has waited for the chat file lock. Another request can write characters.json during that wait.
+        const chatsDirectory = path.join(created.user.directories.conversations, conversation.id, 'chats');
+        const charactersAtRemoval = [];
+        const originalRmSync = fs.rmSync;
+        jest.spyOn(fs, 'rmSync').mockImplementation((target, ...rest) => {
+            if (path.dirname(String(target)) === chatsDirectory && path.basename(String(target)) !== 'main.jsonl') {
+                charactersAtRemoval.push(original(charactersPath, 'utf8'));
+            }
+            return originalRmSync(target, ...rest);
+        });
+
+        await expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).rejects.toThrow(expect.objectContaining({ code: 'settings_changed' }));
+
+        jest.restoreAllMocks();
+        expect(charactersAtRemoval).toEqual([previousCharacters]);
+    });
+
     test('removes newly created characters.json when settings.json changes during the import', async () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
         const charactersPath = path.join(created.user.directories.conversations, 'characters.json');

@@ -780,13 +780,6 @@ export async function importLegacyThreads(user, body, { now = Date.now() } = {})
         tryWriteFileSync(settingsPath, JSON.stringify(next, null, 4));
     } catch (error) {
         made.forEach(id => removeConversationFolder(user, id));
-        for (const { conversationId, chatId } of appended) {
-            try {
-                await deleteChat(user, conversationId, chatId);
-            } catch (cleanupError) {
-                console.error('The legacy thread import could not remove an appended chat:', cleanupError);
-            }
-        }
         if (charactersChanged) {
             try {
                 if (charactersBefore === null) {
@@ -796,6 +789,14 @@ export async function importLegacyThreads(user, body, { now = Date.now() } = {})
                 }
             } catch (cleanupError) {
                 console.error('The legacy thread import could not restore characters.json:', cleanupError);
+            }
+        }
+        // The deletes wait for locks and other requests run meanwhile, so everything that restores a snapshot is done before the first await.
+        for (const { conversationId, chatId } of appended) {
+            try {
+                await deleteChat(user, conversationId, chatId);
+            } catch (cleanupError) {
+                console.error('The legacy thread import could not remove an appended chat:', cleanupError);
             }
         }
         throw error;
