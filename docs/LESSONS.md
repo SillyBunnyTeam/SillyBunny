@@ -68,7 +68,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
 | `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
 | `public/scripts/sillybunny-conversation/conversation-data.js`, `auto-engine.js`, `reply-finalizer.js` in the same folder | [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) |
-| `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
+| `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js`, `public/scripts/sillybunny-conversation/legacy-import.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
 | `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
 | `public/scripts/sillybunny-conversation/conversation-list-view.js`, `message-menu.js`, `timeline-render.js`, `composer-draft.js` in the same folder | [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) |
 | `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-editor/side-panel.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
@@ -104,7 +104,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (10): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
-- [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
+- [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (7): migration markers, retired keys, boot-time state, saved arrays, lorebook card records
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
