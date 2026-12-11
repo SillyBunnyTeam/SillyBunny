@@ -296,7 +296,7 @@ describe('createAutoStash when the restore conflicts', () => {
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
     });
 
-    test('keeps a file that the update deleted and the user changed, as an untracked file', async () => {
+    test('removes a file that the update deleted and the user changed, and apply then reports the modify/delete conflict', async () => {
         const checkout = createCheckout({ 'b.txt': null });
         const autoStash = createAutoStash(() => checkout.git);
         write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
@@ -308,24 +308,26 @@ describe('createAutoStash when the restore conflicts', () => {
 
         const warning = await autoStash.popOnce('after update');
 
-        expect(warning).toContain(sha);
-        expect(warning).toContain('These files remain in the tree: b.txt.');
+        expect(warning).toContain(`Your changes remain in git stash as ${sha}.`);
+        expect(warning).not.toContain('remain in the tree');
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
         expect(stashShas(checkout.work)).toEqual([sha]);
         expect(runGit(checkout.work, 'show', `${sha}:b.txt`)).toBe('line1\nLOCAL\n');
-        expect(runGit(checkout.work, 'status', '--porcelain=v1', '--untracked-files=all')).toBe('?? b.txt\n');
-        expect(runGit(checkout.work, 'ls-files', '--unmerged')).toBe('');
-        expect(read(checkout.work, 'b.txt')).toBe('line1\nLOCAL\n');
+        expectCleanTree(checkout.work);
+        expect(fs.existsSync(path.join(checkout.work, 'b.txt'))).toBe(false);
         expect(read(checkout.work, 'a.txt')).toBe('base\n');
-        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('untracked working tree files would be overwritten by merge');
+
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (modify/delete): b.txt');
+        expect(read(checkout.work, 'b.txt')).toBe('line1\nLOCAL\n');
+        expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
     });
 
-    test('keeps a new file that the entry holds in its index, and lists it', async () => {
+    test('removes a new file that the entry holds in its index, and apply then restores it', async () => {
         const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
         const autoStash = createAutoStash(() => checkout.git);
         write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
-        write(checkout.work, 'n.txt', 'new and staged\n');
-        runGit(checkout.work, 'add', 'n.txt');
+        write(checkout.work, 'new/n.txt', 'new and staged\n');
+        runGit(checkout.work, 'add', 'new/n.txt');
 
         await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
         const [sha] = stashShas(checkout.work);
@@ -333,10 +335,27 @@ describe('createAutoStash when the restore conflicts', () => {
 
         const warning = await autoStash.popOnce('after update');
 
-        expect(warning).toContain('These files remain in the tree: n.txt.');
-        expect(runGit(checkout.work, 'status', '--porcelain=v1', '--untracked-files=all')).toBe('?? n.txt\n');
-        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('untracked working tree files would be overwritten by merge');
+        expect(warning).not.toContain('remain in the tree');
         expect(stashShas(checkout.work)).toEqual([sha]);
+        expectCleanTree(checkout.work);
+        expect(fs.existsSync(path.join(checkout.work, 'new'))).toBe(false);
+
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (content): Merge conflict in b.txt');
+        expect(read(checkout.work, 'new/n.txt')).toBe('new and staged\n');
+    });
+
+    test('keeps a file of the entry that was edited after the pop, and lists it', async () => {
+        const checkout = createCheckout({ 'b.txt': null });
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        const git = afterPop(checkout.git, () => write(checkout.work, 'b.txt', 'line1\nLOCAL and edited\n'));
+        const autoStash = createAutoStash(() => git);
+        await autoStash.push(git, 'SillyBunny auto-stash before update');
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain('These files remain in the tree: b.txt.');
+        expect(read(checkout.work, 'b.txt')).toBe('line1\nLOCAL and edited\n');
     });
 
     test('refuses a restart when the failed pop could not be taken out of the tree', async () => {

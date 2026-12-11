@@ -23,21 +23,26 @@ async function listPaths(git, args) {
 }
 
 /**
- * Lists every path that `git status` reports, including untracked files.
+ * Reads `git status`, including untracked files.
  * @param {import('simple-git').SimpleGit} git
- * @returns {Promise<Set<string>>}
+ * @returns {Promise<Map<string, string>>} Each reported path with its two-letter status code.
  */
-async function readDirtyPaths(git) {
+async function readStatus(git) {
     const tokens = await listPaths(git, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
-    const paths = new Set();
+    const entries = new Map();
     for (let index = 0; index < tokens.length; index++) {
-        paths.add(tokens[index].slice(3));
+        const code = tokens[index].slice(0, 2);
+        entries.set(tokens[index].slice(3), code);
         // A rename or copy entry is followed by the path it came from.
-        if ((tokens[index][0] === 'R' || tokens[index][0] === 'C') && tokens[index + 1]) {
-            paths.add(tokens[++index]);
+        if ((code[0] === 'R' || code[0] === 'C') && tokens[index + 1]) {
+            entries.set(tokens[++index], code);
         }
     }
-    return paths;
+    return entries;
+}
+
+async function readDirtyPaths(git) {
+    return new Set((await readStatus(git)).keys());
 }
 
 /**
@@ -90,40 +95,69 @@ function removeEmptyParents(root, file) {
 }
 
 /**
- * Removes the untracked files that a failed pop restored, when each is byte-identical to its blob in the entry.
- * A file that differs, is tracked, is not a regular file, or existed before the pop stays.
+ * Lists the regular-file blobs that the entry holds for these paths: its worktree version, its index version (a staged
+ * new file), and its untracked files.
+ * @param {import('simple-git').SimpleGit} git
+ * @param {string} sha
+ * @param {string[]} files
+ * @returns {Promise<Map<string, Set<string>>>} Each path with the blob ids that count as the entry's copy.
+ */
+async function readEntryBlobs(git, sha, files) {
+    const refs = [sha, `${sha}^2`];
+    if (await readStashSha(git, `${sha}^3`)) {
+        refs.push(`${sha}^3`);
+    }
+
+    const blobs = new Map();
+    for (const ref of refs) {
+        for (let start = 0; start < files.length; start += HASH_CHUNK_SIZE) {
+            for (const token of await listPaths(git, ['ls-tree', '-z', '--full-name', ref, '--', ...files.slice(start, start + HASH_CHUNK_SIZE)])) {
+                const tab = token.indexOf('\t');
+                const [mode, , oid] = token.slice(0, tab).split(' ');
+                const file = token.slice(tab + 1);
+                if (REGULAR_FILE_MODES.has(mode)) {
+                    blobs.set(file, (blobs.get(file) ?? new Set()).add(oid));
+                }
+            }
+        }
+    }
+    return blobs;
+}
+
+/**
+ * Removes the files that a failed pop left in the tree as untracked files, when each is byte-identical to the entry's
+ * own copy of that path. That covers the files the pop restored from the entry's untracked tree, a file that the update
+ * deleted and the entry changed, and a file that the entry holds as a staged new file. The entry keeps all of them.
+ * A file that differs, is not a regular file, or existed before the pop stays.
  * @param {import('simple-git').SimpleGit} git
  * @param {string} sha
  * @param {Set<string>} dirtyBefore
  * @returns {Promise<number>} The number of files removed.
  */
-async function removeRestoredUntrackedFiles(git, sha, dirtyBefore) {
-    if (!await readStashSha(git, `${sha}^3`)) {
+async function removeRestoredFiles(git, sha, dirtyBefore) {
+    const untracked = [...await readStatus(git)]
+        .filter(([file, code]) => code === '??' && !dirtyBefore.has(file))
+        .map(([file]) => file);
+    if (!untracked.length) {
         return 0;
     }
 
     const root = path.resolve(String(await git.revparse(['--show-toplevel'])).trim());
-    const untrackedNow = new Set(await listPaths(git, ['ls-files', '--others', '--full-name', '-z']));
-    const candidates = [];
-    for (const token of await listPaths(git, ['ls-tree', '-r', '-z', '--full-name', `${sha}^3`])) {
-        const tab = token.indexOf('\t');
-        const [mode, , oid] = token.slice(0, tab).split(' ');
-        const file = token.slice(tab + 1);
-        if (REGULAR_FILE_MODES.has(mode) && untrackedNow.has(file) && !dirtyBefore.has(file)) {
-            candidates.push({ file, oid, absolute: path.join(root, ...file.split('/')) });
-        }
-    }
-
+    const entryBlobs = await readEntryBlobs(git, sha, untracked);
     // lstat keeps a symlink out of the list: hash-object would hash its target, not the link.
-    const files = candidates.filter(({ absolute }) => fs.lstatSync(absolute, { throwIfNoEntry: false })?.isFile());
+    const files = untracked
+        .filter(file => entryBlobs.has(file))
+        .map(file => ({ file, absolute: path.join(root, ...file.split('/')) }))
+        .filter(({ absolute }) => fs.lstatSync(absolute, { throwIfNoEntry: false })?.isFile());
+
     let removed = 0;
     for (let start = 0; start < files.length; start += HASH_CHUNK_SIZE) {
         const chunk = files.slice(start, start + HASH_CHUNK_SIZE);
         const hashes = String(await git.raw(['hash-object', '--', ...chunk.map(({ absolute }) => absolute)])).split('\n');
-        for (const [index, candidate] of chunk.entries()) {
-            if (hashes[index]?.trim() === candidate.oid) {
-                fs.rmSync(candidate.absolute);
-                removeEmptyParents(root, candidate.absolute);
+        for (const [index, { file, absolute }] of chunk.entries()) {
+            if (entryBlobs.get(file)?.has(hashes[index]?.trim())) {
+                fs.rmSync(absolute);
+                removeEmptyParents(root, absolute);
                 removed++;
             }
         }
@@ -179,9 +213,9 @@ async function restoreEntry(git, sha, reason) {
 
         let removed = 0;
         try {
-            removed = await removeRestoredUntrackedFiles(git, sha, dirtyBefore);
+            removed = await removeRestoredFiles(git, sha, dirtyBefore);
         } catch (removeError) {
-            console.warn(`Restored untracked files could not be removed after the failed stash pop: ${removeError.message}`);
+            console.warn(`Restored files could not be removed after the failed stash pop: ${removeError.message}`);
         }
 
         let remaining = [];
