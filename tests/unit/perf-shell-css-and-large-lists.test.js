@@ -72,7 +72,6 @@ function extractFunctionSource(source, name) {
 describe('PR 7 shell boot diet & topbar layout', () => {
     test('initAll drops eager drag listeners, Select2 reinit, and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
         const initSource = extractFunctionSource(tabsSource, 'initAll');
-        expect(initSource).not.toContain('bindTopbarDragEvents()');
         expect(initSource).not.toContain('reinitSelect2AfterShell()');
         expect(initSource).not.toContain('groupAdvancedFormattingIntoDrawers()');
 

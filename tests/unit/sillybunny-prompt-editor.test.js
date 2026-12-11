@@ -1061,4 +1061,39 @@ describe('Prompt editor draft', () => {
         await Promise.resolve();
         expect(countTokens).toHaveBeenCalledTimes(1);
     });
+
+    test('prompt content count cache evicts oldest entries past its entry cap while the byte budget has room', async () => {
+        // Short bodies keep the byte total of the cache far under its budget, so only the entry cap can evict.
+        const total = 2100;
+        const bodyAt = index => `body-${String(index).padStart(6, '0')}`;
+        promptRecords = [record('main', 'Main Prompt', { system_prompt: true, content: bodyAt(0) })];
+        order = [{ identifier: 'main', enabled: true }];
+        counts = {};
+        const column = await mountEditor();
+        await openPrompt(column, 'main');
+        const textarea = column.querySelector('#sb-prompt-form_prompt');
+        const typeBody = async (index) => {
+            textarea.value = bodyAt(index);
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            jest.advanceTimersByTime(300);
+            await Promise.resolve();
+            await Promise.resolve();
+        };
+        jest.advanceTimersByTime(300);
+        await Promise.resolve();
+        await Promise.resolve();
+
+        for (let i = 1; i < total; i++) {
+            await typeBody(i);
+        }
+        await flush();
+
+        countTokens.mockClear();
+        await typeBody(total - 1);
+        await typeBody(total - 1000);
+        expect(countTokens).not.toHaveBeenCalled();
+
+        await typeBody(0);
+        expect(countTokens).toHaveBeenCalledTimes(1);
+    });
 });
