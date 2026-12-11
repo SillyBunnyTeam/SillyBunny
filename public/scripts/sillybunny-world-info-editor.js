@@ -35,7 +35,7 @@ import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
+    { href: 'css/sillybunny-world-info-editor.css?v=20261211k7', id: 'deferred-world-info-editor-css' },
 ];
 const WI_VIRTUAL_THRESHOLD = 100;
 const WI_VIRTUAL_OVERSCAN = 12;

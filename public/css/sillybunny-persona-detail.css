@@ -242,7 +242,8 @@
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-#sb-settings-page .sb-persona-entry :is(input:not([type='checkbox'], .ds-spin), textarea):focus-visible,
+/* A field that its row or its chip wrapper draws (an entry row, a chip entry) takes no ring of its own: the wrapper has it. */
+#sb-settings-page .sb-persona-entry :is(input:not([type='checkbox'], .ds-spin), textarea):not(:where(.sb-chip-entry__input, .ds-row-entry--floating .ds-row-entry__field > *)):focus-visible,
 :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) input:focus-visible {
     outline: none;
     border-color: var(--sb-composer-focus-border);

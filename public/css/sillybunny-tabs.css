@@ -4852,12 +4852,20 @@ body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating 
     outline: none;
 }
 
-#sb-settings-page .ds-row.ds-select-row:has(:focus-visible) {
+/* The row draws the ring while its picker or its menu button has focus. Any other control in the row (a help link, an icon
+   button) draws its own, and the row stays plain. */
+#sb-settings-page .ds-row.ds-select-row:has(:is(.ds-select-row__trigger, .ds-select-row__menu):focus-visible) {
     background: transparent;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-#sb-settings-page .ds-select-row:has(:focus-visible) .ds-select-row__menu:focus-visible {
+#sb-settings-page .ds-select-row:has(:is(.ds-select-row__trigger, .ds-select-row__menu):focus-visible) .ds-select-row__menu:focus-visible {
+    box-shadow: none;
+}
+
+/* Five classes and an id, to outrank the focus rules that an editor gives its buttons (`#PersonaManagement .sb-persona-editor
+   button:not(.sb-header-icon-button):focus-visible` and the like): the row has drawn the ring, so the picker draws none. */
+#sb-settings-page .ds-row.ds-select-row > .ds-row-suffix > .ds-select-row__trigger:focus-visible {
     box-shadow: none;
 }
 
