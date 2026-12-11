@@ -501,6 +501,40 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun aManualCheckDismissedDuringARateLimitedAutomaticCheckDoesNotLeaveTheUpdaterChecking() {
+        UpdateTestServer().use { server ->
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            server.handle("/releases") { exchange ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                exchange.responseHeaders.set("x-ratelimit-remaining", "0")
+                exchange.sendResponseHeaders(403, -1)
+            }
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"), autoCheckDelayMillis = 0L)
+                subject.enabled = true
+                subject.onLaunch()
+                await { subject.state.initialized }
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+
+                subject.checkNow()
+                assertEquals(UpdatePhase.CHECKING, subject.state.phase)
+                subject.later()
+                assertFalse(subject.state.visible)
+
+                release.countDown()
+                subject.awaitWorkerForTest()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+                assertFalse(subject.state.visible)
+                assertNull(subject.lastResult)
+            }
+        }
+    }
+
+    @Test
     fun disablingAutomaticChecksBeforeDeferralWindowCancelsPendingLaunchCheck() {
         UpdateTestServer().use { server ->
             server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 2).toString())

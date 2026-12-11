@@ -74,6 +74,7 @@ class AppUpdater internal constructor(
     private var launched = false
     private var busy = false
     private var manualCheckRequested = false
+    private var phaseBeforeManualCheck = UpdatePhase.IDLE
     private var dismissalGeneration = 0L
     private var channelGeneration = 0L
     @Volatile
@@ -334,6 +335,7 @@ class AppUpdater internal constructor(
         if (closed || state.phase in installingPhases) return
         cancelPendingAutoCheck()
         if (!automatic) {
+            if (state.phase != UpdatePhase.CHECKING) phaseBeforeManualCheck = state.phase
             manualCheckRequested = true
             state = state.copy(visible = true, phase = UpdatePhase.CHECKING)
         }
@@ -370,6 +372,8 @@ class AppUpdater internal constructor(
                 }
                 // Nothing to report: the limit lifts by itself, and the next automatic check runs at the next app start.
                 if (automatic && !manualCheckRequested && result == UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED)) {
+                    // A manual request that the user dismissed while this check ran left the phase at CHECKING.
+                    if (state.phase == UpdatePhase.CHECKING) state = state.copy(phase = phaseBeforeManualCheck)
                     return@post
                 }
                 val candidate = (result as? UpdateCheckResult.Available)?.candidate
