@@ -85,7 +85,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | If you | Read |
 |---|---|
 | Start servers, pick a config, use the size matrix or a performance budget: `tests/e2e-servers.js`, `tests/playwright*.config.js`, `tests/helpers/matrix.js` | [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) |
-| Stub or save settings, chats, a Welcome flag or the data root: `tests/support/app/boot.js`, `tests/support/app/writes.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
+| Stub or save settings, chats, a Welcome flag or the data root: `tests/support/app/boot.js`, `tests/support/app/writes.js`, `tests/support/app/account.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js` | [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) |
 | Wait, poll, use timers, the Playwright clock or animation: `tests/support/app/boot.js`, `tests/support/app/open.js`, `tests/helpers/settled-read.js`, `tests/helpers/page-clock.js` | [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) |
 | Run in WebKit or Firefox, emulate a phone, a keyboard or forced colours: `tests/helpers/browser-neutral.js`, `tests/support/engines.js`, `tests/mobile-*.e2e.js` | [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) |
 | Write a locator, a `page.route()` stub or an assertion on a record: `tests/helpers/action-sheet.js`, `tests/helpers/route-fetch.js`, `tests/helpers/toasts.js` | [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) |
@@ -136,7 +136,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Derived art files](lessons/art-pipeline.md) (5): masters, derive, managed versions, cache keys
 - [Home page and art in the app](lessons/home-and-art-in-the-app.md) (7): Home render, thumbnails, pixel art, login art, window width
 - [Testing: managed servers, configs and budgets](lessons/testing-servers-and-configs.md) (10): managed servers, configs, size matrix, budgets
-- [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (12): shared data root, save stubs, seen flags, saves as a test ends
+- [Testing: state that specs share through one server](lessons/testing-shared-server-state.md) (13): shared data root, save stubs, seen flags, saves as a test ends, the account after real writes
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (20): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests

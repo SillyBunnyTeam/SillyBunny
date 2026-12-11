@@ -24,6 +24,7 @@ const MARKER_KEY = 'sbSupportModulesMarker';
 
 const WRITE_ESCAPE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/write-escape.config.js', import.meta.url));
 const LATE_SAVE_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/late-save.config.js', import.meta.url));
+const ACCOUNT_LEAK_CONFIG = fileURLToPath(new URL('./fixtures/write-escape/account-leak.config.js', import.meta.url));
 const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 
 /**
@@ -337,6 +338,31 @@ inEngines(() => {
                 const restored = await readServerSettings(request);
                 for (const title of TESTS) delete restored.power_user[keyOf(title)];
                 await request.post('/api/settings/save', { headers: await csrfHeaders(request), data: restored });
+            }
+        });
+    });
+
+    test.describe('a spec of real writes that leaves the account changed', () => {
+        const LEAVES = 'a spec of real writes leaves the backend and reduced motion changed';
+        const NEXT = 'the next spec of the worker finds the account as the first one found it';
+
+        test('leaves the settings of the account of its worker as it found them', async ({ browserName, request, baseURL }, testInfo) => {
+            test.setTimeout(300_000);
+            assertIsolatedServer(baseURL, 'Support modules');
+            const { storageState, extraHTTPHeaders } = testInfo.project.use;
+            const use = { baseURL, storageState, extraHTTPHeaders };
+            const before = await readServerSettings(request);
+
+            try {
+                const outcomes = await runFixture(ACCOUNT_LEAK_CONFIG, browserName, testInfo.outputPath('account-leak'), { SB_FIXTURE_USE: JSON.stringify(use) });
+
+                expect(Object.fromEntries([LEAVES, NEXT].map(title => [title, outcomes[title]?.status])), outcomes[NEXT]?.message).toEqual({ [LEAVES]: 'passed', [NEXT]: 'passed' });
+            } finally {
+                // A leak that the guard missed must not reach the specs that follow this one.
+                const left = await readServerSettings(request);
+                left.main_api = before.main_api;
+                left.power_user.reduced_motion = before.power_user.reduced_motion;
+                await request.post('/api/settings/save', { headers: await csrfHeaders(request), data: left });
             }
         });
     });

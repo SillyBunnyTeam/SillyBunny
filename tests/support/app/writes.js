@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { appendFileSync } from 'node:fs';
 import { isolateConversations } from '../../helpers/conversation-isolation.js';
 import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
+import { resetAccount } from './account.js';
 
 /*
  * Internal to `boot.js`: the answers that `bootApp(page, { writes: 'stubbed' })` gives to every request that would write
@@ -202,7 +203,11 @@ export function cutNetworkAtClose(context) {
     context.close = async (...args) => {
         // It rejects when the context is closed already, and then there is nothing left to cut.
         await context.setOffline(true).catch(() => {});
-        return close(...args);
+        // After the cut, so that no save of the page lands behind the reset. A failed reset must not keep the context open.
+        const resetFailure = await resetAccount(context).then(() => null, error => error);
+        const closed = await close(...args);
+        if (resetFailure) throw resetFailure;
+        return closed;
     };
 }
 
