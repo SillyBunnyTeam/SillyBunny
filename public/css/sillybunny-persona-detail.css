@@ -237,6 +237,8 @@
     display: none !important;
 }
 
+/* The first selector outranks `#sb-settings-page .sb-persona-entry .menu_button`, which sets `box-shadow: none` for the buttons of the entry. */
+#sb-settings-page .sb-persona-entry :is(button, [role='listbox']):focus-visible,
 :is(.sb-persona-entry, .sb-persona-property-sheet, .sb-persona-property-popover, .sb-dialog.sb-persona-properties-dialog) :is(button, [role='listbox']):focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);

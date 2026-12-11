@@ -21,17 +21,24 @@ const ANCESTOR_DEPTH = 8;
  * @property {string} selector The control to focus: the first of its matches that is shown.
  * @property {string} [drawer] `closest()` selector of the element that draws the ring; the control itself when absent.
  * @property {string} [name] What the check is called in a failure message.
+ * @property {string[]} [viewports] The viewports it applies to; both when absent.
  */
 
 /**
  * @typedef {object} RingCase
  * @property {string} surface Id of a surface of the registry.
  * @property {string} [state] Id of one of its states.
- * @property {string[]} [viewports] `<width>x<height>`; both reference sizes when absent.
  * @property {RingCheck[]} checks
  */
 
 export const RING_VIEWPORTS = ['1440x900', '390x844'];
+
+/**
+ * The cases that have a check at `viewport`.
+ * @param {RingCase[]} cases
+ * @param {string} viewport
+ */
+export const casesAt = (cases, viewport) => cases.filter(ringCase => ringCase.checks.some(check => !check.viewports || check.viewports.includes(viewport)));
 
 /**
  * Computed ring state of an element and its ancestors, in the page. Returns one entry per node, from the element outwards.
@@ -140,7 +147,7 @@ export async function expectOneRingPerStop({ page, baseURL }, ringCase, viewport
     const surface = surfaceById(ringCase.surface);
     await bootSurfaceApp(page, baseURL, { variant: { viewport }, needs: surface.needs });
     await openSurface(page, surface, { viewport, stateId: ringCase.state });
-    for (const check of ringCase.checks) {
+    for (const check of ringCase.checks.filter(candidate => !candidate.viewports || candidate.viewports.includes(viewport))) {
         const label = `${ringCase.surface}${ringCase.state ? `~${ringCase.state}` : ''} @${viewport}: ${check.name ?? check.selector}`;
         const locator = page.locator(`${check.selector} >> visible=true`).first();
         await expect(locator, `${label} is shown`).toBeVisible();

@@ -6560,6 +6560,12 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
     box-shadow: var(--sb-focus-ring-inset);
 }
 
+/* The Quick Reply extension zeroes the shadow of its Copy button (`.popup:has(.qr--transferModal) .qr--copy`, 0,3,0), which
+   outranks the dialog's ring on a coarse pointer. */
+.popup:has(.qr--transferModal) .qr--copy:focus-visible {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
 @media (hover: hover) {
     .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close):hover {
         background: var(--sb-flat-hover-bg);

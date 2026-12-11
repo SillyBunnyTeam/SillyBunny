@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
 import { variantContextOptions } from '../helpers/surface-matrix.js';
-import { RING_VIEWPORTS, expectOneRingPerStop } from '../helpers/focus-ring-carriers.js';
+import { RING_VIEWPORTS, casesAt, expectOneRingPerStop } from '../helpers/focus-ring-carriers.js';
 import { SEEDED } from '../helpers/focus-ring-cases.js';
 
 /**
@@ -12,7 +12,7 @@ for (const viewport of RING_VIEWPORTS) {
     test.describe(`one focus ring per stop at ${viewport}`, () => {
         test.use(variantContextOptions({ viewport }));
 
-        for (const ringCase of SEEDED.filter(candidate => !candidate.viewports || candidate.viewports.includes(viewport))) {
+        for (const ringCase of casesAt(SEEDED, viewport)) {
             test(`${ringCase.surface}${ringCase.state ? ` ${ringCase.state}` : ''}`, async ({ page, baseURL }) => {
                 await expectOneRingPerStop({ page, baseURL }, ringCase, viewport);
             });

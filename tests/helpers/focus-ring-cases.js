@@ -3,8 +3,8 @@
  * K-11 (a focused control that shows no ring). `drawer` names the element that draws the ring: the control itself unless it
  * says otherwise. See `helpers/focus-ring-carriers.js`.
  *
- * A group lists the cases of the surfaces that need no seeded fixture (`FREE`, run by every engine) apart from the ones that do
- * (`SEEDED`, run on the seeded server of the audit config).
+ * `FREE` lists the surfaces that need no seeded fixture (every engine runs them); `SEEDED` those that do, which run on the
+ * seeded server of the audit config.
  */
 
 /** @typedef {import('./focus-ring-carriers.js').RingCase} RingCase */
@@ -20,14 +20,33 @@ export const FREE = [
     { surface: 'settings.backend.presets', state: 'expanded', checks: [{ selector: 'a.note-link-span', name: 'help link in a select row' }] },
     { surface: 'settings.customize.interface', state: 'expanded', checks: [{ selector: '#movingui-preset-save-button', name: 'icon button in a select row' }] },
     { surface: 'settings.customize.extensions', state: 'detail-page', checks: [{ selector: '#expression_custom_add', name: 'button in a select row' }] },
+    // K-11: an editor's buttons draw the shared ring, though a reset for the editor's buttons sets `box-shadow: none`.
+    { surface: 'editor.prompt', checks: [
+        { selector: '.sb-prompt-dropdown', name: 'dropdown button', viewports: ['1440x900'] },
+        { selector: '.sb-prompt-property-summary', name: 'property summary button', viewports: ['390x844'] },
+    ] },
 ];
 
 /** @type {RingCase[]} */
 export const SEEDED = [
     // K-6: a field that a row or a wrapper draws shows its ring there, and the input inside draws none.
-    { surface: 'editor.agent', checks: [ENTRY_ROW_INPUT, CHIP_FIELD] },
-    { surface: 'editor.persona', checks: [ENTRY_ROW_INPUT, SELECT_TRIGGER] },
+    { surface: 'editor.agent', checks: [
+        ENTRY_ROW_INPUT,
+        CHIP_FIELD,
+        // K-11
+        { selector: '.sb-persona-entry-actions > button.menu_button_icon', name: 'header button' },
+        { selector: '.sb-editor-label-row > button.menu_button_icon', name: 'label row button' },
+        { selector: '.ica-agent-regex-list label.ds-row-switch > button.menu_button_icon', name: 'regex row button' },
+        { selector: '.sb-prompt-dropdown', name: 'dropdown button', viewports: ['1440x900'] },
+        { selector: '.sb-prompt-property-summary', name: 'property summary button', viewports: ['390x844'] },
+    ] },
+    { surface: 'editor.persona', checks: [
+        ENTRY_ROW_INPUT,
+        SELECT_TRIGGER,
+        { selector: 'section.sb-persona-entry > header > button.menu_button_icon', name: 'header button' },
+    ] },
     { surface: 'editor.worldinfo.entry', checks: [CHIP_FIELD, { selector: '.sb-chip__remove', name: 'chip remove button' }, SELECT_TRIGGER] },
+    { surface: 'editor.worldinfo.entry', state: 'properties-open', checks: [{ selector: '.sb-wi-dropdown', name: 'dropdown button', viewports: ['390x844'] }] },
     { surface: 'settings.backend.sampling', state: 'expanded', checks: [{ selector: '#openai_logit_bias_new_preset', name: 'icon button in a select row' }] },
     // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none.
     { surface: 'home.home', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }, { selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
@@ -38,4 +57,6 @@ export const SEEDED = [
     // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring.
     { surface: 'panel.moving.summary-popout', checks: [{ selector: '#memory_frozen', name: 'checkbox' }] },
     { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
+    // K-11
+    { surface: 'dialog.dialog.quick-reply-transfer', checks: [{ selector: '.popup-button-custom', name: 'dialog button', viewports: ['390x844'] }] },
 ];
