@@ -56,20 +56,13 @@ export const SEEDED = [
     // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none.
     { surface: 'home.home', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }, { selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
     { surface: 'status.home.offline', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }] },
-    // K-6: the composer's text box draws its own accent ring, and its form draws none.
+    // K-6: the group chat's text box draws its own accent ring, and its form draws none. The roleplay composer is in `focus-ring-composer.e2e.js`.
     { surface: 'chat.group.transcript', checks: [{ selector: '#send_textarea', name: 'send box' }] },
-    { surface: 'chat.roleplay.bubbles', checks: [{ selector: '#send_textarea', name: 'send box' }] },
     // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring.
     { surface: 'panel.moving.summary-popout', checks: [{ selector: '#memory_frozen', name: 'checkbox' }] },
     { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
     // K-11
     { surface: 'dialog.dialog.quick-reply-transfer', checks: [{ selector: '.popup-button-custom', name: 'dialog button', viewports: ['390x844'] }] },
-    // K-11: the composer's buttons keep a ring on a phone, where a reset gives them `box-shadow: none !important`.
-    { surface: 'chat.composer.roleplay', state: 'bottom-bar-hidden', checks: [
-        { selector: '#options_button', name: 'chat actions button', viewports: ['390x844'] },
-        { selector: '#extensionsMenuButton', name: 'extensions button', viewports: ['390x844'] },
-        { selector: '#qig-input-btn', name: 'generate image button', viewports: ['390x844'] },
-    ] },
     // K-11: the tracker preview shows markup that a template wrote, whose summary carries a shadow of its own, so the ring is an outline.
     { surface: 'dialog.window.agent-tracker-kit', checks: [{ selector: '.ica--tracker-preview-frame details > summary', name: 'summary in the preview' }] },
 ];

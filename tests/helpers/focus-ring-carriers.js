@@ -10,7 +10,14 @@ import { surfaceById } from './surfaces/index.js';
  * that the case names (`drawer`): the control itself, or its field, row or card. The read matches the keyboard audit's ring check
  * (`keyboard-probe.js`), so a case that passes here leaves no `ring/two-rings` or `ring/no-ring` record of its stop.
  *
- * Reads computed styles only: it takes no screenshot and does not depend on the colour or the alpha of the ring.
+ * Reads computed styles only: it takes no screenshot and does not depend on the colour or the alpha of the ring. What that cannot see,
+ * and the audit's reader cannot either:
+ * - a ring that is painted under the content of its carrier (an inset shadow on a button that holds a picture): the style is there and
+ *   the pixels are not; `transcript-focus-ring-paint.e2e.js` judges such a control by a capture;
+ * - a ring on an element that is not an ancestor of the focused one (a sibling that lights up beside it);
+ * - a ring on a pseudo-element (the message ring of the transcript is an `::after`).
+ * The ring reader (`alphaOf` and `ringShadows`) is a copy of the one in `keyboard-probe.js`, which Playwright serialises and so cannot
+ * import; `tests/unit/focus-ring-reader.test.js` fails when the two differ.
  */
 
 /** How many ancestors of the focused element can carry its ring. */
@@ -64,12 +71,12 @@ function readCarriers(element, depth) {
             return '';
         }
         const parts = [];
-        let nesting = 0;
+        let depth = 0;
         let current = '';
         for (const char of value) {
-            if (char === '(') nesting++;
-            if (char === ')') nesting--;
-            if (char === ',' && nesting === 0) {
+            if (char === '(') depth++;
+            if (char === ')') depth--;
+            if (char === ',' && depth === 0) {
                 parts.push(current.trim());
                 current = '';
             } else {
@@ -149,18 +156,28 @@ export async function expectOneRingPerStop({ page, baseURL }, ringCase, viewport
     await bootSurfaceApp(page, baseURL, { variant: { viewport }, needs: surface.needs });
     await openSurface(page, surface, { viewport, stateId: ringCase.state });
     for (const check of ringCase.checks.filter(candidate => !candidate.viewports || candidate.viewports.includes(viewport))) {
-        const label = `${ringCase.surface}${ringCase.state ? `~${ringCase.state}` : ''} @${viewport}: ${check.name ?? check.selector}`;
-        const locator = page.locator(`${check.selector} >> visible=true`).first();
-        await expect(locator, `${label} is shown`).toBeVisible();
-        const ring = await readRingOf(page, locator);
-        expect.soft(ring.visible, `${label} takes a keyboard focus ring (:focus-visible)`).toBe(true);
-        const expected = check.drawer
-            ? await locator.evaluate((element, drawer) => {
-                const node = element.closest(drawer);
-                return node ? `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${[...node.classList].slice(0, 3).map(name => `.${name}`).join('')}` : null;
-            }, check.drawer)
-            : ring.carriers[0];
-        expect.soft(expected, `${label}: the drawer ${check.drawer ?? '(itself)'} exists`).not.toBeNull();
-        expect.soft(ring.shown.map(entry => entry.split(' ')[0]), `${label}: one ring, on ${expected}; shown: ${JSON.stringify(ring.shown)}`).toEqual([expected]);
+        await expectOneRing(page, check, `${ringCase.surface}${ringCase.state ? `~${ringCase.state}` : ''} @${viewport}: ${check.name ?? check.selector}`);
     }
+}
+
+/**
+ * The control of a check takes a keyboard focus (`:focus-visible`), and exactly one carrier shows a ring, the one the check names.
+ * Failures are soft, so one run names every control that is wrong.
+ * @param {import('@playwright/test').Page} page
+ * @param {RingCheck} check
+ * @param {string} label
+ */
+export async function expectOneRing(page, check, label) {
+    const locator = page.locator(`${check.selector} >> visible=true`).first();
+    await expect(locator, `${label} is shown`).toBeVisible();
+    const ring = await readRingOf(page, locator);
+    expect.soft(ring.visible, `${label} takes a keyboard focus ring (:focus-visible)`).toBe(true);
+    const expected = check.drawer
+        ? await locator.evaluate((element, drawer) => {
+            const node = element.closest(drawer);
+            return node ? `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${[...node.classList].slice(0, 3).map(name => `.${name}`).join('')}` : null;
+        }, check.drawer)
+        : ring.carriers[0];
+    expect.soft(expected, `${label}: the drawer ${check.drawer ?? '(itself)'} exists`).not.toBeNull();
+    expect.soft(ring.shown.map(entry => entry.split(' ')[0]), `${label}: one ring, on ${expected}; shown: ${JSON.stringify(ring.shown)}`).toEqual([expected]);
 }

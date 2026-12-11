@@ -1912,7 +1912,8 @@ select.text_pole:where(:not([multiple]):not([size]):not(.select2-hidden-accessib
     outline: none;
 }
 
-#send_form:focus-within #send_textarea {
+/* The box rings while it has the focus itself, not when a button beside it has (one ring per stop). */
+#send_form #send_textarea:focus {
     border-color: var(--sb-composer-focus-border);
     box-shadow: var(--sb-composer-focus-ring);
 }
