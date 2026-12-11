@@ -77,6 +77,7 @@ class AppUpdater internal constructor(
     private var phaseBeforeManualCheck = UpdatePhase.IDLE
     private var dismissalGeneration = 0L
     private var channelGeneration = 0L
+    private var channelChangedDuringTransfer = false
     @Volatile
     private var closed = false
     @Volatile
@@ -96,8 +97,18 @@ class AppUpdater internal constructor(
         },
     )
 
-    var state by mutableStateOf(UpdateUiState(enabled = store.enabled, channel = store.channel))
-        private set
+    private var uiState by mutableStateOf(UpdateUiState(enabled = store.enabled, channel = store.channel))
+
+    var state: UpdateUiState
+        get() = uiState
+        private set(value) {
+            uiState = if (channelChangedDuringTransfer && value.phase !in installingPhases) {
+                channelChangedDuringTransfer = false
+                afterTransferOfOtherChannel(value)
+            } else {
+                value
+            }
+        }
 
     var enabled: Boolean
         get() = state.enabled
@@ -118,25 +129,41 @@ class AppUpdater internal constructor(
         if (state.channel == value) return
         channelGeneration++
         state = when {
-            state.phase in installingPhases -> state.copy(channel = value)
+            state.phase in installingPhases -> {
+                channelChangedDuringTransfer = true
+                state.copy(channel = value)
+            }
             state.phase == UpdatePhase.CHECKING -> state.copy(
                 channel = value,
                 candidate = null,
                 lastResult = null,
             )
-            else -> state.copy(
-                channel = value,
-                visible = state.visible && (state.phase == UpdatePhase.UPDATED || state.blocked != null),
-                candidate = null,
-                lastResult = null,
-                phase = when {
-                    state.phase == UpdatePhase.UPDATED -> UpdatePhase.UPDATED
-                    state.blocked != null -> UpdatePhase.REQUIRED
-                    else -> UpdatePhase.IDLE
-                },
-            )
+            else -> withoutResultOfOtherChannel(state.copy(channel = value))
         }
     }
+
+    /**
+     * Ends a transfer that a channel change overtook. The candidate and the check result of the previous channel
+     * go, so that a retry checks the current channel instead of downloading the old candidate again. An error
+     * stays on screen for the user.
+     */
+    private fun afterTransferOfOtherChannel(value: UpdateUiState): UpdateUiState =
+        if (value.phase == UpdatePhase.ERROR) {
+            value.copy(candidate = null, lastResult = null)
+        } else {
+            withoutResultOfOtherChannel(value)
+        }
+
+    private fun withoutResultOfOtherChannel(value: UpdateUiState): UpdateUiState = value.copy(
+        visible = value.visible && (value.phase == UpdatePhase.UPDATED || value.blocked != null),
+        candidate = null,
+        lastResult = null,
+        phase = when {
+            value.phase == UpdatePhase.UPDATED -> UpdatePhase.UPDATED
+            value.blocked != null -> UpdatePhase.REQUIRED
+            else -> UpdatePhase.IDLE
+        },
+    )
 
     val lastResult: UpdateCheckResult?
         get() = state.lastResult

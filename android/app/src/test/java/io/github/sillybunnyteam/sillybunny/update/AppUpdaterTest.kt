@@ -535,6 +535,76 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun aCancelledDownloadAfterAChannelSwitchDoesNotOfferTheOldCandidateAgain() {
+        channelSwitchDuringDownload(apkStatus = 200) { subject, release ->
+            subject.later()
+            release.countDown()
+            await { subject.state.phase != UpdatePhase.DOWNLOADING }
+            assertEquals(UpdatePhase.IDLE, subject.state.phase)
+        }
+    }
+
+    @Test
+    fun aFailedDownloadAfterAChannelSwitchDoesNotOfferTheOldCandidateAgain() {
+        channelSwitchDuringDownload(apkStatus = 500) { subject, release ->
+            release.countDown()
+            await { subject.state.phase != UpdatePhase.DOWNLOADING }
+            assertEquals(UpdatePhase.ERROR, subject.state.phase)
+        }
+    }
+
+    private fun channelSwitchDuringDownload(
+        apkStatus: Int,
+        endTransfer: (AppUpdater, CountDownLatch) -> Unit,
+    ) {
+        UpdateTestServer().use { server ->
+            val downloadStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val apkPath = "/rc/${CoreTestFixtures.APK_NAME}"
+            val releasesJson = JSONArray().put(
+                CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url(apkPath)),
+            ).toString()
+            server.json("/rc/android-update.json", CoreTestFixtures.manifest(version = 3, prerelease = true).toString())
+            server.json("/releases", releasesJson)
+            server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 1).toString())
+            server.handle(apkPath) { exchange ->
+                downloadStarted.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                if (apkStatus == 200) {
+                    exchange.sendResponseHeaders(200, CoreTestFixtures.payload.size.toLong())
+                    exchange.responseBody.use { it.write(CoreTestFixtures.payload) }
+                } else {
+                    exchange.sendResponseHeaders(apkStatus, -1)
+                }
+            }
+
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"))
+                subject.enabled = false
+                subject.onLaunch()
+                await { subject.state.initialized }
+                subject.checkNow()
+                await { subject.state.phase == UpdatePhase.AVAILABLE }
+                subject.requestUpdate()
+                assertTrue(downloadStarted.await(10, TimeUnit.SECONDS))
+                assertEquals(UpdatePhase.DOWNLOADING, subject.state.phase)
+
+                subject.channel = AppUpdateChannel.STABLE
+                assertEquals(UpdatePhase.DOWNLOADING, subject.state.phase)
+                endTransfer(subject, release)
+
+                assertEquals(AppUpdateChannel.STABLE, subject.state.channel)
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+
+                subject.requestUpdate()
+                await { subject.lastResult == UpdateCheckResult.UpToDate }
+                assertEquals(1, server.requests.count { it == apkPath })
+            }
+        }
+    }
+
+    @Test
     fun disablingAutomaticChecksBeforeDeferralWindowCancelsPendingLaunchCheck() {
         UpdateTestServer().use { server ->
             server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 2).toString())
