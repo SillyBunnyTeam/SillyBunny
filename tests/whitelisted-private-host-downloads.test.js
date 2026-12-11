@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, tes
 import express from 'express';
 
 import { setConfigFilePath } from '../src/util.js';
+import { MODULE_RELOAD_TIMEOUT_MS } from './util/module-reload-timeout.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01]);
@@ -102,14 +103,14 @@ describe('a host that the operator put in whitelistImportDomains may be private'
 
         expect(reply.status).toBe(200);
         expect(fs.readFileSync(path.join(directories.assets, 'bgm', 'song.mp3')).equals(PNG_BYTES)).toBe(true);
-    });
+    }, MODULE_RELOAD_TIMEOUT_MS);
 
     test('POST /api/content/importURL returns the card bytes from the whitelisted localhost', async () => {
         const reply = await postJson('/api/content/importURL', { url: `${localhostBase}/card.png` });
 
         expect(reply.status).toBe(200);
         expect(reply.bytes.equals(PNG_BYTES)).toBe(true);
-    });
+    }, MODULE_RELOAD_TIMEOUT_MS);
 });
 
 describe('the whitelist stays the boundary', () => {
@@ -122,7 +123,7 @@ describe('the whitelist stays the boundary', () => {
         expect(reply.status).toBe(500);
         expect(fixtureHits).toEqual([`localhost:${fixturePort}/to-unlisted`]);
         expect(fs.existsSync(path.join(directories.assets, 'bgm', 'song.mp3'))).toBe(false);
-    });
+    }, MODULE_RELOAD_TIMEOUT_MS);
 
     test.each([
         ['a private address', () => `http://127.0.0.1:${fixturePort}/song.mp3`],
@@ -137,7 +138,7 @@ describe('the whitelist stays the boundary', () => {
         expect(importUrl.status).toBe(404);
         expect(fixtureHits).toEqual([]);
         expect(fs.existsSync(path.join(directories.assets, 'bgm', 'song.mp3'))).toBe(false);
-    });
+    }, MODULE_RELOAD_TIMEOUT_MS);
 
     test('fetchUntrustedUrl refuses a private address unless the caller allows it', async () => {
         await expect(fetchUntrustedUrl(`${localhostBase}/card.png`, { timeoutMs: 3000 })).rejects.toThrow(/private IP address/);
@@ -146,5 +147,22 @@ describe('the whitelist stays the boundary', () => {
         const allowed = await fetchUntrustedUrl(`${localhostBase}/card.png`, { timeoutMs: 3000, allowPrivateAddresses: true });
         expect(allowed.ok).toBe(true);
         expect(Buffer.from(await allowed.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
-    });
+    }, MODULE_RELOAD_TIMEOUT_MS);
+
+    test('concurrent cold fetchUntrustedUrl calls share one sequential transport load', async () => {
+        jest.resetModules();
+        const { setConfigFilePath: setFreshConfigFilePath } = await import('../src/util.js');
+        setFreshConfigFilePath(configPath);
+        const { fetchUntrustedUrl: coldFetchUntrustedUrl } = await import('../src/provider-url-validation.js');
+
+        const [first, second] = await Promise.all([
+            coldFetchUntrustedUrl(`${localhostBase}/cold-a.png`, { timeoutMs: 3000, allowPrivateAddresses: true }),
+            coldFetchUntrustedUrl(`${localhostBase}/cold-b.png`, { timeoutMs: 3000, allowPrivateAddresses: true }),
+        ]);
+
+        expect(first.ok).toBe(true);
+        expect(second.ok).toBe(true);
+        expect(Buffer.from(await first.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+        expect(Buffer.from(await second.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
+    }, MODULE_RELOAD_TIMEOUT_MS);
 });

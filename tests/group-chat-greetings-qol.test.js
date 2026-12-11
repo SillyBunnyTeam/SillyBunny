@@ -47,6 +47,194 @@ describe('group chat greetings QoL', () => {
         expect(timeline.indexOf('save')).toBeLessThan(timeline.indexOf('received'));
     });
 
+    test('emits CHARACTER_FIRST_MESSAGE_SELECTED once for the greeting a fresh group chat starts with, and saves the output a listener sets', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].data = { alternate_greetings: ['Alt from Alice.'] };
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            received.push({ keys: Object.keys(args).sort(), input: args.input, output: args.output, avatar: args.character.avatar });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            args.output = 'Greeting from an extension.';
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(received).toEqual([{ keys: ['character', 'input', 'output'], input: 'Hello from Alice.', output: '', avatar: 'alice.png' }]);
+        // The text is also the first swipe, so swiping away from the greeting and back shows it again.
+        expect(sandbox.saves[0].chat[1]).toMatchObject({
+            name: 'Alice',
+            mes: 'Greeting from an extension.',
+            swipe_id: 0,
+            swipes: ['Greeting from an extension.', 'Alt from Alice.'],
+        });
+        expect(sandbox.state.chat[0].mes).toBe('Greeting from an extension.');
+    });
+
+    test('runs the output of a listener through the regex pass that the other greetings go through', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].data = { alternate_greetings: ['Alt from Alice.'] };
+        sandbox.mocks.regex.getRegexedString.mockImplementation((text, placement) => `[regex ${placement}] ${text}`);
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => { args.output = 'Written by an extension.'; });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        const saved = sandbox.saves[0].chat[1];
+        expect(saved.mes).toMatch(/^\[regex \d+\] Written by an extension\.$/);
+        expect(saved.swipes[0]).toBe(saved.mes);
+        expect(saved.swipes[1]).toMatch(/^\[regex \d+\] Alt from Alice\.$/);
+    });
+
+    test('drops the greeting and aborts a fresh group chat load when the chat changed while a listener held the event', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        const seenAvatars = [];
+        const lifecycleEvents = [];
+        sandbox.eventSource.on(event_types.CHAT_CHANGED, () => lifecycleEvents.push('chat_changed'));
+        sandbox.eventSource.on(event_types.GROUP_CHAT_CREATED, () => lifecycleEvents.push('group_chat_created'));
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            seenAvatars.push(args.character.avatar);
+            entered();
+            await new Promise(resolve => { release = resolve; });
+        });
+
+        const opening = sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+        await listening;
+        sandbox.state.chatGeneration++;
+        sandbox.state.chat_metadata = { activeOtherChat: true };
+        release();
+        const opened = await opening;
+
+        expect(opened).toBe(false);
+        expect(seenAvatars).toEqual(['alice.png']);
+        expect(sandbox.state.chat).toEqual([]);
+        expect(sandbox.saves).toEqual([]);
+        expect(sandbox.state.chat_metadata).toEqual({ activeOtherChat: true });
+        expect(lifecycleEvents).toEqual([]);
+    });
+
+    test('ignores overlapping clicks on Add New Greeting while a greeting listener is still pending', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        let calls = 0;
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            calls++;
+            entered();
+            await new Promise(resolve => { release = resolve; });
+            args.output = 'Single greeting.';
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await listening;
+        sandbox.$('#group_add_greeting').trigger('click');
+        release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(calls).toBe(1);
+        expect(sandbox.state.chat).toHaveLength(before + 1);
+    });
+
+    test('drops the greeting of Add New Greeting when the group changed while a listener held the event', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async () => {
+            entered();
+            await new Promise(resolve => { release = resolve; });
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await listening;
+        sandbox.state.chatGeneration++;
+        release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(sandbox.state.chat).toHaveLength(before);
+    });
+
+    test('keeps the member greeting when a listener leaves output empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, () => {});
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Alice', mes: 'Hello from Alice.' });
+    });
+
+    test('a member with an empty first message still gets the event, and is skipped only when output stays empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push({ avatar: args.character.avatar, input: args.input });
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(received).toEqual([{ avatar: 'alice.png', input: '' }, { avatar: 'bob.png', input: 'Hello from Bob.' }]);
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Bob', mes: 'Hello from Bob.' });
+    });
+
+    test('a listener can supply the greeting of a member whose first message is empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push(args.character.avatar);
+            if (args.character.avatar === 'alice.png') args.output = 'Greeting that an extension wrote for Alice.';
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(received).toEqual(['alice.png']);
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Alice', original_avatar: 'alice.png', mes: 'Greeting that an extension wrote for Alice.' });
+    });
+
+    test('Add New Greeting takes the output of a listener for a member with an empty first message, and warns when there is none', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        sandbox.state.characters[1].first_mes = '';
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(sandbox.state.chat).toHaveLength(before);
+        expect(sandbox.mocks.toastr.warning).toHaveBeenCalled();
+
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => { args.output = 'Supplied for Bob.'; });
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(sandbox.state.chat.at(-1)).toMatchObject({ name: 'Bob', mes: 'Supplied for Bob.' });
+    });
+
+    test('Add New Greeting emits the event for the picked member and uses the output of a listener', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push({ input: args.input, avatar: args.character.avatar });
+            args.output = 'Group greeting for Bob.';
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const beforeLength = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(received).toEqual([{ input: 'Hello from Bob.', avatar: 'bob.png' }]);
+        expect(sandbox.state.chat).toHaveLength(beforeLength + 1);
+        expect(sandbox.state.chat.at(-1)).toMatchObject({ name: 'Bob', original_avatar: 'bob.png', mes: 'Group greeting for Bob.' });
+        expect(sandbox.saves.at(-1).chat.at(-1).mes).toBe('Group greeting for Bob.');
+    });
+
     test('starts new group branches with fresh integrity metadata', async () => {
         const sandbox = await createGroupChatsRuntime();
         const callOrder = [];

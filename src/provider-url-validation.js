@@ -237,6 +237,25 @@ export function discardUntrustedResponseBody(response) {
     }
 }
 
+/** @type {Promise<{ fetch: typeof import('node-fetch').default, requestWithNodeHttp: typeof import('./external-media-import.js').requestWithNodeHttp, getUntrustedRequestAgent: typeof import('./private-request-filter.js').getUntrustedRequestAgent }>|null} */
+let untrustedTransportPromise = null;
+
+// Load transport modules lazily so pure URL validators do not pull server config or util modules at import time.
+// external-media-import.js statically imports node-fetch and private-request-filter.js.
+// Share one sequential load in dependency order so overlapping dynamic imports do not fail in Jest's VM module linker.
+function loadUntrustedTransport() {
+    untrustedTransportPromise ??= (async () => {
+        const { default: fetch } = await import('node-fetch');
+        const { getUntrustedRequestAgent } = await import('./private-request-filter.js');
+        const { requestWithNodeHttp } = await import('./external-media-import.js');
+        return { fetch, requestWithNodeHttp, getUntrustedRequestAgent };
+    })().catch((error) => {
+        untrustedTransportPromise = null;
+        throw error;
+    });
+    return untrustedTransportPromise;
+}
+
 /**
  * Fetches an untrusted HTTP(S) URL with SSRF protection on both Node.js and Bun, manually checking every redirect hop.
  * Uses `requestWithNodeHttp` under Bun because Bun aliases `node-fetch` to its built-in `fetch`, which ignores `options.agent`.
@@ -265,16 +284,11 @@ export async function fetchUntrustedUrl(initialUrl, {
     let currentUrl = new URL(initialUrl.toString());
     await assertAllowedUntrustedUrl(currentUrl, validateUrl);
 
-    // Load fetch transport helpers lazily so pure URL validators do not pull server config or util modules at import time.
-    const [
-        { default: fetch },
-        { requestWithNodeHttp },
-        { getUntrustedRequestAgent },
-    ] = await Promise.all([
-        import('node-fetch'),
-        import('./external-media-import.js'),
-        import('./private-request-filter.js'),
-    ]);
+    const {
+        fetch,
+        requestWithNodeHttp,
+        getUntrustedRequestAgent,
+    } = await loadUntrustedTransport();
 
     // Bun aliases `node-fetch` to its built-in `fetch()`, which ignores `options.agent`, so Bun routes through `node:http`/`node:https`.
     const useNodeHttp = !requestImpl && typeof process.versions?.bun === 'string';
