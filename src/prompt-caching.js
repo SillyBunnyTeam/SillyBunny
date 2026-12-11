@@ -5,6 +5,16 @@ import { getConfigValue } from './util.js';
 export const MAX_ANTHROPIC_CACHE_BREAKPOINTS = 4;
 export const OPENROUTER_MODELS_CACHE_TTL_MS = 15 * 60 * 1000;
 export const OPENROUTER_MODELS_FAILURE_BACKOFF_MS = 30 * 1000;
+export const PROMPT_CACHING_DEFAULTS = Object.freeze({
+    claude: Object.freeze({
+        enableSystemPromptCache: false,
+        cachingAtDepth: -1,
+        extendedTTL: false,
+    }),
+    gemini: Object.freeze({
+        enableSystemPromptCache: false,
+    }),
+});
 
 const API_OPENROUTER = 'https://openrouter.ai/api/v1';
 const CACHEABLE_CLAUDE_BLOCK_TYPES = new Set([
@@ -44,17 +54,17 @@ export function normalizeCachingDepth(value) {
  * @returns {PromptCachingConfig}
  */
 export function getPromptCachingConfig() {
-    const extendedTTL = Boolean(getConfigValue('claude.extendedTTL', false, 'boolean'));
+    const extendedTTL = Boolean(getConfigValue('claude.extendedTTL', PROMPT_CACHING_DEFAULTS.claude.extendedTTL, 'boolean'));
 
     return {
         claude: {
-            enableSystemPromptCache: Boolean(getConfigValue('claude.enableSystemPromptCache', false, 'boolean')),
-            cachingAtDepth: normalizeCachingDepth(getConfigValue('claude.cachingAtDepth', -1, 'number')),
+            enableSystemPromptCache: Boolean(getConfigValue('claude.enableSystemPromptCache', PROMPT_CACHING_DEFAULTS.claude.enableSystemPromptCache, 'boolean')),
+            cachingAtDepth: normalizeCachingDepth(getConfigValue('claude.cachingAtDepth', PROMPT_CACHING_DEFAULTS.claude.cachingAtDepth, 'number')),
             extendedTTL,
             cacheTTL: extendedTTL ? '1h' : '5m',
         },
         gemini: {
-            enableSystemPromptCache: Boolean(getConfigValue('gemini.enableSystemPromptCache', false, 'boolean')),
+            enableSystemPromptCache: Boolean(getConfigValue('gemini.enableSystemPromptCache', PROMPT_CACHING_DEFAULTS.gemini.enableSystemPromptCache, 'boolean')),
         },
     };
 }

@@ -3,16 +3,13 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 
 import { sync as commandExistsSync } from 'command-exists';
 
+import { lockFileSync } from './file-lock.js';
 import { findNpmCli, getNpmCommand } from './npm-launcher.js';
 import { areSameCanonicalPath, isPathInside, realpathSyncWithFallback } from './path-containment.js';
 import { isServerPluginUpdateSupervised } from './server-plugin-update-ipc.js';
-
-const require = createRequire(import.meta.url);
-const lockfile = require('proper-lockfile');
 
 const SERVER_PLUGIN_UPDATE_API_VERSION = 1;
 export const SERVER_PLUGIN_RELEASE_MARKER = '.sillybunny-release.json';
@@ -371,12 +368,13 @@ function readUpdateLock(lockPath) {
 }
 
 export function acquireServerPluginUpdateMutex(updatesRoot) {
-    return lockfile.lockSync(updatesRoot, {
-        lockfilePath: path.join(updatesRoot, SERVER_PLUGIN_UPDATE_MUTEX),
-        realpath: false,
+    // Fail fast with ELOCKED so concurrent update requests receive 409 instead of blocking the event loop.
+    return lockFileSync({
+        filePath: updatesRoot,
+        lockPath: path.join(updatesRoot, SERVER_PLUGIN_UPDATE_MUTEX),
         stale: UPDATE_MUTEX_STALE_MS,
         update: UPDATE_MUTEX_STALE_MS / 3,
-        retries: 0,
+        maxWaitMs: 0,
     });
 }
 
@@ -722,8 +720,14 @@ export async function stageServerPluginRelease({
     env = process.env,
     lockOwnerPid = process.env.SILLYBUNNY_SUPERVISED === '1' ? process.ppid : process.pid,
 } = {}) {
-    const version = String(targetVersion ?? '').trim();
-    const pluginDirectoryName = String(directoryName ?? '').trim();
+    if (typeof targetVersion !== 'string') {
+        fail(400, 'invalid_version', 'targetVersion must be a stable X.Y.Z release version.');
+    }
+    if (typeof directoryName !== 'string') {
+        fail(400, 'invalid_directory', 'Server plugin directoryName is invalid.');
+    }
+    const version = targetVersion.trim();
+    const pluginDirectoryName = directoryName.trim();
     if (!parseVersion(version)) {
         fail(400, 'invalid_version', 'targetVersion must be a stable X.Y.Z release version.');
     }

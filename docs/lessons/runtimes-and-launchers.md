@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `src/server-admin-auto-stash.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -52,7 +52,7 @@
 
 ## Child processes that keep the listen port
 
-- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
+- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/server-admin-updater.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
 - **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
 - **Guard:** partial: `tests/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`); no test covers `GIT_OPTIONS`.
 
@@ -61,6 +61,12 @@
 - **Rule:** Every `simpleGit()` call in `src/` takes `...getAndroidAppGitOptions()` from `src/android-app-gate.js`. Write git long options in full (`--depth`, not `--dep`), and pass only `-c` keys that simple-git accepts (`GIT_OPTIONS` sets `gc.auto` and `maintenance.auto`).
 - **Why:** simple-git 4 removes inherited `GIT_*` variables that `allowEnvironment` does not name, so the app's git loses its exec path and CA bundle without the options. It also sets `GIT_TEST_DISALLOW_ABBREVIATED_OPTIONS` and refuses unsafe `-c` keys such as `core.sshCommand`.
 - **Guard:** partial: `tests/android-app-git-environment.test.js` checks ten fixed call sites in and outside the app; a new `simpleGit()` call is not found, and no test covers the option spelling or the `-c` keys.
+
+## A conflicting stash apply resolves in simple-git
+
+- **Rule:** Apply a stash entry by its SHA, not its position. Look for unmerged paths before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. If the apply fails, take it back out of the tree.
+- **Why:** On a conflict git exits 1 with output on stdout only, so simple-git resolves, and the tree keeps markers and files that make a later `git stash apply` fail.
+- **Guard:** partial: `tests/server-admin-auto-stash.test.js` (real git, this one call site); no test finds another unchecked `git.stash()`.
 
 ## Runtime parity checks
 

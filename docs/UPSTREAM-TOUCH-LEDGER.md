@@ -4273,7 +4273,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Upstream's `tryWriteFileSync` is seven lines around `write-file-atomic`, its `getVersion()` starts `simple-git` processes, and it has no payload summary. SillyBunny keeps file identity, recovers interrupted writes, reads git state from files, and logs counts instead of prompt text. |
 | Target seam | `src/durable-file-write.js`; `src/version-info.js`; `src/llm-payload-log.js`; `src/file-identity.js`. |
 | Adapter shape | Three marked re-exports in `util.js`, so that every importer, and upstream code that imports `tryWriteFileSync` or `getVersion` from `util.js`, keeps its import path. `util.js` holds none of this code. After a sync, delete upstream's `tryWriteFileSync`, `getVersion()` and their imports if they return. |
-| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation). No test names the payload summary. |
+| Protecting tests | `tests/util-durable-write.test.js` (durable, identity-preserving and recovery paths); `tests/util-write-atomic-fallback.test.js` (Windows retries and fallbacks); `tests/chat-save-fastpath-differential.test.js` (chat saves); `tests/perf-startup-webpack-version.test.js` (version cache); `tests/server-admin-android-gate.test.js` (cache invalidation); `tests/llm-payload-log.test.js` (payload log summary). |
 | Validation | 2026-12-09: root lint, unit suites, `check:server-types`, Bun and Node.js boots with `/version`, a settings save and a chat save. |
 | Rollback path | Move the code of each new file back into `src/util.js` in place of its re-export, restore the imports that the code needs (`write-file-atomic`, `file-identity.js`, `node:child_process`, `server-directory.js`, `node:util`), and delete the new files. |
 | Last reviewed | 2026-12-09, `refactor/thin-server-util`. |
@@ -4308,6 +4308,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Revert the `SillyBunny:` marked hunks in the five files, remove the TTS and wand-menu blocks from `tests/unit/perf-pollers-and-menus.test.js`, and remove the added prose-parity test in `tests/unit/message-prose-observers.test.js`. No stored settings or extension data format changes. |
 | Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
 | Owner | Client performance and UI integrator. |
+
+### `src/util.js` - resumable streaming response draining hooks
+
+| Field | Value |
+| --- | --- |
+| File | `src/util.js` [`pollStreamingRequestConnection()`, `forwardResumableFetchBody()`, `forwardFetchResponse()`] |
+| Area | Server-side resumable generation stream forwarding. |
+| Divergence reason | Upstream `forwardFetchResponse()` and `pollStreamingRequestConnection()` abort the provider stream as soon as the browser socket disconnects; SillyBunny keeps registered resumable generations draining until completion or explicit cancellation so a client reconnect can recover the reply. |
+| Target seam | `src/resumable-generations.js` |
+| Adapter shape | `pollStreamingRequestConnection()` returns a no-op stop function when `getResumableGeneration(request)` is active, and `forwardFetchResponse()` delegates active resumable streams to `forwardResumableFetchBody()` (wiring `generation.onCancel()` and mirroring writes to the Express response until upstream ends or cancels). |
+| Protecting tests | `tests/resumable-generations.test.js` (`forwardFetchResponse` resumable drain and cancel cases). |
+| Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, `tests/resumable-generations.test.js`, `tests/util.test.js`, `tests/unit/upstream-touch-ledger-format.test.js`. |
+| Rollback path | Remove the `SillyBunny:` marked resumable guards in `pollStreamingRequestConnection()` and `forwardFetchResponse()`, remove `forwardResumableFetchBody()`, and remove the `getResumableGeneration` import from `src/util.js`. No stored user data format changes. |
+| Last reviewed | 2026-12-11, `fix/server-admin-defects-and-updater`. |
+| Owner | Server runtime and streaming maintainer. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
