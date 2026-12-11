@@ -3037,6 +3037,11 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
     display: none !important;
 }
 
+/* An extension rule such as `html > body #CustomCSS-block > h4 { display: flex }` outranks `[hidden]`; the class and the attribute outrank that rule. */
+#CustomCSS-block > h4.sb-custom-css-compat-stub[hidden] {
+    display: none;
+}
+
 
 @media screen and (max-width: 768px) {
     .sb-desktop-setting {

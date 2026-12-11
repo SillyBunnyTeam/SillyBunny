@@ -6335,6 +6335,8 @@
                             </div>
                             <!-- SillyBunny: the Desktop and Mobile drawers of the Interface page are built as boxed lists by sillybunny-tabs.js (injectThemePicker) and placed by the Interface section order. -->
                             <div id="CustomCSS-block" class="inline-drawer wide100p flexFlowColumn sb-settings-subdrawer sb-settings-topdrawer-centered">
+                                <!-- SillyBunny: upstream draws the Custom CSS title as a heading here, and extensions (CSS Snippets) append their buttons to `#CustomCSS-block > h4`. This hidden heading keeps that seam; sillybunny-appearance.js moves what extensions append into the Custom CSS Window header. -->
+                                <h4 class="sb-custom-css-compat-stub" hidden aria-hidden="true"></h4>
                                 <div class="inline-drawer-toggle inline-drawer-header userSettingsInnerExpandable" title="Apply a custom CSS style to the whole SillyBunny interface." data-i18n="[title]Apply a custom CSS style to the whole SillyBunny interface.">
                                     <b><span data-i18n="Custom CSS">Custom CSS</span></b>
                                     <div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div>

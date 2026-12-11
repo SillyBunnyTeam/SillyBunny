@@ -1024,6 +1024,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-06, stylesheet cache-key bumps (Paper Texture rules removed). |
 | Owner | Refactor integrator. |
 
+### `public/index.html` - Custom CSS block heading for extensions
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#CustomCSS-block`: the drawer in place of the upstream heading `h4.title_restorable`; the hidden `h4.sb-custom-css-compat-stub`, first child of the block] |
+| Area | Customize > Appearance, the Custom CSS block. |
+| Divergence reason | Upstream draws the Custom CSS title as `#CustomCSS-block > h4`, and extensions such as CSS Snippets append their button to it and throw when it is missing. SillyBunny draws the block as a drawer with no such heading, so a hidden one keeps the seam. |
+| Target seam | `public/scripts/sillybunny-appearance.js` (`presentCustomCss` moves what extensions append to the stub into the header of the Custom CSS Window); `public/css/sillybunny-tabs.css` (hides the stub). |
+| Adapter shape | The stub is the first child of `#CustomCSS-block`. It carries `hidden`, `aria-hidden="true"` and the class `sb-custom-css-compat-stub`, and it holds no text. It does not carry `title_restorable`, so upstream rules give it no `display`. The ids `#customCSS` and `#CustomCSS-textAreaBlock` stay. |
+| Protecting tests | `tests/custom-css-window.e2e.js` (a button appended to the stub reaches the Window header: before and after Appearance is shown, and while the Window is open; the stub stays hidden and the header keeps only its own two controls). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `npm run check:frontend-budgets`, `tests/custom-css-window.e2e.js`, CSS Snippets installed, Chromium at 1440x900 and 390x844. |
+| Rollback path | Remove the stub, its rule in `sillybunny-tabs.css` and the stub observer in `presentCustomCss`. Extensions that append to `#CustomCSS-block > h4` then throw at start-up again. |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
 
 | Field | Value |

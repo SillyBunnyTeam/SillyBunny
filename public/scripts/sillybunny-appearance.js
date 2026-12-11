@@ -324,6 +324,24 @@ function presentCustomCss(container) {
 
     let dialog = null;
     let opening = false;
+
+    // Extensions that anchor to the upstream `#CustomCSS-block > h4` (CSS Snippets) append their buttons to the hidden
+    // stub, and they can do so after this page was built, so the stub is watched. The buttons join the other actions.
+    const stub = block.querySelector(':scope > .sb-custom-css-compat-stub');
+    const adoptStubChildren = () => {
+        const added = [...(stub?.children ?? [])];
+        if (!added.length) return;
+        const last = actions.at(-1);
+        if (last) last.after(...added);
+        else if (dialog?.isOpen) dialog.headerEnd.prepend(...added);
+        else field.expand.before(...added);
+        actions.push(...added);
+    };
+    if (stub) {
+        adoptStubChildren();
+        new MutationObserver(adoptStubChildren).observe(stub, { childList: true });
+    }
+
     const openRow = createButtonRow({
         label: t`Custom CSS`,
         arrow: true,
