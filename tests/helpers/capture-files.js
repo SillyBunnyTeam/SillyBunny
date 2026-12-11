@@ -52,7 +52,7 @@ export function cleanRunFiles(dir) {
 }
 
 /** The sidecar of a capture or baseline png: what was measured when it was taken. */
-export const sidecarPath = pngPath => pngPath.replace(/\.png$/, '.json');
+const sidecarPath = pngPath => pngPath.replace(/\.png$/, '.json');
 
 /** @param {string} pngPath @param {object} data */
 export function writeSidecar(pngPath, data) {

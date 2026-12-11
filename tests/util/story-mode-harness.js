@@ -4,7 +4,7 @@ import { ReadableStream, TextDecoderStream, TransformStream } from 'node:stream/
 import { TextEncoder, TextDecoder } from 'node:util';
 import { importScriptModule } from './script-harness.js';
 
-export function ensureWebStreamGlobals() {
+function ensureWebStreamGlobals() {
     if (typeof globalThis.ReadableStream === 'undefined') globalThis.ReadableStream = ReadableStream;
     if (typeof globalThis.TextDecoderStream === 'undefined') globalThis.TextDecoderStream = TextDecoderStream;
     if (typeof globalThis.TransformStream === 'undefined') globalThis.TransformStream = TransformStream;
@@ -34,7 +34,7 @@ export function ensureWebStreamGlobals() {
     }
 }
 
-export function buildStoryModeMocks({
+function buildStoryModeMocks({
     keepReal = [],
     promptManagerMocks = null,
     extraMocks = {},

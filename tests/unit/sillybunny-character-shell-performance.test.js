@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe('Characters tab shell', () => {
-    // Run real script.js and character-editor.js tests before importTabsModule registers sticky mocks for them.
+    // Run real script.js and sillybunny-character-editor.js tests before importTabsModule registers sticky mocks for them.
     test.each([
         ['edit', true], ['edit', false], ['create', true],
     ])('%s mode schedules one focus to #right-nav-panel and writes version once (switchMenu=%s)', async (mode, switchMenu) => {

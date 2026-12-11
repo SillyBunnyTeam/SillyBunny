@@ -7,9 +7,6 @@
  * timing track, so a trace of the same run can be cut at the slide.
  */
 
-/** A frame whose interval is at least this long has dropped a frame at 60 Hz (16.7 ms), with half a frame of slack. */
-export const LONG_FRAME_MS = 25;
-
 export async function installSlideProbe(page) {
     await page.evaluate(() => {
         // The slide is over when no page is covered or leaving. Reading the classes forces no style or layout, which
@@ -69,25 +66,4 @@ export async function installSlideProbe(page) {
             requestAnimationFrame(tick);
         });
     });
-}
-
-/**
- * @param {{ startedAt: number, stamps: number[] }} run
- * @returns {{ frames: number, firstFrameMs: number, p50: number, p95: number, max: number, long: number, slideMs: number }}
- *   `firstFrameMs` is the time from the trigger to the first frame, which includes building the incoming page.
- *   The intervals are the times between consecutive frames while the slide runs.
- */
-export function summarizeFrames({ startedAt, stamps }) {
-    const intervals = stamps.slice(1).map((stamp, index) => stamp - stamps[index]);
-    const sorted = [...intervals].sort((a, b) => a - b);
-    const at = share => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
-    return {
-        frames: stamps.length,
-        firstFrameMs: stamps[0] - startedAt,
-        p50: at(0.5),
-        p95: at(0.95),
-        max: sorted.at(-1) ?? 0,
-        long: intervals.filter(interval => interval >= LONG_FRAME_MS).length,
-        slideMs: stamps.at(-1) - startedAt,
-    };
 }

@@ -125,7 +125,7 @@ export function toInstructCaseId(presetName) {
  * @param {string} [contentDir]
  * @returns {ReadonlyArray<Readonly<{ id: string, instructPresetName: string, contextPresetName: string, filename: string }>>}
  */
-export function loadBundledInstructMatrix(contentDir = DEFAULT_CONTENT_DIR) {
+function loadBundledInstructMatrix(contentDir = DEFAULT_CONTENT_DIR) {
     const indexPath = path.join(contentDir, 'index.json');
     const indexEntries = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
 

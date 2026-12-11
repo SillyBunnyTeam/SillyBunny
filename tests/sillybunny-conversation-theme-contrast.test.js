@@ -9,7 +9,7 @@ import { rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
 // The text of Conversation Mode on every bundled theme, read from the stylesheets and the theme files without a browser:
 // the list (names and secondary text, at rest and on the selected row), the header (name and status line) and the details
 // window (secondary text and row text). DESIGN.md: row text, subtitles included, keeps 4.5:1, and secondary text takes
-// `--sb-input-placeholder`. The numbers match the browser audit of the list in review/phase6/list/theme-audit.json to 0.11.
+// `--sb-input-placeholder`.
 const themesDirectory = new URL('../default/content/themes/', import.meta.url);
 const themeFiles = readdirSync(themesDirectory).filter(file => file.endsWith('.json')).sort();
 const themes = themeFiles.map(file => JSON.parse(readFileSync(new URL(file, themesDirectory), 'utf8')));

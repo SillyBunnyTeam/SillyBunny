@@ -10,7 +10,7 @@
  * store of extension containers (each extension's own controls are inventoried through its subpage). Keyed by the surface id, by the
  * surface id and `#` and the state id, or by `extension:` and the container of an extension subpage.
  */
-export const SKIP_SELECTORS = Object.freeze({
+const SKIP_SELECTORS = Object.freeze({
     'settings.backend.sampling': ['.openai_logit_bias_list', '.logit_bias_list'],
     'settings.backend.editor': ['#completion_prompt_manager_list', '.sb-prompt-box'],
     'settings.backend.agents': ['.ica-agents-group'],
@@ -41,7 +41,7 @@ export const readyExtrasFor = surfaceId => [...(READY_EXTRAS[surfaceId] ?? [])];
  * the app writes them the first time a connection, a preset or a panel is used.
  * @type {readonly { path: RegExp, reason: string }[]}
  */
-export const IGNORED_PATHS = Object.freeze([
+const IGNORED_PATHS = Object.freeze([
     { path: /^accountStorage\.WelcomePage_GettingStarted$/, reason: 'the Getting Started checklist marks a step done when a connection or a preset changes' },
     { path: /^accountStorage\.StoryStringValidationCache$/, reason: 'a cache of the story string check, written when a context template is read' },
     { path: /^accountStorage\.WINavOpened$/, reason: 'remembers that the World Info panel was opened' },
@@ -73,7 +73,7 @@ export function skipSelectorsFor(surfaceId, stateId) {
  * expression) and, when it lists kinds, on the kind. `lands` says where the value goes when it is not the saved settings.
  * @type {readonly { identity: RegExp, kinds?: string[], reason: string, lands?: string }[]}
  */
-export const EXCEPTION_RULES = Object.freeze([
+const EXCEPTION_RULES = Object.freeze([
     {
         identity: /^#ui_language_select$/,
         reason: 'a change of language stores it and reloads the page, which ends the run',

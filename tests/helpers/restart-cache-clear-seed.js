@@ -106,7 +106,7 @@ export async function fetchRestartCacheClearCookies(baseURL) {
  * @param {string} baseURL
  * @returns {Promise<string>} Path to the written storage state file
  */
-export async function seedRestartCacheClearForUrl(baseURL) {
+async function seedRestartCacheClearForUrl(baseURL) {
     const statePath = restartCacheClearStatePath(baseURL);
     const cookies = await fetchRestartCacheClearCookies(baseURL);
     fs.writeFileSync(statePath, JSON.stringify({ cookies, origins: [] }));

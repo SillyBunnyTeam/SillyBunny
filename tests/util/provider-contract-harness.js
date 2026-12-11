@@ -30,7 +30,7 @@ export function testSecretFor(secretKey) {
     return `contract-secret-${secretKey}`;
 }
 
-export async function seedAllProviderSecrets(directories) {
+async function seedAllProviderSecrets(directories) {
     ensureDefaultConfigLoaded();
     const { SECRET_KEYS, SecretManager } = await import('../../src/endpoints/secrets.js');
     const manager = new SecretManager(directories);

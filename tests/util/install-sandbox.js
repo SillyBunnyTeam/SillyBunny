@@ -50,7 +50,7 @@ export async function assertSandboxedInstall(sandbox) {
 }
 
 /** Keeps the directory itself, because it can be the working directory and Windows cannot remove that. */
-export function emptyDirectory(directory) {
+function emptyDirectory(directory) {
     for (const entry of fs.readdirSync(directory)) {
         fs.rmSync(path.join(directory, entry), { recursive: true, force: true, maxRetries: 5 });
     }

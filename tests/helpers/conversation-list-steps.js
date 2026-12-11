@@ -12,7 +12,7 @@ export const ITEM = '.sb-conversation-list-item';
 export const SECTION = '.sb-conversation-list-section';
 export const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';
 export const MAIN_MENU = '[data-sb-conversation-action="open-main-menu"]';
-export const FOLDERS_ROUTE = '/api/sillybunny-conversation/folders';
+const FOLDERS_ROUTE = '/api/sillybunny-conversation/folders';
 const BASE_TIME = Date.UTC(2026, 8, 30, 12, 0, 0);
 const minutes = count => BASE_TIME + count * 60_000;
 
@@ -195,8 +195,8 @@ export function newFolderId() {
 }
 
 /**
- * Writes folders for a persona through the route, before or after the workspace opens. A page reads the file when the
- * workspace opens, so call this before `openConversationList()`; after it, call `readFoldersAgain()`.
+ * Writes folders for a persona through the route. A page reads the file when the workspace opens, so call this before
+ * `openConversationList()`.
  * @param {import('@playwright/test').Page} page
  * @param {string} personaId
  * @param {object[]} ops The operations of `/folders/update`.

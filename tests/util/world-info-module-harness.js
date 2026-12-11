@@ -133,7 +133,7 @@ export function createNoopJQuery() {
     return $;
 }
 
-export function ensureBrowserJQuery() {
+function ensureBrowserJQuery() {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
         const $ = createNoopJQuery();
         globalThis.$ = $;

@@ -308,9 +308,6 @@
         0 0 14px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent),
         0 0 5px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent);
     --sb-shadow-dialog-highlight: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
-    --sb-shadow-toast:
-        0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 60%, transparent),
-        0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 30%, transparent);
     /* The scrim keeps libadwaita's neutral shade ink in every theme. Themes set their shadow colour as a text glow,
        often in their accent colour, so a scrim mixed from it tints the page instead of dimming it. */
     --sb-dialog-backdrop-alpha: 0.5;

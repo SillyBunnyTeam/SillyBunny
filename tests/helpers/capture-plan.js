@@ -23,9 +23,9 @@ import {
 import { backendsOf, selectSurfaces, statesFor, validateSurfaces } from './surfaces/index.js';
 
 export const AS_FOUND = 'as-found';
-export const NAME_SEPARATOR = '__';
-export const CAPTURE_SETS = Object.freeze(['quick', 'full']);
-export const DEFAULT_CAPTURE_SET = 'quick';
+const NAME_SEPARATOR = '__';
+const CAPTURE_SETS = Object.freeze(['quick', 'full']);
+const DEFAULT_CAPTURE_SET = 'quick';
 /** The variant that a run boots in, and the only one of the quick set. */
 export const BASE_VARIANT_ID = 'normal-libadwaita';
 /** Long names are refused: the diff and actual files that Playwright derives from a name add a suffix, and file names stop at 255 bytes. */
@@ -34,7 +34,7 @@ export const MAX_NAME_LENGTH = 180;
  * The per-pixel colour distance above which a pixel counts as different: Playwright's `threshold`, a share of the largest YIQ
  * distance, squared into the limit 35215 x threshold^2, with no pixel allowed above it. The distance weighs the colour channels
  * unequally, so what 0.02 hides depends on the channel (see `hiddenLevels`): the noise at the corners of rounded boxes is
- * within it, and a change of a few levels in a text or border colour can be too. `sameButNotIdentical` is the second signal
+ * within it, and a change of a few levels in a text or border colour can be too. `sameNotIdentical` is the second signal
  * for what the threshold hides.
  */
 export const COLOUR_THRESHOLD = 0.02;
@@ -82,8 +82,8 @@ export function hiddenLevels(threshold = COLOUR_THRESHOLD) {
 export const NOISE_PIXELS = 3;
 
 /** A capture that is the same under the threshold but not identical is listed for review from this many differing pixels, or this many levels. */
-export const REVIEW_PIXELS = 20;
-export const REVIEW_LEVEL = 8;
+const REVIEW_PIXELS = 20;
+const REVIEW_LEVEL = 8;
 
 /**
  * Whether a difference that the comparison let pass should be looked at.
@@ -250,7 +250,7 @@ export function chooseScroller(candidates) {
 }
 
 /** The rows of the previous page that the next page repeats, so that a row cut by the edge of a page is seen whole on one of them. */
-export const PAGE_OVERLAP = 48;
+const PAGE_OVERLAP = 48;
 
 /**
  * The overlap of two pages for a scroller with a sticky or fixed header and footer of the given heights: they cover rows at the
@@ -361,7 +361,7 @@ export function selectCaptures(env = process.env, matrix = MATRIX) {
  * surface or its state has scrolled to. Later pages would repeat message rows, and the app measures a row's height only when it
  * comes into view, so the page offsets would differ from run to run.
  */
-export const UNPAGED_FAMILIES = Object.freeze(new Set(['chat']));
+const UNPAGED_FAMILIES = Object.freeze(new Set(['chat']));
 
 /**
  * How many pages of one surface a run captures.

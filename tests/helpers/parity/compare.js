@@ -23,8 +23,8 @@
  * then. The forms are named in the family's `forms`: a media query or an ancestor selector, read in the page.
  */
 
-export const SIZE_TOLERANCE = 1;
-export const LENGTH_TOLERANCE = 0.5;
+const SIZE_TOLERANCE = 1;
+const LENGTH_TOLERANCE = 0.5;
 
 const SIZE_PROPERTIES = new Set(['offsetWidth', 'offsetHeight', 'minHeight']);
 
@@ -38,9 +38,9 @@ const EXACT_PROPERTIES = new Set([
 const TEXT_ALIGN = { left: 'start', right: 'end', '-webkit-left': 'start', '-webkit-right': 'end' };
 
 /** `DESIGN.md` and `DESIGN.json` are the documents; `token` is a CSS custom property of the page; `census` is the most common value of the members. */
-export const CANONICAL_SOURCES = Object.freeze(['DESIGN.md', 'DESIGN.json', 'token', 'census']);
+const CANONICAL_SOURCES = Object.freeze(['DESIGN.md', 'DESIGN.json', 'token', 'census']);
 
-export const ALLOWLIST_KINDS = Object.freeze(['temporary', 'registered']);
+const ALLOWLIST_KINDS = Object.freeze(['temporary', 'registered']);
 
 export const TEMPORARY_REASON = 'outlier at the base';
 
@@ -434,7 +434,7 @@ export function entryProblems(entry, viewports = null) {
 export const entryKey = entry => [entry.family, entry.surface, entry.viewport, entry.part, entry.property, String(entry.value)].join('\u0000');
 
 /** A stable sort key, so that a generated allow-list does not depend on the order that tests finished in. */
-export const entrySortKey = entryKey;
+const entrySortKey = entryKey;
 
 const sortEntryList = entries => entries.sort((left, right) => (entrySortKey(left) < entrySortKey(right) ? -1 : entrySortKey(left) > entrySortKey(right) ? 1 : 0));
 

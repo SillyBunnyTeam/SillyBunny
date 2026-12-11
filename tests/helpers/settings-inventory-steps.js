@@ -20,7 +20,7 @@ export const EXTENSION_DETAIL = `${EXTENSIONS_PANEL} .sb-subpage-detail[aria-hid
  * The delay of the app's debounced save: `saveSettingsDebounced` waits `DEFAULT_SAVE_EDIT_TIMEOUT` (public/script.js), which is
  * `debounce_timeout.relaxed`, 1000 ms (public/scripts/constants.js). A control that saves by itself has saved within it.
  */
-export const SAVE_DEBOUNCE_MS = 1000;
+const SAVE_DEBOUNCE_MS = 1000;
 /** How long a change is watched for a save of the app's own, with no forced save: the debounce and a margin for a slow page. */
 export const SAVE_WATCH_MS = SAVE_DEBOUNCE_MS + 600;
 
@@ -196,7 +196,7 @@ function diffStorage(before, after) {
  * @param {() => Promise<void>} change
  * @param {{ watch?: boolean }} [options]
  */
-export async function observeChange(page, recorder, change, { watch = false } = {}) {
+async function observeChange(page, recorder, change, { watch = false } = {}) {
     await drainSaves(page);
     await flushSettings(page);
     const before = recorder.settings;
@@ -234,13 +234,13 @@ export async function observeChange(page, recorder, change, { watch = false } = 
 }
 
 /** Remembers the dialogs that are open, so that a dialog that a control opens can be told from the page the control is on. */
-export const markOpenDialogs = page => page.evaluate(() => window.__sbInventory.markDialogs());
+const markOpenDialogs = page => page.evaluate(() => window.__sbInventory.markDialogs());
 
 /**
  * Closes the dialogs that opened since `markOpenDialogs()` (a confirmation that a control asks for), so that one of them does not
  * cover every control that follows. Escape is a cancel in the app's dialogs.
  */
-export async function dismissOpenedDialogs(page) {
+async function dismissOpenedDialogs(page) {
     for (let attempt = 0; attempt < 4; attempt++) {
         if (!await page.evaluate(() => window.__sbInventory.openedDialogs())) {
             return;
@@ -268,7 +268,7 @@ export async function openSection(page, { surface, backend, stateId, viewport })
 }
 
 /** The element that scrolls a section, for `expandAll()`: the panel's scroller for a shell page, the root itself otherwise. */
-export const scrollerOf = root => (/^\[data-sb-panel="[^"]+"\]$/.test(root) ? `${root} .sb-shell-panel-scroller` : root);
+const scrollerOf = root => (/^\[data-sb-panel="[^"]+"\]$/.test(root) ? `${root} .sb-shell-panel-scroller` : root);
 
 /**
  * Turns on the enabling switch of every dependent set in a section (a group marked `data-sb-enabled-by`), through the switch the

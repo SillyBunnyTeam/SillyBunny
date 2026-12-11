@@ -10,7 +10,7 @@ export const ABOUT_LOGO = { size: 64, files: [[1, 'logo-64.png'], [2, 'logo.svg'
  * @param {[number, string][]} files
  * @param {number} ratio The device pixel ratio.
  */
-export function logoFileFor(files, ratio) {
+function logoFileFor(files, ratio) {
     return (files.find(([scale]) => scale >= ratio) ?? files.at(-1))[1];
 }
 

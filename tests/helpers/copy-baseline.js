@@ -15,14 +15,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomically, withFileLock } from './axe-baseline.js';
 
-export const COPY_BASELINE_VERSION = 1;
+const COPY_BASELINE_VERSION = 1;
 export const COPY_BASELINE_PATH = fileURLToPath(new URL('../fixtures/copy-baseline.json', import.meta.url));
-export const COPY_SECTIONS = Object.freeze(['upstream', 'sillybunny']);
+const COPY_SECTIONS = Object.freeze(['upstream', 'sillybunny']);
 export const COPY_UPDATE_VARIABLE = 'SURFACE_COPY_UPDATE';
 export const COPY_ALLOW_VARIABLE = 'SURFACE_COPY_ALLOW_SILLYBUNNY';
 export const COPY_FIXTURE_VARIABLE = 'SURFACE_COPY_FIXTURE';
 export const COPY_UPDATE_COMMAND = `${COPY_UPDATE_VARIABLE}=1 SURFACE_CHECKS=copy ~/bin/e2e -c playwright.audit.config.js audit/surface-audit.e2e.js (run from tests/)`;
-export const COPY_ALLOW_HINT = `Records may be added to the sillybunny section only with ${COPY_ALLOW_VARIABLE}=1 next to ${COPY_UPDATE_VARIABLE}=1.`;
+const COPY_ALLOW_HINT = `Records may be added to the sillybunny section only with ${COPY_ALLOW_VARIABLE}=1 next to ${COPY_UPDATE_VARIABLE}=1.`;
 
 /**
  * @typedef {object} CopyRecord
@@ -107,12 +107,12 @@ export function compareToCopyBaseline({ observed, baseline, units }) {
 }
 
 /** The records that an update would add to the `sillybunny` section: new ones, and ones that move there from `upstream`. */
-export const copySillybunnyAdditions = comparison => [
+const copySillybunnyAdditions = comparison => [
     ...comparison.added.filter(item => item.section === 'sillybunny').map(item => item.record),
     ...comparison.moved.filter(item => item.to === 'sillybunny').map(item => item.record),
 ];
 
-export function describeCopyRecord(record) {
+function describeCopyRecord(record) {
     return `${record.surface}${record.state ? ` state ${record.state}` : ''}: ${record.role} "${record.text}"${record.expected ? ` should be "${record.expected}"` : ' needs other words'} at ${record.target}`;
 }
 

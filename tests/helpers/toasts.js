@@ -19,9 +19,6 @@ export const TOAST_FORM_SELECTOR = '#sb-toast-overlay > .sb-form-toast:not(.sb-t
 /** An in-app notification: a structured message. */
 export const NOTIFICATION_FORM_SELECTOR = '#toast-container > .sb-form-notification';
 
-/** The selectors as code that runs in the page, where a spec's imports are not reachable. */
-export const TOAST_SELECTORS_IN_PAGE = { TOAST_CONTAINERS, TOAST_SELECTOR };
-
 /**
  * The toasts of either form whose text contains `text`.
  * @param {import('@playwright/test').Page} page

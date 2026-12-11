@@ -39,7 +39,7 @@ export const BASELINE_VERSION = 1;
 export const BASELINE_PATH = fileURLToPath(new URL('../fixtures/keyboard-baseline.json', import.meta.url));
 export const CLASSES = Object.freeze(['A', 'B', 'C']);
 /** The classes that the phase must leave empty. */
-export const OWN_CLASSES = Object.freeze(['A', 'B']);
+const OWN_CLASSES = Object.freeze(['A', 'B']);
 
 /** The six checks of the audit, and the kinds of gap that each reports. */
 export const KINDS = Object.freeze({

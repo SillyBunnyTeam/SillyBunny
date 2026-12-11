@@ -15,7 +15,7 @@
 import { expect } from '@playwright/test';
 import { prepareRules } from './compare.js';
 
-export const MAX_INSTANCES = 400;
+const MAX_INSTANCES = 400;
 
 /** How long a measurement must stay the same, and how long to wait for that, in milliseconds. */
 const QUIET_MS = 500;
@@ -67,7 +67,7 @@ async function quietRead(read) {
  *   selectors of the surface, and the cap of instances per part.
  * @returns {{ pointer: 'fine' | 'coarse', tokens: Record<string, string>, parts: Record<string, any> }}
  */
-export function measureInPage({ rootSelector, rules, ready, maxInstances }) {
+function measureInPage({ rootSelector, rules, ready, maxInstances }) {
     const hasShownText = node => {
         if (node.nodeType !== Node.TEXT_NODE || node.textContent.trim() === '') {
             return false;
@@ -242,7 +242,7 @@ export function measureInPage({ rootSelector, rules, ready, maxInstances }) {
  * @param {{ depth: number, limit: number }} options
  * @returns {string}
  */
-export function skeletonInPage(root, { depth, limit }) {
+function skeletonInPage(root, { depth, limit }) {
     const lines = [];
     const walk = (element, level) => {
         if (lines.length >= limit || level > depth) {

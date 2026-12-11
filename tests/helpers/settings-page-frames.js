@@ -36,7 +36,7 @@ export async function boot(page, { width, height, fontScale = 1, chatWidth = 55 
 export const sidebarWidth = (viewport, scale) => Math.min(Math.max(viewport * 0.25, 180 * scale), 280 * scale);
 
 /** libadwaita 1.10 `child_size_from_clamp`: the width an AdwClamp gives the room it is offered, floored on the curve and ceiled on the maximum. */
-export function adwClamp(available, max, threshold) {
+function adwClamp(available, max, threshold) {
     const lower = Math.min(threshold, max);
     const upper = lower + 3 * (max - lower);
     if (available <= lower) return available;

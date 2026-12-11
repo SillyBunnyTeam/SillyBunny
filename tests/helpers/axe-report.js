@@ -13,7 +13,7 @@ import { SECTIONS } from './axe-baseline.js';
 
 /** The tag groups of a result, in the order that a rule is put in the first one that it carries. */
 export const AXE_GROUPS = Object.freeze(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']);
-export const IMPACTS = Object.freeze(['critical', 'serious', 'moderate', 'minor']);
+const IMPACTS = Object.freeze(['critical', 'serious', 'moderate', 'minor']);
 const IMPACT_RANK = Object.fromEntries(IMPACTS.map((impact, index) => [impact, index]));
 
 /**

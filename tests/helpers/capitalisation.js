@@ -18,7 +18,7 @@ const PROTECTED_PHRASES = [
     'Guided Swipe', 'Guided Generations', 'Guided Response', 'Guided Correction', 'Guided Impersonate', 'Simple Send', 'Flush Guides',
 ];
 
-export const HEADER_ROLES = new Set(['heading', 'button', 'menu item', 'tooltip', 'accessible name', 'tab', 'row title', 'field label', 'dialog response']);
+const HEADER_ROLES = new Set(['heading', 'button', 'menu item', 'tooltip', 'accessible name', 'tab', 'row title', 'field label', 'dialog response']);
 // A toast title is an informal heading (HIG Toasts): a short sentence in sentence capitalisation, so it is read strictly: every word
 // after the first that is not a protected name or code is lower case.
 export const SENTENCE_ROLES = new Set(['row subtitle', 'caption', 'placeholder', 'check or radio label', 'drop-down item', 'body', 'toast title']);

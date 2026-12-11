@@ -889,10 +889,9 @@ inEngines(() => {
 
             const sendButtonBox = await page.locator('#send_but').boundingBox();
 
-            // Ratchet floor: today's composer renders the send target at
-            // --sb-composer-action-size (26px tall at this width). The mobile UX
-            // redesign raises this floor to 44px; until then this only guards
-            // against shrinking below the current shipped size.
+            // Ratchet floor: --sb-composer-action-size takes the touch target
+            // floor (--sb-density-floor) on a coarse pointer, so the send target
+            // measures 44px here. This only guards against shrinking below 24px.
             expect(sendButtonBox).not.toBeNull();
             expect(Math.min(sendButtonBox.width, sendButtonBox.height)).toBeGreaterThanOrEqual(24);
 

@@ -1,6 +1,6 @@
 /**
  * Test-only. An e2e spec injects this file into the app page. It fires, through the real `toastr`, the patterns that
- * extensions use (`research-extensions.md`), and keeps what the callbacks did in `window.__toastFormsCalls`.
+ * extensions use, and keeps what the callbacks did in `window.__toastFormsCalls`.
  * Every function returns data that Playwright can serialize.
  */
 (() => {
