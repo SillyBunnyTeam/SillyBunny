@@ -2828,14 +2828,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [`tabLeavesField` and the first lines of the message field's `keydown` handler]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [`#qr--modal-leaveHint` and `aria-describedby` on `#qr--modal-message`] |
+| File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindLeaveFieldKeys()` call and `leaveKeys.claimed()` in the message field's `keydown` handler]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [`#qr--modal-leaveHint` and `aria-describedby` on `#qr--modal-message`] |
 | Area | Moving the focus out of the Quick Reply editor's message field by keyboard. |
 | Divergence reason | Upstream makes Tab and Shift+Tab indent in the message field, so a keyboard user could never reach the controls below it. Ctrl+Tab belongs to the browser tab bar and may never reach the page. |
-| Target seam | none yet |
-| Adapter shape | Escape arms the field, and the next Tab or Shift+Tab moves the focus as usual. Any other key, and a blur, disarm it. The first Escape does not close the editor, and a second one does. The hint under the editor settings is a copy placeholder that the field names as its description. |
-| Protecting tests | `tests/quick-reply-editor.e2e.js` (Escape then Tab, Escape then Shift+Tab, the hint, and a Tab after another key). |
+| Target seam | `bindLeaveFieldKeys()` in `public/scripts/extensions/quick-reply/src/sillybunny-editor.js`. |
+| Adapter shape | One call before the field's `keydown` listener and one early return on `leaveKeys.claimed()`. Escape arms the field, and the next Tab or Shift+Tab moves the focus as usual. Ctrl+Tab and Ctrl+Shift+Tab move it where the page sees them. Any other key, a click, a change of text and a blur disarm it. The hint names the keys, and the field takes it as its description. |
+| Protecting tests | `tests/quick-reply-editor.e2e.js` (Escape then Tab and Shift+Tab, the hint, Ctrl+Tab, and the ways to disarm). |
 | Validation | 2026-12-11: `quick-reply-editor` in Chromium at 1440×900 and 390×844. |
-| Rollback path | Delete `tabLeavesField` and its two listeners in `QuickReply.js`, the hint and `aria-describedby` in `qrEditor.html`, and the test. |
+| Rollback path | Delete the `bindLeaveFieldKeys()` call and the early return in `QuickReply.js`, the hint and `aria-describedby` in `qrEditor.html`, and the tests. |
 | Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
 | Owner | UI overhaul integrator. |
 

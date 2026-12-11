@@ -20,7 +20,7 @@ import { QuickReplySet } from './QuickReplySet.js';
 import { getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
 import { ContextMenu } from './ui/ctx/ContextMenu.js';
 // SillyBunny: adopt the editor controls without changing live-apply or debugger semantics.
-import { adaptQuickReplyEditor } from './sillybunny-editor.js';
+import { adaptQuickReplyEditor, bindLeaveFieldKeys } from './sillybunny-editor.js';
 import { adoptQuickReplyRow } from '../../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the settings row of a quick reply is a shared entity row.
 
 // SillyBunny: cache qrEditor.html once per session instead of refetching with cache: 'no-store' on every open.
@@ -707,28 +707,10 @@ export class QuickReply {
                 }
                 return lineStart;
             };
-            // SillyBunny: Tab inserts a tab here, so the keyboard needs a way out of the field. Escape arms it, and the next Tab or Shift+Tab
-            // moves the focus as it does everywhere else; any other key disarms it. The first Escape does not close the editor, because it
-            // would take the focus away with it; a second Escape closes it as before. Ctrl+Tab is not handled here and is left to the browser.
-            let tabLeavesField = false;
-            message.addEventListener('blur', () => {
-                tabLeavesField = false;
-            });
+            // SillyBunny: Tab inserts a tab here, so the keyboard needs a way out of the field (Escape, then Tab; see bindLeaveFieldKeys).
+            const leaveKeys = bindLeaveFieldKeys(message, { isBusy: () => this.isExecuting, isCompletionOpen: () => Boolean(ac?.isActive) });
             message.addEventListener('keydown', async (evt) => {
-                if (this.isExecuting) return;
-                if (evt.key == 'Tab' && tabLeavesField) {
-                    tabLeavesField = false;
-                    return;
-                }
-                if (evt.key == 'Escape' && !evt.ctrlKey && !evt.shiftKey && !evt.altKey && !evt.isComposing && !tabLeavesField && !ac?.isActive) {
-                    tabLeavesField = true;
-                    evt.preventDefault();
-                    evt.stopPropagation();
-                    return;
-                }
-                if (!['Shift', 'Control', 'Alt', 'Meta'].includes(evt.key)) {
-                    tabLeavesField = false;
-                }
+                if (this.isExecuting || leaveKeys.claimed(evt)) return; // SillyBunny: the field's leave-by-keyboard keys are answered already.
                 if (evt.key == 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.altKey) {
                     // increase indent
                     evt.preventDefault();

@@ -1,6 +1,7 @@
 import { t } from '../../../i18n.js';
 import { createEntryRow, createRow, createSpinRow, createSwitchRow, moveCaption, releaseRowIds } from '../../../sillybunny-editor/rows.js';
 import { createSelectRow } from '../../../sillybunny-editor/select-row.js';
+import { FOCUSABLE_SELECTOR } from '../../../sillybunny-editor/page-chain.js';
 
 function textOf(node) {
     return node?.textContent.replace(/\s+/g, ' ').trim().replace(/[：:]$/, '').trim() ?? '';
@@ -136,4 +137,61 @@ export function adaptQuickReplyEditor(root) {
             adoptSwitch(chainedLabel);
         },
     };
+}
+
+const KEYS_THAT_ARE_NO_PRESS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
+/** Moves the focus to the Tab stop after (or before) `field` in its dialog, as Tab does where the field does not keep Tab. */
+function moveFocusFrom(field, backward) {
+    const scope = field.closest('dialog') ?? document;
+    const stops = [...scope.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => node === field
+        || (node.getClientRects().length > 0 && node.tabIndex >= 0 && !node.closest('[inert]')));
+    const index = stops.indexOf(field);
+    if (index < 0 || stops.length < 2) return;
+    stops[(index + (backward ? -1 : 1) + stops.length) % stops.length].focus();
+}
+
+/**
+ * The way out of a field that keeps Tab for itself (the message field of the editor indents with it). Escape arms the field, and the next
+ * Tab or Shift+Tab moves the focus as it does elsewhere; any other key, a click and a change of the text disarm it. The first Escape does
+ * not close the editor, a second one does. Ctrl+Tab and Ctrl+Shift+Tab move the focus too, where the browser lets the page see them.
+ * A key that an input method is composing with is left alone.
+ * @param {HTMLElement} field
+ * @param {{ isBusy?: () => boolean, isCompletionOpen?: () => boolean }} [options]
+ * @returns {{ claimed: (event: KeyboardEvent) => boolean }} Whether the field's own key handler must leave this key alone.
+ */
+export function bindLeaveFieldKeys(field, { isBusy = () => false, isCompletionOpen = () => false } = {}) {
+    let armed = false;
+    const claimed = new WeakSet();
+    const disarm = () => {
+        armed = false;
+    };
+    field.addEventListener('blur', disarm);
+    field.addEventListener('input', disarm);
+    field.addEventListener('pointerdown', disarm);
+    field.addEventListener('keydown', (event) => {
+        // Safari ends a composition with an Escape whose `isComposing` is already false and whose `keyCode` is 229.
+        if (isBusy() || event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Tab' && event.ctrlKey && !event.altKey && !event.metaKey) {
+            claimed.add(event);
+            disarm();
+            event.preventDefault();
+            moveFocusFrom(field, event.shiftKey);
+            return;
+        }
+        if (event.key === 'Tab' && armed) {
+            claimed.add(event);
+            disarm();
+            return;
+        }
+        if (event.key === 'Escape' && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && !armed && !isCompletionOpen()) {
+            armed = true;
+            claimed.add(event);
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+        if (!KEYS_THAT_ARE_NO_PRESS.has(event.key)) disarm();
+    });
+    return { claimed: event => claimed.has(event) };
 }
