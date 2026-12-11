@@ -312,5 +312,27 @@ inEngines(() => {
             await expect(archive.locator('.sb-dialog__close:visible').last()).toBeInViewport();
             await archive.locator('.sb-dialog__close:visible').last().click();
         });
+
+        test(`the ComfyUI editor's Add and Remove placeholder controls take the Tab key, Enter and Space at ${size}`, async ({ page }) => {
+            await bootMediaDialogs(page, viewport);
+            const comfy = await openComfyWorkflowEditor(page);
+            const add = comfy.getByRole('button', { name: 'Add Custom Placeholder', exact: true });
+            const custom = comfy.locator('#sd_comfy_workflow_editor_placeholder_list_custom > li');
+            await add.focus();
+            await expect(add).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect(custom).toHaveCount(1);
+            await page.keyboard.press('Space');
+            await expect(custom).toHaveCount(2);
+            await add.focus();
+            await page.keyboard.press('Tab');
+            const remove = custom.first().getByRole('button', { name: 'Remove Custom Placeholder', exact: true });
+            await expect(remove).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect(custom).toHaveCount(1);
+            // Removing the first of two placeholders leaves the second in the saved settings.
+            expect(await page.evaluate(async () => (await import('/scripts/extensions.js')).extension_settings.sd.comfy_placeholders.length)).toBe(1);
+            await page.keyboard.press('Escape');
+        });
     }
 });

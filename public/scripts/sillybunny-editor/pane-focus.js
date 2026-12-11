@@ -2,16 +2,17 @@
  * F6 and Shift+F6 move focus between the panes of the chat, as `GtkPaned::cycle-child-focus` does in a GNOME window.
  *
  * The order is the order on screen, from the start edge: in Conversation mode the conversation list, then the transcript, the
- * composer and the docked side panels that are open; in roleplay the transcript, the composer and the open side panels. A pane
- * that is not shown (the list in the one-page layout, a closed panel, a chat with no message) is skipped. From a place that is
- * in none of the panes (the top bar), F6 goes to the first pane and Shift+F6 to the last.
+ * composer, the docked side panels that are open and the floating windows that are shown; in roleplay the transcript, the composer,
+ * the open side panels and the floating windows. A pane that is not shown (the list in the one-page layout, a closed panel, a chat
+ * with no message) is skipped. From a place that is in none of the panes (the top bar), F6 goes to the first pane and Shift+F6 to
+ * the last.
  *
  * Loaded on the first press, because the key handler is a few lines in `sillybunny-message-actions.js` and a module of its own
  * at startup is one more request.
  */
 
 import { transcriptCurrent } from './list-focus.js';
-import { hasModalSurface } from './side-panel.js';
+import { floatingPanelTarget, hasModalSurface } from './side-panel.js';
 
 const PANEL_CONTENT_SELECTOR = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
 
@@ -52,6 +53,10 @@ function getPanes() {
     for (const panel of document.querySelectorAll('.sb-side-panel')) {
         panes.push(paneOf(panel, () => [...panel.querySelectorAll(PANEL_CONTENT_SELECTOR)]
             .find(control => isShown(control) && !control.matches('.sb-side-panel__icon-button')) ?? panel.querySelector('.sb-side-panel__close')));
+    }
+    // A floating window (the gallery, a popout) is a pane while it is shown, after the side panels, in page order.
+    for (const panel of document.querySelectorAll('#movingDivs > .draggable, #qr--popout')) {
+        panes.push(paneOf(panel, () => floatingPanelTarget(panel)));
     }
     return panes.filter(Boolean);
 }

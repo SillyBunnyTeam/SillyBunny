@@ -6,7 +6,7 @@ import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { bindHeaderLayout } from './dialog.js';
 import { returnFocusTo } from './page-chain.js';
 import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, isTextEntryElement, shouldSkipAutoFocus } from './touch-focus.js';
 
 export const SIDE_PANEL_STYLESHEET = {
     href: 'css/sillybunny-side-panel.css?v=20261122h',
@@ -374,9 +374,11 @@ let previouslyActivatedControl = null;
 let activationHistoryBound = false;
 let shortcutBound = false;
 let panelsHiddenByShortcut = [];
+/** For a floating panel: the control that opened it and the trigger of the menu that held that control, read when it took the focus. */
+const floatingOpeners = new WeakMap();
 
-// Menus that close when an item is chosen. #options is the composer Options menu, which has no ARIA role.
-const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options';
+// Menus that close when an item is chosen. #options and #extensionsMenu are the composer menus, which have no ARIA role.
+const MENU_SELECTOR = '[role="menu"], .sb-action-menu, #options, #extensionsMenu';
 const ACTIVATABLE_SELECTOR = 'button, a, [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
 // A menu item that opens a panel closes its menu, so the item is hidden when the panel closes. The
@@ -411,10 +413,45 @@ export function getMenuTriggerFor(opener) {
  * @param {Element} panel
  */
 export function returnFocusAfterFloatingClose(panel) {
-    const opener = [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
+    // The record made when the panel took the focus: the control that opened it, or the trigger of the menu that held that control.
+    const record = floatingOpeners.get(panel);
+    const recorded = [record?.opener, record?.menuTrigger].find(control => control instanceof HTMLElement && control.isConnected && control.getClientRects().length > 0);
+    const opener = recorded ?? [activatedControl, previouslyActivatedControl].find(control => control instanceof HTMLElement && !panel.contains(control)) ?? null;
     // The panel fades out while it still holds the focus, and `returnFocusTo()` leaves a focus that is not lost alone.
     if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
     returnFocusTo(opener, { fallback: document.getElementById('send_textarea'), container: opener?.parentElement ?? null });
+}
+
+/**
+ * The control that a floating panel (a moving-UI window) takes the focus on: the first shown control of its body, `prefer` first
+ * (the selector that `focusFloatingPanel()` was given for this panel), and Close when the body has none. A text field comes last,
+ * because Escape closes a panel and a field takes that key first.
+ * @param {HTMLElement} panel
+ * @returns {HTMLElement|null}
+ */
+export function floatingPanelTarget(panel) {
+    const usable = element => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !shouldSkipAutoFocus(element);
+    const controls = [...panel.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)].filter(usable);
+    const body = controls.filter(control => !control.closest('.panelControlBar, .dragClose'));
+    const prefer = floatingOpeners.get(panel)?.prefer;
+    return (prefer ? body.find(control => control.matches(prefer)) : null) ?? body.find(control => !isTextEntryElement(control)) ?? body[0] ?? controls[0] ?? null;
+}
+
+/**
+ * Moves the focus into a floating panel that the user has just opened, as `openSidePanel()` does for a side panel, and records
+ * the control that opened it for `returnFocusAfterFloatingClose()`. A panel that opens on its own, such as one that a saved
+ * setting opens at load, is not given the focus: do not call this for it.
+ * @param {Element|null} panel
+ * @param {{ prefer?: string }} [options] A selector for the control that the user is expected to use first.
+ */
+export function focusFloatingPanel(panel, { prefer = '' } = {}) {
+    if (!(panel instanceof HTMLElement)) return;
+    floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl), prefer });
+    // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.
+    requestAnimationFrame(() => {
+        if (!panel.isConnected || panel.contains(document.activeElement)) return;
+        floatingPanelTarget(panel)?.focus({ preventScroll: true });
+    });
 }
 
 function requireFiniteNumber(value, name, { allowZero = true } = {}) {
@@ -1402,5 +1439,6 @@ globalThis.SillyBunnySidePanels = {
     isSidePanelElement,
     closeTopmostSidePanelOnEscape,
     returnFocusAfterFloatingClose,
+    focusFloatingPanel,
     refreshSidePanelLayout,
 };

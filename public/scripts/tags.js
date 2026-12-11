@@ -1411,9 +1411,11 @@ function appendTagToList(listElement, tag, { removable = false, isFilter = false
 
     tagElement.find('.tag_name').text(tag.name);
     let removeButton = tagElement.find('.tag_remove');
-    // SillyBunny: keep tag-removal transports keyboard-operable on migrated surfaces.
-    if (removable && listElement[0]?.closest('.sb-editor-sheet, .sb-character-list')) {
-        const button = $('<button type="button" class="tag_remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>');
+    // SillyBunny: every removable chip has a named button for its remove control, so the keyboard and assistive technology reach it. The
+    // migrated surfaces draw the small cross; the others keep the circled cross of the template.
+    if (removable) {
+        const icon = listElement[0]?.closest('.sb-editor-sheet, .sb-character-list') ? 'fa-xmark' : 'fa-circle-xmark';
+        const button = $(`<button type="button" class="tag_remove"><i class="fa-solid ${icon}" aria-hidden="true"></i></button>`);
         button.attr('aria-label', t`Remove`);
         removeButton.replaceWith(button);
         removeButton = button;

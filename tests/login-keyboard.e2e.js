@@ -11,6 +11,8 @@ async function openLogin(page) {
         const pathname = new URL(route.request().url()).pathname;
         if (pathname === '/api/users/list') return route.fulfill({ json: USERS });
         if (pathname === '/api/users/login') return route.fulfill({ status: 403, json: { error: 'Incorrect credentials' } });
+        if (pathname === '/api/users/recover-step1') return route.fulfill({ json: {} });
+        if (pathname === '/api/users/recover-step2') return route.fulfill({ status: 403, json: { error: 'Incorrect code' } });
         return route.fallback();
     });
     await page.goto('/login.html', { waitUntil: 'domcontentloaded' });
@@ -50,4 +52,44 @@ test.describe('the login page, by keyboard', () => {
         await page.locator('#loginButton').click();
         await expect(page.getByRole('alert')).toHaveText('Incorrect credentials');
     });
+
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        test(`the Login, Send and Cancel buttons are Tab stops that Enter and Space press at ${viewport.width}px`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await openLogin(page);
+            await page.locator('#userList .userSelect').first().focus();
+            await page.keyboard.press('Enter');
+            const alert = page.locator('#errorMessage');
+
+            const login = page.locator('#loginButton');
+            await expect(login).toHaveAccessibleName('Login');
+            await page.locator('#userPassword').focus();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#recoverPassword')).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(login).toBeFocused();
+            await expect(login).toHaveCSS('outline-style', 'solid');
+            await page.keyboard.press('Enter');
+            await expect(alert).toHaveText('Incorrect credentials');
+            await page.evaluate(() => { document.getElementById('errorMessage').textContent = ''; });
+            await page.keyboard.press('Space');
+            await expect(alert).toHaveText('Incorrect credentials');
+
+            await page.locator('#recoverPassword').click();
+            await expect(page.locator('#passwordRecoveryBlock')).toBeVisible();
+            await page.locator('#newPassword').focus();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#sendRecovery')).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator('#cancelRecovery')).toBeFocused();
+            await page.evaluate(() => { document.getElementById('errorMessage').textContent = ''; });
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.press('Space');
+            await expect(alert).toHaveText('Incorrect code');
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Enter');
+            await expect(page.locator('#passwordRecoveryBlock')).toBeHidden();
+            await expect(page.locator('#passwordEntryBlock')).toBeVisible();
+        });
+    }
 });

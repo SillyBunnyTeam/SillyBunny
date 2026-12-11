@@ -91,6 +91,11 @@ const a11yRules = {
             element.removeAttribute('role');
             return;
         }
+        // SillyBunny: a chip that holds a shown remove control and has no action of its own is a label for that control, which is the button.
+        if (element.matches('.tag:not(.actionable, .clickable-action, .interactable)') && element.querySelector('.tag_remove:not([style*="display: none"])')) {
+            element.removeAttribute('role');
+            return;
+        }
         element.setAttribute('role', 'button');
     },
     [`${composerControlSelectors}, ${topBarControlSelectors}`]: (element) => {

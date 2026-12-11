@@ -226,6 +226,20 @@ function onCancelRecoveryClick() {
 }
 
 /**
+ * SillyBunny: this page loads no keyboard layer, so a div that has a click handler needs its own Tab stop, and Enter and Space act as a click.
+ * @param {JQuery<HTMLElement>} $button The element to make a button
+ */
+function makeKeyboardButton($button) {
+    $button.attr({ role: 'button', tabindex: '0' });
+    $button.on('keydown', function (evt) {
+        if (evt.key === 'Enter' || evt.key === ' ') {
+            evt.preventDefault();
+            $(this).trigger('click');
+        }
+    });
+}
+
+/**
  * Configures the login page for normal login.
  * @param {import('../../src/users').UserViewModel[]} userList List of users
  */
@@ -244,15 +258,9 @@ function configureNormalLogin(userList) {
         userBlock.append($('<span></span>').addClass('userName').text(user.name));
         userBlock.append($('<small></small>').addClass('userHandle').text(user.handle));
         userBlock.on('click', () => onUserSelected(user));
-        // SillyBunny: the card is a button for the keyboard and for assistive technology; Enter and Space act as a click.
+        // SillyBunny: the card is a button for the keyboard and for assistive technology.
         // Its name comes from its text (the user's name and handle), so a label cannot differ from what is shown.
-        userBlock.attr({ role: 'button', tabindex: '0' });
-        userBlock.on('keydown', (evt) => {
-            if (evt.key === 'Enter' || evt.key === ' ') {
-                evt.preventDefault();
-                userBlock.trigger('click');
-            }
-        });
+        makeKeyboardButton(userBlock);
         $('#userList').append(userBlock);
     }
 }
@@ -300,6 +308,8 @@ function configureDiscreetLogin() {
     }
     document.getElementById('shadow_popup').style.opacity = '';
     $('#cancelRecovery').on('click', onCancelRecoveryClick);
+    // SillyBunny: the three buttons of the form take a Tab stop and Enter and Space, as the user cards do.
+    makeKeyboardButton($('#loginButton, #sendRecovery, #cancelRecovery'));
     $(document).on('keydown', (evt) => {
         if (evt.key === 'Enter' && document.activeElement.tagName === 'INPUT') {
             if ($('#passwordRecoveryBlock').is(':visible')) {

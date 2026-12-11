@@ -1503,12 +1503,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             className: 'sb-prompt-properties-dialog',
             initialFocus: () => heading,
         });
-        dialog.header.querySelector('.sb-dialog__title')?.replaceWith(heading);
-        heading.classList.add('sb-dialog__title');
+        dialog.adoptTitle(heading);
         const closeButton = dialog.header.querySelector('.sb-dialog__close');
         closeButton?.setAttribute('aria-label', t`Close Prompt Properties`);
         closeButton?.setAttribute('title', t`Close Prompt Properties`);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         propertyDialog = dialog;
         dialog.closed.then(() => {
             if (propertyDialog !== dialog) return;
