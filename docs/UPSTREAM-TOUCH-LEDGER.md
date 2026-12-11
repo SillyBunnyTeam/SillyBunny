@@ -488,14 +488,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/assets/index.js` [`callGenericPopup()` of the character browser: `tier: 'window'`, `title`]; `public/scripts/extensions/assets/style.css` [marked rules: asset card titles]; `public/scripts/extensions/stable-diffusion/index.js` [`Popup` of the ComfyUI workflow editor: `tier: 'window'`, `title`]; `public/scripts/extensions/stable-diffusion/style.css` [marked rules: workflow editor] |
+| File | `public/scripts/extensions/assets/index.js` [`callGenericPopup()` of the character browser: `tier: 'window'`, `title`]; `public/scripts/extensions/assets/style.css` [marked rules: asset card titles]; `public/scripts/extensions/stable-diffusion/index.js` [`Popup` of the ComfyUI workflow editor: `tier: 'window'`, `title`; the custom placeholder remove control is a button]; `public/scripts/extensions/stable-diffusion/comfyWorkflowEditor.html` [the Add placeholder control is a button]; `public/scripts/extensions/stable-diffusion/style.css` [marked rules: workflow editor] |
 | Area | Assets character browser and ComfyUI workflow editor. |
 | Divergence reason | Upstream opens the asset browser and the ComfyUI workflow editor as popups sized for desktop. SillyBunny gives them explicit Window tiers, so their long content scrolls in the shared frame and fits phones. |
 | Target seam | Shared Popup frame (`public/scripts/sillybunny-editor/popup-frame.js`) plus the feature-local editor styles. |
 | Adapter shape | Window tiers are set without replacing source content or changing results. The existing Characters title is reused, asset card titles are constrained within their cards, ComfyUI workflow saves stay on the existing route, and the JSON textarea stays the editor scroller. |
 | Protecting tests | `tests/window-media-dialogs.e2e.js` (asset downloads and workflow reads and saves intercepted); `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/character-import.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/mobile-shell-smoke.e2e.js`. |
 | Validation | 2026-10-22: root and `tests/` lint, `git diff --check`, `npm run check:frontend-budgets`, full Jest, Chromium e2e of window media, Chat Archive, dialog tiers and popup scroll. |
-| Rollback path | Remove the `tier: 'window'` and `title` options from the `callGenericPopup()` call in `assets/index.js` and the `Popup` call in `stable-diffusion/index.js`. Delete the marked rules in `assets/style.css` and `stable-diffusion/style.css`. Drop `tests/window-media-dialogs.e2e.js`. |
+| Rollback path | Remove the `tier: 'window'` and `title` options from the `callGenericPopup()` call in `assets/index.js` and the `Popup` call in `stable-diffusion/index.js`; remove the `interactable` class, `role` and `aria-label` of the two placeholder controls in `stable-diffusion/index.js` and `comfyWorkflowEditor.html`. Delete the marked rules in `assets/style.css` and `stable-diffusion/style.css`. Drop `tests/window-media-dialogs.e2e.js`. |
 | Last reviewed | 2026-10-27, PR #870. |
 | Owner | UI overhaul integrator. |
 
