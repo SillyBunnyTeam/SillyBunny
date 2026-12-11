@@ -729,9 +729,17 @@ describe('server plugin release manager', () => {
         tempDirectories.push(probeDir);
         let shortRoot = probeDir;
         if (rawTempDir.toLowerCase() === nativeTemp.toLowerCase()) {
-            const shortProbe = spawnSync('cmd.exe', ['/d', '/c', `for %I in ("${probeDir}") do @echo %~sI`], { encoding: 'utf8' });
+            const shortProbe = spawnSync(
+                'cmd.exe',
+                ['/d', '/c', 'for %I in ("%SB_PROBE_DIR%") do @echo %~sI'],
+                {
+                    encoding: 'utf8',
+                    windowsVerbatimArguments: true,
+                    env: { ...process.env, SB_PROBE_DIR: probeDir },
+                },
+            );
             const candidate = shortProbe.stdout.trim();
-            if (shortProbe.status === 0 && candidate) {
+            if (shortProbe.status === 0 && candidate && fs.existsSync(candidate)) {
                 shortRoot = candidate;
             }
         }
@@ -770,7 +778,10 @@ describe('server plugin release manager', () => {
             pluginsRoot: longPluginsRoot,
             pluginPath,
         });
-        discardStagedServerPluginRelease(staged);
+        expect(recoverInterruptedServerPluginUpdates(shortPluginsRoot)).toEqual([staged.transactionId]);
+        expect(fs.existsSync(staged.stagingRoot)).toBe(false);
+        expect(fs.existsSync(staged.lockPath)).toBe(false);
+        expect(fs.existsSync(staged.journalPath)).toBe(false);
     });
 
     test('refuses a plugin nested inside a parent Git repository or reporting an invalid toplevel', async () => {

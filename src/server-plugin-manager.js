@@ -583,7 +583,7 @@ function assertManagedDirectory(parentPath, directoryName) {
 
 function canonicalizeExistingPath(targetPath) {
     const trimmed = typeof targetPath === 'string' ? targetPath.trim() : '';
-    if (!trimmed) {
+    if (!trimmed || !path.isAbsolute(trimmed)) {
         return null;
     }
 
@@ -594,7 +594,7 @@ function canonicalizeExistingPath(targetPath) {
     }
 }
 
-function areSameCanonicalPath(leftPath, rightPath) {
+export function areSameCanonicalPath(leftPath, rightPath) {
     const left = canonicalizeExistingPath(leftPath);
     const right = canonicalizeExistingPath(rightPath);
     if (!left || !right) {
