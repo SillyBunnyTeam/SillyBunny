@@ -342,7 +342,7 @@ describe('loadBannerStyles', () => {
             const loadStylesheetAsync = jest.fn().mockResolvedValueOnce(undefined);
             window.SillyBunnyAssets = { loadStylesheetAsync };
             await expect(loadBannerStyles()).resolves.toBeUndefined();
-            expect(loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261205a', { id: 'deferred-editor-shell-css' });
+            expect(loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261211k7', { id: 'deferred-editor-shell-css' });
 
             loadStylesheetAsync.mockRejectedValueOnce(new Error('network error'));
             await expect(loadBannerStyles()).resolves.toBeUndefined();
