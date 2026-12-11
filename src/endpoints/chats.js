@@ -279,7 +279,7 @@ process.on('exit', () => {
 });
 
 
-// SillyBunny: callers and tests import these helpers from this endpoint.
+// SillyBunny: other server files and tests import these names from this endpoint, so they stay exported here although the code sits in its own module.
 export {
     clearActiveDeferredChatPreWrites,
     createFragmentSearchMatcher,
