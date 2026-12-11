@@ -38,7 +38,6 @@ const ANCESTOR_DEPTH = 8;
  * @property {string} surface Id of a surface of the registry.
  * @property {string} [state] Id of one of its states.
  * @property {RingCheck[]} checks
- * @property {string} [noFirefox] Why Firefox does not run the case: what its engine does that the case cannot wait out.
  */
 
 export const RING_VIEWPORTS = ['1440x900', '390x844'];

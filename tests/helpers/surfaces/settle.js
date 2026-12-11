@@ -53,6 +53,10 @@ export async function settle(page, { root = 'body', timeout = 5000 } = {}) {
             const timing = animation.effect?.getComputedTiming?.();
             return target && timing && Number.isFinite(timing.endTime)
                 && (animation.playState === 'running' || animation.playState === 'pending')
+                // A closed settings drawer keeps its controls in the DOM under `content-visibility: hidden`, which skips their rendering.
+                // Firefox never starts a transition there (it stays `pending`, with no start time), Chromium finishes it; either way the
+                // element has no box, so no measured box waits on it.
+                && (typeof target.checkVisibility !== 'function' || target.checkVisibility())
                 && scopes().some(scope => scope.contains(target));
         });
         const describe = animation => {
