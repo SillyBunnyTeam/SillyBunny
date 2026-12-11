@@ -55,7 +55,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
 | `src/endpoints/backends/**`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-request-errors.js`, `src/util.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js` | [Provider connections and requests](lessons/provider-connections.md) |
 | `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
-| `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/extensions/**` | [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) |
+| `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/extensions/**` | [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) |
 | `public/css/**`, `public/style.css` | [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md)<br>[CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md)<br>[UI hot paths, long lists and containment](lessons/ui-performance.md) |
 | `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-home/header-fit.js` | [Bars and fit decisions](lessons/bars-and-fit-decisions.md) |
 | `public/scripts/sillybunny-home/**`, `public/css/sillybunny-home.css`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-login-art.js` | [Home page and art in the app](lessons/home-and-art-in-the-app.md) |
@@ -126,7 +126,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (6): popovers, pickers, glyph boxes, context-menu key, secondary click
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
-- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (14): adopted controls, hover text, extension rows, sprites
+- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (16): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (12): row handlers, keyboard moves, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (7): label checker, locale keys, placeholders, button forms

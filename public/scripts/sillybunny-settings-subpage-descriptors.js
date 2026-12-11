@@ -352,11 +352,6 @@ function collectExtensionRows(body) {
 /**
  * Reads the title an extension gave its own container.
  *
- * The title is the text of the drawer's toggle, and specifically of the element the extension used
- * to say its name. The rest of the toggle is icon glyphs and, in some cases, a help marker the
- * extension appends. Falls back to the toggle's own text when the extension used none of the usual
- * elements, and returns an empty string rather than a paragraph when there is no drawer at all.
- *
  * @param {HTMLElement} container
  * @returns {string}
  */
@@ -364,36 +359,109 @@ function readExtensionLabel(container) {
     const drawer = container.classList.contains('inline-drawer')
         ? container
         : container.querySelector('.inline-drawer');
-    const toggle = drawer?.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
+
+    return drawer instanceof HTMLElement ? readDrawerTitle(drawer) : '';
+}
+
+/**
+ * The title a drawer's toggle displays, as the row label and the detail page both read it.
+ * They match on this one reader, so they cannot disagree. Returns an empty string rather than a
+ * paragraph when there is no toggle at all.
+ *
+ * @param {HTMLElement} drawer
+ * @returns {string}
+ */
+export function readDrawerTitle(drawer) {
+    const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
     if (!(toggle instanceof HTMLElement)) {
         return '';
     }
 
-    const title = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
-    const source = title instanceof HTMLElement ? title : toggle;
+    return readOwnText(findDrawerTitleElement(toggle));
+}
 
-    return readOwnText(source);
+const DRAWER_NON_TITLE_SELECTOR = 'a, button, input, select, textarea, [role="button"], .menu_button, .right_menu_button';
+
+/**
+ * Whether `element` sits inside a link or control beneath `root`, excluding `root` itself because an extension toggle
+ * can be authored as a `<button>`.
+ *
+ * @param {Element|null} element
+ * @param {HTMLElement} root
+ * @returns {boolean}
+ */
+function isInsideNonTitle(element, root) {
+    for (let cursor = element; cursor && cursor !== root; cursor = cursor.parentElement) {
+        if (cursor.matches(DRAWER_NON_TITLE_SELECTOR)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The element of a drawer toggle that says the extension's name.
+ *
+ * The rest of the toggle is icon glyphs, a note the extension may add beside the name, and in some
+ * cases a help marker. A bold or heading element wins over a wrapper: an extension that groups its
+ * name and its note in one `span` or `div` has the name in the bold element inside it, and the
+ * wrapper's text would join the two. Falls back to the wrapper, then to the toggle itself.
+ *
+ * @param {HTMLElement} toggle
+ * @returns {HTMLElement}
+ */
+export function findDrawerTitleElement(toggle) {
+    const named = findLeadingNameElement(toggle);
+    if (named instanceof HTMLElement) {
+        return named;
+    }
+
+    const wrapper = [...toggle.querySelectorAll(':scope > span')]
+        .find(span => !span.matches(DRAWER_NON_TITLE_SELECTOR) && readOwnText(span).length > 0) ?? null;
+
+    return wrapper ?? toggle;
+}
+
+/**
+ * The first bold or heading element of a root, when no text outside a link or control stands before it and it is not
+ * part of a link or control. A help marker `<a><b>?</b></a>`, a leading button, and a tag in the middle of a name
+ * (`Name <strong>(beta)</strong>`) are not the name.
+ *
+ * @param {HTMLElement} root
+ * @returns {HTMLElement|null}
+ */
+function findLeadingNameElement(root) {
+    const first = [...root.querySelectorAll('b, strong, h3, h4')]
+        .find(element => !isInsideNonTitle(element, root) && readOwnText(element).length > 0);
+    if (!first) {
+        return null;
+    }
+
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node && first.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING; node = texts.nextNode()) {
+        if (node.nodeValue?.trim() && !isInsideNonTitle(node.parentElement, root)) {
+            return null;
+        }
+    }
+
+    return first;
 }
 
 /**
  * The text an element shows under its own name.
  *
- * A title often carries a help marker (an anchor wrapping a `?` glyph) that documents the card
- * rather than naming it. Reading it into the label puts a stray character after the name that the
- * page then repeats in every list row, so links are left out.
+ * A title often carries a help marker (an anchor wrapping a `?` glyph) or sits beside a header control that documents
+ * or acts on the card rather than naming it, so links and interactive controls are left out.
  *
  * @param {HTMLElement} element
  * @returns {string}
  */
 function readOwnText(element) {
     let text = '';
-    for (const node of element.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        if (!isInsideNonTitle(node.parentElement, element)) {
             text += node.nodeValue ?? '';
-            continue;
-        }
-        if (node instanceof HTMLElement && !node.closest('a')) {
-            text += node.textContent ?? '';
         }
     }
 
