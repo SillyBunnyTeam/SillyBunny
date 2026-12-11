@@ -84,7 +84,7 @@
 
 - **Rule:** Leave a newline and `<>:"|?*` out of fixture file names on Windows. In a git test, read a committed link from the link or from the plain file that holds its target.
 - **Why:** Windows rejects those characters in a name, and Git for Windows writes a link as a plain file when `core.symlinks` is off, so `readlinkSync` fails with `EINVAL`.
-- **Guard:** none: only the Windows unit job meets them.
+- **Guard:** none: Linux and macOS runs pass with either form; only the Windows unit job fails.
 
 ## Android update tests and the build versionCode
 

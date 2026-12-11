@@ -73,7 +73,7 @@ describe('mapSillyBunnyVersionToStEquivalent', () => {
     });
 });
 
-describe('SILLYBUNNY_TO_ST_MINOR table', () => {
+describe('SILLYBUNNY_TO_ST_MINOR_BY_MAJOR table', () => {
     test('documents current SB-to-ST minor mapping', () => {
         // SB 1.6.x tracks ST 1.18.x
         expect(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[1][6]).toBe(18);
