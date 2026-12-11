@@ -195,6 +195,10 @@ inEngines(() => {
                     await page.locator(`${form.item}[aria-posinset="${place}"] ${AVATARS[form.name]}`).click();
                     await expect(zoomed).toHaveCount(1);
                     expect(await readZoomed()).toEqual(fromMenu);
+
+                    // It is the same window, so its own Close button works as well.
+                    await page.locator('.zoomed_avatar[forChar] .dragClose').click();
+                    await expect(zoomed).toHaveCount(0);
                 });
 
                 test('View Avatar is offered only where the avatar zooms', async ({ page, baseURL }) => {
