@@ -421,6 +421,7 @@ import {
     createMessageUpdateQueue,
     createMobileViewportObserver,
     createOffscreenMessageTracker,
+    createShellWheelRouter,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
@@ -2744,121 +2745,11 @@ function getMobileViewportScrollHandler() {
     };
 }
 
-function isVerticallyScrollableElement(element) {
-    if (!(element instanceof HTMLElement)) {
-        return false;
-    }
-
-    const style = getComputedStyle(element);
-    const canScrollY = style.overflowY === 'auto' || style.overflowY === 'scroll' || style.overflowY === 'overlay';
-
-    return canScrollY && element.scrollHeight - element.clientHeight > 1;
-}
-
-function hasScrollableWheelTarget(target, boundaryElement) {
-    if (!(target instanceof Element)) {
-        return false;
-    }
-
-    const chatNode = chatElement[0];
-
-    for (let element = target; element && element !== boundaryElement; element = element.parentElement) {
-        if (element === chatNode || isVerticallyScrollableElement(element)) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-const CHAT_SHELL_WHEEL_SURFACE_SELECTOR = '#sheld, #chat_wrapper, #form_sheld, #top-bar, #send_form';
-
-function getChatShellWheelBoundary(target) {
-    if (!(target instanceof Element)) {
-        return null;
-    }
-
-    return target.closest(CHAT_SHELL_WHEEL_SURFACE_SELECTOR);
-}
-
-function isInteractiveShellWheelTarget(target) {
-    if (!(target instanceof Element)) {
-        return false;
-    }
-
-    return Boolean(target.closest([
-        '#left-nav-panel',
-        '#right-nav-panel',
-        '.popup',
-        'dialog',
-        '.scrollableInner',
-        '.inline-drawer-content',
-        '.select2-container',
-        'input',
-        'textarea',
-        'select',
-        'button',
-        'a',
-        '[contenteditable="true"]',
-    ].join(',')));
-}
-
-function getWheelDeltaYPixels(event, scrollElement) {
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-        return event.deltaY * scrollElement.clientHeight;
-    }
-
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-        return event.deltaY * 16;
-    }
-
-    return event.deltaY;
-}
-
-function routeShellWheelToChat(event) {
-    const chatNode = chatElement[0];
-
-    if (!(chatNode instanceof HTMLElement) || event.defaultPrevented || event.ctrlKey || event.metaKey) {
-        return;
-    }
-
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-        return;
-    }
-
-    if (event.target instanceof Node && chatNode.contains(event.target)) {
-        return;
-    }
-
-    const shellBoundary = getChatShellWheelBoundary(event.target);
-    if (!shellBoundary) {
-        return;
-    }
-
-    if (isInteractiveShellWheelTarget(event.target)) {
-        return;
-    }
-
-    if (hasScrollableWheelTarget(event.target, shellBoundary)) {
-        return;
-    }
-
-    const maxScrollTop = Math.max(0, chatNode.scrollHeight - chatNode.clientHeight);
-    if (maxScrollTop <= 0) {
-        return;
-    }
-
-    const currentScrollTop = chatNode.scrollTop;
-    const nextScrollTop = clamp(currentScrollTop + getWheelDeltaYPixels(event, chatNode), 0, maxScrollTop);
-
-    if (Math.abs(nextScrollTop - currentScrollTop) < 1) {
-        return;
-    }
-
-    clearChatLoadBottomLock();
-    chatNode.scrollTop = nextScrollTop;
-    event.preventDefault();
-}
+// SillyBunny: the router for wheel events over the shell chrome lives in the lifecycle module. The chrome listeners in the init function below use it.
+const routeShellWheelToChat = createShellWheelRouter({
+    getChatElement: () => chatElement[0],
+    onRouted: () => clearChatLoadBottomLock(),
+});
 
 function disposeMobileChatViewportObserver() {
     mobileChatViewportObserver?.dispose();
