@@ -590,6 +590,8 @@ export function bindTranscriptFocus(container, {
         const size = total() || all.length;
         if (role && container.getAttribute('role') !== role) container.setAttribute('role', role);
         if (!container.hasAttribute('aria-label')) container.setAttribute('aria-label', label);
+        // Firefox makes a box that scrolls a Tab stop of its own, which would stand before the current message.
+        if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
         all.forEach((item, index) => {
             const place = position(item, index);
             const name = nameOf(item);
