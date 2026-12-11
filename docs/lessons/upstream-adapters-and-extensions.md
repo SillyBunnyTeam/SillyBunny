@@ -1,12 +1,18 @@
 # Adapters for upstream controls and extensions
 
-**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
 
 ## Upstream elements that extensions append to
 
 - **Rule:** When a change removes an upstream element that extensions append to (`#CustomCSS-block > h4`), keep a hidden element that the same selector finds, and move what extensions append to it, also later, into the new surface.
 - **Why:** An extension that finds no anchor throws at start-up, and what it appends to a retired block is hidden with the block.
 - **Guard:** partial: `tests/custom-css-window.e2e.js` (a button appended to the heading reaches the Window header, early, late and while the Window is open); the other anchors have no test, for example `#UI-presets-block > h4`, which `presentTheme` retires.
+
+## Upstream slash commands and the explicit-save editor draft
+
+- **Rule:** An upstream slash command that changes a group (`/member-up`, `/member-remove`) acts on `selected_group`, writes the live group and saves it, as `runGroupMemberCommand` does. It never reads `editorDraft`, `openGroupId` or the editor's member actions.
+- **Why:** The draft changes nothing until the user saves it. `openGroupId` is null after a list click, and after a group switch it names the other group.
+- **Guard:** partial: `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group), `tests/group-editor-member-lists.e2e.js` (a saved reorder); the other group commands have no test.
 
 ## Wrappers that Backend source rules show and hide
 

@@ -3518,6 +3518,33 @@ export async function runGroupMemberActionByChid(chid, action) {
     await runGroupMemberAction(action, member);
 }
 
+/**
+ * Runs an upstream member slash command (`/member-up`, `/member-down`, `/member-remove`, `/member-enable`,
+ * `/member-disable`) on the selected group.
+ * SillyBunny: upstream changes the selected group and saves it. The explicit-save editor draft is not a path for a command,
+ * because a command that only edits the draft changes nothing until the user saves, and the draft can belong to another group.
+ * @param {number} chid Character index of the member
+ * @param {'up'|'down'|'remove'|'enable'|'disable'} action
+ * @returns {Promise<void>}
+ */
+export async function runGroupMemberCommand(chid, action) {
+    const avatar = characters[Number(chid)]?.avatar;
+    const group = groups.find(x => x.id === selected_group);
+    if (!avatar || !group) return;
+
+    const from = Array.isArray(group.members) ? group.members.indexOf(avatar) : -1;
+    const changed = action === 'up' || action === 'down'
+        ? moveGroupMember(group, from, action === 'down' ? from + 1 : from - 1)
+        : applyMemberAction(group, action, avatar);
+    if (!changed) return;
+
+    await editGroup(group.id, true, false);
+    // An editor that holds this group keeps the user's unsaved edits and adopts the rest, as a reselect does.
+    if (isGroupEditorOwner(group.id)) reconcileEditorDraft(group);
+    updateGroupAvatar(group);
+    await eventSource.emit(event_types.GROUP_UPDATED);
+}
+
 // SillyBunny: use DOM identity and the originating list so re-rendered controls
 // regain focus in the sheet or its HTML-only popout, never in a newer session.
 function captureGroupMemberFocus(member) {

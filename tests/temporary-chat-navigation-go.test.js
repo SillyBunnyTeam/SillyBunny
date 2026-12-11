@@ -186,6 +186,7 @@ async function loadGoCommand({ flushResult = true } = {}) {
         selected_group: null,
         getGroupMembers: jest.fn(() => []),
         runGroupMemberActionByChid: jest.fn(),
+        runGroupMemberCommand: jest.fn(),
     }));
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
         chat_completion_sources: {},

@@ -669,6 +669,51 @@ test('off-page /member-disable preserves the visible native pagination page', as
     await expect(members.first()).toHaveClass(/disabled/);
 });
 
+test('/member-up changes and saves the group that a list click opened, with its editor never loaded', async ({ page }) => {
+    await page.route('**/api/chats/group/info', route => route.fulfill({ json: {} }));
+    await page.route('**/api/chats/group/get', route => route.fulfill({ json: [{ chat_metadata: { tainted: true } }] }));
+    await page.route('**/api/chats/group/save', route => route.fulfill({ json: { result: 'ok' } }));
+    await page.goto('/');
+    await page.waitForFunction(() => !document.getElementById('preloader'));
+    // The page keeps the group in memory only; the route stubs above keep the maintainer server untouched.
+    const fixture = await page.evaluate(async () => {
+        const app = await import('/script.js');
+        const groupChats = await import('/scripts/group-chats.js');
+        if (app.characters.length < 2) return null;
+        const members = app.characters.slice(0, 2).map(character => character.avatar);
+        const group = {
+            id: 'member-command-qa',
+            name: 'qa-member-command-group',
+            members,
+            disabled_members: [],
+            member_models: {},
+            avatar_url: '',
+            chat_id: 'member-command-qa-chat',
+            chats: ['member-command-qa-chat'],
+            activation_strategy: 0,
+            generation_mode: 0,
+            allow_self_responses: false,
+            hideMutedSprites: false,
+        };
+        groupChats.groups.push(group);
+        (window.__sbMemberListFixtures ??= { groups: [], baselines: [], tags: [], tagMaps: [] }).groups.push(group.id);
+        // A click on the group in the list opens it without loading the editor.
+        await groupChats.openGroupById(group.id, { switchMenu: false });
+        return { members, second: app.characters[1].name };
+    });
+    // eslint-disable-next-line playwright/no-skipped-test -- Keep fixtures in memory; never create user character files just to fill a group.
+    test.skip(!fixture, 'Requires two existing test characters');
+
+    await page.evaluate(async (name) => {
+        const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
+        await executeSlashCommandsWithOptions(`/member-up ${name}`);
+    }, fixture.second);
+
+    const reordered = [fixture.members[1], fixture.members[0]];
+    await expect.poll(() => persistenceRequests.get(page).at(-1)?.members).toEqual(reordered);
+    expect(await page.evaluate(async () => (await import('/scripts/group-chats.js')).groups.find(group => group.id === 'member-command-qa').members)).toEqual(reordered);
+});
+
 test('group row tags are capped at three chips plus the overflow count', async ({ page }) => {
     await openCreateGroup(page, false);
     const fixture = await openFixtureGroup(page, { tagCount: 5 });

@@ -237,6 +237,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/group-chats.js'), () => ({
     selected_group: null,
     getGroupMembers: () => [],
     runGroupMemberActionByChid: noopAsync,
+    runGroupMemberCommand: noopAsync,
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/personas.js'), () => ({ user_avatar: '' }));
 await jest.unstable_mockModule(resolvePublic('scripts/variables.js'), () => ({ registerVariableCommands: noop, resolveVariable: () => '' }));
