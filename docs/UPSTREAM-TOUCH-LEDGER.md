@@ -22,7 +22,7 @@ To find the entries for a file, search this document for its path. Every entry n
 | File | Every upstream-origin file that the entry changes, as a path, with the function, selector or block that carries the change in brackets. |
 | Area | The part of the product. At most 15 words. |
 | Divergence reason | Why SillyBunny must differ from upstream here. At most 50 words. |
-| Target seam | The SillyBunny modules that own the behaviour; `planned: <module>` for a module a planned change creates; `none: permanent hook (<reason>)` for a hook that stays in the upstream file; or `none yet` with the open question. At most 40 words. |
+| Target seam | The SillyBunny modules that own the behaviour; `planned:` and the module in words for a module a planned change creates (a path only once it exists); `none: permanent hook` and the reason in brackets for a hook that stays in the upstream file; or `none yet` with the open question. At most 40 words. |
 | Adapter shape | What is in each upstream file because of this entry, so that a person can restore it after a conflict. At most 100 words, and 20 more for each upstream file after the fifth. |
 | Protecting tests | The tests that fail when the divergence is lost: at most ten paths, with a few words each. At most 80 words. |
 | Validation | The latest validation: its date and its commands or checks. At most 30 words. |
@@ -736,7 +736,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/story-mode-request-controls.test.js` (Stop during reasoning; chat change after Stop); `tests/server-generation-commit.e2e.js` (Stop during reasoning); `tests/generation-lifecycle-wiring.test.js`; `tests/pathfinder-streaming-origin.test.js`; `tests/resumable-generation-frontend.test.js`. |
 | Validation | 2026-10-29: root and `tests/` lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js` on a Bun server at 1440x900 and 390x844. |
 | Rollback path | Remove the `finalizeStoppedMessage()` call from `stopGeneration()` and the method. A stopped reply is then unsaved and stays in the thinking state. `#isOriginMessage()` can stay. Saved chats need no change. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - temporary response lengths
@@ -766,7 +766,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/story-mode-request-controls.test.js`; `tests/google-model-request.test.js`; `tests/gemini-interactions.test.js`; `tests/prompt-converters.test.js`. |
 | Validation | 2026-11-04: lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js`, Bun and Node.js boots, browser replay against a local Gemini stub. |
 | Rollback path | Remove the two `warnsOnGenerationLengthFinish()` branches, `providerLengthFinish`, the cut-off handling in `chat-completions.js`, the two `timeout: 0` options and the Gemini 4 branch in `getGemini3ThinkingLevel()`. No persistent data. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Generation lifecycle owner. |
 
 ### `src/endpoints/backends/chat-completions.js` - Gemini long decode
@@ -806,12 +806,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/endpoints/chats.js` [`trySaveChat()` rotates the integrity token; normal and group save routes return it]; `public/script.js` [`applyQueuedChatIntegrity`, `rememberQueuedChatIntegrity`: store the returned token after saves]; `public/scripts/group-chats.js` [`applyQueuedGroupChatIntegrity`]; `public/scripts/extensions.js` [debounced metadata save checks `getChatGeneration()`] |
 | Area | Chat persistence and data-loss prevention. |
 | Divergence reason | SillyBunny rejects stale cross-device chat saves instead of last-write-wins overwrites that destroy newer messages. |
-| Target seam | Client token queues in `script.js` and `group-chats.js`: `public/scripts/chat-save-guard.js` (no plan item yet). Token rotation in `trySaveChat()`: `none: permanent hook` (one step in the upstream save function). |
+| Target seam | Client token queues in `script.js` and `group-chats.js`: `none yet`. Open question: move the near-identical queues into `public/scripts/chat-save-guard.js`, which holds two abort-reason helpers today? Token rotation in `trySaveChat()`: `none: permanent hook` (one step in the upstream save function). |
 | Adapter shape | `trySaveChat()` rotates chat metadata integrity; normal and group save routes return the new token; the client stores it in the active chat metadata after a successful save; debounced metadata saves are bound to the active chat generation. |
 | Protecting tests | `tests/chat-integrity-rotation.test.js`; manual two-instance stale-save smoke before release. |
 | Validation | 2026-08-11: `chat-integrity-rotation.test.js` and `chat-save-guard.test.js`, `node --check` of the four files, lint, Node.js and Bun server smoke. |
 | Rollback path | Revert the integrity rotation response contract and the client adoption to the earlier per-load integrity behaviour. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `src/endpoints/files.js`, `src/endpoints/chats.js`, `src/endpoints/groups.js`, `src/endpoints/vectors.js`, and `src/endpoints/assets.js` - user folder paths and route errors
@@ -826,7 +826,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/route-guards-scenarios.test.js`; `tests/route-guards-rows.test.js` (rows use the hostile file name harness in `tests/util/hostile-file-names-*.js`); `tests/base64-atomic-writes.test.js` (its `util.js` mock must export `isPathUnderParent`). |
 | Validation | 2026-11-05: the two route-guard suites and the suites that load these routers, lint, one request per guard on Bun 1.4.4 and Node 24.22.1 scratch servers. |
 | Rollback path | Revert the hunks in the five files. Delete `tests/route-guards-scenarios.test.js` and `tests/route-guards-rows.test.js`. Remove `isPathUnderParent` from the `util.js` mock in `tests/base64-atomic-writes.test.js`. No stored data or settings change. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `public/index.html`, `public/style.css`, `public/css/mobile-styles.css`, `public/script.js`, and `public/scripts/group-chats.js` - group chat branch creation
@@ -836,12 +836,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and member greeting before the first save; `applyFirstMessageSelectedEvent`]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
 | Area | Chat lifecycle and mobile shell. |
 | Divergence reason | The Start new chat menu already flushes saves and clears the chat, so the group branch creator must not run a second navigation-save guard that can abort and repaint the chat. New group branches need fresh integrity metadata, a member greeting before the first save, and a greeting action beside Speak Now. |
-| Target seam | planned: the group speaker bar and greetings module (wave 1 follow-ups, PR 10) takes the greeting code. The `chatAlreadyPrepared` and `newlyCreated` options are `none: permanent hook` (options on upstream functions). |
+| Target seam | planned: the group speaker bar and greetings module takes the greeting code. The `chatAlreadyPrepared` and `newlyCreated` options are `none: permanent hook` (options on upstream functions). |
 | Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `getGroupGreetingMember` emits `CHARACTER_FIRST_MESSAGE_SELECTED` for each member in turn, an empty one too, until one has text; a non-empty `output` goes through the AI-output regex and replaces the text and the first swipe. When the group or chat changes during the event, the greeting loop and fresh-chat load abort without saving. Add New Greeting emits too. |
 | Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload, stale-load abort and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
 | Validation | 2026-12-11: `tests/group-chat-greetings-qol.test.js`, root and `tests/` lint, unit suite. |
 | Rollback path | Revert the state-based fresh-chat detection, option plumbing, `newlyCreated` hint and `applyFirstMessageSelectedEvent` greeting event path to restore the earlier `createNewGroupChat(groupId)` flow. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/sillybunny-tabs.js` - shell chat controls, menu layout and character drawer (fork seam reference)
@@ -1166,12 +1166,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/openai.js` [inline select picker block: `modelIdSearchControlState`, `sb-inline-select-picker-*` classes]; `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
 | Area | Settings and mobile shell. |
 | Divergence reason | Touch browsers open Select2 search as a keyboard-only field. The OpenRouter and API model and provider selects must avoid it and keep their native select values and change handlers. |
-| Target seam | planned: a model picker module for `openai.js` (wave 1 follow-ups, PR 10) takes the inline select picker. The `textgen-models.js` click handler is `none: permanent hook` (one document listener). |
+| Target seam | planned: a model picker module for `openai.js` takes the inline select picker. The `textgen-models.js` click handler is `none: permanent hook` (one document listener). |
 | Adapter shape | The inline picker is a thin DOM adapter around the existing `<select>` elements. It dispatches native `change` and `input` events, so the settings logic stays authoritative. |
 | Protecting tests | The OpenAI and textgen settings unit tests where they apply. Browser smoke of the OpenRouter model, provider and quantization menus on mobile, and Select2 parity on desktop. |
 | Validation | `node --check public/scripts/openai.js`, `node --check public/scripts/textgen-models.js`, `git diff --check`, mobile browser smoke of the OpenRouter model, provider and quantization menus. |
 | Rollback path | Remove the inline picker binding. Restore the Select2 and native select initialisation of the mobile branch. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -1216,7 +1216,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/openai-impersonate-defaults.test.js`, `tests/guided-generations-steering.test.js` |
 | Validation | `npm run test:unit --prefix tests -- openai-impersonate-defaults.test.js guided-generations-steering.test.js`, `node --check public/scripts/openai.js`, `node --check public/script.js`, live impersonate smoke when API access exists. |
 | Rollback path | Restore the empty-string behaviour of the impersonation prompt and prefill. Remove the prompt-manager guard. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/index.html`, `default/content/settings.json`, `default/content/presets/openai/Default.json`, `src/endpoints/backends/text-completions.js`, and `public/scripts/textgen-settings.js` - Chat Completion and Text Completion context and response defaults
@@ -1261,7 +1261,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/story-mode-request-controls.test.js` (five `generateRaw` AI Horde cases: context, response length, `MIN_LENGTH` floor, unreadable workers, explicit `responseLength`). |
 | Validation | 2026-12-06: root and `tests/` lint, `tests/story-mode-request-controls.test.js`. |
 | Rollback path | Send `amount_gen` and `max_context` in both request shapes again, and remove `rawMaxLength`, `rawMaxContext` and the `adjustHordeGenerationParams()` call. Drop the added Horde tests and the `hordeMocks` option of `makeRuntime()`. No saved data changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Generation lifecycle owner. |
 
 ### `public/css/select2-overrides.css`, `public/css/sillybunny-tabs.css` and `public/css/sillybunny-mobile-shell.css` - menu polish assets
@@ -1366,7 +1366,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/openai-static-models.test.js`, `tests/google-model-request.test.js`, `tests/prompt-converters.test.js`, `tests/story-mode-request-controls.test.js` |
 | Validation | Root and `tests/` lint, Jest for the four protecting tests, full `npm run test:unit`, `npm run check:frontend-budgets`, `node --check` on the changed files. |
 | Rollback path | Revert the option entries, the two AI Studio migration entries and the regex alternations. No data cleanup is needed; a saved `gemini-3.8-flash` or `gemini-3.6-flash` selection stays valid. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/tool-calling.js` and `public/scripts/openai.js` - GPT-6 Sol and Luna reasoning off
@@ -1381,7 +1381,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/reasoning-effort-none.test.js`, `tests/upstream-provider-parity.test.js` |
 | Validation | Root and `tests/` lint, Jest for the protecting tests, full `npm run test:unit`, `npm run check:frontend-budgets`, `node --check` on the changed files. |
 | Rollback path | Restore `'min'` in the tool gate and remove the Sol and Luna alternation. No data cleanup is needed. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/index.html` - in-chat agent message action buttons
@@ -1436,12 +1436,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `src/express-common.js` [`getForwardedIps()`, `isIpInPatterns()`, `normalizeIpAddress()`, `getTrustedProxies()`, `getIpAddress()`]; `src/middleware/whitelist.js` [forwarded-address check]; `src/middleware/basicAuth.js` [`matchesConfiguredUser()`]; `src/middleware/hostWhitelist.js` [`hostWhitelist.enabled` read]; `default/config.yaml` [comments of `rateLimiting.preferRealIpHeader`, `forwardedHeaders`, `forwardedHeaders.xForwardedFor`] |
 | Area | Access control: IP whitelist, rate-limit keys, basic auth and host whitelist. |
 | Divergence reason | A forwarded client address counts only when a listed proxy set it, because a proxy adds the address it saw at the right end of `X-Forwarded-For` and passes other forwarded headers through unchanged. Basic auth must refuse an empty or non-string configured username or password. |
-| Target seam | `none: permanent hook` (security guards inside upstream request and middleware functions). |
+| Target seam | `none yet`: the forwarded-address logic in `src/express-common.js` (`compileIpPatterns`, `isIpInPatterns`, `getForwardedIps`, `getTrustedProxies`, `getTrustedForwardedIp`; about 180 lines) is inline. Open question: move it into its own `src/` module? Other guards: `none: permanent hook`. |
 | Adapter shape | `express-common.js`: `getForwardedIps(req, trustedProxies)` replaces `getRealOrForwardedIp()`; it reads `X-Forwarded-For` from the right past trusted hops. `isIpInPatterns()` uses the strict `normalizeIpAddress()`. `getIpAddress()` adds a forwarded address only when the socket is a trusted hop and every enabled header names the same valid address. `whitelist.js` blocks unless every `getForwardedIps()` address is listed. `basicAuth.js`: `matchesConfiguredUser()` refuses empty or non-string credentials and compares SHA-256 digests with `crypto.timingSafeEqual()`. `hostWhitelist.js` reads `hostWhitelist.enabled` with the `'boolean'` converter. |
 | Protecting tests | `tests/forwarded-client-address.test.js`, `tests/basic-auth-configured-credentials.test.js`, `tests/host-whitelist-enabled-switch.test.js`, `tests/require-https-client-address.test.js` (`src/middleware/requireHttps.js`, which uses `getTrustedProxies()` and `isIpInPatterns()`) |
 | Validation | `npm run test:unit -- tests/forwarded-client-address.test.js tests/require-https-client-address.test.js tests/basic-auth-configured-credentials.test.js tests/host-whitelist-enabled-switch.test.js`, lint in the root and `tests/`, boot with `bun server.js` and `node server.js`. |
 | Rollback path | Revert the five commits `1b127a865` (whitelist), `06dc7a6e0` (rate-limit keys), `e059e5d23` (`requireHttps`), `0a836ed40` (basic auth) and `30ecce06d` (host whitelist switch), or the hunks of each file. `src/middleware/requireHttps.js` imports `getTrustedProxies()` and `isIpInPatterns()`, so it reverts with them. Restore the three `default/config.yaml` comments to upstream text. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server runtime integrator. |
 
 ### `src/transformers.js` - caption image decoding
@@ -1471,7 +1471,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/character-card-metadata-preservation.test.js`, `tests/entity-date-added-endpoints.test.js`, `tests/entity-last-chat-endpoints.test.js` (create, edit, rename through `getPngName()`, `writeCharacterData()`); `tests/character-route-names.test.js` (empty-sanitised `file_name`) |
 | Validation | `npm run test:unit --prefix tests -- character-route-names.test.js entity-date-added-endpoints.test.js entity-last-chat-endpoints.test.js`, `npm run lint`. |
 | Rollback path | Revert the `getPngName()`, `writeCharacterData()` and `importFromJson()` hunks and the `file_name` check in `POST /create`. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - archive card assets and import formats
@@ -1486,7 +1486,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/character-archive-assets.test.js`, `tests/character-route-names.test.js` |
 | Validation | `npm run test:unit --prefix tests -- character-archive-assets.test.js character-route-names.test.js`, `npm run lint`. |
 | Rollback path | Revert `getCardAssetFolder()`, `isArchiveImage()`, the `isImageFile()` import, their uses in `importFromCharX()` and `importFromByaf()`, and the `Object.hasOwn()` lookup. `src/image-file-type.js` stays while `src/endpoints/sprites.js` uses it. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` - route input types and errors
@@ -1501,7 +1501,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/character-route-inputs.test.js` |
 | Validation | `npm run test:unit --prefix tests -- character-route-inputs.test.js`, `npm run lint`. |
 | Rollback path | Revert the type checks in `POST /rename`, `/edit` and `/delete`, and the `try` blocks around the formatting in `/edit`, `invalidateThumbnail()` in `/delete` and `recoverFileWriteSync()` in `/import`. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js`, `src/endpoints/worldinfo.js`, `public/script.js`, `public/scripts/world-info.js`, `public/scripts/power-user.js`, `public/index.html`, and `default/config.yaml` - external media download on import
@@ -1606,7 +1606,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/users-request-fields.test.js`, `tests/users-password-attempts.test.js`, `tests/users-folder-guards.test.js`, `tests/users-session-read-failure.test.js` |
 | Validation | `npm run test:unit --prefix tests -- users-request-fields.test.js users-password-attempts.test.js users-folder-guards.test.js users-session-read-failure.test.js`, `npm run lint`, scratch servers under Bun and Node.js. |
 | Rollback path | Revert the hunks marked `SillyBunny:` in the four files. This removes `passwordLimiter`, `checkAccountPassword()` and `isUserRootInsideDataRoot()` with their calls. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/characters.js` and `src/server-main.js` - character card index
@@ -1681,7 +1681,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/conversation-mode-scoped-profile.test.js` (readiness guard); `tests/quick-image-gen-legacy-import.test.js` (sync claim, deferred sync); `tests/quick-image-gen-first-run.e2e.js`; `tests/welcome-startup.e2e.js`; `tests/quick-image-gen-precise-reference.test.js`; `tests/sillybunny-extension-media-integration.test.js`; `tests/novelai-precise-reference-editor.test.js`; `tests/novelai-precise-reference-editor.e2e.js` |
 | Validation | `npm run test:unit -- quick-image-gen-precise-reference.test.js sillybunny-extension-media-integration.test.js quick-image-gen-artifact-persistence.test.js novelai-precise-reference-editor.test.js data-maid-precise-reference.test.js`, `node --check`, `novelai-precise-reference-editor.e2e.js` in Chromium. |
 | Rollback path | Readiness: remove the `ensureReady` member and revert Conversation callers to direct access. Sync claim: revert the hunks that use `getCurrentUserHandle`, `UNCONFIRMED_SYNC_CACHE_ID_KEY` or `removeUnconfirmedClaimWhenSaved()`. Precise Reference: revert the `SillyBunny divergence:` hunks in the five files and the `#qig-nai-precise-reference` container. Saved `naiPreciseReference` values stay unused. Keep both seam modules. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Extension maintainer. |
 
 ### `public/scripts/extensions/stable-diffusion/index.js`, `public/scripts/extensions/stable-diffusion/settings.html`, `src/endpoints/novelai.js`, and `src/endpoints/data-maid.js` - NovelAI Precise Reference
@@ -1801,7 +1801,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/frontend/StscriptParserFixes.e2e.js` (every test fails on the upstream parser; uses `tests/frontend/stscript-parser-harness.js`); `tests/frontend/MacroSlashCommands.e2e.js`. |
 | Validation | Root and `tests/` lint; `npm run check:frontend-budgets`; `frontend/StscriptParserFixes.e2e.js` and `frontend/MacroSlashCommands.e2e.js` against a Bun 1.4.4 server in Chromium. |
 | Rollback path | Revert the `SillyBunny:` hunks in the two files. They are independent, except that a closure in a joined rest reads the quote flag each closure adds. No stored data changes. `tests/frontend/StscriptParserFixes.e2e.js` fails until removed. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Browser runtime integrator. |
 
 ### `tests/playwright.config.js` - test servers, worker isolation, retries, traces and coverage
@@ -1951,7 +1951,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` on POSIX; `Start.bat` and `Install-Prerequisites.ps1` on `win32`); `tests/start-node-bat-syntax.test.js`. |
 | Validation | 2026-12-10: `tests/launcher-bun-version.test.js`, `tests/start-node-bat-syntax.test.js`, `tests/sillybunny-launcher-smol.test.js`, `tests/termux-bun-bootstrap.test.js`, root and `tests/` lint, and live `Start.bat`/`start.sh` probes. |
 | Rollback path | Delete the three functions of `start.sh` with their call, and `:warn_if_bun_is_outdated` and `:parse_semver` of `Start.bat` with the call. No stored data changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Runtime and release integrator. |
 
 ### Repository policy, launchers, packaging, and build infrastructure
@@ -2341,7 +2341,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/libadwaita-states-css.test.js`; `tests/window-dialogs.e2e.js` (class contract). |
 | Validation | 2026-11-12: computed-style check at 1440x900; full unit run. |
 | Rollback path | In `style.css`, restore upstream's `.dragover` rule and its `.dragover.no_animation` rule from `refs/remotes/upstream/release`. Restore `@keyframes pulse` in `animations.css`, which the spinner entry removes. The `dragover` class contract stays. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/css/extensions-panel.css` - Extensions page action rows
@@ -2506,7 +2506,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group, event); `tests/group-editor-member-lists.e2e.js` (a saved reorder after a list click). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`, LALib `/memberpos` in a throwaway server. |
 | Rollback path | Remove `runGroupMemberCommand`, `enqueueGroupEditSave`, the `ROSTER_KEYS` roster grouping (`member_models` included) and the branch in `performGroupMemberAction`, which then sends every action to `runGroupMemberActionByChid`. Scripts that call these commands then change only the editor draft again. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/group-chats.js` - group editor member list popout lifetime
@@ -2521,7 +2521,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js` (closes on another group and when the editor leaves the screen, stays on a reload of the same group); `tests/group-editor-member-lists.e2e.js` (Back, closing the Characters panel, another group; the Close control). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`. |
 | Rollback path | Remove `closeMemberListPopout`, its three calls and the observer. Restore the two fade callbacks that remove the clone and destroy its tag menus and search. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/a11y.js` and `public/scripts/keyboard.js` - drawer toggle on an extension's Extensions page
@@ -2596,7 +2596,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/__snapshots__/script-export-surface.test.js.snap` (export names); `tests/unit/sillybunny-saved-chat-images.test.js`; `tests/unit/sillybunny-retired-keys.test.js`. |
 | Validation | 2026-11-05: root and tests lint, full unit suite, `npm run check:frontend-budgets`. |
 | Rollback path | Set `system_avatar` in `public/script.js` back to upstream's `img/five.png`. Keep `img/sillybunny/logo-64.png` and the older `img/sillybunny-pixel-logo.png`, `img/sillybunny-pixel-logo-og.png` and `img/sillybunny-badge.png` in `public/img/`, because saved messages keep their `force_avatar` path. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI and localization integrator. |
 
 ### `public/login.html`, `public/css/login.css`, `public/scripts/login.js` and `public/scripts/a11y.js` - login page
@@ -2626,7 +2626,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | None dedicated: no test reads the `style.css` selector or the `login.css` rule. `tests/frontend-contract-audit.test.js` only checks that the files the pages name exist. |
 | Validation | 2026-11-05: Node and Bun boots serve every icon and logo URL that `index.html`, `login.html` and the manifest name. Not checked in a browser. |
 | Rollback path | Remove the logo-file selector from the `object-fit` rule in `public/style.css`; the old `sillybunny-pixel-logo` selector stays. Put `image-rendering: pixelated` back on `body.login .logo` in `public/css/login.css`. In `public/login.html`, restore the earlier favicon block and the pixel logo path, and change the `login.css?v=` key. No saved data changes; the older logo files stay in `public/img/` for saved chats. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI and localization integrator. |
 
 ### Upstream CSS surfaces and compatibility styling
@@ -2866,7 +2866,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/backgrounds-tabs-query.e2e.js` (one `#sheld` and `#chat`, no request for `/`). |
 | Validation | 2026-10-30: `tests/backgrounds-tabs-query.e2e.js` (`--repeat-each=2`), `sillybunny-settings-consistency` and `home-state` e2e, root and `tests/` lint, unit suite. |
 | Rollback path | Remove the `aria-controls` assignment, the `beforeLoad` option and the `aria-live` removal in `initBackgrounds()`. No saved data changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Bugfix integrator. |
 
 ### `public/script.js`, `public/scripts/stats.js`, `public/scripts/slash-commands.js`, `public/scripts/power-user.js`, `public/scripts/welcome-screen.js`, `public/scripts/bookmarks.js` and `public/scripts/extensions/vectors/index.js` - Temporary Chat write seams
@@ -2926,7 +2926,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/default-preset-deletions.test.js` (empty folder, deleted preset, edited preset kept, file appearing mid-restore). |
 | Validation | 2026-11-01: root and `tests/` lint, unit suites `default-preset`, `content-manager`, `preset`; real route checked on Bun and Node. |
 | Rollback path | Remove `restoreDefaultPresetFiles()` from `content-manager.js`, the `POST /restore-defaults` route and its import from `presets.js`, and the button that calls the route in `public/scripts/preset-manager.js`. Restored presets stay, with their deletion records cleared. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Runtime and release integrator. |
 
 ### `src/endpoints/content-manager.js` - managed bundled content reconcile
@@ -3016,7 +3016,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/extension-settings-rows.e2e.js` (empty-list text shows; placeholder carrier with `::after: none` ignored). |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, `tests/extension-settings-rows.e2e.js`, Quick Reply specs, parity, axe and smoke audits. |
 | Rollback path | Put `no-scripts-text` and its `data-i18n` target back on the three Regex containers, and `attr(no-scripts-text)` in `regex/style.css`. Remove `data-no-qrs-text` from `#qr--set-qrList` and the `:has(> .qr--set-qrListContents:empty)::after` rule in `quick-reply/style.css`. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/mobile-styles.css` and `public/scripts/group-chats.js` - group speaker bar
@@ -3076,7 +3076,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/tts-body-class.test.js`. |
 | Validation | 2026-11-16: root and `tests/` lint, full unit run, related e2e specs. |
 | Rollback path | In `loadSettings()`, replace `Boolean(extension_settings.tts.enabled)` with `extension_settings.tts.enabled` and delete the marker. Delete `tests/tts-body-class.test.js`, which asserts the boolean. The class then flips on a fresh profile. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/keyboard.js`, `public/css/extensions-panel.css` and the Quick Reply and Regex extension sheets - target floors
@@ -3286,7 +3286,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/byaf-import.test.js` (image whose file name has URL characters). |
 | Validation | 2026-11-23: root and `tests/` lint; the test fails with the upstream line and url-join 5.2.0 and passes with the change. |
 | Rollback path | Restore the upstream `urlJoin` line and import, then pin `url-join` to `~5.0.0` in `package.json` and regenerate both lockfiles. Imported cards keep their stored avatar. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `public/scripts/openai.js`, `public/style.css` and `public/index.html` - prompt cache markers, routing keys and the server request settings
@@ -3671,12 +3671,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [`window.__sbBootPrefetch` script; `<link rel="modulepreload" href="lib.js">`]; `public/script.js` [`DOMContentLoaded` startup gate; `dismissPreloader()`; `/sw.js` registration; `routeShellWheelToChat`; avatar `avatarImg`; code-block `hljs` observer; background list start; `onProgressStreaming()`: swipe-info `extra` shallow-copied on intermediate ticks, deep-cloned on `isFinal`]; `public/scripts/backgrounds.js` [`ensureBackgroundsLoaded()`, `getBackgrounds()`, `loadFolders()`]; `public/scripts/system-messages.js` [template fetch deferral]; `public/scripts/extensions.js` [`/api/extensions/discover?manifests=1`; wand templates; Kokoro prefetch; `extensionSettingsDedupeObserver`]; `public/scripts/extensions/tts/index.js` [lazy provider imports; worker interval]; `public/scripts/tokenizers.js` and `public/scripts/extensions/token-counter/index.js` [LRU cache; batching; `drawChunks`]; `public/scripts/extensions/quick-reply/index.js` [boot settings snapshot] |
 | Area | Boot waterfall, Service Worker lifecycle, extension activation, chat rendering and client tokenisation. |
 | Divergence reason | Upstream serialises startup behind `window.load` and sequential fetches, registers a loopback Service Worker that thrashes Cache Storage, imports all 28 TTS providers eagerly, re-fetches `/api/settings/get` per extension, highlights offscreen code, and uses unbatched tokenizer caches. SillyBunny parallelises boot, retires loopback and WebView Service Workers, lazy-loads extensions and batches tokenisation. |
-| Target seam | `routeShellWheelToChat`: planned in the chat-scroll seam, `public/scripts/chat-render-lifecycle/` (wave 1 follow-ups, PR 9). Other changes: `none yet`, undecided, because the tokenizer cache may need its own module. |
+| Target seam | `routeShellWheelToChat`: planned in the chat-scroll seam, `public/scripts/chat-render-lifecycle/`. Other changes: `none yet`, undecided, because the tokenizer cache may need its own module. |
 | Adapter shape | `index.html`: one-shot `window.__sbBootPrefetch` (`csrf` `cache: 'no-store'`, `version`, `lang`, `extensionsDiscover`) and `lib.js` `modulepreload` before `script.js`. `script.js`: starts on `DOMContentLoaded`, consumes prefetch, parallelises post-CSRF reads keeping `SETTINGS_LOADED -> APP_INITIALIZED -> APP_READY`; non-blocking `dismissPreloader()`; retires `/sw.js` and `sillybunny-cache-*` caches on loopback and Android WebView (`wv`), using `/sw.js?v=20261124a` remotely; scopes `routeShellWheelToChat` to `#top-bar` and `#form_sheld`; desktop thumbnail `avatarImg` (`data-original-src` zoom, lazy load); memoises rollout flags via `createChatRenderLifecycleRolloutCache()` (`public/scripts/chat-render-lifecycle/rollout-guard.js`); defers offscreen `hljs` via `IntersectionObserver`/`beforeprint`; starts backgrounds beside avatars/characters and awaits before `APP_INITIALIZED`. `backgrounds.js`: `ensureBackgroundsLoaded()` joins a running load; `getBackgrounds()` queues one more; `loadFolders()` and `preloadImageMetadata()` run together. `system-messages.js`: template XHRs run post-`APP_READY` when idle. `extensions.js`: inline manifests with fallback; parallel wand templates; Kokoro prefetch when active; exposes boot `/api/settings/get` snapshot to `quick-reply` and `in-chat-agents`; observer `subtree: false`. `tts/index.js`: lazy-imports 28 providers; 1 s worker runs only on active TTS work. `tokenizers.js`, `token-counter/index.js`: two-level `Map` LRU (20x20,000 in memory; 500/chat IndexedDB), dirty-flag IDB saves, in-flight dedupe, `/api/tokenizers/openai/count?per_message=1` batching, `/api/tokenizers/count-batch` (`404` fallback), skipping cache writes on `estimated` or malformed counts, `getTextTokensAsync`, `DocumentFragment` `drawChunks`. |
 | Protecting tests | `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`; `tests/android-avatar-resource-budget.test.js`; `tests/chat-render-lifecycle-script-wiring.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/tokenizers-openai-count-fallback.test.js`; `tests/extensions-discover.test.js`; `tests/extensions-disable.test.js`; `tests/tts-conversation-integration.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, frontend budgets, contracts, design rules, `tests/tokenizer-estimated-cache.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`, and live Chromium/Node/Bun checks. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the nine files and the companion updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js` and `in-chat-agents/index.js`. Remove `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. No settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Frontend runtime integrator. |
 
 ### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding
@@ -3856,7 +3856,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js` (linear STScript parse, split-brace and strict-escape cases, lazy `Error.stack`, `MacroAutoComplete` gate); `tests/macro-comment-pipes.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, focused Jest suites. |
 | Rollback path | Revert the marked blocks in both files to restore upstream parsing and observer handling. Caches are in memory; no script format changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Frontend runtime and UI performance integrator. |
 
 ### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/style.css` - modal editor observer teardown, event-driven syntax highlighting, template cache and popup class toggles
@@ -3871,7 +3871,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js` (specificity of every marker selector); `tests/css-has-scope.test.js`; `tests/webkit-prefix-companions.test.js`; `npm run check:design-rules`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:design-rules`, `tests/css-has-scope.test.js`, `tests/webkit-prefix-companions.test.js`, `tests/perf-ui-smoothness-cold-load.test.js`. |
 | Rollback path | Revert the marked blocks in both files to restore the `:has(#qr--modalEditor)` selectors and upstream's lifecycle. No saved Quick Reply set or setting changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI shell and performance integrator. |
 
 ### `public/css/brands.min.css` and `public/scripts/extensions.js` - cold-load font swap and wand-menu observer
@@ -3886,7 +3886,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/perf-ui-smoothness-cold-load.test.js`; `tests/css-has-scope.test.js`; `tests/webkit-prefix-companions.test.js`; `tests/audit-design-rules.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-11-26: root and `tests/` lint, `npm run check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, focused Jest suites. |
 | Rollback path | Revert the marked hunks in `brands.min.css` and `extensions.js`. No saved data, locale file or settings key changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | UI shell and performance integrator. |
 
 ### `public/scripts/chats.js` - callers of `getFileAttachment()` stop on a failed download
@@ -4246,7 +4246,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/security-server-hardening.test.js` (prototype, tokenizer DoS, redirects, content types); `tests/util-write-atomic-fallback.test.js`; `tests/perf-hot-apis-and-lazy-routers.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/file-stamp-caches.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused and full Jest unit suites. |
 | Rollback path | Revert the `SillyBunny:` marked hunks in the twelve files and the static `'%s'` log calls in `src/durable-file-write.js`, restore the two-argument `warnSpy` assertions in `tests/util-write-atomic-fallback.test.js`, and delete `tests/security-server-hardening.test.js`. No stored data format changes. |
-| Last reviewed | 2026-12-11, target seam triage. |
+| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
 | Owner | Server security integrator. |
 
 ### `public/script.js`, `public/scripts/utils.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/tags.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/quick-reply/src/QuickReply.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/tts/index.js`, and `public/scripts/extensions/tts/volcengine.js` - client XSS escaping, prototype-pollution guards, and ReDoS removal
@@ -4335,7 +4335,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | `chats.js` wraps `trySaveChat()` in `withChatFileLockAsync()` forwarding `createDirectory` and running `options.beforeSave` under the lock. `updateChatRecordsAt()` passes `createDirectory: false` and a `beforeSave` that maps a gone file to `missing`; only a pre-lock `ENOENT` maps to `missing`. `POST /rename` uses `withChatFileLocksAsync()` with `createDirectory: false`, maps a pre-callback `ENOENT` to 400, sends after release, and logs a failed release after a committed rename. `characters.js` awaits async sidecar helpers. `groups.js` handlers are `async` with `try/catch`, and `/edit` re-checks the file after its await. `users-private.js` awaits both metadata imports. |
 | Protecting tests | `tests/chat-save-interprocess-lock.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/conversation-chat-create-messages.test.js`; `tests/conversation-chat-delete-save-race.test.js` (save and delete); `tests/chat-rename-lock-release-error.test.js`; `tests/groups-edit-delete-race.test.js`; `tests/entity-date-added-endpoints.test.js`; `tests/entity-last-chat-endpoints.test.js`; `tests/users-import-metadata-lock.test.js`. |
 | Validation | 2026-12-11: root and `tests/` lint, `npm run check:server-types`, full unit suite, live Bun and Node.js boot checks, `tests/conversation-details-bulk.e2e.js`. |
-| Rollback path | Restore synchronous `acquireChatFileLock()`, `entity-date-added.js`, and `entity-last-chat.js` calls in the four endpoint files, remove `beforeSave`, and restore `acquireChatFileLocks()` from git if rolling back `POST /rename`. On-disk lock files and JSON sidecar formats are unchanged. |
+| Rollback path | Restore the sync helpers of `entity-date-added.js` and `entity-last-chat.js`, and `update()` and `withLock` of `src/sidecar-json-store.js`, from git. Then restore the synchronous calls in the four endpoint files, remove `beforeSave`, and restore `acquireChatFileLocks()` from git if rolling back `POST /rename`. On-disk lock files and JSON sidecar formats are unchanged. |
 | Last reviewed | 2026-12-11, `fix/perf-tuning-and-hardening`. |
 | Owner | Server runtime and data-integrity integrator. |
 
