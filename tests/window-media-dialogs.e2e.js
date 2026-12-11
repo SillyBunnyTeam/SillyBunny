@@ -316,7 +316,7 @@ inEngines(() => {
         test(`the ComfyUI editor's Add and Remove placeholder controls take the Tab key, Enter and Space at ${size}`, async ({ page }) => {
             await bootMediaDialogs(page, viewport);
             const comfy = await openComfyWorkflowEditor(page);
-            const add = comfy.getByRole('button', { name: 'Add custom placeholder', exact: true });
+            const add = comfy.getByRole('button', { name: 'Add Custom Placeholder', exact: true });
             const custom = comfy.locator('#sd_comfy_workflow_editor_placeholder_list_custom > li');
             await add.focus();
             await expect(add).toBeFocused();
@@ -327,7 +327,7 @@ inEngines(() => {
             await expect(custom).toHaveCount(2);
             await add.focus();
             await page.keyboard.press('Tab');
-            const remove = custom.first().getByRole('button', { name: 'Remove custom placeholder', exact: true });
+            const remove = custom.first().getByRole('button', { name: 'Remove Custom Placeholder', exact: true });
             await expect(remove).toBeFocused();
             await page.keyboard.press('Enter');
             await expect(custom).toHaveCount(1);

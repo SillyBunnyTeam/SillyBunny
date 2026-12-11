@@ -15,7 +15,7 @@ test.describe.configure({ timeout: 120_000 });
 
 async function addSet(page) {
     await page.evaluate(async () => {
-        const api = globalThis.quickReplyApi;
+        const api = window.quickReplyApi;
         api.settings.isEnabled = true;
         await api.createSet('Popout focus set');
         api.createQuickReply('Popout focus set', 'First reply', { message: 'one' });
@@ -41,8 +41,8 @@ inEngines(() => {
         await addSet(page);
         await page.locator('#send_textarea').focus();
         await page.evaluate(() => {
-            globalThis.quickReplyApi.settings.isPopout = true;
-            globalThis.quickReplyApi.settings.save();
+            window.quickReplyApi.settings.isPopout = true;
+            window.quickReplyApi.settings.save();
         });
         await expect(page.locator('#qr--popout .qr--button').first()).toBeVisible();
         await expect(page.locator('#send_textarea')).toBeFocused();

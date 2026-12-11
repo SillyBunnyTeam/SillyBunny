@@ -4847,7 +4847,7 @@ async function onComfyOpenWorkflowEditorClick() {
     const addPlaceholderDom = (placeholder) => {
         const el = $(`
             <li class="sd_comfy_workflow_editor_not_found" data-placeholder="${placeholder.find}">
-                <span class="sd_comfy_workflow_editor_custom_remove interactable" role="button" aria-label="Remove custom placeholder" title="Remove custom placeholder">⊘</span>
+                <span class="sd_comfy_workflow_editor_custom_remove interactable" role="button" aria-label="Remove Custom Placeholder" title="Remove Custom Placeholder">⊘</span>
                 <span class="sd_comfy_workflow_editor_custom_final">"%${placeholder.find}%"</span><br>
                 <input placeholder="find" title="find" type="text" class="text_pole sd_comfy_workflow_editor_custom_find" value=""><br>
                 <input placeholder="replace" title="replace" type="text" class="text_pole sd_comfy_workflow_editor_custom_replace">
