@@ -9,6 +9,9 @@
 
 /** @typedef {import('./focus-ring-carriers.js').RingCase} RingCase */
 
+/** Firefox keeps the colour transitions of the settings page's controls running for as long as the page is open, so `settle()` of the open step never sees the page idle. */
+const FIREFOX_NEVER_SETTLES = 'the open step waits for the page to settle, and Firefox keeps the settings page\'s control transitions running';
+
 const ENTRY_ROW_INPUT = { selector: 'input[id^="sb-row-"]', drawer: '.ds-row-entry--floating', name: 'entry row field' };
 const CHIP_FIELD = { selector: '.sb-chip-entry__input', drawer: '.sb-chip-entry', name: 'chip field' };
 const SELECT_TRIGGER = { selector: '.ds-select-row__trigger', drawer: '.ds-select-row', name: 'select row' };
@@ -16,12 +19,12 @@ const SELECT_TRIGGER = { selector: '.ds-select-row__trigger', drawer: '.ds-selec
 /** @type {RingCase[]} */
 export const FREE = [
     // K-6: a select row draws one ring round the row while its picker has focus, and a control beside the picker draws its own.
-    { surface: 'settings.worldinfo.global', checks: [SELECT_TRIGGER] },
+    { surface: 'settings.worldinfo.global', noFirefox: FIREFOX_NEVER_SETTLES, checks: [SELECT_TRIGGER] },
     { surface: 'settings.backend.presets', state: 'expanded', checks: [{ selector: 'a.note-link-span', name: 'help link in a select row' }] },
     { surface: 'settings.customize.interface', state: 'expanded', checks: [{ selector: '#movingui-preset-save-button', name: 'icon button in a select row' }] },
-    { surface: 'settings.customize.extensions', state: 'detail-page', checks: [{ selector: '#expression_custom_add', name: 'button in a select row' }] },
+    { surface: 'settings.customize.extensions', state: 'detail-page', noFirefox: FIREFOX_NEVER_SETTLES, checks: [{ selector: '#expression_custom_add', name: 'button in a select row' }] },
     // K-11: an editor's buttons draw the shared ring, though a reset for the editor's buttons sets `box-shadow: none`.
-    { surface: 'editor.prompt', checks: [
+    { surface: 'editor.prompt', noFirefox: FIREFOX_NEVER_SETTLES, checks: [
         { selector: '.sb-prompt-dropdown', name: 'dropdown button', viewports: ['1440x900'] },
         { selector: '.sb-prompt-property-summary', name: 'property summary button', viewports: ['390x844'] },
     ] },

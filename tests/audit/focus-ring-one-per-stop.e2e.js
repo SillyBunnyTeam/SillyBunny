@@ -15,6 +15,7 @@ for (const viewport of RING_VIEWPORTS) {
         test.use(variantContextOptions({ viewport }));
 
         for (const ringCase of casesAt(SEEDED, viewport)) {
+            // eslint-disable-next-line playwright/expect-expect -- The assertions are in `expectOneRingPerStop`.
             test(`${ringCase.surface}${ringCase.state ? ` ${ringCase.state}` : ''}`, async ({ page, baseURL }) => {
                 await expectOneRingPerStop({ page, baseURL }, ringCase, viewport);
             });

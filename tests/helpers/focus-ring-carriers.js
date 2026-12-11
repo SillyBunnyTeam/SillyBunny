@@ -29,6 +29,7 @@ const ANCESTOR_DEPTH = 8;
  * @property {string} surface Id of a surface of the registry.
  * @property {string} [state] Id of one of its states.
  * @property {RingCheck[]} checks
+ * @property {string} [noFirefox] Why Firefox does not run the case: what its engine does that the case cannot wait out.
  */
 
 export const RING_VIEWPORTS = ['1440x900', '390x844'];
@@ -119,7 +120,7 @@ export async function readRingOf(page, locator) {
             nodes.push(node);
         }
         await Promise.all(nodes.flatMap(node => node.getAnimations())
-            .filter(animation => animation instanceof CSSTransition && animation.playState === 'running')
+            .filter(animation => animation instanceof window.CSSTransition && animation.playState === 'running')
             .map(animation => animation.finished.catch(() => {})));
     }, ANCESTOR_DEPTH);
     const visible = await locator.evaluate(element => document.activeElement === element && element.matches(':focus-visible'));
