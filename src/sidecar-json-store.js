@@ -191,6 +191,11 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         return result;
     }
 
+    function applyReplace(userRoot, build) {
+        const state = read(userRoot);
+        writeStore(state.filePath, build(state.store));
+    }
+
     return {
         read,
         readCachedIfExists,
@@ -221,10 +226,16 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
          * @param {(current: T) => T} build Makes the store to write from the current one.
          */
         replace(userRoot, build) {
-            withLock(userRoot, () => {
-                const state = read(userRoot);
-                writeStore(state.filePath, build(state.store));
-            });
+            withLock(userRoot, () => applyReplace(userRoot, build));
+        },
+        /**
+         * Non-blocking async counterpart to replace.
+         * @param {string} userRoot User data root.
+         * @param {(current: T) => T} build Makes the store to write from the current one.
+         * @returns {Promise<void>}
+         */
+        async replaceAsync(userRoot, build) {
+            await withLockAsync(userRoot, () => applyReplace(userRoot, build));
         },
         clearCache() {
             storeCache.clear();

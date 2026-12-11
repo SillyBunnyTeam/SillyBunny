@@ -423,14 +423,15 @@ export async function removeEntityDateAddedAsync(userRoot, entityType, id, now =
  * Merges metadata from an account import without dropping concurrent local additions.
  * @param {string} userRoot User data root.
  * @param {string|Buffer|object} value Imported metadata.
+ * @returns {Promise<void>}
  */
-export function importEntityDateAdded(userRoot, value) {
+export async function importEntityDateAdded(userRoot, value) {
     const parsed = typeof value === 'string' || Buffer.isBuffer(value)
         ? JSON.parse(value.toString())
         : value;
     const importedStore = normalizeStore(parsed);
 
-    sidecar.replace(userRoot, (current) => {
+    await sidecar.replaceAsync(userRoot, (current) => {
         for (const entityType of ENTITY_TYPES) {
             const currentScope = current[entityType];
             const importedScope = importedStore[entityType];

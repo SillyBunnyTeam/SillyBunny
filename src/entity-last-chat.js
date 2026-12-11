@@ -243,14 +243,15 @@ export async function removeEntityLastChatAsync(userRoot, id) {
  * Merges metadata from an account import without dropping concurrent local writes.
  * @param {string} userRoot User data root.
  * @param {string|Buffer|object} value Imported metadata.
+ * @returns {Promise<void>}
  */
-export function importEntityLastChat(userRoot, value) {
+export async function importEntityLastChat(userRoot, value) {
     const parsed = typeof value === 'string' || Buffer.isBuffer(value)
         ? JSON.parse(value.toString())
         : value;
     const importedStore = normalizeStore(parsed);
 
-    sidecar.replace(userRoot, (current) => {
+    await sidecar.replaceAsync(userRoot, (current) => {
         for (const [id, chatName] of Object.entries(current.characters.entries)) {
             if (!Object.hasOwn(importedStore.characters.entries, id)) {
                 importedStore.characters.entries[id] = chatName;

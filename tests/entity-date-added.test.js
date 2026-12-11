@@ -15,6 +15,7 @@ import {
     reconcileEntityDateAddedAsync,
     removeEntityDateAdded,
     removeEntityDateAddedAsync,
+    withEntityDateAddedLockAsync,
 } from '../src/entity-date-added.js';
 
 const tempDirectories = [];
@@ -109,11 +110,11 @@ describe('entity date added metadata', () => {
         expect(createEntityDateAdded(userRoot, 'characters', 'Alice.png', 5_000)).toBe(5_000);
     });
 
-    test('merges imported metadata without dropping concurrent local entries', () => {
+    test('merges imported metadata without dropping concurrent local entries', async () => {
         const userRoot = createUserRoot();
         reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
 
-        importEntityDateAdded(userRoot, {
+        await importEntityDateAdded(userRoot, {
             version: 1,
             characters: {
                 initialized: true,
@@ -127,6 +128,38 @@ describe('entity date added metadata', () => {
             },
         });
 
+        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+            { id: 'Local.png', fallback: 4_000 },
+            { id: 'Imported.png', fallback: 5_000 },
+        ], 6_000);
+        expect(dates.get('Local.png')).toBe(1_000);
+        expect(dates.get('Imported.png')).toBe(3_000);
+    });
+
+    test('keeps imported metadata when an async update of the same user is in flight', async () => {
+        const userRoot = createUserRoot();
+        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
+        let markHeld;
+        const held = new Promise((resolve) => {
+            markHeld = resolve;
+        });
+        let endUpdate;
+        const inFlight = withEntityDateAddedLockAsync(userRoot, () => new Promise((resolve) => {
+            endUpdate = resolve;
+            markHeld();
+        }));
+        await held;
+
+        const importing = (async () => importEntityDateAdded(userRoot, {
+            version: 1,
+            characters: { initialized: true, entries: { 'Imported.png': 3_000 }, deleted: {} },
+            groups: { initialized: false, entries: {}, deleted: {} },
+        }))();
+        const outcome = importing.then(() => null, error => error);
+        endUpdate();
+        await inFlight;
+
+        expect(await outcome).toBeNull();
         const dates = reconcileEntityDateAdded(userRoot, 'characters', [
             { id: 'Local.png', fallback: 4_000 },
             { id: 'Imported.png', fallback: 5_000 },
