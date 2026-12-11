@@ -1,30 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { spawn } from 'node:child_process';
 
 import express from 'express';
 import _ from 'lodash';
 import yaml from 'yaml';
-import { sync as commandExistsSync } from 'command-exists';
-import { simpleGit } from 'simple-git';
 
-// SillyBunny: share the APK runtime gate between Server Tools update paths.
-import { ANDROID_APP_UPDATE_REQUIRED, checkAndroidAppGate, getAndroidAppGitOptions, isAndroidApp } from '../android-app-gate.js';
-import { APP_NAME, formatRuntimeLabel, isBunRuntime, isNativeTermuxEnvironment } from '../runtime.js';
-import {
-    getBranchDisplayNames,
-    getGeneratedInstallChangePaths,
-    getRemoteBranchesFromSummary,
-    getStatusDisplayBranch,
-    NON_GIT_REPOSITORY_MESSAGE,
-    isRuntimeBranch,
-    isGitRepository,
-    resolveRemoteBranchName,
-} from '../server-admin-git.js';
+import { APP_NAME, formatRuntimeLabel } from '../runtime.js';
 import { getServerLogSnapshot } from '../server-log-buffer.js';
-import { getInstallType, hasOwnGitCheckout } from '../install-type.js';
-import { getNpmCommand } from '../npm-launcher.js';
+import { getInstallType } from '../install-type.js';
 import {
     discardStagedServerPluginRelease,
     getServerPluginUpdateCapabilities,
@@ -34,14 +18,22 @@ import {
     cancelServerPluginUpdateHandoff,
     prepareServerPluginUpdateHandoff,
 } from '../server-plugin-update-ipc.js';
+import { isPathInside } from '../path-containment.js';
 import { serverDirectory } from '../server-directory.js';
 import { requireAdminMiddleware } from '../users.js';
-import { getConfig, getConfigValue, getVersion, isPathUnderParent, keyToEnv, toBoolean, tryWriteFileSync } from '../util.js';
+import { getConfig, getConfigValue, getVersion, keyToEnv, toBoolean, tryWriteFileSync } from '../util.js';
 import { getThumbnailDimensions, getThumbnailMobileDimensions, setThumbnailDimensions, setThumbnailMobileDimensions } from './image-metadata.js';
 import { getThumbnailMobileRuntimeSettings, getThumbnailRuntimeSettings, setThumbnailMobileRuntimeSettings, setThumbnailRuntimeSettings } from './thumbnails.js';
-import { normalizeCachingDepth } from '../prompt-caching.js';
+import { normalizeCachingDepth, PROMPT_CACHING_DEFAULTS } from '../prompt-caching.js';
 import { requestGracefulExit } from '../shutdown.js';
 import { getServerBootId } from '../server-boot-marker.js';
+import { createHttpError, parseOptionalBoolean } from '../server-admin-input.js';
+import {
+    getRepositoryStatus,
+    registerServerAdminUpdaterRoutes,
+    runExclusiveGitTask,
+    sendGitRunBusy,
+} from '../server-admin-updater.js';
 import {
     LAUNCHER_ENV as RESTART_LAUNCHER_ENV,
     RESTART_EXIT_CODE,
@@ -51,27 +43,16 @@ import {
     SUPERVISED_ENV as RESTART_SUPERVISED_ENV,
 } from '../server-supervisor.js';
 
-const GIT_OPTIONS = Object.freeze({
-    timeout: { block: 10 * 60 * 1000 },
-    // Keep update-time git from detaching background maintenance: under Bun
-    // builds before 1.4.0 on Windows a detached child inherits the listen
-    // socket handle and keeps the port bound across the restart (#710,
-    // oven-sh/bun#36936).
-    config: ['gc.auto=0', 'maintenance.auto=false'],
-    ...getAndroidAppGitOptions(),
-});
 const RESTART_RESPONSE_DELAY_MS = 200;
 const CHAT_COMPLETION_CONFIG_DEFAULTS = Object.freeze({
     claude: Object.freeze({
-        enableSystemPromptCache: false,
-        cachingAtDepth: -1,
-        extendedTTL: false,
+        ...PROMPT_CACHING_DEFAULTS.claude,
         enableAdaptiveThinking: true,
     }),
     gemini: Object.freeze({
         apiVersion: 'v1beta',
         thoughtSignatures: true,
-        enableSystemPromptCache: false,
+        ...PROMPT_CACHING_DEFAULTS.gemini,
     }),
 });
 // Value types of the config.yaml keys that the chat completion settings page mirrors.
@@ -94,16 +75,7 @@ const THUMBNAIL_CONFIG_DEFAULTS = Object.freeze({
         persona: Object.freeze([864, 1280]),
     }),
 });
-const SILLYBUNNY_RECOMMENDED_THUMBNAILS = Object.freeze({
-    enabled: true,
-    format: 'png',
-    quality: 100,
-    dimensions: Object.freeze({
-        bg: Object.freeze([240, 135]),
-        avatar: Object.freeze([864, 1280]),
-        persona: Object.freeze([864, 1280]),
-    }),
-});
+const SILLYBUNNY_RECOMMENDED_THUMBNAILS = THUMBNAIL_CONFIG_DEFAULTS;
 const THUMBNAIL_MOBILE_CONFIG_DEFAULTS = Object.freeze({
     enabled: true,
     format: 'jpg',
@@ -114,16 +86,7 @@ const THUMBNAIL_MOBILE_CONFIG_DEFAULTS = Object.freeze({
         persona: Object.freeze([320, 480]),
     }),
 });
-const SILLYBUNNY_RECOMMENDED_THUMBNAILS_MOBILE = Object.freeze({
-    enabled: true,
-    format: 'jpg',
-    quality: 82,
-    dimensions: Object.freeze({
-        bg: Object.freeze([240, 135]),
-        avatar: Object.freeze([320, 480]),
-        persona: Object.freeze([320, 480]),
-    }),
-});
+const SILLYBUNNY_RECOMMENDED_THUMBNAILS_MOBILE = THUMBNAIL_MOBILE_CONFIG_DEFAULTS;
 
 export const router = express.Router();
 
@@ -132,10 +95,67 @@ function getConfigFilePath() {
     return path.resolve(configPath || path.join(serverDirectory, 'config.yaml'));
 }
 
-function createHttpError(status, message) {
-    const error = new Error(message);
-    error.status = status;
-    return error;
+function assertRequestObject(value, fieldName = 'Request body') {
+    if (value === undefined) {
+        return {};
+    }
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw createHttpError(400, `${fieldName} must be an object.`);
+    }
+    return value;
+}
+
+function parseOptionalFiniteNumber(value, fieldName) {
+    if (value === undefined || value === null || value === '') {
+        return undefined;
+    }
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value)) {
+            throw createHttpError(400, `${fieldName} must be a finite number.`);
+        }
+        return value;
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) {
+            return undefined;
+        }
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed)) {
+            throw createHttpError(400, `${fieldName} must be a finite number.`);
+        }
+        return parsed;
+    }
+    throw createHttpError(400, `${fieldName} must be a number.`);
+}
+
+// An absent value skips the stale-file check. Any other value that is not a finite number is a client mistake and must not skip it silently.
+function parseExpectedLastModifiedMs(value) {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw createHttpError(400, 'expectedLastModifiedMs must be a finite number.');
+    }
+    return value;
+}
+
+function parseOptionalInteger(value, fieldName, { min = 0, max = Number.MAX_SAFE_INTEGER, fallback = 0 } = {}) {
+    const numericValue = parseOptionalFiniteNumber(value, fieldName);
+    if (numericValue === undefined) {
+        return fallback;
+    }
+    return Math.min(max, Math.max(min, Math.trunc(numericValue)));
+}
+
+function parseOptionalString(value, fieldName, fallback = '') {
+    if (value === undefined || value === null) {
+        return fallback;
+    }
+    if (typeof value !== 'string') {
+        throw createHttpError(400, `${fieldName} must be a string.`);
+    }
+    return value;
 }
 
 function toTrimmedString(value) {
@@ -161,6 +181,8 @@ function normalizeThumbnailDimensionsPair(value, fallback) {
     ];
 }
 
+// Lenient on purpose: it reads values from a config.yaml that a person may have edited, and falls back instead of failing.
+// parseRequestThumbnailSettingsInput is the strict twin for request bodies.
 function normalizeThumbnailSettingsInput(settings = {}, { mobile = false } = {}) {
     const defaults = mobile ? THUMBNAIL_MOBILE_CONFIG_DEFAULTS : THUMBNAIL_CONFIG_DEFAULTS;
     const format = String(settings?.format ?? defaults.format).toLowerCase().trim() === 'png' ? 'png' : 'jpg';
@@ -176,13 +198,37 @@ function normalizeThumbnailSettingsInput(settings = {}, { mobile = false } = {})
     };
 }
 
-function truncateOutput(value, maxLength = 6000) {
-    const text = String(value ?? '').trim();
-    if (text.length <= maxLength) {
-        return text;
+function parseRequestThumbnailDimensionsPair(value, fieldName, fallback) {
+    if (value === undefined || value === null) {
+        return [...fallback];
     }
+    if (!Array.isArray(value)) {
+        throw createHttpError(400, `${fieldName} must be a [width, height] array.`);
+    }
+    return [
+        parseOptionalInteger(value[0], `${fieldName}[0]`, { min: 1, max: 4096, fallback: fallback[0] }),
+        parseOptionalInteger(value[1], `${fieldName}[1]`, { min: 1, max: 4096, fallback: fallback[1] }),
+    ];
+}
 
-    return `${text.slice(0, maxLength - 1).trimEnd()}\n…`;
+function parseRequestThumbnailSettingsInput(rawSettings, fieldName, { mobile = false } = {}) {
+    const defaults = mobile ? THUMBNAIL_MOBILE_CONFIG_DEFAULTS : THUMBNAIL_CONFIG_DEFAULTS;
+    const settings = assertRequestObject(rawSettings, fieldName);
+    const rawFormat = parseOptionalString(settings.format, `${fieldName}.format`, defaults.format);
+    const format = rawFormat.toLowerCase().trim() === 'png' ? 'png' : 'jpg';
+    const dimensions = settings.dimensions === undefined || settings.dimensions === null
+        ? {}
+        : assertRequestObject(settings.dimensions, `${fieldName}.dimensions`);
+    return {
+        enabled: parseOptionalBoolean(settings.enabled, `${fieldName}.enabled`, defaults.enabled),
+        format,
+        quality: parseOptionalInteger(settings.quality, `${fieldName}.quality`, { min: 1, max: 100, fallback: defaults.quality }),
+        dimensions: {
+            bg: parseRequestThumbnailDimensionsPair(dimensions.bg, `${fieldName}.dimensions.bg`, defaults.dimensions.bg),
+            avatar: parseRequestThumbnailDimensionsPair(dimensions.avatar, `${fieldName}.dimensions.avatar`, defaults.dimensions.avatar),
+            persona: parseRequestThumbnailDimensionsPair(dimensions.persona, `${fieldName}.dimensions.persona`, defaults.dimensions.persona),
+        },
+    };
 }
 
 function readConfigDocument() {
@@ -367,7 +413,26 @@ function clearDirectoryContents(directory) {
     }
 }
 
-function clearThumbnailCacheForUser(directories) {
+function resolveUserThumbnailDirectories(directories) {
+    if (!directories || typeof directories !== 'object') {
+        throw createHttpError(400, 'Thumbnail directory configuration is unavailable for the active user.');
+    }
+    const requiredKeys = [
+        'root',
+        'thumbnails',
+        'thumbnailsBg',
+        'thumbnailsAvatar',
+        'thumbnailsPersona',
+        'thumbnailsBgMobile',
+        'thumbnailsAvatarMobile',
+        'thumbnailsPersonaMobile',
+    ];
+    for (const key of requiredKeys) {
+        if (typeof directories[key] !== 'string' || !directories[key].trim()) {
+            throw createHttpError(400, 'Thumbnail directory configuration is unavailable for the active user.');
+        }
+    }
+
     const userRoot = path.resolve(directories.root);
     const thumbnailRoot = path.resolve(directories.thumbnails);
     const thumbnailSubdirectories = [
@@ -380,16 +445,21 @@ function clearThumbnailCacheForUser(directories) {
     ]
         .map(directory => path.resolve(directory));
 
-    if (thumbnailRoot === userRoot || !isPathUnderParent(userRoot, thumbnailRoot)) {
+    if (!isPathInside(userRoot, thumbnailRoot)) {
         throw createHttpError(400, 'Thumbnail directory is outside the active user data folder.');
     }
 
     for (const directory of thumbnailSubdirectories) {
-        if (directory === thumbnailRoot || !isPathUnderParent(thumbnailRoot, directory)) {
+        if (!isPathInside(thumbnailRoot, directory)) {
             throw createHttpError(400, 'Thumbnail subdirectory is outside the thumbnail cache folder.');
         }
     }
 
+    return { thumbnailRoot, thumbnailSubdirectories };
+}
+
+function clearThumbnailCacheForUser(resolvedDirectories) {
+    const { thumbnailRoot, thumbnailSubdirectories } = resolvedDirectories;
     const filesDeleted = countFilesRecursively(thumbnailRoot);
     clearDirectoryContents(thumbnailRoot);
 
@@ -403,22 +473,58 @@ function clearThumbnailCacheForUser(directories) {
     };
 }
 
-function normalizeChatCompletionConfigInput(settings, existingSettings = CHAT_COMPLETION_CONFIG_DEFAULTS) {
+function parseChatCompletionConfigInput(rawSettings, existingSettings = CHAT_COMPLETION_CONFIG_DEFAULTS) {
+    const settings = assertRequestObject(rawSettings, 'settings');
+    const claude = settings.claude === undefined || settings.claude === null
+        ? {}
+        : assertRequestObject(settings.claude, 'settings.claude');
+    const gemini = settings.gemini === undefined || settings.gemini === null
+        ? {}
+        : assertRequestObject(settings.gemini, 'settings.gemini');
     const fallbackClaude = existingSettings?.claude ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude;
     const fallbackGemini = existingSettings?.gemini ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini;
-    const cachingAtDepth = normalizeCachingDepth(settings?.claude?.cachingAtDepth ?? fallbackClaude.cachingAtDepth ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.cachingAtDepth);
+
+    const rawDepth = parseOptionalFiniteNumber(claude.cachingAtDepth, 'settings.claude.cachingAtDepth');
+    const cachingAtDepth = normalizeCachingDepth(
+        rawDepth ?? fallbackClaude.cachingAtDepth ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.cachingAtDepth,
+    );
+    const rawApiVersion = parseOptionalString(
+        gemini.apiVersion,
+        'settings.gemini.apiVersion',
+        fallbackGemini.apiVersion ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion,
+    );
 
     return {
         claude: {
-            enableSystemPromptCache: toBoolean(settings?.claude?.enableSystemPromptCache ?? fallbackClaude.enableSystemPromptCache ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableSystemPromptCache),
+            enableSystemPromptCache: parseOptionalBoolean(
+                claude.enableSystemPromptCache,
+                'settings.claude.enableSystemPromptCache',
+                fallbackClaude.enableSystemPromptCache ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableSystemPromptCache,
+            ),
             cachingAtDepth,
-            extendedTTL: toBoolean(settings?.claude?.extendedTTL ?? fallbackClaude.extendedTTL ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.extendedTTL),
-            enableAdaptiveThinking: toBoolean(settings?.claude?.enableAdaptiveThinking ?? fallbackClaude.enableAdaptiveThinking ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableAdaptiveThinking),
+            extendedTTL: parseOptionalBoolean(
+                claude.extendedTTL,
+                'settings.claude.extendedTTL',
+                fallbackClaude.extendedTTL ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.extendedTTL,
+            ),
+            enableAdaptiveThinking: parseOptionalBoolean(
+                claude.enableAdaptiveThinking,
+                'settings.claude.enableAdaptiveThinking',
+                fallbackClaude.enableAdaptiveThinking ?? CHAT_COMPLETION_CONFIG_DEFAULTS.claude.enableAdaptiveThinking,
+            ),
         },
         gemini: {
-            apiVersion: toTrimmedString(settings?.gemini?.apiVersion ?? fallbackGemini.apiVersion ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion) || CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion,
-            thoughtSignatures: toBoolean(settings?.gemini?.thoughtSignatures ?? fallbackGemini.thoughtSignatures ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.thoughtSignatures),
-            enableSystemPromptCache: toBoolean(settings?.gemini?.enableSystemPromptCache ?? fallbackGemini.enableSystemPromptCache ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.enableSystemPromptCache),
+            apiVersion: rawApiVersion.trim() || CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.apiVersion,
+            thoughtSignatures: parseOptionalBoolean(
+                gemini.thoughtSignatures,
+                'settings.gemini.thoughtSignatures',
+                fallbackGemini.thoughtSignatures ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.thoughtSignatures,
+            ),
+            enableSystemPromptCache: parseOptionalBoolean(
+                gemini.enableSystemPromptCache,
+                'settings.gemini.enableSystemPromptCache',
+                fallbackGemini.enableSystemPromptCache ?? CHAT_COMPLETION_CONFIG_DEFAULTS.gemini.enableSystemPromptCache,
+            ),
         },
     };
 }
@@ -465,7 +571,12 @@ function scheduleRestart(response, { reloadSupervisor = false } = {}) {
         console.warn(`No launcher or supervisor detected; the process will exit with code ${RESTART_EXIT_CODE} and must be restarted by its service manager.`);
     }
 
-    response.once('finish', () => {
+    let exitRequested = false;
+    const requestRestartExit = () => {
+        if (exitRequested) {
+            return;
+        }
+        exitRequested = true;
         setTimeout(() => {
             const canReloadSupervisor = process.env[RESTART_LAUNCHER_ENV] === '1';
             const exitCode = reloadSupervisor && canReloadSupervisor ? SUPERVISOR_RELOAD_EXIT_CODE : RESTART_EXIT_CODE;
@@ -475,7 +586,17 @@ function scheduleRestart(response, { reloadSupervisor = false } = {}) {
             console.info(`Restart requested; exiting with code ${exitCode} for relaunch.`);
             requestGracefulExit(exitCode);
         }, RESTART_RESPONSE_DELAY_MS);
-    });
+    };
+
+    // A client that drops the connection before the reply ends never gives 'finish', and under Bun the response gets no
+    // 'close' either, so the request socket is watched too. The restart is wanted in every case: whatever asked for it
+    // is already on disk, and a server that stays up would run the old code.
+    response.once('finish', requestRestartExit);
+    response.once('close', requestRestartExit);
+    response.req?.socket?.once?.('close', requestRestartExit);
+    if (response.destroyed) {
+        requestRestartExit();
+    }
 }
 
 export async function scheduleServerPluginUpdate(response, stagedUpdate, {
@@ -543,309 +664,15 @@ export async function scheduleServerPluginUpdate(response, stagedUpdate, {
     return cancel;
 }
 
-async function restoreAutoStash(git, { reason = 'after update failure' } = {}) {
-    try {
-        await git.stash(['pop']);
-        console.info(`Auto-stashed changes restored ${reason}.`);
-        return null;
-    } catch (error) {
-        const warning = `Auto-stashed changes could not be restored ${reason}: ${error.message}. Your changes remain in git stash.`;
-        console.warn(warning);
-        return warning;
-    }
-}
-
-async function restoreGeneratedInstallFileChanges(git, gitStatus) {
-    const generatedPaths = getGeneratedInstallChangePaths(gitStatus?.files);
-
-    if (!generatedPaths.length) {
-        return gitStatus;
-    }
-
-    try {
-        await git.raw(['restore', '--staged', '--worktree', '--', ...generatedPaths]);
-    } catch {
-        await git.raw(['reset', 'HEAD', '--', ...generatedPaths]);
-        await git.raw(['checkout', '--', ...generatedPaths]);
-    }
-
-    // SillyBunny: Windows launchers can rewrite install metadata while recovering from stale Bun locks.
-    console.info(`Restored generated install file changes before checking for updates: ${generatedPaths.join(', ')}.`);
-
-    return await git.status();
-}
-
-async function runCommand(command, args, options = {}) {
-    return await new Promise((resolve, reject) => {
-        const child = spawn(command, args, {
-            cwd: serverDirectory,
-            env: process.env,
-            stdio: ['ignore', 'pipe', 'pipe'],
-            ...options,
-        });
-
-        let stdout = '';
-        let stderr = '';
-
-        child.stdout?.on('data', chunk => {
-            stdout += String(chunk);
-        });
-
-        child.stderr?.on('data', chunk => {
-            stderr += String(chunk);
-        });
-
-        child.once('error', reject);
-        child.once('close', code => {
-            if (code === 0) {
-                resolve({ stdout, stderr });
-                return;
-            }
-
-            const output = truncateOutput(stderr || stdout || `Command failed with exit code ${code}.`);
-            const error = new Error(output);
-            error.code = code;
-            error.stdout = stdout;
-            error.stderr = stderr;
-            reject(error);
-        });
-    });
-}
-
-function getInstallCommand({ directory, commandExists, bunRuntime, env = process.env }) {
-    const bunLockPath = path.join(directory, 'bun.lock');
-    const packageLockPath = path.join(directory, 'package-lock.json');
-
-    // SillyBunny: Android APK runs dedicated Pure Bun or dedicated Node:
-    // Bun keeps .npmrc-equivalent guards (--ignore-scripts, 7-day release age) + copyfile backend.
-    if (env?.SILLYBUNNY_ANDROID_APP === '1') {
-        if (bunRuntime && fs.existsSync(bunLockPath) && commandExists('bun')) {
-            return {
-                command: 'bun',
-                args: [
-                    'install',
-                    '--frozen-lockfile',
-                    '--production',
-                    '--ignore-scripts',
-                    '--minimum-release-age=604800',
-                    '--backend=copyfile',
-                    '--no-progress',
-                    '--no-summary',
-                ],
-            };
-        }
-
-        if (fs.existsSync(packageLockPath) && commandExists('npm')) {
-            return {
-                command: 'npm',
-                args: ['ci', '--no-audit', '--no-fund', '--omit=dev'],
-            };
-        }
-
-        return null;
-    }
-
-    const preferNodeInstall = isNativeTermuxEnvironment() && !bunRuntime;
-
-    if (!preferNodeInstall && (bunRuntime || fs.existsSync(bunLockPath)) && commandExists('bun')) {
-        return {
-            command: 'bun',
-            args: ['install'],
-        };
-    }
-
-    if (fs.existsSync(packageLockPath) && commandExists('npm')) {
-        return {
-            command: 'npm',
-            args: ['ci', '--no-audit', '--no-fund', '--omit=dev'],
-        };
-    }
-
-    return null;
-}
-
-/**
- * Returns the command that runs an install command without a shell.
- * @param {{ command: string, args: string[] }} installCommand
- * @param {{ platform: NodeJS.Platform, env: NodeJS.ProcessEnv, bunRuntime: boolean }} options
- * @returns {{ command: string, args: string[] }}
- */
-function getInstallSpawnCommand(installCommand, { platform, env, bunRuntime }) {
-    // SillyBunny: Node on Windows needs npm-cli.js; Bun resolves npm.cmd without a shell.
-    if (installCommand.command === 'npm' && platform === 'win32' && !bunRuntime) {
-        return getNpmCommand(installCommand.args, { env, platform });
-    }
-
-    return installCommand;
-}
-
-/**
- * Installs dependencies after a self-update merge.
- * The returned command is the install command shown in the admin UI, not the spawned executable.
- * @param {object} [options] Injectable for tests.
- * @param {string} [options.directory] Checkout to install into.
- * @param {NodeJS.Platform} [options.platform]
- * @param {NodeJS.ProcessEnv} [options.env]
- * @param {boolean} [options.bunRuntime] Whether the server runs under Bun.
- * @param {(command: string) => boolean} [options.commandExists]
- * @param {typeof runCommand} [options.run]
- * @returns {Promise<{ command: string, stdout: string, stderr: string } | null>} null when no install command applies.
- */
-export async function installUpdateDependencies({
-    directory = serverDirectory,
-    platform = process.platform,
-    env = process.env,
-    bunRuntime = isBunRuntime(),
-    commandExists = commandExistsSync,
-    run = runCommand,
-} = {}) {
-    const installCommand = getInstallCommand({ directory, commandExists, bunRuntime, env });
-
-    if (!installCommand) {
-        return null;
-    }
-
-    const restorePackageLockAfterInstall = installCommand.command === 'npm'
-        && installCommand.args.includes('ci')
-        && commandExists('git')
-        && fs.existsSync(path.join(directory, 'package-lock.json'));
-    const spawnCommand = getInstallSpawnCommand(installCommand, { platform, env, bunRuntime });
-    const result = await run(spawnCommand.command, spawnCommand.args, { cwd: directory, env });
-
-    if (restorePackageLockAfterInstall) {
-        await run('git', ['restore', '--', 'package-lock.json'], { cwd: directory, env }).catch(() => null);
-    }
-
-    // SillyBunny: npm ci wipes node_modules/ (including .sillybunny-dependencies.json), so on Android
-    // clean npm caches, prune non-runtime artifacts, re-mark dependency state, and run server-init so
-    // the next cold boot can start offline without triggering another destructive npm ci.
-    if (env.SILLYBUNNY_ANDROID_APP === '1' && installCommand.command === 'npm' && installCommand.args.includes('ci')) {
-        const cacheTargets = [];
-        if (env.HOME) {
-            cacheTargets.push(path.join(env.HOME, '.npm'));
-        }
-        const tmpCacheBase = env.TMPDIR || (env.HOME ? path.join(env.HOME, '.cache') : '');
-        if (tmpCacheBase) {
-            cacheTargets.push(path.join(tmpCacheBase, 'npm-cache'));
-        }
-        for (const cachePath of cacheTargets) {
-            await fs.promises.rm(cachePath, { recursive: true, force: true }).catch(() => null);
-        }
-
-        const pruneScript = path.join(directory, 'scripts', 'prune-android-node-modules.js');
-        if (fs.existsSync(pruneScript)) {
-            await run(process.execPath, [pruneScript, '--node-modules', path.join(directory, 'node_modules')], { cwd: directory, env }).catch(() => null);
-        }
-
-        const dependencyStateScript = path.join(directory, 'scripts', 'dependency-state.js');
-        if (fs.existsSync(dependencyStateScript)) {
-            await run(process.execPath, [dependencyStateScript, 'mark', 'node-production'], { cwd: directory, env }).catch(() => null);
-        }
-
-        const serverInitScript = path.join(directory, 'src', 'server-init.js');
-        if (fs.existsSync(serverInitScript)) {
-            await run(process.execPath, [serverInitScript], { cwd: directory, env }).catch(() => null);
-        }
-    }
-
-    return {
-        command: [installCommand.command, ...installCommand.args].join(' '),
-        stdout: result.stdout,
-        stderr: result.stderr,
-    };
-}
-
-async function getRepositoryStatus() {
-    const status = {
-        supported: false,
-        isRepo: false,
-        branch: '',
-        trackingBranch: '',
-        currentCommit: '',
-        remoteCommit: '',
-        displayBranch: '',
-        ahead: 0,
-        behind: 0,
-        hasLocalChanges: false,
-        changedFiles: [],
-        changedFilesCount: 0,
-        canUpdate: false,
-        message: '',
-    };
-
-    if (!commandExistsSync('git')) {
-        status.message = 'Git is not available in this environment.';
-        return status;
-    }
-
-    status.supported = true;
-
-    const git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
-    const isRepo = await isGitRepository(git, hasOwnGitCheckout(serverDirectory));
-
-    if (!isRepo) {
-        status.message = NON_GIT_REPOSITORY_MESSAGE;
-        return status;
-    }
-
-    status.isRepo = true;
-    status.branch = toTrimmedString(await git.revparse(['--abbrev-ref', 'HEAD']).catch(() => ''));
-    status.currentCommit = toTrimmedString(await git.revparse(['--short', 'HEAD']).catch(() => ''));
-
-    const gitStatus = await restoreGeneratedInstallFileChanges(git, await git.status());
-    status.hasLocalChanges = !gitStatus.isClean();
-    status.changedFilesCount = gitStatus.files.length;
-    status.changedFiles = gitStatus.files.slice(0, 12).map(file => ({
-        path: file.path,
-        index: file.index,
-        workingDir: file.working_dir,
-    }));
-
-    const trackingBranch = toTrimmedString(await git.revparse(['--abbrev-ref', '@{u}']).catch(() => ''));
-    status.trackingBranch = trackingBranch;
-    status.displayBranch = getStatusDisplayBranch(status.branch, trackingBranch);
-
-    if (!trackingBranch) {
-        status.message = 'This branch is not tracking an upstream remote.';
-        return status;
-    }
-
-    await git.fetch();
-
-    const [aheadRaw = '0', behindRaw = '0'] = (await git.raw(['rev-list', '--left-right', '--count', `HEAD...${trackingBranch}`]))
-        .trim()
-        .split(/\s+/);
-
-    status.ahead = Number(aheadRaw) || 0;
-    status.behind = Number(behindRaw) || 0;
-    status.remoteCommit = toTrimmedString(await git.revparse(['--short', trackingBranch]).catch(() => ''));
-    const autoStashForStatus = getConfigValue('autoStashBeforePull', false, 'boolean');
-    status.canUpdate = status.behind > 0 && status.ahead === 0 && (!status.hasLocalChanges || autoStashForStatus);
-    status.autoStash = autoStashForStatus;
-
-    if (status.behind > 0 && status.ahead > 0) {
-        status.message = 'This branch has diverged from upstream and needs manual Git resolution.';
-    } else if (status.hasLocalChanges && !autoStashForStatus) {
-        status.message = 'Local changes are present, so auto-update is blocked to protect your work.';
-    } else if (status.hasLocalChanges && autoStashForStatus) {
-        status.message = `Local changes will be auto-stashed before updating. ${status.behind} upstream commit${status.behind === 1 ? '' : 's'} available.`;
-    } else if (status.behind > 0) {
-        status.message = `${status.behind} upstream commit${status.behind === 1 ? '' : 's'} available.`;
-    } else if (status.ahead > 0) {
-        status.message = 'This branch is ahead of upstream, likely because of local bundle patches.';
-    } else {
-        status.message = 'Already up to date.';
-    }
-
-    return status;
-}
-
-// SillyBunny: cheap install classification for the client-side non-Git notice; no Git or network calls.
+// Cheap install classification for the client-side non-Git notice; no Git or network calls.
 router.post('/install-type', requireAdminMiddleware, (_request, response) => {
     response.json({ installType: getInstallType() });
 });
 
-router.post('/status', requireAdminMiddleware, async (_request, response) => {
+// A status check runs git status, git restore and git fetch, which can take index.lock during an update. While a git
+// task runs it answers 409 at once instead of waiting: a wait can last minutes and ends in a restart that drops the
+// connection. The panel shows the message where it shows any status error.
+router.post('/status', requireAdminMiddleware, (_request, response) => runExclusiveGitTask(async () => {
     try {
         const version = await getVersion();
         const repository = await getRepositoryStatus();
@@ -860,7 +687,7 @@ router.post('/status', requireAdminMiddleware, async (_request, response) => {
         console.error('Failed to get server admin status.', error);
         response.status(500).json({ error: error.message || 'Failed to get server status.' });
     }
-});
+}, () => sendGitRunBusy(response)));
 
 router.post('/config/get', requireAdminMiddleware, async (_request, response) => {
     try {
@@ -879,9 +706,13 @@ router.post('/config/get', requireAdminMiddleware, async (_request, response) =>
 
 router.post('/config/save', requireAdminMiddleware, async (request, response) => {
     try {
-        const content = String(request.body?.content ?? '');
-        const restart = Boolean(request.body?.restart);
-        const expectedLastModifiedMs = Number(request.body?.expectedLastModifiedMs);
+        const body = assertRequestObject(request.body);
+        if (typeof body.content !== 'string') {
+            return response.status(400).json({ error: 'Config content must be a string.' });
+        }
+        const content = body.content;
+        const restart = parseOptionalBoolean(body.restart, 'restart', false);
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
 
         if (!content.trim()) {
             return response.status(400).json({ error: 'Config content cannot be empty.' });
@@ -895,6 +726,9 @@ router.post('/config/save', requireAdminMiddleware, async (request, response) =>
             return response.status(400).json({
                 error: parsed.errors.map(error => error.message).join('\n\n'),
             });
+        }
+        if (!yaml.isMap(parsed.contents)) {
+            return response.status(400).json({ error: 'Config content must be a YAML mapping.' });
         }
 
         const nextContent = content.endsWith('\n') ? content : `${content}\n`;
@@ -945,11 +779,11 @@ router.post('/config/chat-completions/get', requireAdminMiddleware, async (_requ
 
 router.post('/config/chat-completions/save', requireAdminMiddleware, async (request, response) => {
     try {
-        const restart = Boolean(request.body?.restart);
-        const expectedLastModifiedMs = Number(request.body?.expectedLastModifiedMs);
+        const body = assertRequestObject(request.body);
+        const restart = parseOptionalBoolean(body.restart, 'restart', false);
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
         const { configPath, stat, document } = readConfigDocument();
-        const existingSettings = getChatCompletionConfigState(document);
-        const normalizedSettings = normalizeChatCompletionConfigInput(request.body?.settings, existingSettings);
+        const normalizedSettings = parseChatCompletionConfigInput(body.settings, getChatCompletionConfigState(document));
 
         ensureExpectedConfigMtime(stat, expectedLastModifiedMs);
         applyChatCompletionConfigState(document, normalizedSettings);
@@ -1018,10 +852,12 @@ router.post('/config/thumbnail-settings/get', requireAdminMiddleware, async (_re
 
 router.post('/config/thumbnail-settings/save', requireAdminMiddleware, async (request, response) => {
     try {
-        const clearCache = Boolean(request.body?.clearCache);
-        const expectedLastModifiedMs = Number(request.body?.expectedLastModifiedMs);
-        const normalizedSettings = normalizeThumbnailSettingsInput(request.body?.settings);
-        const normalizedMobileSettings = normalizeThumbnailSettingsInput(request.body?.mobileSettings, { mobile: true });
+        const body = assertRequestObject(request.body);
+        const clearCache = parseOptionalBoolean(body.clearCache, 'clearCache', false);
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
+        const normalizedSettings = parseRequestThumbnailSettingsInput(body.settings, 'settings');
+        const normalizedMobileSettings = parseRequestThumbnailSettingsInput(body.mobileSettings, 'mobileSettings', { mobile: true });
+        const resolvedThumbnailDirs = clearCache ? resolveUserThumbnailDirectories(request.user?.directories) : null;
         const { configPath, stat, document } = readConfigDocument();
 
         ensureExpectedConfigMtime(stat, expectedLastModifiedMs);
@@ -1031,8 +867,8 @@ router.post('/config/thumbnail-settings/save', requireAdminMiddleware, async (re
         applyThumbnailRuntimeConfig(normalizedSettings, normalizedMobileSettings);
 
         let clearResult = null;
-        if (clearCache) {
-            clearResult = clearThumbnailCacheForUser(request.user.directories);
+        if (resolvedThumbnailDirs) {
+            clearResult = clearThumbnailCacheForUser(resolvedThumbnailDirs);
         }
 
         response.json({
@@ -1054,7 +890,7 @@ router.post('/config/thumbnail-settings/save', requireAdminMiddleware, async (re
 
 router.post('/thumbnails/clear-cache', requireAdminMiddleware, async (request, response) => {
     try {
-        const result = clearThumbnailCacheForUser(request.user.directories);
+        const result = clearThumbnailCacheForUser(resolveUserThumbnailDirectories(request.user?.directories));
         response.json({
             ok: true,
             cleared: result,
@@ -1068,13 +904,14 @@ router.post('/thumbnails/clear-cache', requireAdminMiddleware, async (request, r
 
 router.post('/logs', requireAdminMiddleware, async (request, response) => {
     try {
-        const limit = normalizeInteger(request.body?.limit, { min: 50, max: 600, fallback: 250 });
-        const afterId = normalizeInteger(request.body?.afterId, { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
+        const body = assertRequestObject(request.body);
+        const limit = parseOptionalInteger(body.limit, 'limit', { min: 50, max: 600, fallback: 250 });
+        const afterId = parseOptionalInteger(body.afterId, 'afterId', { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
 
         response.json(getServerLogSnapshot({ limit, afterId }));
     } catch (error) {
         console.error('Failed to read server console logs.', error);
-        response.status(500).json({ error: error.message || 'Failed to read server console logs.' });
+        response.status(error.status || 500).json({ error: error.message || 'Failed to read server console logs.' });
     }
 });
 
@@ -1095,6 +932,19 @@ router.post('/server-plugins/apply-release', requireAdminMiddleware, async (requ
     let cancelHandoff = null;
 
     try {
+        const body = assertRequestObject(request.body);
+        if (typeof body.directoryName !== 'string') {
+            return response.status(400).json({
+                error: 'Server plugin directoryName is invalid.',
+                code: 'invalid_directory',
+            });
+        }
+        if (typeof body.targetVersion !== 'string') {
+            return response.status(400).json({
+                error: 'targetVersion must be a stable X.Y.Z release version.',
+                code: 'invalid_version',
+            });
+        }
         if (!getConfigValue('enableServerPlugins', false, 'boolean')) {
             return response.status(409).json({
                 error: 'Server plugins are disabled in config.yaml.',
@@ -1114,8 +964,8 @@ router.post('/server-plugins/apply-release', requireAdminMiddleware, async (requ
 
         stagedUpdate = await stageServerPluginRelease({
             pluginsRoot: path.join(serverDirectory, 'plugins'),
-            directoryName: request.body?.directoryName,
-            targetVersion: request.body?.targetVersion,
+            directoryName: body.directoryName,
+            targetVersion: body.targetVersion,
         });
 
         if (stagedUpdate.action === 'unchanged') {
@@ -1173,303 +1023,4 @@ router.post('/restart', requireAdminMiddleware, async (_request, response) => {
     }
 });
 
-router.post('/update', requireAdminMiddleware, async (_request, response) => {
-    let git = null;
-    let stashed = false;
-    let stashPopWarning = null;
-    let stashAwaitsPop = false;
-    // A second `git stash pop` applies the entry below this update's own, which is an older stash of the user.
-    const popAutoStashOnce = async (reason) => {
-        if (!stashAwaitsPop) {
-            return;
-        }
-        stashAwaitsPop = false;
-        stashPopWarning = await restoreAutoStash(git, { reason });
-    };
-    try {
-        const repository = await getRepositoryStatus();
-
-        if (!repository.supported) {
-            return response.status(400).json({ error: repository.message || 'Git updates are unavailable in this environment.' });
-        }
-
-        if (!repository.isRepo) {
-            return response.status(400).json({ error: repository.message || NON_GIT_REPOSITORY_MESSAGE });
-        }
-
-        if (!repository.trackingBranch) {
-            return response.status(409).json({ error: repository.message || 'This branch is not tracking an upstream remote.', repository });
-        }
-
-        const autoStash = getConfigValue('autoStashBeforePull', false, 'boolean');
-        git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
-
-        if (repository.hasLocalChanges) {
-            if (!autoStash) {
-                return response.status(409).json({ error: repository.message || 'Local changes are present, so auto-update is blocked.', repository });
-            }
-            try {
-                await git.stash(['push', '-u', '-m', 'SillyBunny auto-stash before update']);
-                stashed = true;
-                stashAwaitsPop = true;
-                console.info('Local changes, including untracked files, stashed before update.');
-            } catch (stashError) {
-                console.error('Failed to stash local changes.', stashError);
-                return response.status(500).json({ error: 'Failed to stash local changes: ' + stashError.message });
-            }
-        }
-
-        if (repository.ahead > 0 && repository.behind > 0) {
-            await popAutoStashOnce('after diverged-branch update stop');
-            return response.status(409).json({ error: repository.message || 'This branch has diverged from upstream.', repository, stashed, stashPopWarning });
-        }
-
-        if (repository.behind === 0) {
-            await popAutoStashOnce('after no-op update');
-            return response.json({
-                updated: false,
-                restarting: false,
-                stashed,
-                stashPopWarning,
-                message: `Already up to date on ${repository.branch || 'current branch'} tracking ${repository.trackingBranch}.`,
-                repository,
-            });
-        }
-
-        await git.fetch();
-
-        // SillyBunny: block APK updates requiring a newer runtime before merging.
-        const androidAppGate = await checkAndroidAppGate(git, { ref: repository.trackingBranch, branch: repository.branch });
-        if (androidAppGate.blocked) {
-            await popAutoStashOnce('after the Android app update gate stopped the update');
-            return response.status(409).json({
-                error: 'This SillyBunny update requires a newer version of the Android app. Update the SillyBunny APK first, and try again.',
-                code: ANDROID_APP_UPDATE_REQUIRED,
-                required: androidAppGate.required,
-                installed: androidAppGate.installed,
-                reason: androidAppGate.reason,
-                repository,
-                stashed,
-                stashPopWarning,
-            });
-        }
-
-        // SillyBunny: merge the checked APK commit even if a concurrent fetch moves the ref.
-        await git.raw(['merge', '--ff-only', androidAppGate.commit ?? repository.trackingBranch]);
-
-        await popAutoStashOnce('after update');
-
-        const install = await installUpdateDependencies();
-
-        const nextRepository = await getRepositoryStatus();
-        const nextVersion = await getVersion();
-
-        scheduleRestart(response, { reloadSupervisor: true });
-
-        response.status(202).json({
-            updated: true,
-            restarting: true,
-            stashed,
-            stashPopWarning,
-            message: stashPopWarning || `Update applied from ${repository.trackingBranch}. Restarting SillyBunny now.`,
-            version: nextVersion,
-            repository: nextRepository,
-            install: install ? {
-                command: install.command,
-                stdout: truncateOutput(install.stdout),
-                stderr: truncateOutput(install.stderr),
-            } : null,
-        });
-    } catch (error) {
-        console.error('Failed to update SillyBunny.', error);
-        await popAutoStashOnce('after update failure');
-        response.status(500).json({
-            error: error.message || 'Failed to update SillyBunny.',
-            stashed,
-            stashPopWarning,
-        });
-    }
-});
-
-router.post('/branches', requireAdminMiddleware, async (_request, response) => {
-    try {
-        if (!commandExistsSync('git')) {
-            return response.status(400).json({ error: 'Git is not available in this environment.' });
-        }
-
-        const git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
-        const isRepo = await isGitRepository(git, hasOwnGitCheckout(serverDirectory));
-
-        if (!isRepo) {
-            return response.status(400).json({ error: NON_GIT_REPOSITORY_MESSAGE });
-        }
-
-        // Get current branch
-        const currentBranch = toTrimmedString(await git.revparse(['--abbrev-ref', 'HEAD']).catch(() => ''));
-        const trackingBranch = toTrimmedString(await git.revparse(['--abbrev-ref', '@{u}']).catch(() => ''));
-        const displayBranch = getStatusDisplayBranch(currentBranch, trackingBranch);
-
-        // Get all remote branches
-        await git.fetch(['--all', '--prune']);
-        const branchSummary = await git.branch(['-r']);
-        const branches = getBranchDisplayNames(getRemoteBranchesFromSummary(branchSummary));
-
-        response.json({
-            currentBranch,
-            displayBranch,
-            branches,
-        });
-    } catch (error) {
-        console.error('Failed to list branches.', error);
-        response.status(500).json({ error: error.message || 'Failed to list branches.' });
-    }
-});
-
-function isSafeGitBranchName(branch) {
-    if (!branch || branch.startsWith('-') || branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.')) {
-        return false;
-    }
-    if (branch === '@' || branch.includes('..') || branch.includes('@{') || branch.includes('//')) {
-        return false;
-    }
-    if (/[\u0000-\u0020\u007f~^:?*[\\]/.test(branch)) {
-        return false;
-    }
-    return !branch.split('/').some(segment => segment.length === 0 || segment.startsWith('.') || segment.endsWith('.lock'));
-}
-
-router.post('/switch-branch', requireAdminMiddleware, async (request, response) => {
-    let git = null;
-    let stashed = false;
-    try {
-        const branch = String(request.body?.branch ?? '').trim();
-        const autoStash = Boolean(request.body?.autoStash);
-
-        if (!branch) {
-            return response.status(400).json({ error: 'Branch name is required.' });
-        }
-
-        if (!isSafeGitBranchName(branch)) {
-            return response.status(400).json({ error: 'Invalid branch name.' });
-        }
-
-        if (!commandExistsSync('git')) {
-            return response.status(400).json({ error: 'Git is not available in this environment.' });
-        }
-
-        git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS });
-        const isRepo = await isGitRepository(git, hasOwnGitCheckout(serverDirectory));
-
-        if (!isRepo) {
-            return response.status(400).json({ error: NON_GIT_REPOSITORY_MESSAGE });
-        }
-
-        // Check for local changes
-        const gitStatus = await git.status();
-        const hasLocalChanges = !gitStatus.isClean();
-
-        if (hasLocalChanges && !autoStash) {
-            return response.status(400).json({
-                error: 'You have local changes. Enable auto-stash or commit/discard your changes first.',
-                hasLocalChanges: true,
-                changedFiles: gitStatus.files.slice(0, 10).map(f => f.path),
-            });
-        }
-
-        // Stash if needed
-        if (hasLocalChanges && autoStash) {
-            await git.stash(['push', '-u', '-m', `Auto-stash before switching to ${branch}`]);
-            stashed = true;
-        }
-
-        let branchSummary = await git.branch(['-r']);
-        let remoteBranches = getRemoteBranchesFromSummary(branchSummary);
-        let remoteBranch = resolveRemoteBranchName(remoteBranches, branch);
-
-        if (!remoteBranch) {
-            await git.fetch(['--all', '--prune']);
-            branchSummary = await git.branch(['-r']);
-            remoteBranches = getRemoteBranchesFromSummary(branchSummary);
-            remoteBranch = resolveRemoteBranchName(remoteBranches, branch);
-        }
-
-        const currentBranch = toTrimmedString(await git.revparse(['--abbrev-ref', 'HEAD']).catch(() => ''));
-        const useRuntimeBranch = Boolean(remoteBranch && isRuntimeBranch(currentBranch));
-        const androidApp = isAndroidApp();
-        // SillyBunny: check whether a local branch already exists before gating non-runtime APK switches.
-        const hasLocalBranch = androidApp && !useRuntimeBranch
-            ? Boolean(await git.revparse(['--verify', `refs/heads/${branch}`]).catch(() => ''))
-            : false;
-        const gateRef = hasLocalBranch ? `refs/heads/${branch}` : (remoteBranch || branch);
-
-        // SillyBunny: gate the resolved APK branch before either checkout path.
-        const androidAppGate = await checkAndroidAppGate(git, { ref: gateRef, branch: currentBranch });
-        if (androidAppGate.blocked) {
-            let stashPopWarning = null;
-            const wasStashed = stashed;
-            if (stashed) {
-                stashPopWarning = await restoreAutoStash(git, { reason: 'after the Android app update gate stopped the branch switch' });
-                stashed = false;
-            }
-            return response.status(409).json({
-                error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.',
-                code: ANDROID_APP_UPDATE_REQUIRED,
-                required: androidAppGate.required,
-                installed: androidAppGate.installed,
-                reason: androidAppGate.reason,
-                branch,
-                stashed: wasStashed,
-                stashPopWarning,
-            });
-        }
-
-        if (useRuntimeBranch) {
-            // SillyBunny: keep runtime APK checkouts pinned to the checked commit.
-            await git.raw(['checkout', '-B', currentBranch, androidAppGate.commit ?? remoteBranch]);
-            await git.raw(['branch', `--set-upstream-to=${remoteBranch}`, currentBranch]);
-        } else if (androidApp) {
-            // SillyBunny: pin non-runtime APK checkouts to the exact commit approved by the Android gate.
-            if (hasLocalBranch) {
-                await git.raw(['checkout', '-B', branch, androidAppGate.commit]);
-            } else if (remoteBranch && remoteBranch !== branch) {
-                await git.raw(['checkout', '-b', branch, androidAppGate.commit]);
-                await git.raw(['branch', `--set-upstream-to=${remoteBranch}`, branch]);
-            } else {
-                await git.raw(['checkout', '--detach', androidAppGate.commit]);
-            }
-        } else {
-            await git.checkout(branch);
-        }
-
-        // Try to pop stash if we stashed
-        let stashRestored = false;
-        const wasStashed = stashed;
-        if (stashed) {
-            stashed = false;
-            try {
-                await git.stash(['pop']);
-                stashRestored = true;
-            } catch (stashError) {
-                console.warn('Failed to restore stash after branch switch:', stashError);
-            }
-        }
-
-        // Schedule restart
-        scheduleRestart(response, { reloadSupervisor: true });
-
-        response.status(202).json({
-            ok: true,
-            branch,
-            stashed: wasStashed,
-            stashRestored,
-            restarting: true,
-            message: `Switched to branch "${branch}". Restarting SillyBunny now.`,
-        });
-    } catch (error) {
-        if (git && stashed) {
-            await restoreAutoStash(git, { reason: 'after switching branch failed' });
-        }
-        console.error('Failed to switch branch.', error);
-        response.status(500).json({ error: error.message || 'Failed to switch branch.' });
-    }
-});
+registerServerAdminUpdaterRoutes(router, { scheduleRestart });

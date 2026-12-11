@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
+import { createDirectoryLink, nativeTmpDir } from './util/platform-capabilities.js';
 import {
     RESTART_EXIT_CODE,
     runSupervisor,
@@ -229,6 +230,73 @@ describe('server supervisor', () => {
         await run;
         expect(pluginUpdate.rollback).not.toHaveBeenCalled();
         expect(exitFn).toHaveBeenCalledWith(0);
+    });
+
+    test('finalizes a plugin update when the worker reports a canonical path alias for the plugin directory', async () => {
+        const tempRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-supervisor-alias-'));
+        try {
+            const realBase = path.join(tempRoot, 'real');
+            const linkedBase = path.join(tempRoot, 'linked');
+            const realPluginPath = path.join(realBase, 'plugins', 'ExamplePlugin');
+            fs.mkdirSync(realPluginPath, { recursive: true });
+            createDirectoryLink(realBase, linkedBase);
+            const aliasPluginPath = path.join(linkedBase, 'plugins', 'ExamplePlugin');
+
+            const { children, spawnFn } = createSpawnPlan(['manual', 'manual']);
+            const exitFn = jest.fn();
+            const pluginUpdate = createPluginUpdateOperations();
+            const payload = {
+                ...updatePayload(),
+                pluginsRoot: path.join(realBase, 'plugins'),
+                pluginPath: fs.realpathSync.native(realPluginPath),
+            };
+            const run = runSupervisor({ argv: ['node', 'server.js'], execArgv: [], spawnFn, exitFn, pluginUpdate });
+            await tick();
+
+            children[0].emit('message', { type: SERVER_PLUGIN_UPDATE_PREPARE_MESSAGE, requestId: 'prepare-alias', payload });
+            children[0].exitCode = SERVER_PLUGIN_UPDATE_EXIT_CODE;
+            children[0].emit('exit', SERVER_PLUGIN_UPDATE_EXIT_CODE, null);
+            await tick();
+
+            children[1].emit('message', {
+                type: SERVER_STARTUP_READY_MESSAGE,
+                plugins: [{ id: 'example-plugin', directoryPath: aliasPluginPath }],
+            });
+            await tick();
+            expect(pluginUpdate.finalize).toHaveBeenCalledWith(expect.objectContaining({
+                expectedPluginId: 'example-plugin',
+                pluginPath: fs.realpathSync.native(realPluginPath),
+            }));
+
+            children[1].exitCode = 0;
+            children[1].emit('exit', 0, null);
+            await run;
+            expect(pluginUpdate.rollback).not.toHaveBeenCalled();
+            expect(exitFn).toHaveBeenCalledWith(0);
+        } finally {
+            fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5 });
+        }
+    });
+
+    test('starts the server when native realpath fails on the plugins directory', async () => {
+        const pluginsRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-supervisor-eisdir-'));
+        const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+            throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+        });
+        try {
+            const { spawnFn } = createSpawnPlan([[0, null]]);
+            const exitFn = jest.fn();
+
+            await runSupervisor({ argv: ['node', 'server.js'], execArgv: [], spawnFn, exitFn, pluginsRoot });
+
+            expect(nativeRealpath).toHaveBeenCalled();
+            expect(spawnFn).toHaveBeenCalledTimes(1);
+            expect(exitFn).toHaveBeenCalledTimes(1);
+            expect(exitFn).toHaveBeenCalledWith(0);
+        } finally {
+            nativeRealpath.mockRestore();
+            fs.rmSync(pluginsRoot, { recursive: true, force: true });
+        }
     });
 
     test('survives an asynchronous IPC response failure', async () => {

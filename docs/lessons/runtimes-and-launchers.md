@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `src/server-admin-auto-stash.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -52,7 +52,7 @@
 
 ## Child processes that keep the listen port
 
-- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
+- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/server-admin-updater.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
 - **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
 - **Guard:** partial: `tests/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`); no test covers `GIT_OPTIONS`.
 
@@ -62,10 +62,16 @@
 - **Why:** simple-git 4 removes inherited `GIT_*` variables that `allowEnvironment` does not name, so the app's git loses its exec path and CA bundle without the options. It also sets `GIT_TEST_DISALLOW_ABBREVIATED_OPTIONS` and refuses unsafe `-c` keys such as `core.sshCommand`.
 - **Guard:** partial: `tests/android-app-git-environment.test.js` checks ten fixed call sites in and outside the app; a new `simpleGit()` call is not found, and no test covers the option spelling or the `-c` keys.
 
+## A conflicting stash apply resolves in simple-git
+
+- **Rule:** Apply a stash entry by its SHA, not its position. Look for unmerged paths before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. If the apply fails, take it back out of the tree.
+- **Why:** On a conflict git exits 1 with output on stdout only, so simple-git resolves, and the tree keeps markers and files that make a later `git stash apply` fail.
+- **Guard:** partial: `tests/server-admin-auto-stash.test.js` (real git, this one call site); no test finds another unchecked `git.stash()`.
+
 ## Runtime parity checks
 
-- **Rule:** Add a check to `tests/util/runtime-parity-harness.js` when a server feature can behave differently under Bun and Node.js (request bodies, streaming, cancellation, uploads). Import only `node:*` built-ins there and in `tests/runtime-parity.js`. A Bun-run Jest file imports `@jest/globals`, which Bun maps to its own test API.
-- **Why:** `run-bun-checks` and `run-node-checks` do not install `tests/`, so any other import fails both runtime jobs.
+- **Rule:** Add a check to `tests/util/runtime-parity-harness.js` when a server feature can behave differently under Bun and Node.js (request bodies, streaming, cancellation, uploads). Import only `node:*` built-ins there and in `tests/runtime-parity.js`; `verifyCaptionImageDecode()` also imports `src/fetch-patch.js` and `src/transformers.js` lazily. Import no `tests/` package such as `@jest/globals`, which Bun maps to its own test API.
+- **Why:** `run-bun-checks` and `run-node-checks` install the root dependencies only, so a package that only `tests/` holds fails both runtime jobs.
 - **Guard:** none: no unit test reads the imports of the two parity files, and the two CI jobs fail when one is added.
 
 ## File identity across stat and fstat on Windows
@@ -79,3 +85,9 @@
 - **Rule:** Publish a new file with `publishNewFile()` (`src/sillybunny-publish-file.js`), or fall back to a copy when `fs.linkSync` fails with `EPERM`, `ENOTSUP`, `EXDEV` or `ENOSYS`, as `HARDLINK_FALLBACK_ERROR_CODES` does in `src/chat-io-fastpath.js`.
 - **Why:** exFAT and some Android storage refuse hard links, and a bare `linkSync` then throws and the write fails.
 - **Guard:** partial: `tests/unit/sillybunny-publish-file.test.js` (the helper); `src/durable-file-write.js` links with only an `EEXIST` branch.
+
+## Canonical paths on Windows volumes
+
+- **Rule:** Where a throw of `fs.realpathSync.native` would stop start-up or its result decides which directory a path is (plugin identity, journal paths), use `realpathSyncWithFallback()` and `areSameCanonicalPath()` from `src/path-containment.js`. A bare call whose caller degrades safely on the error may stay, as in `src/middleware/frontend-assets.js` and `src/node-compile-cache.js`.
+- **Why:** Native realpath throws `EISDIR` on Windows volumes that the Mount Manager does not know (RAM disks, some encrypted mounts), so a bare call stops the server.
+- **Guard:** partial: `tests/path-containment.test.js`, `tests/server-plugin-update-helper.test.js`, `tests/server-supervisor.test.js` (native realpath that fails with `EISDIR`); no test finds a new bare call.

@@ -20127,6 +20127,11 @@ jQuery(async function () {
         if ($(e.target).hasClass('text_pole')) {
             return;
         }
+        // SillyBunny: the Extensions page shows an opened drawer's body for good. A click on a control that an extension put in
+        // the header must not close it, because the page has no toggle left to open it again.
+        if ($(this).closest('.inline-drawer').attr('data-sb-detail-opened') === 'true') {
+            return;
+        }
         const drawer = $(this).closest('.inline-drawer');
         const icon = drawer.find('>.inline-drawer-header .inline-drawer-icon');
         const drawerContent = drawer.find('>.inline-drawer-content');

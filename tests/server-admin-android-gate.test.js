@@ -12,6 +12,9 @@ const UPSTREAM = '0123456789abcdef0123456789abcdef01234567';
 const RELEASE_UPSTREAM = '2222222222222222222222222222222222222222';
 const LOCAL_BRANCH_COMMIT = '3333333333333333333333333333333333333333';
 const MOVED_UPSTREAM = 'fedcba9876543210fedcba9876543210fedcba98';
+const STASH_SHA = '5555555555555555555555555555555555555555';
+const OTHER_STASH_SHA = '7777777777777777777777777777777777777777';
+const STASH_SUBJECT = 'On main: SillyBunny auto-stash before update';
 const ENV_KEYS = [
     'SILLYBUNNY_ANDROID_APP',
     'SILLYBUNNY_ANDROID_APP_VERSION_CODE',
@@ -46,7 +49,7 @@ const branchSwitchPaths = [
             [['checkout', '-b', 'release', RELEASE_UPSTREAM]],
             [['branch', '--set-upstream-to=origin/release', 'release']],
         ],
-        checkoutCalls: [['release']],
+        checkoutCalls: [[['release', '--']]],
         apkCheckoutCalls: [],
     },
 ];
@@ -55,6 +58,7 @@ let configDirectory;
 let invalidateVersionCache;
 let router;
 let installUpdateDependencies;
+let resetGitRunGateForTests;
 
 function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\n' } = {}) {
     const state = {
@@ -81,6 +85,15 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
         remoteBranchesAfterFetch: null,
         stashed: false,
         stashPopError: null,
+        stashSavesNothing: false,
+        stashMissing: false,
+        dropError: null,
+        stashTop: null,
+        droppedSha: null,
+        storeError: null,
+        conflictedPaths: [],
+        discardedPaths: null,
+        resetError: null,
     };
     function resolveCommit(ref) {
         if (ref === 'HEAD') {
@@ -108,6 +121,15 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
         }),
         branch: jest.fn(async () => ({ branches: Object.fromEntries(state.remoteBranches.map(branch => [branch, {}])) })),
         revparse: jest.fn(async args => {
+            if (args[0] === '-q' && args[1] === '--verify') {
+                if (args[2] === 'stash@{0}') {
+                    return state.stashed && !state.stashMissing ? (state.stashTop ?? STASH_SHA) : '';
+                }
+                return state.stashed && args[2] === 'refs/stash' ? STASH_SHA : '';
+            }
+            if (args[0] === '--verify' && args[1] === '--quiet') {
+                return resolveCommit(args[2]);
+            }
             if (args[0] === '--abbrev-ref') {
                 return args[1] === 'HEAD' ? state.branch : state.trackingBranch;
             }
@@ -140,7 +162,14 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
         }),
         raw: jest.fn(async args => {
             switch (args[0]) {
+                case 'diff-tree':
+                    return '';
+                case 'log':
+                    return 'On main: WIP of another process\n';
                 case 'ls-tree': {
+                    if (args[1] === '-z') {
+                        return state.conflictedPaths.map(conflictedPath => `${conflictedPath}\0`).join('');
+                    }
                     const commit = resolveCommit(args[2]);
                     if (state.lsTreePresent?.[commit] !== undefined) {
                         return state.lsTreePresent[commit] ? 'android/min-app-version\n' : '';
@@ -153,11 +182,27 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
                 }
                 case 'rev-list':
                     return `${state.ahead}\t${state.behind}\n`;
+                case 'diff':
+                    return state.conflictedPaths.map(conflictedPath => `${conflictedPath}\0`).join('');
+                case 'cat-file':
+                    return '';
+                case 'status':
+                    return '';
+                case 'reset':
+                    if (state.resetError) {
+                        throw state.resetError;
+                    }
+                    state.conflictedPaths = [];
+                    return '';
                 case 'merge':
                     state.commit = resolveCommit(args[2]);
                     state.behind = state.commit === resolveCommit(state.trackingBranch) ? 0 : 1;
                     return '';
                 case 'checkout':
+                    if (args[1] === 'HEAD') {
+                        state.discardedPaths = args.slice(3);
+                        return '';
+                    }
                     if (args[1] === '--detach') {
                         state.branch = 'HEAD';
                         state.commit = resolveCommit(args[2]);
@@ -173,22 +218,41 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
                     throw new Error(`Unexpected raw git call: ${JSON.stringify(args)}`);
             }
         }),
-        checkout: jest.fn(async branch => {
+        checkout: jest.fn(async args => {
+            const [branch] = args;
             state.branch = branch;
             state.commit = resolveCommit(branch);
         }),
         stash: jest.fn(async args => {
             if (args[0] === 'push') {
-                state.stashed = true;
-                state.dirty = false;
+                state.stashed = !state.stashSavesNothing;
+                state.dirty = state.stashSavesNothing;
                 return '';
             }
-            if (args[0] === 'pop' && state.stashed) {
+            if (args[0] === 'apply' && args[1] === STASH_SHA && state.stashed) {
                 if (state.stashPopError) {
                     throw state.stashPopError;
                 }
-                state.stashed = false;
                 state.dirty = true;
+                return '';
+            }
+            if (args[0] === 'list') {
+                return state.stashed && !state.stashMissing ? `${STASH_SHA}\t${STASH_SUBJECT}\n` : '';
+            }
+            if (args[0] === 'drop' && args[1] === 'stash@{0}' && state.stashed) {
+                if (state.dropError) {
+                    throw state.dropError;
+                }
+                if (state.droppedSha) {
+                    return `Dropped refs/stash@{0} (${state.droppedSha})\n`;
+                }
+                state.stashed = false;
+                return `Dropped refs/stash@{0} (${STASH_SHA})\n`;
+            }
+            if (args[0] === 'store') {
+                if (state.storeError) {
+                    throw state.storeError;
+                }
                 return '';
             }
             throw new Error(`Unexpected stash: ${JSON.stringify(args)}`);
@@ -240,10 +304,12 @@ beforeAll(async () => {
     const utilModule = await import('../src/util.js');
     ({ invalidateVersionCache } = utilModule);
     utilModule.setConfigFilePath(configPath);
-    ({ router, installUpdateDependencies } = await import('../src/endpoints/server-admin.js'));
+    ({ router } = await import('../src/endpoints/server-admin.js'));
+    ({ installUpdateDependencies, resetGitRunGateForTests } = await import('../src/server-admin-updater.js'));
 });
 
 beforeEach(() => {
+    resetGitRunGateForTests();
     jest.clearAllMocks();
     invalidateVersionCache();
     for (const key of ENV_KEYS) {
@@ -275,7 +341,7 @@ afterAll(() => {
     fs.rmSync(configDirectory, { recursive: true, force: true });
 });
 
-async function invoke(routePath, body = {}) {
+async function invoke(routePath, body = {}, { prepare } = {}) {
     const route = router.stack.find(layer => layer.route?.path === routePath && layer.route.methods.post)?.route;
     if (!route) {
         throw new Error(`Missing POST handler: ${routePath}`);
@@ -285,18 +351,36 @@ async function invoke(routePath, body = {}) {
     response.status = function (code) { this.statusCode = code; return this; };
     // A real finish event starts the restart timer; JSON here only records the response.
     response.json = function (value) { this.body = value; return this; };
+    prepare?.(response);
     await route.stack.at(-1).handle({ body }, response);
     expect(spawn).not.toHaveBeenCalled();
     expect(requestGracefulExit).not.toHaveBeenCalled();
     return response;
 }
 
+// Reads of the stash refs belong to the auto-stash and are checked in the call-order tests, not in the route's own git reads.
+function getRevparseCalls() {
+    return fixture.git.revparse.mock.calls.filter(([args]) => !(args[0] === '-q' && args[1] === '--verify'));
+}
+
+function getRevparseOrders() {
+    return fixture.git.revparse.mock.calls
+        .map(([args], index) => ({ args, order: fixture.git.revparse.mock.invocationCallOrder[index] }))
+        .filter(({ args }) => !(args[0] === '-q' && args[1] === '--verify'))
+        .map(({ order }) => order);
+}
+
+// RESTART_RESPONSE_DELAY_MS in src/endpoints/server-admin.js is 200 ms.
+function waitForRestartDelay() {
+    return new Promise(resolve => setTimeout(resolve, 300));
+}
+
 function getMutationRawCalls() {
-    return fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree');
+    return fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff' && args[0] !== 'status' && args[0] !== 'diff-tree' && args[0] !== 'log');
 }
 
 function getFirstMutationRawOrder() {
-    const index = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree');
+    const index = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff' && args[0] !== 'status' && args[0] !== 'diff-tree' && args[0] !== 'log');
     return index >= 0 ? fixture.git.raw.mock.invocationCallOrder[index] : undefined;
 }
 
@@ -305,10 +389,14 @@ function expectNoCheckoutOrMerge() {
     expect(getMutationRawCalls()).toEqual([]);
 }
 
-function expectStashRoundTrip() {
-    expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(['push', 'pop']);
+function expectStashRoundTrip({ restored = true } = {}) {
+    const expectedNames = restored ? ['push', 'apply', 'list', 'drop'] : ['push', 'apply'];
+    expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(expectedNames);
     expect(fixture.git.stash).toHaveBeenNthCalledWith(1, ['push', '-u', '-m', expect.any(String)]);
-    expect(fixture.git.stash).toHaveBeenNthCalledWith(2, ['pop']);
+    expect(fixture.git.stash).toHaveBeenNthCalledWith(2, ['apply', STASH_SHA]);
+    if (restored) {
+        expect(fixture.git.stash).toHaveBeenNthCalledWith(4, ['drop', 'stash@{0}']);
+    }
 }
 
 function expectPinnedMinimumRead(ref, commit) {
@@ -394,7 +482,7 @@ describe('server admin Android update gate', () => {
             stashed: true,
             stashPopWarning: expect.stringContaining('stash conflict'),
         });
-        expectStashRoundTrip();
+        expectStashRoundTrip({ restored: false });
         expect(fixture.state.stashed).toBe(true);
         expectNoCheckoutOrMerge();
         expect(response.listenerCount('finish')).toBe(0);
@@ -533,7 +621,7 @@ describe('server admin Android update gate', () => {
             stashed: true,
             stashPopWarning: expect.stringContaining('after update: stash conflict'),
         });
-        expectStashRoundTrip();
+        expectStashRoundTrip({ restored: false });
         expect(fixture.state.stashed).toBe(true);
         expect(response.listenerCount('finish')).toBe(0);
     });
@@ -571,9 +659,9 @@ describe('server admin Android update gate', () => {
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ updated: true, stashed: true, install: null });
         expect(fixture.git.show).not.toHaveBeenCalled();
-        expect(fixture.git.revparse).toHaveBeenCalledTimes(8);
+        expect(getRevparseCalls()).toHaveLength(8);
         expect(fixture.git.revparse.mock.calls.filter(([args]) => args.length === 1)).toEqual([]);
-        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list')).toEqual([[['merge', '--ff-only', TRACKING_BRANCH]]]);
+        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'diff' && args[0] !== 'status')).toEqual([[['merge', '--ff-only', TRACKING_BRANCH]]]);
         expectStashRoundTrip();
         expect(getGitCalls()).toEqual([
             ['checkIsRepo'],
@@ -584,10 +672,17 @@ describe('server admin Android update gate', () => {
             ['fetch'],
             ['raw', ['rev-list', '--left-right', '--count', `HEAD...${TRACKING_BRANCH}`]],
             ['revparse', ['--short', TRACKING_BRANCH]],
+            ['revparse', ['-q', '--verify', 'refs/stash']],
             ['stash', ['push', '-u', '-m', 'SillyBunny auto-stash before update']],
+            ['revparse', ['-q', '--verify', 'refs/stash']],
             ['fetch'],
             ['raw', ['merge', '--ff-only', TRACKING_BRANCH]],
-            ['stash', ['pop']],
+            ['raw', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']],
+            ['stash', ['apply', STASH_SHA]],
+            ['raw', ['diff', '--name-only', '--no-renames', '--diff-filter=U', '-z']],
+            ['stash', ['list', '--format=%H%x09%gs']],
+            ['revparse', ['-q', '--verify', 'stash@{0}']],
+            ['stash', ['drop', 'stash@{0}']],
             ['checkIsRepo'],
             ['revparse', ['--abbrev-ref', 'HEAD']],
             ['revparse', ['--short', 'HEAD']],
@@ -662,7 +757,7 @@ describe('server admin Android branch-switch gate', () => {
             stashed: true,
             stashPopWarning: expect.stringContaining('stash conflict'),
         });
-        expectStashRoundTrip();
+        expectStashRoundTrip({ restored: false });
         expect(fixture.state.stashed).toBe(true);
         expectNoCheckoutOrMerge();
         expect(response.listenerCount('finish')).toBe(0);
@@ -674,7 +769,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(getMutationRawCalls()).toEqual(apkRawCalls);
         expect(fixture.git.checkout.mock.calls).toEqual(apkCheckoutCalls);
@@ -692,9 +787,9 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
-        expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
+        expect(getRevparseCalls()).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
         expect(getMutationRawCalls()).toEqual([
             [['checkout', '-B', LOCAL_BRANCH, RELEASE_UPSTREAM]],
             [['branch', '--set-upstream-to=origin/release', LOCAL_BRANCH]],
@@ -718,20 +813,27 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.statusCode).toBe(202);
         expect(response.body).toMatchObject({ ok: true, stashed: true, stashRestored: true });
         expect(fixture.git.show).not.toHaveBeenCalled();
-        expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']]]);
+        expect(getRevparseCalls()).toEqual([[['--abbrev-ref', 'HEAD']]]);
         expect(fixture.git.fetch).not.toHaveBeenCalled();
-        expect(fixture.git.raw.mock.calls).toEqual(rawCalls);
+        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'status' && args[0] !== 'diff')).toEqual(rawCalls);
         expect(fixture.git.checkout.mock.calls).toEqual(checkoutCalls);
         expectStashRoundTrip();
         expect(getGitCalls()).toEqual([
             ['checkIsRepo'],
             ['status'],
+            ['revparse', ['-q', '--verify', 'refs/stash']],
             ['stash', ['push', '-u', '-m', 'Auto-stash before switching to release']],
+            ['revparse', ['-q', '--verify', 'refs/stash']],
             ['branch', ['-r']],
             ['revparse', ['--abbrev-ref', 'HEAD']],
             ...rawCalls.map(([args]) => ['raw', args]),
             ...checkoutCalls.map(([checkoutBranch]) => ['checkout', checkoutBranch]),
-            ['stash', ['pop']],
+            ['raw', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']],
+            ['stash', ['apply', STASH_SHA]],
+            ['raw', ['diff', '--name-only', '--no-renames', '--diff-filter=U', '-z']],
+            ['stash', ['list', '--format=%H%x09%gs']],
+            ['revparse', ['-q', '--verify', 'stash@{0}']],
+            ['stash', ['drop', 'stash@{0}']],
         ]);
     });
 
@@ -794,7 +896,7 @@ describe('server admin Android branch-switch gate', () => {
             error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: 2, installed: 1, reason: 'newer', branch: 'release', stashed: false, stashPopWarning: null,
         });
         expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
-        expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
+        expect(getRevparseCalls()).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
         expect(fixture.state.refs['origin/release']).toBe(MOVED_UPSTREAM);
         expect(fs.readFileSync(statusPath, 'utf8')).toBe(`{"required":2,"installed":1,"reason":"newer","upstream":"${RELEASE_UPSTREAM}","branch":"${LOCAL_BRANCH}"}\n`);
         expectNoCheckoutOrMerge();
@@ -816,8 +918,8 @@ describe('server admin Android branch-switch gate', () => {
         const expectedRevparse = branch === LOCAL_BRANCH
             ? [[['--abbrev-ref', 'HEAD']], [['origin/release']]]
             : [[['--abbrev-ref', 'HEAD']], [['--verify', 'refs/heads/release']], [['origin/release']]];
-        expect(fixture.git.revparse.mock.calls).toEqual(expectedRevparse);
-        const resolutionOrder = fixture.git.revparse.mock.invocationCallOrder.at(-1);
+        expect(getRevparseCalls()).toEqual(expectedRevparse);
+        const resolutionOrder = getRevparseOrders().at(-1);
         expect(resolutionOrder).toBeGreaterThan(fixture.git.branch.mock.invocationCallOrder[0]);
         expect(fixture.git.show).not.toHaveBeenCalled();
         expect(fs.readFileSync(statusPath, 'utf8')).toBe(`{"required":null,"installed":1,"reason":"missing","upstream":null,"branch":"${branch}"}\n`);
@@ -913,7 +1015,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('refs/heads/release', LOCAL_BRANCH_COMMIT);
         expect(getMutationRawCalls()).toEqual([
             [['checkout', '-B', 'release', LOCAL_BRANCH_COMMIT]],
@@ -952,9 +1054,54 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({ error: 'checkout failed', stashed: true, stashPopWarning: null });
         expectStashRoundTrip();
         expect(fixture.state.stashed).toBe(false);
         expect(fixture.state.dirty).toBe(true);
+    });
+
+    test('/switch-branch returns stashPopWarning on 202 when restoring auto-stash fails', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(202);
+        expect(response.body).toMatchObject({
+            ok: true,
+            branch: 'release',
+            stashed: true,
+            stashRestored: false,
+            stashPopWarning: expect.stringContaining('after switching branch: stash conflict'),
+            restarting: true,
+        });
+        expectStashRoundTrip({ restored: false });
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(1);
+    });
+
+    test('/switch-branch returns stashPopWarning on 500 when both checkout and stash pop fail', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+        const origRaw = fixture.git.raw.getMockImplementation();
+        fixture.git.raw.mockImplementation(async args => {
+            if (args[0] === 'checkout') {
+                throw new Error('checkout failed');
+            }
+            return origRaw(args);
+        });
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({
+            error: 'checkout failed',
+            stashed: true,
+            stashPopWarning: expect.stringContaining('after switching branch failed: stash conflict'),
+        });
+        expectStashRoundTrip({ restored: false });
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(0);
     });
 
     test('/switch-branch restores auto-stash without writing update-blocked.json when promisor git.show fails on an existing file', async () => {
@@ -1013,13 +1160,295 @@ test.each(['/update', '/switch-branch'])('%s reads APK mode and installed versio
     process.env.SILLYBUNNY_ANDROID_APP = '0';
     expect((await invoke(route, { branch: 'release' })).statusCode).toBe(202);
 
+    // A scheduled restart keeps the gate closed until the process exits, so each request here starts a new process.
+    resetGitRunGateForTests();
     fixture = createRepository();
     process.env.SILLYBUNNY_ANDROID_APP = '1';
     const blocked = await invoke(route, { branch: 'release' });
     expect(blocked.statusCode).toBe(409);
     expect(blocked.body.code).toBe('android_app_update_required');
 
+    resetGitRunGateForTests();
     fixture = createRepository();
     process.env.SILLYBUNNY_ANDROID_APP_VERSION_CODE = '2';
     expect((await invoke(route, { branch: 'release' })).statusCode).toBe(202);
+});
+
+describe('server admin git runs', () => {
+    function holdStatus() {
+        const original = fixture.git.status.getMockImplementation();
+        let release;
+        const pending = new Promise(resolve => {
+            release = resolve;
+        });
+        fixture.git.status.mockImplementationOnce(async () => {
+            await pending;
+            return original();
+        });
+        return release;
+    }
+
+    test('/update does not count a stash that saved nothing and does not pop', async () => {
+        fixture.state.dirty = true;
+        fixture.state.stashSavesNothing = true;
+
+        const response = await invoke('/update');
+
+        expect(response.statusCode).toBe(409);
+        expect(response.body).toMatchObject({ code: 'android_app_update_required', stashed: false, stashPopWarning: null });
+        expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(['push']);
+    });
+
+    test.each(['/update', '/switch-branch'])('%s reports an entry that is no longer in the stash list and keeps the restored tree', async route => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashMissing = true;
+
+        const response = await invoke(route, { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(202);
+        expect(response.body.stashPopWarning).toContain(`stash entry ${STASH_SHA} was not removed: it was not found in git stash`);
+        expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(['push', 'apply', 'list']);
+        expect(fixture.state.dirty).toBe(true);
+    });
+
+    test.each([
+        ['/update', {}, undefined],
+        ['/switch-branch', { branch: 'release', autoStash: true }, false],
+    ])('%s takes a conflicting pop back out of the tree and reports the stash SHA', async (route, body, stashRestored) => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+        fixture.state.conflictedPaths = ['src/boot.js'];
+
+        const response = await invoke(route, body);
+
+        expect(response.statusCode).toBe(202);
+        expect(response.body.stashPopWarning).toContain(`Your changes remain in git stash as ${STASH_SHA}.`);
+        expect(response.body.stashPopWarning).toContain('Applying it conflicts with the new version.');
+        expect(fixture.state.discardedPaths).toEqual([':(literal)src/boot.js']);
+        expect(fixture.state.conflictedPaths).toEqual([]);
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(1);
+        expect(response.body.stashRestored).toBe(stashRestored);
+    });
+
+    test.each([
+        ['/update', {}],
+        ['/switch-branch', { branch: 'release', autoStash: true }],
+    ])('%s refuses to restart when conflict markers could not be cleared', async (route, body) => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+        fixture.state.conflictedPaths = ['src/boot.js'];
+        fixture.state.resetError = new Error('index is locked');
+
+        const response = await invoke(route, body);
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body.error).toContain('Conflict markers could not be cleared');
+        expect(response.body.stashPopWarning).toContain(STASH_SHA);
+        expect(response.body.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(0);
+        expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(['push', 'apply']);
+    });
+
+    test('every other git route gets 409 while one runs, and the gate opens afterwards', async () => {
+        const release = holdStatus();
+        const first = invoke('/switch-branch', { branch: 'release' });
+        await new Promise(resolve => setImmediate(resolve));
+
+        const busy = {
+            error: 'Another update, branch switch or status check is running. Try again in a moment.',
+        };
+        for (const route of ['/switch-branch', '/update', '/branches', '/status']) {
+            const blocked = await invoke(route, { branch: 'release' });
+            expect(blocked.statusCode).toBe(409);
+            expect(blocked.body).toEqual(busy);
+        }
+        expect(fixture.git.status).toHaveBeenCalledTimes(1);
+        expect(fixture.git.fetch).not.toHaveBeenCalled();
+
+        release();
+        expect((await first).statusCode).toBe(409);
+        expect((await first).body.code).toBe('android_app_update_required');
+
+        const afterwards = await invoke('/switch-branch', { branch: 'release' });
+        expect(afterwards.body.code).toBe('android_app_update_required');
+        expect((await invoke('/branches')).statusCode).toBe(200);
+        expect((await invoke('/status')).statusCode).toBe(200);
+    });
+
+    test('a status check holds the gate, so an update that starts meanwhile gets 409', async () => {
+        const release = holdStatus();
+        const status = invoke('/status');
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect((await invoke('/update')).statusCode).toBe(409);
+        expect((await invoke('/switch-branch', { branch: 'release' })).statusCode).toBe(409);
+
+        release();
+        expect((await status).statusCode).toBe(200);
+        expect((await invoke('/switch-branch', { branch: 'release' })).body.code).toBe('android_app_update_required');
+    });
+
+    test('the busy flag is released when a route throws', async () => {
+        fixture.git.status.mockRejectedValueOnce(new Error('git is broken'));
+
+        const failed = await invoke('/switch-branch', { branch: 'release' });
+        expect(failed.statusCode).toBe(500);
+
+        const afterwards = await invoke('/switch-branch', { branch: 'release' });
+        expect(afterwards.body.code).toBe('android_app_update_required');
+    });
+
+    test('the gate stays closed once a restart is scheduled, because the process exits shortly after the reply', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '0';
+
+        const first = await invoke('/switch-branch', { branch: 'release' });
+        expect(first.statusCode).toBe(202);
+        expect(first.listenerCount('finish')).toBe(1);
+
+        for (const route of ['/update', '/switch-branch', '/branches', '/status']) {
+            expect((await invoke(route, { branch: 'staging' })).statusCode).toBe(409);
+        }
+        expect(fixture.git.stash).not.toHaveBeenCalled();
+    });
+
+    test('a restart still happens when the client left before the reply, and the exit is requested once', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '0';
+
+        const response = await invoke('/switch-branch', { branch: 'release' }, {
+            prepare: fakeResponse => {
+                fakeResponse.destroyed = true;
+            },
+        });
+
+        expect(response.statusCode).toBe(202);
+        await waitForRestartDelay();
+        expect(requestGracefulExit).toHaveBeenCalledTimes(1);
+    });
+
+    test('a connection that closes without finishing still requests the exit, once', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '0';
+
+        const response = await invoke('/switch-branch', { branch: 'release' });
+        expect(response.statusCode).toBe(202);
+        expect(requestGracefulExit).not.toHaveBeenCalled();
+
+        response.emit('close');
+        await waitForRestartDelay();
+        expect(requestGracefulExit).toHaveBeenCalledTimes(1);
+
+        response.emit('finish');
+        response.emit('close');
+        await waitForRestartDelay();
+        expect(requestGracefulExit).toHaveBeenCalledTimes(1);
+    });
+
+    test('the request socket closing also requests the exit, for runtimes whose response gives no close', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '0';
+        const socket = new EventEmitter();
+
+        await invoke('/update', {}, {
+            prepare: fakeResponse => {
+                fakeResponse.req = { socket };
+            },
+        });
+        socket.emit('close');
+
+        await waitForRestartDelay();
+        expect(requestGracefulExit).toHaveBeenCalledTimes(1);
+    });
+
+    test('the gate opens again when a process that scheduled a restart keeps running', async () => {
+        process.env.SILLYBUNNY_ANDROID_APP = '0';
+        jest.useFakeTimers();
+        try {
+            expect((await invoke('/switch-branch', { branch: 'release' })).statusCode).toBe(202);
+            expect((await invoke('/update')).statusCode).toBe(409);
+
+            jest.advanceTimersByTime(29_000);
+            expect((await invoke('/branches')).statusCode).toBe(409);
+
+            jest.advanceTimersByTime(2_000);
+            expect((await invoke('/branches')).statusCode).toBe(200);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    describe('when the stash entry cannot be removed after a clean restore', () => {
+        beforeEach(() => {
+            fixture = createRepository({ dirty: true, required: '1\n' });
+        });
+
+        test('a failing drop is a note, and the changes count as restored', async () => {
+            fixture.state.dropError = new Error('index is locked');
+
+            const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+            expect(response.statusCode).toBe(202);
+            expect(response.body.stashRestored).toBe(true);
+            expect(response.body.stashPopWarning).toBe(`Auto-stashed changes were restored after switching branch, but stash entry ${STASH_SHA} was not removed: index is locked.`);
+            expect(fixture.state.dirty).toBe(true);
+        });
+
+        test('a position that no longer holds this entry is left alone', async () => {
+            fixture.state.stashTop = OTHER_STASH_SHA;
+
+            const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+            expect(response.body.stashPopWarning).toContain('git stash changed while it was being removed, so it was left in place');
+            expect(response.body.stashRestored).toBe(true);
+            expect(fixture.git.stash.mock.calls.map(([args]) => args[0])).toEqual(['push', 'apply', 'list', 'list']);
+        });
+
+        test('an entry that the drop removed by mistake is stored again with its own message', async () => {
+            fixture.state.droppedSha = OTHER_STASH_SHA;
+
+            const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+            expect(fixture.git.stash).toHaveBeenLastCalledWith(['store', '-m', 'On main: WIP of another process', OTHER_STASH_SHA]);
+            expect(response.body.stashPopWarning).toContain('git stash changed while it was being removed, so it was left in place');
+            expect(response.body.stashRestored).toBe(true);
+        });
+
+        test('a put-back that fails names the entry that was dropped', async () => {
+            fixture.state.droppedSha = OTHER_STASH_SHA;
+            fixture.state.storeError = new Error('cannot write the reflog');
+
+            const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+            expect(response.body.stashPopWarning).toContain(`git stash entry ${OTHER_STASH_SHA} of another process was removed by mistake and could not be put back (cannot write the reflog)`);
+            expect(response.body.stashPopWarning).toContain(`git stash store ${OTHER_STASH_SHA}`);
+            expect(response.body.stashRestored).toBe(true);
+        });
+    });
+
+    describe('without the Android app', () => {
+        beforeEach(() => {
+            delete process.env.SILLYBUNNY_ANDROID_APP;
+        });
+
+        test('/switch-branch answers 404 for a name that is no branch and does not run git checkout', async () => {
+            fixture.state.dirty = true;
+
+            const response = await invoke('/switch-branch', { branch: 'README.md', autoStash: true });
+
+            expect(response.statusCode).toBe(404);
+            expect(response.body).toMatchObject({ error: 'Branch "README.md" was not found.', branch: 'README.md', stashed: true, stashPopWarning: null });
+            expect(fixture.git.checkout).not.toHaveBeenCalled();
+            expect(fixture.state.stashed).toBe(false);
+            expect(fixture.state.dirty).toBe(true);
+            expect(response.listenerCount('finish')).toBe(0);
+        });
+
+        test('/switch-branch switches to a local branch that has no remote branch, with a path separator after the name', async () => {
+            fixture.state.refs['refs/heads/local-only'] = UPSTREAM;
+
+            const response = await invoke('/switch-branch', { branch: 'local-only' });
+
+            expect(response.statusCode).toBe(202);
+            expect(fixture.git.checkout).toHaveBeenCalledTimes(1);
+            expect(fixture.git.checkout).toHaveBeenCalledWith(['local-only', '--']);
+        });
+    });
 });

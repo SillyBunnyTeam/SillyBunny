@@ -41,6 +41,7 @@ import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCapt
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
+import { findDrawerTitleElement, readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
 
 /**
  * Placeholder description, used where a section has no copy of its own.
@@ -1276,6 +1277,68 @@ export function normalizeSettingsPresentation(scope, options = {}) {
     return report;
 }
 
+const DRAWER_HEADER_CONTROLS = 'button, input:not([type="hidden"]), select, textarea, [role="button"], .menu_button, .right_menu_button, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Whether a control inside a drawer header is rendered, stopping before `toggle` so a prior `toggle.hidden = true`
+ * does not hide a control the extension added later.
+ *
+ * @param {Element} control
+ * @param {HTMLElement} toggle
+ * @returns {boolean}
+ */
+function isVisibleHeaderControl(control, toggle) {
+    for (let cursor = control; cursor && cursor !== toggle; cursor = cursor.parentElement) {
+        if (cursor.matches('[hidden], .hidden, .displayNone')) {
+            return false;
+        }
+        if (cursor instanceof HTMLElement && cursor.style.display === 'none') {
+            return false;
+        }
+        if (typeof getComputedStyle === 'function' && getComputedStyle(cursor).display === 'none') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Hides the header of a drawer that a detail page shows, because the page's own bar names it.
+ *
+ * A visible control that a third-party extension put in the header (Objective's pop-out button) is not part of the
+ * name, so the header stays as a non-interactive wrapper and only the title and the chevron are hidden, by the rules
+ * on `data-sb-detail-header`. Built-in extension headers and help links are always hidden with the rest of the header.
+ *
+ * @param {HTMLElement} toggle the drawer's toggle
+ * @param {{ keepControls?: boolean }} [options]
+ */
+function hideDrawerHeader(toggle, { keepControls = true } = {}) {
+    for (const marked of toggle.querySelectorAll('[data-sb-detail-title]')) {
+        if (marked instanceof HTMLElement) {
+            delete marked.dataset.sbDetailTitle;
+        }
+    }
+    const title = findDrawerTitleElement(toggle);
+    const controls = keepControls
+        ? [...toggle.querySelectorAll(DRAWER_HEADER_CONTROLS)]
+            .filter(control => !control.closest('a') && !control.matches('.inline-drawer-icon') && isVisibleHeaderControl(control, toggle))
+        : [];
+    if (controls.length === 0 || title === toggle || controls.some(control => title.contains(control))) {
+        delete toggle.dataset.sbDetailHeader;
+        toggle.hidden = true;
+        return;
+    }
+
+    toggle.hidden = false;
+    toggle.dataset.sbDetailHeader = 'controls';
+    // Prevent a kept header from acting as a nested interactive button or dead Tab stop around its controls.
+    toggle.removeAttribute('role');
+    toggle.removeAttribute('tabindex');
+    toggle.removeAttribute('aria-expanded');
+    toggle.classList.remove('interactable');
+    title.dataset.sbDetailTitle = '';
+}
+
 /**
  * Opens the drawer a detail page names, so the page shows settings rather than a closed card.
  *
@@ -1289,15 +1352,20 @@ export function normalizeSettingsPresentation(scope, options = {}) {
  *
  * @param {HTMLElement} scope the moved section
  * @param {string|undefined} label the label of the row that opened it
+ * @param {{ keepHeaderControls?: boolean }} [options]
  * @returns {HTMLElement|null} the card body the page now shows
  */
-function openNamedDrawer(scope, label) {
+function openNamedDrawer(scope, label, { keepHeaderControls = true } = {}) {
     const wanted = label?.replace(/\s+/g, ' ').trim();
     if (!wanted) {
         return null;
     }
 
-    for (const drawer of scope.querySelectorAll('.inline-drawer')) {
+    // An extension that appends its drawer straight to the settings column makes the section the drawer itself.
+    for (const drawer of [scope, ...scope.querySelectorAll('.inline-drawer')]) {
+        if (!drawer.matches('.inline-drawer')) {
+            continue;
+        }
         const title = readDrawerTitle(drawer);
         if (title !== wanted) {
             continue;
@@ -1305,7 +1373,7 @@ function openNamedDrawer(scope, label) {
         const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
         const content = drawer.querySelector(':scope > .inline-drawer-content');
         if (toggle instanceof HTMLElement) {
-            toggle.hidden = true;
+            hideDrawerHeader(toggle, { keepControls: keepHeaderControls });
         }
         // Opened the way a click leaves it, inline style and all: the settings shell styles a card
         // body by matching that inline display, so forcing it from CSS would draw the body without
@@ -1415,36 +1483,6 @@ function boxCardBody(body) {
 }
 
 /**
- * The title a drawer's toggle displays, read the way the row builder read it.
- *
- * The two have to agree, because the row's label is what the detail page matches against. A help
- * marker the toggle carries is not part of the name, so the text of a link is left out.
- *
- * @param {HTMLElement} drawer
- * @returns {string}
- */
-function readDrawerTitle(drawer) {
-    const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
-    const title = toggle?.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span') ?? toggle;
-    if (!(title instanceof HTMLElement)) {
-        return '';
-    }
-
-    let text = '';
-    for (const node of title.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            text += node.nodeValue ?? '';
-            continue;
-        }
-        if (node instanceof HTMLElement && node.closest('a') === null) {
-            text += node.textContent ?? '';
-        }
-    }
-
-    return text.replace(/\s+/g, ' ').trim();
-}
-
-/**
  * Boxes the rows of a page in which `normalizeSettingsPresentation` read nothing.
  *
  * The Presets page is the case that needs this: it is a preset picker, a tab pair, and the panels
@@ -1507,8 +1545,8 @@ function hasVisibleRow(container) {
  * Idempotent: the form is found by its lack of a pill, not by a marker.
  *
  * @param {HTMLElement|null|undefined} scope the moved section
- * @param {{name?: string, rowLabel?: string}} [options] `name` labels the tab in the placeholder
- *   report; `rowLabel` is the row that opened it, which names the card inside
+ * @param {{name?: string, rowLabel?: string, builtIn?: boolean}} [options] `name` labels the tab in the placeholder
+ *   report; `rowLabel` is the row that opened it, which names the card inside; `builtIn` marks extensions SillyBunny ships
  * @returns {{pills: number, placeholders: string[]}} what the pass changed
  */
 export function normalizeSettingsDetail(scope, options = {}) {
@@ -1517,7 +1555,7 @@ export function normalizeSettingsDetail(scope, options = {}) {
         return report;
     }
 
-    const card = openNamedDrawer(scope, options.rowLabel);
+    const card = openNamedDrawer(scope, options.rowLabel, { keepHeaderControls: options.builtIn !== true });
     if (card !== null) {
         report.pills += boxCardBody(card);
     } else {
