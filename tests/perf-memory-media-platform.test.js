@@ -20,9 +20,9 @@ import {
     ANDROID_SQLITE_MMAP_SIZE,
     CharacterIndex,
     DESKTOP_SQLITE_MMAP_SIZE,
-    getCharacterIndexPragmas,
     SQLITE_CACHE_SIZE_KIB,
 } from '../src/character-index.js';
+import { getSqliteCachePragmas } from '../src/sqlite-cache.js';
 import {
     acquireChatFileLock,
     acquireChatFileLockAsync,
@@ -1398,8 +1398,8 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
     }, 20_000);
 
     test('CharacterIndex tunes SQLite pragmas and wraps prune deletes in transactions with capped vacuum', async () => {
-        const desktopPragmas = getCharacterIndexPragmas({ isAndroid: false });
-        const androidPragmas = getCharacterIndexPragmas({ isAndroid: true });
+        const desktopPragmas = getSqliteCachePragmas({ isAndroid: false });
+        const androidPragmas = getSqliteCachePragmas({ isAndroid: true });
         expect(desktopPragmas).toContain('PRAGMA temp_store = MEMORY');
         expect(desktopPragmas).toContain(`PRAGMA cache_size = ${SQLITE_CACHE_SIZE_KIB}`);
         expect(desktopPragmas).toContain(`PRAGMA mmap_size = ${DESKTOP_SQLITE_MMAP_SIZE}`);
