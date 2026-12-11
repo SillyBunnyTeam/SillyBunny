@@ -494,9 +494,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | Shared Popup frame (`public/scripts/sillybunny-editor/popup-frame.js`) plus the feature-local editor styles. |
 | Adapter shape | Window tiers are set without replacing source content or changing results. The existing Characters title is reused, asset card titles are constrained within their cards, ComfyUI workflow saves stay on the existing route, and the JSON textarea stays the editor scroller. |
 | Protecting tests | `tests/window-media-dialogs.e2e.js` (asset downloads and workflow reads and saves intercepted); `tests/sillybunny-dialog-tiers.e2e.js`; `tests/popup-scroll.e2e.js`; `tests/character-import.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/mobile-shell-smoke.e2e.js`. |
-| Validation | 2026-10-22: root and `tests/` lint, `git diff --check`, `npm run check:frontend-budgets`, full Jest, Chromium e2e of window media, Chat Archive, dialog tiers and popup scroll. |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `tests/window-media-dialogs.e2e.js` in Chromium, WebKit and Firefox. |
 | Rollback path | Remove the `tier: 'window'` and `title` options from the `callGenericPopup()` call in `assets/index.js` and the `Popup` call in `stable-diffusion/index.js`; remove the `interactable` class, `role` and `aria-label` of the two placeholder controls in `stable-diffusion/index.js` and `comfyWorkflowEditor.html`. Delete the marked rules in `assets/style.css` and `stable-diffusion/style.css`. Drop `tests/window-media-dialogs.e2e.js`. |
-| Last reviewed | 2026-10-27, PR #870. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
 | Owner | UI overhaul integrator. |
 
 ### Quick Reply editor window
@@ -2609,9 +2609,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` in `public/scripts/sillybunny-home/art.js` (the slot's name); `public/scripts/sillybunny-login-art.js` (the picture), which takes `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`. |
 | Adapter shape | Marked hunks in the four files. Every upstream id, field and handler is kept. `login.js` holds the dynamic `import()` with a `catch` and one call under one `// SillyBunny:` marker, so a failed load or a throw while the art starts only logs a warning and the art is never on the path of the form. The logic stays in `sillybunny-login-art.js`. |
 | Protecting tests | `tests/login-keyboard.e2e.js`; `tests/login-art.e2e.js`; `tests/unit/sillybunny-login-art.test.js`; `tests/unit/login-page.test.js`; `tests/density-tokens-css.test.js`; `tests/audit/surface-audit.e2e.js` (the `home.login` surface). |
-| Validation | 2026-12-02: lint, full unit run, `npm test --prefix scripts/art`, budgets, Bun and Node boots, login and art e2e specs in Chromium, `tests/login-art.e2e.js` in WebKit and Firefox, `home.login` audit. |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `tests/login-keyboard.e2e.js` in Chromium, `home.login` audit. |
 | Rollback path | Restore `login.html`, `login.css` and `login.js` from `refs/remotes/upstream/release`. In `a11y.js`, add `#userList` and `#userList .userSelect` back to the list selectors. Delete `sillybunny-login-art.js` and the `login-*` rows of `PIXEL_ART`, with their tests. |
-| Last reviewed | 2026-12-02, art refresh. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/login.css` and `public/login.html` - logo rendering
@@ -3179,9 +3179,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `adoptLegacyPopup()` in `public/scripts/sillybunny-editor/sheet-gestures.js`; `promoteQuestion()` in `public/scripts/sillybunny-editor/popup-frame.js`; the `chevron` option of `createRow` and the `start` option of `createButtonRow` in `public/scripts/sillybunny-editor/rows.js`; the Dialog-page rule in `public/css/sillybunny-theme.css`. |
 | Adapter shape | Marked one-line hunks and attribute changes in the files above. The behaviour lives in the SillyBunny modules of the target seam. |
 | Protecting tests | `tests/window-dialogs.e2e.js`; `tests/utility-dialogs.e2e.js`; `tests/window-content-dialogs.e2e.js`; `tests/window-tools-dialogs.e2e.js`; `tests/native-dialog-replacements.e2e.js`; `tests/misc-form-dialogs.e2e.js`; `tests/mobile-shell-smoke.e2e.js`; `tests/dialog-initial-focus.e2e.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/unit/sillybunny-sheet-gestures.test.js`. |
-| Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, related e2e run, audit of 20 dialog surfaces (smoke, parity, axe). |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, related Chromium e2e run, `dialog-initial-focus` in WebKit and Firefox. |
 | Rollback path | Remove each marked hunk: the `callPopup` focus and Close keydown changes in `script.js`, the New User `onClosing` changes, the member popout Close attributes, the summary and Quick Reply Close changes, the Regex editor and TTS row changes, and the `secrets.css` selection rule. |
-| Last reviewed | 2026-11-17, UI polish sweep (task 9.3c). |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html`, `public/script.js`, `public/style.css`, `public/css/mobile-styles.css`, `public/css/popup.css` and the Gallery, Expressions and Summarize extensions - picture overlays
