@@ -77,7 +77,7 @@ class AppUpdater internal constructor(
     private var phaseBeforeManualCheck = UpdatePhase.IDLE
     private var dismissalGeneration = 0L
     private var channelGeneration = 0L
-    private var channelChangedDuringTransfer = false
+    private var channelBeforeChangeInTransfer: AppUpdateChannel? = null
     @Volatile
     private var closed = false
     @Volatile
@@ -102,9 +102,10 @@ class AppUpdater internal constructor(
     var state: UpdateUiState
         get() = uiState
         private set(value) {
-            uiState = if (channelChangedDuringTransfer && value.phase !in installingPhases) {
-                channelChangedDuringTransfer = false
-                afterTransferOfOtherChannel(value)
+            val transferChannel = channelBeforeChangeInTransfer
+            uiState = if (transferChannel != null && value.phase !in installingPhases) {
+                channelBeforeChangeInTransfer = null
+                if (value.channel != transferChannel) afterTransferOfOtherChannel(value) else value
             } else {
                 value
             }
@@ -130,7 +131,8 @@ class AppUpdater internal constructor(
         channelGeneration++
         state = when {
             state.phase in installingPhases -> {
-                channelChangedDuringTransfer = true
+                // Only the first change counts: it names the channel that the transfer started on.
+                if (channelBeforeChangeInTransfer == null) channelBeforeChangeInTransfer = state.channel
                 state.copy(channel = value)
             }
             state.phase == UpdatePhase.CHECKING -> state.copy(
@@ -143,8 +145,8 @@ class AppUpdater internal constructor(
     }
 
     /**
-     * Ends a transfer that a channel change overtook. The candidate and the check result of the previous channel
-     * go, so that a retry checks the current channel instead of downloading the old candidate again. An error
+     * Ends a transfer that ended on another channel than it started on. The candidate and the check result of the
+     * previous channel go, so that a retry checks the current channel instead of downloading the old candidate again. An error
      * stays on screen for the user.
      */
     private fun afterTransferOfOtherChannel(value: UpdateUiState): UpdateUiState =
@@ -400,7 +402,7 @@ class AppUpdater internal constructor(
                 // Nothing to report: the limit lifts by itself, and the next automatic check runs at the next app start.
                 if (automatic && !manualCheckRequested && result == UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED)) {
                     // A manual request that the user dismissed while this check ran left the phase at CHECKING.
-                    if (state.phase == UpdatePhase.CHECKING) state = state.copy(phase = phaseBeforeManualCheck)
+                    if (state.phase == UpdatePhase.CHECKING) state = state.copy(phase = phaseAfterDismissedCheck())
                     return@post
                 }
                 val candidate = (result as? UpdateCheckResult.Available)?.candidate
@@ -468,6 +470,14 @@ class AppUpdater internal constructor(
                 }
             }
         }
+    }
+
+    /** [phaseBeforeManualCheck], corrected for a blocked status that changed while the check ran. */
+    private fun phaseAfterDismissedCheck(): UpdatePhase = when {
+        state.blocked != null -> UpdatePhase.REQUIRED
+        phaseBeforeManualCheck != UpdatePhase.REQUIRED -> phaseBeforeManualCheck
+        state.updatedVersionCode != null -> UpdatePhase.UPDATED
+        else -> UpdatePhase.IDLE
     }
 
     private fun loadBlockedStatus() {

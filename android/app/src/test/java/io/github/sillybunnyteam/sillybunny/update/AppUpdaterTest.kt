@@ -553,6 +553,82 @@ class AppUpdaterTest {
         }
     }
 
+    @Test
+    fun switchingTheChannelAwayAndBackDuringADownloadKeepsTheCandidateOfThatChannel() {
+        UpdateTestServer().use { server ->
+            val downloadStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val apkPath = "/rc/${CoreTestFixtures.APK_NAME}"
+            server.json("/rc/android-update.json", CoreTestFixtures.manifest(version = 3, prerelease = true).toString())
+            server.json(
+                "/releases",
+                JSONArray().put(
+                    CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url(apkPath)),
+                ).toString(),
+            )
+            server.handle(apkPath) { exchange ->
+                downloadStarted.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                exchange.sendResponseHeaders(500, -1)
+            }
+
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"))
+                subject.enabled = false
+                subject.onLaunch()
+                await { subject.state.initialized }
+                subject.checkNow()
+                await { subject.state.phase == UpdatePhase.AVAILABLE }
+                subject.requestUpdate()
+                assertTrue(downloadStarted.await(10, TimeUnit.SECONDS))
+
+                subject.channel = AppUpdateChannel.STABLE
+                subject.channel = AppUpdateChannel.RELEASE_CANDIDATES
+                subject.later()
+                release.countDown()
+                await { subject.state.phase != UpdatePhase.DOWNLOADING }
+
+                assertEquals(UpdatePhase.AVAILABLE, subject.state.phase)
+                assertNotNull(subject.state.candidate)
+                assertNotNull(subject.lastResult)
+            }
+        }
+    }
+
+    @Test
+    fun aRateLimitedAutomaticCheckDoesNotRestoreTheRequiredPhaseOfAClearedBlock() {
+        UpdateTestServer().use { server ->
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            server.handle("/releases") { exchange ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                exchange.responseHeaders.set("x-ratelimit-remaining", "0")
+                exchange.sendResponseHeaders(403, -1)
+            }
+            blockedStatus("""{"required":2,"installed":1,"reason":"newer"}""")
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"), autoCheckDelayMillis = 0L)
+                subject.enabled = true
+                subject.onLaunch()
+                await { subject.state.initialized && subject.state.blocked != null }
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+                assertEquals(UpdatePhase.REQUIRED, subject.state.phase)
+
+                subject.checkNow()
+                subject.later()
+                File(context.filesDir, "status/update-blocked.json").delete()
+                await { subject.state.blocked == null }
+                release.countDown()
+                subject.awaitWorkerForTest()
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+                assertFalse(subject.state.visible)
+            }
+        }
+    }
+
     private fun channelSwitchDuringDownload(
         apkStatus: Int,
         endTransfer: (AppUpdater, CountDownLatch) -> Unit,
