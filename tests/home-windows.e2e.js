@@ -2402,7 +2402,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                         raised: !button || getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
                     };
                 }));
-                expect(measured.length).toBeGreaterThan(10);
+                expect(measured).toHaveLength(EXTRAS_ITEMS.length);
                 for (const row of measured) {
                     expect(row.textWidth, JSON.stringify(row)).toBeGreaterThanOrEqual(row.em * 14 - 1);
                     expect(row.raised, 'the buttons of the row have a fill').toBe(true);
