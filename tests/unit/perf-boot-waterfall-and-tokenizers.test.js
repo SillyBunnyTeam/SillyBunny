@@ -968,6 +968,24 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
             expect(syncContext.regexBundles).toBe(nextBundles);
         });
 
+        test('the loaded templates are merged with the regex bundles that the same load fetched', async () => {
+            const { sandbox, read } = createTemplateSandbox({ 'index.json': true, 'regex-bundles.json': true, 'groups.json': true });
+            const bundles = { 'tpl-a': [{ id: 'script-a' }] };
+            sandbox.fetch = jest.fn(async (url) => {
+                const filename = String(url).split('/').pop().split('?')[0];
+                return { ok: true, json: async () => (filename === 'index.json' ? [{ id: 'tpl-a' }] : filename === 'regex-bundles.json' ? bundles : []) };
+            });
+            sandbox.mergeCatalogueTemplateDefaults = jest.fn((template, options) => ({ ...template, regexScripts: options.regexBundles[template.id] ?? [] }));
+            // The real wrapper replaces the stub that the other tests use.
+            vm.runInContext(
+                extractSliceBetween(inChatAgentsSource, 'function mergeTemplateDefaults(template) {', 'function getDefaultBundledTemplates() {'),
+                vm.createContext(sandbox),
+            );
+            await sandbox.loadTemplates();
+
+            expect(read('templates').map(template => template.regexScripts)).toEqual([[{ id: 'script-a' }]]);
+        });
+
         describe('after a boot load that failed', () => {
             // The migration steps themselves run inside syncBundledAgents (tests/unit/in-chat-agents-bundled-agent-sync.test.js).
             const reconcileSteps = ['ensureDefaultBundledAgents', 'syncBundledAgents'];
