@@ -23,7 +23,7 @@ import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
 
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
 
 let adapter = null;
 const mounts = new WeakMap();
@@ -770,9 +770,9 @@ export function mountAgentsPanel(column) {
             // surface already loaded earlier is moved after its predecessor.
             let previous = null;
             for (const href of [
-                'css/sillybunny-persona-detail.css?v=20261130a',
-                'css/sillybunny-prompt-editor.css?v=20261206a',
-                'scripts/extensions/in-chat-agents/ui/agent-editor.css',
+                'css/sillybunny-persona-detail.css?v=a72691a113',
+                'css/sillybunny-prompt-editor.css?v=57580647b2',
+                'scripts/extensions/in-chat-agents/ui/agent-editor.css?v=6b6a5cbc22',
             ]) {
                 let link = document.querySelector(`link[href="${href}"]`);
                 if (!link) {

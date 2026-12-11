@@ -6,11 +6,11 @@ import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './tou
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
-export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' };
-export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
-export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' };
+export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' };
+export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
+export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css?v=3658c10dd7', id: 'deferred-rm-groups-css' };
 
 /**
  * Loads the deferred shell stylesheet and the editor chrome it builds on. Consumers await it before revealing the shell.

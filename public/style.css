@@ -1,24 +1,24 @@
 @charset "UTF-8";
 
-/* SillyBunny: an imported sheet that the fork changes carries a key, because the service worker caches /css/ by the full URL. */
-@import url(css/animations.css?v=20261118zp);
-@import url(css/popup.css?v=20261117za);
-@import url(css/promptmanager.css?v=20261120c);
-@import url(css/loader.css?v=20261110a);
-@import url(css/character-group-overlay.css?v=20261120a);
-@import url(css/file-form.css?v=20261120a);
-@import url(css/logprobs.css);
-@import url(css/accounts.css?v=20261120a);
-@import url(css/tags.css);
-@import url(css/scrollable-button.css?v=20260517a);
+/* SillyBunny: every imported sheet carries a key from `npm run stamp:css`, because the service worker caches /css/ by the full URL. */
+@import url(css/animations.css?v=93198966ed);
+@import url(css/popup.css?v=53d5618b1e);
+@import url(css/promptmanager.css?v=1e4540c0a1);
+@import url(css/loader.css?v=5e43150e6d);
+@import url(css/character-group-overlay.css?v=f4d05036b0);
+@import url(css/file-form.css?v=3a49581cb4);
+@import url(css/logprobs.css?v=34c6c47c98);
+@import url(css/accounts.css?v=2b20a3dd12);
+@import url(css/tags.css?v=c120c1373c);
+@import url(css/scrollable-button.css?v=9ac56e1256);
 /* SillyBunny: Home rules live in their own sheet */
-@import url(css/sillybunny-home.css?v=20261205a);
-@import url(css/data-maid.css?v=20261206a);
-@import url(css/secrets.css?v=20261118zk);
-@import url(css/backgrounds.css?v=20261118s);
-@import url(css/chat-backups.css?v=20261118zh);
-@import url(css/spacing-system.css?v=20261118zy);
-@import url(css/streaming-display.css?v=20261127a);
+@import url(css/sillybunny-home.css?v=4b006786af);
+@import url(css/data-maid.css?v=264fab9b3d);
+@import url(css/secrets.css?v=7d857e993c);
+@import url(css/backgrounds.css?v=13f0e89b9c);
+@import url(css/chat-backups.css?v=aabccdae8f);
+@import url(css/spacing-system.css?v=c5c6c073c6);
+@import url(css/streaming-display.css?v=24835185a9);
 
 :root {
     /* SillyBunny: removed upstream interpolate-size: allow-keywords from :root to avoid whole-document keyword-interpolation invalidation. */

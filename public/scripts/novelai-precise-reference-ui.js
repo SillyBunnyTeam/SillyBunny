@@ -18,7 +18,7 @@ import {
 } from './sillybunny-editor/rows.js';
 import { createToggleRow } from './sillybunny-editor/toggle-row.js';
 
-export const PRECISE_REFERENCE_STYLESHEET_HREF = '/css/novelai-precise-reference.css?v=20261125a';
+export const PRECISE_REFERENCE_STYLESHEET_HREF = '/css/novelai-precise-reference.css?v=67ea6fd7e6';
 export const PRECISE_REFERENCE_STYLESHEET_ID = 'novelai-precise-reference-css';
 
 let nextSliderId = 0;
