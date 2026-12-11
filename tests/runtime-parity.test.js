@@ -165,7 +165,7 @@ describe('runtime parity harness helpers', () => {
         expect(bunSpec.args[1]).toContain('verifyCaptionImageDecode');
 
         await expect(verifyCaptionImageDecode()).resolves.toBeUndefined();
-    });
+    }, 15_000);
 });
 
 describe('local fake upstream server', () => {

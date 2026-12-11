@@ -137,6 +137,7 @@ async function runCaptionDecodeProbe(runtime, {
         child.stderr?.on('data', chunk => { stderr += chunk.toString(); });
 
         let settled = false;
+        let timedOut = false;
         const finish = error => {
             if (settled) {
                 return;
@@ -151,6 +152,7 @@ async function runCaptionDecodeProbe(runtime, {
         };
 
         const timer = setTimeout(() => {
+            timedOut = true;
             void stopServerProcessTree(child).finally(() => {
                 finish(new Error(`Caption decode probe under ${normalizedRuntime} timed out after ${timeoutMs} ms.`));
             });
@@ -160,7 +162,10 @@ async function runCaptionDecodeProbe(runtime, {
         child.once('error', error => {
             finish(new Error(`Failed to run caption decode probe under ${normalizedRuntime}: ${error.message}`));
         });
-        child.once('exit', (code, signal) => {
+        child.once('close', (code, signal) => {
+            if (timedOut) {
+                return;
+            }
             if (code === 0) {
                 finish(null);
                 return;
@@ -390,6 +395,8 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
  * @returns {Promise<{
  *   runtime: 'bun' | 'node',
  *   repositoryRoot: string,
+ *   nodePath: string,
+ *   bunPath: string,
  *   port: number,
  *   baseUrl: string,
  *   dataRoot: string,
@@ -508,6 +515,8 @@ export async function startParityServer({
                 return {
                     runtime: normalizedRuntime,
                     repositoryRoot,
+                    nodePath,
+                    bunPath,
                     port,
                     baseUrl,
                     dataRoot,
@@ -779,15 +788,18 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
                     headers: { 'X-Forwarded-For': '203.0.113.9' },
                 });
                 assert.equal(blockedIndex.status, 403, `GET / with unlisted X-Forwarded-For returned ${blockedIndex.status}`);
+                await blockedIndex.body?.cancel();
 
                 const blockedApi = await fetch(`${server.baseUrl}/api/ping`, {
                     method: 'POST',
                     headers: authHeaders({ 'X-Forwarded-For': '203.0.113.9' }),
                 });
                 assert.equal(blockedApi.status, 403, `POST /api/ping with unlisted X-Forwarded-For returned ${blockedApi.status}`);
+                await blockedApi.body?.cancel();
 
                 const allowedLoopback = await fetch(`${server.baseUrl}/`);
                 assert.equal(allowedLoopback.status, 200, `GET / from loopback after forwarded block returned ${allowedLoopback.status}`);
+                await allowedLoopback.body?.cancel();
             },
         },
         {
@@ -1234,12 +1246,14 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
             id: 'caption-image-decode',
             title: 'Caption route and image decoding',
             run: async () => {
+                const checkStartedAt = Date.now();
                 const missingImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
                     method: 'POST',
                     headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({}),
                 });
                 assert.equal(missingImage.status, 400, `POST /api/extra/caption without image returned ${missingImage.status}`);
+                await missingImage.body?.cancel();
 
                 const invalidImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
                     method: 'POST',
@@ -1247,15 +1261,22 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
                     body: JSON.stringify({ image: Buffer.from('not-an-image', 'utf8').toString('base64') }),
                 });
                 assert.equal(invalidImage.status, 400, `POST /api/extra/caption with invalid bytes returned ${invalidImage.status}`);
+                await invalidImage.body?.cancel();
 
                 const healthAfterCaption = await fetch(`${server.baseUrl}/api/ping`, {
                     method: 'POST',
                     headers: authHeaders(),
                 });
                 assert.equal(healthAfterCaption.status, 204, 'Server did not stay healthy after rejected caption requests');
+                await healthAfterCaption.body?.cancel();
 
+                const elapsedMs = Date.now() - checkStartedAt;
+                const probeTimeoutMs = Math.max(1_000, checkTimeoutMs - elapsedMs - 2_000);
                 await runCaptionDecodeProbe(server.runtime, {
                     repositoryRoot: server.repositoryRoot || REPOSITORY_ROOT,
+                    timeoutMs: probeTimeoutMs,
+                    nodePath: server.nodePath,
+                    bunPath: server.bunPath,
                 });
             },
         },
@@ -1290,14 +1311,14 @@ export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHEC
 }
 
 /**
- * Spawns and tears down one isolated loopback server per security configuration so each middleware gate is verified on a real boot.
+ * Spawns and tears down one isolated loopback server per security configuration to verify each middleware gate on a real boot.
  * @param {{
  *   runtime: 'bun' | 'node',
  *   repositoryRoot?: string,
  *   readyTimeoutMs?: number,
  *   checkTimeoutMs?: number,
  *   onCheckPass?: ((result: { id: string, title: string, durationMs: number }) => void) | null,
- * }} options Boot security options
+ * }} options
  * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
  */
 export async function runBootSecurityChecks({
@@ -1327,17 +1348,20 @@ export async function runBootSecurityChecks({
 
                 const tokenlessPost = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
                 assert.equal(tokenlessPost.status, 204, `POST /api/ping without CSRF token under --disableCsrf returned ${tokenlessPost.status}`);
+                await tokenlessPost.body?.cancel();
 
                 const indexWithForwarded = await fetch(`${server.baseUrl}/`, {
                     headers: { 'X-Forwarded-For': '203.0.113.9' },
                 });
                 assert.equal(indexWithForwarded.status, 200, `GET / with forwarding off ignored X-Forwarded-For expected 200, got ${indexWithForwarded.status}`);
+                await indexWithForwarded.body?.cancel();
 
                 const apiWithForwarded = await fetch(`${server.baseUrl}/api/ping`, {
                     method: 'POST',
                     headers: { 'X-Forwarded-For': '203.0.113.9' },
                 });
                 assert.equal(apiWithForwarded.status, 204, `POST /api/ping with forwarding off expected 204, got ${apiWithForwarded.status}`);
+                await apiWithForwarded.body?.cancel();
             },
         },
         {
@@ -1346,8 +1370,12 @@ export async function runBootSecurityChecks({
             // Bind listenAddress.ipv4 to 127.0.0.1 so basicAuthMode activates without opening a non-loopback socket.
             configYaml: [
                 'listen: true',
+                'protocol:',
+                '  ipv4: true',
+                '  ipv6: false',
                 'listenAddress:',
                 '  ipv4: 127.0.0.1',
+                '  ipv6: \'[::1]\'',
                 'whitelistMode: true',
                 'basicAuthMode: true',
                 'basicAuthUser:',
@@ -1363,22 +1391,27 @@ export async function runBootSecurityChecks({
                 const unauthIndex = await fetch(`${server.baseUrl}/`);
                 assert.equal(unauthIndex.status, 401, `Unauthenticated GET / with basicAuthMode returned ${unauthIndex.status}`);
                 assert.ok(String(unauthIndex.headers.get('www-authenticate') || '').includes('Basic'), 'Expected WWW-Authenticate Basic challenge');
+                await unauthIndex.body?.cancel();
 
                 const unauthToken = await fetch(`${server.baseUrl}/csrf-token`);
                 assert.equal(unauthToken.status, 401, `Unauthenticated GET /csrf-token with basicAuthMode returned ${unauthToken.status}`);
+                await unauthToken.body?.cancel();
 
                 const unauthApi = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
                 assert.equal(unauthApi.status, 401, `Unauthenticated POST /api/ping with basicAuthMode returned ${unauthApi.status}`);
+                await unauthApi.body?.cancel();
 
                 const wrongCreds = await fetch(`${server.baseUrl}/`, {
                     headers: { Authorization: wrongBasicAuth },
                 });
                 assert.equal(wrongCreds.status, 401, `Wrong Basic Auth credentials returned ${wrongCreds.status}`);
+                await wrongCreds.body?.cancel();
 
                 const authedIndex = await fetch(`${server.baseUrl}/`, {
                     headers: { Authorization: validBasicAuth },
                 });
                 assert.equal(authedIndex.status, 200, `Authenticated GET / with Basic Auth returned ${authedIndex.status}`);
+                await authedIndex.body?.cancel();
 
                 const csrfSession = await fetchCsrfSession(server.baseUrl, { Authorization: validBasicAuth });
                 const authedApi = await fetch(`${server.baseUrl}/api/ping`, {
@@ -1390,6 +1423,7 @@ export async function runBootSecurityChecks({
                     },
                 });
                 assert.equal(authedApi.status, 204, `Authenticated POST /api/ping with Basic Auth returned ${authedApi.status}`);
+                await authedApi.body?.cancel();
             },
         },
         {
@@ -1402,6 +1436,7 @@ export async function runBootSecurityChecks({
                 const unauthRoot = await fetch(`${server.baseUrl}/`, { redirect: 'manual' });
                 assert.equal(unauthRoot.status, 302, `Unauthenticated GET / with accounts enabled returned ${unauthRoot.status}`);
                 assert.equal(unauthRoot.headers.get('location'), '/login');
+                await unauthRoot.body?.cancel();
 
                 const csrfSession = await fetchCsrfSession(server.baseUrl);
 
@@ -1413,11 +1448,13 @@ export async function runBootSecurityChecks({
                     },
                 });
                 assert.equal(unauthPing.status, 403, `Unauthenticated POST /api/ping with accounts enabled returned ${unauthPing.status}`);
+                await unauthPing.body?.cancel();
 
                 const unauthMe = await fetch(`${server.baseUrl}/api/users/me`, {
                     headers: { Cookie: csrfSession.cookie },
                 });
                 assert.equal(unauthMe.status, 403, `Unauthenticated GET /api/users/me returned ${unauthMe.status}`);
+                await unauthMe.body?.cancel();
 
                 const unauthSettings = await fetch(`${server.baseUrl}/api/settings/get`, {
                     method: 'POST',
@@ -1429,6 +1466,7 @@ export async function runBootSecurityChecks({
                     body: JSON.stringify({}),
                 });
                 assert.equal(unauthSettings.status, 403, `Unauthenticated POST /api/settings/get returned ${unauthSettings.status}`);
+                await unauthSettings.body?.cancel();
 
                 const loginResponse = await fetch(`${server.baseUrl}/api/users/login`, {
                     method: 'POST',
@@ -1459,6 +1497,7 @@ export async function runBootSecurityChecks({
                     },
                 });
                 assert.equal(authedPing.status, 204, `Authenticated POST /api/ping returned ${authedPing.status}`);
+                await authedPing.body?.cancel();
             },
         },
     ];
