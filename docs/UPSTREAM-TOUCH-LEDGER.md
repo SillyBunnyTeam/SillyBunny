@@ -1039,6 +1039,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - group editor toolbar slot for extension buttons
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#GroupFavDelOkBack`, first child of `#sb_group_editor_toolbar`: an empty `div.sb-group-toolbar-extension-slot`] |
+| Area | The toolbar of the group editor. |
+| Divergence reason | Upstream holds the group action buttons in `#GroupFavDelOkBack`, and extensions such as Character Creator prepend a button to it and skip it silently when it is missing. SillyBunny builds its own toolbar, so an empty slot keeps the seam. |
+| Target seam | `public/css/sillybunny-character-editor.css` (the slot has `display: contents`, and its buttons take the flat toolbar button rules). |
+| Adapter shape | An empty `div` with the id `GroupFavDelOkBack` and the class `sb-group-toolbar-extension-slot` sits before the favourite button in `#sb_group_editor_toolbar`. It holds nothing of its own. A button that an extension adds joins the toolbar row, and its place in the row is the first one, as in the character editor toolbar. |
+| Protecting tests | `tests/group-editor-member-lists.e2e.js` (a button prepended to the slot sits inside the toolbar, square, flat and unfilled, at 1440 and 390 px wide). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`, Character Creator installed, Chromium at 1440x900 and 390x844. |
+| Rollback path | Remove the slot, its rule in `sillybunny-character-editor.css` and the `#GroupFavDelOkBack` entries of the toolbar button rules. Character Creator then adds no button to the group editor again. |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
 
 | Field | Value |

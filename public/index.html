@@ -7431,6 +7431,8 @@
                         </header>
 
                         <div class="sb-editor-toolbar" id="sb_group_editor_toolbar">
+                            <!-- SillyBunny: upstream extensions (Character Creator) prepend a button to #GroupFavDelOkBack, which held the group's action buttons. This empty slot keeps that seam; it takes no box of its own, so the button joins the toolbar row. -->
+                            <div id="GroupFavDelOkBack" class="sb-group-toolbar-extension-slot"></div>
                             <div id="group_favorite_button" class="sb-editor-icon-button sb-header-icon-button menu_button fa-solid fa-star" title="Add to Favorites" data-i18n="[title]Add to Favorites" data-label="FAV."></div>
                             <input id="rm_group_fav" type="hidden" />
                             <span class="sb-editor-toolbar-spacer" aria-hidden="true"></span>

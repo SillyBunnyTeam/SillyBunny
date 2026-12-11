@@ -4,9 +4,9 @@
 
 ## Upstream elements that extensions append to
 
-- **Rule:** When a change removes an upstream element that extensions append to (`#CustomCSS-block > h4`), keep a hidden element that the same selector finds, and move what extensions append to it, also later, into the new surface.
-- **Why:** An extension that finds no anchor throws at start-up, and what it appends to a retired block is hidden with the block.
-- **Guard:** partial: `tests/custom-css-window.e2e.js` (a button appended to the heading reaches the Window header, early, late and while the Window is open); the other anchors have no test, for example `#UI-presets-block > h4`, which `presentTheme` retires.
+- **Rule:** When a change removes an upstream element that extensions append to (`#CustomCSS-block > h4`, `#GroupFavDelOkBack`), keep a hidden or box-less element that the same selector finds, and move what extensions append to it, also later, into the new surface.
+- **Why:** An extension that finds no anchor throws or skips at start-up, and what it appends to a retired block is hidden with the block.
+- **Guard:** partial: `tests/custom-css-window.e2e.js` (a button appended to the heading reaches the Window header), `tests/group-editor-member-lists.e2e.js` (a button prepended to the slot is a toolbar button); `#UI-presets-block > h4`, which `presentTheme` retires, has no test.
 
 ## Upstream slash commands and the explicit-save editor draft
 

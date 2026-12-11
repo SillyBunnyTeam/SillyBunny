@@ -714,6 +714,35 @@ test('/member-up changes and saves the group that a list click opened, with its 
     expect(await page.evaluate(async () => (await import('/scripts/group-chats.js')).groups.find(group => group.id === 'member-command-qa').members)).toEqual(reordered);
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test(`a button that an extension prepends to #GroupFavDelOkBack is a toolbar button of the group editor at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await openCreateGroup(page, viewport.width <= 768);
+        await page.evaluate(() => {
+            const slot = document.querySelector('#sb_group_editor_toolbar > #GroupFavDelOkBack');
+            const icon = document.createElement('div');
+            icon.className = 'menu_button fa-solid fa-user-astronaut interactable qa-extension-icon';
+            icon.title = 'Extension button';
+            slot?.prepend(icon);
+        });
+        const icon = page.locator('#GroupFavDelOkBack > .qa-extension-icon');
+        await expect(icon).toBeVisible();
+        const layout = await page.evaluate(() => {
+            const icon = document.querySelector('.qa-extension-icon').getBoundingClientRect();
+            const toolbar = document.getElementById('sb_group_editor_toolbar').getBoundingClientRect();
+            const style = getComputedStyle(document.querySelector('.qa-extension-icon'));
+            return {
+                inside: icon.left >= toolbar.left && icon.right <= toolbar.right && icon.top >= toolbar.top && icon.bottom <= toolbar.bottom,
+                square: Math.round(icon.width) === Math.round(icon.height),
+                border: style.borderTopWidth,
+                background: style.backgroundColor,
+                slotDisplay: getComputedStyle(document.getElementById('GroupFavDelOkBack')).display,
+            };
+        });
+        expect(layout).toEqual({ inside: true, square: true, border: '0px', background: 'rgba(0, 0, 0, 0)', slotDisplay: 'contents' });
+    });
+}
+
 test('group row tags are capped at three chips plus the overflow count', async ({ page }) => {
     await openCreateGroup(page, false);
     const fixture = await openFixtureGroup(page, { tagCount: 5 });
