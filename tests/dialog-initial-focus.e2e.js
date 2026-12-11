@@ -80,7 +80,75 @@ function registerChecks(viewport) {
     }
 }
 
+/** Boots the app with a button that has the focus, the way a control that opens a popup does, and gives the popup helpers. */
+async function bootLegacyPopupPage({ browser, baseURL, locale, timezoneId }, viewport) {
+    const storageState = test.info().project.use.storageState;
+    const context = await browser.newContext({ ...variantContextOptions({ viewport }), baseURL, locale, timezoneId, ...(storageState ? { storageState } : {}) });
+    const page = await context.newPage();
+    await bootSurfaceApp(page, baseURL, { variant: { viewport }, needs: [] });
+    await page.evaluate(() => {
+        const opener = document.createElement('button');
+        opener.id = 'legacy-popup-opener';
+        opener.type = 'button';
+        opener.textContent = 'Open the popup';
+        opener.style.cssText = 'position:fixed;left:8px;top:80px;z-index:99999';
+        document.body.append(opener);
+        opener.focus();
+    });
+    return { context, page };
+}
+
+function registerLegacyPopupChecks(viewport) {
+    test('a legacy popup that deletes opens with Cancel focused, and the focus returns to the opener when it closes', async ({ browser, baseURL, locale, timezoneId }) => {
+        const { context, page } = await bootLegacyPopupPage({ browser, baseURL, locale, timezoneId }, viewport);
+        try {
+            await page.evaluate(() => { void window.SillyTavern.getContext().callPopup('<h3>Delete it?</h3>', 'delete_extension'); });
+            await expect(page.locator('#dialogue_popup_cancel')).toBeFocused();
+            await page.locator('#dialogue_popup_cancel').press('Enter');
+            await expect(page.locator('#dialogue_popup')).toBeHidden();
+            await expect(page.locator('#legacy-popup-opener')).toBeFocused();
+        } finally {
+            await context.close();
+        }
+    });
+
+    test('a legacy confirm popup opens with OK focused, and the focus returns to the opener after OK', async ({ browser, baseURL, locale, timezoneId }) => {
+        const { context, page } = await bootLegacyPopupPage({ browser, baseURL, locale, timezoneId }, viewport);
+        try {
+            const result = page.evaluate(() => window.SillyTavern.getContext().callPopup('<h3>Go on?</h3>', 'confirm'));
+            await expect(page.locator('#dialogue_popup_ok')).toBeFocused();
+            await page.keyboard.press('Enter');
+            expect(await result).toBe(true);
+            await expect(page.locator('#dialogue_popup')).toBeHidden();
+            await expect(page.locator('#legacy-popup-opener')).toBeFocused();
+        } finally {
+            await context.close();
+        }
+    });
+}
+
 inEngines(() => {
+    test.describe('the legacy popup, at 1440x900', () => {
+        registerLegacyPopupChecks('1440x900');
+
+        test('an input popup opens in its field, Enter confirms it, and the focus returns to the opener', async ({ browser, baseURL, locale, timezoneId }) => {
+            const { context, page } = await bootLegacyPopupPage({ browser, baseURL, locale, timezoneId }, '1440x900');
+            try {
+                const result = page.evaluate(() => window.SillyTavern.getContext().callPopup('<h3>Name it</h3>', 'input', 'start'));
+                await expect(page.locator('#dialogue_popup_input')).toBeFocused();
+                await page.keyboard.type('-end');
+                await page.keyboard.press('Enter');
+                expect(await result).toBe('start-end');
+                await expect(page.locator('#dialogue_popup')).toBeHidden();
+                await expect(page.locator('#legacy-popup-opener')).toBeFocused();
+            } finally {
+                await context.close();
+            }
+        });
+    });
+    test.describe('the legacy popup, at 390x844', { tag: '@no-firefox' }, () => {
+        registerLegacyPopupChecks('390x844');
+    });
     test.describe('at 1440x900', () => {
         registerChecks('1440x900');
     });

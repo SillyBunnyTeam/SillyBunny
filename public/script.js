@@ -745,6 +745,8 @@ let pendingChatMessageResizeViewportRefreshFrame = 0;
 let chatMessageResizeDeliveryViewportState = null;
 
 let dialogueResolve = null;
+// SillyBunny: the control that had the focus when the legacy popup opened, which gets it back when the popup closes.
+let dialogueOpener = null;
 let dialogueCloseStop = false;
 /** @type {ChatMetadata} */
 export let chat_metadata = {};
@@ -16618,6 +16620,14 @@ export async function setCharacterSettingsOverrides() {
     await saveMetadata();
 }
 
+// SillyBunny: the popup's buttons are hidden when it closes, which drops the focus to the page, so the opener gets it back unless the caller moved it.
+function restoreDialogueFocus() {
+    const opener = dialogueOpener;
+    dialogueOpener = null;
+    const active = document.activeElement;
+    if (opener?.isConnected && (!active || active === document.body || document.getElementById('dialogue_popup')?.contains(active))) opener.focus({ preventScroll: true });
+}
+
 /**
  * Displays a blocking popup with a given text and type.
  * @param {JQuery<HTMLElement>|string|Element} text - Text to display in the popup.
@@ -16670,6 +16680,9 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
+
+    // SillyBunny: a popup that replaces another one keeps the first opener.
+    if (!$dialoguePopup[0].contains(document.activeElement)) dialogueOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
     if (popup_type == 'input' && !avoidsAutoTextFocus()) {
@@ -19231,6 +19244,7 @@ jQuery(async function () {
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
             $('#dialogue_popup').removeClass('wide_dialogue_popup');
+            restoreDialogueFocus();
         }, animation_duration);
 
         if (dialogueResolve) {
@@ -19256,6 +19270,7 @@ jQuery(async function () {
             if (dialogueCloseStop) return;
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
+            restoreDialogueFocus();
         }, animation_duration);
 
         popup_type = '';
