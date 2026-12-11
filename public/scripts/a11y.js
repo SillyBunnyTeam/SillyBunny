@@ -48,7 +48,7 @@ const topBarControlSelectors = [
 // SillyBunny: the login page's #userList and its cards are not listed here, because each card is a button (login.js).
 const listSelectors = [
     '.options-content',
-    '.list-group:not(.ctx-menu)',
+    '.list-group:not(.ctx-menu)', // SillyBunny: the Quick Reply context menu is a menu, not a list.
     '#rm_print_characters_block',
     '#rm_group_members',
     '#rm_group_add_members',
