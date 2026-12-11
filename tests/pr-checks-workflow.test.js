@@ -238,6 +238,12 @@ describe('pull request checks workflow', () => {
         expect(job['timeout-minutes']).toBeGreaterThan(20);
     });
 
+    test.each(['run-tests', 'run-tests-windows'])('%s checks out the whole history, which the unit test of the SillyBunny markers diffs against', (name) => {
+        const checkout = workflow.jobs[name].steps.find(step => step.uses?.startsWith('actions/checkout@'));
+
+        expect(checkout.with['fetch-depth']).toBe(0);
+    });
+
     test('runs the Chromium E2E smoke suite within the fifteen-minute PR timeout', () => {
         const job = workflow.jobs['run-e2e-smoke'];
         expect(job.name).toBe('✅ Run E2E Smoke on PR');

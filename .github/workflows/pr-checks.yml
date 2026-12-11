@@ -125,6 +125,8 @@ jobs:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
             persist-credentials: false
+            # SillyBunny: the unit test of the "SillyBunny:" markers diffs every file against SillyTavern's commit in the history.
+            fetch-depth: 0
 
       - name: Setup Node.js
         # Setup Node.js environment
@@ -210,6 +212,8 @@ jobs:
             ref: ${{ github.event.pull_request.head.sha }}
             repository: ${{ github.event.pull_request.head.repo.full_name }}
             persist-credentials: false
+            # SillyBunny: the unit test of the "SillyBunny:" markers diffs every file against SillyTavern's commit in the history.
+            fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

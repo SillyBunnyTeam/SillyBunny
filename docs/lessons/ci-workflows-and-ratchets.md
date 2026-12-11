@@ -1,6 +1,6 @@
 # CI workflows and ratchets
 
-**Read this when you change:** `.github/workflows/*.yml`, `.github/pr-auto-comments.yml`, `.github/pr-auto-labels-by-branch.yml`, `tests/*workflow*.test.js`, `scripts/check-server-typecheck.js`, `scripts/server-typecheck-baseline.json`, `tsconfig.server.json`, `jsconfig.json`, `tests/jest.config.json`.
+**Read this when you change:** `.github/workflows/*.yml`, `.github/pr-auto-comments.yml`, `.github/pr-auto-labels-by-branch.yml`, `tests/*workflow*.test.js`, `scripts/check-server-typecheck.js`, `scripts/server-typecheck-baseline.json`, `tsconfig.server.json`, `jsconfig.json`, `tests/jest.config.json`, any file that SillyTavern has (`docs/UPSTREAM-TOUCH-LEDGER.md`), `tests/fixtures/upstream-marker-baseline.json`.
 
 ## Which copy of a workflow runs
 
@@ -55,3 +55,9 @@
 - **Rule:** Keep `rootDir: ".."` and the four `roots` in `tests/jest.config.json`. Add a `public/` folder that holds user data or third-party code to `testPathIgnorePatterns` and `modulePathIgnorePatterns`.
 - **Why:** Without `rootDir: ".."`, V8 coverage omits files outside `tests/`. Because `roots` includes `public`, a `tests/` folder inside a data folder is collected as test code.
 - **Guard:** `tests/unit/jest-config.test.js` (`rootDir`, the four `roots`, and both ignore lists against third-party and data folders). A change that stops Jest from starting is caught by the suite itself.
+
+## Changed blocks of a file that SillyTavern has
+
+- **Rule:** Put a `SillyBunny:` comment in each changed block of such a file or just above it. Changes up to six lines apart are one block. The baseline of unmarked blocks only shrinks: never add an entry, and rebuild it only after a sync.
+- **Why:** A sync keeps only a divergence that a person can find, and a block without a marker is lost in a merge that has no conflict.
+- **Guard:** partial: `tests/unit/upstream-markers.test.js` (needs the full history in CI); JSON and Markdown files are exempt, and nothing checks the ledger entry.

@@ -77,7 +77,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
 | `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
 | `package.json`, `bun.lock`, `.npmrc`, `start.sh`, `android/runtime.lock`, `android/runtime/**`, `android/app/src/main/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
-| `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json` | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
+| `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json`, any file that SillyTavern has | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
 | `assets-src/art/**`, `scripts/art/**`, `default/content/sillybunny-managed.json` | [Derived art files](lessons/art-pipeline.md) |
 
 ## When You Write or Change a Test
@@ -113,7 +113,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (6): dry runs, response length, streamed blocks, auto-continue, busy token
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (15): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
-- [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
+- [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts
