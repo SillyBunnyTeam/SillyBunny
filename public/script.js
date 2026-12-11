@@ -454,6 +454,7 @@ import { createSettingsSync } from './scripts/sillybunny-settings-sync.js';
 // SillyBunny: a KoboldCpp model switch must not end the loading state of a status check that started after it.
 import { countStatusLoadingStart } from './scripts/sillybunny-koboldcpp-models.js';
 
+// SillyBunny: the ?v= keys of these stylesheets come from `npm run stamp:css`; never edit one by hand.
 const DEFERRED_STARTUP_STYLESHEETS = Object.freeze([
     { href: 'css/bright.min.css?v=cee7b1dcc8', id: 'deferred-highlight-theme-css' },
     { href: 'css/cropper.min.css?v=055b9c1ce5', id: 'deferred-cropper-css' },

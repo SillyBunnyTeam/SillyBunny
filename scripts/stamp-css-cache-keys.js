@@ -14,11 +14,16 @@ const KEY_LENGTH = 10;
 // Vendored and third-party code keeps its own references.
 const SKIPPED_DIRECTORIES = new Set(['lib', 'third-party', 'quick-image-gen', 'node_modules']);
 
+// A key helps only where a cache holds the sheet: public/sw.js serves these paths stale-while-revalidate, keyed by the full
+// URL (`SB_STALE_WHILE_REVALIDATE_PREFIXES` there), and the server sends every other .css as `no-cache`. A test compares
+// this list with the one in sw.js.
+export const CACHED_SHEET_PREFIXES = Object.freeze(['lib/', 'css/', 'img/', 'webfonts/']);
+
 // The user edits this file at run time, so no key can describe its bytes.
 const UNSTAMPED_SHEETS = new Set(['css/user.css']);
 
-// A quoted attribute selector such as `link[href^="css/x.css"]` matches a URL by prefix and names no sheet to load.
-const NOT_AFTER_SELECTOR_OPERATOR = '(?<![\\^$*~|]=)';
+// A quoted value in an attribute selector such as `link[href^= "css/x.css"]` matches a URL and names no sheet to load.
+const NOT_AFTER_SELECTOR_OPERATOR = '(?<!\\[\\s*[\\w:-]+\\s*[\\^$*~|]?=\\s*)';
 
 // A sheet in a script string always has a directory part. A bare name such as `'fontawesome.min.css'` is an argument
 // that no rule can resolve to a file.
@@ -45,8 +50,9 @@ const KEY_QUERY = /^\?v=[\w.-]*$/;
  * @typedef {object} Problem
  * @property {string} file Absolute path of the file that holds the reference.
  * @property {number} line 1-based line of the reference.
- * @property {'missing' | 'stale' | 'unknown' | 'unsupported'} kind `unknown` names no file; `unsupported` has a query
- *   other than `?v=<key>`. A key cannot repair these two.
+ * @property {'missing' | 'stale' | 'unneeded' | 'unknown' | 'unsupported'} kind `unneeded` is a key on a sheet that no
+ *   cache holds; a write removes it. `unknown` names no file; `unsupported` has a query other than `?v=<key>` on a sheet
+ *   that a cache holds. A write cannot repair these two.
  * @property {string} reference The reference as written, without its quotes.
  * @property {string} [expected] The key that the sheet needs.
  */
@@ -92,24 +98,45 @@ function isSheetFile(publicRoot, sheet) {
     }
 }
 
+function isCachedSheet(sheetPath) {
+    return CACHED_SHEET_PREFIXES.some(prefix => sheetPath.startsWith(prefix));
+}
+
+// The build strips CSS comments, so an `@import` in one is no reference. Blanking keeps every offset and line.
+function blankCssComments(text) {
+    return text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '));
+}
+
+// A sheet saved with CRLF on Windows must get the key of the LF file that git commits.
+function hashText(text) {
+    return crypto.createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex').slice(0, KEY_LENGTH);
+}
+
 function readFile(publicRoot, filePath) {
     const kind = FILE_KINDS[path.extname(filePath)];
     const text = fs.readFileSync(filePath, 'utf8');
     const references = [];
+    const scanned = kind === 'css' ? blankCssComments(text) : text;
 
-    for (const match of text.matchAll(REFERENCE_PATTERNS[kind])) {
+    for (const match of scanned.matchAll(REFERENCE_PATTERNS[kind])) {
         const sheetPath = resolveSheetPath(publicRoot, filePath, kind, match.groups.path);
         if (UNSTAMPED_SHEETS.has(sheetPath)) {
             continue;
         }
 
         const sheet = isSheetFile(publicRoot, sheetPath) ? sheetPath : null;
+        const cached = isCachedSheet(sheetPath);
+        // Another query on a sheet that no cache holds is not the stamp's business.
+        if (!cached && match.groups.query !== undefined && !KEY_QUERY.test(match.groups.query)) {
+            continue;
+        }
 
         const pathEnd = match.indices.groups.path[1];
         references.push({
             line: text.slice(0, match.index).split('\n').length,
             text: match.groups.path + (match.groups.query ?? ''),
             sheet,
+            cached,
             query: match.groups.query,
             // The key is the only part of a reference that a stamp changes: it replaces the query, or goes in at its place.
             queryStart: pathEnd,
@@ -120,25 +147,31 @@ function readFile(publicRoot, filePath) {
     return { filePath, isSheet: kind === 'css', text, references };
 }
 
-function isStampable(reference) {
-    return reference.sheet !== null && (reference.query === undefined || KEY_QUERY.test(reference.query));
+// What a write does with a reference: a cached sheet gets its key, and a sheet that no cache holds gets none.
+function isKeyed(reference) {
+    return reference.sheet !== null && reference.cached && (reference.query === undefined || KEY_QUERY.test(reference.query));
+}
+
+function isUnneeded(reference) {
+    return reference.sheet !== null && !reference.cached && reference.query !== undefined;
 }
 
 /**
- * Checks or writes the `?v=<key>` of every reference to a stylesheet under `publicRoot`. The key of a sheet is the first
- * 10 hexadecimal digits of the SHA-256 of its bytes, so it changes exactly when the sheet changes. A sheet that `@import`s
+ * Checks or writes the `?v=<key>` of every reference to a stylesheet that a cache can hold (`CACHED_SHEET_PREFIXES`) under
+ * `publicRoot`, and removes the key of a reference to any other sheet. The key of a sheet is the first 10 hexadecimal
+ * digits of the SHA-256 of its text with LF line ends, so it changes exactly when the sheet changes. A sheet that `@import`s
  * other sheets holds their keys in its own bytes, so its key also changes when one of them changes. The keys of the
  * imports are computed first, and a check names a stale import and every sheet above it.
  *
- * It reads the references in `.html`, `.css`, `.js` and `.mjs` files below `publicRoot`, except in vendored folders, and
- * it leaves `css/user.css` alone.
+ * It reads the references in `.html`, `.css`, `.js` and `.mjs` files below `publicRoot`, except in vendored folders and in
+ * CSS comments, and it leaves `css/user.css` alone.
  * @param {string} publicRoot
  * @param {{ write?: boolean }} [options] `write` rewrites the files; without it nothing changes.
  * @returns {{ problems: Problem[], references: number, stamped: number, files: number, keys: Map<string, string> }} The
  *   problems that were found before any write, the number of references that it read, the number of references that
- *   needed a key, the number of files that held them, and the key of each sheet that a reference names, by its path
+ *   needed a change, the number of files that held them, and the key of each sheet that a reference names, by its path
  *   below `publicRoot`.
- * @throws {Error} When the `@import`s of the sheets form a cycle, because no key can then cover its own sheet.
+ * @throws {Error} When the `@import`s of the sheets that get a key form a cycle, because no key can then cover its own sheet.
  */
 export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
     const root = path.resolve(publicRoot);
@@ -157,19 +190,20 @@ export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
 
         const sheetPath = path.join(root, ...sheet.split('/'));
         const file = filesByPath.get(sheetPath);
-        const bytes = file?.references.length
-            ? Buffer.from(stampedText(file, [...trail, sheet]), 'utf8')
-            : fs.readFileSync(sheetPath);
-
-        const key = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, KEY_LENGTH);
+        const key = hashText(file?.references.length
+            ? stampedText(file, [...trail, sheet])
+            : fs.readFileSync(sheetPath, 'utf8'));
         keys.set(sheet, key);
         return key;
     }
 
     function stampedText(file, trail) {
         let text = file.text;
-        for (const reference of file.references.filter(isStampable).reverse()) {
-            text = text.slice(0, reference.queryStart) + `?v=${keyOf(reference.sheet, trail)}` + text.slice(reference.queryEnd);
+        for (const reference of [...file.references].reverse()) {
+            const query = isKeyed(reference) ? `?v=${keyOf(reference.sheet, trail)}` : isUnneeded(reference) ? '' : null;
+            if (query !== null) {
+                text = text.slice(0, reference.queryStart) + query + text.slice(reference.queryEnd);
+            }
         }
         return text;
     }
@@ -193,7 +227,13 @@ export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
             const problem = { file: file.filePath, line: reference.line, reference: reference.text };
             if (reference.sheet === null) {
                 problems.push({ ...problem, kind: 'unknown' });
-            } else if (!isStampable(reference)) {
+            } else if (isUnneeded(reference)) {
+                needsKey = true;
+                stamped++;
+                problems.push({ ...problem, kind: 'unneeded' });
+            } else if (!reference.cached) {
+                // No cache holds the sheet and the reference has no key, as it should be.
+            } else if (!isKeyed(reference)) {
                 problems.push({ ...problem, kind: 'unsupported' });
             } else {
                 const expected = keys.get(reference.sheet);
@@ -225,6 +265,7 @@ export function formatProblem(problem, baseDir) {
     switch (problem.kind) {
         case 'missing': return `${where}: ${problem.reference} has no ?v= key (needs ${problem.expected})`;
         case 'stale': return `${where}: ${problem.reference} has a stale key (needs ${problem.expected})`;
+        case 'unneeded': return `${where}: ${problem.reference} has a key, but no cache holds that sheet`;
         case 'unknown': return `${where}: ${problem.reference} names no file under public/`;
         default: return `${where}: ${problem.reference} has a query other than ?v=<key>`;
     }

@@ -2,7 +2,7 @@
 
 /* SillyBunny: every imported sheet carries a key from `npm run stamp:css`, because the service worker caches /css/ by the full URL. */
 @import url(css/animations.css?v=93198966ed);
-@import url(css/popup.css?v=53d5618b1e);
+@import url(css/popup.css?v=e8eed50ecb);
 @import url(css/promptmanager.css?v=1e4540c0a1);
 @import url(css/loader.css?v=5e43150e6d);
 @import url(css/character-group-overlay.css?v=f4d05036b0);

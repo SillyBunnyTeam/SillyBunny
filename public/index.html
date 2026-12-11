@@ -48,7 +48,7 @@
             };
         }
     </script>
-    <link rel="preload" as="style" href="style.css?v=d7892db56c">
+    <link rel="preload" as="style" href="style.css">
     <!-- SillyBunny: preload lib.js alongside script.js so the vendor bundle fetches in wave 0 instead of waiting on script.js parse. -->
     <link rel="modulepreload" href="lib.js">
     <link rel="modulepreload" href="script.js">
@@ -57,6 +57,7 @@
     <link rel="preload" as="font" type="font/woff2" href="webfonts/AdwaitaSans/AdwaitaSans-Regular-Latin.woff2?v=20261001a" crossorigin>
     <link rel="preload" as="font" type="font/woff2" href="webfonts/fa-solid-900.woff2" crossorigin>
     <link rel="manifest" crossorigin="use-credentials" href="manifest.json">
+    <!-- SillyBunny: the ?v= keys of the sheets below come from `npm run stamp:css`; never edit one by hand. -->
     <link href="webfonts/AdwaitaSans/stylesheet.css?v=783dd38548" rel="stylesheet">
     <!-- SillyBunny: defer non-critical font and brand icon sheets until post-APP_READY idle without preload socket contention. -->
     <link data-sb-deferred-style data-sb-href="webfonts/NotoSans/stylesheet.css?v=cc355cff9d" data-sb-media="all">
@@ -78,7 +79,8 @@
     <link rel="apple-touch-icon" sizes="114x114" href="img/apple-icon-114x114.png" />
     <link rel="apple-touch-icon" sizes="144x144" href="img/apple-icon-144x144.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="img/apple-icon-180x180.png" />
-    <link rel="stylesheet" type="text/css" href="style.css?v=d7892db56c">
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <!-- SillyBunny: the ?v= keys of the sheets below come from `npm run stamp:css`; never edit one by hand. -->
     <!-- SillyBunny: the key tracks fork edits to this sheet, which the service worker caches by the full URL. -->
     <link rel="stylesheet" type="text/css" href="css/st-tailwind.css?v=f7cffdfacb">
     <link rel="stylesheet" type="text/css" href="css/toggle-dependent.css?v=60e19a622f">

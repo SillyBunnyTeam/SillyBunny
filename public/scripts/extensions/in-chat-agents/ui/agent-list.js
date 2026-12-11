@@ -772,7 +772,7 @@ export function mountAgentsPanel(column) {
             for (const href of [
                 'css/sillybunny-persona-detail.css?v=a72691a113',
                 'css/sillybunny-prompt-editor.css?v=57580647b2',
-                'scripts/extensions/in-chat-agents/ui/agent-editor.css?v=6b6a5cbc22',
+                'scripts/extensions/in-chat-agents/ui/agent-editor.css',
             ]) {
                 let link = document.querySelector(`link[href="${href}"]`);
                 if (!link) {

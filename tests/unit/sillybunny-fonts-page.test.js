@@ -3,6 +3,7 @@
 import { TextDecoder } from 'node:util';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { buildFontTables } from '../helpers/font-fixtures.js';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
@@ -118,7 +119,7 @@ describe('applying a choice', () => {
         apply('Roboto');
         expect(document.getElementById('google-font-style')).toBeNull();
         const link = document.getElementById('sb-preset-font-style');
-        expect(link.getAttribute('href')).toBe(`webfonts/Roboto/stylesheet.css?v=${fonts.PRESET_STYLESHEET_KEY}`);
+        expect(link.getAttribute('href')).toBe(stylesheetHref('webfonts/Roboto/stylesheet.css'));
         expect(link.rel).toBe('stylesheet');
         expect(rootFont()).toBe('\'Roboto\', \'Adwaita Sans\', system-ui, sans-serif');
         expect(document.head.innerHTML).not.toContain('googleapis');
