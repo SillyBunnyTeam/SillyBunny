@@ -132,6 +132,7 @@ function normalizeChatMessageForComparison(message, chatMetadata, messageCount) 
     return normalized;
 }
 
+// Row-level comparison helpers avoid JSON.parse/normalization on byte-equal chat rows.
 export function parseStrictPlainJsonObject(line) {
     let parsed;
     try {

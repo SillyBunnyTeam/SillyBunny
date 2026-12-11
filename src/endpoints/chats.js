@@ -1,41 +1,36 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import readline from 'node:readline';
+import process from 'node:process';
 import { isDeepStrictEqual } from 'node:util';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
+import _ from 'lodash';
 
 import { acquireChatFileLock, acquireChatFileLocks } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
-// SillyBunny: chat save comparison, backup orchestration, and chat info/search helpers live in dedicated modules.
+// SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
 import {
-    CHAT_BACKUPS_PREFIX,
     CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX,
-    backupChat,
+    CHAT_PRE_WRITE_BACKUPS_PREFIX,
     backupChatPreWrite,
+    checkDuplicateChatBackup,
     clearActiveDeferredChatPreWrites,
     clearDeferredPreWriteBackupSequence,
-    commitDeferredPreWriteBackupDecision,
-    getBackupFunction,
-    getBackupKey,
+    getChatBackupType,
     getDeferredPreWriteBackupDecision,
     getSerializedBackupSizeDetails,
-    isBackupEnabled,
     logBackupEvent,
-    maxTotalChatBackups,
-    removeOldRegularChatBackups,
-} from '../chat-backups.js';
+} from '../chat-backup-store.js';
 import {
+    INCREMENTAL_MATCHER_SYMBOL,
     createFragmentSearchMatcher,
-    getChatInfo,
-    getGroupChatPath,
-    getListableGroupChatInfo,
-    getPreviewMessage,
-} from '../chat-info.js';
+} from '../chat-search-matcher.js';
 import {
     getDestructiveChatSaveReasonByCount,
     isChatSaveExtensionFast,
@@ -46,8 +41,9 @@ import {
     parseStrictPlainJsonObject,
     splitChatLinesForComparison,
 } from '../chat-save-comparison.js';
-// SillyBunny: bounded chat state/info caches, crash-safe in-place writer, and backup hash helpers.
+// SillyBunny: bounded chat state/info/dedupe caches, crash-safe in-place writer, and backup pruning helpers.
 import {
+    backupDedupeCache,
     chatInfoCache,
     chatStateCache,
     computeNormalizedBackupHash,
@@ -55,6 +51,7 @@ import {
     computeSha256,
     confirmFileContentSync,
     currentTimeNs,
+    ensureBackupMtimeAfterSync,
     extractStatTuple,
     getEntryRawBuffer,
     getEntryRawText,
@@ -62,9 +59,11 @@ import {
     isStatTupleRacy,
     isValidUtf8Buffer,
     maybeInjectChatIoFault,
+    pruneBackupsByPrefix,
     statTuplesEqual,
     withValidationTime,
     writeChatFileInPlaceFast,
+    writeAtomicBackupFileSync,
 } from '../chat-io-fastpath.js';
 // SillyBunny: tolerate libuv < 1.51 Windows lstat dev === 0 when matching against fstat dev.
 import { sameFileIdentity } from '../file-identity.js';
@@ -90,6 +89,8 @@ import {
     getConfigValue,
     humanizedDateTime,
     tryParse,
+    generateTimestamp,
+    formatBytes,
     recoverFileWriteSync,
     tryWriteFileSync,
     tryReadFileSync,
@@ -98,24 +99,194 @@ import {
     uuidv4,
 } from '../util.js';
 
+const isBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'boolean');
+const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups', 25, 'number'));
+const throttleInterval = Number(getConfigValue('backups.chat.throttleInterval', 10_000, 'number'));
 const checkIntegrity = !!getConfigValue('backups.chat.checkIntegrity', true, 'boolean');
 
-// SillyBunny: re-export extracted chat helpers and typedefs from chats.js to preserve existing caller and test import paths.
-/** @typedef {import('../chat-info.js').ChatInfo} ChatInfo */
-/** @typedef {import('../chat-info.js').ChatMatchFunction} ChatMatchFunction */
+export const CHAT_BACKUPS_PREFIX = 'chat_';
+
+/**
+ * Builds a stable filename key for a chat's backups.
+ * Non-ASCII characters are replaced with underscores, so names such as CJK ones
+ * would all collapse to the same key and share one backup quota. A short hash of
+ * the raw name keeps those keys distinct while ASCII names stay unchanged (#5780).
+ * @param {string} name The name of the chat.
+ * @returns {string} Sanitized filename key for the backup files.
+ */
+export function getBackupKey(name) {
+    const sanitized = sanitize(name).replace(/[^a-z0-9]/gi, '_').toLowerCase();
+    if (/[^\x20-\x7E]/.test(name)) {
+        const hash = crypto.createHash('sha256').update(name).digest('hex').slice(0, 8);
+        return `${sanitized}_${hash}`;
+    }
+    return sanitized;
+}
+
+/**
+ * Trims regular chat backups only. `CHAT_BACKUPS_PREFIX` is a prefix of the pre-write and
+ * forced-overwrite prefixes, so a plain prefix sweep would also rotate away those recovery layers.
+ * Uses a Schwartzian transform (at most 1 `lstatSync` per file, sorted by nanosecond mtime).
+ * @param {string} directory The user's backup directory.
+ * @param {number} limit Maximum number of regular chat backups to keep.
+ * @param {{ preserveFilePath?: string|null }} [options] Optional pruning guards.
+ */
+export function removeOldRegularChatBackups(directory, limit, options = undefined) {
+    // SillyBunny: Schwartzian-transform 1-stat mtime pruning avoids O(N log N) stat calls.
+    const reservedPrefixes = [CHAT_PRE_WRITE_BACKUPS_PREFIX, CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX];
+    pruneBackupsByPrefix(directory, CHAT_BACKUPS_PREFIX, limit, reservedPrefixes, options);
+}
+
+/**
+ * Saves a chat to the backups directory.
+ * @param {string} directory The user's backup directory.
+ * @param {string} name The name of the chat.
+ * @param {string|Buffer} data The serialized chat to save.
+ * @param {string} backupPrefix The file prefix. Typically CHAT_BACKUPS_PREFIX.
+ * @param {string} handle User handle for diagnostic logging.
+ * @param {{ normalizedHash?: string|null }} [meta] Optional precomputed backup metadata.
+ * @returns
+ */
+function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, handle = '', meta = undefined) {
+    const originalName = name;
+    const backupType = getChatBackupType(backupPrefix);
+    try {
+        if (!isBackupEnabled) {
+            logBackupEvent('chat-backup-skipped', { type: backupType, handle, chat: originalName, reason: 'disabled' });
+            return;
+        }
+        if (!fs.existsSync(directory)) {
+            console.error(`The chat couldn't be backed up because no directory exists at ${directory}!`);
+            logBackupEvent('chat-backup-skipped', { type: backupType, handle, chat: originalName, reason: 'missing-directory' });
+            return;
+        }
+        // replace non-alphanumeric characters with underscores
+        name = getBackupKey(name);
+        const prefix = `${backupPrefix}${name}_`;
+        const sizeDetails = getSerializedBackupSizeDetails(data);
+        const isRegularBackup = backupPrefix === CHAT_BACKUPS_PREFIX;
+        const normalizedHash = isRegularBackup
+            ? (meta?.normalizedHash ?? computeNormalizedBackupHash(data))
+            : null;
+
+        // SillyBunny: retain latest backup metadata so ensureBackupMtimeAfterSync keeps mtimes monotonic.
+        let latestInfo = null;
+        if (isRegularBackup) {
+            const dedupeResult = checkDuplicateChatBackup(directory, prefix, normalizedHash);
+            latestInfo = dedupeResult.latestInfo;
+            if (dedupeResult.isDuplicate) {
+                logBackupEvent('chat-backup-skipped', {
+                    type: backupType,
+                    handle,
+                    chat: originalName,
+                    sanitizedName: name,
+                    reason: 'duplicate',
+                    ...sizeDetails,
+                });
+                return;
+            }
+        }
+
+        const backupFile = path.join(directory, `${backupPrefix}${name}_${generateTimestamp()}.jsonl`);
+
+        // SillyBunny: regular chat backups never hard-link to live `.latest.jsonl` and are written from memory.
+        let writtenTuple = null;
+        if (isRegularBackup) {
+            writtenTuple = writeAtomicBackupFileSync(backupFile, data);
+        } else {
+            tryWriteFileSync(backupFile, data);
+        }
+        // SillyBunny: keep backup mtimes monotonic across rapid saves before caching or pruning.
+        writtenTuple = ensureBackupMtimeAfterSync(backupFile, latestInfo ? latestInfo.mtimeNs : null, writtenTuple);
+
+        if (isRegularBackup && normalizedHash && writtenTuple && isReliablePathStatTuple(writtenTuple)) {
+            backupDedupeCache.set(directory, prefix, {
+                filePath: backupFile,
+                tuple: writtenTuple,
+                size: writtenTuple.size,
+                normalizedHash,
+            });
+        }
+
+        logBackupEvent('chat-backup-written', {
+            type: backupType,
+            handle,
+            chat: originalName,
+            sanitizedName: name,
+            file: path.basename(backupFile),
+            ...sizeDetails,
+        });
+        const commonBackupLimit = Number(getConfigValue('backups.common.numberOfBackups', 50, 'number'));
+        // SillyBunny: preserve the just-written backup across rapid saves that land within one clock tick.
+        const pruneOptions = { preserveFilePath: backupFile };
+        pruneBackupsByPrefix(directory, prefix, commonBackupLimit, [], pruneOptions);
+        if (isNaN(maxTotalChatBackups) || maxTotalChatBackups < 0) {
+            return;
+        }
+        if (isRegularBackup) {
+            removeOldRegularChatBackups(directory, maxTotalChatBackups, pruneOptions);
+            return;
+        }
+        pruneBackupsByPrefix(directory, backupPrefix, maxTotalChatBackups, [], pruneOptions);
+    } catch (err) {
+        // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
+        console.error('Could not backup chat for %s', name, err);
+    }
+}
+
+/**
+ * @type {Map<string, import('lodash').DebouncedFunc<typeof backupChat>>}
+ */
+const backupFunctions = new Map();
+
+/**
+ * Gets a backup function for a user and chat.
+ * Throttling is keyed per user and chat so that rapid saves in one chat cannot
+ * swallow the throttled backup of another chat saved in the same window.
+ * @param {string} handle User handle
+ * @param {string} name The name of the chat, as passed to backupChat
+ * @returns {typeof backupChat} Backup function
+ */
+function getBackupFunction(handle, name) {
+    const key = `${handle} ${name}`;
+    if (!backupFunctions.has(key)) {
+        backupFunctions.set(key, _.throttle(backupChat, throttleInterval, { leading: true, trailing: true }));
+    }
+    return backupFunctions.get(key) || (() => { });
+}
+
+/**
+ * Gets a preview message from a chat message string.
+ * @param {string} [lastMessage] - The message to truncate
+ * @returns {string} A truncated preview of the last message or empty string if no messages
+ */
+function getPreviewMessage(lastMessage) {
+    const strlen = 400;
+
+    if (!lastMessage) {
+        return '';
+    }
+
+    return lastMessage.length > strlen
+        ? '...' + lastMessage.substring(lastMessage.length - strlen)
+        : lastMessage;
+}
+
+process.on('exit', () => {
+    for (const func of backupFunctions.values()) {
+        func.flush();
+    }
+});
+
+
+// SillyBunny: callers and tests import these helpers from this endpoint.
 export {
-    CHAT_BACKUPS_PREFIX,
     clearActiveDeferredChatPreWrites,
     createFragmentSearchMatcher,
-    getBackupKey,
-    getChatInfo,
-    getGroupChatPath,
-    getListableGroupChatInfo,
     isChatSaveExtensionFast,
     isChatSaveExtensionLegacy,
     isSameChatSaveContentFast,
     isSameChatSaveContentLegacy,
-    removeOldRegularChatBackups,
     splitChatLinesForComparison,
 };
 
@@ -408,6 +579,241 @@ function repairRejectedChatRecoverySnapshot(recoveryTarget, rejectedSnapshotData
             removeLatestChatSnapshotIfMatches(recoveryTarget, rejectedSnapshotData);
         }
     }, 'Failed to reconcile chat recovery after a rejected save.');
+}
+
+/**
+ * @typedef {Object} ChatInfo
+ * @property {string} [file_id] - The name of the chat file (without extension)
+ * @property {string} [file_name] - The name of the chat file (with extension)
+ * @property {string} [file_size] - The size of the chat file in a human-readable format
+ * @property {number} [chat_items] - The number of chat items in the file
+ * @property {number} [token_estimate] - The approximate number of tokens in the chat
+ * @property {string} [mes] - The last message in the chat
+ * @property {number|string} [last_mes] - The timestamp of the last message
+ * @property {object} [chat_metadata] - Additional chat metadata
+ * @property {boolean} [match] - Whether the chat matches the search criteria
+ */
+
+/**
+ * Reads the information from a chat file.
+ * Uses a bounded stat-tuple cache when no search matcher is supplied, and O(M×F) incremental matching when supplied a fragment matcher.
+ * @param {string} pathToFile - Path to the chat file
+ * @param {object} additionalData - Additional data to include in the result
+ * @param {boolean} withMetadata - Whether to read chat metadata
+ * @param {ChatMatchFunction|null} matcher - Optional function to match messages
+ * @returns {Promise<ChatInfo>}
+ *
+ * @typedef {(textArray: string[]) => boolean} ChatMatchFunction
+ */
+export async function getChatInfo(pathToFile, additionalData = {}, withMetadata = false, matcher = null, previewMessageLimit = 0) {
+    try {
+        const parsedPath = path.parse(pathToFile);
+        const validatedAtNs = currentTimeNs();
+        // SillyBunny: bigint stat preserves full 64-bit NTFS inode IDs for ChatInfoCache validation.
+        const stats = await fs.promises.stat(pathToFile, { bigint: true });
+        const fileSize = Number(stats.size);
+        const mtimeMs = typeof stats.mtimeNs === 'bigint'
+            ? Number(stats.mtimeNs) / 1_000_000
+            : Number(stats.mtimeMs);
+        const hasMatcher = (typeof matcher === 'function');
+        const previewLimit = Math.max(0, Number(previewMessageLimit) || 0);
+
+        const chatData = {
+            match: false,
+            file_id: parsedPath.name,
+            file_name: parsedPath.base,
+            file_size: formatBytes(fileSize),
+            chat_items: 0,
+            token_estimate: 0,
+            mes: '[The chat is empty]',
+            last_mes: mtimeMs,
+            ...additionalData,
+        };
+
+        if (fileSize === 0) {
+            return chatData;
+        }
+
+        // SillyBunny: reuse stat-verified ChatInfoCache summaries on unsearched scans.
+        if (!hasMatcher) {
+            const cachedInfo = chatInfoCache.getIfStatMatches(pathToFile, stats, previewLimit);
+            if (cachedInfo) {
+                chatData.chat_items = cachedInfo.chatItems;
+                chatData.token_estimate = cachedInfo.tokenEstimate;
+                chatData.mes = cachedInfo.mes;
+                chatData.last_mes = cachedInfo.lastMes;
+                chatData.match = true;
+                if (withMetadata && cachedInfo.chatMetadataJson !== null) {
+                    chatData.chat_metadata = JSON.parse(cachedInfo.chatMetadataJson);
+                }
+                if (previewLimit > 0 && cachedInfo.previewMessagesJson !== null) {
+                    const cachedPreviews = JSON.parse(cachedInfo.previewMessagesJson);
+                    chatData.preview_messages = cachedPreviews.length > previewLimit
+                        ? cachedPreviews.slice(-previewLimit)
+                        : cachedPreviews;
+                }
+                return chatData;
+            }
+        }
+
+        const incrementalMatcher = hasMatcher && typeof matcher[INCREMENTAL_MATCHER_SYMBOL] === 'function'
+            ? matcher[INCREMENTAL_MATCHER_SYMBOL]()
+            : null;
+
+        const fileStream = fs.createReadStream(pathToFile);
+        const rl = readline.createInterface({
+            input: fileStream,
+            crlfDelay: Infinity,
+        });
+
+        return await new Promise((res, rej) => {
+            let lastLine;
+            let itemCounter = 0;
+            let hasAnyMatch = false;
+            let matchBuffer = [];
+            let messageCharacters = 0;
+            let capturedChatMetadata = null;
+            const previewMessages = [];
+
+            fileStream.once('error', rej);
+            rl.once('error', rej);
+
+            rl.on('line', (line) => {
+                const isMessageLine = itemCounter > 0;
+                let jsonData = null;
+
+                if (!isMessageLine) {
+                    jsonData = tryParse(line);
+                    if (jsonData && _.isObjectLike(jsonData.chat_metadata)) {
+                        capturedChatMetadata = jsonData.chat_metadata;
+                        if (withMetadata) {
+                            chatData.chat_metadata = jsonData.chat_metadata;
+                        }
+                    }
+                }
+
+                if (isMessageLine) {
+                    jsonData = tryParse(line);
+                    if (jsonData) {
+                        // SillyBunny: nothing catches a throw in this event, and converting some objects to a string throws, so only string text counts.
+                        const messageText = typeof jsonData.mes === 'string' ? jsonData.mes : '';
+                        messageCharacters += messageText.length;
+
+                        // Skip matching if any match was already found
+                        if (hasMatcher && !hasAnyMatch) {
+                            if (incrementalMatcher) {
+                                if (incrementalMatcher(messageText)) {
+                                    hasAnyMatch = true;
+                                }
+                            } else {
+                                matchBuffer.push(messageText);
+                                if (matcher(matchBuffer)) {
+                                    hasAnyMatch = true;
+                                    matchBuffer = [];
+                                }
+                            }
+                        }
+
+                        if (previewLimit > 0) {
+                            previewMessages.push(jsonData);
+                            if (previewMessages.length > previewLimit) {
+                                previewMessages.shift();
+                            }
+                        }
+                    }
+                }
+                itemCounter++;
+                lastLine = line;
+            });
+            rl.on('close', () => {
+                if (!lastLine) {
+                    res(chatData);
+                    return;
+                }
+
+                const jsonData = tryParse(lastLine);
+                if (jsonData && (jsonData.name || jsonData.character_name || jsonData.chat_metadata)) {
+                    chatData.chat_items = (itemCounter - 1);
+                    // SillyBunny: expose a cheap chat length indicator for chat selectors.
+                    chatData.token_estimate = Math.round(messageCharacters / 4);
+                    chatData.mes = jsonData.mes || '[The message is empty]';
+                    chatData.last_mes = jsonData.send_date || new Date(Math.round(mtimeMs)).toISOString();
+                    chatData.match = hasMatcher ? hasAnyMatch : true;
+                    if (previewLimit > 0) {
+                        chatData.preview_messages = previewMessages;
+                    }
+
+                    const existingCached = chatInfoCache.getIfStatMatches(pathToFile, stats, 0);
+                    if (!existingCached || previewLimit >= existingCached.previewLimitCached) {
+                        chatInfoCache.set(pathToFile, stats, {
+                            chatItems: chatData.chat_items,
+                            tokenEstimate: chatData.token_estimate,
+                            mes: chatData.mes,
+                            lastMes: chatData.last_mes,
+                            chatMetadataJson: capturedChatMetadata !== null ? JSON.stringify(capturedChatMetadata) : null,
+                            previewLimitCached: previewLimit,
+                            previewMessagesJson: previewLimit > 0 ? JSON.stringify(previewMessages) : null,
+                        }, validatedAtNs);
+                    }
+
+                    res(chatData);
+                } else {
+                    console.warn('Found an invalid or corrupted last line in a chat file:', pathToFile);
+                    chatData.chat_items = Math.max(itemCounter - 2, 0);
+                    chatData.token_estimate = Math.round(messageCharacters / 4);
+                    chatData.mes = '[The message is empty]';
+                    chatData.match = hasMatcher ? hasAnyMatch : true;
+                    if (previewLimit > 0) {
+                        chatData.preview_messages = previewMessages;
+                    }
+                    res(chatData);
+                }
+            });
+        });
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            console.warn('Chat file was deleted while it was being scanned:', pathToFile);
+            return { match: false };
+        }
+        console.error('Failed to read chat info:', pathToFile, error);
+        return {};
+    }
+}
+
+export async function getListableGroupChatInfo(chatFilePath, id) {
+    const chatInfo = await getChatInfo(chatFilePath);
+    const fileName = String(chatInfo?.file_name ?? '').trim();
+
+    if (fileName) {
+        return chatInfo;
+    }
+
+    const fallbackFileName = sanitize(`${id}.jsonl`);
+    const fallbackFileId = path.parse(fallbackFileName).name;
+    const normalizedChatInfo = chatInfo && typeof chatInfo === 'object' ? chatInfo : {};
+
+    // SillyBunny: keep corrupted group chats visible so chat selectors do not enter empty-list retry storms.
+    return {
+        ...normalizedChatInfo,
+        file_id: String(normalizedChatInfo.file_id ?? '').trim() || fallbackFileId,
+        file_name: fallbackFileName,
+    };
+}
+
+// SillyBunny: group files keep chat IDs as clients send them, so a joined chat path must stay inside the group chats folder.
+/**
+ * Joins a chat ID from a group's chat list into the path of its chat file.
+ * @param {string} groupChatsDirectory Group chats folder
+ * @param {unknown} chatId Chat ID from a group's chat list
+ * @returns {string|null} Path of the chat file, or null when the ID names no file inside the group chats folder
+ */
+export function getGroupChatPath(groupChatsDirectory, chatId) {
+    if (typeof chatId !== 'string' && typeof chatId !== 'number') {
+        return null;
+    }
+
+    const chatFilePath = path.join(groupChatsDirectory, `${chatId}.jsonl`);
+    return isPathUnderParent(groupChatsDirectory, chatFilePath) ? chatFilePath : null;
 }
 
 // SillyBunny: require a direct child directory of chatsRoot so dot segments and ..png or ...png cannot target chatsRoot or its parent.
@@ -812,6 +1218,9 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                         }
                         : null;
                     const prewriteResult = backupChatPreWrite(backupDirectory, cardName, getCurrentRawText, handle, {
+                        enabled: isBackupEnabled,
+                        backupKey: getBackupKey(cardName),
+                        maxTotalBackups: maxTotalChatBackups,
                         normalizedHash: cachedEntry?.normalizedBackupHash ?? undefined,
                         byteLength: currentStatTuple ? Number(currentStatTuple.size) : undefined,
                         hardLinkContext: prewriteHardLinkContext,
@@ -1042,10 +1451,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
         }
         logBackupEvent('chat-save-skipped', { handle, chat: cardName, reason: 'unchanged', force: Boolean(skipIntegrityCheck), ...savedChatSizeDetails });
     }
-    // A no-op cannot open a sequence: it has not captured a pre-write snapshot yet.
-    if (backupDecision && (!backupDecision.beginSequence || unchangedChatData === null)) {
-        commitDeferredPreWriteBackupDecision(backupDecision, deferSequenceId);
-    }
+    backupDecision?.commit({ wroteChanges: unchangedChatData === null });
     if (!deferBackup) {
         getBackupFunction(handle, cardName)(backupDirectory, cardName, persistedChatData, CHAT_BACKUPS_PREFIX, handle, {
             normalizedHash: persistedNormalizedBackupHash,
@@ -1836,7 +2242,7 @@ router.post('/search', validateAvatarUrlMiddleware, async function (request, res
         const fragments = query ? query.trim().toLowerCase().split(/\s+/).filter(x => x) : [];
 
         // SillyBunny: incremental Set matcher avoids O(M^2) rescanning across messages and skips scanning on filename match.
-        /** @type {import('../chat-info.js').ChatMatchFunction} */
+        /** @type {ChatMatchFunction} */
         const hasTextMatch = createFragmentSearchMatcher(fragments);
 
         for (const chatFile of chatFiles) {
