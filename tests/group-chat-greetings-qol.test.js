@@ -84,12 +84,18 @@ describe('group chat greetings QoL', () => {
         expect(saved.swipes[1]).toMatch(/^\[regex \d+\] Alt from Alice\.$/);
     });
 
-    test('drops the greeting of a fresh group chat when the chat changed while a listener held the event', async () => {
+    test('drops the greeting and aborts a fresh group chat load when the chat changed while a listener held the event', async () => {
         const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
         let release;
         let entered;
         const listening = new Promise(resolve => { entered = resolve; });
-        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async () => {
+        const seenAvatars = [];
+        const lifecycleEvents = [];
+        sandbox.eventSource.on(event_types.CHAT_CHANGED, () => lifecycleEvents.push('chat_changed'));
+        sandbox.eventSource.on(event_types.GROUP_CHAT_CREATED, () => lifecycleEvents.push('group_chat_created'));
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            seenAvatars.push(args.character.avatar);
             entered();
             await new Promise(resolve => { release = resolve; });
         });
@@ -97,11 +103,41 @@ describe('group chat greetings QoL', () => {
         const opening = sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
         await listening;
         sandbox.state.chatGeneration++;
+        sandbox.state.chat_metadata = { activeOtherChat: true };
         release();
-        await opening;
+        const opened = await opening;
 
+        expect(opened).toBe(false);
+        expect(seenAvatars).toEqual(['alice.png']);
         expect(sandbox.state.chat).toEqual([]);
-        expect(sandbox.saves.flatMap(save => save.chat).some(message => message.mes === 'Hello from Alice.')).toBe(false);
+        expect(sandbox.saves).toEqual([]);
+        expect(sandbox.state.chat_metadata).toEqual({ activeOtherChat: true });
+        expect(lifecycleEvents).toEqual([]);
+    });
+
+    test('ignores overlapping clicks on Add New Greeting while a greeting listener is still pending', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        let calls = 0;
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            calls++;
+            entered();
+            await new Promise(resolve => { release = resolve; });
+            args.output = 'Single greeting.';
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await listening;
+        sandbox.$('#group_add_greeting').trigger('click');
+        release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(calls).toBe(1);
+        expect(sandbox.state.chat).toHaveLength(before + 1);
     });
 
     test('drops the greeting of Add New Greeting when the group changed while a listener held the event', async () => {
@@ -144,7 +180,6 @@ describe('group chat greetings QoL', () => {
 
         await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
 
-        // Alice has nothing and no listener supplies a greeting, so Bob's greeting is the one used.
         expect(received).toEqual([{ avatar: 'alice.png', input: '' }, { avatar: 'bob.png', input: 'Hello from Bob.' }]);
         expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Bob', mes: 'Hello from Bob.' });
     });

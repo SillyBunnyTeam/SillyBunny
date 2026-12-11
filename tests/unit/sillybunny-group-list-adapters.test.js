@@ -1135,10 +1135,10 @@ describe('the member list popout of the group editor', () => {
     test('closes when the editor leaves the screen, and stays while it is on screen', async () => {
         await openPopout();
 
-        observers[0].callback([{ isIntersecting: true }]);
+        observers[0].callback([{ isIntersecting: false }, { isIntersecting: true }]);
         expect(document.getElementById('groupMemberListPopout')).not.toBeNull();
 
-        observers[0].callback([{ isIntersecting: false }]);
+        observers[0].callback([{ isIntersecting: true }, { isIntersecting: false }]);
         expect(document.getElementById('groupMemberListPopout')).toBeNull();
         expect(observers[0].disconnected).toBe(true);
     });

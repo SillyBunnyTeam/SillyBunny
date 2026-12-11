@@ -75,7 +75,7 @@ import { getMessageTimeStamp, isMobile } from './RossAscends-mods.js';
 import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-// SillyBunny: member commands use pagination-independent action transport
+// SillyBunny: member commands mutate the selected group directly; view uses pagination-independent action transport
 import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
