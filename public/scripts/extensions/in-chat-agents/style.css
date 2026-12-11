@@ -211,6 +211,13 @@
     overflow-wrap: anywhere;
 }
 
+/* The preview shows markup that a template wrote, and its summary carries a shadow of its own, which the inset ring cannot replace. */
+.ica--tracker-preview-frame summary:focus-visible {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
 .ica--tracker-preview-prompt,
 .ica--tracker-preview-extraction {
     margin: 0;

@@ -68,4 +68,6 @@ export const SEEDED = [
         { selector: '#extensionsMenuButton', name: 'extensions button', viewports: ['390x844'] },
         { selector: '#qig-input-btn', name: 'generate image button', viewports: ['390x844'] },
     ] },
+    // K-11: the tracker preview shows markup that a template wrote, whose summary carries a shadow of its own, so the ring is an outline.
+    { surface: 'dialog.window.agent-tracker-kit', checks: [{ selector: '.ica--tracker-preview-frame details > summary', name: 'summary in the preview' }] },
 ];
