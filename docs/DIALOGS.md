@@ -363,7 +363,7 @@ Rules, widths and the sheet conditions: [Side Panels](DESIGN.md#side-panels). In
   360px, the latest open panel becomes a sheet and the others close. A landscape phone is wider than
   768px, so it is not in the phone layout.
 - Escape goes through `closeTopmostSidePanelOnEscape(event)`.
-- A floating panel (a moving-UI window such as the gallery, the Quick Reply popout or the member popout) is no side panel. The code that the user's click or key runs to open it calls `globalThis.SillyBunnySidePanels.focusFloatingPanel(panel, { prefer })`, which takes the first shown control of its body that is no text field (`prefer` first), and Close when it has none. A panel that a saved setting opens at load is not given the focus.
+- A floating panel (a moving-UI window such as the gallery, the Quick Reply popout or the member popout) is no side panel. The code that the user's click or key runs to open it calls `globalThis.SillyBunnySidePanels.focusFloatingPanel(panel, { prefer })`, which takes the first shown control of its body that is no text field (`prefer` first), and Close when it has none. A panel that a saved setting opens at load is not given the focus. The call also records the control that opened the panel (or the trigger of its menu) for `returnFocusAfterFloatingClose()`, and a shown floating panel is a pane of F6 (`floatingPanelTarget()`).
 - The chat moves with a transition only when a panel docks, changes side or leaves
   (`data-sb-dock-moving` on `#sheld`, set by `transitionChange()` in `sillybunny-motion.js`). A window
   resize never animates it.

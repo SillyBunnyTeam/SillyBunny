@@ -423,24 +423,34 @@ export function returnFocusAfterFloatingClose(panel) {
 }
 
 /**
- * Moves the focus into a floating panel (a moving-UI window) that the user has just opened, as `openSidePanel()` does for a side
- * panel. The first shown control of its body takes it, `prefer` first, and Close when the body has none. A text field comes last, because
- * Escape closes a panel and a field takes that key first. A panel that opens on its own,
- * such as one that a saved setting opens at load, is not given the focus: do not call this for it.
+ * The control that a floating panel (a moving-UI window) takes the focus on: the first shown control of its body, `prefer` first
+ * (the selector that `focusFloatingPanel()` was given for this panel), and Close when the body has none. A text field comes last,
+ * because Escape closes a panel and a field takes that key first.
+ * @param {HTMLElement} panel
+ * @returns {HTMLElement|null}
+ */
+export function floatingPanelTarget(panel) {
+    const usable = element => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !shouldSkipAutoFocus(element);
+    const controls = [...panel.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)].filter(usable);
+    const body = controls.filter(control => !control.closest('.panelControlBar, .dragClose'));
+    const prefer = floatingOpeners.get(panel)?.prefer;
+    return (prefer ? body.find(control => control.matches(prefer)) : null) ?? body.find(control => !isTextEntryElement(control)) ?? body[0] ?? controls[0] ?? null;
+}
+
+/**
+ * Moves the focus into a floating panel that the user has just opened, as `openSidePanel()` does for a side panel, and records
+ * the control that opened it for `returnFocusAfterFloatingClose()`. A panel that opens on its own, such as one that a saved
+ * setting opens at load, is not given the focus: do not call this for it.
  * @param {Element|null} panel
  * @param {{ prefer?: string }} [options] A selector for the control that the user is expected to use first.
  */
 export function focusFloatingPanel(panel, { prefer = '' } = {}) {
     if (!(panel instanceof HTMLElement)) return;
-    floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl) });
+    floatingOpeners.set(panel, { opener: activatedControl, menuTrigger: getMenuTriggerFor(activatedControl), prefer });
     // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.
     requestAnimationFrame(() => {
         if (!panel.isConnected || panel.contains(document.activeElement)) return;
-        const usable = element => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !shouldSkipAutoFocus(element);
-        const controls = [...panel.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)].filter(usable);
-        const body = controls.filter(control => !control.closest('.panelControlBar, .dragClose'));
-        const target = (prefer ? body.find(control => control.matches(prefer)) : null) ?? body.find(control => !isTextEntryElement(control)) ?? body[0] ?? controls[0];
-        target?.focus({ preventScroll: true });
+        floatingPanelTarget(panel)?.focus({ preventScroll: true });
     });
 }
 

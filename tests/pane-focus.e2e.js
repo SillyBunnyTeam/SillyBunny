@@ -50,6 +50,36 @@ inEngines(() => {
             await expect(page.locator(form.composer)).toBeFocused();
         });
 
+        test('F6 reaches a floating window that is shown, and leaves it again', async ({ page, baseURL }) => {
+            test.setTimeout(120_000);
+            const form = FORMS.roleplay;
+            await form.open(page, baseURL);
+            await page.evaluate(() => {
+                const panel = document.createElement('div');
+                panel.id = 'k8-floating';
+                panel.className = 'draggable';
+                panel.style.cssText = 'display:block;position:fixed;left:40px;top:140px;width:220px;height:80px;z-index:99998;background:#333';
+                panel.innerHTML = '<div class="panelControlBar"><div class="dragClose" role="button" tabindex="0" aria-label="Close"></div></div><button id="k8-floating-button" type="button">Pick</button>';
+                document.getElementById('movingDivs').append(panel);
+            });
+
+            await focusTranscriptFromComposer(page, form);
+            await page.keyboard.press('F6');
+            await expect(page.locator(form.composer)).toBeFocused();
+            await page.keyboard.press('F6');
+            await expect(page.locator('#k8-floating-button')).toBeFocused();
+            await page.keyboard.press('F6');
+            await expect(page.locator(current(form))).toBeFocused();
+            await page.keyboard.press('Shift+F6');
+            await expect(page.locator('#k8-floating-button')).toBeFocused();
+            await page.keyboard.press('Shift+F6');
+            await expect(page.locator(form.composer)).toBeFocused();
+
+            await page.locator('#k8-floating').evaluate(panel => { panel.style.display = 'none'; });
+            await page.keyboard.press('F6');
+            await expect(page.locator(current(form))).toBeFocused();
+        });
+
         test('F6 returns to the message that last had focus, and a dialog keeps the key', async ({ page, baseURL }) => {
             test.setTimeout(120_000);
             const form = FORMS.roleplay;
