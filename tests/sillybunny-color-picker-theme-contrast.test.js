@@ -22,14 +22,11 @@ const TEXT_CONTRAST = 4.5;
 const NON_TEXT_CONTRAST = 3;
 
 /**
- * The focus ring is `--sb-focus-ring`, which every control of the app uses, and it is 2.93:1 on the layers of this theme.
- * No rule of the picker can raise it without a token of its own. The test stays green and lists it: a theme that stops
- * failing makes its test fail until it is taken out here, and a new failure fails until it is fixed or added.
+ * The pairs that fall short of their floor. None does: the focus ring is `--sb-focus-ring`, which every control of the app uses, at 80%
+ * of Accent. A pair that must fall short goes here: the test fails for a theme that is listed and holds, and for one that fails and
+ * is not listed.
  */
-const BELOW_THE_FLOOR = {
-    'focus ring on the popover': ['Solarized Dark'],
-    'focus ring on the dialog': ['Solarized Dark'],
-};
+const BELOW_THE_FLOOR = {};
 
 const LAYERS = [['popover', '--sb-layer-popover'], ['dialog', '--sb-layer-dialog']];
 
