@@ -9,6 +9,9 @@ import { simpleGit } from 'simple-git';
 import { createAutoStash } from '../src/server-admin-auto-stash.js';
 import { canCreateFileSymlinks } from './util/platform-capabilities.js';
 
+// Each test starts dozens of git processes, and process start-up on the Windows runner is many times slower than on Linux.
+jest.setTimeout(60_000);
+
 // These tests run real git against throwaway repositories: the failure modes sit in what git leaves on disk.
 const ISOLATED_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CONFIG_PARAMETERS']) {
