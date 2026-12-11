@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -682,5 +683,138 @@ describe('server plugin release manager', () => {
             targetVersion: '1.0.0',
         });
         discardStagedServerPluginRelease(staged);
+    });
+
+    test('accepts a plugin checkout reached through a linked parent folder or alias toplevel path', async () => {
+        const { root, pluginsRoot, pluginPath } = createReleaseRepository();
+        const aliasParent = createTempDirectory();
+        const linkedRoot = path.join(aliasParent, 'linked-root');
+        createDirectoryLink(root, linkedRoot);
+        const linkedPluginsRoot = path.join(linkedRoot, 'plugins');
+        const linkedPluginPath = path.join(linkedPluginsRoot, 'ExamplePlugin');
+
+        const baseDeps = testDependencies();
+        const staged = await stageServerPluginRelease({
+            pluginsRoot: linkedPluginsRoot,
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, {
+            ...baseDeps,
+            runCommand: async (command, args, options) => {
+                if (command === 'git' && args.includes('--show-toplevel')) {
+                    const aliasOutput = process.platform === 'win32'
+                        ? linkedPluginPath.replace(/^[A-Z]:/, drive => drive.toLowerCase()).replaceAll('\\', '/')
+                        : linkedPluginPath;
+                    return { stdout: `${aliasOutput}\n`, stderr: '' };
+                }
+                return await baseDeps.runCommand(command, args, options);
+            },
+        });
+
+        expect(staged).toMatchObject({
+            action: 'updated',
+            pluginsRoot: fs.realpathSync.native(pluginsRoot),
+            pluginPath: fs.realpathSync.native(pluginPath),
+        });
+        discardStagedServerPluginRelease(staged);
+    });
+
+    test('accepts a Windows 8.3 short plugins root path when the host temp folder uses short names', async () => {
+        if (process.platform !== 'win32') {
+            return;
+        }
+        const rawTempDir = os.tmpdir();
+        const nativeTemp = fs.realpathSync.native(rawTempDir);
+        const probeDir = fs.mkdtempSync(path.join(rawTempDir, 'sillybunny-short-path-'));
+        tempDirectories.push(probeDir);
+        let shortRoot = probeDir;
+        if (rawTempDir.toLowerCase() === nativeTemp.toLowerCase()) {
+            const shortProbe = spawnSync('cmd.exe', ['/d', '/c', `for %I in ("${probeDir}") do @echo %~sI`], { encoding: 'utf8' });
+            const candidate = shortProbe.stdout.trim();
+            if (shortProbe.status === 0 && candidate) {
+                shortRoot = candidate;
+            }
+        }
+        const longRoot = fs.realpathSync.native(shortRoot);
+        if (shortRoot.toLowerCase() === longRoot.toLowerCase()) {
+            return;
+        }
+
+        const sourcePath = path.join(longRoot, 'source');
+        const remotePath = path.join(longRoot, 'remote.git');
+        const longPluginsRoot = path.join(longRoot, 'plugins');
+        const shortPluginsRoot = path.join(shortRoot, 'plugins');
+        const pluginPath = path.join(longPluginsRoot, 'ExamplePlugin');
+        fs.mkdirSync(sourcePath);
+        fs.mkdirSync(longPluginsRoot);
+        runGit(sourcePath, 'init', '--initial-branch=main');
+        runGit(sourcePath, 'config', 'user.name', 'SillyBunny Tests');
+        runGit(sourcePath, 'config', 'user.email', 'tests@example.invalid');
+        runGit(longRoot, 'init', '--bare', remotePath);
+
+        const repositoryUrl = pathToFileURL(remotePath).href;
+        writeRelease(sourcePath, repositoryUrl, '1.0.0');
+        writeRelease(sourcePath, repositoryUrl, '2.0.0');
+        runGit(sourcePath, 'remote', 'add', 'origin', repositoryUrl);
+        runGit(sourcePath, 'push', 'origin', 'main', '--tags');
+        runGit(longRoot, 'clone', '--branch', 'v1.0.0', '--single-branch', repositoryUrl, pluginPath);
+
+        const staged = await stageServerPluginRelease({
+            pluginsRoot: shortPluginsRoot,
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, testDependencies());
+
+        expect(staged).toMatchObject({
+            action: 'updated',
+            pluginsRoot: longPluginsRoot,
+            pluginPath,
+        });
+        discardStagedServerPluginRelease(staged);
+    });
+
+    test('refuses a plugin nested inside a parent Git repository or reporting an invalid toplevel', async () => {
+        const { root, pluginsRoot } = createReleaseRepository();
+        const nestedRoot = createTempDirectory();
+        const nestedPluginsRoot = path.join(nestedRoot, 'plugins');
+        const nestedPluginPath = path.join(nestedPluginsRoot, 'NestedPlugin');
+        fs.mkdirSync(nestedPluginPath, { recursive: true });
+        runGit(nestedRoot, 'init', '--initial-branch=main');
+        runGit(nestedRoot, 'config', 'user.name', 'SillyBunny Tests');
+        runGit(nestedRoot, 'config', 'user.email', 'tests@example.invalid');
+        fs.writeFileSync(path.join(nestedPluginPath, 'package.json'), `${JSON.stringify({
+            name: 'nested-plugin',
+            version: '1.0.0',
+            repository: { type: 'git', url: 'https://github.com/example/nested-plugin.git' },
+        }, null, 2)}\n`);
+        runGit(nestedRoot, 'add', '.');
+        runGit(nestedRoot, 'commit', '-m', 'nested plugin');
+
+        await expect(stageServerPluginRelease({
+            pluginsRoot: nestedPluginsRoot,
+            directoryName: 'NestedPlugin',
+            targetVersion: '2.0.0',
+        }, testDependencies())).rejects.toMatchObject({
+            status: 409,
+            code: 'managed_externally',
+        });
+
+        const baseDeps = testDependencies();
+        await expect(stageServerPluginRelease({
+            pluginsRoot,
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, {
+            ...baseDeps,
+            runCommand: async (command, args, options) => {
+                if (command === 'git' && args.includes('--show-toplevel')) {
+                    return { stdout: path.join(root, 'missing-directory'), stderr: '' };
+                }
+                return await baseDeps.runCommand(command, args, options);
+            },
+        })).rejects.toMatchObject({
+            status: 409,
+            code: 'managed_externally',
+        });
     });
 });
