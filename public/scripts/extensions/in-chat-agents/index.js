@@ -2,7 +2,7 @@ import { DiffMatchPatch, DOMPurify } from '../../../lib.js';
 import { extension_settings, renderExtensionTemplateAsync, getContext } from '../../extensions.js';
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../popup.js';
 import { download, escapeHtml, escapeRegex } from '../../utils.js';
-import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, generateQuietPrompt, is_send_press, normalizeContentText, saveChatDebounced, saveSettingsDebounced, substituteParams } from '../../../script.js';
+import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, generateQuietPrompt, is_send_press, normalizeContentText, saveChatDebounced, substituteParams } from '../../../script.js';
 import { eventSource, event_types } from '../../events.js';
 import { is_group_generating } from '../../group-chats.js';
 import {
@@ -22,8 +22,11 @@ import {
     DEFAULT_AGENT_MAX_TOKENS,
     MAX_AGENT_MAX_TOKENS,
     getGlobalSettings,
+    getAutoSeededTemplateIds,
     initializeScopedAgentEnableState,
     captureScopedEnableState,
+    persistAgentGlobalSettings,
+    restoreAutoSeededTemplateIds,
     restoreScopedEnableState,
     isAgentEnabledForCurrentScope,
     getAgentChatScopeLabel,
@@ -153,7 +156,6 @@ let templatesLoadPromise = null;
 // After a failed load the render-driven path waits for this time before it loads again; a user action that calls loadTemplates() is not held back.
 const TEMPLATES_RENDER_RETRY_DELAY_MS = 30_000;
 let templatesRenderRetryAt = 0;
-let autoSeededTemplateIds = new Set();
 let bundledAgentsReconciled = false;
 let bundledAgentsReconcilePromise = null;
 let consumedInitialSettingsSnapshot = false;
@@ -294,16 +296,6 @@ function getTemplateAssetUrl(filename) {
     return `/scripts/extensions/${MODULE_NAME}/templates/${filename}?v=${encodeURIComponent(CLIENT_VERSION || 'dev')}`;
 }
 
-function persistExtensionState() {
-    extension_settings.inChatAgents = {
-        ...(extension_settings.inChatAgents ?? {}),
-        globalSettings: structuredClone(getGlobalSettings()),
-        autoSeededTemplateIds: [...autoSeededTemplateIds],
-    };
-    delete extension_settings.inChatAgents.groups;
-    saveSettingsDebounced();
-}
-
 function getCatalogueContext() {
     return {
         templates,
@@ -312,8 +304,8 @@ function getCatalogueContext() {
         saveAgent,
         initializeScopedAgentEnableState,
         setAgentEnabledForCurrentScope,
-        persistState: persistExtensionState,
-        autoSeededTemplateIds,
+        persistState: persistAgentGlobalSettings,
+        autoSeededTemplateIds: getAutoSeededTemplateIds(),
         t,
     };
 }
@@ -323,7 +315,7 @@ function getBundledAgentSyncContext() {
     return {
         get templates() { return templates; },
         get regexBundles() { return templateRegexBundles; },
-        persistState: persistExtensionState,
+        persistState: persistAgentGlobalSettings,
     };
 }
 
@@ -368,7 +360,7 @@ async function setAgentListEntryEnabled(entry, enabled) {
         Object.assign(settings, previousScopeState);
         throw error;
     }
-    persistExtensionState();
+    persistAgentGlobalSettings();
     refreshRegexSnapshotsForAgent(saved.id);
     syncToolAgentRegistrations();
     renderAgentList();
@@ -602,7 +594,7 @@ async function registerAgentListUi(settingsStore, settingsFields) {
         setGlobalEnabled: enabled => {
             setGlobalSettings({ enabled });
             if (!enabled) cancelPathfinderSummary();
-            persistExtensionState();
+            persistAgentGlobalSettings();
             syncToolAgentRegistrations();
             renderAgentList();
         },
@@ -849,15 +841,6 @@ async function editAgentListProperties(keys, options) {
         content.style.display = 'none';
         marker.replaceWith(content);
     }
-}
-
-function restoreAutoSeededTemplateIds(savedState) {
-    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
-    autoSeededTemplateIds = new Set(
-        rawIds
-            .map(id => String(id ?? '').trim())
-            .filter(Boolean),
-    );
 }
 
 function getLastAssistantMessageIndex() {
@@ -2976,16 +2959,18 @@ async function reconcileBundledAgentsOnce() {
         // and the others still run, so a boot with a failed load saves the same as before the templates were loaded lazily.
         await loadTemplates();
 
-        await ensureDefaultBundledAgents();
-        await syncBundledAgents(getBundledAgentSyncContext(), announceBundledAgentSync);
-
-        bundledAgentsReconciled = true;
         try {
-            syncToolAgentRegistrations();
-        } catch (err) {
-            console.warn('[InChatAgents] Tool agent sync failed:', err);
+            await ensureDefaultBundledAgents();
+            await syncBundledAgents(getBundledAgentSyncContext(), announceBundledAgentSync);
+            bundledAgentsReconciled = true;
+        } finally {
+            try {
+                syncToolAgentRegistrations();
+            } catch (err) {
+                console.warn('[InChatAgents] Tool agent sync failed:', err);
+            }
+            renderAgentList();
         }
-        renderAgentList();
     })().catch((error) => {
         console.warn('[InChatAgents] Failed to reconcile bundled agents:', error);
     }).finally(() => {
@@ -3060,7 +3045,7 @@ async function reconcileBundledAgentsOnce() {
     }
 
     if (savedState && Object.hasOwn(savedState, 'groups')) {
-        persistExtensionState();
+        persistAgentGlobalSettings();
     }
 
     // The reconcile saves agents, so it finishes here, before the Agents surface and the first generation can read them.
@@ -3071,7 +3056,7 @@ async function reconcileBundledAgentsOnce() {
         const initializedScopedAgentState = initializeScopedAgentEnableState();
         const reconciledScopedAgentState = reconcileScopedEnabledAgentIdsFromLegacyFlags();
         if (initializedScopedAgentState || reconciledScopedAgentState) {
-            persistExtensionState();
+            persistAgentGlobalSettings();
         }
     }
 
@@ -3125,12 +3110,12 @@ async function reconcileBundledAgentsOnce() {
     populateGlobalHelperPrefillField();
     $('#ica--connectionProfile').on('change', function () {
         setGlobalSettings({ connectionProfile: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
     });
     $('#ica--companionConnectionProfile').on('change', function () {
         setGlobalSettings({ companionConnectionProfile: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
     });
     // Switching on seeds the per-chat-type lists from the agents' own flags; switching back off puts the saved lists back as
@@ -3148,7 +3133,7 @@ async function reconcileBundledAgentsOnce() {
             restoreScopedEnableState(scopedStateBeforeSeparation.before, scopedStateBeforeSeparation.seeded);
             scopedStateBeforeSeparation = null;
         }
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
         syncToolAgentRegistrations();
         toastr.info(separated
@@ -3157,16 +3142,16 @@ async function reconcileBundledAgentsOnce() {
     });
     $('#ica--promptTransformShowNotifications').on('change', function () {
         setGlobalSettings({ promptTransformShowNotifications: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--postMainInterceptShowMessageFirst').on('change', function () {
         setGlobalSettings({ postMainInterceptShowMessageFirst: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--pathfinderSubmoduleEnabled').on('change', async function () {
         const enabled = $(this).prop('checked');
         setPathfinderSubmoduleEnabled(enabled);
-        persistExtensionState();
+        persistAgentGlobalSettings();
         populatePathfinderSubmoduleToggle();
 
         if (enabled) {
@@ -3192,23 +3177,23 @@ async function reconcileBundledAgentsOnce() {
     });
     $('#ica--appendAgentsExecutionMode').on('change', function () {
         setGlobalSettings({ appendAgentsExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--patchAgentsExecutionMode').on('change', function () {
         setGlobalSettings({ patchAgentsExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--companionExecutionMode').on('change', function () {
         setGlobalSettings({ companionExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--companionConcurrent').on('change', function () {
         setGlobalSettings({ companionConcurrentWithPostGen: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--helperPrefillMessages').on('input', function () {
         setGlobalSettings({ helperPrefillMessages: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     // Refresh profiles when chat changes (profiles may have been added/removed)
     const refreshProfileUi = () => {

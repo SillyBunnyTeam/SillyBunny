@@ -1,4 +1,7 @@
 /* global globalThis */
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
 
 describe('in-chat agent scoped enabled state', () => {
@@ -1199,5 +1202,51 @@ describe('in-chat agent scoped enabled state', () => {
         };
 
         expect(store.findTemplateForAgentSnapshot(agent, templates)).toBeNull();
+    });
+
+    test('owns autoSeededTemplateIds as the sole extension_settings.inChatAgents writer', async () => {
+        const store = await importStore();
+        extensionSettings.inChatAgents = {
+            autoSeededTemplateIds: ['tpl-existing', '  ', 'tpl-existing'],
+            groups: [{ id: 'legacy-group' }],
+            dismissedTemplatesCallout: true,
+        };
+
+        expect([...store.getAutoSeededTemplateIds()]).toEqual(['tpl-existing']);
+        store.getAutoSeededTemplateIds().add('tpl-added');
+        store.persistAgentGlobalSettings();
+
+        expect(extensionSettings.inChatAgents.autoSeededTemplateIds).toEqual(['tpl-existing', 'tpl-added']);
+        expect(extensionSettings.inChatAgents.dismissedTemplatesCallout).toBe(true);
+        expect(Object.hasOwn(extensionSettings.inChatAgents, 'groups')).toBe(false);
+        expect(saveSettingsDebounced).toHaveBeenCalledTimes(1);
+
+        store.restoreAutoSeededTemplateIds({ autoSeededTemplateIds: [' tpl-restored ', '', null] });
+        store.persistAgentGlobalSettings();
+        expect(extensionSettings.inChatAgents.autoSeededTemplateIds).toEqual(['tpl-restored']);
+
+        const extRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'scripts', 'extensions', 'in-chat-agents');
+        const jsFiles = [];
+        const walk = (dir) => {
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.name.endsWith('.js')) jsFiles.push(full);
+            }
+        };
+        walk(extRoot);
+        const writers = jsFiles
+            .filter(file => /extension_settings\.inChatAgents(?:\.[A-Za-z_$][\w$]*)?\s*=/.test(readFileSync(file, 'utf8')))
+            .map(file => path.relative(extRoot, file).replace(/\\/g, '/'));
+        expect(writers).toEqual(['agent-store.js']);
+    });
+
+    test('keeps the agent in memory when deleteAgent fails on the server', async () => {
+        const store = await importStore();
+        useAgents(store);
+        globalThis.fetch = jest.fn(async () => ({ ok: false }));
+
+        await expect(store.deleteAgent('agent-individual')).rejects.toThrow('Failed to delete agent');
+        expect(store.getAgentById('agent-individual')).toBeTruthy();
     });
 });
