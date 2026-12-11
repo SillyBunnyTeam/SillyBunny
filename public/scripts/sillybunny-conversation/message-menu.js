@@ -115,6 +115,8 @@ function openConversationMessageMenu(trigger, { point = null, keyboard = false }
         subtitle: getSubtitle(item),
         point,
         keyboard,
+        // From the message, focus goes back to the message; from its own button it goes back to the button.
+        returnFocusTo: keyboard && document.activeElement === item ? item : null,
         bounds: document.getElementById('sb_conversation_timeline'),
         onClose: () => {
             item.classList.remove(OPEN_CLASS);

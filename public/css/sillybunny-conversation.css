@@ -1653,13 +1653,26 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     }
 }
 
-.sb-conversation-message:focus-within .sb-conversation-message-actions {
+/* A message is focusable so that the keyboard reaches it (one Tab stop for the transcript), and a press on one focuses it. Only
+   focus that the keyboard shows (:focus-visible) reveals the toolbar, so a tap or a click shows nothing that it did not before. */
+.sb-conversation-message:is(:focus-visible, :has(:focus-visible)) .sb-conversation-message-actions {
     opacity: 1;
     pointer-events: auto;
 }
 
+/* The ring goes round the bubble: the row of a message is wider than its bubble. It is solid Accent, as a roleplay message's is, because
+   the shared focus ring falls under 3:1 on the bubbles of many bundled themes. */
+.sb-conversation-message:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: none;
+}
+
+.sb-conversation-message:focus-visible .sb-conversation-message-bubble {
+    box-shadow: var(--sb-transcript-focus-ring);
+}
+
 /* message-menu.js marks a message whose toolbar would reach its name or time; the row gives way while the toolbar shows. */
-.sb-conversation-message[data-sb-meta-covered]:is(:focus-within, .has-open-menu, [data-sb-actions-expanded]) .sb-conversation-message-meta {
+.sb-conversation-message[data-sb-meta-covered]:is(:focus-visible, :has(:focus-visible), .has-open-menu, [data-sb-actions-expanded]) .sb-conversation-message-meta {
     visibility: hidden;
 }
 

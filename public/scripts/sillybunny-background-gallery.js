@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
+import { bindListFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
@@ -66,6 +67,7 @@ let unfiledGridCache = new Map();
 let noResultsStatusNode = null;
 let galleryUnsubscribe = null;
 let galleryScrollbarObserver = null;
+let tileFocus = [];
 
 function el(tag, className = '', text = '') {
     const node = document.createElement(tag);
@@ -855,6 +857,8 @@ function resetGalleryState() {
     galleryScrollbarObserver = null;
     selection?.destroy();
     selection = null;
+    for (const binding of tileFocus) binding.destroy();
+    tileFocus = [];
     hooks = null;
     initialized = null;
     container = null;
@@ -931,6 +935,8 @@ async function start() {
         ],
     });
     bindTouchPress();
+    // The tiles of a tab are one Tab stop with arrow keys across the grid, as the icon picker's cells are (DESIGN.md, Keyboard in long lists).
+    tileFocus = [container, document.getElementById('bg_custom_content')].filter(Boolean).map(grid => bindListFocus(grid, { rowSelector: '.bg_example' }));
 
     galleryUnsubscribe = subscribe(({ scope, reason }) => {
         if (scope && scope !== SCOPE) return;

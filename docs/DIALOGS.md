@@ -313,12 +313,17 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   - The handle has `enter`, `exit`, `toggle`, `select`, `clear`, `selectAll`, `decorate` and
     `destroy`, the read-only `isActive`, `selectedKeys` and `count`, and the elements
     `cancelButton`, `selectAllButton` and `selectionTitle`.
-- `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose })`
+- `openActionMenu({ trigger, sections, title, subtitle, bounds, forcePopover, alignment, onClose, returnFocusTo })`
   opens a popover, or a bottom sheet under `MENU_SHEET_QUERY`. A second call for the same trigger
   closes it, unless `point` is given. Sections are `{ items: [{ label, icon, danger, onSelect }] }`.
   From a dialog, pass `bounds: dialog.surface`, except in a Window that is sized by its content:
   a short list there would squeeze the menu. `point: { x, y }` opens the menu at a pointer
   position, for a context menu, and `keyboard: true` puts focus on the first row.
+  `returnFocusTo` names the element that takes focus when the menu closes, where that is not the
+  trigger: a menu that the Menu key opens on a transcript message returns to the message, and the
+  same menu opened from the message's button returns to the button. Pass it only for a menu that a
+  key opened, so that closing a menu that a tap opened does not show a ring; it is used only while
+  it is connected, and the trigger is the fallback.
   `closeActionMenu({ animate, restoreFocus })` closes it from code.
 - `openPopover({ trigger, content, title, bounds, initialFocus, onClose, arrowKeys })` shows an element the same
   way and returns `{ close, isOpen }`. `arrowKeys: true` lets Up, Down, Home and End move between its

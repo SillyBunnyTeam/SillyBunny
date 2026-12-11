@@ -164,14 +164,21 @@ inEngines(() => {
             await page.mouse.move(2, 2);
             await scrollIntoPlace(message);
 
-            await page.evaluate((id) => {
-                const buttons = document.querySelector(`#sb_conversation_timeline .sb-conversation-message[data-message-id="${id}"]`).previousElementSibling.querySelectorAll('.sb-conversation-message-actions button');
-                buttons[buttons.length - 1].focus();
-            }, IDS.wide);
-            await page.keyboard.press('Tab');
+            // The transcript is one Tab stop and the message is the stop; its toolbar buttons are stops only while it is the current
+            // message, and the toolbar shows while the message has keyboard focus. The keys that a user presses get there: Shift+Tab
+            // from the composer enters the transcript, and the arrow keys walk to the message.
+            await page.locator('#sb_conversation_input').focus();
+            for (let step = 0; step < 12 && !(await page.evaluate(() => Boolean(document.activeElement?.closest('#sb_conversation_timeline')))); step++) {
+                await page.keyboard.press('Shift+Tab');
+            }
+            if (await page.evaluate(() => document.activeElement?.getAttribute('role') !== 'article')) await page.keyboard.press('Escape');
+            for (let step = 0; step < 80 && !(await message.evaluate(element => element === document.activeElement)); step++) {
+                await page.keyboard.press('ArrowUp');
+            }
 
-            await expect(message.locator('.sb-conversation-message-actions button').first()).toBeFocused();
+            await expect(message).toBeFocused();
             await expect(message.locator('.sb-conversation-message-actions')).toHaveCSS('opacity', '1');
+            await expect(message.locator('.sb-conversation-message-actions button').first()).toHaveJSProperty('tabIndex', 0);
             expectRestingPlace(await measure(message), `${IDS.wide} with focus`);
         });
 
