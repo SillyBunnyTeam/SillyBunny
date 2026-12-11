@@ -4,58 +4,61 @@ labels:
       pr:
         action: close
         body: >
-          Hey @{{ pull_request.user.login }}, thanks for your contribution!
-          Unfortunately, this PR has been marked as invalid.
+          Hey @{{ pull_request.user.login }}, thank you for your contribution!
+          Unfortunately, we marked this PR as invalid and closed it.
 
-          Please check that you've followed the PR template, included all relevant details, and are targeting the correct branch (`staging` for regular contributions; `release` only for release, hotfix, rollback and GitHub Actions branches from this repository).
-
-          If you need help, feel free to ask!
+          Please check that you followed the PR template and the [contributing guide](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/CONTRIBUTING.md), and that the PR targets the `staging` branch.
+          If you need help, ask here.
 
   - name: ⛔ Don't Merge
     labeled:
       pr:
         body: >
-          🚨 This PR has been temporarily blocked from merging.
+          🚨 We put this PR on hold. It will stay unmerged until a maintainer removes this label.
 
   - name: 💥💣 Breaking Changes
     labeled:
       pr:
         body: >
-          ⚠️ Heads up! This PR introduces breaking changes.
+          ⚠️ This PR introduces a breaking change.
 
-          Make sure these changes are well-documented and that users will be properly informed when this is released.
+          Please describe the change in the PR description, and explain what the implications of this change are after a user updates. We will need this for the release notes.
 
   - name: ⛔ Waiting For External/Upstream
     labeled:
       pr:
         body: >
-            ⛔ This PR is awaiting external or upstream changes or approval.
-            It can only be merged once those changes have been implemented and approved.
+          ⛔ This PR waits for a change or an approval outside this repository, such as in upstream SillyTavern. We can merge it only after that.
 
-            Please inform us of any progress on the upstream changes or approval.
+          Please tell us here when there is progress.
 
   - name: 🔬 Needs Testing
     labeled:
       pr:
         body: >
           🔬 This PR needs testing!
-          Any contributor can test and leave reviews, so feel free to help us out!
+          Anyone can test it and leave a review, so feel free to help us out.
+
+  - name: 🔨 Needs Work
+    labeled:
+      pr:
+        body: >
+          🔨 This PR needs more work before we can merge it. The review comments say what to change.
 
   - name: ❗ Against Release Branch
     labeled:
       pr:
         body: >
-          ❗ This PR is against the `release` branch.
+          ❗ This PR targets the `release` branch.
 
-          Please make sure this was intended, and you did not want to target the `staging` branch. Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches from this repository may target `release`. Documentation and all other changes go to `staging`.
+          Only `release/vX.Y.Z`, `hotfix/<name>`, `rollback/vX.Y.Z` and `actions/<name>` branches from this repository can target `release`. Every other change goes to `staging`.
 
-          You can change the target branch **without recreating the PR** by clicking "Edit" at the top of the page.
+          You can change the target **without a new PR**: select **Edit** next to the PR title, and choose `staging` as the base branch.
 
   - name: 🟥 ⬤⬤⬤⬤⬤
     labeled:
       pr:
         body: >
-            ⚠️ This PR is over 3000 lines, which is larger than recommended.
+          ⚠️ This PR changes 3,000 lines or more, which is larger than we typically recommend.
 
-            Please make sure that it only addresses a single issue - PRs this large are hard to test and may be rejected.
-
+          Please check that it has one subject only. A PR of this size is hard to review and test, and we may ask you to split it.
