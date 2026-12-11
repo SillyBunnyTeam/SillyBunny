@@ -42,7 +42,7 @@ import {
 } from './helpers/chats-archive.js';
 import { expectSingleFocusRing } from './helpers/dialog-accessibility.js';
 import { showToasts } from './helpers/maintainer-server.js';
-import { POPOVER_CONTROLS, expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
+import { expectArrowKeysWalkControls } from './helpers/menu-keys.js';
 import { inEngines } from './support/engines.js';
 
 const WIDE = { width: 1440, height: 900 };
@@ -328,7 +328,11 @@ inEngines(() => {
             await page.keyboard.press('Enter');
             await expect(page.locator('.sbca-filters')).toBeVisible();
             // A popover opens with the focus on itself, and a sheet on its frame; the first key enters the controls.
-            await expectArrowKeysMoveBetweenRows(page, { node: '.sbca-filters', rows: POPOVER_CONTROLS, from: 'frame' });
+            await expectArrowKeysWalkControls(page, {
+                first: ['Characters', 'Groups', 'Orphaned'].map(label => filterCheck(page, label)),
+                last: page.locator('.sbca-filters').getByRole('button', { name: 'Reset', exact: true }),
+                from: 'frame',
+            });
             await page.keyboard.press('Escape');
             await expect(page.locator('.sbca-filters')).toBeHidden();
             await expect(button).toBeFocused();
@@ -1342,7 +1346,11 @@ inEngines(() => {
             await action.focus();
             await page.keyboard.press('Enter');
             await expect(page.locator('.sbca-batch-tags')).toBeVisible();
-            await expectArrowKeysMoveBetweenRows(page, { node: '.sbca-batch-tags', rows: POPOVER_CONTROLS });
+            const tags = page.locator('.sbca-batch-tags');
+            await expectArrowKeysWalkControls(page, {
+                first: [tags.getByRole('textbox', { name: 'Tags (Comma-Separated)' }), tags.getByRole('button', { name: 'Add Tags', exact: true })],
+                last: tags.getByRole('button', { name: 'Remove Tags', exact: true }),
+            });
             await page.keyboard.press('Escape');
             await expect(page.locator('.sbca-batch-tags')).toBeHidden();
             await expect(action).toBeFocused();

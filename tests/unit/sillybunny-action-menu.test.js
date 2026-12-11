@@ -798,16 +798,19 @@ describe('the arrow keys of a popover that opts in with arrowKeys', () => {
         jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
         const content = document.createElement('div');
         const [one, two, three] = ['One', 'Two', 'Three'].map(text => Object.assign(document.createElement('button'), { type: 'button', textContent: text }));
-        content.append(one, two, three);
+        const link = Object.assign(document.createElement('a'), { href: 'https://example.invalid/', textContent: 'Link' });
+        content.append(one, link, two, three);
         openPopover({ trigger: trigger(), content, title: 'Controls', arrowKeys, initialFocus: () => one });
-        return { one, two, three };
+        return { one, link, two, three };
     }
 
-    test('Down, Up, Home and End move between the controls, and wrap', () => {
-        const { one, two, three } = openControls();
+    test('Down, Up, Home and End move between the controls, a link among them, and wrap', () => {
+        const { one, link, two, three } = openControls();
 
         expect(document.activeElement).toBe(one);
         expect(press(one, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(link);
+        press(link, 'ArrowDown');
         expect(document.activeElement).toBe(two);
         press(two, 'End');
         expect(document.activeElement).toBe(three);
@@ -817,6 +820,13 @@ describe('the arrow keys of a popover that opts in with arrowKeys', () => {
         expect(document.activeElement).toBe(three);
         press(three, 'Home');
         expect(document.activeElement).toBe(one);
+    });
+
+    test('Tab walks the same controls, so a link is not skipped', () => {
+        const { one, link } = openControls();
+
+        expect(press(one, 'Tab').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(link);
     });
 
     test('a key of a text composition does nothing', () => {

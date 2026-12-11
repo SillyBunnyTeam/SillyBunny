@@ -163,7 +163,8 @@ export function bindSheetSwipeClose({ sheet, backdrop, headerSelector, close }) 
 const MENU_SHEET_ATTRIBUTE = 'data-sb-menu-sheet';
 const MENU_SHEET_LEVEL = '--sb-menu-sheet-level';
 const CLOSE_GUARD_MS = 500;
-const ROW_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** What a key can reach in a menu or a popover: the rows of a presented menu and the controls of a custom surface. */
+export const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Menus that are shown, in the order they opened. Escape closes the last one. */
 const shownMenus = [];
@@ -311,7 +312,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
         if (!open || closing) return;
         const trigger = getTrigger();
         const row = trigger && matchesFocusVisible(trigger)
-            ? [...node.querySelectorAll(ROW_SELECTOR)].find(candidate => isRendered(candidate))
+            ? [...node.querySelectorAll(FOCUSABLE_SELECTOR)].find(candidate => isRendered(candidate))
             : null;
         if (!row && !node.hasAttribute('tabindex')) {
             node.tabIndex = -1;
@@ -328,7 +329,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
 
     // Rows are the outermost focusable controls, so a control inside a row stays the row's own.
     function getRows() {
-        const rows = [...node.querySelectorAll(ROW_SELECTOR)].filter(row => row !== node && isRendered(row));
+        const rows = [...node.querySelectorAll(FOCUSABLE_SELECTOR)].filter(row => row !== node && isRendered(row));
         return rows.filter(row => !rows.some(other => other !== row && other.contains(row)));
     }
 

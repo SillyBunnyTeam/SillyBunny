@@ -10,7 +10,7 @@ import { MOTION_EASE_OUT_CUBIC, MOTION_FAST, MOTION_POPOVER_CLOSE, animateIn, an
 import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sheet.js';
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
-import { bindSheetSwipeClose, createSheetHandle, getMenuKeyTarget, ownsMenuKey } from './sillybunny-editor/sheet-gestures.js';
+import { bindSheetSwipeClose, createSheetHandle, FOCUSABLE_SELECTOR, getMenuKeyTarget, ownsMenuKey } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
 import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
@@ -24,7 +24,6 @@ const MENU_ID = 'sb-action-menu';
 const MIN_REACTION_CELL = 40;
 const REACTION_GAP = 4;
 const ITEM_SELECTOR = '[role^="menuitem"]:not([aria-disabled="true"])';
-const CONTROL_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * @typedef {object} ActionMenuItem
@@ -763,7 +762,7 @@ function handlePopoverKeydown(event) {
 
 /** The controls of a custom popover or sheet that a key can reach, in document order. */
 function getControls(root) {
-    return [...root.querySelectorAll(CONTROL_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+    return [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
 }
 
 /** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */
