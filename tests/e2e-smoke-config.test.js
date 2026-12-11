@@ -15,6 +15,20 @@ import { parsePrimeCliArgs, resolvePrimeBrowser } from './e2e-servers-prime.js';
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const testsPackage = JSON.parse(fs.readFileSync(path.join(testsDirectory, 'package.json'), 'utf8'));
 
+/** The spec lists name a spec by its file name without the extension, so a spec is found wherever it stands under tests/. */
+function listSpecFiles(directory) {
+    return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const entryPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            return ['node_modules', 'audit', 'foundation', 'frontend'].includes(entry.name) ? [] : listSpecFiles(entryPath);
+        }
+        return entry.name.endsWith('.e2e.js') ? [entryPath] : [];
+    });
+}
+
+const specFiles = new Map(listSpecFiles(testsDirectory).map(file => [path.basename(file, '.e2e.js'), file]));
+const specFile = spec => specFiles.get(spec) ?? `${spec}.e2e.js`;
+
 describe('e2e smoke and cross-browser Playwright configs', () => {
     test.each([
         ['SMOKE_SPECS', SMOKE_SPECS],
@@ -26,7 +40,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
 
         for (const spec of specs) {
             expect(spec).not.toMatch(/^(?:audit|foundation)\//);
-            const specPath = path.join(testsDirectory, `${spec}.e2e.js`);
+            const specPath = specFile(spec);
             expect({ spec, exists: fs.existsSync(specPath) }).toEqual({ spec, exists: true });
         }
     });
@@ -50,7 +64,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
         const fullSet = new Set(SMOKE_SPECS);
         for (const spec of SMOKE_TAGGED_SPECS) {
             expect(fullSet.has(spec)).toBe(false);
-            const source = fs.readFileSync(path.join(testsDirectory, `${spec}.e2e.js`), 'utf8');
+            const source = fs.readFileSync(specFile(spec), 'utf8');
             expect(source).toContain('@smoke');
         }
     });
@@ -90,7 +104,7 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
     test('the frame-timing specs run in their own one-worker project and in no other', () => {
         expect(TIMING_SPECS.length).toBeGreaterThan(0);
         for (const spec of TIMING_SPECS) {
-            expect(fs.readFileSync(path.join(testsDirectory, `${spec}.e2e.js`), 'utf8')).toContain('inEngines(');
+            expect(fs.readFileSync(specFile(spec), 'utf8')).toContain('inEngines(');
         }
 
         for (const config of [webkitConfig, firefoxConfig]) {
@@ -123,10 +137,9 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
 
     test('an engine exclusion tag has a comment in its spec that names the engine behaviour', () => {
         const engineNames = { '@no-firefox': /Firefox|Gecko/, '@no-webkit': /WebKit|Safari/ };
-        const specs = fs.readdirSync(testsDirectory).filter(name => name.endsWith('.e2e.js'));
         let tagged = 0;
-        for (const spec of specs) {
-            const source = fs.readFileSync(path.join(testsDirectory, spec), 'utf8');
+        for (const [spec, specPath] of specFiles) {
+            const source = fs.readFileSync(specPath, 'utf8');
             for (const [tag, engine] of Object.entries(engineNames)) {
                 if (!source.includes(`'${tag}'`)) {
                     continue;

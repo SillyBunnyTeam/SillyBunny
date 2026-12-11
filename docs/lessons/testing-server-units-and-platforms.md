@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/util/isolated-git-env.js`, `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/util/isolated-git-env.js`, `tests/util/working-directory-guard.js`, `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -58,9 +58,9 @@
 
 ## A test file leaves the working directory unchanged
 
-- **Rule:** Derive the repository root from the location of the file (`path.dirname(fileURLToPath(import.meta.url))`), never from `process.cwd()`. Do not rely on `afterAll()` to restore a directory that the file changed with `process.chdir()`.
-- **Why:** Jest runs a hook only for a `describe` block that has an enabled test. When every block is skipped on a platform, `afterAll()` never runs, and other files in the same worker see another `process.cwd()`.
-- **Guard:** none: each file that calls `process.chdir()` restores it today, in a hook, a `finally` or a harness method. No test scans for a new one.
+- **Rule:** Derive the repository root from the location of the file (`path.dirname(fileURLToPath(import.meta.url))`), never from `process.cwd()`. Capture `process.cwd()` before `process.chdir()` and restore it in a top-level `afterAll()`, or in a `finally` block when every block can be skipped.
+- **Why:** Jest never resets the directory between files in a worker, so a leak breaks a later file that reads `process.cwd()`. `afterAll()` does not run when every block is skipped.
+- **Guard:** `tests/working-directory-guard.test.js`, `tests/util/working-directory-guard.js` (the test runner fails a file that ends in another directory; a `setupFilesAfterEnv` hook cannot, because it runs before the file's own `afterAll()`)
 
 ## Teardown of a server that a test starts
 

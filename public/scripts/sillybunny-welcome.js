@@ -357,7 +357,8 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
         clearImportPending: () => startup.clearImportPending(),
     });
 
-    // The backdrop never ends Welcome. Escape goes back a page, except on the first page, where it does nothing.
+    // The backdrop never ends Welcome. Escape goes back a page. On the first page it closes a reopened Welcome, and does nothing
+    // on a first run, which has no Close.
     const stepGuard = (advance, { escape = true } = {}) => (reason) => {
         if (reason === 'scrim') {
             return false;
@@ -440,7 +441,7 @@ export async function openWelcomeDialog({ firstRun = false, avatarId = user_avat
             title: t`Welcome`,
             className: 'sbWelcomeDialog',
             responses: { affirmative: { id: 'next', label: t`Next` }, cancel: { label: t`Close` } },
-            canClose: stepGuard(pushPersona, { escape: false }),
+            canClose: stepGuard(pushPersona, { escape: !firstRun }),
             swipeToDismiss: false,
             content: body => fillHello(body, { language, openImport: pushImport, canImportFolder }),
         });

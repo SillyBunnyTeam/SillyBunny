@@ -320,15 +320,17 @@ Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIG
   a short list there would squeeze the menu. `point: { x, y }` opens the menu at a pointer
   position, for a context menu, and `keyboard: true` puts focus on the first row.
   `closeActionMenu({ animate, restoreFocus })` closes it from code.
-- `openPopover({ trigger, content, title, bounds, initialFocus, onClose })` shows an element the same
-  way and returns `{ close, isOpen }`.
+- `openPopover({ trigger, content, title, bounds, initialFocus, onClose, arrowKeys })` shows an element the same
+  way and returns `{ close, isOpen }`. `arrowKeys: true` lets Up, Down, Home and End move between its
+  controls, for a short list of related controls; a field keeps the keys that it uses itself.
 - `trackTrigger: false`, on either function, leaves `aria-expanded` and `aria-controls` of the
   trigger alone, for a trigger whose `aria-expanded` already says something else.
 - For a new bottom sheet, use `createSheetHandle()` and
   `bindSheetSwipeClose({ sheet, backdrop, headerSelector, close })` from
   `sillybunny-editor/sheet-gestures.js`, or `bindSheetGestures` for full control.
   `presentMenuAsSheet({ node, getTrigger, close, getTitle })` presents a popover that a library
-  positions as a sheet under `MENU_SHEET_QUERY`.
+  positions as a sheet under `MENU_SHEET_QUERY`, and moves between its rows with Up, Down, Home and
+  End (`getMenuKeyTarget()`); a row that is a bare element needs a Tab stop in `keyboard.js`.
 - `createListEditor(config)` (`list-shell.js`) builds a [List → Split Editor](DESIGN.md#list--split-editor)
   in `config.container`, which may be a dialog body. Await `loadListEditorStyles()` before revealing
   it. `collapseAt` (default `720`) is the root width under which the panes stack; they also stack in

@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -49,3 +49,9 @@
 - **Rule:** A popover that closes on a focus-out must not count on a press moving the focus to its trigger. `handleMouseDownCapture()` cancels `mousedown` on the trigger, so the click closes the popover.
 - **Why:** Safari focuses the nearest focusable ancestor of a pressed button. The popover closes on the press, and the click opens it again.
 - **Guard:** partial: `tests/unit/sillybunny-action-menu.test.js` (a model of Safari's order); Playwright's Linux WebKit focuses a pressed button, so no browser test shows it.
+
+## Arrow keys in a menu that upstream builds
+
+- **Rule:** A menu that `presentMenuAsSheet()` presents moves between its rows with `getMenuKeyTarget()`, and a row that is a bare `li` or `div` needs a Tab stop in the selectors of `keyboard.js`. A custom `openPopover()` of related controls passes `arrowKeys: true`.
+- **Why:** A row that no key reaches leaves the arrow keys with nothing to move to, and a field loses the keys that it uses itself.
+- **Guard:** `tests/composer-menu-sheets.e2e.js` (options, wand, image-generation drop-down), `tests/window-dialogs.e2e.js` (the Data Bank Add menu), `tests/unit/sillybunny-menu-sheet.test.js` (the keys of the presenter and the fields that keep theirs)

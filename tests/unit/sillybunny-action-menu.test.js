@@ -785,3 +785,62 @@ describe('a menu that is open while the focus is elsewhere', () => {
         document.removeEventListener('sb-menu-layer-closed', closed);
     });
 });
+
+describe('the arrow keys of a popover that opts in with arrowKeys', () => {
+    function press(target, key, init = {}) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+        target.dispatchEvent(event);
+        return event;
+    }
+
+    function openControls({ arrowKeys = true } = {}) {
+        // jsdom lays nothing out, so every element counts as rendered.
+        jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}]);
+        const content = document.createElement('div');
+        const [one, two, three] = ['One', 'Two', 'Three'].map(text => Object.assign(document.createElement('button'), { type: 'button', textContent: text }));
+        const link = Object.assign(document.createElement('a'), { href: 'https://example.invalid/', textContent: 'Link' });
+        content.append(one, link, two, three);
+        openPopover({ trigger: trigger(), content, title: 'Controls', arrowKeys, initialFocus: () => one });
+        return { one, link, two, three };
+    }
+
+    test('Down, Up, Home and End move between the controls, a link among them, and wrap', () => {
+        const { one, link, two, three } = openControls();
+
+        expect(document.activeElement).toBe(one);
+        expect(press(one, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(link);
+        press(link, 'ArrowDown');
+        expect(document.activeElement).toBe(two);
+        press(two, 'End');
+        expect(document.activeElement).toBe(three);
+        press(three, 'ArrowDown');
+        expect(document.activeElement).toBe(one);
+        press(one, 'ArrowUp');
+        expect(document.activeElement).toBe(three);
+        press(three, 'Home');
+        expect(document.activeElement).toBe(one);
+    });
+
+    test('Tab walks the same controls, so a link is not skipped', () => {
+        const { one, link } = openControls();
+
+        expect(press(one, 'Tab').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(link);
+    });
+
+    test('a key of a text composition does nothing', () => {
+        const { one } = openControls();
+
+        expect(press(one, 'ArrowDown', { isComposing: true }).defaultPrevented).toBe(false);
+        expect(press(one, 'ArrowDown', { keyCode: 229 }).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(one);
+    });
+
+    test('a popover that does not opt in leaves the keys alone', () => {
+        const { one } = openControls({ arrowKeys: false });
+
+        expect(press(one, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(one);
+    });
+});

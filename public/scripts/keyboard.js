@@ -18,6 +18,10 @@ const interactableSelectors = [
     '.bg_example', // Background elements in the background menu
     '.bg_example .jg-button, .bg_example .mobile-only-menu-toggle', // The inline buttons on the backgrounds
     '#options a', // Option entries in the popup options menu
+    // SillyBunny: the rows of the image-generation drop-down and of the Data Bank Add menu are bare list items and divs. They take a Tab stop
+    // so that the arrow keys of `presentMenuAsSheet()` have rows to move between.
+    '#sd_dropdown .list-group-item',
+    '.actionButtonsModal > .actionButton',
     '.mes_buttons .mes_button', // Small inline buttons on the chat messages
     '.extraMesButtons>div:not(.mes_button)', // The extra/extension buttons inline on the chat messages
     '.swipe_left, .swipe_right', // Swipe buttons on the last message

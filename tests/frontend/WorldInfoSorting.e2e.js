@@ -1,18 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
-import { gunzipSync } from 'node:zlib';
+import { bootApp } from '../support/app/boot.js';
 import { expectOpenFocus } from '../helpers/touch-focus.js';
 
 test.describe('World Info sorting controls', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
     test.beforeEach(async ({ page }) => {
-        await page.route('**/api/settings/save', route => {
-            const request = route.request();
-            const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(request.postDataBuffer()) : request.postDataBuffer();
-            const payload = JSON.parse(body.toString());
-            return route.fulfill({ json: { result: 'ok', version: payload._version + 1 } });
-        });
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'stubbed' });
     });
 
     test('applies ascending steps and descending clamping to native and character-book orders', async ({ page }) => {

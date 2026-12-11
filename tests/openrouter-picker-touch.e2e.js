@@ -227,6 +227,31 @@ inEngines(() => {
         await expect(select).toHaveValues(['int8', 'fp16']);
     });
 
+    test('the arrow keys and Home and End of a picker sheet that opened with no focus in its field move the active option', async ({ page, baseURL }) => {
+        const { trigger, menu } = await openQuantizations(page, baseURL);
+        await trigger.press('Enter');
+        await expect(menu.getByRole('heading')).toBeFocused();
+        const combobox = menu.getByRole('combobox');
+        const options = menu.getByRole('option');
+        const lastIndex = (await options.count()) - 1;
+        expect(lastIndex).toBeGreaterThan(2);
+        const idOf = async index => options.nth(index).getAttribute('id');
+
+        // The key that is pressed on the sheet enters the list, and the field holds the focus from then on.
+        await page.keyboard.press('End');
+        await expect(combobox).toBeFocused();
+        await expect(combobox).toHaveAttribute('aria-activedescendant', await idOf(lastIndex));
+        await page.keyboard.press('Home');
+        await expect(combobox).toHaveAttribute('aria-activedescendant', await idOf(0));
+        await page.keyboard.press('ArrowDown');
+        await expect(combobox).toHaveAttribute('aria-activedescendant', await idOf(1));
+        await page.keyboard.press('ArrowUp');
+        await expect(combobox).toHaveAttribute('aria-activedescendant', await idOf(0));
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        await expect(trigger).toBeFocused();
+    });
+
     test.describe('wide tablet', () => {
         test.use({ viewport: { width: 1024, height: 768 }, userAgent: GALAXY_TAB_USER_AGENT });
 

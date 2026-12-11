@@ -148,6 +148,7 @@ function openTagsPopover(ctx, state, ui, trigger) {
         trigger,
         title: tr(ctx, 'Tags'),
         content,
+        arrowKeys: true,
         bounds: ui.dialog.surface,
         initialFocus: () => input,
     });

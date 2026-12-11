@@ -42,6 +42,7 @@ import {
 } from './helpers/chats-archive.js';
 import { expectSingleFocusRing } from './helpers/dialog-accessibility.js';
 import { showToasts } from './helpers/maintainer-server.js';
+import { expectArrowKeysWalkControls } from './helpers/menu-keys.js';
 import { inEngines } from './support/engines.js';
 
 const WIDE = { width: 1440, height: 900 };
@@ -316,6 +317,27 @@ inEngines(() => {
         const heights = await page.locator('.sbca-filters .ds-row').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => Math.round(node.getBoundingClientRect().height)));
         expect(Math.max(...heights) - Math.min(...heights), `row heights ${heights}`).toBeLessThanOrEqual(1);
     });
+
+    for (const [name, viewport] of [['a desktop', WIDE], ['a phone', PHONE]]) {
+        test(`on ${name} the arrow keys, Home and End move between the controls of the Filters popover, and Escape returns the focus`, async ({ page }) => {
+            await bootArchive(page, viewport, { fixture: small(['first-chat', 'second-chat']) });
+            await openArchive(page);
+            await showList(page);
+            const button = page.locator('.sbca-dialog .sbca-filters-button:visible').first();
+            await button.focus();
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.sbca-filters')).toBeVisible();
+            // A popover opens with the focus on itself, and a sheet on its frame; the first key enters the controls.
+            await expectArrowKeysWalkControls(page, {
+                first: ['Characters', 'Groups', 'Orphaned'].map(label => filterCheck(page, label)),
+                last: page.locator('.sbca-filters').getByRole('button', { name: 'Reset', exact: true }),
+                from: 'frame',
+            });
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.sbca-filters')).toBeHidden();
+            await expect(button).toBeFocused();
+        });
+    }
 
     test('on a phone the Filters sheet stays open under the Tag picker and after the pick', async ({ page }) => {
         await bootArchive(page, PHONE, {
@@ -1217,6 +1239,32 @@ inEngines(() => {
         await expect(page.getByRole('group', { name: 'Saved Views' }).getByRole('menuitemradio')).toHaveText(['Current View', 'Mine']);
     });
 
+    for (const [name, viewport] of [['a desktop', WIDE], ['a phone', PHONE]]) {
+        test(`on ${name} the arrow keys move between the name field and Create of the Save Current View popover`, async ({ page }) => {
+            await bootArchive(page, viewport, { fixture: small(['view-chat'], { organization: emptyOrganization() }) });
+            await openArchive(page);
+            await showList(page);
+            await openMenu(page);
+            await page.getByRole('menuitem', { name: 'Save Current View…' }).click();
+            const field = page.getByRole('textbox', { name: 'View Name' });
+            const create = page.getByRole('button', { name: 'Create' });
+            await expect(field).toBeVisible();
+            await field.focus();
+
+            // A one-line field keeps Home and End for its caret and leaves Up and Down.
+            await page.keyboard.press('ArrowDown');
+            await expect(create).toBeFocused();
+            await page.keyboard.press('ArrowDown');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('ArrowUp');
+            await expect(create).toBeFocused();
+            await page.keyboard.press('Home');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('End');
+            await expect(field).toBeFocused();
+        });
+    }
+
     test('the sidebar and the list follow the arrow, Home, End and Enter keys', async ({ page }) => {
         await bootArchive(page, WIDE, { fixture: bigFixture() });
         await openArchive(page);
@@ -1287,6 +1335,26 @@ inEngines(() => {
         await showList(page, location);
         await openMenuItem(page, 'Select Chats');
         await page.locator('.sb-dialog__selection-select-all').click();
+    }
+
+    for (const [name, viewport] of [['a desktop', WIDE], ['a phone', PHONE]]) {
+        test(`on ${name} the arrow keys, Home and End move between the controls of the batch Tags popover, and Escape returns the focus`, async ({ page }) => {
+            await bootArchive(page, viewport, { fixture: bigFixture() });
+            await openArchive(page);
+            await selectAllIn(page, 'Alice');
+            const action = selectionBar(page).getByRole('button', { name: 'Tags…', exact: true });
+            await action.focus();
+            await page.keyboard.press('Enter');
+            await expect(page.locator('.sbca-batch-tags')).toBeVisible();
+            const tags = page.locator('.sbca-batch-tags');
+            await expectArrowKeysWalkControls(page, {
+                first: [tags.getByRole('textbox', { name: 'Tags (Comma-Separated)' }), tags.getByRole('button', { name: 'Add Tags', exact: true })],
+                last: tags.getByRole('button', { name: 'Remove Tags', exact: true }),
+            });
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.sbca-batch-tags')).toBeHidden();
+            await expect(action).toBeFocused();
+        });
     }
 
     test('Select All counts every chat beyond the first hundred, and selections outside the filters are kept and reported', async ({ page }) => {

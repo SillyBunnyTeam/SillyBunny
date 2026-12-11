@@ -11,7 +11,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () =
     stopMotion,
 }));
 
-const { presentMenuAsSheet, adoptComposerMenus } = await import('../../public/scripts/sillybunny-editor/sheet-gestures.js');
+const { presentMenuAsSheet, adoptComposerMenus, getMenuKeyTarget, ownsMenuKey } = await import('../../public/scripts/sillybunny-editor/sheet-gestures.js');
 const { MENU_SHEET_QUERY } = await import('../../public/scripts/sillybunny-editor/breakpoints.js');
 const { readFileSync } = await import('node:fs');
 
@@ -545,5 +545,145 @@ describe('adoptComposerMenus', () => {
         stop();
         expect(options.hasAttribute(ATTRIBUTE)).toBe(false);
         expect(wand.hasAttribute(ATTRIBUTE)).toBe(false);
+    });
+});
+
+function key(target, name, init = {}) {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+}
+
+describe('getMenuKeyTarget', () => {
+    const rows = ['a', 'b', 'c'].map(id => Object.assign(document.createElement('a'), { id }));
+
+    test('Down and Up wrap, Home and End go to the ends', () => {
+        expect(getMenuKeyTarget('ArrowDown', rows, rows[0])).toBe(rows[1]);
+        expect(getMenuKeyTarget('ArrowDown', rows, rows[2])).toBe(rows[0]);
+        expect(getMenuKeyTarget('ArrowUp', rows, rows[0])).toBe(rows[2]);
+        expect(getMenuKeyTarget('Home', rows, rows[2])).toBe(rows[0]);
+        expect(getMenuKeyTarget('End', rows, rows[0])).toBe(rows[2]);
+    });
+
+    test('with no row focused, Down takes the first row and Up the last', () => {
+        expect(getMenuKeyTarget('ArrowDown', rows, document.body)).toBe(rows[0]);
+        expect(getMenuKeyTarget('ArrowUp', rows, null)).toBe(rows[2]);
+    });
+
+    test('any other key, or no rows, gives nothing', () => {
+        expect(getMenuKeyTarget('ArrowLeft', rows, rows[0])).toBeNull();
+        expect(getMenuKeyTarget('ArrowDown', [], null)).toBeNull();
+    });
+});
+
+describe('the arrow keys of a presented menu', () => {
+    test('move between the rows from the node, from a row and at the ends, above the breakpoint and in a sheet', async () => {
+        for (const isNarrow of [false, true]) {
+            document.body.replaceChildren();
+            narrow = isNarrow;
+            const parts = makeMenu();
+            present(parts);
+            await show(parts.node);
+            const [one, two] = parts.wrapper.children;
+
+            parts.node.focus();
+            expect(key(parts.node, 'ArrowDown').defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(one);
+            key(one, 'ArrowDown');
+            expect(document.activeElement).toBe(two);
+            key(two, 'ArrowDown');
+            expect(document.activeElement).toBe(one);
+            key(one, 'End');
+            expect(document.activeElement).toBe(two);
+            key(two, 'Home');
+            expect(document.activeElement).toBe(one);
+            key(one, 'ArrowUp');
+            expect(document.activeElement).toBe(two);
+        }
+    });
+
+    test('leave a field that uses them, a modifier key and a menu that is not open', async () => {
+        const parts = makeMenu();
+        const number = Object.assign(document.createElement('input'), { type: 'number' });
+        const checkbox = Object.assign(document.createElement('input'), { type: 'checkbox' });
+        parts.wrapper.append(number, checkbox);
+        present(parts);
+        const [one] = parts.wrapper.children;
+        one.focus();
+        key(one, 'ArrowDown');
+        expect(document.activeElement).toBe(one);
+
+        await show(parts.node);
+        number.focus();
+        expect(key(number, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(number);
+        one.focus();
+        expect(key(one, 'ArrowDown', { altKey: true }).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(one);
+        // A checkbox is a row, and a control inside a row is not.
+        expect(key(one, 'End').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(checkbox);
+    });
+
+    test('go on from the row that holds the focused control, and not from the first row', async () => {
+        const parts = makeMenu();
+        present(parts);
+        await show(parts.node);
+        const [one, two] = parts.wrapper.children;
+        const inner = Object.assign(document.createElement('button'), { type: 'button' });
+        one.append(inner);
+        inner.focus();
+
+        key(inner, 'ArrowDown');
+        expect(document.activeElement).toBe(two);
+        inner.focus();
+        key(inner, 'ArrowUp');
+        expect(document.activeElement).toBe(two);
+    });
+
+    test('do nothing for a key of a text composition', async () => {
+        const parts = makeMenu();
+        present(parts);
+        await show(parts.node);
+        const [one] = parts.wrapper.children;
+        one.focus();
+
+        expect(key(one, 'ArrowDown', { isComposing: true }).defaultPrevented).toBe(false);
+        expect(key(one, 'ArrowDown', { keyCode: 229 }).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(one);
+    });
+
+    test('leave a one-line field its caret keys and take the others', async () => {
+        const parts = makeMenu();
+        const field = Object.assign(document.createElement('input'), { type: 'text' });
+        parts.wrapper.append(field);
+        present(parts);
+        await show(parts.node);
+        field.focus();
+
+        expect(key(field, 'Home').defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(field);
+        expect(key(field, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(parts.wrapper.children[0]);
+    });
+});
+
+describe('ownsMenuKey', () => {
+    const input = type => Object.assign(document.createElement('input'), { type });
+
+    test('a text area, a select, a slider, a radio, a number field and an editable region keep every key', () => {
+        for (const element of [document.createElement('textarea'), document.createElement('select'), input('range'), input('radio'), input('number'), input('date')]) {
+            expect(['ArrowDown', 'ArrowUp', 'Home', 'End'].map(name => ownsMenuKey(element, name))).toEqual([true, true, true, true]);
+        }
+    });
+
+    test('a one-line field keeps Home and End only, and a checkbox, a button and a link keep none', () => {
+        expect(ownsMenuKey(input('text'), 'Home')).toBe(true);
+        expect(ownsMenuKey(input('search'), 'End')).toBe(true);
+        expect(ownsMenuKey(input('text'), 'ArrowDown')).toBe(false);
+        for (const element of [input('checkbox'), input('button'), document.createElement('button'), document.createElement('a')]) {
+            expect(['ArrowDown', 'Home'].map(name => ownsMenuKey(element, name))).toEqual([false, false]);
+        }
+        expect(ownsMenuKey(null, 'ArrowDown')).toBe(false);
     });
 });

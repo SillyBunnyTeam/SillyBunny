@@ -1826,12 +1826,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `tests/frontend/MacroEngine.e2e.js`, `tests/frontend/MacroLexer.e2e.js`, `tests/frontend/MacroParser.e2e.js`, `tests/frontend/MacroRegistry.e2e.js`, `tests/frontend/MacroSlashCommands.e2e.js` and `tests/frontend/MacroStoryString.e2e.js` [import of `test`, `expect` and `testSetup` from `./shared-page.js`] |
 | Area | Test infrastructure: app boots in the macro and STscript browser tests. |
 | Divergence reason | These tests run the macro engine, its parser and registry, and slash commands inside the page, and need the booted app only as the place to run. Upstream boots the whole app for each test, which is most of their run time. |
-| Target seam | `tests/frontend/shared-page.js`: its `test` boots one page per worker, restores chat metadata and global variables before each test, fails a test after a navigation, and answers `/api/settings/save`; `testSetup.awaitST` and `goST` do nothing. |
+| Target seam | `tests/frontend/shared-page.js`: its `test` boots one page per worker, restores chat metadata and global variables before each test, fails a test after a navigation, and starts the app with `bootApp()` and stubbed writes; `testSetup.awaitST` and `goST` do nothing. |
 | Adapter shape | In each file, the `@playwright/test` and `./frontent-test-utils.js` imports become one import of `test`, `expect` and `testSetup` from `./shared-page.js`, under a `SillyBunny:` comment. Test bodies and `beforeEach(testSetup.awaitST)` or `goST` lines are unchanged. `tests/frontend/sillybunny-macro-whitespace.e2e.js` is SillyBunny's own and uses the same import. A file may join only when it leaves no other state behind; MessageFormatter, MacroEnvBuilder and StscriptParserFixes leave state, and the other files write chats, lorebooks or settings. |
 | Protecting tests | The six files and `tests/frontend/sillybunny-macro-whitespace.e2e.js` themselves; the MacroEngine tests that expect empty variables fail when the restore is missing. |
-| Validation | `npm run lint` in `tests/`; the seven files with one worker; `tests/frontend/` with one worker; Chromium. |
+| Validation | 2026-12-11: `npm run lint` in `tests/`; the macro and STscript specs of `tests/frontend/`, Chromium, `-s 2 -w 5`. |
 | Rollback path | Restore the two upstream import lines in each file, and delete `tests/frontend/shared-page.js` when no file imports it. The tests then boot the app per test, as upstream does. No app data changes. |
-| Last reviewed | 2026-11-10, `perf/e2e-throughput`. |
+| Last reviewed | 2026-12-11, Phase 10 preparation. |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/frontent-test-utils.js` - Welcome and app-ready waits in `testSetup`
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/frontent-test-utils.js` [import of `../helpers/welcome-dialog.js`; `baseURL`; `keepWelcomeClosed` in `goST` and `awaitST`; `waitForAppReady` and its call at the end of `awaitST`] |
+| Area | Test infrastructure: first-run start-up in the upstream browser tests. |
+| Divergence reason | SillyBunny's first run holds the start-up on a Welcome dialog until the persona has a name, and its preloader goes before the async start-up ends. Upstream's `awaitST` returns at the preloader, so a test would start under Welcome or on a half-built app. |
+| Target seam | `tests/helpers/welcome-dialog.js` (`keepWelcomeClosed`, `answerFirstRunWelcome`). SillyBunny's own specs start the app with `bootApp()` of `tests/support/app/boot.js` and import nothing from this file. |
+| Adapter shape | The file imports the two Welcome helpers. `baseURL` reads `SILLYBUNNY_TEST_BASE_URL` first and defaults to port 4444. `goST` and `awaitST` call `keepWelcomeClosed(page.context())` before `page.goto('/')`. `awaitST` ends in `testSetup.waitForAppReady({ page })`, a SillyBunny method that answers Welcome and waits for `app_ready`. |
+| Protecting tests | `tests/frontend/MacroEnvBuilder.e2e.js`, `tests/frontend/MacrosParser.e2e.js` and `tests/frontend/MessageFormatter.e2e.js`, which start the app with `testSetup.awaitST`; the other upstream specs of `tests/frontend/` that import this file. |
+| Validation | 2026-12-11: root and `tests/` lint; `MacroEnvBuilder`, `MacrosParser` and `MessageFormatter` on a fresh data root. |
+| Rollback path | Delete the SillyBunny import, `keepWelcomeClosed` calls, `waitForAppReady` and its call, and restore the `8000` default of `baseURL`. The upstream specs then meet Welcome on a fresh profile. No app data changes. |
+| Last reviewed | 2026-12-11, Phase 10 preparation. |
 | Owner | Test and release integrator. |
 
 ### `src/endpoints/settings.js` and `public/script.js` - settings saves without a change
@@ -2777,6 +2792,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-09: Jest keyboard tests, `keyboard-space-activation` in Chromium, WebKit and Firefox. |
 | Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice on Enter. Drop the Space tests. |
 | Last reviewed | 2026-12-09, Space branch added. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/keyboard.js` - Tab stops for the rows of two menus
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#sd_dropdown .list-group-item` and `.actionButtonsModal > .actionButton`] |
+| Area | Keyboard focus for the image-generation drop-down and the Data Bank Add menu. |
+| Divergence reason | Upstream's rows in these two menus are bare `li` and `div` elements that no key reaches. SillyBunny gives each a Tab stop so that the arrow keys of the menu presenter have rows to move between. |
+| Target seam | `presentMenuAsSheet()` and `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js`. |
+| Adapter shape | Two selectors after `'#options a'` in `interactableSelectors`, under one `// SillyBunny:` marker. |
+| Protecting tests | `tests/composer-menu-sheets.e2e.js` (arrow keys in the drop-down, desktop and phone); `tests/window-dialogs.e2e.js` (the Data Bank Add menu by keyboard). |
+| Validation | 2026-12-11: both specs in Chromium, WebKit and Firefox at 1440×900 and 390×844 (Firefox desktop only). |
+| Rollback path | Remove the two selectors. The rows leave the Tab order again and the arrow keys find no row in these two menus. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard menus. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import

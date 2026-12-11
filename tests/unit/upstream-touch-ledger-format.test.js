@@ -105,7 +105,7 @@ describe('the entries of docs/UPSTREAM-TOUCH-LEDGER.md', () => {
             .filter((entry) => {
                 const value = entry.rows.find(([field]) => field === 'Protecting tests')?.[1] ?? '';
                 // A helper that a test uses is named beside the test and is not a test itself.
-                return new Set(namedPaths(value).filter(named => !/^tests\/(?:helpers|util)\//.test(named))).size > PROTECTING_TEST_LIMIT;
+                return new Set(namedPaths(value).filter(named => !/^tests\/(?:support\/)?(?:helpers|util)\//.test(named))).size > PROTECTING_TEST_LIMIT;
             })
             .map(entry => entry.heading);
 

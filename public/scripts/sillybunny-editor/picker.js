@@ -864,7 +864,13 @@ function handlePickerKeydown(state, event) {
         return;
     }
     if (event.target !== state.input) {
-        return;
+        // A touch device does not focus the search field when a picker opens, so a key that moves the active option and is pressed on
+        // the sheet or its heading enters the list through the field; a control inside the sheet keeps its keys.
+        const onFrame = event.target instanceof Element && !event.target.closest('button, a[href], input, select, textarea, [contenteditable]');
+        if (!onFrame || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+            return;
+        }
+        state.input.focus({ preventScroll: true });
     }
     if (state.searchTimer && ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(event.key)) {
         applyPickerSearch(state);

@@ -148,6 +148,36 @@ describe('a chat action that waits for the chat sidebar module runs once however
             expect(control.classList.contains('is-busy')).toBe(false);
             expect(shell.toastr.error).toHaveBeenCalledTimes(1);
         });
+        test('a button that held the focus takes it again when the action ends and the page has none, as after a dialog that the action opened', async () => {
+            const running = deferred();
+            const shell = compile(async () => ({ [method]: jest.fn(() => running.promise) }));
+            const control = shell.buttons[button];
+            document.body.append(control);
+            control.focus();
+            const focus = jest.spyOn(control, 'focus');
+
+            const run = shell[name]();
+            // A disabled button gives up the focus, and the dialog that the action opened returned it to the page body.
+            const active = jest.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+            running.resolve('done');
+            await run;
+            active.mockRestore();
+
+            expect(focus).toHaveBeenCalledTimes(1);
+            control.remove();
+        });
+
+        test('a button that did not hold the focus does not take it', async () => {
+            const shell = compile(async () => controllerOf(method));
+            const control = shell.buttons[button];
+            document.body.append(control);
+            const focus = jest.spyOn(control, 'focus');
+
+            await shell[name]();
+
+            expect(focus).not.toHaveBeenCalled();
+            control.remove();
+        });
     });
 
     describe('opening a chat', () => {

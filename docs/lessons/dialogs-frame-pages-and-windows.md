@@ -1,6 +1,6 @@
 # Dialog frame, Popup adapters, pages and Windows
 
-**Read this when you change:** `public/scripts/popup.js`, `public/scripts/sillybunny-editor/popup-frame.js`, `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/sillybunny-editor/adapters/`, `public/scripts/sillybunny-editor/page-chain.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`, `public/scripts/chats.js`.
+**Read this when you change:** `public/scripts/popup.js`, `public/scripts/sillybunny-editor/popup-frame.js`, `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/sillybunny-editor/adapters/`, `public/scripts/sillybunny-editor/page-chain.js`, `public/scripts/sillybunny-editor/page-motion.js`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`, `public/scripts/chats.js`, `public/scripts/sillybunny-tabs.js` (the chat action buttons).
 
 ## Layout changes of an adapted Popup
 
@@ -67,3 +67,9 @@
 - **Rule:** A retarget that continues an animation (`playSizeMotion()` in `dialog.js`) sets `startTime` to the document time less the time played, not `currentTime`. Bound the restart height by the start height of the motion.
 - **Why:** A new animation stays pending until the next frame and holds its time, so each retarget moves the end back a frame. A bound that ignores the start height rejects every shrinking retarget.
 - **Guard:** `tests/welcome-transitions.e2e.js` (`a page whose height keeps changing…`; `About to Troubleshooting and back…` in WebKit)
+
+## A control that is disabled while its action opens a dialog
+
+- **Rule:** A button that is disabled while its action runs hands the focus to the page body, which the dialog then records as its opener. `holdChatButton()` in `sillybunny-tabs.js` focuses the button again when the action ends and nothing else holds the focus.
+- **Why:** The dialog closes with the focus on the body, so a keyboard user starts again from the top of the page.
+- **Guard:** `tests/sillybunny-overlays.e2e.js` (the Mass Delete Chats Window), `tests/shell-lazy-guards.test.js` (the button takes the focus again, and does not take one it did not hold)

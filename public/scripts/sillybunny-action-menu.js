@@ -10,7 +10,7 @@ import { MOTION_EASE_OUT_CUBIC, MOTION_FAST, MOTION_POPOVER_CLOSE, animateIn, an
 import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sheet.js';
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
-import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
+import { bindSheetSwipeClose, createSheetHandle, FOCUSABLE_SELECTOR, getMenuKeyTarget, ownsMenuKey } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
 import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
@@ -247,12 +247,8 @@ function handleMenuKeydown(event) {
         case 'ArrowUp': {
             // The reaction row is one stop for vertical movement; Left and Right move inside it.
             const stops = items.filter(item => !item.classList.contains('sb-action-menu-reaction') || !item.previousElementSibling);
-            const stopIndex = stops.indexOf(inReactions ? /** @type {HTMLElement} */ (current.parentElement.firstElementChild) : current);
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            const target = stopIndex < 0
-                ? stops[step > 0 ? 0 : stops.length - 1]
-                : stops[(stopIndex + step + stops.length) % stops.length];
-            next = items.indexOf(target);
+            const stop = inReactions ? /** @type {HTMLElement} */ (current.parentElement.firstElementChild) : current;
+            next = items.indexOf(getMenuKeyTarget(event.key, stops, stop));
             break;
         }
         case 'ArrowLeft':
@@ -266,10 +262,8 @@ function handleMenuKeydown(event) {
             }
             break;
         case 'Home':
-            next = 0;
-            break;
         case 'End':
-            next = items.length - 1;
+            next = items.indexOf(getMenuKeyTarget(event.key, items, current));
             break;
         default:
             return;
@@ -588,6 +582,7 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
         frame.subtitle.hidden = !subtitle;
         frame.body.replaceChildren(menu);
         hostOverlayLayer(frame.backdrop, frame.element);
+        frame.element.addEventListener('keydown', handleFrameKeydown);
         open = { kind: 'sheet', frame, trigger, menu, keyboard, onClose, trackTrigger, returnFocusTo };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
@@ -625,7 +620,15 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
     });
 }
 
-export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true }) {
+/**
+ * Opens a popover or, in the mobile layout, a sheet around `content`.
+ * @param {object} options
+ * @param {boolean} [options.arrowKeys=false] - Up, Down, Home and End walk the controls of the content in document order: Down and
+ *     Up wrap, Home and End go to the first and the last. For a short list of related controls (a pick-several list, a small form),
+ *     as DESIGN.md asks: "arrow keys move around a group of related controls" (Keyboard). It is a list walk, not a spatial one, and
+ *     Tab keeps its own order. A field keeps the keys that it uses itself (`ownsMenuKey()`).
+ */
+export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false }) {
     if (!(trigger instanceof HTMLElement) || !(content instanceof HTMLElement)) {
         throw new TypeError('openPopover requires a trigger and content element');
     }
@@ -646,7 +649,8 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.subtitle.hidden = true;
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger };
+        if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
+        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger, arrowKeys };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
@@ -671,7 +675,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
     const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger };
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger, arrowKeys };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -739,8 +743,7 @@ function handlePopoverKeydown(event) {
     }
     if (event.key === 'Tab') {
         if (open?.custom) {
-            const focusable = [...open.popover.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-                .filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+            const focusable = getControls(open.popover);
             if (!focusable.length) return;
             const currentIndex = focusable.indexOf(document.activeElement);
             const nextIndex = event.shiftKey
@@ -756,7 +759,36 @@ function handlePopoverKeydown(event) {
         event.preventDefault();
         return;
     }
-    if (event.target === open?.popover && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    handleFrameKeydown(event);
+    handleControlsKeydown(event);
+}
+
+/** The controls of a custom popover or sheet that a key can reach, in document order. */
+function getControls(root) {
+    return [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+}
+
+/** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */
+function handleControlsKeydown(event) {
+    if (!open?.arrowKeys || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) {
+        return;
+    }
+    const root = open.kind === 'popover' ? open.popover : open.frame.body;
+    const target = getMenuKeyTarget(event.key, getControls(root).filter(node => node.getClientRects().length > 0), document.activeElement);
+    if (!target) {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    target.focus({ preventScroll: true });
+}
+
+/**
+ * A menu that a pointer opened keeps the focus on its frame, and the close button of a sheet is outside the menu: the keys that
+ * move between rows enter the menu from there. A key that is pressed inside the menu already reached its own handler.
+ */
+function handleFrameKeydown(event) {
+    if (open?.menu && event.target instanceof Node && !open.menu.contains(event.target)) {
         handleMenuKeydown(event);
     }
 }

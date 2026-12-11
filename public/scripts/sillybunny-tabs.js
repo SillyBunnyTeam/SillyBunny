@@ -4838,11 +4838,15 @@ async function handleDeleteChat() {
  */
 function holdChatButton(button, shouldMark) {
     if (!shouldMark || !(button instanceof HTMLElement)) return undefined;
+    // A disabled button gives up the focus, so a dialog that the action opens later takes the page body as its opener.
+    const hadFocus = button.ownerDocument.activeElement === button;
     button.classList.add('is-busy');
     setButtonDisabled(button, true);
     return () => {
         button.classList.remove('is-busy');
         setButtonDisabled(button, false);
+        const active = button.ownerDocument.activeElement;
+        if (hadFocus && button.isConnected && (!active || active === button.ownerDocument.body)) button.focus({ preventScroll: true });
     };
 }
 

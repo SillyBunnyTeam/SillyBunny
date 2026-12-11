@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { compactV8CoverageEntries } from './v8-coverage-compact-reporter.js';
+import { failOnWorkingDirectoryLeak } from './working-directory-guard.js';
 
 const require = createRequire(import.meta.url);
 const jestCircusRunner = require('jest-circus/runner');
@@ -31,7 +32,8 @@ export function installWorkerV8CoverageCompaction(globalConfig, runtime) {
  * inside a single test file are merged per URL before Jest's worker sends the
  * result over JSON IPC. Without worker-side compaction, suites that reset and
  * re-import large modules repeat the full `codeTransformResult` source string
- * per snapshot and overflow V8's maximum JSON string length.
+ * per snapshot and overflow V8's maximum JSON string length. It also fails a
+ * file that leaves the working directory changed.
  * @param {object} globalConfig
  * @param {object} projectConfig
  * @param {object} environment
@@ -50,12 +52,12 @@ export default async function v8CoverageCompactTestRunner(
 ) {
     installWorkerV8CoverageCompaction(globalConfig, runtime);
 
-    return jestCircusRunner(
+    return failOnWorkingDirectoryLeak(testPath, () => jestCircusRunner(
         globalConfig,
         projectConfig,
         environment,
         runtime,
         testPath,
         sendMessageToJest,
-    );
+    ));
 }

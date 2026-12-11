@@ -163,7 +163,8 @@ export function bindSheetSwipeClose({ sheet, backdrop, headerSelector, close }) 
 const MENU_SHEET_ATTRIBUTE = 'data-sb-menu-sheet';
 const MENU_SHEET_LEVEL = '--sb-menu-sheet-level';
 const CLOSE_GUARD_MS = 500;
-const ROW_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** What a key can reach in a menu or a popover: the rows of a presented menu and the controls of a custom surface. */
+export const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Menus that are shown, in the order they opened. Escape closes the last one. */
 const shownMenus = [];
@@ -171,6 +172,45 @@ let escapeBound = false;
 
 function isRendered(element) {
     return element.getClientRects().length > 0;
+}
+
+/**
+ * The row that Down, Up, Home or End reaches in a menu: the keys of `role="menu"`, shared by the action menu and by the
+ * menus that `presentMenuAsSheet()` presents. Down and Up wrap; with no row focused, Down takes the first and Up the last.
+ * @param {string} key
+ * @param {HTMLElement[]} rows The rows in order
+ * @param {Element|null} current The focused element
+ * @returns {HTMLElement|null} Null when the key is not one of these or there is no row
+ */
+export function getMenuKeyTarget(key, rows, current) {
+    if (!rows.length) return null;
+    const index = rows.indexOf(/** @type {HTMLElement} */ (current));
+    switch (key) {
+        case 'ArrowDown': return rows[(index + 1) % rows.length];
+        case 'ArrowUp': return rows[index < 0 ? rows.length - 1 : (index - 1 + rows.length) % rows.length];
+        case 'Home': return rows[0];
+        case 'End': return rows[rows.length - 1];
+        default: return null;
+    }
+}
+
+const LINE_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);
+const KEY_FREE_INPUT_TYPES = new Set(['checkbox', 'button', 'submit', 'reset', 'image', 'file', 'color']);
+
+/**
+ * Whether the field keeps a key of `getMenuKeyTarget()` for itself: a one-line text field keeps Home and End for its caret and
+ * leaves Up and Down, which it does not use; a text area, a select, a slider, a radio group, a number or date field and an
+ * editable region keep all four; a checkbox, a button and the like keep none.
+ * @param {EventTarget|null} element
+ * @param {string} key
+ */
+export function ownsMenuKey(element, key) {
+    if (!(element instanceof HTMLElement)) return false;
+    if (element instanceof HTMLInputElement) {
+        if (LINE_INPUT_TYPES.has(element.type)) return key === 'Home' || key === 'End';
+        return !KEY_FREE_INPUT_TYPES.has(element.type);
+    }
+    return element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || Boolean(element.isContentEditable);
 }
 
 function onEscapeKey(event) {
@@ -272,7 +312,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
         if (!open || closing) return;
         const trigger = getTrigger();
         const row = trigger && matchesFocusVisible(trigger)
-            ? [...node.querySelectorAll(ROW_SELECTOR)].find(candidate => isRendered(candidate))
+            ? [...node.querySelectorAll(FOCUSABLE_SELECTOR)].find(candidate => isRendered(candidate))
             : null;
         if (!row && !node.hasAttribute('tabindex')) {
             node.tabIndex = -1;
@@ -285,6 +325,24 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     // outside-click handlers close a menu for any click that is not on a row, which a tap or a swipe on the handle is not.
     function onNodeClick(event) {
         if (event.target === node || event.target === chrome?.handle) event.stopPropagation();
+    }
+
+    // Rows are the outermost focusable controls, so a control inside a row stays the row's own.
+    function getRows() {
+        const rows = [...node.querySelectorAll(FOCUSABLE_SELECTOR)].filter(row => row !== node && isRendered(row));
+        return rows.filter(row => !rows.some(other => other !== row && other.contains(row)));
+    }
+
+    function onKeydown(event) {
+        if (!open || closing || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) return;
+        const rows = getRows();
+        const active = document.activeElement;
+        // The focus can sit on a control inside a row, and the walk goes on from that row.
+        const target = getMenuKeyTarget(event.key, rows, rows.find(row => row.contains(active)) ?? active);
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.focus();
     }
 
     function onScrimClick(event) {
@@ -426,6 +484,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     const observer = new MutationObserver(sync);
     observer.observe(node, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
     media.addEventListener('change', onLayoutChange);
+    node.addEventListener('keydown', onKeydown);
     sync();
 
     return {
@@ -439,6 +498,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
         dispose() {
             observer.disconnect();
             media.removeEventListener('change', onLayoutChange);
+            node.removeEventListener('keydown', onKeydown);
             if (open) onHidden();
         },
     };

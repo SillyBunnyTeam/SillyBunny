@@ -1361,6 +1361,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 trigger,
                 title: t`Generation Triggers`,
                 content,
+                arrowKeys: true,
                 initialFocus: () => content.querySelector('input'),
                 onClose: () => releaseRowIds(content),
             });

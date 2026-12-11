@@ -1,9 +1,10 @@
 import { describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-const repoRoot = path.resolve(process.cwd(), '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readRepoFile = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8');
 
 describe('Android debug build tooling', () => {

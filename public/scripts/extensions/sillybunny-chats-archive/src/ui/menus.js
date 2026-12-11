@@ -78,6 +78,7 @@ function openSaveView(ctx, state, ui, trigger) {
         trigger,
         title: tr(ctx, 'Save Current View'),
         content,
+        arrowKeys: true,
         bounds: ui.dialog.surface,
         initialFocus: () => input,
     });

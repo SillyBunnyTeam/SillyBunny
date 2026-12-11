@@ -1,5 +1,7 @@
+// SillyBunny: its first run opens a Welcome dialog that holds the start-up, so `testSetup` keeps Welcome closed or answers it, and waits for `app_ready`.
 import { answerFirstRunWelcome, keepWelcomeClosed } from '../helpers/welcome-dialog.js';
 
+// SillyBunny: the base URL variable of the test servers comes first, and the default port is 4444.
 const baseURL = process.env.SILLYBUNNY_TEST_BASE_URL || process.env.ST_BASE_URL || process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4444';
 
 export const testSetup = {
@@ -9,6 +11,7 @@ export const testSetup = {
      * @param {import('@playwright/test').Page} params.page
      */
     goST: async ({ page }) => {
+        // SillyBunny: keep Welcome closed.
         await keepWelcomeClosed(page.context());
         await page.goto('/');
     },
@@ -19,6 +22,7 @@ export const testSetup = {
      * @param {import('@playwright/test').Page} params.page
      */
     awaitST: async ({ page }) => {
+        // SillyBunny: keep Welcome closed.
         await keepWelcomeClosed(page.context());
         await page.goto('/');
         if (await testSetup.isLoginPage({ page })) {
@@ -41,6 +45,7 @@ export const testSetup = {
             }
         }
         await page.waitForFunction('document.getElementById("preloader") === null', { timeout: 0 });
+        // SillyBunny: the preloader goes before the start-up ends.
         await testSetup.waitForAppReady({ page });
     },
 
