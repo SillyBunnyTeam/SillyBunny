@@ -81,8 +81,11 @@ inEngines(() => {
                     const message = page.locator(`${form.item}[tabindex="0"]`);
                     await expect(message).toBeFocused();
                     await message.scrollIntoViewIfNeeded();
-                    if (pointer === 'away') await page.mouse.move(2, 2);
-                    if (pointer === 'over the message') await page.mouse.move(2, 2).then(() => message.hover({ position: { x: 300, y: 20 } }));
+                    const placePointer = {
+                        away: () => page.mouse.move(2, 2),
+                        'over the message': () => message.hover({ position: { x: 300, y: 20 } }),
+                    };
+                    await placePointer[pointer]();
 
                     // The colour as the page paints it, 0 to 255 per channel: a computed colour may come as `color(srgb 0.7 0.9 1)`.
                     const colour = await page.evaluate(() => {

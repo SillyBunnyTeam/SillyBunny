@@ -61,11 +61,16 @@ inEngines(() => {
             const item = `${form.item}:nth-last-child(3)`;
             const target = page.locator(item);
             await target.scrollIntoViewIfNeeded();
-            const edit = form.name === 'roleplay' ? { open: '.mes_edit', field: '#curEditTextarea', cancel: '.mes:has(#curEditTextarea) .mes_edit_cancel' } : { open: '.sb-conversation-message-edit', field: '.sb-conversation-message-edit-textarea', cancel: '.sb-conversation-message.is-editing .sb-conversation-message-edit-cancel' };
-
             // A tap on the Edit button where the row shows one; Conversation keeps its toolbar off a phone's screen, so its button takes the click.
-            if (form.name === 'roleplay') await target.locator(edit.open).first().tap();
-            else await target.evaluate((element, selector) => element.querySelector(selector).click(), edit.open);
+            const edit = {
+                roleplay: { field: '#curEditTextarea', cancel: '.mes:has(#curEditTextarea) .mes_edit_cancel', start: () => target.locator('.mes_edit').first().tap() },
+                conversation: {
+                    field: '.sb-conversation-message-edit-textarea',
+                    cancel: '.sb-conversation-message.is-editing .sb-conversation-message-edit-cancel',
+                    start: () => target.evaluate(element => element.querySelector('.sb-conversation-message-edit').click()),
+                },
+            }[form.name];
+            await edit.start();
             await expect(page.locator(edit.field)).toBeVisible();
             await page.evaluate((selector) => document.querySelector(selector).click(), edit.cancel);
             await expect(page.locator(edit.field)).toHaveCount(0);
