@@ -9,11 +9,46 @@ const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const PANELS = [['Backend', '#sb-left-shell-toggle'], ['Customize', '#sb-right-shell-toggle']];
 
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+// Every test boots the app and opens a chat. When many workers share one server, that start alone can take most of the 30 s
+// default, and a test then times out in a step that is not slow.
+test.describe.configure({ timeout: 60_000 });
+
+const MOTION_ARGUMENTS = {
+    // The strips glide by a transition of their own when the bar that they sit above moves, and a message by a slide.
+    moving: '#toast-container, #sb-toast-overlay, #toast-container > .toast, #sb-toast-overlay > .toast',
+    messages: TOAST_SELECTOR,
+};
+
+/**
+ * Runs in the page. Runs each animation and transition of a message and of a strip to its end, and goes on until two frames in
+ * a row have nothing left to end, because the glide of a strip starts a frame after the bar moved. Returns what was left
+ * after the last frame, and how many messages are on screen. A spec that reads where a message rests does not need the 300 ms
+ * of its slide, and under load the waits of one spec add up past the limit of a test. A test of the glide never calls this
+ * while the glide runs.
+ */
+const finishMotion = async ({ moving, messages }) => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    let running = 0;
+    for (let quiet = 0, frames = 0; quiet < 2 && frames < 120; frames++) {
+        running = 0;
+        for (const node of document.querySelectorAll(moving)) {
+            for (const animation of node.getAnimations().filter(candidate => candidate.playState !== 'finished')) {
+                running += 1;
+                if (Number.isFinite(animation.effect.getComputedTiming().endTime)) {
+                    animation.finish();
+                }
+            }
+        }
+        quiet = running ? 0 : quiet + 1;
+        await nextFrame();
+    }
+    return { running, messages: document.querySelectorAll(messages).length };
+};
 
 /** Removes every message, including one that the app showed on its own. */
 async function clearMessages(page) {
     await page.evaluate(() => window.toastr.clear(undefined, { force: true }));
-    await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0);
+    await expect.poll(async () => (await page.evaluate(finishMotion, MOTION_ARGUMENTS)).messages).toBe(0);
 }
 
 /** A chat, with the toasts and the notifications at the bottom centre, where the composer is the bar that they sit above. */
@@ -65,9 +100,8 @@ const measure = page => page.evaluate(({ toast, note }) => {
     };
 }, { toast: TOAST_FORM_SELECTOR, note: NOTIFICATION_FORM_SELECTOR });
 
-/** Waits until no message is sliding in or out, so that a box that is read is the one it rests at. */
-const settled = page => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#toast-container > .toast, #sb-toast-overlay > .toast')]
-    .reduce((count, node) => count + node.getAnimations().filter(animation => animation.playState !== 'finished').length, 0))).toBe(0);
+/** Waits until no message or strip is moving, so that a box that is read is the one it rests at. */
+const settled = page => expect.poll(async () => (await page.evaluate(finishMotion, MOTION_ARGUMENTS)).running).toBe(0);
 
 async function showToast(page) {
     await page.evaluate(options => window.toastr.success('Probe toast', '', options), STAY);
@@ -169,14 +203,13 @@ for (const viewport of VIEWPORTS) {
                 await expect.poll(() => measure(page)).toMatchObject({ toast: expect.any(Number) });
                 const docked = await measure(page);
                 expect(docked.toast, 'a toast keeps 24px from the composer').toBe(docked.composer + 24);
-                await clearMessages(page);
-                await showNotification(page);
-                await expect.poll(() => measure(page)).toMatchObject({ note: docked.composer + 4 });
-                await clearMessages(page);
-                await showToast(page);
+                // The notification joins the toast, which stays where it is.
                 await showNotification(page);
                 await expect.poll(() => measure(page)).toMatchObject({ toast: docked.composer + 24 });
                 const dockedStack = await measure(page);
+                await clearMessages(page);
+                await showNotification(page);
+                await expect.poll(() => measure(page)).toMatchObject({ note: docked.composer + 4 });
                 await clearMessages(page);
 
                 await togglePanel(page, toggle, true);
@@ -184,17 +217,13 @@ for (const viewport of VIEWPORTS) {
                 await showToast(page);
                 // The strip's own edge is what clips the toast while it slides in, so it moves with the toast.
                 await expect.poll(() => measure(page)).toMatchObject({ toast: 24, overlay: 0 });
-                await clearMessages(page);
-
-                await showNotification(page);
-                await expect.poll(() => measure(page)).toMatchObject({ note: 4 });
-                await clearMessages(page);
-
-                await showToast(page);
                 await showNotification(page);
                 await expect.poll(() => measure(page)).toMatchObject({ toast: 24, overlay: 0 });
                 const stack = await measure(page);
                 expect(stack.between, 'the notification is as far beyond the toast as it is above the composer').toBe(dockedStack.between);
+                await clearMessages(page);
+                await showNotification(page);
+                await expect.poll(() => measure(page)).toMatchObject({ note: 4 });
                 await clearMessages(page);
 
                 // The composer is the docked bar again once the panel is gone.
