@@ -22,7 +22,7 @@ To find the entries for a file, search this document for its path. Every entry n
 | File | Every upstream-origin file that the entry changes, as a path, with the function, selector or block that carries the change in brackets. |
 | Area | The part of the product. At most 15 words. |
 | Divergence reason | Why SillyBunny must differ from upstream here. At most 50 words. |
-| Target seam | The SillyBunny modules that own the behaviour, or `none yet`. At most 40 words. |
+| Target seam | The SillyBunny modules that own the behaviour; `planned: <module>` for a module a planned change creates; `none: permanent hook (<reason>)` for a hook that stays in the upstream file; or `none yet` with the open question. At most 40 words. |
 | Adapter shape | What is in each upstream file because of this entry, so that a person can restore it after a conflict. At most 100 words, and 20 more for each upstream file after the fifth. |
 | Protecting tests | The tests that fail when the divergence is lost: at most ten paths, with a few words each. At most 80 words. |
 | Validation | The latest validation: its date and its commands or checks. At most 30 words. |
