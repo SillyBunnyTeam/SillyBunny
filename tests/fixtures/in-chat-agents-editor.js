@@ -54,6 +54,7 @@ export function agentFixture(overrides = {}) {
             promptTransformShowNotifications: true,
             promptTransformMode: 'rewrite',
             promptTransformMaxTokens: 8192,
+            promptTransformContextMessages: 0,
             ...overrides.postProcess,
         },
         companion: {

@@ -440,6 +440,8 @@ export function mountAgentDetail({
     );
     area(options, 'settings.directorCommentaryCustomVoices', t`Custom Voices`);
     area(options, 'settings.plotCompassObjective', t`Objective`);
+    text(options, 'settings.lengthTarget', t`Length Target`);
+    text(options, 'settings.targetLanguage', t`Target Language`);
     const tracker = group('tracker-builder', t`Tracker Builder`, 'chart-line');
     for (const [key, label] of [
         ['format', t`Format Example`],
@@ -475,6 +477,7 @@ export function mountAgentDetail({
     toggle(after, 'postProcess.promptTransformEnabled', t`Prompt Pass`);
     choice(after, 'postProcess.promptTransformMode', t`Mode`, [['rewrite', t`Rewrite`], ['append', t`Append`]]);
     spin(after, 'postProcess.promptTransformMaxTokens', t`Max Tokens`);
+    spin(after, 'postProcess.promptTransformContextMessages', t`Recent Messages`, { min: 0 });
     toggle(after, 'postProcess.promptTransformShowNotifications', t`Notifications`);
     toggle(after, 'conditions.runOnImpersonate', t`Run on Impersonation`);
     toggle(after, 'conditions.runOnCompanionOutputs', t`Run on Companion Outputs`);
