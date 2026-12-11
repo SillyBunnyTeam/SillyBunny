@@ -225,23 +225,28 @@ inEngines(() => {
             }
         });
 
+        // Each theme is a restyle and three measures, so the 56 themes run as a few tests that each fit the default limit.
+        const THEME_GROUPS = 4;
+        const groupSize = Math.ceil(BUNDLED_THEME_NAMES.length / THEME_GROUPS);
         for (const [size, viewport] of [['1440×900', DESKTOP], ['390×844', PHONE_WIDTH_WINDOW]]) {
-            test(`keeps its place in every bundled theme at ${size}`, async ({ page, baseURL }) => {
-                test.setTimeout(420_000);
-                await page.setViewportSize(viewport);
-                await openSeededConversation(page, baseURL);
+            for (let group = 0; group < THEME_GROUPS; group++) {
+                const themes = BUNDLED_THEME_NAMES.slice(group * groupSize, (group + 1) * groupSize);
+                test(`keeps its place in the bundled themes, part ${group + 1} of ${THEME_GROUPS}, at ${size}`, async ({ page, baseURL }) => {
+                    await page.setViewportSize(viewport);
+                    await openSeededConversation(page, baseURL);
 
-                for (const theme of BUNDLED_THEME_NAMES) {
-                    await selectTheme(page, theme);
-                    expectRestingPlace(await measure(await pointAt(page, IDS.wide)), `${IDS.wide} in ${theme} at ${size}`);
-                    const incoming = await measure(await pointAt(page, IDS.oneWord));
-                    expectRestingPlace(incoming, `${IDS.oneWord} in ${theme} at ${size}`);
-                    expect(allowedSides(incoming, 'after'), `${IDS.oneWord} in ${theme} at ${size}`).toContain(sideOf(incoming));
-                    const own = await measure(await pointAt(page, IDS.ownNarrow));
-                    expectRestingPlace(own, `${IDS.ownNarrow} in ${theme} at ${size}`);
-                    expect(allowedSides(own, 'before'), `${IDS.ownNarrow} in ${theme} at ${size}`).toContain(sideOf(own));
-                }
-            });
+                    for (const theme of themes) {
+                        await selectTheme(page, theme);
+                        expectRestingPlace(await measure(await pointAt(page, IDS.wide)), `${IDS.wide} in ${theme} at ${size}`);
+                        const incoming = await measure(await pointAt(page, IDS.oneWord));
+                        expectRestingPlace(incoming, `${IDS.oneWord} in ${theme} at ${size}`);
+                        expect(allowedSides(incoming, 'after'), `${IDS.oneWord} in ${theme} at ${size}`).toContain(sideOf(incoming));
+                        const own = await measure(await pointAt(page, IDS.ownNarrow));
+                        expectRestingPlace(own, `${IDS.ownNarrow} in ${theme} at ${size}`);
+                        expect(allowedSides(own, 'before'), `${IDS.ownNarrow} in ${theme} at ${size}`).toContain(sideOf(own));
+                    }
+                });
+            }
         }
     });
 

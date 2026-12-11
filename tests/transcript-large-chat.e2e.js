@@ -51,7 +51,7 @@ function summarise(durations) {
 
 for (const form of Object.values(FORMS)) {
     test(`${form.name}: a chat of ${COUNT} messages keeps Tab entry and arrow moves fast, with no layout for each message`, async ({ page, baseURL }, testInfo) => {
-        test.setTimeout(240_000);
+        test.setTimeout(120_000);
         const open = form.name === 'roleplay'
             ? () => form.open(page, baseURL, { messages: manyMessages(COUNT), renderAll: true })
             : () => form.open(page, baseURL, { messages: manyMessages(COUNT) });

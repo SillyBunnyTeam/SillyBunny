@@ -165,7 +165,7 @@ inEngines(() => {
         });
 
         test('Up from the first message reaches Show More, and the message above the old first one takes focus after the load', async ({ page, baseURL }) => {
-            test.setTimeout(180_000);
+            test.setTimeout(120_000);
             await roleplay.open(page, baseURL, { messages: manyMessages(140) });
             await focusTranscriptFromComposer(page, roleplay);
             await page.keyboard.press('Home');

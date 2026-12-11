@@ -283,8 +283,6 @@ inEngines(() => {
         const FIX = 'end it in route.fallback()';
 
         test('fails the test that made it, with the request and the way to fix it, and no other test', async ({ browserName }, testInfo) => {
-            test.setTimeout(180_000);
-
             const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('fail'), 'fail');
 
             for (const title of [WHILE_GOING_ON, LAST_STEP]) {
@@ -297,8 +295,6 @@ inEngines(() => {
         });
 
         test('only annotates the test that made it while the guard is set to report', async ({ browserName }, testInfo) => {
-            test.setTimeout(180_000);
-
             const outcomes = await runWriteEscapeFixture(browserName, testInfo.outputPath('report'), 'report');
 
             for (const title of [WHILE_GOING_ON, LAST_STEP]) {
@@ -322,7 +318,6 @@ inEngines(() => {
         const keyOf = title => `sbLateSave ${title}`;
 
         test('never reaches the server, whichever way the page and its context were made', async ({ browserName, request, baseURL }, testInfo) => {
-            test.setTimeout(300_000);
             assertIsolatedServer(baseURL, 'Support modules');
             const { storageState, extraHTTPHeaders } = testInfo.project.use;
             const use = { baseURL, storageState, extraHTTPHeaders };
@@ -347,7 +342,6 @@ inEngines(() => {
         const NEXT = 'the next spec of the worker finds the account as the first one found it';
 
         test('leaves the settings of the account of its worker as it found them', async ({ browserName, request, baseURL }, testInfo) => {
-            test.setTimeout(300_000);
             assertIsolatedServer(baseURL, 'Support modules');
             const { storageState, extraHTTPHeaders } = testInfo.project.use;
             const use = { baseURL, storageState, extraHTTPHeaders };
