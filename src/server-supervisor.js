@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
+import { areSameCanonicalPath } from './path-containment.js';
 import {
     applyServerPluginRelease,
     discardPreparedServerPluginRelease,
@@ -459,7 +460,7 @@ export async function runSupervisor({
 
                 const loaded = activation.startup?.plugins.some(plugin => (
                     plugin?.id === activatingPluginUpdate.expectedPluginId
-                    && path.resolve(String(plugin?.directoryPath ?? '')) === activatingPluginUpdate.pluginPath
+                    && areSameCanonicalPath(plugin?.directoryPath, activatingPluginUpdate.pluginPath)
                 ));
                 if (!loaded) {
                     const reason = activation.timedOut

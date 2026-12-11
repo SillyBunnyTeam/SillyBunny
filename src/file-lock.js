@@ -100,7 +100,7 @@ export function hasPendingAsyncLock(lockPath) {
 
 /**
  * Takes the cross-process lock of a file and blocks the thread while another process holds it,
- * for at most 5 seconds. The caller makes the directory of the lock file first.
+ * for at most 5 seconds by default. The caller makes the directory of the lock file first.
  * The lock is not reentrant: a second synchronous call from this process waits the full budget and throws ELOCKED,
  * while a synchronous call against an in-process async lock fails fast with ELOCKED.
  * @param {object} options
@@ -108,9 +108,14 @@ export function hasPendingAsyncLock(lockPath) {
  * @param {string} options.lockPath Lock file of that file.
  * @param {number} options.stale Age in ms after which another process may take the lock over.
  * @param {number} options.update Interval in ms at which the lock file is touched.
+ * @param {number} [options.maxWaitMs] Maximum time in ms to wait on retryable lock errors; defaults to SYNC_LOCK_MAX_WAIT_MS.
  * @returns {() => void} Release callback
  */
-export function lockFileSync({ filePath, lockPath, stale, update }) {
+export function lockFileSync({ filePath, lockPath, stale, update, maxWaitMs }) {
+    if (maxWaitMs !== undefined && (typeof maxWaitMs !== 'number' || !Number.isFinite(maxWaitMs) || maxWaitMs < 0)) {
+        throw new RangeError('maxWaitMs must be a non-negative finite number.');
+    }
+    const waitBudgetMs = maxWaitMs ?? SYNC_LOCK_MAX_WAIT_MS;
     const lockKey = toLockKey(lockPath);
     let release;
     let waitedMs = 0;
@@ -125,10 +130,10 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
             });
             break;
         } catch (error) {
-            if (!isRetryableLockError(error) || activeAsyncLockCounts.has(lockKey) || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
+            if (!isRetryableLockError(error) || activeAsyncLockCounts.has(lockKey) || waitedMs >= waitBudgetMs) {
                 throw error;
             }
-            const delayMs = Math.min(nextDelayMs, SYNC_LOCK_MAX_WAIT_MS - waitedMs);
+            const delayMs = Math.min(nextDelayMs, waitBudgetMs - waitedMs);
             Atomics.wait(syncWaitArray, 0, 0, delayMs);
             waitedMs += delayMs;
             nextDelayMs = Math.min(LOCK_RETRY_DELAY_MS, nextDelayMs + 5);

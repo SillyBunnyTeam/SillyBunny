@@ -5,7 +5,10 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { hasPendingAsyncLock, isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const lockfile = createRequire(import.meta.url)('proper-lockfile');
 
@@ -354,6 +357,45 @@ describe('lockFileSync', () => {
         });
     });
 
+    test('gives up immediately with ELOCKED when maxWaitMs is 0 without waiting', () => {
+        const directory = createDirectory();
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+        const holder = holdLockElsewhere(directory, 'store.json');
+
+        try {
+            expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: 0 }))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            holder();
+        }
+    });
+
+    test('caps waits to a positive custom maxWaitMs budget before throwing ELOCKED', () => {
+        const directory = createDirectory();
+        const waits = [];
+        jest.spyOn(Atomics, 'wait').mockImplementation((_array, _index, _value, delayMs) => {
+            waits.push(delayMs);
+            return 'timed-out';
+        });
+        const holder = holdLockElsewhere(directory, 'store.json');
+
+        try {
+            expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: 12 }))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waits).toEqual([5, 7]);
+        } finally {
+            holder();
+        }
+    });
+
+    test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, null, '10'])('rejects invalid maxWaitMs %p with RangeError without waiting', invalidMaxWaitMs => {
+        const directory = createDirectory();
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+
+        expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: invalidMaxWaitMs }))).toThrow(RangeError);
+        expect(waitSpy).not.toHaveBeenCalled();
+        expect(isFileLockHeld(path.join(directory, 'store.json.lock'))).toBe(false);
+    });
+
     test('two files in one directory hold their locks at once and release without error', () => {
         const directory = createDirectory();
 
@@ -443,5 +485,32 @@ describe('isFileLockHeld', () => {
         const releaseSecond = await secondPending;
         await releaseSecond();
         expect(hasPendingAsyncLock(options.lockPath)).toBe(false);
+    });
+});
+
+describe('proper-lockfile centralization', () => {
+    test('only src/file-lock.js loads proper-lockfile in src/', () => {
+        const srcRoot = path.join(repoRoot, 'src');
+        const loaders = [];
+        const walk = directory => {
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+                const entryPath = path.join(directory, entry.name);
+                if (entry.isDirectory()) {
+                    walk(entryPath);
+                    continue;
+                }
+                if (!/\.(?:js|mjs|cjs)$/.test(entry.name)) {
+                    continue;
+                }
+                const source = fs.readFileSync(entryPath, 'utf8')
+                    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+                if (/(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]proper-lockfile['"]/.test(source)) {
+                    loaders.push(path.relative(repoRoot, entryPath).split(path.sep).join('/'));
+                }
+            }
+        };
+
+        walk(srcRoot);
+        expect(loaders).toEqual(['src/file-lock.js']);
     });
 });
