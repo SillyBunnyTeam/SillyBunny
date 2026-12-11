@@ -28,8 +28,8 @@
 
 ## A check made before awaiting a lock is stale once the lock is held
 
-- **Rule:** Check again, once the lock is held, what a route checked before its `await`: pass `beforeSave` to `trySaveChat()`, or check in the lock callback. A delete unlists first, then awaits the same lock, and never gives up on `ELOCKED`.
-- **Why:** Other requests run while a route waits. A save that checked the list first writes back the file of a deleted chat.
+- **Rule:** Check again, once the lock is held, what a route checked before its `await`: pass `beforeSave` to `trySaveChat()`, or check in the lock callback. A delete unlists first, then awaits the same lock, and does not give up on an in-process holder.
+- **Why:** Other requests run while a route waits, so a save that checked the chat list first writes back the file of a deleted chat.
 - **Guard:** partial: `tests/conversation-chat-delete-save-race.test.js`, `tests/groups-edit-delete-race.test.js`. Nothing finds a new route with a check before its await.
 
 ## Order of two locks
