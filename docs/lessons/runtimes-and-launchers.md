@@ -64,8 +64,8 @@
 
 ## A conflicting stash pop resolves in simple-git
 
-- **Rule:** After a `git.stash(['pop', ...])`, check that the entry is gone before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. Pop the entry you created (`stash@{0}` after a check of its SHA), never the top of the stack unchecked.
-- **Why:** With a conflict git exits 1 and prints only to stdout. simple-git resolves, git keeps the entry and leaves conflict markers and unmerged index entries in the tree.
+- **Rule:** After `git.stash(['pop', ...])`, check that the entry is gone before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. If it stays, take the whole pop back out of the tree.
+- **Why:** On a conflict git exits 1 with output on stdout only, so simple-git resolves. The tree keeps markers and restored files, and a later `git stash apply` fails.
 - **Guard:** partial: `tests/server-admin-auto-stash.test.js` (real git, this one call site); no test finds another unchecked `git.stash()`.
 
 ## Runtime parity checks

@@ -1,4 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 const STASH_TOP = 'stash@{0}';
+const REGULAR_FILE_MODES = new Set(['100644', '100755']);
+const HASH_CHUNK_SIZE = 100;
+const CONFLICT_DETAIL = 'git stash pop stopped with a conflict';
 
 /**
  * Reads the commit a stash ref points to.
@@ -11,54 +17,142 @@ async function readStashSha(git, ref) {
     return String(sha ?? '').trim();
 }
 
-async function listConflictedPaths(git) {
-    const output = await git.raw(['diff', '--name-only', '--diff-filter=U', '-z']);
+async function listPaths(git, args) {
+    const output = await git.raw(args);
     return String(output ?? '').split('\0').filter(Boolean);
 }
 
 /**
- * Puts every path that a failed `git stash pop` left unmerged back to the checked-out commit and clears the index.
- * Untracked files that the pop restored stay, because deleting them could lose a change.
+ * Lists every path that `git status` reports, including untracked files.
  * @param {import('simple-git').SimpleGit} git
- * @returns {Promise<string[]>} The paths that were unmerged.
+ * @returns {Promise<Set<string>>}
  */
-async function discardConflictedPaths(git) {
-    const conflicted = await listConflictedPaths(git);
-    if (!conflicted.length) {
-        return conflicted;
-    }
-
-    // A path that HEAD lacks (the update deleted it) holds the stash's version without markers, so it is left alone.
-    const restorable = [];
-    for (const conflictedPath of conflicted) {
-        const inHead = await git.raw(['cat-file', '-e', `HEAD:${conflictedPath}`]).then(() => true, () => false);
-        if (inHead) {
-            restorable.push(`:(literal)${conflictedPath}`);
+async function readDirtyPaths(git) {
+    const tokens = await listPaths(git, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+    const paths = new Set();
+    for (let index = 0; index < tokens.length; index++) {
+        paths.add(tokens[index].slice(3));
+        // A rename or copy entry is followed by the path it came from.
+        if ((tokens[index][0] === 'R' || tokens[index][0] === 'C') && tokens[index + 1]) {
+            paths.add(tokens[++index]);
         }
     }
-    if (restorable.length) {
-        await git.raw(['checkout', 'HEAD', '--', ...restorable]);
-    }
-    await git.raw(['reset', '-q']);
+    return paths;
+}
 
-    const remaining = await listConflictedPaths(git);
-    if (remaining.length) {
-        throw new Error(`Conflicted files remain after cleanup: ${remaining.join(', ')}`);
+/**
+ * Takes every tracked path that a failed `git stash pop` changed back to HEAD, and clears those paths in the index.
+ * The stash entry still holds each of these changes.
+ * @param {import('simple-git').SimpleGit} git
+ * @param {Set<string>} dirtyBefore Paths that were already changed before the pop. Git refuses to overwrite them, so they are not the pop's.
+ * @returns {Promise<{ touched: boolean, conflicted: boolean }>}
+ */
+async function rollBackTrackedPaths(git, dirtyBefore) {
+    const unmerged = (await listPaths(git, ['diff', '--name-only', '--diff-filter=U', '-z'])).filter(file => !dirtyBefore.has(file));
+    const changed = [
+        ...await listPaths(git, ['diff', '--name-only', '-z', 'HEAD']),
+        ...await listPaths(git, ['diff', '--cached', '--name-only', '-z']),
+    ];
+    const paths = [...new Set([...unmerged, ...changed])].filter(file => !dirtyBefore.has(file));
+    if (!paths.length) {
+        return { touched: false, conflicted: false };
     }
-    return conflicted;
+
+    // A path that HEAD lacks (the update deleted it) holds the stash's version without markers, so it is not restored.
+    const inHead = [];
+    for (const changedPath of paths) {
+        if (await git.raw(['cat-file', '-e', `HEAD:${changedPath}`]).then(() => true, () => false)) {
+            inHead.push(`:(literal)${changedPath}`);
+        }
+    }
+    if (inHead.length) {
+        await git.raw(['checkout', 'HEAD', '--', ...inHead]);
+    }
+    await git.raw(['reset', '-q', '--', ...paths.map(changedPath => `:(literal)${changedPath}`)]);
+
+    const remaining = (await listPaths(git, ['diff', '--name-only', '--diff-filter=U', '-z'])).filter(file => !dirtyBefore.has(file));
+    if (remaining.length) {
+        throw new Error(`Conflicted files remain after the rollback: ${remaining.join(', ')}`);
+    }
+    return { touched: true, conflicted: unmerged.length > 0 };
+}
+
+function removeEmptyParents(root, file) {
+    let directory = path.dirname(file);
+    while (directory !== root && directory.startsWith(root + path.sep)) {
+        try {
+            fs.rmdirSync(directory);
+        } catch {
+            return;
+        }
+        directory = path.dirname(directory);
+    }
+}
+
+/**
+ * Removes the untracked files that a failed pop restored, when each is byte-identical to its blob in the entry.
+ * A file that differs, is tracked, is not a regular file, or existed before the pop stays.
+ * @param {import('simple-git').SimpleGit} git
+ * @param {string} sha
+ * @param {Set<string>} dirtyBefore
+ * @returns {Promise<number>} The number of files removed.
+ */
+async function removeRestoredUntrackedFiles(git, sha, dirtyBefore) {
+    if (!await readStashSha(git, `${sha}^3`)) {
+        return 0;
+    }
+
+    const root = path.resolve(String(await git.revparse(['--show-toplevel'])).trim());
+    const untrackedNow = new Set(await listPaths(git, ['ls-files', '--others', '--full-name', '-z']));
+    const candidates = [];
+    for (const token of await listPaths(git, ['ls-tree', '-r', '-z', '--full-name', `${sha}^3`])) {
+        const tab = token.indexOf('\t');
+        const [mode, , oid] = token.slice(0, tab).split(' ');
+        const file = token.slice(tab + 1);
+        if (REGULAR_FILE_MODES.has(mode) && untrackedNow.has(file) && !dirtyBefore.has(file)) {
+            candidates.push({ file, oid, absolute: path.join(root, ...file.split('/')) });
+        }
+    }
+
+    // lstat keeps a symlink out of the list: hash-object would hash its target, not the link.
+    const files = candidates.filter(({ absolute }) => fs.lstatSync(absolute, { throwIfNoEntry: false })?.isFile());
+    let removed = 0;
+    for (let start = 0; start < files.length; start += HASH_CHUNK_SIZE) {
+        const chunk = files.slice(start, start + HASH_CHUNK_SIZE);
+        const hashes = String(await git.raw(['hash-object', '--', ...chunk.map(({ absolute }) => absolute)])).split('\n');
+        for (const [index, candidate] of chunk.entries()) {
+            if (hashes[index]?.trim() === candidate.oid) {
+                fs.rmSync(candidate.absolute);
+                removeEmptyParents(root, candidate.absolute);
+                removed++;
+            }
+        }
+    }
+    return removed;
 }
 
 /**
  * Applies the entry this operation created, and nothing else.
+ * When the pop fails, the entry stays and every change the pop wrote is taken out of the tree again, so a later
+ * `git stash apply` of the entry behaves as on the clean, updated checkout.
  * @param {import('simple-git').SimpleGit} git
  * @param {string} sha The stash commit to restore.
  * @param {string} reason Names the step, for the log and the warning.
  * @returns {Promise<{ warning: string | null, conflictsRemain: boolean }>}
  */
 async function restoreEntry(git, sha, reason) {
-    const keptNote = `Your changes remain in git stash as ${sha}.`;
-    const fail = (detail, conflictsRemain = false) => {
-        const warning = `Auto-stashed changes could not be restored ${reason}: ${detail.replace(/[.\s]+$/, '')}. ${keptNote}`;
+    /**
+     * @param {string} detail
+     * @param {{ conflictsRemain?: boolean, conflicted?: boolean, remaining?: string[] }} [options]
+     */
+    const fail = (detail, { conflictsRemain = false, conflicted = false, remaining = [] } = {}) => {
+        let warning = `Auto-stashed changes could not be restored ${reason}: ${detail.replace(/[.\s]+$/, '')}. Your changes remain in git stash as ${sha}.`;
+        if (conflicted) {
+            warning += ' Applying it conflicts with the new version.';
+        }
+        if (remaining.length) {
+            warning += ` These files remain in the tree: ${remaining.join(', ')}.`;
+        }
         console.warn(warning);
         return { warning, conflictsRemain };
     };
@@ -68,6 +162,7 @@ async function restoreEntry(git, sha, reason) {
             return fail('the newest git stash entry is not the one this operation created');
         }
 
+        const dirtyBefore = await readDirtyPaths(git);
         // simple-git resolves when git exits 1 on a conflict, so a dropped entry is the only proof of a clean restore.
         const popError = await git.stash(['pop', STASH_TOP]).then(() => null, error => error);
         if (await readStashSha(git, STASH_TOP) !== sha) {
@@ -75,16 +170,26 @@ async function restoreEntry(git, sha, reason) {
             return { warning: null, conflictsRemain: false };
         }
 
-        let detail = popError ? popError.message : 'git stash pop stopped with a conflict';
+        let rollback;
         try {
-            const discarded = await discardConflictedPaths(git);
-            if (discarded.length) {
-                detail = `${detail.replace(/[.\s]+$/, '')}. Conflicted files were reset to the checked-out version: ${discarded.join(', ')}`;
-            }
-        } catch (cleanupError) {
-            return fail(`${detail.replace(/[.\s]+$/, '')}. Conflict markers could not be cleared: ${cleanupError.message}`, true);
+            rollback = await rollBackTrackedPaths(git, dirtyBefore);
+        } catch (rollbackError) {
+            return fail(`${popError?.message ?? CONFLICT_DETAIL}. Conflict markers could not be cleared: ${rollbackError.message}`, { conflictsRemain: true });
         }
-        return fail(detail);
+
+        let removed = 0;
+        try {
+            removed = await removeRestoredUntrackedFiles(git, sha, dirtyBefore);
+        } catch (removeError) {
+            console.warn(`Restored untracked files could not be removed after the failed stash pop: ${removeError.message}`);
+        }
+
+        let remaining = [];
+        if (rollback.touched || removed) {
+            remaining = [...await readDirtyPaths(git).catch(() => new Set())].filter(file => !dirtyBefore.has(file));
+        }
+        // git prints its whole conflict report as the error text, which is too long for a warning.
+        return fail(rollback.conflicted ? CONFLICT_DETAIL : (popError?.message ?? CONFLICT_DETAIL), { conflicted: rollback.conflicted, remaining });
     } catch (error) {
         return fail(error.message);
     }

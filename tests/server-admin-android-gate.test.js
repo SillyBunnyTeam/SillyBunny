@@ -118,7 +118,10 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
                 if (!state.stashed) {
                     return '';
                 }
-                return args[2] === 'stash@{0}' ? (state.stashTop ?? STASH_SHA) : STASH_SHA;
+                if (args[2] === 'stash@{0}') {
+                    return state.stashTop ?? STASH_SHA;
+                }
+                return args[2] === 'refs/stash' ? STASH_SHA : '';
             }
             if (args[0] === '--verify' && args[1] === '--quiet') {
                 return resolveCommit(args[2]);
@@ -171,6 +174,8 @@ function createRepository({ branch = LOCAL_BRANCH, dirty = false, required = '2\
                 case 'diff':
                     return state.conflictedPaths.map(conflictedPath => `${conflictedPath}\0`).join('');
                 case 'cat-file':
+                    return '';
+                case 'status':
                     return '';
                 case 'reset':
                     if (state.resetError) {
@@ -335,11 +340,11 @@ function getRevparseOrders() {
 }
 
 function getMutationRawCalls() {
-    return fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff');
+    return fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff' && args[0] !== 'status');
 }
 
 function getFirstMutationRawOrder() {
-    const index = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff');
+    const index = fixture.git.raw.mock.calls.findIndex(([args]) => args[0] !== 'rev-list' && args[0] !== 'ls-tree' && args[0] !== 'diff' && args[0] !== 'status');
     return index >= 0 ? fixture.git.raw.mock.invocationCallOrder[index] : undefined;
 }
 
@@ -616,7 +621,7 @@ describe('server admin Android update gate', () => {
         expect(fixture.git.show).not.toHaveBeenCalled();
         expect(getRevparseCalls()).toHaveLength(8);
         expect(fixture.git.revparse.mock.calls.filter(([args]) => args.length === 1)).toEqual([]);
-        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'diff')).toEqual([[['merge', '--ff-only', TRACKING_BRANCH]]]);
+        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'rev-list' && args[0] !== 'diff' && args[0] !== 'status')).toEqual([[['merge', '--ff-only', TRACKING_BRANCH]]]);
         expectStashRoundTrip();
         expect(getGitCalls()).toEqual([
             ['checkIsRepo'],
@@ -633,6 +638,7 @@ describe('server admin Android update gate', () => {
             ['fetch'],
             ['raw', ['merge', '--ff-only', TRACKING_BRANCH]],
             ['revparse', ['-q', '--verify', 'stash@{0}']],
+            ['raw', ['status', '--porcelain=v1', '-z', '--untracked-files=all']],
             ['stash', ['pop', 'stash@{0}']],
             ['revparse', ['-q', '--verify', 'stash@{0}']],
             ['checkIsRepo'],
@@ -767,7 +773,7 @@ describe('server admin Android branch-switch gate', () => {
         expect(fixture.git.show).not.toHaveBeenCalled();
         expect(getRevparseCalls()).toEqual([[['--abbrev-ref', 'HEAD']]]);
         expect(fixture.git.fetch).not.toHaveBeenCalled();
-        expect(fixture.git.raw.mock.calls).toEqual(rawCalls);
+        expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] !== 'status')).toEqual(rawCalls);
         expect(fixture.git.checkout.mock.calls).toEqual(checkoutCalls);
         expectStashRoundTrip();
         expect(getGitCalls()).toEqual([
@@ -781,6 +787,7 @@ describe('server admin Android branch-switch gate', () => {
             ...rawCalls.map(([args]) => ['raw', args]),
             ...checkoutCalls.map(([checkoutBranch]) => ['checkout', checkoutBranch]),
             ['revparse', ['-q', '--verify', 'stash@{0}']],
+            ['raw', ['status', '--porcelain=v1', '-z', '--untracked-files=all']],
             ['stash', ['pop', 'stash@{0}']],
             ['revparse', ['-q', '--verify', 'stash@{0}']],
         ]);
@@ -1162,7 +1169,7 @@ describe('server admin git runs', () => {
     test.each([
         ['/update', {}, undefined],
         ['/switch-branch', { branch: 'release', autoStash: true }, false],
-    ])('%s resets conflicted files after a conflicting pop and reports the stash SHA', async (route, body, stashRestored) => {
+    ])('%s takes a conflicting pop back out of the tree and reports the stash SHA', async (route, body, stashRestored) => {
         fixture = createRepository({ dirty: true, required: '1\n' });
         fixture.state.stashPopError = new Error('stash conflict');
         fixture.state.conflictedPaths = ['src/boot.js'];
@@ -1170,8 +1177,8 @@ describe('server admin git runs', () => {
         const response = await invoke(route, body);
 
         expect(response.statusCode).toBe(202);
-        expect(response.body.stashPopWarning).toContain(STASH_SHA);
-        expect(response.body.stashPopWarning).toContain('src/boot.js');
+        expect(response.body.stashPopWarning).toContain(`Your changes remain in git stash as ${STASH_SHA}.`);
+        expect(response.body.stashPopWarning).toContain('Applying it conflicts with the new version.');
         expect(fixture.state.discardedPaths).toEqual([':(literal)src/boot.js']);
         expect(fixture.state.conflictedPaths).toEqual([]);
         expect(fixture.state.stashed).toBe(true);
