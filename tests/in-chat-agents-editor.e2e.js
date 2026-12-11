@@ -658,6 +658,37 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
     expect(agentLabels).toEqual({ title: 'Agent Properties', close: 'Close Agent Properties' });
 });
 
+test('Recent Messages follows the Prompt Pass, and each template shows only its own option', async ({ page, baseURL }) => {
+    const editor = await setup(page, baseURL, 1440);
+    const field = path => editor.detail.locator(`[data-sb-editor-field="${path}"]`);
+    const count = field('postProcess.promptTransformContextMessages');
+
+    await editor.open('post');
+    await expect(count).toBeHidden();
+    await field('postProcess.promptTransformEnabled').locator('input').check();
+    await expect(count).toBeVisible();
+    await count.locator('input').fill('4');
+    await count.locator('input').blur();
+    await expect(count.locator('input')).toHaveValue('4');
+    await expect(field('settings.lengthTarget')).toHaveCount(1);
+    await expect(field('settings.lengthTarget')).toBeHidden();
+    await expect(field('settings.targetLanguage')).toBeHidden();
+    await editor.discard.click();
+    await editor.back();
+
+    await editor.open('length');
+    await expect(count).toBeVisible();
+    await expect(field('settings.lengthTarget').locator('input')).toHaveValue('QA length');
+    await expect(field('settings.targetLanguage')).toBeHidden();
+    await editor.back();
+
+    await editor.open('translator');
+    await expect(field('settings.targetLanguage').locator('input')).toHaveValue('QA language');
+    await expect(field('settings.lengthTarget')).toBeHidden();
+    await editor.back();
+    expect(editor.saves()).toHaveLength(0);
+});
+
 for (const width of [1440, 768, 390, 360]) {
     test(
         `${width}px every agent fixture renders the specified groups without overflow`,
