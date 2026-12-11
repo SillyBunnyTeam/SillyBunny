@@ -537,7 +537,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(248, 252, 248, 0.93)',
         },
         oldCss: '184bdae79196c0',
-        newCss: '184bdae79196c0',
+        newCss: '70027991e607d',
     },
     Lavender: {
         old: {
@@ -1364,6 +1364,31 @@ export const REVISED_THEMES = Object.freeze({
         oldCss: '1900156e9e2816',
         newCss: '1900156e9e2816',
     },
+    Verdant: {
+        old: {
+            main_text_color: 'rgba(235, 245, 235, 1)',
+            italics_text_color: 'rgba(100, 255, 130, 1)',
+            underline_text_color: 'rgba(80, 220, 100, 1)',
+            quote_text_color: 'rgba(150, 255, 170, 1)',
+            blur_tint_color: 'rgba(15, 25, 18, 0.8)',
+            chat_tint_color: 'rgba(10, 20, 15, 0.87)',
+            user_mes_blur_tint_color: 'rgba(20, 45, 30, 0.8)',
+            bot_mes_blur_tint_color: 'rgba(13, 33, 17, 0.68)',
+            shadow_color: 'rgba(0, 50, 20, 0.4)',
+            border_color: 'rgba(60, 180, 80, 0.5)',
+        },
+        text: {
+            main_text_color: 'rgba(235, 245, 235, 1)',
+            italics_text_color: 'rgba(100, 255, 130, 1)',
+            underline_text_color: 'rgba(80, 220, 100, 1)',
+            quote_text_color: 'rgba(150, 255, 170, 1)',
+            chat_tint_color: 'rgba(10, 20, 15, 0.87)',
+            user_mes_blur_tint_color: 'rgba(20, 45, 30, 0.8)',
+            bot_mes_blur_tint_color: 'rgba(13, 33, 17, 0.68)',
+        },
+        oldCss: '14c758762c3550',
+        newCss: '127ef4caaf85a7',
+    },
     'Verdant Light': {
         old: {
             main_text_color: 'rgba(70, 85, 70, 1)',
@@ -1387,6 +1412,6 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(242, 252, 245, 0.96)',
         },
         oldCss: '6b10bb5a09748',
-        newCss: '6b10bb5a09748',
+        newCss: '4c16f5bd4c4fa',
     },
 });

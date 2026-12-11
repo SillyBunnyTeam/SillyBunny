@@ -153,6 +153,38 @@ describe('revised theme text colors: matching', () => {
     });
 });
 
+describe('revised theme text colors: the field focus edge', () => {
+    const fixture = name => readJson(new URL(`./fixtures/stale-bundled-themes/field-focus-edge/${name}.json`, import.meta.url));
+    // The saved palette of the last release. A palette saved by revision 1 already carries the new text colors, and the repair has run for it.
+    const OLDER_COPIES = [
+        ['Verdant', 'Verdant (release)'],
+        ['Verdant Light', 'Verdant Light (release)'],
+        ['Hacker-Terminal-Light', 'Hacker-Terminal-Light (release)'],
+    ];
+
+    test.each(OLDER_COPIES)('a user of the older %s (%s) gets the CSS with the ring as the field edge', (name, copy) => {
+        const old = fixture(copy);
+        const plan = planThemeTextRepair({ themeName: name, palette: paletteOf(old), customCss: old.custom_css, themes: [bundled(name)] });
+
+        expect(plan.css).toBe(bundled(name).custom_css);
+        expect(plan.css).toContain('border-color: var(--sb-entry-focus-border) !important;');
+    });
+
+    test.each(OLDER_COPIES)('a user who edited the CSS of the older %s (%s) keeps it', (name, copy) => {
+        const old = fixture(copy);
+        const plan = planThemeTextRepair({ themeName: name, palette: paletteOf(old), customCss: `${old.custom_css}\nbody { color: red; }`, themes: [bundled(name)] });
+
+        expect(plan.css).toBeNull();
+    });
+
+    test.each(OLDER_COPIES)('a user who changed the saved palette of the older %s (%s) is left alone', (name, copy) => {
+        const old = fixture(copy);
+        const palette = { ...paletteOf(old), border_color: 'rgba(1, 2, 3, 0.5)' };
+
+        expect(planThemeTextRepair({ themeName: name, palette, customCss: old.custom_css, themes: [bundled(name)] })).toBeNull();
+    });
+});
+
 describe('revised theme text colors: the data', () => {
     test('has an entry for every managed theme that is still selected under its own name, and for no other', () => {
         const managed = managedThemeNames();

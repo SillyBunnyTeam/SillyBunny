@@ -2033,7 +2033,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `default/config.yaml`; `default/content/index.json` [world, character and sprites lists]; `default/content/settings.json` [default theme palette, `sb_theme_text_revision`, `reduced_motion`]; `default/content/themes/*.json` [revised text colours] |
+| File | `default/config.yaml`; `default/content/index.json` [world, character and sprites lists]; `default/content/settings.json` [default theme palette, `sb_theme_text_revision`, `reduced_motion`]; `default/content/themes/*.json` [revised text colours, field focus edge] |
 | Area | Install defaults and bundled content. |
 | Divergence reason | SillyBunny ships fork defaults, agents, presets and settings, and keeps install-time migration and reset behaviour. `index.json` registers `Libadwaita Dark` and `Libadwaita Light`; `settings.json` makes `Libadwaita Dark` the default theme and sets `reduced_motion` to `false`. |
 | Target seam | `src/server-init.js`; `src/endpoints/content-manager.js`; `src/sillybunny-managed-content.js` with its manifest `default/content/sillybunny-managed.json`; bundled-template update helpers; `public/scripts/sillybunny-theme-revisions.js` (applied theme colours). |

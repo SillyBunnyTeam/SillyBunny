@@ -261,3 +261,57 @@ describe('bundled theme revisions that only pre-release builds shipped', () => {
         expect(fs.readFileSync(targetPath, 'utf8')).toBe(userContent);
     });
 });
+
+describe('bundled themes whose field focus edge takes the focus ring', () => {
+    const fixtureDirectory = path.join(testsDirectory, 'fixtures', 'stale-bundled-themes', 'field-focus-edge');
+    const fixture = name => fs.readFileSync(path.join(fixtureDirectory, `${name}.json`));
+    const bundled = name => fs.readFileSync(path.join(bundledThemesDirectory, `${name}.json`));
+    const THEMES = ['Verdant', 'Verdant Light', 'Hacker-Terminal-Light'];
+    // The copy of the last release, and the one of revision 1 of the text colours (on staging, not yet released).
+    const OLDER_COPIES = [
+        ['Verdant', 'Verdant (release)'],
+        ['Verdant Light', 'Verdant Light (release)'],
+        ['Verdant Light', 'Verdant Light (revision 1)'],
+        ['Hacker-Terminal-Light', 'Hacker-Terminal-Light (release)'],
+        ['Hacker-Terminal-Light', 'Hacker-Terminal-Light (revision 1)'],
+    ];
+
+    test.each(THEMES)('a new install seeds the bundled %s with the ring as its field edge', async (name) => {
+        const directories = makeThemesDirectory();
+        const folder = path.join(bundledThemesDirectory, '..');
+        const index = THEMES.map(theme => ({ filename: `themes/${theme}.json`, type: 'theme', folder }));
+
+        // A content directory without a manifest manages no card, so only the themes are seeded.
+        const managedDirectory = fs.mkdtempSync(path.join(directories.root, 'no-manifest-'));
+
+        await contentManager.seedContentForUser(index, directories, [], { managedDirectory });
+
+        const seeded = fs.readFileSync(path.join(directories.themes, `${name}.json`));
+        expect(sha256(seeded)).toBe(sha256(bundled(name)));
+        expect(JSON.parse(seeded.toString('utf8')).custom_css).toContain('border-color: var(--sb-entry-focus-border) !important;');
+    });
+
+    test.each(OLDER_COPIES)('replaces an unmodified older copy of %s (%s) with the bundled theme', (name, copy) => {
+        const directories = makeThemesDirectory();
+        const targetPath = path.join(directories.themes, `${name}.json`);
+        fs.writeFileSync(targetPath, fixture(copy));
+
+        contentManager.reconcileManagedBundledThemes(directories);
+
+        expect(sha256(fs.readFileSync(targetPath))).toBe(sha256(bundled(name)));
+        expect(sha256(fixture(copy))).not.toBe(sha256(bundled(name)));
+    });
+
+    test.each(OLDER_COPIES)('leaves an edited older copy of %s (%s) untouched', (name, copy) => {
+        const directories = makeThemesDirectory();
+        const targetPath = path.join(directories.themes, `${name}.json`);
+        const edited = JSON.parse(fixture(copy).toString('utf8'));
+        edited.italics_text_color = 'rgba(200, 120, 90, 0.5)';
+        const userContent = `${JSON.stringify(edited, null, 4)}\n`;
+        fs.writeFileSync(targetPath, userContent);
+
+        contentManager.reconcileManagedBundledThemes(directories);
+
+        expect(fs.readFileSync(targetPath, 'utf8')).toBe(userContent);
+    });
+});
