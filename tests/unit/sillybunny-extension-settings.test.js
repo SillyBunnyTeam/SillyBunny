@@ -545,10 +545,12 @@ describe('third-party extension settings', () => {
         }
     });
 
-    test('opening a row keeps a control in the drawer header reachable and hides only the title and the chevron, whichever element is the drawer', async () => {
+    test('opening a row keeps a visible control in a third-party drawer header reachable, strips outer button semantics and hides built-in or hidden-control headers', async () => {
         const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
-        const header = (title, slug) => `<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>${title}</b><i id="${slug}-popout" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`;
+        const header = (title, slug) => `<div class="inline-drawer-toggle inline-drawer-header interactable" role="button" tabindex="0" aria-expanded="false"><div class="flex-container"><b>${title}</b><i id="${slug}-popout" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`;
         const plainHeader = '<div class="inline-drawer-toggle inline-drawer-header"><b>QA Plain Header</b><a class="notes-link" href="#help"><span>?</span></a><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const hiddenControlHeader = '<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>QA Hidden Control</b><input type="hidden" value="1"><button type="button" style="display:none">Hidden</button></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const summarizeHeader = '<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>Summarize</b><i id="summaryExtensionPopoutButton" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
         const content = '<div class="inline-drawer-content" style="display:none"><label class="checkbox_label"><input type="checkbox"><span>On</span></label></div>';
         const extDom = DEFAULT_TABS_DOM.replace(
             '<div id="extensions_settings"></div>',
@@ -556,6 +558,8 @@ describe('third-party extension settings', () => {
                 <div id="qa-wrapped-container" class="extension_container"><div class="inline-drawer">${header('QA Wrapped', 'qa-wrapped')}${content}</div></div>
                 <div id="qa-own-container" class="inline-drawer">${header('QA Own', 'qa-own')}${content}</div>
                 <div id="qa-plain-container" class="extension_container"><div class="inline-drawer">${plainHeader}${content}</div></div>
+                <div id="qa-hidden-control-container" class="extension_container"><div class="inline-drawer">${hiddenControlHeader}${content}</div></div>
+                <div id="summarize_container" class="extension_container"><div id="memory_settings"><div class="inline-drawer">${summarizeHeader}${content}</div></div></div>
             </div>`,
         );
 
@@ -573,6 +577,10 @@ describe('third-party extension settings', () => {
                 expect(toggle.hidden).toBe(false);
                 expect(popout.closest('[hidden]')).toBeNull();
                 expect(toggle.dataset.sbDetailHeader).toBe('controls');
+                expect(toggle.hasAttribute('role')).toBe(false);
+                expect(toggle.hasAttribute('tabindex')).toBe(false);
+                expect(toggle.hasAttribute('aria-expanded')).toBe(false);
+                expect(toggle.classList.contains('interactable')).toBe(false);
                 expect(toggle.querySelector('b').hasAttribute('data-sb-detail-title')).toBe(true);
                 expect(popout.hasAttribute('data-sb-detail-title')).toBe(false);
 
@@ -580,11 +588,36 @@ describe('third-party extension settings', () => {
                 await loaded.flush();
             }
 
+            document.getElementById('qa-wrapped-popout').remove();
+            document.querySelector('[data-sb-subpage-row="qa-wrapped-container"]').click();
+            await loaded.flush();
+            const wrappedToggle = document.querySelector('#qa-wrapped-container .inline-drawer-toggle');
+            expect(wrappedToggle.hidden).toBe(true);
+            expect(wrappedToggle.hasAttribute('data-sb-detail-header')).toBe(false);
+            expect(wrappedToggle.querySelector('[data-sb-detail-title]')).toBeNull();
+            document.querySelector('.sb-subpage-back')?.click();
+            await loaded.flush();
+
+            for (const rowId of ['qa-plain-container', 'qa-hidden-control-container', 'summarize_container']) {
+                document.querySelector(`[data-sb-subpage-row="${rowId}"]`).click();
+                await loaded.flush();
+                const toggle = document.querySelector(`#${rowId} .inline-drawer-toggle`);
+                expect(toggle.hidden).toBe(true);
+                expect(toggle.hasAttribute('data-sb-detail-header')).toBe(false);
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+
+            const addedButton = document.createElement('button');
+            addedButton.type = 'button';
+            addedButton.id = 'qa-plain-added';
+            addedButton.textContent = 'Act';
+            document.querySelector('#qa-plain-container .inline-drawer-toggle').append(addedButton);
             document.querySelector('[data-sb-subpage-row="qa-plain-container"]').click();
             await loaded.flush();
-            const plain = document.querySelector('#qa-plain-container .inline-drawer-toggle');
-            expect(plain.hidden).toBe(true);
-            expect(plain.hasAttribute('data-sb-detail-header')).toBe(false);
+            const revealedToggle = document.querySelector('#qa-plain-container .inline-drawer-toggle');
+            expect(revealedToggle.hidden).toBe(false);
+            expect(revealedToggle.dataset.sbDetailHeader).toBe('controls');
         } finally {
             loaded.cleanup();
         }

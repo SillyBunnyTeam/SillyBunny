@@ -380,6 +380,25 @@ export function readDrawerTitle(drawer) {
     return readOwnText(findDrawerTitleElement(toggle));
 }
 
+const DRAWER_NON_TITLE_SELECTOR = 'a, button, input, select, textarea, [role="button"], .menu_button, .right_menu_button';
+
+/**
+ * Whether `element` sits inside a link or control beneath `root`, excluding `root` itself because an extension toggle
+ * can be authored as a `<button>`.
+ *
+ * @param {Element|null} element
+ * @param {HTMLElement} root
+ * @returns {boolean}
+ */
+function isInsideNonTitle(element, root) {
+    for (let cursor = element; cursor && cursor !== root; cursor = cursor.parentElement) {
+        if (cursor.matches(DRAWER_NON_TITLE_SELECTOR)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * The element of a drawer toggle that says the extension's name.
  *
@@ -392,28 +411,35 @@ export function readDrawerTitle(drawer) {
  * @returns {HTMLElement}
  */
 export function findDrawerTitleElement(toggle) {
-    const wrapper = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
-    const named = wrapper?.matches('b, h3, h4') ? wrapper : findLeadingNameElement(wrapper ?? toggle);
+    const named = findLeadingNameElement(toggle);
+    if (named instanceof HTMLElement) {
+        return named;
+    }
 
-    return named ?? wrapper ?? toggle;
+    const wrapper = [...toggle.querySelectorAll(':scope > span')]
+        .find(span => !span.matches(DRAWER_NON_TITLE_SELECTOR) && readOwnText(span).length > 0) ?? null;
+
+    return wrapper ?? toggle;
 }
 
 /**
- * The first bold or heading element of a root, when no text outside a link stands before it and it is not part of a link. A help marker
- * `<a><b>?</b></a>` and a tag in the middle of a name (`Name <strong>(beta)</strong>`) are not the name.
+ * The first bold or heading element of a root, when no text outside a link or control stands before it and it is not
+ * part of a link or control. A help marker `<a><b>?</b></a>`, a leading button, and a tag in the middle of a name
+ * (`Name <strong>(beta)</strong>`) are not the name.
  *
  * @param {HTMLElement} root
  * @returns {HTMLElement|null}
  */
 function findLeadingNameElement(root) {
-    const first = [...root.querySelectorAll('b, strong, h3, h4')].find(element => !element.closest('a'));
+    const first = [...root.querySelectorAll('b, strong, h3, h4')]
+        .find(element => !isInsideNonTitle(element, root) && readOwnText(element).length > 0);
     if (!first) {
         return null;
     }
 
     const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node && first.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING; node = texts.nextNode()) {
-        if (node.nodeValue?.trim() && !node.parentElement?.closest('a')) {
+        if (node.nodeValue?.trim() && !isInsideNonTitle(node.parentElement, root)) {
             return null;
         }
     }
@@ -424,22 +450,18 @@ function findLeadingNameElement(root) {
 /**
  * The text an element shows under its own name.
  *
- * A title often carries a help marker (an anchor wrapping a `?` glyph) that documents the card
- * rather than naming it. Reading it into the label puts a stray character after the name that the
- * page then repeats in every list row, so links are left out.
+ * A title often carries a help marker (an anchor wrapping a `?` glyph) or sits beside a header control that documents
+ * or acts on the card rather than naming it, so links and interactive controls are left out.
  *
  * @param {HTMLElement} element
  * @returns {string}
  */
 function readOwnText(element) {
     let text = '';
-    for (const node of element.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        if (!isInsideNonTitle(node.parentElement, element)) {
             text += node.nodeValue ?? '';
-            continue;
-        }
-        if (node instanceof HTMLElement && !node.closest('a')) {
-            text += node.textContent ?? '';
         }
     }
 

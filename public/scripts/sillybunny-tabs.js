@@ -9304,7 +9304,7 @@ function interceptDrawerOpeners() {
         if (!sbState.inlineDrawerAutoClose) return;
 
         const thisDrawer = toggle.closest('.inline-drawer');
-        if (!thisDrawer) return;
+        if (!thisDrawer || thisDrawer.dataset.sbDetailOpened === 'true') return;
 
         // Only collapse if this toggle is about to OPEN (icon currently points down = closed)
         const icon = thisDrawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');

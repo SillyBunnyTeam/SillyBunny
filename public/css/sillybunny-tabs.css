@@ -3042,7 +3042,6 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
     display: none;
 }
 
-
 @media screen and (max-width: 768px) {
     .sb-desktop-setting {
         display: none !important;
@@ -5870,7 +5869,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 
 /* Legacy collapsible expanders are a separate interaction pattern from the flat category headers;
    keep their row metric and disclosure affordance intact. */
-#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:has(> .flex-container > small) {
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:not([data-sb-detail-header]):has(> .flex-container > small) {
     min-height: var(--sb-density-row-min-height);
     padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
     gap: var(--sb-density-row-gap);
@@ -7140,8 +7139,28 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     display: none !important;
 }
 
-/* A header that holds a control of the extension stays, without the title and the chevron that the bar above already
-   shows. A click on it does not close the card: the upstream toggle handler leaves an opened detail drawer alone. */
+/* A header that holds a third-party extension's controls stays as a non-interactive wrapper, without the title,
+   chevron, pointer cursor or accordion chrome. Clearing border, radius and overflow keeps outer focus rings unclipped
+   and lets the wrapper collapse to zero height if a media query hides its controls. */
+.sb-subpage-detail-content [data-sb-detail-header='controls'] {
+    cursor: default;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+}
+
+@media (hover: hover) {
+    .sb-subpage-detail-content [data-sb-detail-header='controls']:hover {
+        background: transparent;
+        box-shadow: none;
+    }
+}
+
 .sb-subpage-detail-content [data-sb-detail-header='controls'] .inline-drawer-icon,
 .sb-subpage-detail-content [data-sb-detail-header='controls'] [data-sb-detail-title] {
     display: none;

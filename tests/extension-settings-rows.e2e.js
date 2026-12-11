@@ -279,16 +279,29 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const control = page.locator('#e2e-header-control');
             await expect(control).toBeVisible();
             await expect(button).toBeVisible();
-            await expect(content.locator('[data-sb-detail-header="controls"] b')).toBeHidden();
+            const headerBar = content.locator('[data-sb-detail-header="controls"]');
+            await expect(headerBar.locator('b')).toBeHidden();
+            await expect(headerBar).not.toHaveAttribute('role', 'button');
+            await expect(headerBar).not.toHaveAttribute('tabindex', /.*/);
+            await expect(headerBar).toHaveCSS('cursor', 'default');
+            await expect(headerBar).toHaveCSS('border-top-width', '0px');
+            await expect(headerBar).toHaveCSS('overflow', 'visible');
 
             await button.click();
             expect(await page.evaluate(() => window.__e2eHeaderClicks)).toBe(1);
             await expect(control).toBeVisible();
 
-            // Clicking the bare header does nothing either.
-            const bar = await content.locator('[data-sb-detail-header="controls"]').boundingBox();
+            const bar = await headerBar.boundingBox();
             await page.mouse.click(bar.x + bar.width - 4, bar.y + bar.height / 2);
             await expect(control).toBeVisible();
+        });
+
+        test('built-in Summarize keeps its drawer header and popout button hidden', async ({ page }) => {
+            await loadApp(page);
+            const panel = await openExtensions(page);
+            const content = await openPage(panel, 'Summarize');
+            await expect(content.locator('#memory_settings > .inline-drawer > .inline-drawer-toggle')).toBeHidden();
+            await expect(content.locator('#summaryExtensionPopoutButton')).toBeHidden();
         });
     });
 }
