@@ -1,8 +1,10 @@
-import { describe, expect, test } from '@jest/globals';
+/* global globalThis */
+import { afterEach, describe, expect, test } from '@jest/globals';
 
 import {
     createFrameWriteScheduler,
     runSettledFrames,
+    waitForNextFrame,
 } from '../public/scripts/chat-render-lifecycle/scheduler.js';
 
 function createFrameHarness() {
@@ -86,5 +88,54 @@ describe('chat render lifecycle scheduler', () => {
         harness.frames.shift().callback();
         await settling;
         expect(writes).toEqual([1, 2, 3]);
+    });
+});
+
+describe('waitForNextFrame', () => {
+    const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+
+    afterEach(() => {
+        if (originalRequestAnimationFrame === undefined) {
+            delete globalThis.requestAnimationFrame;
+        } else {
+            globalThis.requestAnimationFrame = originalRequestAnimationFrame;
+        }
+    });
+
+    test('resolves with no value once the frame runs, and not before', async () => {
+        const harness = createFrameHarness();
+        globalThis.requestAnimationFrame = harness.requestAnimationFrameRef;
+        let settled = false;
+        const waiting = waitForNextFrame().then((value) => {
+            settled = true;
+            return value;
+        });
+
+        await Promise.resolve();
+        expect(harness.frames).toHaveLength(1);
+        expect(settled).toBe(false);
+
+        harness.frames[0].callback(16);
+
+        await expect(waiting).resolves.toBeUndefined();
+        expect(settled).toBe(true);
+    });
+
+    test('asks for a new frame at every call, through the global installed at call time', async () => {
+        const first = createFrameHarness();
+        globalThis.requestAnimationFrame = first.requestAnimationFrameRef;
+        const firstWait = waitForNextFrame();
+        first.frames[0].callback();
+        await firstWait;
+
+        const second = createFrameHarness();
+        globalThis.requestAnimationFrame = second.requestAnimationFrameRef;
+        const secondWait = waitForNextFrame();
+
+        expect(first.frames).toHaveLength(1);
+        expect(second.frames).toHaveLength(1);
+
+        second.frames[0].callback();
+        await secondWait;
     });
 });

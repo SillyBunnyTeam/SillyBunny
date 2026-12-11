@@ -1907,6 +1907,7 @@ describe('PR 8 — SmoothEventSourceStream, Incremental Block Streaming, and Clo
                     cleanUpMessage: ({ getMessage }) => getMessage,
                     shouldReduceStreamingDomWork,
                     shouldUsePlainTextStreamingPreview,
+                    chatScroll: new Proxy({}, { get: () => () => false }),
                     shouldGuardMobileChatScroll: () => false,
                     shouldPinMobileChatToBottom: () => false,
                     isMobileChatManualScrollSuppressionActive: () => false,

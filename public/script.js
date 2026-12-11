@@ -416,6 +416,7 @@ import {
     CHAT_SCROLL_INTENT,
     captureVisibleMessageAnchor,
     createChatRenderLifecycleRolloutCache,
+    createChatScrollGuard,
     createDelegatedResizeObserver,
     createMessageUpdateQueue,
     createMobileViewportObserver,
@@ -431,6 +432,7 @@ import {
     restoreVisibleMessageAnchor,
     settleVisibleMessageAnchor,
     shouldApplyChatBottomScrollAction,
+    waitForNextFrame,
 } from './scripts/chat-render-lifecycle/index.js';
 import {
     resolveGenerationUiLockState,
@@ -701,8 +703,11 @@ let isExportPopupOpen = false;
 // Saved here for performance reasons
 const messageTemplate = $('#message_template .mes');
 export const chatElement = $('#chat');
-const MOBILE_CHAT_RENDER_MEDIA_QUERY = '(max-width: 1000px)';
-const MOBILE_CHAT_RENDER_BATCH_SIZE = 8;
+// SillyBunny: the scroll guard answers the mobile-layout, near-bottom and render-batch questions of the chat code below. It takes accessors because `isMobile` comes from a module that imports this file.
+const chatScroll = createChatScrollGuard({
+    getChatElement: () => chatElement[0],
+    isMobile: () => isMobile(),
+});
 const MOBILE_MESSAGE_UPDATE_DELAY_MS = 24;
 const MOBILE_MESSAGE_UPDATE_FLUSH_TIMEOUT_MS = 3000;
 const MOBILE_MEDIA_SCROLL_MAX_DELAY_MS = 300;
@@ -713,7 +718,6 @@ const MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS = 1400;
 const MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS = 500;
 const MOBILE_CHAT_BOTTOM_PIN_MS = 1500;
 const MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS = 750;
-const CHAT_SCROLL_BOTTOM_THRESHOLD_PX = 24;
 const CHAT_TAP_RESIZE_GRACE_MS = 400;
 const CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS = 250;
 const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS, 900, 1600, 2400]);
@@ -2497,25 +2501,6 @@ export async function replaceCurrentChat() {
     }
 }
 
-function shouldBatchMobileChatRendering() {
-    const isNarrowViewport = window.matchMedia?.(MOBILE_CHAT_RENDER_MEDIA_QUERY)?.matches;
-    return Boolean(isNarrowViewport || isMobile());
-}
-
-function shouldGuardMobileChatScroll() {
-    return shouldBatchMobileChatRendering();
-}
-
-function isChatScrolledNearBottom(threshold = CHAT_SCROLL_BOTTOM_THRESHOLD_PX) {
-    const element = chatElement[0];
-
-    if (!element) {
-        return true;
-    }
-
-    return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= threshold;
-}
-
 function isChatLoadBottomLockActive() {
     return Date.now() < chatLoadBottomLockUntil;
 }
@@ -2568,7 +2553,7 @@ function beginChatLoadBottomLock({ durationMs = Math.max(...CHAT_LOAD_SCROLL_SET
 }
 
 function markMobileChatManualScroll({ touchActive = false, suppressMs = MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
+    if (!chatScroll.isMobileLayout()) {
         return;
     }
 
@@ -2584,7 +2569,7 @@ function markMobileChatManualScroll({ touchActive = false, suppressMs = MOBILE_C
 }
 
 function releaseMobileChatTouchScroll() {
-    if (!shouldGuardMobileChatScroll()) {
+    if (!chatScroll.isMobileLayout()) {
         mobileChatTouchScrolling = false;
         return;
     }
@@ -2594,11 +2579,11 @@ function releaseMobileChatTouchScroll() {
 }
 
 function isMobileChatManualScrollSuppressionActive() {
-    return shouldGuardMobileChatScroll() && (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil);
+    return chatScroll.isMobileLayout() && (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil);
 }
 
 function shouldSuppressMobileChatAutoScroll() {
-    if (!shouldGuardMobileChatScroll()) {
+    if (!chatScroll.isMobileLayout()) {
         return false;
     }
 
@@ -2610,15 +2595,15 @@ function shouldSuppressMobileChatAutoScroll() {
         return true;
     }
 
-    return Date.now() < mobileChatManualScrollSuppressedUntil && !isChatScrolledNearBottom();
+    return Date.now() < mobileChatManualScrollSuppressedUntil && !chatScroll.isNearBottom();
 }
 
 function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOBILE_CHAT_BOTTOM_PIN_MS } = {}) {
-    if (!shouldGuardMobileChatScroll() || mobileChatTouchScrolling) {
+    if (!chatScroll.isMobileLayout() || mobileChatTouchScrolling) {
         return false;
     }
 
-    if (requireNearBottom && !isChatScrolledNearBottom()) {
+    if (requireNearBottom && !chatScroll.isNearBottom()) {
         return false;
     }
 
@@ -2627,15 +2612,15 @@ function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOB
 }
 
 function shouldPinMobileChatToBottom() {
-    if (!power_user.auto_scroll_chat_to_bottom || !shouldGuardMobileChatScroll() || isMobileChatManualScrollSuppressionActive()) {
+    if (!power_user.auto_scroll_chat_to_bottom || !chatScroll.isMobileLayout() || isMobileChatManualScrollSuppressionActive()) {
         return false;
     }
 
-    return Date.now() < mobileChatBottomPinUntil || isChatScrolledNearBottom();
+    return Date.now() < mobileChatBottomPinUntil || chatScroll.isNearBottom();
 }
 
 function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate = true, behavior = 'auto' } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
+    if (!chatScroll.isMobileLayout()) {
         return;
     }
 
@@ -2716,7 +2701,7 @@ function requestMobileStreamingBottomPinFrame({ isFinal = false } = {}) {
 }
 
 function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
-    if (!shouldGuardMobileChatScroll()) {
+    if (!chatScroll.isMobileLayout()) {
         return false;
     }
 
@@ -2907,22 +2892,6 @@ function setupMobileChatViewportObserver(onViewportChange) {
     mobileChatViewportObserver.start();
 }
 
-function shouldDeferMobileMessageUpdates() {
-    return Boolean(shouldBatchMobileChatRendering() && !is_send_press);
-}
-
-function getMobileChatRenderBatchSize(messageCount) {
-    if (!shouldBatchMobileChatRendering()) {
-        return messageCount;
-    }
-
-    return Math.min(MOBILE_CHAT_RENDER_BATCH_SIZE, messageCount);
-}
-
-function waitForNextFrame() {
-    return new Promise(resolve => requestAnimationFrame(() => resolve()));
-}
-
 // SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
 const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
 globalThis.__sbResetChatRenderLifecycleRolloutCache = chatRenderLifecycleRolloutCache.reset;
@@ -3030,7 +2999,7 @@ function getObservedElementHeight(element, entry = null) {
 }
 
 function captureChatMessageResizeViewportState() {
-    const isNearBottom = isChatScrolledNearBottom();
+    const isNearBottom = chatScroll.isNearBottom();
     // SillyBunny: skip visible anchor scanning while pinned near the bottom during active streaming.
     const anchor = isNearBottom && streamingProcessor && !streamingProcessor.isFinished
         ? null
@@ -3318,7 +3287,7 @@ function scrollStartedStreamingMessageThroughLifecycle() {
     const action = resolveChatScrollAction({
         intent: CHAT_SCROLL_INTENT.STREAM_PROGRESS,
         autoScrollEnabled: power_user.auto_scroll_chat_to_bottom,
-        isNearBottom: isChatScrolledNearBottom(),
+        isNearBottom: chatScroll.isNearBottom(),
         isManualScrollSuppressed: shouldSuppressMobileChatAutoScroll(),
     });
 
@@ -3331,7 +3300,7 @@ function scrollStartedStreamingMessageThroughLifecycle() {
 
 function getSwipeReplacementViewportUpdate({ isLastMessageSwipe, useLifecycleRoute }) {
     if (!useLifecycleRoute || !isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.REPLACE_MESSAGE)) {
-        const anchor = isLastMessageSwipe && !isChatScrolledNearBottom()
+        const anchor = isLastMessageSwipe && !chatScroll.isNearBottom()
             ? captureVisibleChatMessageAnchor()
             : null;
 
@@ -3342,7 +3311,7 @@ function getSwipeReplacementViewportUpdate({ isLastMessageSwipe, useLifecycleRou
         };
     }
 
-    const isNearBottom = isChatScrolledNearBottom();
+    const isNearBottom = chatScroll.isNearBottom();
     const anchor = !isNearBottom ? captureVisibleChatMessageAnchor() : null;
     const action = resolveChatScrollAction({
         intent: CHAT_SCROLL_INTENT.REPLACE_MESSAGE,
@@ -3652,7 +3621,7 @@ async function renderShowMoreMessages({
     shouldPreserveScroll,
     isCurrent,
 }) {
-    const batchSize = getMobileChatRenderBatchSize(messages.length);
+    const batchSize = chatScroll.renderBatchSize(messages.length);
     const renderOptions = {
         messages,
         firstId,
@@ -3862,7 +3831,7 @@ function scrollLoadedChatToBottom() {
     scrollLock = false;
     scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, chatLoadBottomLockUntil);
 
-    if (shouldGuardMobileChatScroll()) {
+    if (chatScroll.isMobileLayout()) {
         mobileChatManualScrollSuppressedUntil = 0;
         requestMobileChatBottomPin({ requireNearBottom: false, durationMs: bottomLockDurationMs + MOBILE_SEND_SCROLL_SETTLE_MS });
     }
@@ -3934,7 +3903,7 @@ async function renderRedisplayChatMessagesThroughLifecycle({ messages, startInde
 }
 
 async function renderRedisplayChatMessages({ messages, startIndex, pinBottomDuringRender = false, isCurrent }) {
-    const batchSize = getMobileChatRenderBatchSize(messages.length);
+    const batchSize = chatScroll.renderBatchSize(messages.length);
 
     if (isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.REDISPLAY_BATCH)) {
         return renderRedisplayChatMessagesThroughLifecycle({ messages, startIndex, batchSize, pinBottomDuringRender, isCurrent });
@@ -5131,7 +5100,7 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
  * @returns {Promise<void>} Resolves once the message block DOM has been repainted (including the deferred mobile flush).
  */
 export async function updateMessageBlock(messageId, message, { rerenderMessage = true } = {}) {
-    if (shouldDeferMobileMessageUpdates()) {
+    if (chatScroll.isMobileLayout() && !is_send_press) {
         await queueMobileMessageBlockUpdate(messageId, message, { rerenderMessage });
         return;
     }
@@ -5849,7 +5818,7 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
         return chat.length - 1;
     })();
     const isTailAppend = !insertAfter && !insertBefore;
-    const tailAppendIsNearBottom = isTailAppend && scroll ? isChatScrolledNearBottom() : true;
+    const tailAppendIsNearBottom = isTailAppend && scroll ? chatScroll.isNearBottom() : true;
     const shouldPinMobileBottom = isTailAppend && scroll && shouldPinMobileChatToBottom();
     const renderedWindowBeforeAdd = getRenderedChatMessageWindow();
     const shouldResetForTailGap = isTailAppend
@@ -6325,7 +6294,7 @@ export function scrollChatToBottom({ waitForFrame, force = false, isNearBottom =
 }
 
 function keepSendScrollAnchored({ settle = false } = {}) {
-    const shouldApplyMobileScrollGuards = shouldBatchMobileChatRendering();
+    const shouldApplyMobileScrollGuards = chatScroll.isMobileLayout();
 
     if (shouldApplyMobileScrollGuards) {
         scrollLock = false;
@@ -7450,7 +7419,7 @@ class StreamingProcessor {
             iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
             androidEnabled: power_user.android_disable_stream_fade_in,
         });
-        const shouldUseMobileStreamingPin = !isImpersonate && shouldGuardMobileChatScroll();
+        const shouldUseMobileStreamingPin = !isImpersonate && chatScroll.isMobileLayout();
         const shouldPinMobileBottom = shouldUseMobileStreamingPin && shouldPinMobileChatToBottom();
 
         if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
@@ -8605,7 +8574,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             renderedUserMessage = true;
         }
 
-        if (renderedUserMessage && shouldBatchMobileChatRendering()) {
+        if (renderedUserMessage && chatScroll.isMobileLayout()) {
             await waitForNextFrame();
         }
         if (!isCurrent()) return;
@@ -14876,14 +14845,14 @@ export async function messageEdit(editMessageId) {
         $editTextArea.height(editTextArea.scrollHeight);
     }
 
-    if (shouldGuardMobileChatScroll()) {
+    if (chatScroll.isMobileLayout()) {
         markMobileChatManualScroll();
     }
 
     // SillyBunny: empty() briefly collapses the message, and near the chat bottom the browser clamps
     // scrollTop to the shorter scrollHeight; the refilled editor never scrolls back. Undo only that clamp.
     const chatScrollElement = chatElement[0];
-    if (!shouldGuardMobileChatScroll() && chatScrollElement && chatScrollElement.scrollTop < chatScrollPosition) {
+    if (!chatScroll.isMobileLayout() && chatScrollElement && chatScrollElement.scrollTop < chatScrollPosition) {
         chatScrollElement.scrollTop = chatScrollPosition;
     }
 
@@ -17794,7 +17763,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
     function expandNewMessage(thisMesDiv) {
         //Only scroll if the view is not near the bottom.
         const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
-        if (is_animation_scroll && shouldBatchMobileChatRendering()) {
+        if (is_animation_scroll && chatScroll.isMobileLayout()) {
             scrollLock = false;
             scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
         }
@@ -19064,7 +19033,7 @@ jQuery(async function () {
     const chatScrollHandler = function () {
         refreshObservedChatMessageResizeViewportStates();
 
-        if (isChatLoadBottomLockActive() && !isChatScrolledNearBottom()) {
+        if (isChatLoadBottomLockActive() && !chatScroll.isNearBottom()) {
             // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
             if (chatElementScroll.scrollTop < chatLastBottomPinScrollTop) {
                 clearChatLoadBottomLock();
@@ -19087,7 +19056,7 @@ jQuery(async function () {
             return;
         }
 
-        const scrollIsAtBottom = isChatScrolledNearBottom();
+        const scrollIsAtBottom = chatScroll.isNearBottom();
 
         // Resume autoscroll if the user scrolls to the bottom
         if (scrollLock && scrollIsAtBottom) {

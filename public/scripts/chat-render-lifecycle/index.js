@@ -10,6 +10,7 @@ import {
 import {
     createFrameWriteScheduler,
     runSettledFrames,
+    waitForNextFrame,
 } from './scheduler.js';
 import {
     CHAT_SCROLL_ACTION,
@@ -96,6 +97,7 @@ export {
     runSettledFrames,
     settleVisibleMessageAnchor,
     shouldApplyChatBottomScrollAction,
+    waitForNextFrame,
 };
 
 /**

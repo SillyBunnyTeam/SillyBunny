@@ -63,3 +63,11 @@ export async function runSettledFrames(callback, {
         callback();
     }
 }
+
+/**
+ * Resolves on the next animation frame. Reads the global `requestAnimationFrame` at call time.
+ * @returns {Promise<void>}
+ */
+export function waitForNextFrame() {
+    return new Promise(resolve => requestAnimationFrame(() => resolve()));
+}
