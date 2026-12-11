@@ -386,6 +386,120 @@ export function buildCustomEndpointPresetForSave(preset) {
 }
 
 /**
+ * @typedef {ReturnType<typeof normalizeCustomEndpointPreset>} CustomEndpointPreset
+ */
+
+/**
+ * Finds the loaded Custom endpoint profile that a saved selection names.
+ * A selection whose name is not in the array joins it as a normalised stand-in, so the selection is always an entry of the array.
+ *
+ * @param {CustomEndpointPreset[]} presets Loaded profiles, changed in place when the selection is missing
+ * @param {Record<string, any>|null|undefined} savedSelectedPreset Selection from the saved settings
+ * @returns {CustomEndpointPreset|null} The entry of the array, or null when nothing was saved
+ */
+export function resolveSavedCustomEndpointSelection(presets, savedSelectedPreset) {
+    const savedSelectedName = savedSelectedPreset ? normalizeCustomEndpointPreset(savedSelectedPreset).name : null;
+    const selected = savedSelectedName
+        ? presets.find(preset => preset.name === savedSelectedName) ?? null
+        : null;
+    if (savedSelectedName && !selected) {
+        const standIn = normalizeCustomEndpointPreset(savedSelectedPreset);
+        presets.push(standIn);
+        return standIn;
+    }
+
+    return selected;
+}
+
+/**
+ * Updates the profile with the incoming name in place, or adds the incoming profile.
+ * The returned profile is an entry of the array, so a caller can compare it with the selection by identity.
+ *
+ * @param {CustomEndpointPreset[]} presets Loaded profiles, changed in place
+ * @param {CustomEndpointPreset} normalizedPreset Incoming profile, already normalised
+ * @param {CustomEndpointParameters} parametersToApply Additional Parameters to store; empty keeps the stored ones
+ * @returns {{ preset: CustomEndpointPreset, created: boolean }}
+ */
+export function upsertCustomEndpointPreset(presets, normalizedPreset, parametersToApply) {
+    const preset = presets.find(p => p.name === normalizedPreset.name);
+    if (preset) {
+        preset.url = normalizedPreset.url;
+        preset.key = normalizedPreset.key;
+        preset.model = normalizedPreset.model;
+        preset.secretId = normalizedPreset.secretId || preset.secretId || '';
+        Object.assign(preset, parametersToApply);
+        return { preset, created: false };
+    }
+
+    presets.push(normalizedPreset);
+    return { preset: normalizedPreset, created: true };
+}
+
+/**
+ * Chooses the Custom endpoint profile that a secret id selects.
+ * A connection profile rotates the Custom secrets without the profile dropdown, so the selection follows the active secret.
+ * An id that no profile holds, while the selected profile holds another one, selects None.
+ *
+ * @param {CustomEndpointPreset[]} presets Loaded profiles
+ * @param {CustomEndpointPreset|null|undefined} selectedPreset The selected profile
+ * @param {unknown} secretId Id of the active Custom secret
+ * @returns {{ preset: CustomEndpointPreset, key: string, applyParameters: boolean }|null} The selection to make, or null to keep the current one.
+ *   `key` is what the key input shows, and `applyParameters` tells whether the live Additional Parameters take the values of `preset`.
+ */
+export function resolveCustomEndpointSelectionBySecretId(presets, selectedPreset, secretId) {
+    const normalizedSecretId = String(secretId ?? '').trim();
+    if (!normalizedSecretId) {
+        return null;
+    }
+
+    const matchedPreset = presets.find(preset => preset.name !== 'None' && String(preset.secretId ?? '').trim() === normalizedSecretId);
+    if (matchedPreset) {
+        return { preset: matchedPreset, key: matchedPreset.key, applyParameters: matchedPreset !== selectedPreset };
+    }
+
+    const selectedSecretId = String(selectedPreset?.secretId ?? '').trim();
+    if (selectedSecretId && selectedSecretId !== normalizedSecretId) {
+        const nonePreset = presets.find(preset => preset.name === 'None') ?? normalizeCustomEndpointPreset({ name: 'None' });
+        return { preset: nonePreset, key: '', applyParameters: true };
+    }
+
+    return null;
+}
+
+/**
+ * Removes the profile with a name and chooses the profile to select next: the one before it, or None when the array is empty.
+ *
+ * @param {CustomEndpointPreset[]} presets Loaded profiles, changed in place
+ * @param {unknown} name Name of the profile to remove
+ * @returns {{ next: CustomEndpointPreset }|null} The profile to select, or null when no profile has the name
+ */
+export function removeCustomEndpointPreset(presets, name) {
+    const index = presets.findIndex(preset => preset.name === name);
+    if (index === -1) {
+        return null;
+    }
+
+    presets.splice(index, 1);
+    const next = presets.length > 0
+        ? presets[Math.max(0, index - 1)]
+        : normalizeCustomEndpointPreset({ name: 'None' });
+    return { next };
+}
+
+/**
+ * Finds a Custom endpoint profile by its exact name. The name "none" in any case finds the None profile.
+ * A fuzzy match could send a profile to a different endpoint, so there is none.
+ *
+ * @param {CustomEndpointPreset[]} presets Loaded profiles
+ * @param {string} name Name to look up
+ * @returns {CustomEndpointPreset|undefined}
+ */
+export function findCustomEndpointPresetByName(presets, name) {
+    return presets.find(preset => preset.name === name)
+        ?? (name.toLowerCase() === 'none' ? presets.find(preset => preset.name === 'None') : undefined);
+}
+
+/**
  * Chat Completion request fields for the Additional Parameters, keyed by the connection profile field that records them.
  * @type {Readonly<Record<string, keyof CustomEndpointParameters>>}
  */

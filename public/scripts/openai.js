@@ -106,13 +106,18 @@ import {
     buildReverseProxyPresetForSave,
     CUSTOM_ENDPOINT_PARAMETER_KEYS,
     fillMissingCustomEndpointParameters,
+    findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
     getCustomEndpointFavoritesKey,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
     pickCustomEndpointParameters,
+    removeCustomEndpointPreset,
+    resolveCustomEndpointSelectionBySecretId,
+    resolveSavedCustomEndpointSelection,
     shouldIncludeSamplingFieldsInPreset,
+    upsertCustomEndpointPreset,
 } from './openai-preset-utils.js';
 import {
     POLICY_SCHEMA_VERSION,
@@ -10161,16 +10166,8 @@ export async function loadCustomEndpointPresets(settings) {
         custom_endpoint_presets.unshift(normalizeCustomEndpointPreset({ name: 'None' }));
     }
 
-    const savedSelectedPreset = settings.selected_custom_endpoint_preset;
     // SillyBunny: re-resolve the saved selection against the presets array so both point at the same object.
-    const savedSelectedName = savedSelectedPreset ? normalizeCustomEndpointPreset(savedSelectedPreset).name : null;
-    selected_custom_endpoint_preset = savedSelectedName
-        ? custom_endpoint_presets.find(preset => preset.name === savedSelectedName) ?? null
-        : null;
-    if (savedSelectedName && !selected_custom_endpoint_preset) {
-        selected_custom_endpoint_preset = normalizeCustomEndpointPreset(savedSelectedPreset);
-        custom_endpoint_presets.push(selected_custom_endpoint_preset);
-    }
+    selected_custom_endpoint_preset = resolveSavedCustomEndpointSelection(custom_endpoint_presets, settings.selected_custom_endpoint_preset);
 
     // SillyBunny: the live Additional Parameters belong to the selected endpoint profile. A selected profile that
     // stores none takes them, so it keeps them from then on. No other profile takes them, because that would send
@@ -10263,33 +10260,18 @@ function updateCustomEndpointKeyInput(preset, key) {
 // live ones do not stay with the profile that was selected before. A caller outside that application would change
 // the live parameters with no profile values to follow.
 export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
-    const normalizedSecretId = String(secretId ?? '').trim();
-    if (!normalizedSecretId) {
+    const selection = resolveCustomEndpointSelectionBySecretId(custom_endpoint_presets, selected_custom_endpoint_preset, secretId);
+    if (!selection) {
         return false;
     }
 
-    const matchedPreset = custom_endpoint_presets.find(preset => preset.name !== 'None' && String(preset.secretId ?? '').trim() === normalizedSecretId);
-    if (matchedPreset) {
-        const selectionChanged = matchedPreset !== selected_custom_endpoint_preset;
-        selected_custom_endpoint_preset = matchedPreset;
-        $('#custom_endpoint_preset').val(matchedPreset.name);
-        updateCustomEndpointKeyInput(matchedPreset, matchedPreset.key);
-        if (selectionChanged) {
-            Object.assign(oai_settings, pickCustomEndpointParameters(matchedPreset));
-        }
-        return true;
+    selected_custom_endpoint_preset = selection.preset;
+    $('#custom_endpoint_preset').val(selection.preset.name);
+    updateCustomEndpointKeyInput(selection.preset, selection.key);
+    if (selection.applyParameters) {
+        Object.assign(oai_settings, pickCustomEndpointParameters(selection.preset));
     }
-
-    const selectedSecretId = String(selected_custom_endpoint_preset?.secretId ?? '').trim();
-    if (selectedSecretId && selectedSecretId !== normalizedSecretId) {
-        selected_custom_endpoint_preset = custom_endpoint_presets.find(preset => preset.name === 'None') ?? normalizeCustomEndpointPreset({ name: 'None' });
-        $('#custom_endpoint_preset').val(selected_custom_endpoint_preset.name);
-        updateCustomEndpointKeyInput(selected_custom_endpoint_preset, '');
-        Object.assign(oai_settings, pickCustomEndpointParameters(selected_custom_endpoint_preset));
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
 // SillyBunny: endpoint profiles also store the Additional Parameters. Without `parameters` the stored and the live
@@ -10298,19 +10280,10 @@ export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
 async function setCustomEndpointPreset(name, url, key, model, { secretId = '', writeKey = true, reconnect = true, parameters = null } = {}) {
     const normalizedPreset = normalizeCustomEndpointPreset({ name, url, key, model, secretId, ...pickCustomEndpointParameters(parameters) });
     const parametersToApply = parameters ? pickCustomEndpointParameters(normalizedPreset) : {};
-    const preset = custom_endpoint_presets.find(p => p.name === normalizedPreset.name);
-    if (preset) {
-        preset.url = normalizedPreset.url;
-        preset.key = normalizedPreset.key;
-        preset.model = normalizedPreset.model;
-        preset.secretId = normalizedPreset.secretId || preset.secretId || '';
-        Object.assign(preset, parametersToApply);
-        selected_custom_endpoint_preset = preset;
-    } else {
-        const newPreset = normalizedPreset;
-        custom_endpoint_presets.push(newPreset);
-        selected_custom_endpoint_preset = newPreset;
-        appendCustomEndpointPresetOption(newPreset);
+    const { preset, created } = upsertCustomEndpointPreset(custom_endpoint_presets, normalizedPreset, parametersToApply);
+    selected_custom_endpoint_preset = preset;
+    if (created) {
+        appendCustomEndpointPresetOption(preset);
     }
 
     $('#custom_endpoint_preset_name').val(normalizedPreset.name === 'None' ? '' : normalizedPreset.name);
@@ -10393,18 +10366,11 @@ $('#save_custom_endpoint').on('click', async function () {
 
 $('#delete_custom_endpoint').on('click', async function () {
     const presetName = $('#custom_endpoint_preset_name').val();
-    const index = custom_endpoint_presets.findIndex(preset => preset.name === presetName);
+    const removal = removeCustomEndpointPreset(custom_endpoint_presets, presetName);
 
-    if (index !== -1) {
-        custom_endpoint_presets.splice(index, 1);
+    if (removal) {
         getCustomEndpointPresetOption(presetName).remove();
-
-        if (custom_endpoint_presets.length > 0) {
-            const newIndex = Math.max(0, index - 1);
-            selected_custom_endpoint_preset = custom_endpoint_presets[newIndex];
-        } else {
-            selected_custom_endpoint_preset = normalizeCustomEndpointPreset({ name: 'None' });
-        }
+        selected_custom_endpoint_preset = removal.next;
 
         await setCustomEndpointPreset(
             selected_custom_endpoint_preset.name,
@@ -10435,8 +10401,7 @@ async function runCustomEndpointPresetCallback(_, value) {
 
     const name = String(value).trim();
     // Exact match only: a fuzzy hit could silently route a profile to a different endpoint.
-    const preset = custom_endpoint_presets.find(p => p.name === name)
-        ?? (name.toLowerCase() === 'none' ? custom_endpoint_presets.find(p => p.name === 'None') : undefined);
+    const preset = findCustomEndpointPresetByName(custom_endpoint_presets, name);
 
     if (!preset) {
         toastr.warning(t`Custom endpoint profile '${name}' not found`);
