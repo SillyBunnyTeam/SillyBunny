@@ -27,7 +27,7 @@ function listSpecFiles(directory) {
 }
 
 const specFiles = new Map(listSpecFiles(testsDirectory).map(file => [path.basename(file, '.e2e.js'), file]));
-const specFile = spec => specFiles.get(spec) ?? path.join(testsDirectory, `${spec}.e2e.js`);
+const specFile = spec => specFiles.get(spec) ?? `${spec}.e2e.js`;
 
 describe('e2e smoke and cross-browser Playwright configs', () => {
     test.each([
