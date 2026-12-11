@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
@@ -121,6 +122,18 @@ inEngines(() => {
 
             const folderIdOf = (page, name) => page.evaluate(async name => (await import('/scripts/sillybunny-folders.js')).getFolders('characters').find(folder => folder.name === name).id, name);
             const memberFolderOf = (page, avatar) => page.evaluate(async avatar => (await import('/scripts/sillybunny-folders.js')).getFolderId('characters', avatar), avatar);
+
+            test('the secondary click, the Menu key and Shift+F10 on a folder open its menu, whose Select item starts selection with that folder', async ({ page }) => {
+                const { list } = await startFolders(page, { folder: QA_FOLDER });
+                const manager = await openManager(page, list);
+                const folderRow = manager.locator(`.sb-folder-manager__folder-row[data-folder-id="${QA_FOLDER.id}"]`);
+                await expectRowMenuStartsSelection(page, {
+                    row: folderRow,
+                    root: page.locator('[data-selection-mode]').filter({ has: page.locator('.sb-folder-manager__folder-row') }),
+                    pointerTarget: folderRow.locator('.sb-folder-manager__dot'),
+                });
+                await expect(manager.locator('.sb-dialog__selection-title')).toHaveText('1 selected');
+            });
 
             test('Manager creates a folder, searches its folders and opens a folder by pointer and keyboard', async ({ page }) => {
                 const { list } = await startFolders(page);

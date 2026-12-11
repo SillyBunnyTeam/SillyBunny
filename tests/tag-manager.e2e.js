@@ -4,6 +4,7 @@ import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js'
 import { visiblePageClose } from './helpers/dialog-pages.js';
 import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { openPicker } from './helpers/open-picker.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
@@ -608,6 +609,17 @@ inEngines(() => {
 
     test.describe('selection mode', () => {
         for (const width of [1440, 390]) {
+            test(`the secondary click, the Menu key and Shift+F10 on a tag open its menu, whose Select item starts selection with that tag at ${width}px`, async ({ page }) => {
+                await prepare(page, width);
+                await openFromList(page);
+                await expectRowMenuStartsSelection(page, {
+                    row: row(page, fixtureTag),
+                    root: page.locator('.sb-dialog.sb-tag-manager'),
+                    pointerTarget: row(page, fixtureTag).locator('.sb-tag-manager__dot'),
+                });
+                await expect(manager(page).locator('.sb-dialog__selection-title')).toHaveText('1 selected');
+            });
+
             test(`selects tags, keeps the rows' own controls out of use and deletes the selection at ${width}px`, async ({ page }) => {
                 await prepare(page, width);
                 await openFromList(page);

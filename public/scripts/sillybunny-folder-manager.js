@@ -10,7 +10,7 @@ import { openDialog, createIconButton } from './sillybunny-editor/dialog.js';
 import { announceReorder, LONG_LIST, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
-import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import * as settingsFolderStore from './sillybunny-folders.js';
 import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, openFolderNamePopover, parseFolderName } from './sillybunny-editor/folder-popovers.js';
@@ -241,10 +241,12 @@ export function createFolderManager(scope, adapter) {
         return entity.row;
     }
 
-    function folderMenu(trigger, folder) {
+    function folderMenu(trigger, folder, how = {}) {
         const folders = store.getFolders(scope);
         const index = folders.findIndex(candidate => candidate.id === folder.id);
-        const sections = [{ items: [
+        const row = trigger.closest('.sb-folder-manager__folder-row');
+        const select = row ? selection?.menuItem(row) : null;
+        const sections = [...(select ? [{ items: [select] }] : []), { items: [
             { label: t`Rename`, icon: 'fa-solid fa-pen', onSelect: () => entries.get(folder.id)?.input?.focus() },
             { label: t`Colour`, icon: 'fa-solid fa-palette', onSelect: () => colorPicker(entries.get(folder.id), folder, refresh, store) },
         ] }, { items: [
@@ -264,7 +266,7 @@ export function createFolderManager(scope, adapter) {
             },
             focus: () => entries.get(folder.id)?.row ?? null,
         }) }, { items: [{ label: t`Delete`, icon: 'fa-solid fa-trash-can', danger: true, onSelect: () => confirmDelete(folder) }] }];
-        openActionMenu({ trigger, title: folder.name, sections, bounds: frame?.surface ?? null });
+        openActionMenu({ trigger, title: folder.name, sections, bounds: frame?.surface ?? null, ...how });
     }
 
     function folderRow(folder) {
@@ -620,6 +622,10 @@ export function createFolderManager(scope, adapter) {
                 keySourceSelector: '.drag-handle', range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && store.getFolders(scope).length > 0,
+                openRowMenu: (row, how) => {
+                    const folder = store.getFolders(scope).find(candidate => candidate.id === row.dataset.folderId);
+                    if (folder) folderMenu(rowMenuTrigger(row), folder, how);
+                },
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
                 ],

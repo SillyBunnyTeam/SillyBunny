@@ -21,6 +21,8 @@ const BATCH_SIZE = 50;
 let createListShowMore = null;
 /** @type {typeof import('./sillybunny-editor/selection-mode.js').createSelectionMode|null} */
 let createSelectionMode = null;
+/** @type {typeof import('./sillybunny-editor/selection-mode.js').rowMenuTrigger|null} */
+let rowMenuTrigger = null;
 let activeManager = null;
 let opening = null;
 let refreshQueued = false;
@@ -97,7 +99,7 @@ export function updateTagColors(tag, root = document) {
 
 /** The Show More row and the selection mode are only needed once the dialog opens, so their modules stay out of the startup graph. */
 export async function loadTagManagerModules() {
-    [{ createListShowMore }, { createSelectionMode }] = await Promise.all([
+    [{ createListShowMore }, { createSelectionMode, rowMenuTrigger }] = await Promise.all([
         import('./sillybunny-editor/list-show-more.js'),
         import('./sillybunny-editor/selection-mode.js'),
     ]);
@@ -332,9 +334,14 @@ export function createTagManager(adapter) {
         sortable?.setDisabled(active || Boolean(search.query));
     }
 
-    function openMenu(trigger, sections, title = t`Tag Management`) {
+    function openMenu(trigger, sections, title = t`Tag Management`, how = {}) {
         if (!canClose()) return;
-        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null });
+        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null, ...how });
+    }
+
+    function openRowMenu(row, how) {
+        const tag = getState().tags.find(candidate => candidate.id === row.id);
+        if (tag) openMenu(rowMenuTrigger(row), rowSections(tag, row), tag.name, how);
     }
 
     function move(tag, direction) {
@@ -366,7 +373,8 @@ export function createTagManager(adapter) {
             onError: error => globalThis.toastr?.error(error.message),
             focus: () => row,
         });
-        return [{ items: [
+        const select = selection?.menuItem(row);
+        return [...(select ? [{ items: [select] }] : []), { items: [
             item(t`Background Color`, 'palette', () => showColor(tag, 'color')),
             item(t`Text Color`, 'font', () => showColor(tag, 'color2')),
         ] }, { items: [
@@ -758,6 +766,7 @@ export function createTagManager(adapter) {
                 range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && canClose() && getState().tags.length > 0,
+                openRowMenu,
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
                 ],

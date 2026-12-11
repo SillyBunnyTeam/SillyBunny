@@ -8,6 +8,7 @@ import {
 import { copiedText, suggestedName, trackClipboard } from './helpers/browser-neutral.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
@@ -300,6 +301,13 @@ inEngines(() => {
             await page.keyboard.press('Escape');
             await expect(manager.locator('.actionButtonsModal')).toBeHidden();
             await expect(add).toBeFocused();
+        });
+
+        test(`the secondary click, the Menu key and Shift+F10 on an attachment open its menu, whose Select item starts selection with that attachment at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            await expectRowMenuStartsSelection(page, { row: manager.locator('.attachmentListItem').first(), root: manager });
+            await expect(manager.locator('.sb-dialog__selection-title')).toHaveText('1 selected');
         });
 
         test(`Data Bank Window reaches last actions, toggles :has() bulk mode and accepts a .popup file drop at ${size}`, async ({ page, browserName }) => {

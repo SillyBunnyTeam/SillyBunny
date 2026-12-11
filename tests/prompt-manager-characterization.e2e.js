@@ -6,6 +6,7 @@ import { selectTheme } from './helpers/page-contrast.js';
 import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-forms.js';
 import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -1196,6 +1197,13 @@ test.describe('Prompt Manager characterization', () => {
         await expect(body.locator('.sb-prompt-section:not([hidden]) > h3').first()).toHaveText('Prompt Order');
     });
 
+    test('the secondary click, the Menu key and Shift+F10 on a prompt open its menu, whose Select item starts selection with that prompt at 1440px', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const { ui } = await setup(page);
+        await expectRowMenuStartsSelection(page, { row: ui.row('sbFixtureRelative'), root: page.locator('.sb-prompt-editor') });
+        await expect(page.locator('.sb-selection-title')).toHaveText('1 selected');
+    });
+
     test('selection mode turns prompts off and on and removes them from the list', async ({ page }) => {
         const { store, ui } = await setup(page);
         await ui.row('sbFixtureRelative').locator('.sb-prompt-switch-target input').check();
@@ -1281,6 +1289,14 @@ test.describe('Prompt Manager characterization', () => {
 
 test.describe('Prompt editor mobile interaction', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('the secondary click on a prompt opens its menu, whose Select item starts selection with that prompt at 390px', async ({ page }) => {
+        await installFixture(page);
+        const ui = promptEditorDriver(page);
+        await ui.open();
+        await expectRowMenuStartsSelection(page, { row: ui.row('sbFixtureRelative'), root: page.locator('.sb-prompt-editor') });
+        await expect(page.locator('.sb-selection-title')).toHaveText('1 selected');
+    });
 
     test('property sheet saves role and injection settings and returns to a scrollable list', async ({ page }) => {
         const store = await installFixture(page);

@@ -22,7 +22,7 @@ import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-m
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
-import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { createCheckRow, releaseRowIds } from './sillybunny-editor/rows.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -474,8 +474,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
     }
 
-    function menu(trigger, title, sections) {
-        openActionMenu({ trigger, title, sections: sections.filter(items => items.length).map(items => ({ items: items.filter(Boolean) })) });
+    function menu(trigger, title, sections, how = {}) {
+        openActionMenu({ trigger, title, sections: sections.filter(items => items.length).map(items => ({ items: items.filter(Boolean) })), ...how });
         markPromptMenus();
     }
 
@@ -608,16 +608,18 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         input.addEventListener('blur', () => finish(true));
     }
 
-    function promptMenu(trigger, prompt, available) {
+    function promptMenu(trigger, prompt, available, how = {}) {
         const livePrompt = promptFor(prompt.identifier) ?? prompt;
         const id = livePrompt.identifier;
         const permission = model.permissions(livePrompt);
+        const row = trigger.closest('.sb-prompt-row');
         menu(trigger, livePrompt.name, [
+            [row && selection.menuItem(row)],
             [permission.edit && menuItem(t`Edit`, 'pen', () => openPrompt(promptFor(id) ?? livePrompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', () => rename(promptFor(id) ?? livePrompt)), menuItem(t`Preview`, 'eye', () => openPrompt(promptFor(id) ?? livePrompt, 'preview'))],
             available ? [] : moveItems(id),
             [!livePrompt.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(id))],
             [!available && permission.remove && menuItem(t`Remove From List`, 'minus', () => remove(id), true), permission.delete && menuItem(t`Delete`, 'trash', () => deletePrompt(id), true)],
-        ]);
+        ], how);
     }
 
     function describe(prompt) {
@@ -1127,6 +1129,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         getKey: row => row.dataset.promptId, getAllKeys: selectionKeys,
         header: selectionHeader, actionBar: selectionActions, title: count => t`${count} selected`, selectAllLabel: t`Select All`,
         canEnter: () => !bulkBusy && !shell.isOpen && !textCompletionView(),
+        openRowMenu: (row, how) => {
+            const prompt = promptFor(row.dataset.promptId);
+            if (prompt) promptMenu(rowMenuTrigger(row), prompt, Boolean(row.closest('.sb-prompt-available')), how);
+        },
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => void bulkAction('on') },
             { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => void bulkAction('off') },

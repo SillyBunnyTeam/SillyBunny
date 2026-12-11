@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
-import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
@@ -53,7 +53,6 @@ let rendering = false;
 let pendingRender = false;
 let touchPress = false;
 let touchGraceTimer = 0;
-let swallowContextMenuUntil = 0;
 let suppressClickUntil = 0;
 let bulkBusy = false;
 let selectionShown = false;
@@ -175,13 +174,17 @@ function moveTo(trigger, keys, after = () => {}) {
     });
 }
 
-function openBackgroundMenu(trigger, file, { keyboard = false } = {}) {
+function openBackgroundMenu(trigger, file, { keyboard = false, point = null } = {}) {
     const locked = hooks.isLocked(file);
+    const cell = trigger.closest('.bg_example');
+    const select = cell ? selection?.menuItem(cell) : null;
     openActionMenu({
         trigger,
         title: friendlyName(file),
         keyboard,
+        point,
         sections: [
+            ...(select ? [{ items: [select] }] : []),
             { items: [
                 item(t`Set as Background`, 'image', () => hooks.selectBackground(file)),
                 locked ? item(t`Unlock`, 'lock-open', () => hooks.unlockBackground()) : item(t`Lock`, 'lock', () => hooks.lockBackground(file)),
@@ -784,7 +787,7 @@ function cellFrom(target) {
     return cell && container.contains(cell) ? cell : null;
 }
 
-function bindTouchAndKeyboard() {
+function bindTouchPress() {
     let press = null;
     const endPress = () => {
         clearTimeout(press?.timer);
@@ -833,20 +836,9 @@ function bindTouchAndKeyboard() {
         event.stopPropagation();
     }, true);
     container.addEventListener('contextmenu', event => {
-        if (!touchPress && performance.now() >= swallowContextMenuUntil) return;
+        if (!touchPress) return;
         event.preventDefault();
         event.stopPropagation();
-    }, true);
-    container.addEventListener('keydown', event => {
-        const menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-        if (!menuKey || event.isComposing || selection?.isActive) return;
-        const cell = cellFrom(event.target);
-        if (!cell || !(event.target === cell || event.target.classList?.contains('sb-bg-cell-menu'))) return;
-        event.preventDefault();
-        event.stopPropagation();
-        // The browser also sends a `contextmenu` event for these keys; it must not start a selection.
-        swallowContextMenuUntil = performance.now() + 400;
-        openBackgroundMenu(cell.querySelector('.sb-bg-cell-menu') ?? cell, cell.getAttribute('bgfile'), { keyboard: true });
     }, true);
 }
 
@@ -930,12 +922,13 @@ async function start() {
         },
         // A touch press belongs to the thumbnail's own menu, so selection mode does not start from it.
         canEnter: () => !touchPress && !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
+        openRowMenu: (cell, how) => openBackgroundMenu(rowMenuTrigger(cell, '.sb-bg-cell-menu'), cell.getAttribute('bgfile'), how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveTo(selectionBar.querySelector('[data-action-id="folder"]'), keys, () => selection.exit()) },
             { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
         ],
     });
-    bindTouchAndKeyboard();
+    bindTouchPress();
 
     galleryUnsubscribe = subscribe(({ scope, reason }) => {
         if (scope && scope !== SCOPE) return;

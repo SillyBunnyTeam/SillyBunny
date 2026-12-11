@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { scanStable } from './helpers/axe-scan.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
 
@@ -242,6 +243,13 @@ for (const { label, width, height, touch } of [
             await expect(page.locator(`#bg_menu_content .bg_example[bgfile="${NAMES[0]}"]`)).toHaveCount(1);
             await expect(section(page, `${PREFIX}Two`).locator(`.bg_example[bgfile="${NAMES[0]}"]`)).toHaveCount(1);
             await expect.poll(async () => (await serverFolders(page)).imageFolderMap[NAMES[0]]).toEqual([ids[`${PREFIX}Two`]]);
+        });
+
+        test('the secondary click, the Menu key and Shift+F10 on a thumbnail open its menu, whose Select item starts selection with that background', async ({ page }) => {
+            await seed(page);
+            await openGallery(page);
+            await expectRowMenuStartsSelection(page, { row: page.locator(STUB(NAMES[1])), root: page.locator('#Backgrounds') });
+            await expect(page.locator('#Backgrounds .sb-selection-title')).toHaveCount(1);
         });
 
         test('selection mode moves and deletes the selected backgrounds, and the delete confirmation states the count', async ({ page }) => {

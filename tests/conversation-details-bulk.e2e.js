@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { callRoute, DETAILS_HOST, openDetails, openDetailsApp, readStored, seedAndOpen, shownPage } from './helpers/conversation-details.js';
 import { showToasts } from './helpers/maintainer-server.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { inEngines } from './support/engines.js';
 
 // Bulk actions on the Chats, Media, Files and Pinned pages of the details window: selection mode on the window's own header,
@@ -373,8 +374,10 @@ inEngines(() => {
 
             await selectionHeader(page).getByRole('button', { name: 'Cancel' }).click();
             await cellOf(page, 'p-3:media:0').click({ button: 'right' });
+            await expect(selectionHeader(page)).toHaveCount(0);
+            await expect(page.getByRole('menuitem')).toHaveCount(1);
+            await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
             await expect(selectionTitle(page)).toHaveText('1 Selected');
-            await expect(page.getByRole('menuitem')).toHaveCount(0);
             await cellOf(page, 'p-1:media:1').click({ modifiers: ['Shift'] });
             // The list is 404, addbg3, logo, ai4, so the range from the first pressed cell to this one is all four.
             await expect(selectionTitle(page)).toHaveText('4 Selected');
@@ -382,6 +385,16 @@ inEngines(() => {
             await expect(selectionTitle(page)).toHaveText('0 Selected');
             await selectionHeader(page).getByRole('button', { name: 'Select All' }).click();
             await expect(selectionTitle(page)).toHaveText('4 Selected');
+        });
+
+        test('the secondary click, the Menu key and Shift+F10 on a picture open a menu with the Select item, which starts selection with that picture', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            await expectRowMenuStartsSelection(page, {
+                row: cellOf(page, 'p-3:media:0'),
+                root: shownPage(page).locator('xpath=ancestor-or-self::*[@data-selection-mode][1]'),
+                rowCheck: itemOf(page, 'p-3:media:0').locator('.sb-selection-check'),
+            });
+            await expect(selectionTitle(page)).toHaveText('1 Selected');
         });
 
         test('the keyboard chooses a picture with Space, extends a range with Shift+Space, and leaves selection mode with Escape', async ({ page }) => {
@@ -698,6 +711,16 @@ inEngines(() => {
             await cellOf(page, 'p-1:media:0').tap();
             await expect(selectionTitle(page)).toHaveText('2 Selected');
             await expect(page.locator('.sb-details-picture')).toHaveCount(0);
+        });
+
+        test('the secondary click on a picture opens a menu with the Select item, which starts selection with that picture', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            await expectRowMenuStartsSelection(page, {
+                row: cellOf(page, 'p-3:media:0'),
+                root: shownPage(page).locator('xpath=ancestor-or-self::*[@data-selection-mode][1]'),
+                rowCheck: itemOf(page, 'p-3:media:0').locator('.sb-selection-check'),
+            });
+            await expect(selectionTitle(page)).toHaveText('1 Selected');
         });
 
         test('Pinned choose rows by touch and Unpin removes them', async ({ page }) => {

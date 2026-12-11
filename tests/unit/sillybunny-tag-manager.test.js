@@ -267,7 +267,8 @@ describe('tag manager interactions', () => {
         items.find(item => item.label === 'Delete').onSelect();
         await settle();
         expect(adapter.actions.delete).toHaveBeenCalledWith(row);
-        items[0].onSelect();
+        expect(items[0].label).toBe('Select');
+        items.find(item => item.label === 'Background Color').onSelect();
         await settle();
         const picker = row.querySelector('toolcool-color-picker');
         expect(manager.root.querySelectorAll('toolcool-color-picker')).toHaveLength(1);
