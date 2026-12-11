@@ -3,8 +3,10 @@
  * K-11 (a focused control that shows no ring). `drawer` names the element that draws the ring: the control itself unless it
  * says otherwise. See `helpers/focus-ring-carriers.js`.
  *
- * `FREE` lists the surfaces that need no seeded fixture (every engine runs them); `SEEDED` those that do, which run on the
- * seeded server of the audit config.
+ * `FREE` lists the surfaces that need no seeded fixture (every engine runs them, in the main suite); `SEEDED` those that need the
+ * audit's agent, persona, lorebook, regex scripts, group or recent chats, which run on the seeded server of the audit config
+ * (`playwright.audit.config.js`; CI does not run it). The composer, the Role control, the first Home card and the Summarize panel
+ * need only the bundled character, and have their own main-suite specs (`focus-ring-composer`, `-character-editor`, `-home-and-panels`).
  */
 
 /** @typedef {import('./focus-ring-carriers.js').RingCase} RingCase */
@@ -52,13 +54,12 @@ export const SEEDED = [
     { surface: 'editor.worldinfo.entry', checks: [CHIP_FIELD, { selector: '.sb-chip__remove', name: 'chip remove button' }, SELECT_TRIGGER] },
     { surface: 'editor.worldinfo.entry', state: 'properties-open', checks: [{ selector: '.sb-wi-dropdown', name: 'dropdown button', viewports: ['390x844'] }] },
     { surface: 'settings.backend.sampling', state: 'expanded', checks: [{ selector: '#openai_logit_bias_new_preset', name: 'icon button in a select row' }] },
-    // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none.
-    { surface: 'home.home', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }, { selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
+    // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none. The first card is in `focus-ring-home-and-panels.e2e.js`.
+    { surface: 'home.home', checks: [{ selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
     { surface: 'status.home.offline', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }] },
     // K-6: the group chat's text box draws its own accent ring, and its form draws none. The roleplay composer is in `focus-ring-composer.e2e.js`.
     { surface: 'chat.group.transcript', checks: [{ selector: '#send_textarea', name: 'send box' }] },
-    // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring.
-    { surface: 'panel.moving.summary-popout', checks: [{ selector: '#memory_frozen', name: 'checkbox' }] },
+    // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring. The Summarize panel's is in `focus-ring-home-and-panels.e2e.js`.
     { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
     // K-11
     { surface: 'dialog.dialog.quick-reply-transfer', checks: [{ selector: '.popup-button-custom', name: 'dialog button', viewports: ['390x844'] }] },
