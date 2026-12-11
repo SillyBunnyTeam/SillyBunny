@@ -349,7 +349,6 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             initialFocus: () => heading,
         });
         dialog.adoptTitle(heading);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         dialog.surface.addEventListener('keydown', onKeydown, true);
         propertyDialog = dialog;
         summary.setAttribute('aria-expanded', 'true');

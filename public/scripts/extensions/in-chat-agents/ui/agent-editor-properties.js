@@ -111,7 +111,6 @@ export function createAgentEditorProperties({ categories, onChange, preparePopup
         const closeButton = dialog.header.querySelector('.sb-dialog__close');
         closeButton?.setAttribute('aria-label', t`Close Agent Properties`);
         closeButton?.setAttribute('title', t`Close Agent Properties`);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         propertyDialog = dialog;
         dialog.closed.then(() => {
             if (propertyDialog !== dialog) return;

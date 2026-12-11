@@ -95,7 +95,6 @@ function openSheet() {
         initialFocus: () => state.sheetTitle,
     });
     dialog.adoptTitle(state.sheetTitle);
-    dialog.root.setAttribute('aria-labelledby', SHEET_TITLE_ID);
     state.sheetCloseButton.classList.add('sb-dialog__icon-button');
     dialog.header.querySelector('.sb-dialog__close')?.remove();
     dialog.header.querySelector('.sb-dialog__header-end')?.append(state.sheetCloseButton);

@@ -796,7 +796,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             initialFocus: () => heading,
         });
         dialog.adoptTitle(heading);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         dialog.surface.addEventListener('keydown', onKeydown, true);
         propertyDialog = dialog;
         dialog.closed.then(() => {

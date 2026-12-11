@@ -1507,7 +1507,6 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const closeButton = dialog.header.querySelector('.sb-dialog__close');
         closeButton?.setAttribute('aria-label', t`Close Prompt Properties`);
         closeButton?.setAttribute('title', t`Close Prompt Properties`);
-        dialog.root.setAttribute('aria-labelledby', heading.id);
         propertyDialog = dialog;
         dialog.closed.then(() => {
             if (propertyDialog !== dialog) return;

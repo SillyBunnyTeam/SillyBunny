@@ -254,6 +254,16 @@ describe('openDialog structure', () => {
         expect(dialog.header.querySelector('.sb-dialog__title')).toBe(heading);
         expect(heading.classList.contains('sb-dialog__title')).toBe(true);
         expect(document.activeElement).toBe(heading);
+        // The adopted heading names the dialog and takes setTitle, where the title it replaced did.
+        heading.id = 'adopted-title';
+        const named = openDialog({ title: 'Named', content: document.createElement('div') });
+        const own = document.createElement('h2');
+        own.id = 'own-title';
+        named.adoptTitle(own);
+        expect(named.root.getAttribute('aria-labelledby')).toBe('own-title');
+        expect(named.titleNode).toBe(own);
+        named.setTitle('Renamed');
+        expect(own.textContent).toBe('Renamed');
     });
 });
 
