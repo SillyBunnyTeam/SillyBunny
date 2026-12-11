@@ -57,11 +57,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Mobile virtual-keyboard focus during screen, tab, dialog and chat transitions. |
 | Divergence reason | Upstream focuses text inputs and sets `autofocus` when it opens dialogs, chats and search panes. On coarse-pointer devices this opens the virtual keyboard mid-transition. SillyBunny skips automatic text focus there, keeps desktop auto-focus, and focuses on touch when the tap itself asks to type. |
 | Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `isCoarseTouchDevice`, `shouldSkipAutoFocus`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`, `focusForTyping`, `focusOnlyTextEntry`). |
-| Adapter shape | Each focus site imports a guard from `touch-focus.js` and skips automatic text focus when `avoidsAutoTextFocus()` is true (unlocking after a physical key press on tablets, reverting on touch). `popup.js` runs `showModalWithoutTextAutoFocus` in `show()` and `closeListener`, and `focusOnlyTextEntry` for `POPUP_TYPE.INPUT`. `initCharacterSearch` calls `focusForTyping`. Every hunk carries a `SillyBunny:` marker. |
+| Adapter shape | Each focus site imports a guard from `touch-focus.js` and skips automatic text focus when `avoidsAutoTextFocus()` is true (unlocking after a physical key press while no on-screen keyboard is open, reverting on touch). `popup.js` runs `showModalWithoutTextAutoFocus` in `show()` and `closeListener`, and `focusOnlyTextEntry` for `POPUP_TYPE.INPUT`. `initCharacterSearch` calls `focusForTyping`. Every hunk carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/unit/sillybunny-touch-focus.test.js` (guards); `tests/mobile-touch-autofocus.e2e.js` (no auto focus on touch); `tests/mobile-intent-focus.e2e.js` (tap-to-type focus); `tests/temporary-chat-navigation.test.js`; `tests/temporary-chat-seams.test.js`; `tests/character-folders.e2e.js`; `tests/swipe-picker.e2e.js`; `tests/unit/sillybunny-dialog.test.js`; `tests/colour-picker-dismissal.e2e.js`; `tests/roleplay-composer-visibility.e2e.js`. |
-| Validation | 2026-12-11: root and `tests/` lint, full unit suite, `tests/mobile-touch-autofocus.e2e.js`, `tests/mobile-intent-focus.e2e.js`, `tests/roleplay-composer-visibility.e2e.js`. |
+| Validation | 2026-12-11: lint, unit suite, `tests/mobile-touch-autofocus.e2e.js` (Chromium, simulated `Tab`), `tests/mobile-intent-focus.e2e.js`, `tests/roleplay-composer-visibility.e2e.js`. Not tested: WebKit, a real on-screen keyboard, a floating or split iPad keyboard (viewport stays full; guard misses it). |
 | Rollback path | Remove the marked guards and imports in the six files; direct `showModal()`, `autofocus` and `.focus()` calls return. Revert the touch-focus assertions in `tests/temporary-chat-navigation.test.js` and `tests/character-folders.e2e.js`; delete `tests/mobile-touch-autofocus.e2e.js`. Tap-to-type alone: restore `if (newVisibility && !avoidsAutoTextFocus()) searchInput.trigger('focus');` in `initCharacterSearch`; delete the `focusOnlyTextEntry` line in `Popup#show()`. |
-| Last reviewed | 2026-12-11, `fix/frontend-guards-agents-touch-focus`. |
+| Last reviewed | 2026-12-11, PR #1142. |
 | Owner | UI shell and mobile integrator. |
 
 ### `public/script.js` - Send keeps the keyboard on touch, and plain keyboard hints for key fields
@@ -76,7 +76,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/mobile-send-button.test.js` (Send focus handling); `tests/unit/sillybunny-keyboard-hints.test.js` (key field hints); `tests/mobile-intent-focus.e2e.js`; `tests/roleplay-composer-visibility.e2e.js`. |
 | Validation | 2026-12-11: root and `tests/` lint, unit suites, `tests/mobile-touch-autofocus.e2e.js`, `tests/mobile-intent-focus.e2e.js`, `tests/roleplay-composer-visibility.e2e.js`. Not tested: a real Android keyboard, IME composition. |
 | Rollback path | Delete the `mousedown` listener, the `initKeyboardHints` import and its call in `public/script.js`. Remove `keepTextareaFocusOnPress` from `mobile-send-button.js` and its use in `public/scripts/sillybunny-conversation/chrome.js`. Delete `sillybunny-keyboard-hints.js` and its test. |
-| Last reviewed | 2026-12-11, `fix/frontend-guards-agents-touch-focus`. |
+| Last reviewed | 2026-12-11, PR #1142. |
 | Owner | UI shell and mobile integrator. |
 
 ### `public/style.css`, `public/css/streaming-display.css`, `public/scripts/dynamic-styles.js` and `public/index.html` - Settings style-recalc diet and batched dynamic focus styles

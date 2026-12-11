@@ -34,9 +34,9 @@
 
 ## Touch devices and text focus
 
-- **Rule:** On a touch device, use `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `focusAutoTarget`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`) instead of `.focus()` or `[autofocus]`; a physical key unlocks auto-focus and touch reverts it. Use `isCoarseTouchDevice()` for non-focus touch affordances, and `focusForTyping()` synchronously inside a tap.
+- **Rule:** On a touch device, use `public/scripts/sillybunny-editor/touch-focus.js` (`avoidsAutoTextFocus`, `focusAutoTarget`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`) instead of `.focus()` or `[autofocus]`; a physical key unlocks auto-focus while no on-screen keyboard shows, and touch reverts it. Use `isCoarseTouchDevice()` for other touch affordances, `focusForTyping()` synchronously in a tap.
 - **Why:** Programmatic focus opens the soft keyboard on touch, tablets with keyboards still need auto-focus, and iOS opens the keyboard only for synchronous tap `focus()`.
-- **Guard:** partial: `tests/mobile-touch-autofocus.e2e.js` and `tests/unit/sillybunny-touch-focus.test.js` cover today's transitions and keyboard unlock/revert; a new dialog is not checked. A comment in `touch-focus.js` states the iOS behaviour, and no test reproduces it.
+- **Guard:** partial: `tests/mobile-touch-autofocus.e2e.js` (simulated `Tab`, Chromium only: no WebKit, no real soft keyboard) and `tests/unit/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard keeps the viewport full, so the check misses it. No test reproduces the iOS behaviour.
 
 ## Haptic feedback
 
