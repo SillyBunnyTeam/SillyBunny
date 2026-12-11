@@ -1708,10 +1708,6 @@ async function checkCharEmbeddedRegexScripts() {
     await loadRegexScripts();
 }
 
-/**
- * Notify whether to reload current chat when preset is changed
- * @param {string} presetName The name of the preset
- */
 // SillyBunny: with no chat open a reload only refetches the character list and redraws the neutral screen.
 async function reloadChatIfOpen() {
     if (getCurrentChatId()) {
@@ -1719,6 +1715,10 @@ async function reloadChatIfOpen() {
     }
 }
 
+/**
+ * Notify whether to reload current chat when preset is changed
+ * @param {string} presetName The name of the preset
+ */
 function notifyReloadCurrentChat(presetName) {
     toastr.info(
         t`Reload the chat for regex to take effect` + '<br><u>' + t`Click here to reload immediately` + '</u>',

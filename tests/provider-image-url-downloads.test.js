@@ -184,6 +184,7 @@ describe('Image URLs that a provider returns are downloaded through the image do
             const response = await post(route, body);
 
             expect(response.status).toBe(500);
+            expect(response.headers.get('content-type')).toContain('text/plain');
             const requested = fetchMock.mock.calls.map(call => String(call[0]));
             expect(requested.filter(url => url.includes('127.0.0.1:8000'))).toEqual([]);
         });
@@ -399,6 +400,7 @@ describe('Image URLs that a provider returns are downloaded through the image do
             const response = await post('/zai/generate', zaiBody);
 
             expect(response.status).toBe(500);
+            expect(response.headers.get('content-type')).toContain('text/plain');
             expect(fetchMock).toHaveBeenCalledTimes(2);
         });
     });

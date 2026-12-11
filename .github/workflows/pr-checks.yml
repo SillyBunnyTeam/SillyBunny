@@ -2,22 +2,25 @@ name: ✅ Pull Request Checks
 
 on:
   pull_request:
-    # ready_for_review starts the full Chromium suite for a pull request that was a draft until now.
+    # SillyBunny: ready_for_review starts the full Chromium suite for a pull request that was a draft until now.
     types: [opened, synchronize, reopened, ready_for_review]
 
+# SillyBunny: every action is pinned to a newer commit than upstream's, and each checkout sets persist-credentials: false.
 permissions:
   contents: read
 
 env:
-  # The one switch for flaky tests in this workflow. 'true' fails a Playwright run of a pull request that holds a test
+  # SillyBunny: the one switch for flaky tests in this workflow. 'true' fails a Playwright run of a pull request that holds a test
   # which passed only on its retry, in the smoke job and in the Chromium shards. The nightly sets it on its own.
   PR_FAIL_ON_FLAKY_TESTS: 'false'
 
+# SillyBunny: a new push cancels the run of the same pull request.
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
+  # SillyBunny: fork job that fails a pull request that tracks files under data/default-user.
   block-default-user-state:
     name: ✅ Block tracked default-user state
     runs-on: ubuntu-latest
@@ -40,6 +43,7 @@ jobs:
             exit 1
           fi
 
+  # SillyBunny: runs the repository's own `npm run lint` and the lint of tests/ instead of the action-eslint step, on every event.
   run-eslint:
     name: ✅ Check ESLint on PR
     runs-on: ubuntu-latest
@@ -76,6 +80,7 @@ jobs:
       - name: Run ESLint on tests
         run: npm run lint --prefix tests
 
+  # SillyBunny: fork job for the server type ratchet.
   server-typecheck:
     name: ✅ Check Server Types
     runs-on: ubuntu-latest
@@ -100,6 +105,7 @@ jobs:
       - name: Run server typecheck ratchet
         run: npm run check:server-types
 
+  # SillyBunny: fork unit job, with a pinned Node version and image, the merge-ref checks (template versions, coverage ratchet) and the coverage-drop label.
   run-tests:
     name: ✅ Run Unit Tests on PR
     # A pinned image and Node version keep the coverage numbers comparable between runs.
@@ -190,6 +196,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # SillyBunny: fork job that runs the unit tests on Windows.
   run-tests-windows:
     name: ✅ Run Unit Tests on Windows
     runs-on: windows-latest
@@ -221,6 +228,7 @@ jobs:
         # Windows file and process operations are slower than on Linux, so tests get a longer per-test limit.
         run: npm run test:unit --prefix tests -- --testTimeout=20000
 
+  # SillyBunny: fork job for the frontend asset budgets.
   frontend-budgets:
     name: ✅ Check Frontend Assets
     runs-on: ubuntu-latest
@@ -248,6 +256,7 @@ jobs:
       - name: Build frontend assets
         run: npm run build:frontend
 
+  # SillyBunny: fork job that boots and checks the server under Bun.
   run-bun-checks:
     name: ✅ Check Bun Runtime
     runs-on: ubuntu-latest
@@ -301,6 +310,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # SillyBunny: fork job that boots and checks the server under Node.js.
   run-node-checks:
     name: ✅ Check Node Runtime
     runs-on: ubuntu-latest
@@ -345,6 +355,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # SillyBunny: fork job for the Playwright smoke subset.
   run-e2e-smoke:
     name: ✅ Run E2E Smoke on PR
     runs-on: ubuntu-24.04
@@ -462,6 +473,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # SillyBunny: fork job that decides whether the full Chromium suite runs, from the draft state and the changed paths.
   e2e-scope:
     name: ✅ Detect changes for Chromium E2E on PR
     runs-on: ubuntu-latest
@@ -528,6 +540,7 @@ jobs:
           fi
           echo "run=$run_suite" >> "$GITHUB_OUTPUT"
 
+  # SillyBunny: fork job that runs the Chromium shards of the full suite on a pull request that is ready for review.
   e2e-chromium:
     name: ✅ Chromium E2E shards on PR
     needs: e2e-scope
@@ -541,6 +554,7 @@ jobs:
       artifact-prefix: pr-chromium
       fail-on-flaky: ${{ needs.e2e-scope.outputs.fail-on-flaky == 'true' }}
 
+  # SillyBunny: fork gate job for the Chromium suite.
   # Branch protection requires this job name, so it stays one job whatever the shard count is.
   run-chromium-e2e:
     name: ✅ Run Chromium E2E on PR

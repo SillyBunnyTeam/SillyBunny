@@ -844,7 +844,8 @@ together.post('/generate', async (request, response) => {
                 b64_json = (await downloadProviderImage(choice.url)).toString('base64');
             } catch (error) {
                 console.warn('TogetherAI image download failed.', error.message);
-                return response.status(500).send(`TogetherAI ${error.message}.`);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return response.status(500).type('text/plain').send(`TogetherAI ${error.message}.`);
             }
         }
 
@@ -1664,7 +1665,8 @@ bfl.post('/generate', async (request, response) => {
                     return response.send({ image: image });
                 } catch (error) {
                     console.warn('BFL image download failed.', error.message);
-                    return response.status(500).send(`BFL ${error.message}.`);
+                    // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                    return response.status(500).type('text/plain').send(`BFL ${error.message}.`);
                 }
             }
 
@@ -1981,7 +1983,8 @@ aimlapi.post('/generate-image', async (req, res) => {
                 base64 = (await downloadProviderImage(imgObj.url)).toString('base64');
             } catch (error) {
                 console.warn('AI/ML API image download failed.', error.message);
-                return res.status(500).send(`AI/ML API ${error.message}.`);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return res.status(500).type('text/plain').send(`AI/ML API ${error.message}.`);
             }
         } else {
             throw new Error('Unsupported image format');
@@ -1996,7 +1999,7 @@ aimlapi.post('/generate-image', async (req, res) => {
 
 const zai = express.Router();
 
-// The video travels to the client as one base64 string, so the bound keeps that string below the V8 string limit.
+// SillyBunny: the video travels to the client as one base64 string, so the bound keeps that string below the V8 string limit.
 const ZAI_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
 const ZAI_VIDEO_TIMEOUT_MS = 120_000;
 
@@ -2062,7 +2065,8 @@ zai.post('/generate', async (request, response) => {
                 }
 
                 console.warn('Z.AI image download failed.', error.message);
-                return response.status(500).send(`Z.AI ${error.message}.`);
+                // SillyBunny: a string body needs an explicit text/plain type, or it is sent as HTML.
+                return response.status(500).type('text/plain').send(`Z.AI ${error.message}.`);
             }
 
             const image = buffer.toString('base64');
