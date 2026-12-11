@@ -18,6 +18,7 @@ import {
 } from './scroll-intent.js';
 import {
     CHAT_SCROLL_STATE,
+    createChatScrollGuard,
     resolveChatScrollStateTransition,
 } from './scroll-state.js';
 import {
@@ -72,6 +73,7 @@ export {
     CHAT_SCROLL_STATE,
     captureVisibleMessageAnchor,
     createChatRenderLifecycleRolloutCache,
+    createChatScrollGuard,
     createMessageUpdateQueue,
     createDelegatedResizeObserver,
     createFrameWriteScheduler,

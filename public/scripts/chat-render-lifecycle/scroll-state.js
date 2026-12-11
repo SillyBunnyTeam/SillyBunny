@@ -106,3 +106,48 @@ export function resolveChatScrollStateTransition({
         action,
     };
 }
+
+const MOBILE_CHAT_RENDER_MEDIA_QUERY = '(max-width: 1000px)';
+const MOBILE_CHAT_RENDER_BATCH_SIZE = 8;
+const CHAT_SCROLL_BOTTOM_THRESHOLD_PX = 24;
+
+/**
+ * Creates the chat scroll guard: the runtime that decides how the chat follows new text on mobile.
+ * It lives in this file, not in a file of its own, because every new file of this folder is one more start-up request.
+ * The caller passes accessors, not values. `script.js` creates the guard while the modules that import `script.js`
+ * (`RossAscends-mods.js`, `power-user.js`) may still be evaluating, so a value read at creation time can be unset.
+ * @param {object} options Options.
+ * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
+ * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
+ * @returns {{
+ *   isMobileLayout: () => boolean,
+ *   isNearBottom: (threshold?: number) => boolean,
+ *   renderBatchSize: (messageCount: number) => number,
+ * }}
+ */
+export function createChatScrollGuard({ getChatElement, isMobile }) {
+    function isMobileLayout() {
+        const isNarrowViewport = window.matchMedia?.(MOBILE_CHAT_RENDER_MEDIA_QUERY)?.matches;
+        return Boolean(isNarrowViewport || isMobile());
+    }
+
+    function isNearBottom(threshold = CHAT_SCROLL_BOTTOM_THRESHOLD_PX) {
+        const element = getChatElement();
+
+        if (!element) {
+            return true;
+        }
+
+        return Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop) <= threshold;
+    }
+
+    function renderBatchSize(messageCount) {
+        if (!isMobileLayout()) {
+            return messageCount;
+        }
+
+        return Math.min(MOBILE_CHAT_RENDER_BATCH_SIZE, messageCount);
+    }
+
+    return { isMobileLayout, isNearBottom, renderBatchSize };
+}
