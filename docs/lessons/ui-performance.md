@@ -85,3 +85,9 @@
 - **Rule:** Build a boxed list of hundreds of rows in growing chunks, as `assistant-picker.js` does: the first rows, and those down to the selected one, before the window opens, then one growing chunk per frame, never above the focused row. Filter late rows against the search.
 - **Why:** Each append restyles and lays out the rows already in the list, so one large insertion blocks the first paint.
 - **Guard:** partial: `tests/unit/sillybunny-assistant-picker.test.js` (`a library with many characters`: order, few frames, a cap per frame, search over unbuilt rows) covers that picker only.
+
+## The size estimate of a skipped row
+
+- **Rule:** Give each kind of row that `content-visibility: auto` skips its own `contain-intrinsic-size`, equal to its content box when drawn, as `.sb-character-list__rows` does for characters and for groups.
+- **Why:** WebKit and Firefox have no scroll anchoring, so a row drawn at another height moves the content below it, even between the press and the release of a click.
+- **Guard:** partial: `tests/character-list.e2e.js` (`shared lists activate chats and pencil/Back preserves the origin`, in WebKit), for the group rows only
