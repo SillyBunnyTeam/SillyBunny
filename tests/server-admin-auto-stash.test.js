@@ -533,7 +533,8 @@ describe('createAutoStash when the restore conflicts', () => {
 
     test('handles paths with spaces, a newline and non-ASCII characters', async () => {
         const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
-        const names = ['with space.txt', 'new\nline.txt', 'café/日本語.txt'];
+        // A Windows file name cannot hold a newline.
+        const names = ['with space.txt', ...(process.platform === 'win32' ? [] : ['new\nline.txt']), 'café/日本語.txt'];
         write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
         for (const name of names) {
             write(checkout.work, name, `content of ${JSON.stringify(name)}\n`);
@@ -606,7 +607,10 @@ describe('createAutoStash when the restore conflicts', () => {
         const warning = await autoStash.popOnce('after update');
 
         expect(warning).toContain('These files remain in the tree: link.txt.');
-        expect(fs.readlinkSync(path.join(checkout.work, 'link.txt'))).toBe('a.txt');
+        // Git for Windows writes a link as a plain file that holds its target when core.symlinks is off.
+        const linkPath = path.join(checkout.work, 'link.txt');
+        const linkTarget = fs.lstatSync(linkPath).isSymbolicLink() ? fs.readlinkSync(linkPath) : fs.readFileSync(linkPath, 'utf8');
+        expect(linkTarget).toBe('a.txt');
         expect(stashShas(checkout.work)).toEqual([sha]);
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
     });
