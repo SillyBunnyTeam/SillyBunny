@@ -1,7 +1,6 @@
 import { describe, test, expect } from '@jest/globals';
 import {
     mapSillyBunnyVersionToStEquivalent,
-    SILLYBUNNY_TO_ST_MINOR,
     SILLYBUNNY_TO_ST_MINOR_BY_MAJOR,
 } from '../public/scripts/sillybunny-version-map.js';
 
@@ -17,7 +16,7 @@ describe('mapSillyBunnyVersionToStEquivalent', () => {
     });
 
     test('clamps future unmapped SB minors to the highest synced ST version', () => {
-        // SB 1.7.0 is not yet in SILLYBUNNY_TO_ST_MINOR, but should map to ST 1.18.0
+        // SB 1.7.0 is not yet in SILLYBUNNY_TO_ST_MINOR_BY_MAJOR, but should map to ST 1.18.0
         // (the highest synced ST minor) instead of passing through as 1.7.0.
         expect(mapSillyBunnyVersionToStEquivalent('1.7.0')).toBe('1.18.0');
         expect(mapSillyBunnyVersionToStEquivalent('1.99.5')).toBe('1.18.5');
@@ -77,13 +76,12 @@ describe('mapSillyBunnyVersionToStEquivalent', () => {
 describe('SILLYBUNNY_TO_ST_MINOR table', () => {
     test('documents current SB-to-ST minor mapping', () => {
         // SB 1.6.x tracks ST 1.18.x
-        expect(SILLYBUNNY_TO_ST_MINOR[6]).toBe(18);
+        expect(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[1][6]).toBe(18);
     });
 
     test('documents current SB 2.x mapping', () => {
         // SB 2.0.x tracks ST 1.19.x
         expect(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[2][0]).toBe(19);
-        expect(SILLYBUNNY_TO_ST_MINOR).toBe(SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[1]);
     });
 
     test('contains only integer keys and values', () => {

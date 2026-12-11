@@ -147,11 +147,6 @@ export function resolveConversationQueueReplyTarget(queueItem, messages, anchorA
     return { explicit: true, valid: Boolean(speakerAvatar), speakerAvatar, targetMessage };
 }
 
-export function resolveConversationQueueReplyTargetSpeaker(queueItem, messages, anchorAvatar) {
-    const target = resolveConversationQueueReplyTarget(queueItem, messages, anchorAvatar);
-    return target.valid ? target.speakerAvatar : '';
-}
-
 export function requeueConversationQueueItem(queue, queueItem) {
     if (!Array.isArray(queue) || !queueItem || queue.includes(queueItem)) {
         return false;
@@ -202,19 +197,6 @@ export function mergeConversationQueueItems(items) {
         messageRevisions: items.flatMap(item => Array.isArray(item.messageRevisions) ? item.messageRevisions : []),
         replyTarget: items[items.length - 1]?.replyTarget || null,
     };
-}
-
-/**
- * Shift every consecutive same-thread item off the front of `queue` (mutating it),
- * starting with `firstItem`. Stops at the first item that belongs to a different
- * thread. Returns the collected items.
- */
-export function drainSameConversationItems(firstItem, queue) {
-    const items = [firstItem];
-    while (queue.length && isSameQueueConversation(firstItem, queue[0])) {
-        items.push(queue.shift());
-    }
-    return items;
 }
 
 /**

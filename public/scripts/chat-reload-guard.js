@@ -15,17 +15,6 @@ export function shouldAbortReloadForActiveGeneration({ isSendPressed = false, ha
 }
 
 /**
- * Evaluates whether the cooperative abort deadline has been reached.
- * @param {object} [options]
- * @param {number} [options.elapsedMs=0]
- * @param {number} [options.timeoutMs=2500]
- * @returns {boolean}
- */
-export function isAbortTimeoutExceeded({ elapsedMs = 0, timeoutMs = 2500 } = {}) {
-    return elapsedMs >= timeoutMs;
-}
-
-/**
  * Determines whether chat navigation occurred during an asynchronous reload fetch.
  * @param {object} [options]
  * @param {string|null} options.initialChatId

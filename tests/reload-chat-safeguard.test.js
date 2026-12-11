@@ -3,7 +3,6 @@ import {
     commitChatStaging,
     fetchChatRaw,
     fetchGroupChatRaw,
-    isAbortTimeoutExceeded,
     shouldAbortReloadForActiveGeneration,
     shouldDiscardReloadTarget,
 } from '../public/scripts/chat-reload-guard.js';
@@ -36,20 +35,6 @@ describe('chat reload guard logic', () => {
                 isSendPressed: true,
                 hasActiveGenerationRun: true,
             })).toBe(true);
-        });
-    });
-
-    describe('isAbortTimeoutExceeded', () => {
-        test('returns false when elapsed is less than timeout', () => {
-            expect(isAbortTimeoutExceeded({ elapsedMs: 1000, timeoutMs: 2500 })).toBe(false);
-        });
-
-        test('returns true when elapsed equals timeout', () => {
-            expect(isAbortTimeoutExceeded({ elapsedMs: 2500, timeoutMs: 2500 })).toBe(true);
-        });
-
-        test('returns true when elapsed exceeds timeout', () => {
-            expect(isAbortTimeoutExceeded({ elapsedMs: 3000, timeoutMs: 2500 })).toBe(true);
         });
     });
 
