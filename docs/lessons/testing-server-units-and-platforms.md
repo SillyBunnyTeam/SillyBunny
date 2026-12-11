@@ -1,6 +1,6 @@
 # Testing: server routes, files, processes and platforms
 
-**Read this when you change:** `tests/util/isolated-git-env.js`, `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
+**Read this when you change:** `tests/util/isolated-git-env.js`, `tests/util/remove-temp-dir.js`, `tests/util/character-router-harness.js`, `tests/util/lower-risk-contract-harness.js`, `tests/util/module-reload-timeout.js`, `tests/util/conversation-store-sandbox.js`, `tests/util/mock-server.js`, `tests/util/platform-capabilities.js`, `tests/release-asset-attestation.test.js`, `tests/list-sb-class-changes.test.js`, `tests/chat-save-fastpath-differential.test.js`, `tests/file-stamp-caches.test.js`, `android/app/src/test/**`, `android/gradle/libs.versions.toml`, `.github/workflows/pr-checks.yml` (`run-tests-windows`).
 
 ## A cache test waits out the racy window
 
@@ -91,6 +91,12 @@
 - **Rule:** An Android unit test never reads the build's `versionCode`. Pin the installed version in set-up with `CoreTestFixtures.pinInstalledVersion(context)` (`INSTALLED_VERSION` is 1), write each other version as a distance from it, or inject `installedVersionCode`. For another installed version, call `pinInstalledVersion(context, version)`.
 - **Why:** Robolectric reports the `versionCode` of `android/app-version.properties`, so every bump of it fails tests that assume version 1.
 - **Guard:** none: only the tests that use `CoreTestFixtures` follow it, and the Kotlin tests run in no workflow.
+
+## Robolectric SDK jars come from Gradle, not from Robolectric
+
+- **Rule:** The Android unit tests run Robolectric with `robolectric.dependency.dir`, filled by `stageRobolectricAndroidAll` in `android/app/build.gradle.kts`. A test that names a new `@Config(sdk = ...)` level, and a Robolectric upgrade, need the matching `robolectric-android-all-sdkNN` entry in `android/gradle/libs.versions.toml`.
+- **Why:** Robolectric's own download runs outside Gradle, without its cache or retries, and a failed download fails whole test classes. A missing jar fails with "Path is not a file".
+- **Guard:** none: the unit tests fail on the missing jar, and nothing checks the levels against the catalog ahead of a run.
 
 ## Compose clock in Android tests
 

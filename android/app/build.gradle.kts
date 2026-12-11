@@ -97,6 +97,31 @@ tasks.matching { it.name == "validateSigningRelease" }.configureEach {
     dependsOn(prepareReleaseSigning)
 }
 
+// Robolectric downloads its Android framework jars with its own HTTP client when a test starts, outside Gradle's
+// repositories, cache and retries, so a flaky connection to Maven Central fails whole test classes. Gradle resolves
+// the jars here instead, and the unit tests run with Robolectric's documented offline directory
+// (LegacyDependencyResolver, robolectric.dependency.dir), which expects plain "<artifact>-<version>.jar" names.
+// Each jar has its own configuration: the jars share one module, and Gradle keeps only the highest version of a
+// module within a single configuration.
+val robolectricAndroidAll = libs.bundles.robolectric.android.all.get().map { jar ->
+    configurations.create("robolectricAndroidAll${jar.versionConstraint.requiredVersion}") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        dependencies.add(project.dependencies.create(jar))
+    }
+}
+val robolectricAndroidAllDirectory = layout.buildDirectory.dir("robolectric-android-all")
+val stageRobolectricAndroidAll by tasks.registering(Sync::class) {
+    from(robolectricAndroidAll)
+    into(robolectricAndroidAllDirectory)
+}
+
+// A path in a plain systemProperty is an input of the Test task, so it would give each checkout folder its own
+// build cache key. The path of a provider that is marked @Internal stays out of the key.
+class RobolectricJarDirectory(@get:Internal val directory: Provider<Directory>) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Drobolectric.dependency.dir=${directory.get().asFile.absolutePath}")
+}
+
 android {
     namespace = "io.github.sillybunnyteam.sillybunny"
     compileSdk {
@@ -197,6 +222,10 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all { test ->
+                test.inputs.files(stageRobolectricAndroidAll)
+                    .withPropertyName("robolectricAndroidAll")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+                test.jvmArgumentProviders.add(RobolectricJarDirectory(robolectricAndroidAllDirectory))
                 // Robolectric needs these on JDK 17+; they apply to the unit-test JVM only.
                 test.jvmArgs(
                     listOf(
