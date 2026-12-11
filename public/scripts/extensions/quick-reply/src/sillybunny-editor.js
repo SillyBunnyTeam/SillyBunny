@@ -195,3 +195,25 @@ export function bindLeaveFieldKeys(field, { isBusy = () => false, isCompletionOp
     });
     return { claimed: event => claimed.has(event) };
 }
+
+/**
+ * The Menu key and Shift+F10 on a button that has a context menu open it, below the button's own corner, as a secondary click does. A
+ * browser may also send a `contextmenu` event for the same key (and Playwright's WebKit and Firefox send none), so the event that follows a
+ * key press is named an echo and the caller leaves it alone.
+ * @param {HTMLElement} button
+ * @param {{ canOpen: () => boolean, open: (where: { clientX: number, clientY: number, keyboard: boolean }) => void }} options
+ * @returns {{ isEcho: () => boolean }} Whether a `contextmenu` event now is the one that follows a key press that opened the menu.
+ */
+export function bindContextMenuKeys(button, { canOpen, open }) {
+    let keyAt = -Infinity;
+    button.addEventListener('keydown', (event) => {
+        const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+        if (!isMenuKey || event.target !== button || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || !canOpen()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        keyAt = Date.now();
+        const box = button.getBoundingClientRect();
+        open({ clientX: box.left, clientY: box.bottom, keyboard: true });
+    });
+    return { isEcho: () => Date.now() - keyAt < 400 };
+}

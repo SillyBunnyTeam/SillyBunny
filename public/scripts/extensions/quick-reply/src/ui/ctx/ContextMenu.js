@@ -191,7 +191,7 @@ export class ContextMenu {
         target.focus({ preventScroll: false });
     }
 
-    show({ clientX, clientY, button = 2 }) { // SillyBunny: `button` tells a pointer (2) from the keyboard, which opens the menu on its first row.
+    show({ clientX, clientY, keyboard = false }) { // SillyBunny: `keyboard` opens the menu on its first row; a pointer focuses the menu as a whole.
         if (this.isActive) return;
         this.isActive = true;
         this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null; // SillyBunny: the focus returns here.
@@ -221,7 +221,7 @@ export class ContextMenu {
         document.addEventListener('keydown', this.escapeHandler, true);
         this.keyHandler = evt => this.handleKey(evt); // SillyBunny: the arrow keys.
         document.addEventListener('keydown', this.keyHandler, true); // SillyBunny: removed in hide().
-        (button === 2 ? this.menu : this.menu.querySelector('.ctx-item') ?? this.menu).focus({ preventScroll: true }); // SillyBunny: the menu or its first row takes the focus.
+        (keyboard ? this.menu.querySelector('.ctx-item') ?? this.menu : this.menu).focus({ preventScroll: true }); // SillyBunny: the menu or its first row takes the focus.
     }
     hide() {
         if (this.escapeHandler) {

@@ -43,7 +43,7 @@ inEngines(() => {
     for (const viewport of UTILITY_VIEWPORTS) {
         const size = `${viewport.width}×${viewport.height}`;
 
-        test(`the Menu key and Shift+F10 on a Quick Reply button open its menu on the first row, and a secondary click focuses the menu at ${size}`, async ({ page }) => {
+        test(`the Menu key and Shift+F10 on a Quick Reply button open its menu on the first row, and a pointer focuses the menu at ${size}`, async ({ page }) => {
             await bootUtilityDialogs(page, viewport);
             const host = await mountHost(page);
             await expect(host).toHaveAttribute('tabindex', '0');
@@ -66,9 +66,9 @@ inEngines(() => {
             await page.keyboard.press('Escape');
             await expect(menuOf(page)).toHaveCount(0);
 
-            // The expander is a click: it is not a secondary click, so it opens the menu on its first row too.
+            // The expander of a mouse click focuses the menu as a whole, as a secondary click does.
             await host.locator('.qr--button-expander').click();
-            await expect(rows.first()).toBeFocused();
+            await expect(menuOf(page)).toBeFocused();
         });
 
         test(`the rows of the Quick Reply menu are menu items that the arrow keys walk, Enter runs, and submenus keep their state at ${size}`, async ({ page }) => {
