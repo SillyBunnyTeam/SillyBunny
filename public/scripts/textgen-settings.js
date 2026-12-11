@@ -2113,7 +2113,7 @@ function createTextGenSettingsDrawer(id, title, description) {
 
 /**
  * Groups Text Completion settings into collapsible drawers, mirroring
- * the Chat Completions UI pattern from groupOpenAISettingsIntoDrawers().
+ * the Chat Completions UI pattern from groupSettingsIntoDrawers().
  */
 function groupTextGenSettingsIntoDrawers() {
     const $settingsBlock = $('#textgenerationwebui_api-settings');

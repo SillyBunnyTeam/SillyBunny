@@ -2963,15 +2963,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()`, which upstream lacks: `sb-openai-names` config, alias attribute in the drawer builder] |
-| Area | Presets page, Chat Completions: the group configs of `groupOpenAISettingsIntoDrawers()`. |
+| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()` and `updateOpenAISettingsGroupVisibility()`, which upstream lacks; import of `sillybunny-settings-content.js`] |
+| Area | Presets page, Chat Completions: grouping of the settings into drawers. |
 | Divergence reason | The Chat Completion radio sets became groups of their own, so the group that keeps only the system message settings is titled System Messages. The settings search still finds it by its old title, "Character Names & Prompt Formatting", through an alias attribute. |
-| Target seam | `groupOpenAISettingsIntoDrawers()` group configs; `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
-| Adapter shape | Upstream has no `groupOpenAISettingsIntoDrawers()`; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. Two `SillyBunny:` markers. The `sb-openai-names` config is titled "System Messages" with a new description, and carries "Character Names & Prompt Formatting" in `searchAliases`. The drawer builder writes a config's aliases to `data-sb-search-aliases` on the group. Setting ids, inputs and stored keys are unchanged. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
-| Validation | 2026-11-15: root and `tests/` lint, unit suite, settings inventory, parity and axe of Backend ▸ Formatting, Presets and Sampling, related e2e specs. |
-| Rollback path | In the `sb-openai-names` config, restore the title "Character Names & Prompt Formatting" and its old description, and remove `searchAliases`. Remove the `data-sb-search-aliases` line in the drawer builder of `groupOpenAISettingsIntoDrawers()`; no other config in `openai.js` uses it. |
-| Last reviewed | 2026-11-15, UI polish sweep (Phase 4, wave 3 sheet). |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`OPENAI_SETTINGS_GROUPS`, `groupSettingsIntoDrawers`, `syncGroupedSettingsVisibility`); `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
+| Adapter shape | Upstream has no drawer grouping; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. `openai.js` imports the module and holds two two-line wrappers. The first passes `#range_block_openai`, `OPENAI_SETTINGS_GROUPS`, the `sb-openai-settings-drawer` class, the `OpenAIDrawerState:` prefix, `accountStorage` and `resetScrollHeight`. The second syncs `#range_block_openai .sb-openai-settings-drawer`. Call sites keep their names. Setting ids, inputs and stored keys are unchanged. |
+| Protecting tests | `tests/unit/sillybunny-settings-drawers.test.js` (grouping, stored state, visibility); `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js` and `sillybunny-settings-search.e2e.js` at 390 px and 1440 px. |
+| Rollback path | In the `sb-openai-names` config of `OPENAI_SETTINGS_GROUPS`, restore the title "Character Names & Prompt Formatting" and its old description, and remove `searchAliases`. Remove the `data-sb-search-aliases` line in `groupSettingsIntoDrawers()`. `openai.js` needs no change. |
+| Last reviewed | 2026-12-11, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group

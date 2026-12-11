@@ -131,6 +131,8 @@ import { TOOL_CALL_RECURSE_LIMIT_DEFAULT, normalizeToolCallRecurseLimit } from '
 import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
 // SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
 import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
+// SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
+import { OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX, OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
@@ -181,7 +183,6 @@ const default_bias_presets = {
         { id: 'e63037c7-c9d1-4724-ab2d-7756008b433b', text: ' connection', value: -25 },
     ],
 };
-const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';
 
 function hasPromptPayload(chatItem) {
     return hasTextOrArrayPayload(chatItem?.content, [
@@ -3764,309 +3765,19 @@ function initModelIdSearchControls() {
     MODEL_ID_SEARCH_CONTROLS.forEach(initModelIdSearchControl);
 }
 
-function getOpenAISettingsDrawerStateKey(drawerId) {
-    return `${OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX}${drawerId}`;
-}
-
-function getStoredOpenAISettingsDrawerExpanded(drawerId) {
-    if (!drawerId) {
-        return null;
-    }
-
-    const storedValue = accountStorage.getItem(getOpenAISettingsDrawerStateKey(drawerId));
-    if (storedValue === null) {
-        return null;
-    }
-
-    return storedValue === 'true';
-}
-
-function setStoredOpenAISettingsDrawerExpanded(drawerId, expanded) {
-    if (!drawerId) {
-        return;
-    }
-
-    accountStorage.setItem(getOpenAISettingsDrawerStateKey(drawerId), String(Boolean(expanded)));
-}
-
-function applyOpenAISettingsDrawerExpandedState($drawer, expanded) {
-    const drawer = $drawer.get(0);
-    if (!(drawer instanceof HTMLElement)) {
-        return;
-    }
-
-    const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-    const content = drawer.querySelector(':scope > .inline-drawer-content');
-    if (!(icon instanceof HTMLElement) || !(content instanceof HTMLElement)) {
-        return;
-    }
-
-    if (expanded) {
-        icon.classList.remove('down', 'fa-circle-chevron-down');
-        icon.classList.add('up', 'fa-circle-chevron-up');
-        content.style.display = 'block';
-
-        if (!CSS.supports('field-sizing', 'content')) {
-            content.querySelectorAll('textarea.autoSetHeight').forEach(resetScrollHeight);
-        }
-    } else {
-        icon.classList.remove('up', 'fa-circle-chevron-up');
-        icon.classList.add('down', 'fa-circle-chevron-down');
-        content.style.display = 'none';
-    }
-}
-
-function bindOpenAISettingsDrawerPersistence($drawer) {
-    const drawerId = String($drawer.attr('id') || '').trim();
-    if (!drawerId || $drawer.data('sbDrawerPersistenceBound')) {
-        return;
-    }
-
-    $drawer.data('sbDrawerPersistenceBound', true);
-
-    const expanded = getStoredOpenAISettingsDrawerExpanded(drawerId);
-    if (expanded !== null) {
-        applyOpenAISettingsDrawerExpandedState($drawer, expanded);
-    }
-
-    $drawer.on('inline-drawer-toggle', function () {
-        const icon = this.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-        if (!(icon instanceof HTMLElement)) {
-            return;
-        }
-
-        setStoredOpenAISettingsDrawerExpanded(drawerId, icon.classList.contains('up'));
-    });
-}
-
-function createOpenAISettingsDrawer(id, title, description) {
-    const $drawer = $('<div>', {
-        id,
-        class: 'inline-drawer wide100p flexFlowColumn sb-openai-settings-drawer',
-    });
-    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
-    const $title = $('<b>').text(title);
-    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
-        .append($title);
-    const isEditorDrawer = id === 'sb-openai-prompt-manager';
-    if (!isEditorDrawer) {
-        $title.addClass('sb-settings-category-title');
-        $label.addClass('sb-settings-category-heading');
-    }
-
-    if (id === 'sb-openai-sampling') {
-        const $helpLink = $('<a>', {
-            class: 'notes-link sb-sampling-docs-link',
-            href: 'https://docs.sillytavern.app/usage/common-settings/',
-            target: '_blank',
-            title: 'Documentation on sampling parameters.',
-            'data-i18n': '[title]Documentation on sampling parameters',
-        }).append($('<span>', {
-            name: 'samplerHelpButton',
-            class: 'note-link-span fa-solid fa-circle-question',
-        }));
-
-        $helpLink.on('click', event => event.stopPropagation());
-        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
-    }
-
-    if (description) {
-        const $description = $('<small>', { class: 'sb-group-meta' }).text(description);
-        if (!isEditorDrawer) $description.attr('data-i18n', description);
-        $label.append($description);
-    }
-
-    $header.append($label);
-    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
-    $drawer.append($header);
-    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-    bindOpenAISettingsDrawerPersistence($drawer);
-
-    return $drawer;
-}
-
 function groupOpenAISettingsIntoDrawers() {
-    const $rangeBlock = $('#range_block_openai');
-
-    if ($rangeBlock.length === 0 || $rangeBlock.data('sb-grouped')) {
-        return;
-    }
-
     // SillyBunny: keep preset-bound prompt controls together while preserving the live upstream nodes.
-    const groupConfigs = [
-        {
-            id: 'sb-openai-budget',
-            title: 'Generation Settings',
-            description: 'Context, response limits, swipes, and costs',
-            selectors: [
-                '#range_block_openai > .range-block:has(#openai_max_context)',
-                '#range_block_openai > .range-block:has(#openai_max_tokens)',
-                '#range_block_openai > .range-block:has(#n_openai)',
-                '#range_block_openai > .range-block:has(#openrouter_middleout)',
-                '#range_block_openai > div:has(#openrouter_max_prompt_cost)',
-                '#range_block_openai > div:has(#electronhub_max_prompt_cost)',
-                '#range_block_openai > div:has(#chutes_max_prompt_cost)',
-                '#range_block_openai > .range-block:has(#stream_toggle)',
-            ],
-        },
-        {
-            id: 'sb-openai-sampling',
-            title: 'Sampling',
-            description: 'Temperature, penalties, probability controls, seed, and logit bias',
-            selectors: [
-                '#range_block_openai > .flex-container.gap10h5v.justifyCenter:has([data-tg-samplers])',
-                '#range_block_openai > .range-block:has(#temp_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_temperature)',
-                '#range_block_openai > .range-block:has(#freq_pen_openai)',
-                '#range_block_openai > .range-block:has(#pres_pen_openai)',
-                '#range_block_openai > .range-block:has(#top_k_openai)',
-                '#range_block_openai > .range-block:has(#top_p_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_top_p)',
-                '#range_block_openai > .range-block:has(#repetition_penalty_openai)',
-                '#range_block_openai > .range-block:has(#min_p_openai)',
-                '#range_block_openai > .range-block:has(#top_a_openai)',
-                '#range_block_openai > .range-block:has(#seed_openai)',
-                '#openai_settings > .range-block:has(#openai_logit_bias_preset)',
-            ],
-        },
-        {
-            id: 'sb-openai-names',
-            // SillyBunny: the radio sets became groups of their own, so this one holds the system messages; the settings search finds it by its old title.
-            title: 'System Messages',
-            description: 'Choose how system messages and the system prompt are sent.',
-            searchAliases: ['Character Names & Prompt Formatting'],
-            selectors: [
-                '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#character_names_none)',
-                '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#continue_postfix_none)',
-                '#openai_settings > div > .range-block:has(#squash_system_messages)',
-                '#openai_settings > div > .range-block:has(#use_sysprompt)',
-            ],
-        },
-        {
-            id: 'sb-openai-prefill',
-            title: 'Reply Prefill',
-            description: 'Set starting text for replies and adjust continuation prefill.',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#continue_prefill)',
-                '#openai_settings > div > .range-block:has(#openai_kimi_partial_prefill)',
-                '#openai_settings > div > .range-block:has(#claude_assistant_prefill)',
-            ],
-        },
-        {
-            id: 'sb-openai-request',
-            title: 'Request Options',
-            description: 'Tools, media, and reasoning',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#openai_enable_web_search)',
-                '#openai_settings > div > .range-block:has(#openai_function_calling)',
-                '#openai_settings > div > .range-block:has(#tool_reasoning_mode)',
-                '#openai_settings > div > .range-block:has(#openai_media_inlining)',
-                '#openai_settings > div > #request_images_block',
-                '#openai_settings > div > .range-block:has(#openai_show_thoughts)',
-                '#openai_settings > div > .range-block:has(#openai_auto_append_reasoning_tags)',
-                '#openai_settings > div > .flex-container:has(#openai_reasoning_effort)',
-                '#openai_settings > div > .range-block:has(#openai_reasoning_tag_style)',
-                '#openai_settings > div > .flex-container:has(#openai_verbosity)',
-            ],
-        },
-        // SillyBunny: retain Quick Prompts here; the shell moves Utility Prompts and Prompt Manager into Editor.
-        {
-            id: 'sb-openai-prompts',
-            title: 'Quick Prompts Edit / Utility Prompts',
-            description: '',
-            selectors: [
-                '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#main_prompt_quick_edit_textarea)',
-                '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#impersonation_prompt_textarea)',
-            ],
-        },
-        {
-            id: 'sb-openai-prompt-manager',
-            title: 'Prompt Manager',
-            description: 'Inspect, reorder, toggle, and edit injected prompts',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
-            ],
-        },
-    ];
-
-    const groupedBlocks = groupConfigs.map(config => ({
-        ...config,
-        blocks: config.selectors
-            .map(selector => {
-                const $block = $(selector).first();
-
-                if ($block.length > 0) {
-                    // Preserve direct event bindings while moving the settings blocks into drawers.
-                    $block.detach();
-                }
-
-                return $block;
-            })
-            .filter($block => $block.length > 0),
-    }));
-
-    $rangeBlock.empty();
-
-    groupedBlocks.forEach(group => {
-        const $drawer = createOpenAISettingsDrawer(group.id, group.title, group.description);
-        // SillyBunny: names a group had before its regrouping, for the settings search (`data-sb-search-aliases`).
-        if (group.searchAliases?.length) $drawer.attr('data-sb-search-aliases', group.searchAliases.join('|'));
-        const $content = $drawer.children('.inline-drawer-content');
-
-        group.blocks.forEach($block => $content.append($block));
-        $rangeBlock.append($drawer);
+    groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, {
+        drawerClass: 'sb-openai-settings-drawer',
+        categoryHeadings: true,
+        stateKeyPrefix: OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX,
+        storage: accountStorage,
+        resetScrollHeight,
     });
-
-    $rangeBlock.data('sb-grouped', true);
-    updateOpenAISettingsGroupVisibility();
-}
-
-/**
- * Gets the settings blocks a grouped OpenAI section holds.
- *
- * A collapsible group keeps them in its `.inline-drawer-content`. The settings page flattens the
- * group into a static section (`flattenNestedSettingsDrawers` in sillybunny-settings-content.js),
- * which lifts the blocks out of that wrapper and drops it, so they become the group's own children
- * after its heading. Reading only the wrapper finds no blocks once flattened, and every group would
- * be hidden as empty.
- * @param {HTMLElement} group
- * @returns {Element[]}
- */
-function getOpenAISettingsGroupBlocks(group) {
-    // SillyBunny: Prompting boxes the live blocks without changing their provider visibility contract.
-    const body = group.querySelector(':scope > .sb-prompting-group-body');
-    if (body) {
-        return Array.from(body.children);
-    }
-    const content = group.querySelector(':scope > .inline-drawer-content');
-    if (content) {
-        return Array.from(content.children);
-    }
-
-    return Array.from(group.children).filter(child => !child.classList.contains('sb-settings-flat-header'));
 }
 
 function updateOpenAISettingsGroupVisibility() {
-    $('#range_block_openai .sb-openai-settings-drawer').each(function () {
-        const blocks = getOpenAISettingsGroupBlocks(this);
-        const hasVisibleContent = blocks.some(block => {
-            if (!(block instanceof HTMLElement) || getComputedStyle(block).display === 'none') {
-                return false;
-            }
-
-            if (block.hasAttribute('data-source')) {
-                return true;
-            }
-
-            const sourceChildren = Array.from(block.querySelectorAll('[data-source]'));
-            if (sourceChildren.length > 0) {
-                return sourceChildren.some(child => child instanceof HTMLElement && getComputedStyle(child).display !== 'none');
-            }
-
-            return true;
-        });
-        $(this).toggle(hasVisibleContent);
-    });
+    syncGroupedSettingsVisibility('#range_block_openai .sb-openai-settings-drawer');
 }
 
 function isKimiK3PartialPrefillActive() {
