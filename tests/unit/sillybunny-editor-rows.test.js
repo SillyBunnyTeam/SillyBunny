@@ -2003,6 +2003,19 @@ describe('adoptEditorFields', () => {
         expect(wrapper.closest('form').querySelectorAll('.editor_maximize')).toHaveLength(1);
     });
 
+    test('keeps the id of the header it removes on the label row that replaces it, and sets no id when the header had none', () => {
+        const root = sheet();
+        document.querySelector('#descriptionWrapper > .ds-field-header').id = 'description_div';
+        adoptEditorFields(root, { t });
+        const labelRow = document.querySelector('#descriptionWrapper .ds-row-textarea__label-row');
+        expect(document.querySelectorAll('#description_div')).toHaveLength(1);
+        expect(document.getElementById('description_div')).toBe(labelRow);
+
+        const plain = sheet();
+        adoptEditorFields(plain, { t });
+        expect(plain.querySelector('.ds-row-textarea__label-row').id).toBe('');
+    });
+
     test('a text area named in entryTextAreas becomes an entry row; the others stay text-area fields', () => {
         const root = sheet();
         root.insertAdjacentHTML('beforeend', `<div id="creator_div" class="ds-field">

@@ -46,9 +46,9 @@
 
 ## Adopting an upstream control into a row
 
-- **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps the control in the page with its id, name, classes and listeners. For a change, call upstream's own handler. Read late-bound values (`SillyTavern.getContext()` throws at start-up) when you use them, and catch the error.
-- **Why:** Upstream code and extensions read the original node. A copy goes out of step, and a throw at mount leaves the editor half built.
-- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, name, classes, listeners kept), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler, an untick removes the chip); no test makes `getContext()` throw
+- **Rule:** A row that adopts an upstream control (`adoptEditorFields`) keeps its id, name, classes and listeners, and gives the id of each node it removes (`#first_message_div`) to the replacement. Call upstream's own handler for a change. Read late-bound values when used, and catch the error.
+- **Why:** Extensions read the original node and anchor to its ids. A copy goes out of step, and a throw at mount leaves the editor half built.
+- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, classes, listeners kept; a removed header's id moves), `tests/character-editor-rendering.e2e.js` (both header ids exist); no test makes `getContext()` throw
 
 ## Fields that upstream keeps as textareas
 
