@@ -239,7 +239,7 @@
     --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);
     --sb-focus-ring-color: var(--sb-focus-ring);
     --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
-    /* A focused message: the shared ring is under 3:1 on the message surfaces of most bundled themes, solid Accent is not. */
+    /* A focused message: the shared ring (Accent at 80%) is 2.53:1 on the own bubble of Solarized Dark, solid Accent is not under 3:1 on any message surface. */
     --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
     /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
     --sb-entry-focus-border: var(--sb-focus-ring-color);
