@@ -14,12 +14,40 @@ import { acquireChatFileLock, acquireChatFileLocks } from '../chat-file-lock.js'
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
+// SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
+import {
+    CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX,
+    CHAT_PRE_WRITE_BACKUPS_PREFIX,
+    backupChatPreWrite,
+    checkDuplicateChatBackup,
+    clearActiveDeferredChatPreWrites,
+    clearDeferredPreWriteBackupSequence,
+    getChatBackupType,
+    getDeferredPreWriteBackupDecision,
+    getSerializedBackupSizeDetails,
+    logBackupEvent,
+} from '../chat-backup-store.js';
+import {
+    INCREMENTAL_MATCHER_SYMBOL,
+    createFragmentSearchMatcher,
+} from '../chat-search-matcher.js';
+import {
+    getDestructiveChatSaveReasonByCount,
+    isChatSaveExtensionFast,
+    isChatSaveExtensionLegacy,
+    isSameChatSaveContentFast,
+    isSameChatSaveContentLegacy,
+    normalizeChatHeaderForComparison,
+    parseStrictPlainJsonObject,
+    splitChatLinesForComparison,
+} from '../chat-save-comparison.js';
 // SillyBunny: bounded chat state/info/dedupe caches, crash-safe in-place writer, and backup pruning helpers.
 import {
     backupDedupeCache,
     chatInfoCache,
     chatStateCache,
     computeNormalizedBackupHash,
+    computeNormalizedBackupHashFromLines,
     computeSha256,
     confirmFileContentSync,
     currentTimeNs,
@@ -27,14 +55,12 @@ import {
     extractStatTuple,
     getEntryRawBuffer,
     getEntryRawText,
-    getLatestBackupFileInfo,
     isReliablePathStatTuple,
     isStatTupleRacy,
     isValidUtf8Buffer,
     maybeInjectChatIoFault,
     pruneBackupsByPrefix,
     statTuplesEqual,
-    tryHardLinkPreWriteBackupSync,
     withValidationTime,
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
@@ -51,7 +77,6 @@ import {
     isRecognizedChatHeader,
     loadActiveChatWithRecovery,
     markChatDeleted,
-    parseChatJsonl,
     readChatJsonlStrict,
     removeLatestChatSnapshotIfMatches,
     rekeyChatRecoveryState,
@@ -66,7 +91,6 @@ import {
     tryParse,
     generateTimestamp,
     formatBytes,
-    color,
     recoverFileWriteSync,
     tryWriteFileSync,
     tryReadFileSync,
@@ -79,12 +103,8 @@ const isBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'boolean'
 const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups', 25, 'number'));
 const throttleInterval = Number(getConfigValue('backups.chat.throttleInterval', 10_000, 'number'));
 const checkIntegrity = !!getConfigValue('backups.chat.checkIntegrity', true, 'boolean');
-const isBackupLoggingEnabled = !!getConfigValue('backups.chat.logging', false, 'boolean');
 
 export const CHAT_BACKUPS_PREFIX = 'chat_';
-const CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX = 'chat_forced_overwrite_';
-const CHAT_PRE_WRITE_BACKUPS_PREFIX = 'chat_pre_write_';
-const PRE_WRITE_BACKUP_RING_SIZE = 3;
 
 /**
  * Builds a stable filename key for a chat's backups.
@@ -115,481 +135,6 @@ export function removeOldRegularChatBackups(directory, limit, options = undefine
     // SillyBunny: Schwartzian-transform 1-stat mtime pruning avoids O(N log N) stat calls.
     const reservedPrefixes = [CHAT_PRE_WRITE_BACKUPS_PREFIX, CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX];
     pruneBackupsByPrefix(directory, CHAT_BACKUPS_PREFIX, limit, reservedPrefixes, options);
-}
-
-function logBackupEvent(action, details = {}) {
-    if (!isBackupLoggingEnabled) {
-        return;
-    }
-
-    const fields = Object.entries(details)
-        .filter(([, value]) => value !== undefined && value !== null && value !== '')
-        .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
-        .join(' ');
-    console.info(color.cyan(`[Backup] ${action}${fields ? ` ${fields}` : ''}`));
-}
-
-function getSerializedBackupSizeDetails(data, knownByteLength = undefined) {
-    if (!isBackupLoggingEnabled) {
-        return {};
-    }
-    const sizeBytes = typeof knownByteLength === 'number'
-        ? knownByteLength
-        : (Buffer.isBuffer(data) ? data.byteLength : Buffer.byteLength(String(data ?? ''), 'utf8'));
-    return {
-        bytes: sizeBytes,
-        size: formatBytes(sizeBytes),
-    };
-}
-
-function getChatBackupType(backupPrefix) {
-    if (backupPrefix === CHAT_FORCED_OVERWRITE_BACKUPS_PREFIX) {
-        return 'forced-overwrite';
-    }
-
-    if (backupPrefix === CHAT_PRE_WRITE_BACKUPS_PREFIX) {
-        return 'pre-write';
-    }
-
-    return 'regular';
-}
-
-// SillyBunny: stream-hash header without integrity + message rows directly to avoid copying large chats.
-function computeNormalizedBackupHashFromLines(headerRecord, messageLines) {
-    const hash = crypto.createHash('sha256');
-    if (isPlainObject(headerRecord?.chat_metadata)) {
-        const chatMetadata = { ...headerRecord.chat_metadata };
-        delete chatMetadata.integrity;
-        hash.update(JSON.stringify({ ...headerRecord, chat_metadata: chatMetadata }));
-    } else {
-        hash.update(JSON.stringify(headerRecord));
-    }
-    for (let index = 0; index < messageLines.length; index++) {
-        hash.update('\n');
-        hash.update(messageLines[index]);
-    }
-    return hash.digest('hex');
-}
-
-function normalizeChatMessageExtraForComparison(extra) {
-    if (!isPlainObject(extra)) {
-        return extra;
-    }
-
-    const normalized = JSON.parse(JSON.stringify(extra));
-    if (Object.hasOwn(normalized, 'file')) {
-        normalized.files = Array.isArray(normalized.files) ? normalized.files : [];
-        if (normalized.file) {
-            normalized.files.push(normalized.file);
-        }
-        delete normalized.file;
-    }
-    if (Array.isArray(normalized.image_swipes)) {
-        normalized.media = Array.isArray(normalized.media) ? normalized.media : [];
-        for (const imageUrl of normalized.image_swipes) {
-            if (typeof imageUrl === 'string' && imageUrl) {
-                normalized.media_display = 'gallery';
-                normalized.media.push({ type: 'image', url: imageUrl });
-            }
-        }
-        delete normalized.image_swipes;
-    }
-    if (Object.hasOwn(normalized, 'image')) {
-        normalized.media = Array.isArray(normalized.media) ? normalized.media : [];
-        const imageUrl = normalized.image;
-        if (typeof imageUrl === 'string' && imageUrl) {
-            normalized.media.push({ type: 'image', url: imageUrl });
-        }
-        if (normalized.media_display === 'gallery' && typeof imageUrl === 'string' && imageUrl) {
-            const selectedIndex = normalized.media.findIndex(media => media?.url === imageUrl);
-            if (selectedIndex > -1) {
-                normalized.media_index = selectedIndex;
-            }
-        }
-        // SillyBunny: retain unknown media entries verbatim; comparison must not discard data or block saves.
-        normalized.media = normalized.media.filter((media, index, allMedia) => !isPlainObject(media)
-            || typeof media.url !== 'string' || !media.url
-            || index === allMedia.findIndex(other => other?.url === media.url));
-        delete normalized.image;
-    }
-    if (Object.hasOwn(normalized, 'video')) {
-        normalized.media = Array.isArray(normalized.media) ? normalized.media : [];
-        if (typeof normalized.video === 'string' && normalized.video) {
-            normalized.media.push({ type: 'video', url: normalized.video });
-        }
-        delete normalized.video;
-    }
-
-    // SillyBunny: clean up empty hydration containers so on-disk chats without media/files
-    // compare identical to in-memory hydrated chats whose media/files arrays were initialized to [].
-    if (Array.isArray(normalized.media) && normalized.media.length === 0) {
-        delete normalized.media;
-        if (normalized.media_display === 'gallery') {
-            delete normalized.media_display;
-        }
-        if (normalized.media_index === 0) {
-            delete normalized.media_index;
-        }
-    }
-    if (Array.isArray(normalized.files) && normalized.files.length === 0) {
-        delete normalized.files;
-    }
-    return normalized;
-}
-
-function normalizeChatMessageForComparison(message, chatMetadata, messageCount) {
-    // Reparse JSONL data so retained and synthesized nested values share one realm for strict comparison.
-    const normalized = JSON.parse(JSON.stringify(message));
-    normalized.extra = normalizeChatMessageExtraForComparison(normalized.extra);
-    if (normalized.is_user || normalized.extra?.isSmallSys) {
-        return normalized;
-    }
-
-    if (!Array.isArray(normalized.swipes)) {
-        normalized.swipes = [normalized.mes ?? ''];
-    }
-    if (typeof normalized.swipe_id !== 'number') {
-        normalized.swipe_id = 0;
-    }
-    const createSwipeInfo = () => {
-        const info = { extra: {} };
-        for (const key of ['send_date', 'gen_started', 'gen_finished']) {
-            if (normalized[key] !== undefined) {
-                info[key] = normalized[key];
-            }
-        }
-        return info;
-    };
-    if (!Array.isArray(normalized.swipe_info)) {
-        normalized.swipe_info = normalized.swipes.map(createSwipeInfo);
-    }
-    for (let index = 0; index < normalized.swipes.length; index++) {
-        if (typeof normalized.swipes[index] !== 'string') {
-            normalized.swipes[index] = '';
-        }
-        if (!isPlainObject(normalized.swipe_info[index])) {
-            normalized.swipe_info[index] = createSwipeInfo();
-        } else {
-            // SillyBunny: normalize extra inside all swipe_info records symmetrically with message.extra.
-            normalized.swipe_info[index].extra = normalizeChatMessageExtraForComparison(normalized.swipe_info[index].extra);
-        }
-    }
-
-    const activeSwipe = normalized.swipe_id;
-    if (typeof normalized.swipes[activeSwipe] === 'string' && isPlainObject(normalized.swipe_info[activeSwipe])) {
-        if (chatMetadata.tainted || messageCount > 1) {
-            normalized.swipes[activeSwipe] = normalized.mes;
-        }
-        const swipeInfo = normalized.swipe_info[activeSwipe];
-        for (const key of ['send_date', 'gen_started', 'gen_finished']) {
-            if (normalized[key] === undefined) {
-                delete swipeInfo[key];
-            } else {
-                swipeInfo[key] = normalized[key];
-            }
-        }
-        if (normalized.extra === undefined) {
-            delete swipeInfo.extra;
-        } else {
-            swipeInfo.extra = JSON.parse(JSON.stringify(normalized.extra));
-        }
-    }
-    return normalized;
-}
-
-// SillyBunny: row-level comparison helpers avoid JSON.parse/normalization on byte-equal chat rows.
-function parseStrictPlainJsonObject(line) {
-    let parsed;
-    try {
-        parsed = JSON.parse(line);
-    } catch {
-        return null;
-    }
-    if (parsed === null || typeof parsed !== 'object') {
-        return null;
-    }
-    const prototype = Object.getPrototypeOf(parsed);
-    if (prototype !== Object.prototype && prototype !== null) {
-        return null;
-    }
-    return parsed;
-}
-
-/**
- * Splits serialized UTF-8 chat text into non-blank lines for fast comparison,
- * matching `parseChatJsonl` (strips UTF-8 BOM only at offset 0, skips blank lines, strips trailing `\r`).
- * @param {string} rawText
- * @returns {{ lines: string[], hasBom: boolean, isCanonical: boolean }}
- */
-export function splitChatLinesForComparison(rawText) {
-    const serialized = String(rawText ?? '');
-    const hasBom = serialized.charCodeAt(0) === 0xFEFF;
-    const text = hasBom ? serialized.slice(1) : serialized;
-    const rawSplit = text.split('\n');
-    const lines = [];
-    let hasBlankOrCr = false;
-    for (let index = 0; index < rawSplit.length; index++) {
-        const line = rawSplit[index];
-        if (line.trim() === '') {
-            hasBlankOrCr = true;
-            continue;
-        }
-        if (line.endsWith('\r')) {
-            hasBlankOrCr = true;
-            lines.push(line.slice(0, -1));
-        } else {
-            lines.push(line);
-        }
-    }
-    return {
-        lines,
-        hasBom,
-        isCanonical: !hasBom && !hasBlankOrCr,
-    };
-}
-
-function normalizeChatHeaderForComparison(headerRecord, { ignoreDerivedMetadata = true } = {}) {
-    if (!isRecognizedChatHeader(headerRecord)) {
-        return null;
-    }
-    const sourceMetadata = isPlainObject(headerRecord.chat_metadata) ? headerRecord.chat_metadata : {};
-    const chatMetadata = { ...sourceMetadata };
-    delete chatMetadata.integrity;
-    if (ignoreDerivedMetadata) {
-        delete chatMetadata.chat_id_hash;
-        if (isPlainObject(chatMetadata.variables) && Object.keys(chatMetadata.variables).length === 0) {
-            delete chatMetadata.variables;
-        }
-    }
-    return { chat_metadata: chatMetadata };
-}
-
-function getChatSaveComparisonRecords(data, { ignoreDerivedMetadata = true } = {}) {
-    const parsedChat = parseChatJsonl(String(data ?? ''));
-    if (parsedChat.status !== 'ok') {
-        return null;
-    }
-
-    const [header, ...messages] = parsedChat.records;
-    const chatMetadata = { ...header.chat_metadata };
-    delete chatMetadata.integrity;
-    if (ignoreDerivedMetadata) {
-        delete chatMetadata.chat_id_hash;
-        if (isPlainObject(chatMetadata.variables) && Object.keys(chatMetadata.variables).length === 0) {
-            delete chatMetadata.variables;
-        }
-    }
-
-    // SillyBunny: chat loads retain chat_metadata but discard and recreate the outer header envelope.
-    return [
-        { chat_metadata: chatMetadata },
-        ...messages.map(message => normalizeChatMessageForComparison(message, chatMetadata, messages.length)),
-    ];
-}
-
-export function isSameChatSaveContentLegacy(left, right, options = {}) {
-    const leftRecords = getChatSaveComparisonRecords(left, options);
-    const rightRecords = getChatSaveComparisonRecords(right, options);
-    return leftRecords !== null && rightRecords !== null && isDeepStrictEqual(leftRecords, rightRecords);
-}
-
-// SillyBunny: true when the incoming save keeps the existing metadata and every message unchanged
-// and in order, so it can only append without rolling back another client's metadata changes.
-export function isChatSaveExtensionLegacy(newSerializedChat, existingSerializedChat, options = {}) {
-    const incomingRecords = getChatSaveComparisonRecords(newSerializedChat, options);
-    const existingRecords = getChatSaveComparisonRecords(existingSerializedChat, options);
-    if (incomingRecords === null || existingRecords === null) {
-        return false;
-    }
-
-    const [incomingHeader, ...incomingMessages] = incomingRecords;
-    const [existingHeader, ...existingMessages] = existingRecords;
-    return isDeepStrictEqual(incomingHeader, existingHeader)
-        && incomingMessages.length >= existingMessages.length
-        && isDeepStrictEqual(incomingMessages.slice(0, existingMessages.length), existingMessages);
-}
-
-/**
- * Row-level fast comparison equivalent to `isSameChatSaveContentLegacy`.
- * Parses only row 0 and differing message rows (`i >= 1`), skipping byte-equal rows.
- * @param {{ lines: string[], header?: object|null, validated?: boolean }} incoming
- * @param {{ lines: string[], header?: object|null, validated?: boolean }} existing
- * @param {{ ignoreDerivedMetadata?: boolean }} [options]
- * @returns {boolean}
- */
-export function isSameChatSaveContentFast(incoming, existing, { ignoreDerivedMetadata = true } = {}) {
-    const inLines = incoming?.lines;
-    const diskLines = existing?.lines;
-    if (!Array.isArray(inLines) || !Array.isArray(diskLines) || inLines.length === 0 || diskLines.length === 0) {
-        return false;
-    }
-    if (inLines.length !== diskLines.length) {
-        return false;
-    }
-
-    const inHeaderRaw = incoming.header ?? parseStrictPlainJsonObject(inLines[0]);
-    const diskHeaderRaw = existing.header ?? parseStrictPlainJsonObject(diskLines[0]);
-    if (!inHeaderRaw || !diskHeaderRaw) {
-        return false;
-    }
-    const inHeaderNorm = normalizeChatHeaderForComparison(inHeaderRaw, { ignoreDerivedMetadata });
-    const diskHeaderNorm = normalizeChatHeaderForComparison(diskHeaderRaw, { ignoreDerivedMetadata });
-    if (!inHeaderNorm || !diskHeaderNorm || !isDeepStrictEqual(inHeaderNorm, diskHeaderNorm)) {
-        return false;
-    }
-
-    const messageCount = inLines.length - 1;
-    const inValidated = incoming.validated === true;
-    const diskValidated = existing.validated === true;
-
-    for (let index = 1; index < inLines.length; index++) {
-        const inLine = inLines[index];
-        const diskLine = diskLines[index];
-        if (inLine === diskLine) {
-            if (!inValidated && !diskValidated && !parseStrictPlainJsonObject(inLine)) {
-                return false;
-            }
-            continue;
-        }
-
-        const inMsg = parseStrictPlainJsonObject(inLine);
-        const diskMsg = parseStrictPlainJsonObject(diskLine);
-        if (!inMsg || !diskMsg) {
-            return false;
-        }
-        const normIn = normalizeChatMessageForComparison(inMsg, inHeaderNorm.chat_metadata, messageCount);
-        const normDisk = normalizeChatMessageForComparison(diskMsg, diskHeaderNorm.chat_metadata, messageCount);
-        if (!isDeepStrictEqual(normIn, normDisk)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * Row-level fast extension check equivalent to `isChatSaveExtensionLegacy`.
- * Falls back to exact legacy full compare whenever normalization context `(tainted, messageCount > 1)`
- * differs (`n_disk === 1 && n_in > 1 && !tainted` or differing `tainted`).
- * @param {{ lines: string[], header?: object|null, validated?: boolean, rawText?: string, getRawText?: () => string }} incoming
- * @param {{ lines: string[], header?: object|null, validated?: boolean, rawText?: string, getRawText?: () => string }} existing
- * @param {{ ignoreDerivedMetadata?: boolean }} [options]
- * @returns {boolean}
- */
-export function isChatSaveExtensionFast(incoming, existing, { ignoreDerivedMetadata = true } = {}) {
-    const inLines = incoming?.lines;
-    const diskLines = existing?.lines;
-    if (!Array.isArray(inLines) || !Array.isArray(diskLines) || inLines.length === 0 || diskLines.length === 0) {
-        return false;
-    }
-
-    const inMessageCount = inLines.length - 1;
-    const diskMessageCount = diskLines.length - 1;
-    if (inMessageCount < diskMessageCount) {
-        return false;
-    }
-
-    const inHeaderRaw = incoming.header ?? parseStrictPlainJsonObject(inLines[0]);
-    const diskHeaderRaw = existing.header ?? parseStrictPlainJsonObject(diskLines[0]);
-    if (!inHeaderRaw || !diskHeaderRaw) {
-        return false;
-    }
-    const inHeaderNorm = normalizeChatHeaderForComparison(inHeaderRaw, { ignoreDerivedMetadata });
-    const diskHeaderNorm = normalizeChatHeaderForComparison(diskHeaderRaw, { ignoreDerivedMetadata });
-    if (!inHeaderNorm || !diskHeaderNorm) {
-        return false;
-    }
-
-    const inTainted = Boolean(inHeaderNorm.chat_metadata.tainted);
-    const diskTainted = Boolean(diskHeaderNorm.chat_metadata.tainted);
-
-    if (inTainted !== diskTainted || (diskMessageCount === 1 && inMessageCount > 1 && !diskTainted)) {
-        const inRaw = incoming.rawText ?? (typeof incoming.getRawText === 'function' ? incoming.getRawText() : inLines.join('\n'));
-        const diskRaw = existing.rawText ?? (typeof existing.getRawText === 'function' ? existing.getRawText() : diskLines.join('\n'));
-        return isChatSaveExtensionLegacy(inRaw, diskRaw, { ignoreDerivedMetadata });
-    }
-
-    if (!isDeepStrictEqual(inHeaderNorm, diskHeaderNorm)) {
-        return false;
-    }
-
-    const inValidated = incoming.validated === true;
-    const diskValidated = existing.validated === true;
-
-    for (let index = 1; index < diskLines.length; index++) {
-        const inLine = inLines[index];
-        const diskLine = diskLines[index];
-        if (inLine === diskLine) {
-            if (!inValidated && !diskValidated && !parseStrictPlainJsonObject(inLine)) {
-                return false;
-            }
-            continue;
-        }
-
-        const inMsg = parseStrictPlainJsonObject(inLine);
-        const diskMsg = parseStrictPlainJsonObject(diskLine);
-        if (!inMsg || !diskMsg) {
-            return false;
-        }
-        const normIn = normalizeChatMessageForComparison(inMsg, inHeaderNorm.chat_metadata, inMessageCount);
-        const normDisk = normalizeChatMessageForComparison(diskMsg, diskHeaderNorm.chat_metadata, diskMessageCount);
-        if (!isDeepStrictEqual(normIn, normDisk)) {
-            return false;
-        }
-    }
-
-    if (!inValidated) {
-        for (let index = diskLines.length; index < inLines.length; index++) {
-            if (!parseStrictPlainJsonObject(inLines[index])) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
-// SillyBunny: dedupe regular and pre-write backups via stat-validated normalized SHA-256 hashes.
-function checkDuplicateChatBackup(directory, prefix, incomingNormalizedHash) {
-    // Taken before the newest backup is listed and read, as `withValidationTime` requires.
-    const validatedAtNs = currentTimeNs();
-    const latestInfo = getLatestBackupFileInfo(directory, prefix);
-    if (!latestInfo) {
-        return { isDuplicate: false, latestInfo: null };
-    }
-
-    // A backup whose tuple is racy is read again, because skipping a backup that is not a duplicate loses history.
-    const cached = backupDedupeCache.get(directory, prefix);
-    if (cached
-        && cached.filePath === latestInfo.filePath
-        && latestInfo.tuple
-        && isReliablePathStatTuple(latestInfo.tuple)
-        && statTuplesEqual(latestInfo.tuple, cached.tuple)
-        && !isStatTupleRacy(cached.tuple)) {
-        return {
-            isDuplicate: cached.size > 0n && cached.normalizedHash === incomingNormalizedHash,
-            latestInfo,
-        };
-    }
-
-    const latestBackupData = tryReadFileSync(latestInfo.filePath);
-    if (!latestBackupData) {
-        return { isDuplicate: false, latestInfo };
-    }
-
-    const latestNormalizedHash = computeNormalizedBackupHash(latestBackupData);
-    if (latestInfo.tuple && isReliablePathStatTuple(latestInfo.tuple)) {
-        backupDedupeCache.set(directory, prefix, {
-            filePath: latestInfo.filePath,
-            tuple: withValidationTime(latestInfo.tuple, validatedAtNs),
-            size: latestInfo.tuple.size,
-            normalizedHash: latestNormalizedHash,
-        });
-    }
-
-    return {
-        isDuplicate: latestNormalizedHash === incomingNormalizedHash,
-        latestInfo,
-    };
 }
 
 /**
@@ -689,225 +234,10 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
     }
 }
 
-function backupChatPreWrite(directory, name, dataOrGetter, handle = '', options = undefined) {
-    const originalName = name;
-    try {
-        if (!isBackupEnabled) {
-            logBackupEvent('chat-backup-skipped', { type: 'pre-write', handle, chat: originalName, reason: 'disabled' });
-            return { skipped: true };
-        }
-        if (!fs.existsSync(directory)) {
-            console.error(`The chat couldn't be backed up because no directory exists at ${directory}!`);
-            logBackupEvent('chat-backup-skipped', { type: 'pre-write', handle, chat: originalName, reason: 'missing-directory' });
-        }
-        name = getBackupKey(name);
-        const prefix = `${CHAT_PRE_WRITE_BACKUPS_PREFIX}${name}_`;
-        let materializedData = typeof dataOrGetter === 'function' ? null : dataOrGetter;
-        const getData = () => {
-            if (materializedData === null) {
-                materializedData = dataOrGetter();
-            }
-            return materializedData;
-        };
-
-        const normalizedHash = options?.normalizedHash ?? computeNormalizedBackupHash(getData());
-        const sizeDetails = getSerializedBackupSizeDetails(
-            isBackupLoggingEnabled ? getData() : '',
-            options?.byteLength,
-        );
-
-        const { isDuplicate, latestInfo } = checkDuplicateChatBackup(directory, prefix, normalizedHash);
-        if (isDuplicate) {
-            logBackupEvent('chat-backup-skipped', {
-                type: 'pre-write',
-                handle,
-                chat: originalName,
-                sanitizedName: name,
-                reason: 'duplicate',
-                ...sizeDetails,
-            });
-            return { duplicate: true, normalizedHash };
-        }
-
-        const backupFile = path.join(directory, `${CHAT_PRE_WRITE_BACKUPS_PREFIX}${name}_${generateTimestamp()}_${uuidv4()}.jsonl`);
-        let linked = false;
-        let writtenTuple = null;
-        let bumpedSourceMtime = false;
-
-        // SillyBunny: hard-link the already-durable `.latest.jsonl` before it is replaced by rename.
-        const hardLinkContext = options?.hardLinkContext;
-        if (hardLinkContext?.latestPath && hardLinkContext?.latestTuple) {
-            const linkResult = tryHardLinkPreWriteBackupSync(
-                hardLinkContext.latestPath,
-                backupFile,
-                hardLinkContext.latestTuple,
-                latestInfo ? latestInfo.mtimeNs : null,
-                hardLinkContext.latestSha ?? null,
-            );
-            if (linkResult.linked) {
-                linked = true;
-                writtenTuple = linkResult.tuple;
-                bumpedSourceMtime = linkResult.bumpedMtime;
-            }
-        }
-
-        if (!linked) {
-            tryWriteFileSync(backupFile, getData());
-            // SillyBunny: keep copy-fallback backup mtimes monotonic across rapid saves before caching or pruning.
-            writtenTuple = ensureBackupMtimeAfterSync(backupFile, latestInfo ? latestInfo.mtimeNs : null);
-        }
-
-        if (writtenTuple && isReliablePathStatTuple(writtenTuple)) {
-            backupDedupeCache.set(directory, prefix, {
-                filePath: backupFile,
-                tuple: writtenTuple,
-                size: writtenTuple.size,
-                normalizedHash,
-            });
-        }
-
-        logBackupEvent('chat-backup-written', {
-            type: 'pre-write',
-            handle,
-            chat: originalName,
-            sanitizedName: name,
-            file: path.basename(backupFile),
-            ...sizeDetails,
-        });
-        // SillyBunny: preserve the just-written backup across rapid saves that land within one clock tick.
-        const pruneOptions = { preserveFilePath: backupFile };
-        pruneBackupsByPrefix(directory, prefix, PRE_WRITE_BACKUP_RING_SIZE, [], pruneOptions);
-        if (isNaN(maxTotalChatBackups) || maxTotalChatBackups < 0) {
-            return { duplicate: false, normalizedHash, bumpedSourceMtime, linked, writtenTuple };
-        }
-        pruneBackupsByPrefix(directory, CHAT_PRE_WRITE_BACKUPS_PREFIX, maxTotalChatBackups, [], pruneOptions);
-        return { duplicate: false, normalizedHash, bumpedSourceMtime, linked, writtenTuple };
-    } catch (err) {
-        // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
-        console.error('Could not create pre-write chat backup for %s', name, err);
-        throw err;
-    }
-}
-
-/**
- * Classifies a save that would replace an existing chat with substantially less content
- * using precomputed non-blank row counts (avoiding redundant full-string splits).
- * A chat payload carries one metadata header, so a length below two rows has no messages at all.
- * @param {number} newRowCount Incoming chat row count.
- * @param {number} existingRowCount Current non-blank row count on disk.
- * @returns {''|'emptied'|'shrink'} Reason the save is destructive, or an empty string.
- */
-function getDestructiveChatSaveReasonByCount(newRowCount, existingRowCount) {
-    if (existingRowCount < 2) {
-        return '';
-    }
-
-    if (newRowCount < 2) {
-        return 'emptied';
-    }
-
-    if (existingRowCount <= 5) {
-        return '';
-    }
-
-    return newRowCount < existingRowCount * 0.5 ? 'shrink' : '';
-}
-
 /**
  * @type {Map<string, import('lodash').DebouncedFunc<typeof backupChat>>}
  */
 const backupFunctions = new Map();
-
-// SillyBunny: track active deferred save sequences (e.g. multi-step in-chat agent runs).
-// A deferred run captures one pre-write snapshot of the pre-run on-disk state before the first
-// intermediate mutation, and suppresses redundant pre-write churn during subsequent in-flight passes (#373).
-const deferredPreWriteBackupSequences = new Map();
-
-function normalizeDeferredBackupPath(filePath) {
-    return path.resolve(filePath);
-}
-
-function hasDeferredSequenceId(deferSequenceId) {
-    return deferSequenceId !== undefined && deferSequenceId !== null && String(deferSequenceId).trim().length > 0;
-}
-
-export function clearActiveDeferredChatPreWrites() {
-    deferredPreWriteBackupSequences.clear();
-}
-
-function getDeferredPreWriteBackupDecision({
-    filePath,
-    deferBackup,
-    deferSequenceId,
-}) {
-    const normalizedPath = normalizeDeferredBackupPath(filePath);
-    const hasSequence = hasDeferredSequenceId(deferSequenceId);
-    const activeSequence = deferredPreWriteBackupSequences.get(normalizedPath);
-
-    // No token means this is an unrelated ordinary save. It must always retain
-    // normal pre-write backup behavior and clear any stale abandoned sequence.
-    if (!hasSequence) {
-        return {
-            normalizedPath,
-            shouldCreateBackup: true,
-            closeSequence: false,
-            clearActiveSequenceAfterSuccess: Boolean(activeSequence),
-        };
-    }
-
-    if (deferBackup === true) {
-        if (activeSequence === deferSequenceId) {
-            return {
-                normalizedPath,
-                shouldCreateBackup: false,
-                closeSequence: false,
-            };
-        }
-
-        // First save of this sequence: preserve the pre-turn baseline.
-        return {
-            normalizedPath,
-            shouldCreateBackup: true,
-            beginSequence: true,
-            closeSequence: false,
-        };
-    }
-
-    // Closing save. Only the matching sequence may skip the redundant backup.
-    if (activeSequence === deferSequenceId) {
-        return {
-            normalizedPath,
-            shouldCreateBackup: false,
-            closeSequence: true,
-        };
-    }
-
-    // A closing save with no matching active sequence is an ordinary save.
-    return {
-        normalizedPath,
-        shouldCreateBackup: true,
-        closeSequence: false,
-    };
-}
-
-function commitDeferredPreWriteBackupDecision(decision, deferSequenceId) {
-    if (decision.beginSequence) {
-        deferredPreWriteBackupSequences.set(
-            decision.normalizedPath,
-            deferSequenceId,
-        );
-    }
-
-    if (decision.closeSequence || decision.clearActiveSequenceAfterSuccess) {
-        deferredPreWriteBackupSequences.delete(decision.normalizedPath);
-    }
-}
-
-function clearDeferredPreWriteBackupSequence(filePath) {
-    deferredPreWriteBackupSequences.delete(
-        normalizeDeferredBackupPath(filePath),
-    );
-}
 
 /**
  * Gets a backup function for a user and chat.
@@ -947,6 +277,17 @@ process.on('exit', () => {
         func.flush();
     }
 });
+
+// SillyBunny: tests import these names from this endpoint, so they stay exported here although the code sits in its own module.
+export {
+    clearActiveDeferredChatPreWrites,
+    createFragmentSearchMatcher,
+    isChatSaveExtensionFast,
+    isChatSaveExtensionLegacy,
+    isSameChatSaveContentFast,
+    isSameChatSaveContentLegacy,
+    splitChatLinesForComparison,
+};
 
 /**
  * Imports a chat from Ooba's format.
@@ -1237,56 +578,6 @@ function repairRejectedChatRecoverySnapshot(recoveryTarget, rejectedSnapshotData
             removeLatestChatSnapshotIfMatches(recoveryTarget, rejectedSnapshotData);
         }
     }, 'Failed to reconcile chat recovery after a rejected save.');
-}
-
-// SillyBunny: O(M*F) incremental fragment search matcher replaces quadratic matchBuffer rescans.
-const INCREMENTAL_MATCHER_SYMBOL = Symbol('createIncrementalChatMatcher');
-
-/**
- * Builds an O(M×F) fragment matcher for `/api/chats/search` using a `Set` of remaining unmatched fragments.
- * Remains callable as a standard `ChatMatchFunction` `(textArray: string[]) => boolean` for `file_id` checks.
- * @param {string[]} fragments Lowercased non-empty query fragments
- * @returns {ChatMatchFunction}
- */
-export function createFragmentSearchMatcher(fragments) {
-    const uniqueFragments = [...new Set(fragments)];
-    const matcher = (textArray) => {
-        if (uniqueFragments.length === 0) {
-            return true;
-        }
-        const remaining = new Set(uniqueFragments);
-        for (const text of textArray) {
-            const lower = String(text ?? '').toLowerCase();
-            for (const fragment of remaining) {
-                if (lower.includes(fragment)) {
-                    remaining.delete(fragment);
-                    if (remaining.size === 0) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    };
-    matcher[INCREMENTAL_MATCHER_SYMBOL] = () => {
-        const remaining = new Set(uniqueFragments);
-        return (messageText) => {
-            if (remaining.size === 0) {
-                return true;
-            }
-            const lower = String(messageText ?? '').toLowerCase();
-            for (const fragment of remaining) {
-                if (lower.includes(fragment)) {
-                    remaining.delete(fragment);
-                    if (remaining.size === 0) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        };
-    };
-    return matcher;
 }
 
 /**
@@ -1926,6 +1217,9 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                         }
                         : null;
                     const prewriteResult = backupChatPreWrite(backupDirectory, cardName, getCurrentRawText, handle, {
+                        enabled: isBackupEnabled,
+                        backupKey: getBackupKey(cardName),
+                        maxTotalBackups: maxTotalChatBackups,
                         normalizedHash: cachedEntry?.normalizedBackupHash ?? undefined,
                         byteLength: currentStatTuple ? Number(currentStatTuple.size) : undefined,
                         hardLinkContext: prewriteHardLinkContext,
@@ -2156,10 +1450,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
         }
         logBackupEvent('chat-save-skipped', { handle, chat: cardName, reason: 'unchanged', force: Boolean(skipIntegrityCheck), ...savedChatSizeDetails });
     }
-    // A no-op cannot open a sequence: it has not captured a pre-write snapshot yet.
-    if (backupDecision && (!backupDecision.beginSequence || unchangedChatData === null)) {
-        commitDeferredPreWriteBackupDecision(backupDecision, deferSequenceId);
-    }
+    backupDecision?.commit({ wroteChanges: unchangedChatData === null });
     if (!deferBackup) {
         getBackupFunction(handle, cardName)(backupDirectory, cardName, persistedChatData, CHAT_BACKUPS_PREFIX, handle, {
             normalizedHash: persistedNormalizedBackupHash,
