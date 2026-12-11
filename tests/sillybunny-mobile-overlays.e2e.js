@@ -274,6 +274,18 @@ inEngines(() => {
 
                 await expect(page.locator('#sb-mobile-nav')).toHaveCount(0);
             });
+
+            test('the bottom chat sheet opens with the focus on its title, on the first and on the second open', async ({ page }) => {
+                await openQuietChatForSmoke(page, { writes: 'stubbed' });
+                const chip = page.locator('#sb-bottom-chat-bar .sb-bottom-chat-chip');
+                for (const opening of ['first', 'second']) {
+                    await chip.click();
+                    await expectDialogPresentation(page, 'sb-bottom-chat-sheet', layout.width, layout.height);
+                    await expect(page.locator('.sb-bottom-chat-sheet h2.sb-dialog__title'), `the ${opening} open`).toBeFocused();
+                    await page.keyboard.press('Escape');
+                    await expect(page.locator('.sb-dialog-host:has(.sb-bottom-chat-sheet)')).toHaveCount(0);
+                }
+            });
         });
     }
 });

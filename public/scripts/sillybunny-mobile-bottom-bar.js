@@ -99,6 +99,8 @@ function openSheet() {
     state.sheetCloseButton.classList.add('sb-dialog__icon-button');
     dialog.header.querySelector('.sb-dialog__close')?.remove();
     dialog.header.querySelector('.sb-dialog__header-end')?.append(state.sheetCloseButton);
+    // The frame focused its own Close, which the line above removed, and the title was not in the page yet when `initialFocus` asked for it.
+    state.sheetTitle.focus({ preventScroll: true });
     dialog.surface.id = SHEET_ID;
     state.sheet = dialog.surface;
     state.dialogFrame = dialog;
