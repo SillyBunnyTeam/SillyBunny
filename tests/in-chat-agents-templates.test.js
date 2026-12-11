@@ -831,6 +831,16 @@ describe('in-chat agent bundled templates', () => {
         expect(card).not.toContain('[/METER]');
         expect(card).not.toContain('AFFECTION');
 
+        const emojiCard = applyRegexScriptList(
+            ['[METER|🦊 Fox|Friendly|💚 STABLE|🌅 WARMING]', 'route: 🌱 Slow Burn', 'path: Acquaintance > Friendly > Close', 'heart: a', 'trust: b', 'want: c', 'guard: d', 'likes: e', 'dislikes: f', 'tell: g', 'unsaid: h', 'memory: i', 'date: j', 'turn: k', 'next: l', '[/METER]'].join('\n'),
+            scripts,
+            AGENT_REGEX_PLACEMENT.AI_OUTPUT,
+            { isMarkdown: true },
+        );
+        // The portrait holds the first character of the name; a name that starts with an emoji must not be cut in half.
+        expect(emojiCard).toContain('overflow:hidden">🦊</span>');
+        expect(emojiCard).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+
         const oldBlock = applyRegexScriptList('[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
         expect(oldBlock).toContain('AFFECTION');
         expect(oldBlock).not.toContain('[/METER]');
