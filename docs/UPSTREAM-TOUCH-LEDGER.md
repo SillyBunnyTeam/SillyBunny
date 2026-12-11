@@ -2498,11 +2498,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/group-chats.js` [`runGroupMemberCommand`]; `public/scripts/slash-commands.js` [`performGroupMemberAction`; the `runGroupMemberCommand` import] |
+| File | `public/scripts/group-chats.js` [`runGroupMemberCommand`; `saveDraft`; `reconcileEditorDraft`; `updateGroupAvatar`]; `public/scripts/slash-commands.js` [`performGroupMemberAction`; the `runGroupMemberCommand` import] |
 | Area | The `/member-up`, `/member-down`, `/member-remove`, `/member-enable` and `/member-disable` commands. |
 | Divergence reason | Upstream commands change the selected group and save it. The editor of this fork keeps an explicit-save draft, so a command through the editor changed only the draft, nothing after a list click, and another group's draft after a group switch. Scripts and extensions rely on the saved change. |
 | Target seam | `none yet`: the commands call the member helpers of `group-chats.js`. |
-| Adapter shape | `performGroupMemberAction` sends `up`, `down`, `remove`, `enable` and `disable` to `runGroupMemberCommand`; `view` keeps `runGroupMemberActionByChid`. The command acts on `selected_group`, changes the live group with `moveGroupMember` or `applyMemberAction`, saves with `editGroup(id, true, false)`, lets an editor that owns the group adopt the change through `reconcileEditorDraft`, updates the avatar and emits `GROUP_UPDATED`. |
+| Adapter shape | `performGroupMemberAction` sends `up`, `down`, `remove`, `enable` and `disable` to `runGroupMemberCommand`; `view` keeps `runGroupMemberActionByChid`. The command acts on `selected_group`, changes the live group with `moveGroupMember` or `applyMemberAction`, waits for an editor Save in flight, lets an editor that owns the group adopt the change through `reconcileEditorDraft` before it saves with `editGroup(id, true, false)`, updates the list avatar (the preview only when the editor shows the group without a draft) and emits `GROUP_UPDATED`. `reconcileEditorDraft` merges `members` and `disabled_members` as one unit. |
 | Protecting tests | `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group, event); `tests/group-editor-member-lists.e2e.js` (a saved reorder after a list click). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`, LALib `/memberpos` in a throwaway server. |
 | Rollback path | Remove `runGroupMemberCommand` and the branch in `performGroupMemberAction`, which then sends every action to `runGroupMemberActionByChid`. Scripts that call these commands then change only the editor draft again. |

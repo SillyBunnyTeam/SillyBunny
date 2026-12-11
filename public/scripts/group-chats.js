@@ -185,10 +185,15 @@ const EDITABLE_KEYS = [
     'member_models',
 ];
 
+/** The draft keys that a merge with the live group treats as one. */
+const ROSTER_KEYS = ['members', 'disabled_members'];
+
 /** @typedef {Record<string, any>} GroupDraft */
 
 /** @type {GroupDraft|null} */
 let editorDraft = null;
+/** SillyBunny: the Save of the editor that is in flight, which a member command waits for. @type {Promise<boolean>|null} */
+let pendingEditorSave = null;
 let editorFolderId = null;
 // SillyBunny: group routes share deferred-style readiness, including failed-link retries
 let groupEditorReady = Promise.resolve(true);
@@ -1826,9 +1831,11 @@ export function getGroupBlock(group) {
 /**
  * Updates the avatar display for a given group.
  * @param {Group} group Group object
+ * @param {object} [options]
+ * @param {boolean} [options.preview=true] SillyBunny: false leaves the editor's preview alone and updates the list row only
  */
-function updateGroupAvatar(group) {
-    $('#group_avatar_preview').empty().append(getGroupAvatar(group));
+function updateGroupAvatar(group, { preview = true } = {}) {
+    if (preview) $('#group_avatar_preview').empty().append(getGroupAvatar(group));
 
     // SillyBunny: a create-mode draft has no id, and a loose `data('id') == group.id`
     // would match the hidden #group_list_template row (undefined == null), and strip its
@@ -3544,6 +3551,8 @@ export async function runGroupMemberActionByChid(chid, action) {
  * @returns {Promise<void>}
  */
 export async function runGroupMemberCommand(chid, action) {
+    // A Save of the editor that is in flight ends by writing its snapshot to the live group, which would revert this change.
+    await pendingEditorSave?.catch(() => {});
     const avatar = characters[Number(chid)]?.avatar;
     const group = groups.find(x => x.id === selected_group);
     if (!avatar || !group) return;
@@ -3554,10 +3563,12 @@ export async function runGroupMemberCommand(chid, action) {
         : applyMemberAction(group, action, avatar);
     if (!changed) return;
 
+    // The editor adopts the change before the save is awaited, so a Save pressed meanwhile already holds it. An editor that
+    // holds this group keeps the user's unsaved edits and adopts the rest, as a reselect does, and draws its own collage.
+    const editorOwnsGroup = isGroupEditorOwner(group.id);
+    if (editorOwnsGroup) reconcileEditorDraft(group);
+    updateGroupAvatar(group, { preview: !editorOwnsGroup && !editorDraft && String(openGroupId) === String(group.id) });
     await editGroup(group.id, true, false);
-    // An editor that holds this group keeps the user's unsaved edits and adopts the rest, as a reselect does.
-    if (isGroupEditorOwner(group.id)) reconcileEditorDraft(group);
-    updateGroupAvatar(group);
     await eventSource.emit(event_types.GROUP_UPDATED);
 }
 
@@ -3744,7 +3755,15 @@ function _editDraft(mutate, options = { immediate: true }) {
  * @param {GroupDraft} snapshot
  * @returns {Promise<boolean>} whether the save landed
  */
-async function saveDraft(groupId, snapshot) {
+function saveDraft(groupId, snapshot) {
+    const saving = saveDraftNow(groupId, snapshot);
+    pendingEditorSave = saving;
+    return saving.finally(() => {
+        if (pendingEditorSave === saving) pendingEditorSave = null;
+    });
+}
+
+async function saveDraftNow(groupId, snapshot) {
     const group = groups.find((x) => x.id == groupId);
     if (!group || !snapshot || String(snapshot.id) !== String(groupId)) return false;
     const submittedGroup = { ...group };
@@ -3831,11 +3850,14 @@ function reconcileEditorDraft(group) {
     if (!editorDraft) return false;
     const baseline = readGroupEditorBaseline();
     let adopted = false;
+    // SillyBunny: the members and the disabled members describe one roster, so an edit of either keeps both. Merged apart, a
+    // member that a command removed would stay in the draft's members with the disabled mark of the live group gone.
+    const rosterUntouched = ROSTER_KEYS.every(key => JSON.stringify(editorDraft[key]) === JSON.stringify(baseline?.[key]));
     for (const key of EDITABLE_KEYS) {
         const draftValue = editorDraft[key];
         const baselineValue = baseline?.[key];
         const liveValue = _draftDefaultFor(key, group);
-        const untouched = JSON.stringify(draftValue) === JSON.stringify(baselineValue);
+        const untouched = ROSTER_KEYS.includes(key) ? rosterUntouched : JSON.stringify(draftValue) === JSON.stringify(baselineValue);
         if (untouched && JSON.stringify(draftValue) !== JSON.stringify(liveValue)) {
             editorDraft[key] = cloneDraftValue(liveValue);
             adopted = true;

@@ -222,6 +222,134 @@ describe('group member commands act on the selected group and save it', () => {
         expect(editBodies(sandbox).every(body => body.id === group.id)).toBe(true);
     });
 
+    const editorHooks = sandbox => sandbox.mocks.groupEditor.initGroupEditor.mock.calls[0][0];
+    const previewTitle = () => document.querySelector('#group_avatar_preview .avatar')?.getAttribute('title') ?? null;
+    const withCustomAvatars = (...groups) => groups.map(group => ({ ...group, avatar_url: `data:image/png;base64,${group.id}` }));
+    const mountPreview = () => document.body.insertAdjacentHTML('beforeend', '<div id="group_avatar_preview"></div>');
+
+    test('does not draw the collage of the selected group into the editor of another group', async () => {
+        const sandbox = await createGroupChatsRuntime({
+            groups: withCustomAvatars(groupOf('group-1', 'chat-1'), groupOf('group-2', 'chat-2')),
+            chats: { 'chat-1': [], 'chat-2': [] },
+            openInitialGroup: false,
+        });
+        mountPreview();
+        sandbox.mocks.groupEditor.isGroupEditorOwner.mockImplementation(id => String(id) === 'group-1');
+        sandbox.groupChats.select_group_chats('group-1', false);
+        await sandbox.groupChats.openGroupById('group-2', { switchMenu: false });
+        expect(previewTitle()).toBe('[Group] group-1');
+
+        await sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'up');
+
+        expect(previewTitle()).toBe('[Group] group-1');
+    });
+
+    test('leaves the collage that the editor drew from its unsaved draft', async () => {
+        const sandbox = await createGroupChatsRuntime({
+            groups: withCustomAvatars(groupOf('group-1', 'chat-1')),
+            chats: { 'chat-1': [] },
+            openInitialGroup: false,
+        });
+        mountPreview();
+        sandbox.mocks.groupEditor.isGroupEditorOwner.mockReturnValue(true);
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+        sandbox.groupChats.select_group_chats('group-1', false);
+        const hooks = editorHooks(sandbox);
+        const saved = hooks.captureSnapshot();
+        sandbox.mocks.groupEditor.readGroupEditorBaseline.mockReturnValue(saved);
+        hooks.applySnapshot({ ...saved, name: 'Draft name' });
+        expect(previewTitle()).toBe('[Group] Draft name');
+
+        await sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'up');
+
+        expect(previewTitle()).toBe('[Group] Draft name');
+    });
+
+    test('does not draw the collage of a group that the editor does not show', async () => {
+        const sandbox = await createGroupChatsRuntime({
+            groups: withCustomAvatars(groupOf('group-1', 'chat-1')),
+            chats: { 'chat-1': [] },
+            openInitialGroup: false,
+        });
+        mountPreview();
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        await sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'up');
+
+        expect(previewTitle()).toBeNull();
+    });
+
+    test('keeps the members and the disabled members of an edited draft together', async () => {
+        const group = { ...groupOf('group-1', 'chat-1'), disabled_members: ['bob.png'] };
+        const sandbox = await createGroupChatsRuntime({ groups: [group], chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.mocks.groupEditor.isGroupEditorOwner.mockReturnValue(true);
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+        sandbox.groupChats.select_group_chats('group-1', false);
+        const hooks = editorHooks(sandbox);
+        const saved = hooks.captureSnapshot();
+        sandbox.mocks.groupEditor.readGroupEditorBaseline.mockReturnValue(saved);
+        hooks.applySnapshot({ ...saved, members: ['carol.png', 'bob.png', 'alice.png'] });
+
+        await sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'remove');
+
+        expect(sandbox.groupChats.groups[0].members).toEqual(['alice.png', 'carol.png']);
+        expect(sandbox.groupChats.groups[0].disabled_members).toEqual([]);
+        expect(hooks.captureSnapshot()).toMatchObject({ members: ['carol.png', 'bob.png', 'alice.png'], disabled_members: ['bob.png'] });
+    });
+
+    describe('with the editor saving at the same time', () => {
+        const gateEdits = (sandbox) => {
+            const posts = [];
+            const gates = [];
+            const original = sandbox.fetchMock.getMockImplementation();
+            sandbox.fetchMock.mockImplementation(async (url, request) => {
+                if (url === '/api/groups/edit') {
+                    posts.push(JSON.parse(request.body).members);
+                    await new Promise(resolve => gates.push(resolve));
+                }
+                return original(url, request);
+            });
+            return { posts, release: () => gates.splice(0).forEach(resolve => resolve()) };
+        };
+
+        test('a Save that is already in flight does not revert the change in memory', async () => {
+            const sandbox = await setup();
+            sandbox.mocks.groupEditor.isGroupEditorOwner.mockReturnValue(true);
+            await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+            sandbox.groupChats.select_group_chats('group-1', false);
+            const hooks = editorHooks(sandbox);
+            const gate = gateEdits(sandbox);
+
+            const saving = hooks.saveDraft('group-1', hooks.captureSnapshot());
+            const command = sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'up');
+            for (let i = 0; i < 20; i++) await Promise.resolve();
+            gate.release();
+            for (let i = 0; i < 20; i++) await Promise.resolve();
+            gate.release();
+            await Promise.all([saving, command]);
+
+            expect(sandbox.groupChats.groups[0].members).toEqual(['bob.png', 'alice.png', 'carol.png']);
+            expect(gate.posts.at(-1)).toEqual(['bob.png', 'alice.png', 'carol.png']);
+        });
+
+        test('a Save that starts while the command saves already holds the change', async () => {
+            const sandbox = await setup();
+            sandbox.mocks.groupEditor.isGroupEditorOwner.mockReturnValue(true);
+            await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+            sandbox.groupChats.select_group_chats('group-1', false);
+            const hooks = editorHooks(sandbox);
+            sandbox.mocks.groupEditor.readGroupEditorBaseline.mockReturnValue(hooks.captureSnapshot());
+            const gate = gateEdits(sandbox);
+
+            const command = sandbox.groupChats.runGroupMemberCommand(CHID.bob, 'up');
+            for (let i = 0; i < 20; i++) await Promise.resolve();
+
+            expect(hooks.captureSnapshot().members).toEqual(['bob.png', 'alice.png', 'carol.png']);
+            gate.release();
+            await command;
+        });
+    });
+
     test('tells listeners that the group was updated', async () => {
         const sandbox = await setup();
         await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
