@@ -693,16 +693,30 @@ async function applyFirstMessageSelectedEvent(message, avatarId) {
     const eventArgs = { input: message.mes, output: '', character: characters[getCharacterIdByAvatar(avatarId)] };
     await eventSource.emit(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, eventArgs);
     if (eventArgs.output) {
-        message.mes = eventArgs.output;
+        // The same regex pass as the text of every other greeting that buildGroupGreetingMessage builds.
+        const output = getRegexedString(eventArgs.output, regex_placement.AI_OUTPUT);
+        message.mes = output;
         if (Array.isArray(message.swipes)) {
-            message.swipes[0] = eventArgs.output;
+            message.swipes[0] = output;
         }
     }
 }
 
+/**
+ * SillyBunny: an extension can hold the greeting event open (Group Greetings asks the user to pick one). The greeting
+ * belongs to the chat that was open when it was built, so it is dropped when the group or the chat changed meanwhile.
+ * @returns {() => boolean} Whether that chat is still the open one
+ */
+function captureGreetingTarget() {
+    const groupId = selected_group;
+    const generation = getChatGeneration();
+    return () => selected_group === groupId && getChatGeneration() === generation;
+}
+
 async function addFreshGroupGreeting(group) {
+    const isTargetOpen = captureGreetingTarget();
     const greeting = await getGroupGreetingMember(group, selectedGroupSpeakerAvatar);
-    if (!greeting) {
+    if (!greeting || !isTargetOpen()) {
         return -1;
     }
 
@@ -725,9 +739,13 @@ async function addSelectedGroupGreeting() {
         return;
     }
 
+    const isTargetOpen = captureGreetingTarget();
     const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
     if (message) {
         await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
+    }
+    if (!isTargetOpen()) {
+        return;
     }
     if (!message?.mes) {
         toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md

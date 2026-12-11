@@ -70,6 +70,61 @@ describe('group chat greetings QoL', () => {
         expect(sandbox.state.chat[0].mes).toBe('Greeting from an extension.');
     });
 
+    test('runs the output of a listener through the regex pass that the other greetings go through', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].data = { alternate_greetings: ['Alt from Alice.'] };
+        sandbox.mocks.regex.getRegexedString.mockImplementation((text, placement) => `[regex ${placement}] ${text}`);
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => { args.output = 'Written by an extension.'; });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        const saved = sandbox.saves[0].chat[1];
+        expect(saved.mes).toMatch(/^\[regex \d+\] Written by an extension\.$/);
+        expect(saved.swipes[0]).toBe(saved.mes);
+        expect(saved.swipes[1]).toMatch(/^\[regex \d+\] Alt from Alice\.$/);
+    });
+
+    test('drops the greeting of a fresh group chat when the chat changed while a listener held the event', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async () => {
+            entered();
+            await new Promise(resolve => { release = resolve; });
+        });
+
+        const opening = sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+        await listening;
+        sandbox.state.chatGeneration++;
+        release();
+        await opening;
+
+        expect(sandbox.state.chat).toEqual([]);
+        expect(sandbox.saves.flatMap(save => save.chat).some(message => message.mes === 'Hello from Alice.')).toBe(false);
+    });
+
+    test('drops the greeting of Add New Greeting when the group changed while a listener held the event', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        let release;
+        let entered;
+        const listening = new Promise(resolve => { entered = resolve; });
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async () => {
+            entered();
+            await new Promise(resolve => { release = resolve; });
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await listening;
+        sandbox.state.chatGeneration++;
+        release();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(sandbox.state.chat).toHaveLength(before);
+    });
+
     test('keeps the member greeting when a listener leaves output empty', async () => {
         const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
         sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, () => {});
