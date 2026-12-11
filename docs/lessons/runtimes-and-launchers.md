@@ -1,12 +1,18 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
 - **Rule:** `Start.bat`, `Start-Node.bat` and `start.sh` each hold their own copy of the start, update, install and warm-boot logic. The `.command`, `start-bun.sh`, `start-node.sh` and `start-termux-*.sh` files only set `SILLYBUNNY_USE_*` variables and call another launcher. Change behaviour in all three launchers, not in a wrapper.
 - **Why:** A change on one platform alone makes the other platforms start, update or install in a different way.
 - **Guard:** partial: `tests/perf-cross-platform-launchers.test.js` runs `start.sh` on Linux and the batch files on `win32` (CI job "Run Unit Tests on Windows"); no test compares the three launchers with each other.
+
+## The required Bun version
+
+- **Rule:** Read the Bun version that a launcher installs or checks from `packageManager` in `package.json`. Do not write the number into a launcher or an installer. A launcher installs Bun only when none runs, and it never upgrades or replaces one.
+- **Why:** A literal in a launcher goes stale at the next Bun update, and a replaced Bun breaks other projects that share it.
+- **Guard:** partial: `tests/launcher-bun-version.test.js` (`start.sh` and `install-prerequisites.sh` run on POSIX; `Start.bat` and `Install-Prerequisites.ps1` run on `win32` with stubbed tools); no live network install test runs on Windows.
 
 ## Warm-boot stamp inputs
 
