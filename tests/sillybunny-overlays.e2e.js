@@ -190,6 +190,21 @@ inEngines(() => {
                 expect(deleteRequests.slice(1).every(request => request.chatfile !== `${context.currentChatId}.jsonl`)).toBe(true);
             });
 
+            test('Escape closes the Mass Delete Chats Window, and the focus returns to the button that opened it', async ({ page }) => {
+                await prepareChat(page);
+                const actions = await openChatActions(page, width);
+                const button = actions.getByRole('button', { name: 'Mass Delete Chats', exact: true });
+                await button.focus();
+                await page.keyboard.press('Enter');
+
+                const frame = massDeleteFrame(page, width);
+                await expect(frame).toBeVisible();
+                await page.keyboard.press('Escape');
+                await expect(frame).toBeHidden();
+                await expect(button).toBeEnabled();
+                await expect(button).toBeFocused();
+            });
+
             // Gecko serialises a computed font size at 1/64 px, as 13.2031px, where this test expects the 13.2px that Chromium produces.
             test('Chat History moves its live controls into a searchable Window and keeps file handlers', { tag: '@no-firefox' }, async ({ page }) => {
                 const { context, renameRequests, deleteRequests, exportRequests } = await prepareChat(page);
