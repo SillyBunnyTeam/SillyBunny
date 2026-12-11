@@ -131,19 +131,19 @@ function testFiles(directory) {
 describe('tests that create a repository', () => {
     test('start git with an environment that drops GIT_DIR and the other GIT_ variables', () => {
         const offenders = testFiles(testsDirectory)
-            .filter(file => path.relative(testsDirectory, file) !== path.join('unit', 'isolated-git-env.test.js'))
+            .filter(file => path.basename(file) !== 'isolated-git-env.test.js')
             .filter((file) => {
                 const source = readFileSync(file, 'utf8');
                 return SPAWNS_GIT.test(source) && CHANGES_A_REPOSITORY.test(source) && !ISOLATES.test(source);
             })
-            .map(file => path.relative(testsDirectory, file));
+            .map(file => path.basename(file));
         expect(offenders).toEqual([]);
     });
 
     test('are found by the scan', () => {
         const found = testFiles(testsDirectory)
             .filter(file => SPAWNS_GIT.test(readFileSync(file, 'utf8')) && CHANGES_A_REPOSITORY.test(readFileSync(file, 'utf8')))
-            .map(file => path.relative(testsDirectory, file));
+            .map(file => path.basename(file));
         expect(found).toEqual(expect.arrayContaining(['bootstrap-installer.test.js', 'server-plugin-manager.test.js', 'release-notes.test.js', 'android-smoke-fixtures.test.js']));
     });
 });

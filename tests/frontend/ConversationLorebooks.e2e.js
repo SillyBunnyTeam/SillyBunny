@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 
 const TRANSCRIPT_HEADER = 'Conversation transcript:';
 
@@ -14,7 +14,7 @@ test.describe('Conversation lorebooks', () => {
         // Settings writes stay in this page, so the global switch never reaches the server. The fixture conversation does, and the test removes it.
         let settingsVersion = Date.now();
         await page.route('**/api/settings/save', route => route.fulfill({ status: 200, json: { version: ++settingsVersion } }));
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'real' });
     });
 
     test('sends linked lorebook entries in Conversation replies until the switch is off', async ({ page }) => {

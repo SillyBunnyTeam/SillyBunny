@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 import { installStscriptHarness } from './stscript-parser-harness.js';
 
 const fixtureDirectory = new URL('../fixtures/stscript/', import.meta.url);
@@ -181,7 +181,7 @@ function describeFailures(title, failures) {
 
 test.describe('STscript parser', () => {
     test.beforeEach(async ({ page }) => {
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'stubbed' });
         await page.evaluate(installStscriptHarness);
     });
 

@@ -392,7 +392,7 @@ describe('pull request checks workflow', () => {
             });
 
             test('skips the suite for documentation, Android, issue templates and unit tests alone', () => {
-                for (const changed of [['docs/a.md'], ['README.md'], ['android/app/build.gradle.kts'], ['.github/ISSUE_TEMPLATE/bug.yml'], ['tests/some.test.js']]) {
+                for (const changed of [['docs/a.md'], ['README.md'], ['android/app/build.gradle.kts'], ['.github/ISSUE_TEMPLATE/bug.yml'], ['tests/unit/some.test.js']]) {
                     expect({ changed, run: runScope({ changed }).run }).toEqual({ changed, run: 'false' });
                 }
             });

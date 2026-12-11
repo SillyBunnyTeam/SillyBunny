@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 
 // Pauses that getDelay returns at smooth_streaming_speed 37 and 61. The values are rare on purpose,
 // so no other timer of the page matches them.
@@ -161,9 +161,7 @@ test.describe('SseStream', () => {
     test.use({ serviceWorkers: 'block' });
     test.beforeEach(async ({ page }) => {
         // The tests change smooth streaming settings in the page, so a settings save must not reach the shared server.
-        let settingsVersion = Date.now();
-        await page.route('**/api/settings/save', route => route.fulfill({ status: 200, json: { version: ++settingsVersion } }));
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'stubbed' });
     });
 
     test.describe('getEventSourceStream', () => {

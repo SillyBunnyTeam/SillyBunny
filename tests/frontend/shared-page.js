@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import { testSetup as appSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 
 export { expect };
 
@@ -64,20 +64,9 @@ export const test = base.extend({
         const { baseURL, extraHTTPHeaders, storageState } = workerInfo.project.use;
         const context = await browser.newContext({ baseURL, extraHTTPHeaders, ...(storageState ? { storageState } : {}) });
         const page = await context.newPage();
-        await appSetup.awaitST({ page });
         // The page lives longer than the settings save debounce. Its saves would race the saves of other workers
-        // on the same server, and the loser gets the settings conflict prompt and no more saves.
-        let settingsVersion = Date.now();
-        await page.route('**/api/settings/save', route => {
-            let sentVersion = 0;
-            try {
-                sentVersion = Number(route.request().postDataJSON()?._version) || 0;
-            } catch {
-                // A compressed request body is not JSON. The start value is higher than any server version.
-            }
-            settingsVersion = Math.max(settingsVersion, sentVersion) + 1;
-            return route.fulfill({ status: 200, json: { version: settingsVersion } });
-        });
+        // on the same server, and the loser gets the settings conflict prompt and no more saves, so the writes are stubbed.
+        await bootApp(page, { writes: 'stubbed' });
         bootStates.set(page, await readBootState(page));
         await use(page);
         await context.close();
@@ -93,7 +82,6 @@ export const test = base.extend({
  * The shared page has booted already, so the setup steps of a test have nothing to load.
  */
 export const testSetup = {
-    ...appSetup,
     goST: async () => {},
     awaitST: async () => {},
 };
