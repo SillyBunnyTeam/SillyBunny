@@ -76,6 +76,7 @@ import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-su
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
 import { getCompanionReferenceIds } from './companion/companion-shared.js';
+import { formatRecentChat } from './agent-prompt-context.js';
 import {
     getTrackerMetadataKey,
     getTrackerRepairPayload,
@@ -107,6 +108,10 @@ const PREPEND_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
 ]);
 const IMPERSONATE_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
     'tpl-prose-polisher',
+]);
+// A translation must be the last rewrite, or a later rewrite would edit the reply in another language.
+const FINAL_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
+    'tpl-translator',
 ]);
 const PREPEND_PROMPT_TRANSFORM_TAG_RE = /\[(?:SCENE|TIME)\|/;
 const ASSISTANT_RESPONSE_WRAPPER_RE = /^\s*<assistant_response>\s*([\s\S]*?)\s*<\/assistant_response>\s*$/i;
@@ -2253,13 +2258,22 @@ function getAgentConnectionProfileLastKnown(agent) {
         : resolveConnectionProfile(agent?.connectionProfile);
 }
 
+function runsAsFinalPromptTransform(agent) {
+    return FINAL_PROMPT_TRANSFORM_TEMPLATE_IDS.has(String(agent?.sourceTemplateId ?? '').trim());
+}
+
 function getPromptTransformAgents(activeAgents) {
-    return activeAgents.filter(agent =>
+    const promptTransformAgents = activeAgents.filter(agent =>
         !isCompanionAgent(agent) &&
         (agent.phase === 'post' || agent.phase === 'both') &&
         agent.postProcess?.promptTransformEnabled &&
         String(agent.prompt ?? '').trim(),
     );
+
+    return [
+        ...promptTransformAgents.filter(agent => !runsAsFinalPromptTransform(agent)),
+        ...promptTransformAgents.filter(runsAsFinalPromptTransform),
+    ];
 }
 
 function getPromptTransformAgentsForMessage(activeAgents, generationType) {
@@ -2856,7 +2870,7 @@ function applyContextInterceptText(originalText, interceptText, preProcess = {})
     return outputText;
 }
 
-function buildPromptTransformMessages(agentPrompt, messageText, assistantName, generationType, mode) {
+function buildPromptTransformMessages(agentPrompt, messageText, assistantName, generationType, mode, recentChat = '') {
     const isImpersonate = isImpersonateGenerationType(generationType);
     const isCompanionOutput = normalizeGenerationType(generationType) === COMPANION_OUTPUT_GENERATION_TYPE;
     const targetLabel = isImpersonate
@@ -2887,9 +2901,19 @@ function buildPromptTransformMessages(agentPrompt, messageText, assistantName, g
         },
         {
             role: 'user',
-            content: `Assistant name: ${assistantName || 'Assistant'}\nGeneration type: ${generationType}\n\n${responseLabel}:\n<assistant_response>\n${currentAssistantResponse}\n</assistant_response>`,
+            content: `Assistant name: ${assistantName || 'Assistant'}\nGeneration type: ${generationType}\n\n${recentChat ? `${recentChat}\n\n` : ''}${responseLabel}:\n<assistant_response>\n${currentAssistantResponse}\n</assistant_response>`,
         },
     ];
+}
+
+// The target is the message at `messageIndex`, or else its place in the chat. Text that is not a chat message reads the whole chat.
+function getRecentChatEndIndex(message, messageIndex) {
+    if (Number.isInteger(messageIndex)) {
+        return messageIndex;
+    }
+
+    const index = chat.indexOf(message);
+    return index >= 0 ? index : undefined;
 }
 
 function buildContextInterceptMessages(agentPrompt, contextText, generationType, contextFormat, timing = PRE_GENERATION_INTERCEPT_TIMING) {
@@ -3397,6 +3421,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
         String(message?.name ?? '').trim(),
         normalizedGenerationType,
         promptTransformMode,
+        formatRecentChat(chat, getRecentChatEndIndex(message, messageIndex), agent.postProcess?.promptTransformContextMessages),
     ));
     // Taken before the read of the profile, so a Stop during the read is seen.
     const cancelRevision = agentGenerationCancelRevision;

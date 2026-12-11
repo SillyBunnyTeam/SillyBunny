@@ -5939,6 +5939,123 @@ describe('in-chat agent post-processing runner', () => {
         })]);
     });
 
+    describe('recent chat and order of prompt-transform rewrites', () => {
+        const turn = (name, mes, is_user = false) => ({ name, mes, is_user, is_system: false, extra: {} });
+        const rewriteAgent = (id, { postProcess = {}, ...rest } = {}) => ({
+            id,
+            name: id,
+            phase: 'post',
+            prompt: `Prompt of ${id}.`,
+            injection: { order: 100 },
+            conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            ...rest,
+            postProcess: {
+                enabled: false,
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+                promptTransformMaxTokens: 8192,
+                promptTransformShowNotifications: false,
+                ...postProcess,
+            },
+        });
+
+        test('sends the last N visible messages before the reply, oldest first, ahead of the reply block', async () => {
+            enabledAgents = [rewriteAgent('agent-recent', { postProcess: { promptTransformContextMessages: 2 } })];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(
+                turn('Traveler', 'Oldest line', true),
+                turn('Assistant', 'Old reply'),
+                { ...turn('Ghost', 'Hidden line'), is_system: true },
+                turn('Traveler', 'Newest user line', true),
+                turn('Assistant', 'Needs rewrite'),
+            );
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 4, 'normal');
+            await waitFor(() => saveChat.mock.calls.length === 1);
+
+            const quietPrompt = generateQuietPrompt.mock.calls[0][0].quietPrompt;
+            expect(quietPrompt).toContain('<recent_chat>\nAssistant: Old reply\n\nTraveler: Newest user line\n</recent_chat>');
+            expect(quietPrompt).not.toContain('Oldest line');
+            expect(quietPrompt).not.toContain('Hidden line');
+            expect(quietPrompt.indexOf('<recent_chat>')).toBeLessThan(quietPrompt.indexOf('<assistant_response>'));
+            expect(quietPrompt.match(/Needs rewrite/g)).toHaveLength(1);
+        });
+
+        test('sends no recent chat when the count is 0 or unset', async () => {
+            enabledAgents = [rewriteAgent('agent-none', { postProcess: { promptTransformContextMessages: 0 } }), rewriteAgent('agent-unset')];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Traveler', 'Before', true), turn('Assistant', 'Needs rewrite'));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 1, 'normal');
+            await waitFor(() => generateQuietPrompt.mock.calls.length === 2);
+
+            expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
+            for (const [{ quietPrompt }] of generateQuietPrompt.mock.calls) {
+                expect(quietPrompt).not.toContain('recent_chat');
+            }
+        });
+
+        test('never sends the reply itself or a later message as recent chat', async () => {
+            enabledAgents = [rewriteAgent('agent-window', { postProcess: { promptTransformContextMessages: 10 } })];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Traveler', 'Before', true), turn('Assistant', 'Target reply'), turn('Traveler', 'Later line', true));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 1, 'normal');
+            await waitFor(() => generateQuietPrompt.mock.calls.length === 1);
+
+            const quietPrompt = generateQuietPrompt.mock.calls[0][0].quietPrompt;
+            expect(quietPrompt).toContain('<recent_chat>\nTraveler: Before\n</recent_chat>');
+            expect(quietPrompt).not.toContain('Later line');
+            expect(quietPrompt.match(/Target reply/g)).toHaveLength(1);
+        });
+
+        test('a pass on plain text reads recent chat up to the end of the chat', async () => {
+            const agent = rewriteAgent('agent-text', { postProcess: { promptTransformContextMessages: 5 } });
+            enabledAgents = [agent];
+            generateQuietPrompt.mockResolvedValue('Polished');
+            chat.push(turn('Assistant', 'First'), turn('Traveler', 'Second', true));
+            const { runSingleAgentPostPassesOnText } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+            const result = await runSingleAgentPostPassesOnText(agent, 'Draft', 'impersonate');
+
+            expect(result.text).toBe('Polished');
+            expect(generateQuietPrompt.mock.calls[0][0].quietPrompt)
+                .toContain('<recent_chat>\nAssistant: First\n\nTraveler: Second\n</recent_chat>');
+        });
+
+        test('agents made from the Translator template run after every other rewrite', async () => {
+            enabledAgents = [
+                rewriteAgent('agent-translate', { sourceTemplateId: 'tpl-translator', injection: { order: 1 } }),
+                rewriteAgent('agent-polish', { injection: { order: 2 } }),
+                rewriteAgent('agent-check', { injection: { order: 3 } }),
+            ];
+            generateQuietPrompt
+                .mockResolvedValueOnce('Polished')
+                .mockResolvedValueOnce('Checked')
+                .mockResolvedValueOnce('Translated');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Assistant', 'Draft'));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            await waitFor(() => saveChat.mock.calls.length === 1);
+
+            const prompts = generateQuietPrompt.mock.calls.map(([{ quietPrompt }]) => quietPrompt);
+            expect(prompts).toHaveLength(3);
+            expect(prompts[0]).toContain('Prompt of agent-polish.');
+            expect(prompts[1]).toContain('Prompt of agent-check.');
+            expect(prompts[2]).toContain('Prompt of agent-translate.');
+            expect(prompts[2]).toContain('<assistant_response>\nChecked\n</assistant_response>');
+            expect(chat[0].mes).toBe('Translated');
+        });
+    });
+
     test('shows the resolved profile model in prompt-transform running toasts', async () => {
         usePromptTransformPostAgent();
         enabledAgents[0].connectionProfile = 'profile-cc';
