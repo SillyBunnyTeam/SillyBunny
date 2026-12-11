@@ -442,6 +442,8 @@ export function transcriptCurrent(container) {
 }
 
 const isShown = element => element.isConnected && isRendered(element);
+/** Read through the page's global, so that the transcript does not import the side panel module at startup. */
+const escapeIsTaken = () => globalThis.SillyBunnySidePanels?.hasEscapeSurface?.() === true;
 /** A key that makes text: a character other than Space, or the start of an input method's composition (keyCode 229). */
 const isTypingKey = event => event.keyCode === 229 || (event.key.length === 1 && event.key !== ' ');
 const typesText = element => element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea, input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), select'));
@@ -792,8 +794,9 @@ export function bindTranscriptFocus(container, {
         if (!item) return;
 
         if (target !== item) {
-            // Up one level: from a control inside a message to the message.
-            if (event.key === 'Escape' && !typesText(target) && !event.altKey && !event.ctrlKey && !isEditing(item)) {
+            // Up one level: from a control inside a message to the message. A floating window or a side panel takes no focus when
+            // it opens, so while one is shown Escape is its close key first, and this rule would hide the key from the closer.
+            if (event.key === 'Escape' && !typesText(target) && !event.altKey && !event.ctrlKey && !isEditing(item) && !escapeIsTaken()) {
                 event.preventDefault();
                 item.focus({ preventScroll: true });
             }

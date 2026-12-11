@@ -18,6 +18,11 @@ const EDITORS = {
     conversation: { open: '.sb-conversation-message-edit-textarea', cancel: '.sb-conversation-message.is-editing .sb-conversation-message-edit-cancel', menuEdit: 'Edit Conversation Message' },
 };
 
+/** The avatar that a click zooms, inside a message of each form. */
+const AVATARS = { roleplay: '.avatar', conversation: '.sb-conversation-message-avatar[data-sb-conversation-action="zoom-avatar"]' };
+/** How many View Avatar items the menu of the user's own message holds. */
+const AVATAR_ITEMS_FOR_USER = { roleplay: 1, conversation: 0 };
+
 const placeOf = page => focusedPlace(page);
 
 inEngines(() => {
@@ -152,6 +157,62 @@ inEngines(() => {
                     }
                 });
 
+                test('View Avatar in the message menu opens the view that a click on the avatar opens, and Escape returns focus to the message', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    // The message above the newest is the character's: its avatar zooms in both forms.
+                    await page.keyboard.press('ArrowUp');
+                    const place = await placeOf(page);
+                    expect(place).toBe(LAST - 1);
+
+                    const zoomed = page.locator('.zoomed_avatar[forChar]');
+                    const readZoomed = () => page.evaluate(() => {
+                        const element = document.querySelector('.zoomed_avatar[forChar]');
+                        // The picture's address as a path: a pointer resting on the picture makes the magnifier write it as a full URL.
+                        const src = element?.querySelector('img')?.getAttribute('src');
+                        return element ? { id: element.id, key: element.getAttribute('forChar'), src: src && new URL(src, location.href).pathname } : null;
+                    });
+
+                    await page.keyboard.press('ContextMenu');
+                    const menu = page.getByRole('menu', { name: 'Message Actions' });
+                    await expect(menu).toBeVisible();
+                    const item = menu.getByRole('menuitem', { name: 'View Avatar', exact: true });
+                    await expect(item).toHaveCount(1);
+                    await item.focus();
+                    await page.keyboard.press('Enter');
+                    await expect(menu).toBeHidden();
+                    await expect(zoomed).toHaveCount(1);
+                    const fromMenu = await readZoomed();
+                    expect(fromMenu.key).toMatch(/Seraphina$/);
+
+                    // Escape closes the view and leaves focus where the menu returned it: on the message.
+                    await page.keyboard.press('Escape');
+                    await expect(zoomed).toHaveCount(0);
+                    await expect(page.locator(`${form.item}[tabindex="0"]`)).toBeFocused();
+                    expect(await placeOf(page)).toBe(place);
+
+                    await page.locator(`${form.item}[aria-posinset="${place}"] ${AVATARS[form.name]}`).click();
+                    await expect(zoomed).toHaveCount(1);
+                    expect(await readZoomed()).toEqual(fromMenu);
+
+                    // It is the same window, so its own Close button works as well.
+                    await page.locator('.zoomed_avatar[forChar] .dragClose').click();
+                    await expect(zoomed).toHaveCount(0);
+                });
+
+                test('View Avatar is offered only where the avatar zooms', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    // The newest message is the user's: roleplay zooms the persona's picture, Conversation draws no avatar for it.
+                    await focusTranscriptFromComposer(page, form);
+                    expect(await placeOf(page)).toBe(LAST);
+                    await page.keyboard.press('ContextMenu');
+                    const menu = page.getByRole('menu', { name: 'Message Actions' });
+                    await expect(menu).toBeVisible();
+                    await expect(menu.getByRole('menuitem', { name: 'View Avatar', exact: true })).toHaveCount(AVATAR_ITEMS_FOR_USER[form.name]);
+                });
+
                 test('Enter edits the message and the end of the edit returns focus to it', async ({ page, baseURL }) => {
                     test.setTimeout(120_000);
                     await form.open(page, baseURL);
@@ -192,6 +253,43 @@ inEngines(() => {
                     await expect(page.locator(form.composer)).toHaveValue('h');
                 });
 
+                test('Escape closes a floating window that is open while focus is on a control in a message, and focus stays there', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    for (let step = LAST; step > 7; step--) await page.keyboard.press('ArrowUp');
+                    await expect.poll(() => placeOf(page)).toBe(7);
+                    let guard = 0;
+                    while (await page.evaluate(() => document.activeElement?.tagName !== 'A') && guard++ < 10) await page.keyboard.press('Tab');
+                    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('A');
+
+                    // A window that opens from the keyboard or the pointer without taking focus, such as the zoomed avatar or a popout.
+                    await page.evaluate(() => {
+                        const panel = document.createElement('div');
+                        panel.id = 'escape-probe-window';
+                        panel.className = 'draggable';
+                        panel.style.cssText = 'display:block;position:fixed;left:40px;top:140px;width:220px;height:80px;z-index:99998;background:#333';
+                        const close = document.createElement('div');
+                        close.className = 'dragClose';
+                        close.setAttribute('role', 'button');
+                        close.tabIndex = 0;
+                        close.textContent = 'Close';
+                        close.addEventListener('click', () => { panel.style.display = 'none'; });
+                        panel.append(close);
+                        document.getElementById('movingDivs').append(panel);
+                    });
+                    await expect(page.locator('#escape-probe-window')).toBeVisible();
+
+                    await page.keyboard.press('Escape');
+                    await expect(page.locator('#escape-probe-window')).toBeHidden();
+                    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('A');
+                    expect(await placeOf(page)).toBe(0);
+
+                    // With nothing open, the same key goes up to the message.
+                    await page.keyboard.press('Escape');
+                    expect(await placeOf(page)).toBe(7);
+                });
+
                 test('a capital letter and a question mark start the message as a small letter does', async ({ page, baseURL }) => {
                     test.setTimeout(120_000);
                     await form.open(page, baseURL);
@@ -205,5 +303,18 @@ inEngines(() => {
                 });
             });
         }
+
+        test.describe(`roleplay avatars at ${viewportName} width`, () => {
+            test.use(viewport);
+
+            test('no avatar is a Tab stop: the menu is the route to it', async ({ page, baseURL }) => {
+                test.setTimeout(120_000);
+                await FORMS.roleplay.open(page, baseURL);
+                const stops = await page.evaluate(() => [...document.querySelectorAll('#chat > .mes .avatar')].filter(avatar => avatar.tabIndex >= 0).length);
+                expect(stops).toBe(0);
+                const walk = await walkTabStops(page, FORMS.roleplay);
+                expect(walk.inTranscript.filter(stop => stop.endsWith('div:'))).toEqual([]);
+            });
+        });
     }
 });

@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
     handle?.destroy();
     handle = null;
+    delete window.SillyBunnySidePanels;
 });
 
 const stepFrames = () => {
@@ -213,6 +214,26 @@ describe('bindTranscriptFocus', () => {
         field.focus();
         press(field, 'Escape');
         expect(document.activeElement).toBe(field);
+    });
+
+    test('Escape is left to a floating window, the zoomed avatar or a side panel while one is shown', () => {
+        const container = build(2, { withLink: 1 });
+        bind(container);
+        const message = messages(container)[1];
+        const link = message.querySelector('a');
+        link.focus();
+        // The page's own check (side-panel.js) says whether such a surface is shown.
+        let shown = true;
+        window.SillyBunnySidePanels = { hasEscapeSurface: () => shown };
+
+        const open = press(link, 'Escape');
+        expect(open.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(link);
+
+        shown = false;
+        const closed = press(link, 'Escape');
+        expect(closed.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(message);
     });
 
     test('opens and closes the reasoning on Right and Left, and keeps those keys from the swipe handler', () => {
