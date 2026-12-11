@@ -48,13 +48,12 @@ import {
     COMPANION_RESULTS_EXTRA_KEY,
     DIRECTORS_COMMENTARY_TEMPLATE_ID,
     PLOT_COMPASS_TEMPLATE_ID,
+    collectRecentCompanionResultEntries,
     getActiveChatroomCharacterAvatarKeys,
     getChatroomCustomStylesSetting,
     getCompanionReferenceIds,
     getDirectorCustomVoicesSetting,
-    holdsReadableCompanionResults,
     isAssistantMessage,
-    isEmptyOutputSentinel,
     isValidCompanionMessage,
     normalizeChatroomCustomStyleName,
     normalizeChatroomExtraCharacterAvatars,
@@ -572,31 +571,7 @@ async function getWorldInfoSection(messageIndex, companion) {
 }
 
 export function collectRecentCompanionResults(agentId, { beforeMessageIndex = chat.length, depth = 1, excludeChatHistory = false } = {}) {
-    const results = [];
-    const maxDepth = Math.max(1, Math.min(10, Number(depth) || 1));
-
-    for (let index = Math.min(beforeMessageIndex - 1, chat.length - 1); index >= 0 && results.length < maxDepth; index--) {
-        const message = chat[index];
-        // Hidden hosts still count: "hide story above this shard" turns every earlier shard's
-        // message into a system note, and dropping those here left the shard with no prior
-        // shards to consolidate and trackers with no last known state.
-        if (!holdsReadableCompanionResults(message, { allowUserMessage: false })) {
-            continue;
-        }
-
-        // Sentinel results are skipped rather than counted, so the scan keeps walking back to the
-        // last turn that carried real content. A tracker that reported no change therefore keeps
-        // feeding its previous block forward instead of dropping out of the feedback window.
-        const result = getCompanionResults(message)[agentId];
-        if (result?.status === 'done' && normalizeText(result.content) && !isEmptyOutputSentinel(result.content) && !(excludeChatHistory && result.includeInChatHistory === true)) {
-            results.push({
-                messageIndex: index,
-                ...result,
-            });
-        }
-    }
-
-    return results;
+    return collectRecentCompanionResultEntries(chat, getCompanionResults, agentId, { beforeMessageIndex, depth, excludeChatHistory, normalizeText });
 }
 
 function getPreviousNotesSection(agent, messageIndex, companion) {

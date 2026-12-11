@@ -2,19 +2,24 @@ import { afterEach, describe, expect, test } from '@jest/globals';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { parseParityCliArgs } from './runtime-parity.js';
+import { formatParityCheckLine, formatParitySummary, parseParityCliArgs } from './runtime-parity.js';
 import {
+    buildCaptionDecodeProbeSpec,
     buildGzipJsonBody,
     buildMultipartFileBody,
+    buildScenarioLogPath,
     buildServerLaunchSpec,
     createMinimalPngBuffer,
     extractCookieHeader,
     formatLogTail,
     isPathInsideDirectory,
+    mergeCookieHeaders,
     parseSseStreamText,
+    resolveCaptionProbeTimeoutMs,
     resolveParityRuntime,
     runChecksWithLimit,
     startFakeUpstreamServer,
+    verifyCaptionImageDecode,
 } from './util/runtime-parity-harness.js';
 
 describe('runtime parity harness helpers', () => {
@@ -42,7 +47,7 @@ describe('runtime parity harness helpers', () => {
             configPath: path.join(dataRoot, 'config.yaml'),
         });
 
-        const bunSpec = buildServerLaunchSpec('bun', { port: 45124, dataRoot, bunPath: '/usr/bin/bun' });
+        const bunSpec = buildServerLaunchSpec('bun', { port: 45124, dataRoot, bunPath: '/usr/bin/bun', extraArgs: ['--disableCsrf'] });
         expect(bunSpec).toEqual({
             command: '/usr/bin/bun',
             args: [
@@ -51,6 +56,7 @@ describe('runtime parity harness helpers', () => {
                 '--port', '45124',
                 '--dataRoot', dataRoot,
                 '--configPath', path.join(dataRoot, 'config.yaml'),
+                '--disableCsrf',
             ],
             configPath: path.join(dataRoot, 'config.yaml'),
         });
@@ -83,6 +89,10 @@ describe('runtime parity harness helpers', () => {
             },
         };
         expect(extractCookieHeader(/** @type {any} */ (response))).toBe('session-abc=payload123; session-abc.sig=sig456');
+        expect(mergeCookieHeaders(
+            'session-abc=old; session-abc.sig=oldsig; keep=1',
+            'session-abc=new; session-abc.sig=newsig',
+        )).toBe('session-abc=new; session-abc.sig=newsig; keep=1');
     });
 
     test('builds multipart payloads containing a valid PNG signature', () => {
@@ -144,6 +154,35 @@ describe('runtime parity harness helpers', () => {
         expect(formatLogTail([])).toBe('(no server output captured)');
         expect(formatLogTail(['a', 'b', 'c'], 2)).toBe('b\nc');
     });
+
+    test('names the log file of a boot security scenario after the scenario, next to the main server log', () => {
+        const mainLog = path.join('/tmp', 'ci', 'bun-parity-server.log');
+
+        expect(buildScenarioLogPath(mainLog, 'boot-security-basic-auth')).toBe(path.join('/tmp', 'ci', 'bun-parity-server-boot-security-basic-auth.log'));
+        expect(buildScenarioLogPath(path.join('/tmp', 'ci', 'server'), 'boot-security-user-accounts')).toBe(path.join('/tmp', 'ci', 'server-boot-security-user-accounts'));
+        expect(buildScenarioLogPath('', 'boot-security-basic-auth')).toBe('');
+    });
+
+    test('gives the caption decode probe the time left in its check, and skips it when less than 5 s remain', () => {
+        expect(resolveCaptionProbeTimeoutMs(30_000, 1_000)).toBe(27_000);
+        expect(resolveCaptionProbeTimeoutMs(30_000, 23_000)).toBe(5_000);
+        expect(resolveCaptionProbeTimeoutMs(30_000, 23_001)).toBeNull();
+        expect(resolveCaptionProbeTimeoutMs(30_000, 40_000)).toBeNull();
+    });
+
+    test('builds caption decode probe launch specs for both runtimes and verifies image decoding', async () => {
+        const nodeSpec = buildCaptionDecodeProbeSpec('node', { nodePath: '/usr/bin/node' });
+        expect(nodeSpec.command).toBe('/usr/bin/node');
+        expect(nodeSpec.args.slice(0, 3)).toEqual(['--no-warnings', '--input-type=module', '-e']);
+        expect(nodeSpec.args[3]).toContain('verifyCaptionImageDecode');
+
+        const bunSpec = buildCaptionDecodeProbeSpec('bun', { bunPath: '/usr/bin/bun' });
+        expect(bunSpec.command).toBe('/usr/bin/bun');
+        expect(bunSpec.args[0]).toBe('-e');
+        expect(bunSpec.args[1]).toContain('verifyCaptionImageDecode');
+
+        await expect(verifyCaptionImageDecode()).resolves.toBeUndefined();
+    }, 15_000);
 });
 
 describe('local fake upstream server', () => {
@@ -279,6 +318,26 @@ describe('runtime parity check time limit', () => {
 
         expect(results.map(result => result.id)).toEqual(['one']);
         expect(passed).toEqual(['one']);
+    });
+
+    test('marks a check that skipped its work as skipped, in the result, the callback, the line and the summary', async () => {
+        const reported = [];
+        const results = await runChecksWithLimit(
+            [
+                { id: 'whole', title: 'Whole', run: async () => {} },
+                { id: 'partial', title: 'Partial', run: async () => ({ skipped: 'probe: no time left' }) },
+            ],
+            { checkTimeoutMs: 1_000, onCheckPass: result => reported.push(result) },
+        );
+
+        expect(results.map(result => result.skipped)).toEqual([undefined, 'probe: no time left']);
+        expect(reported).toEqual(results);
+        expect(formatParityCheckLine('node', results[0])).toMatch(/^\[runtime-parity:node\] PASS Whole \(\d+ms\)$/);
+        expect(formatParityCheckLine('node', results[1])).toBe('[runtime-parity:node] SKIP Partial (probe: no time left)');
+        expect(formatParitySummary({ runtime: 'node', bootDurationMs: 5, totalDurationMs: 9, checks: results }))
+            .toBe('[runtime-parity:node] 1 of 2 parity checks passed, 1 skipped (boot 5ms, total 9ms).');
+        expect(formatParitySummary({ runtime: 'bun', bootDurationMs: 5, totalDurationMs: 9, checks: [results[0]] }))
+            .toBe('[runtime-parity:bun] All 1 parity checks passed (boot 5ms, total 9ms).');
     });
 
     test('keeps the original error of a check that fails inside the limit', async () => {
