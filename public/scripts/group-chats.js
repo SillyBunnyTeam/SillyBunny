@@ -2451,6 +2451,7 @@ async function deleteGroup(id) {
         }
         if (String(openGroupId) === String(id)) {
             openGroupId = null;
+            closeMemberListPopout();
         }
         await clearChat();
         selected_group = null;
@@ -3214,6 +3215,8 @@ function select_group_chats(groupId, skipAnimation) {
         return false;
     });
     const loadResult = beginGroupEditorLoad(groupId ?? null);
+    // SillyBunny: the popout lists the member order of the group that was edited before
+    if (loadResult !== 'reconciled') closeMemberListPopout();
     openGroupId = groupId;
     const group = openGroupId && groups.find((x) => x.id == openGroupId);
 
@@ -4512,6 +4515,23 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
 }
 
 /**
+ * Releases the open member-list popout and the watch on the editor, or null while no popout is open.
+ * SillyBunny: the popout belongs to the editor session it was opened from. It lists the draft, has no Save
+ * control, and a change made in it is lost when the page reloads, so it closes with the editor.
+ * @type {(() => void)|null}
+ */
+let releaseMemberListPopout = null;
+
+/** Closes the member-list popout at once, without the fade of its own Close control. */
+function closeMemberListPopout() {
+    const release = releaseMemberListPopout;
+    releaseMemberListPopout = null;
+    if (!release) return;
+    $('#groupMemberListPopout').stop(true);
+    release();
+}
+
+/**
  * Clones the current-members list into a floating window. This is the same list
  * node the panel renders, so the clone inherits the row markup as-is; the
  * sortable instance is not cloned with it, so the popout expects the up/down
@@ -4550,12 +4570,20 @@ function doCurMemberListPopout() {
         $('#movingDivs').append(newElement);
         // SillyBunny: the HTML clone needs native menu bindings and live tag transports.
         const tagMenus = attachGroupTagFilterMenus(newElement[0]);
-        newElement.data('sb-tag-menus', tagMenus);
         // SillyBunny: cloned controls need their own native listeners
         const popoutInput = newElement.find('[id="rm_group_members_filter"]')[0];
         mountGroupListSearch(popoutInput, true);
         bindGroupListKeyboard(newElement.find('.rm_group_members')[0], true);
-        const removePopout = () => {
+        // SillyBunny: release the cloned filter observers, the search scope and any open picker with the popout
+        const editorPanel = document.getElementById('rm_group_chats_block');
+        const editorWatch = editorPanel && typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver(([entry]) => {
+                if (!entry.isIntersecting) closeMemberListPopout();
+            })
+            : null;
+        editorWatch?.observe(editorPanel);
+        releaseMemberListPopout = () => {
+            editorWatch?.disconnect();
             tagMenus.destroy();
             groupListSearches.get(popoutInput)?.destroy();
             groupListSearches.delete(popoutInput);
@@ -4565,21 +4593,11 @@ function doCurMemberListPopout() {
         $('#groupMemberListPopout').fadeIn(animation_duration);
         dragElement(newElement);
         $('#groupMemberListPopoutClose').off('click').on('click', function () {
-            // SillyBunny: release the popout's search scope when closing
-            newElement.fadeOut(animation_duration, removePopout);
+            newElement.fadeOut(animation_duration, closeMemberListPopout);
         });
     } else {
         console.debug('saw existing popout, removing');
-        // SillyBunny: release native search listeners with the cloned list
-        const popout = $('#groupMemberListPopout');
-        const input = popout.find('[id="rm_group_members_filter"]')[0];
-        popout.fadeOut(animation_duration, () => {
-            // SillyBunny: release cloned filter observers and any open picker.
-            popout.data('sb-tag-menus')?.destroy();
-            groupListSearches.get(input)?.destroy();
-            groupListSearches.delete(input);
-            popout.remove();
-        });
+        $('#groupMemberListPopout').fadeOut(animation_duration, closeMemberListPopout);
     }
 }
 

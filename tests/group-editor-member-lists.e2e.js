@@ -368,6 +368,54 @@ test('cloned member popout keeps delegated switches and action menus', async ({ 
     await expect(popout).toBeHidden();
 });
 
+test.describe('the member list popout closes with the group editor', () => {
+    async function openEditorWithPopout(page) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openCreateGroup(page, false);
+        await openFixtureGroup(page, { memberCount: 2 });
+        // The popout button is a hidden transport in the sheet; the clone it makes is what the user sees.
+        await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
+        const popout = page.locator('#groupMemberListPopout');
+        await expect(popout).toBeVisible();
+        return popout;
+    }
+
+    test('when its Back button leaves the editor', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.locator('#sb_group_editor_back').click();
+        await expect(page.locator('#rm_group_chats_block')).toBeHidden();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('when the Characters panel closes', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.locator('#sb-character-toggle').click();
+        await expect(page.locator('#rm_group_chats_block')).toBeHidden();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('when the editor loads another group', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.evaluate(async () => {
+            const groupChats = await import('/scripts/group-chats.js');
+            const first = groupChats.groups.find(group => group.id === 'member-list-qa-motion-fixture');
+            const second = { ...structuredClone(first), id: 'member-list-qa-second-fixture', name: 'qa-second-group' };
+            groupChats.groups.push(second);
+            window.__sbMemberListFixtures.groups.push(second.id);
+            groupChats.select_group_chats(second.id, false);
+        });
+        await expect(page.locator('#rm_group_chats_block')).toBeVisible();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('and its own Close control still closes it while the editor stays', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.locator('#groupMemberListPopoutClose').click();
+        await expect(popout).toHaveCount(0);
+        await expect(page.locator('#rm_group_chats_block')).toBeVisible();
+    });
+});
+
 test('candidate row, static tag and Add button each add exactly once', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openCreateGroup(page, false);

@@ -2509,6 +2509,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/group-chats.js` - group editor member list popout lifetime
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/group-chats.js` [`doCurMemberListPopout`; `closeMemberListPopout`; calls in `select_group_chats` and `deleteGroup`] |
+| Area | The member list popout of the group editor. |
+| Divergence reason | The editor keeps an explicit-save draft. Its popout lists the draft, has no Save control and stayed open after the editor closed, so a change made in it was lost on reload without a sign. The popout closes with the editor. |
+| Target seam | `none yet`: the popout is a clone of the editor's own list, made in `group-chats.js`. |
+| Adapter shape | `doCurMemberListPopout` keeps one release function and watches `#rm_group_chats_block` with an `IntersectionObserver`. `closeMemberListPopout` runs the release at once. `select_group_chats` calls it when it loads another group, `deleteGroup` when it deletes the open group, and the popout's Close control and a second press of its button call it after their fade. |
+| Protecting tests | `tests/unit/sillybunny-group-list-adapters.test.js` (closes on another group and when the editor leaves the screen, stays on a reload of the same group); `tests/group-editor-member-lists.e2e.js` (Back, closing the Characters panel, another group; the Close control). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`. |
+| Rollback path | Remove `closeMemberListPopout`, its three calls and the observer. Restore the two fade callbacks that remove the clone and destroy its tag menus and search. |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` - settings sidebar search row
 
 | Field | Value |
