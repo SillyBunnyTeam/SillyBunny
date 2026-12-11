@@ -18,6 +18,12 @@ const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;]*[a-zA-Z]/;
 
 // Valid 1x1 transparent PNG bytes, so image-metadata readers parse uploads without errors.
 const MINIMAL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+// Deterministic 3x2 RGBA PNG: red, green, blue, white, black, and half-transparent blue.
+const CAPTION_TEST_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAJUlEQVR4AQEaAOX/AP8AAP8A/wD/AAD//wD/////AAAA/wAA/4Ci9wx1JWtabAAAAABJRU5ErkJggg==';
+const CAPTION_TEST_PNG_PIXELS = Object.freeze([
+    255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+    255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 128,
+]);
 
 export const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -64,6 +70,105 @@ export function buildServerLaunchSpec(runtime, {
         args: serverArgs,
         configPath,
     };
+}
+
+export function buildCaptionDecodeProbeSpec(runtime, {
+    nodePath = process.versions?.bun ? 'node' : process.execPath,
+    bunPath = process.versions?.bun ? process.execPath : 'bun',
+} = {}) {
+    const normalizedRuntime = resolveParityRuntime(runtime);
+    const script = 'import { verifyCaptionImageDecode } from \'./tests/util/runtime-parity-harness.js\'; await verifyCaptionImageDecode();';
+
+    if (normalizedRuntime === 'node') {
+        return {
+            command: nodePath,
+            args: ['--no-warnings', '--input-type=module', '-e', script],
+        };
+    }
+
+    return {
+        command: bunPath,
+        args: ['-e', script],
+    };
+}
+
+export async function verifyCaptionImageDecode() {
+    await import('../../src/fetch-patch.js');
+    const { getRawImage } = await import('../../src/transformers.js');
+
+    const decoded = await getRawImage(CAPTION_TEST_PNG_BASE64);
+    assert.ok(decoded, 'Expected getRawImage() to decode the valid 3x2 PNG fixture');
+    assert.equal(decoded.width, 3);
+    assert.equal(decoded.height, 2);
+    assert.equal(decoded.channels, 4);
+    assert.deepEqual(Array.from(decoded.data), CAPTION_TEST_PNG_PIXELS);
+
+    const resized = await decoded.resize(2, 2);
+    assert.equal(resized.width, 2);
+    assert.equal(resized.height, 2);
+    assert.equal(resized.channels, 4);
+    assert.equal(resized.data.length, 16);
+
+    const invalidBase64 = Buffer.from('not-an-image', 'utf8').toString('base64');
+    const rejected = await getRawImage(invalidBase64);
+    assert.equal(rejected, null, 'Expected getRawImage() to return null for non-image bytes');
+}
+
+async function runCaptionDecodeProbe(runtime, {
+    repositoryRoot = REPOSITORY_ROOT,
+    timeoutMs = DEFAULT_CHECK_TIMEOUT_MS,
+    nodePath = process.versions?.bun ? 'node' : process.execPath,
+    bunPath = process.versions?.bun ? process.execPath : 'bun',
+} = {}) {
+    const normalizedRuntime = resolveParityRuntime(runtime);
+    const { command, args } = buildCaptionDecodeProbeSpec(normalizedRuntime, { nodePath, bunPath });
+
+    await new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+            cwd: repositoryRoot,
+            detached: process.platform !== 'win32',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stderr = '';
+        let stdout = '';
+        child.stdout?.on('data', chunk => { stdout += chunk.toString(); });
+        child.stderr?.on('data', chunk => { stderr += chunk.toString(); });
+
+        let settled = false;
+        const finish = error => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            if (error) {
+                reject(error);
+            } else {
+                resolve();
+            }
+        };
+
+        const timer = setTimeout(() => {
+            void stopServerProcessTree(child).finally(() => {
+                finish(new Error(`Caption decode probe under ${normalizedRuntime} timed out after ${timeoutMs} ms.`));
+            });
+        }, timeoutMs);
+        timer.unref?.();
+
+        child.once('error', error => {
+            finish(new Error(`Failed to run caption decode probe under ${normalizedRuntime}: ${error.message}`));
+        });
+        child.once('exit', (code, signal) => {
+            if (code === 0) {
+                finish(null);
+                return;
+            }
+            const output = (stderr || stdout).trim();
+            finish(new Error(
+                `Caption decode probe under ${normalizedRuntime} failed (code=${code}, signal=${signal})${output ? `: ${output}` : ''}`,
+            ));
+        });
+    });
 }
 
 export function findFreePort() {
@@ -369,6 +474,7 @@ export async function startParityServer({
             if (ready) {
                 return {
                     runtime: normalizedRuntime,
+                    repositoryRoot,
                     port,
                     baseUrl,
                     dataRoot,
@@ -1070,6 +1176,35 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
                     headers: authHeaders(),
                 });
                 assert.equal(healthAfterCancel.status, 204, 'Server did not remain healthy after cancelled generations');
+            },
+        },
+        {
+            id: 'caption-image-decode',
+            title: 'Caption route and image decoding',
+            run: async () => {
+                const missingImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                assert.equal(missingImage.status, 400, `POST /api/extra/caption without image returned ${missingImage.status}`);
+
+                const invalidImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ image: Buffer.from('not-an-image', 'utf8').toString('base64') }),
+                });
+                assert.equal(invalidImage.status, 400, `POST /api/extra/caption with invalid bytes returned ${invalidImage.status}`);
+
+                const healthAfterCaption = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: authHeaders(),
+                });
+                assert.equal(healthAfterCaption.status, 204, 'Server did not stay healthy after rejected caption requests');
+
+                await runCaptionDecodeProbe(server.runtime, {
+                    repositoryRoot: server.repositoryRoot || REPOSITORY_ROOT,
+                });
             },
         },
     ];

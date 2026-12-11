@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { parseParityCliArgs } from './runtime-parity.js';
 import {
+    buildCaptionDecodeProbeSpec,
     buildGzipJsonBody,
     buildMultipartFileBody,
     buildServerLaunchSpec,
@@ -15,6 +16,7 @@ import {
     resolveParityRuntime,
     runChecksWithLimit,
     startFakeUpstreamServer,
+    verifyCaptionImageDecode,
 } from './util/runtime-parity-harness.js';
 
 describe('runtime parity harness helpers', () => {
@@ -143,6 +145,20 @@ describe('runtime parity harness helpers', () => {
 
         expect(formatLogTail([])).toBe('(no server output captured)');
         expect(formatLogTail(['a', 'b', 'c'], 2)).toBe('b\nc');
+    });
+
+    test('builds caption decode probe launch specs for both runtimes and verifies image decoding', async () => {
+        const nodeSpec = buildCaptionDecodeProbeSpec('node', { nodePath: '/usr/bin/node' });
+        expect(nodeSpec.command).toBe('/usr/bin/node');
+        expect(nodeSpec.args.slice(0, 3)).toEqual(['--no-warnings', '--input-type=module', '-e']);
+        expect(nodeSpec.args[3]).toContain('verifyCaptionImageDecode');
+
+        const bunSpec = buildCaptionDecodeProbeSpec('bun', { bunPath: '/usr/bin/bun' });
+        expect(bunSpec.command).toBe('/usr/bin/bun');
+        expect(bunSpec.args[0]).toBe('-e');
+        expect(bunSpec.args[1]).toContain('verifyCaptionImageDecode');
+
+        await expect(verifyCaptionImageDecode()).resolves.toBeUndefined();
     });
 });
 
