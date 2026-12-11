@@ -712,6 +712,9 @@ function makeDragImg(id, url) {
         loadMovingUIState();
         dragElement(elmntName);
 
+        // SillyBunny: opening a picture moves the focus into it, as opening the gallery does.
+        globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(appendedElement);
+
         // Prevent dragging the image
         $(`#${uniqueId} img`).on('dragstart', (e) => {
             console.log('saw drag on avatar!');

@@ -172,13 +172,20 @@ test.describe('Close controls of the moving windows', () => {
         await expect(gallery).toHaveCount(0);
     });
 
-    test('the gallery opens with the focus on its first picture', async ({ page }) => {
+    test('the gallery opens with the focus on its first picture, a picture opens with the focus inside it, and Escape gives the focus back to the thumbnail', async ({ page }) => {
         await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
         await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
         await boot(page, { width: 390, height: 844 });
         await page.evaluate(() => document.getElementById('show_gallery_wand_button').click());
         const first = page.locator('#gallery .nGY2GThumbnail').first();
         await first.waitFor({ state: 'visible' });
+        await expect(first).toBeFocused();
+        await page.keyboard.press('Enter');
+        const viewer = page.locator('.galleryImageDraggable');
+        await expect(viewer).toBeVisible();
+        await expect.poll(() => viewer.evaluate(node => node.contains(document.activeElement))).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(viewer).toHaveCount(0);
         await expect(first).toBeFocused();
     });
 
