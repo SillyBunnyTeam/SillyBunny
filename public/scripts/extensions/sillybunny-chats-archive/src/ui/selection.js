@@ -193,17 +193,9 @@ function syncActionBar(state, ui) {
     }
 }
 
-/** A chat row has no menu of its own, so its menu holds the one item that every row menu has. */
-function openRowMenu(row, how, selection, bounds) {
-    const select = selection.menuItem(row);
-    if (!select) return;
-    const title = row.getAttribute('aria-label') || row.querySelector('.ds-entity-row__title')?.textContent?.trim() || select.label;
-    openActionMenu({ trigger: row, title, bounds, sections: [{ items: [select] }], ...how });
-}
-
 export function createArchiveSelection(ctx, state, ui) {
     const slots = {};
-    const selection = createSelectionMode({
+    return createSelectionMode({
         root: ui.dialog.surface,
         list: ui.list,
         rowSelector: '[data-sbca-key]',
@@ -215,7 +207,6 @@ export function createArchiveSelection(ctx, state, ui) {
         actions: buildActions(ctx, state, ui),
         title: count => selectionTitle(ctx, state, ui, count),
         canEnter: () => prepareSelection(ui, slots),
-        openRowMenu: (row, how) => openRowMenu(row, how, selection, ui.dialog.surface),
         onChange: () => {
             showCount(ui);
             syncActionBar(state, ui);
@@ -223,7 +214,6 @@ export function createArchiveSelection(ctx, state, ui) {
         onExit: () => showCount(ui),
         iconOnlyAtNarrow: true,
     });
-    return selection;
 }
 
 export function updateSelectionControls(ctx, state, ui) {

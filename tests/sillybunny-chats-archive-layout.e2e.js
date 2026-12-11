@@ -32,7 +32,6 @@ import {
     waitForDetail,
 } from './helpers/chats-archive.js';
 import { showToasts } from './helpers/maintainer-server.js';
-import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { inEngines } from './support/engines.js';
 
 const WIDE_VIEWPORTS = LAYOUT_VIEWPORTS.filter(({ width }) => width >= 1280);
@@ -186,12 +185,26 @@ inEngines(() => {
 
             // The archive has the two widths of the keyboard review; the other layouts differ in the list's frame, not in its rows.
             if (viewport.width === 1440 || viewport.width === 390) {
-                test('the secondary click, the Menu key and Shift+F10 on a chat open a menu with the Select item, which starts selection with that chat', async ({ page }) => {
+                test('the secondary click, the Menu key and Shift+F10 on a chat, which has no menu, start selection with that chat ticked', async ({ page }) => {
                     await bootArchive(page, viewport, { fixture: bigFixture() });
                     await openArchive(page);
                     await showList(page);
-                    await expectRowMenuStartsSelection(page, { row: rows(page).nth(1), root: dialog(page) });
-                    await expect(page.locator('.sbca-dialog .sb-dialog__selection-title')).toContainText('1 selected');
+                    const title = page.locator('.sbca-dialog .sb-dialog__selection-title');
+                    const row = rows(page).nth(1);
+                    await row.click({ button: 'right' });
+                    await expect(page.getByRole('menuitem')).toHaveCount(0);
+                    await expect(title).toContainText('1 selected');
+                    await expect(row.locator('.sb-selection-check')).toBeChecked();
+                    await page.keyboard.press('Escape');
+                    await expect(title).toHaveCount(0);
+                    for (const key of ['ContextMenu', 'Shift+F10']) {
+                        await row.focus();
+                        await page.keyboard.press(key);
+                        await expect(title).toContainText('1 selected');
+                        await expect(row.locator('.sb-selection-check')).toBeChecked();
+                        await page.keyboard.press('Escape');
+                        await expect(title).toHaveCount(0);
+                    }
                 });
             }
 

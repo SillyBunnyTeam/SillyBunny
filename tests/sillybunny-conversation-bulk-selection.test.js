@@ -4,10 +4,6 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 // The translation function reads the page's locale data, which a unit test has no use for; it keeps the text as written.
 await jest.unstable_mockModule('../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((text, string, index) => text + string + (values[index] ?? ''), '') }));
 
-// The row menu is the action menu, which this unit does not draw; it keeps the options that the menu was asked to open with.
-const openActionMenu = jest.fn();
-await jest.unstable_mockModule('../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
-
 const { createBatchedList, createBulkSelection } = await import('../public/scripts/sillybunny-conversation/details/bulk-selection.js');
 
 /** A page of the details window as the dialog builds it: a header with its three parts, a body, and the status node after it. */
@@ -254,17 +250,16 @@ describe('bulk actions: selection mode on a page of the details window', () => {
         expect(bulk.selectedKeys).toEqual(['k2']);
     });
 
-    test('a row that has no menu of its own gets a menu with the Select item on a secondary click, and that item chooses the row', () => {
+    test('a row that has no menu is chosen by a secondary click, the Menu key and Shift+F10', () => {
         mountPage({ gestures: true });
         const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
         list.querySelector('[data-sb-list-key="k4"]').dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
-        expect(bulk.isActive).toBe(false);
-        const [{ sections }] = openActionMenu.mock.calls.at(-1);
-        expect(sections.flatMap(section => section.items).map(item => item.label)).toEqual(['Select']);
-        sections[0].items[0].onSelect();
         expect(bulk.isActive).toBe(true);
         expect(bulk.selectedKeys).toEqual(['k4']);
+        bulk.exit();
+        list.querySelector('[data-sb-list-key="k5"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+        expect(bulk.selectedKeys).toEqual(['k5']);
     });
 
     test('Escape leaves selection mode', () => {

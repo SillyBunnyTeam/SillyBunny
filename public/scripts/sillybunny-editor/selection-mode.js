@@ -91,6 +91,7 @@ export function rowMenuTrigger(row, selector = '[aria-haspopup="menu"]') {
  * @param {(row: HTMLElement, how: { point: { x: number, y: number }|null, keyboard: boolean }) => void} [options.openRowMenu] Opens the
  * menu of a row (the one behind its ⋮ button). The secondary click, the Menu key and Shift+F10 on a row call it and never start
  * selection: selection starts from a long press, from the check box, and from the Select item of that menu (`menuItem()`).
+ * A list whose rows have no menu leaves it out, and the same three gestures start selection with that row (DESIGN.md, Selection Mode).
  * @param {(keys: string[]) => void|null} [options.onChange=null]
  * @param {() => void|null} [options.onExit=null]
  * @returns {{ enter: (initialKey?: string, trigger?: HTMLElement) => void, exit: () => void, toggle: (key: string) => void,
@@ -577,35 +578,47 @@ export function createSelectionMode({
     const KEY_CONTEXTMENU_MS = 400;
     const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
 
+    /** Whether this `contextmenu` event comes from the touch press that was already answered. A mouse event never does. */
+    function endsTouchPress(event, now) {
+        // Chromium and Firefox name the device. Where an engine does not, the time since the last touch stands in.
+        if (typeof event.pointerType === 'string' && event.pointerType !== '') {
+            return event.pointerType !== 'mouse' && now - lastTouchAt < TOUCH_CONTEXTMENU_MS;
+        }
+        return now - lastTouchAt < TOUCH_CONTEXTMENU_MS;
+    }
+
     function handleContextMenu(event) {
         const row = rowFrom(event.target);
         // A field in the row keeps its own menu (paste, spelling) until the mode is active, where a row is a toggle.
-        if (!row || (!active && (!openRowMenu || event.target.matches?.(TEXT_ENTRY_SELECTOR)))) {
+        if (!row || (!active && (event.target.matches?.(TEXT_ENTRY_SELECTOR) || (!openRowMenu && !canEnter())))) {
             return;
         }
         event.preventDefault();
         event.stopPropagation();
         const now = Date.now();
-        if (active || now - lastTouchAt < TOUCH_CONTEXTMENU_MS || now - lastMenuKeyAt < KEY_CONTEXTMENU_MS) {
+        if (active || endsTouchPress(event, now) || now - lastMenuKeyAt < KEY_CONTEXTMENU_MS) {
             return;
         }
-        openRowMenu(row, { point: { x: event.clientX, y: event.clientY }, keyboard: false });
+        // A list with no menu on its rows starts selection with this row, which is what its secondary click does.
+        if (openRowMenu) openRowMenu(row, { point: { x: event.clientX, y: event.clientY }, keyboard: false });
+        else enter(keyFromRow(row), row);
     }
 
     function handleMenuKey(event) {
         const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-        if (!openRowMenu || active || !isMenuKey || event.isComposing || event.defaultPrevented
+        if (active || !isMenuKey || event.isComposing || event.defaultPrevented
             || event.ctrlKey || event.altKey || event.metaKey) {
             return;
         }
         const row = rowFrom(event.target);
-        if (!row || event.target.matches?.(TEXT_ENTRY_SELECTOR)) {
+        if (!row || event.target.matches?.(TEXT_ENTRY_SELECTOR) || (!openRowMenu && !canEnter())) {
             return;
         }
         event.preventDefault();
         event.stopPropagation();
         lastMenuKeyAt = Date.now();
-        openRowMenu(row, { point: null, keyboard: true });
+        if (openRowMenu) openRowMenu(row, { point: null, keyboard: true });
+        else enter(keyFromRow(row), row);
     }
 
     function handleRootKeydown(event) {

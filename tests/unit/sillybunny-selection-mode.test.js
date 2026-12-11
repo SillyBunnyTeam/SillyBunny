@@ -506,8 +506,9 @@ describe('selection mode', () => {
     });
 
     describe('the row menu', () => {
-        const contextmenu = (target, init = {}) => {
+        const contextmenu = (target, { pointerType, ...init } = {}) => {
             const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 31, clientY: 47, ...init });
+            if (pointerType !== undefined) Object.defineProperty(event, 'pointerType', { value: pointerType });
             target.dispatchEvent(event);
             return event;
         };
@@ -596,13 +597,52 @@ describe('selection mode', () => {
             expect(selection.selectedKeys).toEqual(['b']);
         });
 
-        test('a list without a row menu leaves the secondary click to the browser', () => {
+        test('a list without a row menu starts selection with that row on the secondary click, the Menu key and Shift+F10', () => {
             const { selection, rows } = makeSelection();
 
             const event = contextmenu(rows[1]);
+            expect(event.defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['b']);
+            selection.exit();
 
-            expect(event.defaultPrevented).toBe(false);
-            expect(selection.isActive).toBe(false);
+            const menuKey = keydown(rows[2], 'ContextMenu');
+            expect(menuKey.defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['c']);
+            // The contextmenu event that follows the key opens nothing and changes nothing.
+            contextmenu(rows[2]);
+            expect(selection.selectedKeys).toEqual(['c']);
+            selection.exit();
+
+            keydown(rows[0], 'F10', { shiftKey: true });
+            expect(selection.selectedKeys).toEqual(['a']);
+        });
+
+        test('a list without a row menu leaves the browser its menu where the mode cannot start, and in a text field', () => {
+            const { selection, rows } = makeSelection({ canEnter: () => false });
+            const refused = contextmenu(rows[1]);
+            const refusedKey = keydown(rows[1], 'ContextMenu');
+            expect([refused.defaultPrevented, refusedKey.defaultPrevented, selection.isActive]).toEqual([false, false, false]);
+
+            const field = makeSelection();
+            const input = document.createElement('input');
+            field.rows[0].append(input);
+            expect(contextmenu(input).defaultPrevented).toBe(false);
+            expect(keydown(input, 'ContextMenu').defaultPrevented).toBe(false);
+            expect(field.selection.isActive).toBe(false);
+        });
+
+        test('a mouse secondary click right after a touch opens the menu, and the click that ends a touch press does not', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu });
+            pointer(rows[0], 'pointerdown');
+
+            contextmenu(rows[1], { pointerType: 'mouse' });
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            contextmenu(rows[1], { pointerType: 'touch' });
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            // An engine that does not name the device is judged by the time since the touch.
+            contextmenu(rows[1]);
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
         });
 
         test('menuItem() is the Select item of the row menu: it starts selection with that row and returns the focus to it', () => {
