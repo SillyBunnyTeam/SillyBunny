@@ -30,7 +30,7 @@
 
 - **Rule:** One ring per stop. A reset with `box-shadow: none` under an id (`#sb-settings-page .sb-persona-entry .menu_button`) beats the focus rule: repeat the focus rule with that id. A wrapper that rings (`:has(...:focus-visible)`) names the one control that sets it off, and that control draws none.
 - **Why:** The reset hides a button's ring, and a wrapper that rings for any focused child draws a second one.
-- **Guard:** partial: `tests/focus-ring-one-per-stop.e2e.js`, `tests/audit/focus-ring-one-per-stop.e2e.js` (the controls of `tests/helpers/focus-ring-cases.js` only)
+- **Guard:** partial: `tests/focus-ring-composer.e2e.js`, `tests/focus-ring-one-per-stop.e2e.js`, `tests/audit/focus-ring-one-per-stop.e2e.js` (the listed controls only; the audit spec runs with the audit config, not in CI, and holds the editors and lists)
 
 ## Focus rule beside a reset with a long `:not()` chain
 
