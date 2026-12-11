@@ -16665,7 +16665,8 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     $dialoguePopupCancel.css('display', '');
     $dialoguePopupOk.text(getOkButtonText());
     // SillyBunny: the legacy OK is the suggested action, and red only for the types that delete (the label falls back to Delete).
-    $dialoguePopupOk.toggleClass('is-destructive', !['text', 'char_not_selected', 'new_chat', 'confirm', 'input'].includes(popup_type));
+    const deletes = !['text', 'char_not_selected', 'new_chat', 'confirm', 'input'].includes(popup_type);
+    $dialoguePopupOk.toggleClass('is-destructive', deletes);
     $dialoguePopupInput.toggle(popup_type === 'input').val(inputValue).attr('rows', rows ?? 1);
     $dialoguePopupText.empty().append(text);
     $shadowPopup.css('display', 'block');
@@ -16673,6 +16674,9 @@ export function callPopup(text, type, inputValue = '', { okButton, rows, wide, w
     // SillyBunny: avoid auto-opening the touch keyboard when legacy popups appear.
     if (popup_type == 'input' && !avoidsAutoTextFocus()) {
         $dialoguePopupInput.trigger('focus');
+    } else {
+        // SillyBunny: the focus goes into the popup, to Cancel when OK deletes (as in a destructive Alert), else to OK.
+        $(deletes ? '#dialogue_popup_cancel' : '#dialogue_popup_ok').get(0)?.focus({ preventScroll: true });
     }
 
     $shadowPopup.transition({

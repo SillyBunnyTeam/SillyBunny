@@ -25,6 +25,11 @@ const IDS = [
     'dialog.alert.delete-media',
 ];
 
+/** Surfaces that are no native `<dialog>`: the id and the element that the focus must be inside. */
+const ROOTED = [
+    ['dialog.alert.legacy-dialogue-popup', '#dialogue_popup'],
+];
+
 test.describe.configure({ timeout: 120_000 });
 
 const surfaceById = id => {
@@ -34,6 +39,21 @@ const surfaceById = id => {
 };
 
 function registerChecks(viewport) {
+    for (const [id, root] of ROOTED) {
+        test(`${id}: opens with the focus inside ${root}`, async ({ browser, baseURL, locale, timezoneId }) => {
+            const surface = surfaceById(id);
+            const storageState = test.info().project.use.storageState;
+            const context = await browser.newContext({ ...variantContextOptions({ viewport }), baseURL, locale, timezoneId, ...(storageState ? { storageState } : {}) });
+            try {
+                const page = await context.newPage();
+                await bootSurfaceApp(page, baseURL, { variant: { viewport }, needs: surface.needs ?? [] });
+                await openSurface(page, surface, { viewport, backend: backendsOf(surface)[0] });
+                await expect.poll(() => page.evaluate(selector => document.querySelector(selector)?.contains(document.activeElement) ?? false, root), { message: `the focus is inside ${root}` }).toBe(true);
+            } finally {
+                await context.close();
+            }
+        });
+    }
     for (const id of IDS) {
         test(`${id}: opens with the focus inside the dialog`, async ({ browser, baseURL, locale, timezoneId }) => {
             const surface = surfaceById(id);
