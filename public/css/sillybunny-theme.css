@@ -238,6 +238,8 @@
     --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 70%, transparent);
     --sb-focus-ring-color: color-mix(in srgb, var(--sb-focus-ring) 78%, transparent);
     --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
+    /* A focused message: the shared ring is under 3:1 on the message surfaces of most bundled themes, solid Accent is not. */
+    --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
     /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
     --sb-entry-focus-border: var(--sb-focus-ring-color);
     --sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);

@@ -34,7 +34,7 @@ function paneOf(root, target) {
  * The panes of the layout that is on screen, in order.
  * @returns {{ root: HTMLElement, target: () => HTMLElement|null }[]}
  */
-export function getPanes() {
+function getPanes() {
     const conversation = document.getElementById('sheld')?.dataset.sbConversationMode === 'on';
     const panes = [];
     if (conversation) {

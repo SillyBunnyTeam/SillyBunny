@@ -26,6 +26,7 @@ const BELOW_THE_FLOOR = {};
 const chatStyles = readFileSync(new URL('../public/css/sillybunny-chat-styles.css', import.meta.url), 'utf8');
 const conversationSheet = parse(readFileSync(new URL('../public/css/sillybunny-conversation.css', import.meta.url), 'utf8'));
 const chatSheet = parse(chatStyles);
+const themeSheet = parse(readFileSync(new URL('../public/css/sillybunny-theme.css', import.meta.url), 'utf8'));
 
 /** The last value that a rule of a stylesheet gives a property, for a rule whose selector list holds `selector`. */
 function declaredIn(sheet, selector, property) {
@@ -90,10 +91,11 @@ describe('the focus ring of a message on every bundled theme', () => {
 
     test('is a measure of the rings that the stylesheets draw', () => {
         // A roleplay message takes a solid Accent ring, with a transparent outline so that forced colours repaint it.
-        expect(declaredIn(chatSheet, MESSAGE_RING_RULE, 'box-shadow')).toBe('inset 0 0 0 2px var(--sb-accent)');
+        expect(declaredIn(chatSheet, MESSAGE_RING_RULE, 'box-shadow')).toBe('var(--sb-transcript-focus-ring)');
+        expect(declaredIn(themeSheet, ':root', '--sb-transcript-focus-ring')).toBe('inset 0 0 0 2px var(--sb-accent)');
         expect(declaredIn(chatSheet, MESSAGE_RING_RULE, 'outline')).toBe('2px solid transparent');
         // A Conversation message draws it round the bubble and none round its wider row.
-        expect(declaredIn(conversationSheet, BUBBLE_RING_RULE, 'box-shadow')).toBe('inset 0 0 0 2px var(--sb-accent)');
+        expect(declaredIn(conversationSheet, BUBBLE_RING_RULE, 'box-shadow')).toBe('var(--sb-transcript-focus-ring)');
         expect(declaredIn(conversationSheet, '.sb-conversation-message:focus-visible', 'box-shadow')).toBe('none');
         expect(declaredIn(conversationSheet, '.sb-conversation-message:focus-visible', 'outline')).toBe('2px solid transparent');
     });
