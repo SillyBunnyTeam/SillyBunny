@@ -34,7 +34,7 @@ export const MAX_NAME_LENGTH = 180;
  * The per-pixel colour distance above which a pixel counts as different: Playwright's `threshold`, a share of the largest YIQ
  * distance, squared into the limit 35215 x threshold^2, with no pixel allowed above it. The distance weighs the colour channels
  * unequally, so what 0.02 hides depends on the channel (see `hiddenLevels`): the noise at the corners of rounded boxes is
- * within it, and a change of a few levels in a text or border colour can be too. `sameButNotIdentical` is the second signal
+ * within it, and a change of a few levels in a text or border colour can be too. `sameNotIdentical` is the second signal
  * for what the threshold hides.
  */
 export const COLOUR_THRESHOLD = 0.02;

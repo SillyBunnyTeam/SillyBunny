@@ -12,8 +12,7 @@
  * under a second, and a keystroke, a clear, a pick and a Show More press each take under 100 ms) are asserted only when
  * SILLYBUNNY_PICKER_BUDGETS=1, on a quiet machine, with the spec run alone: `SILLYBUNNY_PICKER_BUDGETS=1 e2e conversation-picker-scale.e2e.js`.
  *
- * Real thumbnails, real cards and the server's own time are measured by the scripts of `review/research/picker-scale/`
- * on the golden data roots; this spec covers the code of the page.
+ * This spec covers the code of the page. Real thumbnails, real cards and the server's own time are not measured here.
  */
 import { expect, test } from '@playwright/test';
 import { DETAILS_HOST, openDetails, openDetailsApp, seedAndOpen, shownPage } from './helpers/conversation-details.js';

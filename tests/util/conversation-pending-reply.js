@@ -1,6 +1,6 @@
 /**
- * A reply that the server wrote into a conversation chat while no page took it, in the shape of section 2.3 of
- * `generation-design.md` (the shape that `src/conversation-generation-commit.js` writes).
+ * A reply that the server wrote into a conversation chat while no page took it, in the shape that
+ * `src/conversation-generation-commit.js` writes.
  */
 
 const FINISHED_AT = Date.UTC(2026, 5, 1, 12, 30, 0);

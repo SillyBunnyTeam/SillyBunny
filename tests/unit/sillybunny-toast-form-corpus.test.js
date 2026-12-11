@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// One row for each way a caller reaches toastr: core, bundled code, the third-party extensions that the survey read
-// (`research-extensions.md`) and the options that toastr documents. Each row runs through the real jQuery and the real
+// One row for each way a caller reaches toastr: core, bundled code, the third-party extensions that a survey read
+// and the options that toastr documents. Each row runs through the real jQuery and the real
 // toastr, and the form that `classifyToast` gives the element toastr returned must be the expected one.
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
@@ -235,7 +235,7 @@ const rows = [
         return toastr.info('Saved');
     }, 'toast', 'fits'),
 
-    // The /echo command (public/scripts/slash-commands.js:4609)
+    // The /echo command (echoCallback() in public/scripts/slash-commands.js)
     row('/echo: a value', () => toastr.info('Hello there', undefined, { escapeHtml: true }), 'toast', 'fits'),
     row('/echo: cssClass replaces the toast class on the element', () => toastr.info('Hello there', undefined, { toastClass: 'my-echo', escapeHtml: true }), 'toast', 'fits', element => {
         expect(element.classList.contains('my-echo')).toBe(true);
