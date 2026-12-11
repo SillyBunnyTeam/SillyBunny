@@ -7200,14 +7200,15 @@
                                                     <span data-i18n="@ Depth">@ Depth</span>
                                                     <input id="depth_prompt_depth" name="depth_prompt_depth" data-sb-editor-field="depth_prompt_depth" class="text_pole textarea_compact m-t-0" type="number" min="0" max="9999" value="4" form="form_create" />
                                                 </label>
-                                                <label class="ds-inline-control">
-                                                    <span data-i18n="Role">Role</span>
+                                                <!-- SillyBunny: a div, not a label with no `for`: the label text joined the name of the first radio of the Role group. -->
+                                                <div class="ds-inline-control">
+                                                    <span id="depth_prompt_role_label" data-i18n="Role">Role</span>
                                                     <select id="depth_prompt_role" name="depth_prompt_role" data-sb-editor-field="depth_prompt_role" form="form_create" class="text_pole textarea_compact m-t-0">
                                                         <option value="system" data-i18n="System">System</option>
                                                         <option value="user" data-i18n="User">User</option>
                                                         <option value="assistant" data-i18n="Assistant">Assistant</option>
                                                     </select>
-                                                </label>
+                                                </div>
                                             </div>
                                             <div class="extension_token_counter">
                                                 <span data-i18n="extension_token_counter">Tokens:</span> <span data-token-counter="depth_prompt_prompt" data-token-permanent="true">counting...</span>

@@ -1039,6 +1039,8 @@ function _mountRoleSegment() {
         { compact: true, detachFromForm: true },
     );
 
+    // The visible "Role" text names the group; it is not a <label>, so it stays out of the name of the first radio.
+    _roleSegment.setAttribute('aria-labelledby', 'depth_prompt_role_label');
     // Insert the segment immediately before the hidden select
     select.before(_roleSegment);
     // The select is a transport that nothing shows; the segment's radios are the Tab stop and the one named control for a screen reader.
