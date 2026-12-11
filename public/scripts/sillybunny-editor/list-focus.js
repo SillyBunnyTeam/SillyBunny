@@ -409,3 +409,493 @@ export function bindRovingFocus(container, { itemSelector, orientation = 'horizo
         },
     };
 }
+
+/*
+ * Chat transcripts: one Tab stop for the whole message list.
+ *
+ * `bindListFocus` re-reads every row on each mutation of its subtree, which a streaming chat of hundreds of messages would
+ * pay on every token, and its entry rule (the first row) fits a list that starts at the top. A transcript is anchored at its
+ * end and is rewritten while it is read, so it has its own binder with the same keys and the same one-stop rule
+ * (`DESIGN.md`, Chat Transcript). It watches added nodes and `tabindex` changes only.
+ */
+
+const TRANSCRIPT_SCROLL_STEP_PX = 72;
+const TRANSCRIPT_PAGE_FRACTION = 0.9;
+const TRANSCRIPT_MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
+const SHOW_MORE_QUIET_MS = 150;
+const SHOW_MORE_WAIT_MS = 5000;
+
+const isShown = element => element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0;
+const typesText = element => element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea, input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), select'));
+
+/** The nearest ancestor that scrolls vertically, else the document. */
+function scrollerOfTranscript(container) {
+    for (let node = container; node; node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node);
+        if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) return node;
+    }
+    return document.scrollingElement;
+}
+
+/**
+ * Makes a transcript one Tab stop, the current message, and gives it the keys of a feed.
+ *
+ * - Tab enters on the message that last had focus while it is on screen, else on the newest message on screen.
+ * - Tab walks that message's own controls (links, the reasoning disclosure, its action buttons) and then leaves. The controls
+ *   of every other message are not Tab stops. A message that is being edited keeps all its controls as Tab stops.
+ * - Up and Down move between messages, Home and End to the first and last, Page Up and Page Down by a page. A message that is
+ *   taller than the view scrolls first. At the first and last message the Show More buttons follow.
+ * - Enter edits. Left and Right open and close reasoning. Esc on a control inside a message returns to the message. A
+ *   printable key moves to the composer. The Menu key and Shift+F10 belong to the message menu of the caller.
+ * - The container is a feed and each message an article with a position, a size, a name and a description.
+ *
+ * @param {HTMLElement} container The element whose children are the messages.
+ * @param {object} options
+ * @param {string} options.itemSelector Selects a message. A message must be a direct child of `container`.
+ * @param {(item: HTMLElement) => boolean} options.isEditing Whether the message has its editor open.
+ * @param {(item: HTMLElement) => HTMLElement|null} options.editControl The control that Enter presses, or null when the message cannot be edited. It may be one that the layout hides, as a phone hides the toolbar of Conversation.
+ * @param {(item: HTMLElement) => HTMLElement|null} [options.reasoning] The `details` of the message's reasoning.
+ * @param {(item: HTMLElement) => HTMLElement|null} options.nameOf The element that names the message.
+ * @param {(item: HTMLElement) => HTMLElement|null} options.textOf The element that holds the message text.
+ * @param {(item: HTMLElement, index: number) => number} options.position The 1-based place of a message in the whole chat.
+ * @param {() => number} options.total The number of messages in the whole chat, or 0 when unknown.
+ * @param {() => HTMLElement|null} options.composer The field that a printable key goes to.
+ * @param {string} options.label The accessible name of the transcript.
+ * @param {string} [options.role] The role of the container; a container that has a role keeps it when this is left out.
+ * @param {() => { older: HTMLElement|null, newer: HTMLElement|null }} [options.edgeButtons] The Show More buttons of a transcript that loads in windows.
+ * @returns {{ destroy: () => void, sync: () => void, current: () => HTMLElement|null }}
+ */
+export function bindTranscriptFocus(container, {
+    itemSelector, isEditing, editControl, reasoning = () => null, nameOf, textOf, position, total, composer, label, role, edgeButtons = () => ({ older: null, newer: null }),
+}) {
+    const stash = new WeakMap();
+    const owns = item => item instanceof HTMLElement && item.parentElement === container;
+    const itemOf = target => {
+        const item = target instanceof Element ? target.closest(itemSelector) : null;
+        return owns(item) ? item : null;
+    };
+    const inSelectionMode = () => document.getElementById('sheld')?.dataset.selectionMode === 'true';
+
+    /** The messages in order. Read again only after a message was added or removed. */
+    let cache = null;
+    const allItems = () => (cache ??= [...container.querySelectorAll(':scope > *')].filter(child => child.matches(itemSelector)));
+    const shownAround = (all, from, direction) => {
+        for (let index = from; index >= 0 && index < all.length; index += direction) {
+            if (isShown(all[index])) return all[index];
+        }
+        return null;
+    };
+
+    let current = null;
+    let lastFocused = null;
+    let lastIndex = 0;
+    let editingItem = null;
+    let showMorePress = null;
+    let labelFrame = 0;
+    let viewportFrame = 0;
+
+    /* ---------- Tab order ---------- */
+
+    function setTab(control, value) {
+        if (!stash.has(control)) stash.set(control, control.getAttribute('tabindex'));
+        if (control.getAttribute('tabindex') !== value) control.setAttribute('tabindex', value);
+    }
+
+    function restoreTab(control) {
+        if (!stash.has(control)) return;
+        const original = stash.get(control);
+        stash.delete(control);
+        if (original === null) control.removeAttribute('tabindex');
+        else control.setAttribute('tabindex', original);
+    }
+
+    const holdsStops = item => item === current || isEditing(item);
+
+    /** The controls of a message are Tab stops while it is the current message or is being edited, and not otherwise. */
+    function settleItem(item) {
+        const open = holdsStops(item);
+        for (const control of item.querySelectorAll(CONTROL_SELECTOR)) {
+            if (open) restoreTab(control);
+            else if (control.getAttribute('tabindex') !== '-1') setTab(control, '-1');
+        }
+        item.setAttribute('tabindex', item === current && !isEditing(item) ? '0' : '-1');
+    }
+
+    function setCurrent(item) {
+        if (current === item) return;
+        const previous = current;
+        current = item;
+        if (previous?.isConnected) settleItem(previous);
+        if (current) settleItem(current);
+    }
+
+    /* ---------- The current message ---------- */
+
+    function viewportEdges() {
+        const scroller = scrollerOfTranscript(container);
+        const rect = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+        return { top: Math.max(rect.top, 0), bottom: Math.min(rect.bottom, window.innerHeight) };
+    }
+
+    /** The index of the last message that begins above the bottom edge: messages are in order, so a bisection finds it. */
+    function lastIndexAbove(all, edge) {
+        let low = 0;
+        let high = all.length - 1;
+        let found = -1;
+        while (low <= high) {
+            const middle = (low + high) >> 1;
+            if (all[middle].getBoundingClientRect().top < edge) {
+                found = middle;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return found;
+    }
+
+    /** The message that Tab enters: the one last focused while it is on screen, else the newest one on screen. */
+    function chooseCurrent() {
+        const all = allItems();
+        if (!all.length) return null;
+        const { top, bottom } = viewportEdges();
+        const onScreen = item => {
+            const rect = item.getBoundingClientRect();
+            return rect.bottom > top && rect.top < bottom;
+        };
+        if (lastFocused && lastFocused.isConnected && onScreen(lastFocused)) return lastFocused;
+        const floor = lastIndexAbove(all, top) - 1;
+        for (let index = lastIndexAbove(all, bottom); index >= 0 && index > floor; index--) {
+            if (isShown(all[index]) && onScreen(all[index])) return all[index];
+        }
+        return shownAround(all, all.length - 1, -1);
+    }
+
+    function syncCurrent() {
+        viewportFrame = 0;
+        if (inSelectionMode() || container.contains(document.activeElement)) return;
+        setCurrent(chooseCurrent());
+    }
+
+    const scheduleViewportSync = () => {
+        if (!viewportFrame) viewportFrame = requestAnimationFrame(syncCurrent);
+    };
+
+    /* ---------- Roles and names ---------- */
+
+    function labelAll() {
+        labelFrame = 0;
+        if (inSelectionMode()) return;
+        const all = allItems();
+        const size = total() || all.length;
+        if (role && container.getAttribute('role') !== role) container.setAttribute('role', role);
+        if (!container.hasAttribute('aria-label')) container.setAttribute('aria-label', label);
+        all.forEach((item, index) => {
+            const place = position(item, index);
+            const name = nameOf(item);
+            const text = textOf(item);
+            // A line between messages ("You pinned a message.") has no sender: it is a group named by its own text, not a message.
+            const isMessage = Boolean(name);
+            const values = isMessage ? { role: 'article', 'aria-posinset': String(place), 'aria-setsize': String(size) } : { role: 'group' };
+            for (const [attribute, value] of Object.entries(values)) {
+                if (item.getAttribute(attribute) !== value) item.setAttribute(attribute, value);
+            }
+            const namer = name ?? text;
+            if (namer) {
+                namer.id ||= `sb-transcript-name-${place}`;
+                if (item.getAttribute('aria-labelledby') !== namer.id) item.setAttribute('aria-labelledby', namer.id);
+            }
+            if (isMessage && text) {
+                text.id ||= `sb-transcript-text-${place}`;
+                if (item.getAttribute('aria-describedby') !== text.id) item.setAttribute('aria-describedby', text.id);
+            }
+            if (!item.hasAttribute('tabindex')) settleItem(item);
+        });
+        if (!current || !current.isConnected || !all.includes(current)) setCurrent(chooseCurrent());
+    }
+
+    const scheduleLabel = () => {
+        if (!labelFrame) labelFrame = requestAnimationFrame(labelAll);
+    };
+
+    /* ---------- Moving ---------- */
+
+    function focusItem(item, direction) {
+        setCurrent(item);
+        item.focus({ preventScroll: true });
+        const { top, bottom } = viewportEdges();
+        const tall = item.getBoundingClientRect().height > bottom - top;
+        item.scrollIntoView({ block: tall ? (direction < 0 ? 'end' : 'start') : 'nearest', behavior: 'instant' });
+    }
+
+    /** A message taller than the view is read by scrolling, as a page is; focus moves on once its edge is in view. */
+    function scrollFirst(item, key) {
+        const { top, bottom } = viewportEdges();
+        const rect = item.getBoundingClientRect();
+        if (rect.height <= bottom - top) return false;
+        const scroller = scrollerOfTranscript(container);
+        const page = key === 'PageUp' || key === 'PageDown';
+        if (key === 'ArrowDown' || key === 'PageDown') {
+            if (rect.bottom <= bottom + 2) return false;
+            scroller.scrollTop += page ? (bottom - top) * TRANSCRIPT_PAGE_FRACTION : TRANSCRIPT_SCROLL_STEP_PX;
+            return true;
+        }
+        if (rect.top >= top - 2) return false;
+        scroller.scrollTop -= page ? (bottom - top) * TRANSCRIPT_PAGE_FRACTION : TRANSCRIPT_SCROLL_STEP_PX;
+        return true;
+    }
+
+    function pageTarget(all, index, direction) {
+        const { top, bottom } = viewportEdges();
+        const from = all[index].getBoundingClientRect();
+        const reach = Math.max(bottom - top - from.height, 1);
+        let target = index;
+        for (let cursor = index + direction; all[cursor]; cursor += direction) {
+            if (Math.abs(all[cursor].getBoundingClientRect().top - from.top) > reach) break;
+            if (isShown(all[cursor])) target = cursor;
+        }
+        return target === index ? shownAround(all, index + direction, direction) : all[target];
+    }
+
+    /** The Show More buttons are bare elements that no key reaches, so the transcript gives them focus and a press. */
+    function edgeButton(which) {
+        const button = edgeButtons()[which];
+        if (!button || !isShown(button)) return null;
+        if (!button.hasAttribute('tabindex')) button.setAttribute('tabindex', '-1');
+        return button;
+    }
+
+    function pressShowMore(button, which) {
+        if (which === 'older') {
+            showMorePress = { first: shownAround(allItems(), 0, 1), until: Date.now() + SHOW_MORE_WAIT_MS, timer: 0 };
+        }
+        // The two buttons answer mouseup and touchend only (script.js), so a key presses them the way a click's release does.
+        button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+    }
+
+    /** Older messages arrive in batches, so focus moves once the list has been quiet for a moment: to the message above the old first one. */
+    function focusAfterShowMore() {
+        if (!showMorePress) return;
+        if (Date.now() > showMorePress.until) {
+            showMorePress = null;
+            return;
+        }
+        clearTimeout(showMorePress.timer);
+        showMorePress.timer = setTimeout(() => {
+            const press = showMorePress;
+            showMorePress = null;
+            const all = allItems();
+            const index = press ? all.indexOf(press.first) : -1;
+            if (index > 0) focusItem(shownAround(all, index - 1, -1) ?? all[index - 1], -1);
+        }, SHOW_MORE_QUIET_MS);
+    }
+
+    function onEdgeKeydown(event, which) {
+        const target = event.target;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            pressShowMore(target, which);
+            return;
+        }
+        const all = allItems();
+        if (which === 'older' && event.key === 'ArrowDown') {
+            const first = shownAround(all, 0, 1);
+            if (first) {
+                event.preventDefault();
+                focusItem(first, 1);
+            }
+        } else if (which === 'newer' && event.key === 'ArrowUp') {
+            const last = shownAround(all, all.length - 1, -1);
+            if (last) {
+                event.preventDefault();
+                focusItem(last, -1);
+            }
+        }
+    }
+
+    function moveFrom(item, key) {
+        const all = allItems();
+        const index = all.indexOf(item);
+        if (index < 0) return;
+        if (key !== 'Home' && key !== 'End' && scrollFirst(item, key)) return;
+        let next = null;
+        let direction = 1;
+        if (key === 'Home') {
+            next = shownAround(all, 0, 1);
+            direction = -1;
+        } else if (key === 'End') {
+            next = shownAround(all, all.length - 1, -1);
+        } else if (key === 'PageUp') {
+            next = pageTarget(all, index, -1);
+            direction = -1;
+        } else if (key === 'PageDown') {
+            next = pageTarget(all, index, 1);
+        } else if (key === 'ArrowUp') {
+            next = shownAround(all, index - 1, -1);
+            direction = -1;
+        } else {
+            next = shownAround(all, index + 1, 1);
+        }
+        if (next && next !== item) {
+            focusItem(next, direction);
+        } else if (key === 'ArrowUp' || key === 'PageUp') {
+            edgeButton('older')?.focus();
+        } else if (key === 'ArrowDown' || key === 'PageDown') {
+            edgeButton('newer')?.focus();
+        }
+    }
+
+    function onKeydown(event) {
+        if (inSelectionMode() || event.defaultPrevented || event.isComposing) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const { older, newer } = edgeButtons();
+        if (target === older || target === newer) {
+            onEdgeKeydown(event, target === older ? 'older' : 'newer');
+            return;
+        }
+        const item = itemOf(target);
+        if (!item) return;
+
+        if (target !== item) {
+            // Up one level: from a control inside a message to the message.
+            if (event.key === 'Escape' && !typesText(target) && !event.altKey && !event.ctrlKey && !isEditing(item)) {
+                event.preventDefault();
+                item.focus({ preventScroll: true });
+            }
+            return;
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+        if (TRANSCRIPT_MOVE_KEYS.includes(event.key)) {
+            event.preventDefault();
+            moveFrom(item, event.key);
+        } else if (event.key === 'Enter') {
+            const edit = editControl(item);
+            if (edit) {
+                event.preventDefault();
+                edit.click();
+            }
+        } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            // Upstream swipes the last message on these keys when no field has focus, and a swipe past the last one generates a
+            // reply. With a message focused they open and close its reasoning, so the swipe handler must not also run.
+            event.stopPropagation();
+            const details = reasoning(item);
+            if (details && isShown(details)) {
+                event.preventDefault();
+                details.open = event.key === 'ArrowRight';
+            }
+        } else if (event.key.length === 1 && event.key !== ' ') {
+            const field = composer();
+            if (field && isShown(field)) field.focus();
+        }
+    }
+
+    function onFocusin(event) {
+        const item = itemOf(event.target);
+        if (!item || inSelectionMode()) return;
+        setCurrent(item);
+        lastFocused = item;
+        lastIndex = allItems().indexOf(item);
+        if (isEditing(item)) editingItem = item;
+    }
+
+    /** A message that is removed while it holds the focus hands it to the message that takes its place. */
+    function recoverFocus(removed) {
+        requestAnimationFrame(() => {
+            const active = document.activeElement;
+            if (inSelectionMode() || (active && active !== document.body) || removed !== lastFocused) return;
+            const all = allItems();
+            if (all.length) focusItem(shownAround(all, Math.min(Math.max(lastIndex, 0), all.length - 1), -1) ?? all[0], 1);
+        });
+    }
+
+    /** A message that leaves edit mode takes its Tab stops back, and the focus that the removed text field left on the page. */
+    function checkEdit() {
+        if (!editingItem || isEditing(editingItem)) return;
+        const done = editingItem;
+        editingItem = null;
+        if (!done.isConnected) return;
+        settleItem(done);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            const active = document.activeElement;
+            if (done.isConnected && (!active || active === document.body)) {
+                setCurrent(done);
+                done.focus({ preventScroll: true });
+            }
+        }));
+    }
+
+    const observer = new MutationObserver((records) => {
+        let structural = false;
+        for (const record of records) {
+            if (record.type === 'attributes') {
+                const control = record.target;
+                // keyboard.js gives a control tabindex="0" when it is made; a message that holds no stops takes it back at once.
+                if (control instanceof HTMLElement && control.getAttribute('tabindex') === '0') {
+                    const item = itemOf(control);
+                    if (item && control !== item && !holdsStops(item)) setTab(control, '-1');
+                }
+                continue;
+            }
+            if (record.target === container) structural = true;
+            for (const node of record.removedNodes) {
+                if (record.target === container && node === lastFocused) recoverFocus(node);
+            }
+            for (const node of record.addedNodes) {
+                if (!(node instanceof Element)) continue;
+                const item = itemOf(node);
+                if (node === item) {
+                    structural = true;
+                } else if (item && !holdsStops(item)) {
+                    if (node.matches(CONTROL_SELECTOR)) setTab(node, '-1');
+                    for (const control of node.querySelectorAll(CONTROL_SELECTOR)) setTab(control, '-1');
+                }
+            }
+        }
+        if (structural) {
+            cache = null;
+            scheduleLabel();
+            focusAfterShowMore();
+        }
+        checkEdit();
+    });
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['tabindex'] });
+
+    const onScroll = (event) => {
+        if (!container.isConnected) {
+            destroy();
+            return;
+        }
+        if (event.target === document || (event.target instanceof Node && event.target.contains(container))) scheduleViewportSync();
+    };
+    // A scroll event does not bubble, and the box that scrolls is known only once the chat has content, so the capture phase listens.
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', scheduleViewportSync, { passive: true });
+    container.addEventListener('keydown', onKeydown);
+    container.addEventListener('focusin', onFocusin);
+
+    // Selection mode binds the rows itself while it is on (message-selection.js) and gives them back when it ends.
+    const sheld = document.getElementById('sheld');
+    const selectionObserver = sheld ? new MutationObserver(() => {
+        if (!inSelectionMode()) scheduleLabel();
+    }) : null;
+    selectionObserver?.observe(sheld, { attributes: true, attributeFilter: ['data-selection-mode'] });
+
+    labelAll();
+
+    function destroy() {
+        observer.disconnect();
+        selectionObserver?.disconnect();
+        document.removeEventListener('scroll', onScroll, { capture: true });
+        window.removeEventListener('resize', scheduleViewportSync);
+        container.removeEventListener('keydown', onKeydown);
+        container.removeEventListener('focusin', onFocusin);
+        for (const item of allItems()) {
+            for (const control of item.querySelectorAll(CONTROL_SELECTOR)) restoreTab(control);
+            item.removeAttribute('tabindex');
+        }
+    }
+
+    return { sync: scheduleLabel, current: () => current, destroy };
+}

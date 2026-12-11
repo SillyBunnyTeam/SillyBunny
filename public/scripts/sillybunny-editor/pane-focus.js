@@ -1,0 +1,72 @@
+/**
+ * F6 and Shift+F6 move focus between the panes of the chat, as `GtkPaned::cycle-child-focus` does in a GNOME window.
+ *
+ * The order is the order on screen, from the start edge: in Conversation mode the conversation list, then the transcript, the
+ * composer and the docked side panels that are open; in roleplay the transcript, the composer and the open side panels. A pane
+ * that is not shown (the list in the one-page layout, a closed panel, a chat with no message) is skipped. From a place that is
+ * in none of the panes (the top bar), F6 goes to the first pane and Shift+F6 to the last.
+ *
+ * Loaded on the first press, because the key handler is a few lines in `sillybunny-message-actions.js` and a module of its own
+ * at startup is one more request.
+ */
+
+const PANEL_CONTENT_SELECTOR = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+
+const isShown = element => element instanceof HTMLElement && element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0;
+
+/**
+ * The element of a transcript that Tab enters: its current message.
+ * @param {HTMLElement|null} container
+ * @returns {HTMLElement|null}
+ */
+function currentMessageOf(container) {
+    if (!isShown(container)) return null;
+    const current = [...container.children].find(child => child.getAttribute('tabindex') === '0' && isShown(child));
+    return current ?? [...container.children].find(child => child.hasAttribute('tabindex') && isShown(child)) ?? null;
+}
+
+function paneOf(root, target) {
+    return isShown(root) ? { root, target: () => target() } : null;
+}
+
+/**
+ * The panes of the layout that is on screen, in order.
+ * @returns {{ root: HTMLElement, target: () => HTMLElement|null }[]}
+ */
+export function getPanes() {
+    const conversation = document.getElementById('sheld')?.dataset.sbConversationMode === 'on';
+    const panes = [];
+    if (conversation) {
+        const list = document.getElementById('sb_conversation_list');
+        panes.push(paneOf(list, () => list.querySelector('#sb_conversation_list_items [tabindex="0"]') ?? document.getElementById('sb_conversation_list_search')));
+    }
+    const transcript = document.getElementById(conversation ? 'sb_conversation_timeline' : 'chat');
+    const message = currentMessageOf(transcript);
+    if (message) panes.push({ root: transcript, target: () => message });
+    const form = document.getElementById(conversation ? 'sb_conversation_form' : 'form_sheld');
+    panes.push(paneOf(form, () => document.getElementById(conversation ? 'sb_conversation_input' : 'send_textarea')));
+    for (const panel of document.querySelectorAll('.sb-side-panel')) {
+        panes.push(paneOf(panel, () => [...panel.querySelectorAll(PANEL_CONTENT_SELECTOR)]
+            .find(control => isShown(control) && !control.matches('.sb-side-panel__icon-button')) ?? panel.querySelector('.sb-side-panel__close')));
+    }
+    return panes.filter(Boolean);
+}
+
+/**
+ * @param {{ backwards?: boolean }} [options]
+ * @returns {boolean} Whether focus moved.
+ */
+export function cyclePanes({ backwards = false } = {}) {
+    const panes = getPanes();
+    if (panes.length === 0) return false;
+    const here = panes.findIndex(pane => pane.root.contains(document.activeElement));
+    for (let step = 1; step <= panes.length; step++) {
+        const index = here < 0 ? (backwards ? panes.length - step : step - 1) : (here + (backwards ? -step : step) + panes.length * 2) % panes.length;
+        const target = panes[index].target();
+        if (isShown(target)) {
+            target.focus();
+            return true;
+        }
+    }
+    return false;
+}

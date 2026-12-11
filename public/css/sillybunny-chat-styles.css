@@ -1584,7 +1584,7 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
         color: var(--sb-osd-ink);
     }
 
-    body.documentstyle #chat .mes:not(.last_mes):not(.sb-message-actions-open, [data-sb-actions-expanded]):not(:hover, :focus-within) .ch_name > .mes_buttons {
+    body.documentstyle #chat .mes:not(.last_mes):not(.sb-message-actions-open, [data-sb-actions-expanded]):not(:hover, :focus-visible, :has(:focus-visible)) .ch_name > .mes_buttons {
         opacity: 0;
         pointer-events: none;
     }
@@ -1650,6 +1650,12 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
 #chat > .mes[is_system='true'] > .sb-selection-check {
     inset-block-start: 50%;
     transform: translateY(-50%);
+}
+
+/* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). */
+#chat > .mes:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sb-focus-ring-inset);
 }
 
 #sheld[data-selection-mode='true'] #chat > .mes:focus-visible {
