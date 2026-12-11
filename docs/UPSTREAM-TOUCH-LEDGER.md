@@ -199,6 +199,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-13, UI polish sweep (task 2.13). |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - character editor Role row is a div
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`.ds-inline-control` row around `#depth_prompt_role`, with `#depth_prompt_role_label`] |
+| Area | Character editor, the depth prompt Role control. |
+| Divergence reason | Upstream's Role heading is an `h4` beside the select. SillyBunny's row was a `<label>` with no `for`, whose text joined the name of the first radio of the Role segment ("Role Role System"). The row is a `div`; the text names the group. |
+| Target seam | `_mountRoleSegment` in `public/scripts/sillybunny-character-editor.js` (sets `aria-labelledby` on the segment). |
+| Adapter shape | The row is `<div class="ds-inline-control">` with `<span id="depth_prompt_role_label">Role</span>` and the hidden `#depth_prompt_role` select. A `SillyBunny:` comment marks it. Upstream release has none of this row. Ids and the select's options stay. |
+| Protecting tests | `tests/focus-ring-character-editor.e2e.js` (one group named Role; each radio named by its own option). |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, frontend budgets, `tests/focus-ring-character-editor.e2e.js` in Chromium, WebKit and Firefox. |
+| Rollback path | Delete the marked row in `index.html` and the `aria-labelledby` line in `_mountRoleSegment()`. Stored `depth_prompt` data stays. |
+| Last reviewed | 2026-12-11, FW-90 fix (`fix/fw90-role-name`). |
+| Owner | UI overhaul integrator. |
+
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
 | Field | Value |

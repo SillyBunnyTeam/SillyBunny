@@ -45,16 +45,19 @@ inEngines(() => {
                 expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('depth_prompt_role');
             });
 
-            test('a screen reader finds one group named Role, and no unnamed select beside it', async ({ page }) => {
+            test('a screen reader finds one group named Role, and each radio is named by its own option', async ({ page }) => {
                 await openBundledCharacterEditor(page);
-                const label = page.locator('label.ds-inline-control:has(.sb-boolean-radio-group[aria-label="Role"])');
-                await expect(label.getByRole('group', { name: 'Role' })).toHaveCount(1);
-                await expect(label.getByRole('combobox')).toHaveCount(0);
-                await expect(label.getByRole('radio')).toHaveCount(3);
-                await expect(label).toMatchAriaSnapshot(`
+                const row = page.locator('.ds-inline-control:has(.sb-boolean-radio-group[aria-label="Role"])');
+                await expect(row.getByRole('group', { name: 'Role' })).toHaveCount(1);
+                await expect(row.getByRole('combobox')).toHaveCount(0);
+                await expect(row.getByRole('radio')).toHaveCount(3);
+                for (const option of ['System', 'User', 'Assistant']) {
+                    await expect(row.getByRole('radio', { name: option, exact: true })).toHaveCount(1);
+                }
+                await expect(row).toMatchAriaSnapshot(`
                   - text: Role
                   - group "Role":
-                    - radio /.*System/ [checked]
+                    - radio "System" [checked]
                     - text: System
                     - radio "User"
                     - text: User
