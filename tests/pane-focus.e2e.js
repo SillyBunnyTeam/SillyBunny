@@ -167,7 +167,8 @@ inEngines(() => {
             await focusTranscriptFromComposer(page, form);
             await page.keyboard.press('Shift+F6');
             await expect(page.locator('#sb_conversation_list')).toContainText('Seraphina');
-            expect(await page.evaluate(() => Boolean(document.activeElement?.closest('#sb_conversation_list')))).toBe(true);
+            // The first key press loads the pane module, so the focus arrives after the press has returned.
+            await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('#sb_conversation_list')))).toBe(true);
             await page.keyboard.press('F6');
             await expect(page.locator(current(form))).toBeFocused();
             await page.keyboard.press('F6');
