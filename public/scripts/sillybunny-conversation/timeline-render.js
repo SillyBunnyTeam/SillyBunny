@@ -1233,7 +1233,7 @@ function getConversationMessageById(messageId, { avatar = getCurrentCharAvatar()
     return message ? { avatar, chatId: resolvedChatId, groupId, messages, message, personaId } : null;
 }
 
-export function saveConversationContextMessages(context, { shrink = false } = {}) {
+function saveConversationContextMessages(context, { shrink = false } = {}) {
     if (!context?.avatar) {
         return;
     }
