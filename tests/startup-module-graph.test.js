@@ -25,6 +25,9 @@ function collectStaticModules(entrypoints) {
     return { missing, visited };
 }
 
+// Each eager module is one more request on every start. Lower this when the graph shrinks; raise it only on purpose.
+const MAX_EAGER_MODULES = 445;
+
 describe('startup module graph', () => {
     function getStartupModules() {
         const html = readFileSync(path.join(publicRoot, 'index.html'), 'utf8');
@@ -49,6 +52,22 @@ describe('startup module graph', () => {
         // Live provider exports remain available to third-party extensions at startup.
         for (const shared of ['openai.js', 'textgen-settings.js', 'kai-settings.js', 'nai-settings.js', 'server-restart-monitor.js']) {
             expect(eager.has(path.join(publicRoot, 'scripts', shared))).toBe(true);
+        }
+    });
+
+    test('does not grow the eager module graph', () => {
+        const { visited: eager } = getStartupModules();
+        expect(eager.size).toBeLessThanOrEqual(MAX_EAGER_MODULES);
+    });
+
+    test('keeps modules that load on a user action out of the eager graph', () => {
+        const { visited: eager } = getStartupModules();
+        const lazy = [
+            'scripts/sillybunny-data-security.js',
+        ];
+        for (const file of lazy) {
+            expect(existsSync(path.join(publicRoot, file))).toBe(true);
+            expect(eager.has(path.join(publicRoot, file))).toBe(false);
         }
     });
 });
