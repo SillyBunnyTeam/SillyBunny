@@ -4627,7 +4627,7 @@ function doCurMemberListPopout() {
         const popoutInput = newElement.find('[id="rm_group_members_filter"]')[0];
         mountGroupListSearch(popoutInput, true);
         bindGroupListKeyboard(newElement.find('.rm_group_members')[0], true);
-        // SillyBunny: release the cloned filter observers, the search scope and any open picker with the popout
+        // SillyBunny: the popout lists the draft of the editor, so it closes when the editor leaves the screen
         const editorPanel = document.getElementById('rm_group_chats_block');
         const editorWatch = editorPanel && typeof IntersectionObserver === 'function'
             ? new IntersectionObserver(([entry]) => {
@@ -4635,6 +4635,7 @@ function doCurMemberListPopout() {
             })
             : null;
         editorWatch?.observe(editorPanel);
+        // SillyBunny: release the cloned filter observers, the search scope and any open picker with the popout
         releaseMemberListPopout = () => {
             editorWatch?.disconnect();
             tagMenus.destroy();
@@ -4646,10 +4647,12 @@ function doCurMemberListPopout() {
         $('#groupMemberListPopout').fadeIn(animation_duration);
         dragElement(newElement);
         $('#groupMemberListPopoutClose').off('click').on('click', function () {
+            // SillyBunny: the release function removes the popout and its listeners
             newElement.fadeOut(animation_duration, closeMemberListPopout);
         });
     } else {
         console.debug('saw existing popout, removing');
+        // SillyBunny: the release function removes the popout and its listeners
         $('#groupMemberListPopout').fadeOut(animation_duration, closeMemberListPopout);
     }
 }

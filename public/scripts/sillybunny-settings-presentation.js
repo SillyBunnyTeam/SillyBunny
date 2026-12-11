@@ -1284,7 +1284,7 @@ const DRAWER_HEADER_CONTROLS = 'button, input, select, textarea, [role="button"]
  *
  * A control that the extension put in the header (Objective's pop-out button) is not part of the name, so
  * the header stays and only the title and the chevron are hidden, by the rules on `data-sb-detail-header`.
- * A help link is not a control: it is left out of the page with the rest of the header, as before.
+ * A help link is not a control: it is left out of the page with the rest of the header.
  *
  * @param {HTMLElement} toggle the drawer's toggle
  */

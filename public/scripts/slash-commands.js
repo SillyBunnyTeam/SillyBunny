@@ -4888,16 +4888,17 @@ async function unhideMessageCallback(args, value) {
 
 /**
  * Copium for running group actions when the member is offscreen.
+ * `up`, `down`, `remove`, `enable` and `disable` change the selected group and save it; `view` opens the member's card.
  * @param {number} chid - character ID
  * @param {string} action - one of 'enable', 'disable', 'up', 'down', 'view', 'remove'
  * @returns {Promise<void>}
  */
 function performGroupMemberAction(chid, action) {
-    // SillyBunny: off-page actions never reconfigure the visible list
     // SillyBunny: a member command changes the selected group and saves it, as upstream does, instead of the editor draft
     if (['up', 'down', 'remove', 'enable', 'disable'].includes(action)) {
         return runGroupMemberCommand(chid, action);
     }
+    // SillyBunny: off-page actions never reconfigure the visible list
     return runGroupMemberActionByChid(chid, action);
 }
 
