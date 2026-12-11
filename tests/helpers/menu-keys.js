@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { waitForFocusInside } from './overlay-focus.js';
 
 /*
  * The arrow keys of an open menu: Down and Up move the focus from row to row and wrap, Home and End go to the first and the
@@ -48,6 +49,9 @@ export async function expectArrowKeysMoveBetweenRows(page, menu) {
  */
 export async function expectArrowKeysWalkControls(page, { first, last, from = 'row' }) {
     if (from === 'frame') {
+        // The surface takes the focus in an animation frame after it opens. An arrow key that comes first goes to the trigger,
+        // which the surface reads as a scroll outside it and closes.
+        await waitForFocusInside(page, '.sb-action-popover, .sb-action-sheet');
         await page.keyboard.press('ArrowDown');
     }
     await expect(first[0]).toBeFocused();
