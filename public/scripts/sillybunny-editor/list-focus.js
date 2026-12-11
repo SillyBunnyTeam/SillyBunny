@@ -426,7 +426,7 @@ const TRANSCRIPT_MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', '
 const SHOW_MORE_QUIET_MS = 150;
 const SHOW_MORE_WAIT_MS = 5000;
 
-const isShown = element => element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0;
+const isShown = element => element.isConnected && isRendered(element);
 const typesText = element => element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea, input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), select'));
 
 /** The nearest ancestor that scrolls vertically, else the document. */
