@@ -7,6 +7,7 @@ import { expectToggleGroupForm, SELECTION_TONES } from './helpers/selection-form
 import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 const sessions = new WeakMap();
 
@@ -491,15 +492,18 @@ test.describe('Persona editor on mobile', () => {
         await expect(editor.getByRole('listitem', { name: persona.name, exact: true })).toBeInViewport();
     });
 
-    test('the properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
-        const persona = await currentPersona(page);
-        const editor = await openList(page);
-        await editor.getByRole('listitem', { name: persona.name, exact: true }).click();
-        await entryFor(page).locator('.sb-persona-property-summary').click();
-        const sheet = page.getByRole('dialog', { name: 'Persona Properties', exact: true });
-        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
-        await page.keyboard.press('Tab');
-        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    // Moving a focused node blurs it, and each engine decides where the focus lands next; the sheet must keep it on its heading in WebKit and Firefox too.
+    inEngines(() => {
+        test('the properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
+            const persona = await currentPersona(page);
+            const editor = await openList(page);
+            await editor.getByRole('listitem', { name: persona.name, exact: true }).click();
+            await entryFor(page).locator('.sb-persona-property-summary').click();
+            const sheet = page.getByRole('dialog', { name: 'Persona Properties', exact: true });
+            await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+            await page.keyboard.press('Tab');
+            expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+        });
     });
 
     test('the properties sheet keeps a gutter and none of its controls is clipped', async ({ page }) => {

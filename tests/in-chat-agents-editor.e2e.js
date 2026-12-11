@@ -20,6 +20,7 @@ import {
 } from './helpers/in-chat-agents-editor.js';
 import { reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 test.use({
     contextOptions: { reducedMotion: 'reduce' },
@@ -806,14 +807,17 @@ for (const width of [1440, 768, 390, 360]) {
     );
 }
 
-test('390px the Agent Properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page, baseURL }) => {
-    const editor = await setup(page, baseURL, 390);
-    await editor.open('pre');
-    await openAgentProperties(editor.detail);
-    const sheet = page.locator('.sb-dialog.ica-agent-properties-dialog');
-    await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
-    await page.keyboard.press('Tab');
-    expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+// Moving a focused node blurs it, and each engine decides where the focus lands next; the sheet must keep it on its heading in WebKit and Firefox too.
+inEngines(() => {
+    test('390px the Agent Properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page, baseURL }) => {
+        const editor = await setup(page, baseURL, 390);
+        await editor.open('pre');
+        await openAgentProperties(editor.detail);
+        const sheet = page.locator('.sb-dialog.ica-agent-properties-dialog');
+        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+        await page.keyboard.press('Tab');
+        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    });
 });
 
 for (const width of [1440, 390]) {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from './chat-scroll-regression-helpers.js';
 import { AVATAR_IMAGE } from './helpers/surfaces/need-kit.js';
+import { inEngines } from './support/engines.js';
 
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The pointer type and the width decide which layout a check expects. */
 
@@ -172,48 +173,51 @@ test.describe('Close controls of the moving windows', () => {
         await expect(gallery).toHaveCount(0);
     });
 
-    test('the gallery opens with the focus on its first picture, a picture opens with the focus inside it, and Escape gives the focus back to the thumbnail', async ({ page }) => {
-        await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
-        await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
-        await boot(page, { width: 390, height: 844 });
-        await page.evaluate(() => document.getElementById('show_gallery_wand_button').click());
-        const first = page.locator('#gallery .nGY2GThumbnail').first();
-        await first.waitFor({ state: 'visible' });
-        await expect(first).toBeFocused();
-        await page.keyboard.press('Enter');
-        const viewer = page.locator('.galleryImageDraggable');
-        await expect(viewer).toBeVisible();
-        await expect.poll(() => viewer.evaluate(node => node.contains(document.activeElement))).toBe(true);
-        await page.keyboard.press('Escape');
-        await expect(viewer).toHaveCount(0);
-        await expect(first).toBeFocused();
-    });
-
-    test('a gallery that a slash command opens leaves the focus where it was', async ({ page }) => {
-        await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
-        await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
-        await boot(page, { width: 1440, height: 900 });
-        await page.locator('#send_textarea').focus();
-        await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/show-gallery'));
-        await page.locator('#gallery .nGY2GThumbnail').first().waitFor({ state: 'visible' });
-        await expect(page.locator('#send_textarea')).toBeFocused();
-    });
-
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        test(`Escape in a gallery that the Extensions menu opened gives the focus back to the Extensions button at ${viewport.width}px`, async ({ page }) => {
+    // The gallery takes the focus from a menu item and hands it back to the opener on Escape; each engine decides what a removed or hidden focused node leaves focused.
+    inEngines(() => {
+        test('the gallery opens with the focus on its first picture, a picture opens with the focus inside it, and Escape gives the focus back to the thumbnail', async ({ page }) => {
             await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
             await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
-            await boot(page, viewport);
-            await page.locator('#extensionsMenuButton').click();
-            await page.locator('#show_gallery_wand_button').click();
+            await boot(page, { width: 390, height: 844 });
+            await page.evaluate(() => document.getElementById('show_gallery_wand_button').click());
             const first = page.locator('#gallery .nGY2GThumbnail').first();
             await first.waitFor({ state: 'visible' });
             await expect(first).toBeFocused();
+            await page.keyboard.press('Enter');
+            const viewer = page.locator('.galleryImageDraggable');
+            await expect(viewer).toBeVisible();
+            await expect.poll(() => viewer.evaluate(node => node.contains(document.activeElement))).toBe(true);
             await page.keyboard.press('Escape');
-            await expect(page.locator('#gallery')).toHaveCount(0);
-            await expect(page.locator('#extensionsMenuButton')).toBeFocused();
+            await expect(viewer).toHaveCount(0);
+            await expect(first).toBeFocused();
         });
-    }
+
+        test('a gallery that a slash command opens leaves the focus where it was', async ({ page }) => {
+            await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
+            await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
+            await boot(page, { width: 1440, height: 900 });
+            await page.locator('#send_textarea').focus();
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/show-gallery'));
+            await page.locator('#gallery .nGY2GThumbnail').first().waitFor({ state: 'visible' });
+            await expect(page.locator('#send_textarea')).toBeFocused();
+        });
+
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+            test(`Escape in a gallery that the Extensions menu opened gives the focus back to the Extensions button at ${viewport.width}px`, async ({ page }) => {
+                await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
+                await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
+                await boot(page, viewport);
+                await page.locator('#extensionsMenuButton').click();
+                await page.locator('#show_gallery_wand_button').click();
+                const first = page.locator('#gallery .nGY2GThumbnail').first();
+                await first.waitFor({ state: 'visible' });
+                await expect(first).toBeFocused();
+                await page.keyboard.press('Escape');
+                await expect(page.locator('#gallery')).toHaveCount(0);
+                await expect(page.locator('#extensionsMenuButton')).toBeFocused();
+            });
+        }
+    });
 
     test('the gallery Close keeps the target floor', async ({ page }) => {
         await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png'] }));
