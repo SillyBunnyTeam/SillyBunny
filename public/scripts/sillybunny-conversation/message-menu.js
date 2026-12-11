@@ -6,7 +6,6 @@
 
 import { translate } from '../i18n.js';
 import { openActionMenu } from '../sillybunny-action-menu.js';
-import { bindTranscriptFocus } from '../sillybunny-editor/list-focus.js';
 
 /** Which control opens a message's actions follows the pointer, never the width (DESIGN.md, Layout and Chat Transcript). */
 const COARSE_POINTER_QUERY = '(pointer: coarse)';
@@ -339,17 +338,6 @@ export function bindConversationMessageMenuTimeline(timeline) {
         return;
     }
     boundTimelines.add(timeline);
-    bindTranscriptFocus(timeline, {
-        itemSelector: '.sb-conversation-message[data-message-id]:not(.sb-conversation-typing-indicator, .sb-conversation-image-pending), .sb-conversation-event',
-        isEditing: item => item.classList.contains('is-editing'),
-        editControl: item => item.querySelector('.sb-conversation-message-actions .sb-conversation-message-edit'),
-        nameOf: item => item.querySelector('.sb-conversation-message-name'),
-        textOf: item => item.querySelector('.sb-conversation-message-text'),
-        position: (item, index) => index + 1,
-        total: () => 0,
-        composer: () => document.getElementById('sb_conversation_input'),
-        label: translate('Messages'),
-    });
     if (timeline.dataset) {
         timeline.dataset.sbConversationMenuBound = '1';
     }
