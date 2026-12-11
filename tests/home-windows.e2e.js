@@ -75,12 +75,10 @@ const ACKNOWLEDGEMENTS = [
 ];
 const CONTRIBUTORS_URL = 'https://github.com/SillyTavern/SillyTavern/graphs/contributors';
 const LEGAL_GROUPS = ['Fan Work', 'Art Licence', 'Third-Party Software'];
-const EXTRAS_GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Themes', 'Presets'];
+const EXTRAS_GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Presets'];
 const EXTRAS_ITEMS = [
-    'Alternate Descriptions', 'Bot Searcher', 'CSS Snippets', 'Deep Swipe', 'Macro Enhanced', 'Prompt Tags', 'Prompting Lab',
-    'Regex Agent Themes', 'Time Machine', 'World Info Lab',
-    'Dialogue Colors', 'Summary Sharder', 'Group Chat Overhaul', 'LALib',
-    'Moonlit Echoes', 'Terminal UI',
+    'Alternate Descriptions', 'Deep Swipe', 'Dialogue Colors', 'Macro Enhanced', 'Time Machine',
+    'Summary Sharder', 'Group Chat Overhaul', 'LALib',
     'Geechan - Universal Roleplay (v5.2)', 'TLD Card Conversion Preset',
 ];
 /** What each Getting Started step opens, as a check that holds however often the target is opened. */
