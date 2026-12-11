@@ -552,12 +552,17 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             if (truncated) {
                 gap('reach', 'too-many-stops', rootDescription);
             }
-            // A trap: Tab stays on one control and controls lie beyond it.
+            // A trap: Tab stays on one control and controls lie beyond it, in the direction of the key.
             // Each direction is judged by the stops it made: what the other direction reaches is the asymmetry, and the trap is the cause.
-            for (const run of [forward, backward]) {
+            // A modal dialog does not move the focus past its first or last control in a headless browser, so a walk that starts on the first control and
+            // presses Shift+Tab stays on it; nothing lies before that control, so it is the end of the dialog and no trap. The candidates are in document
+            // order, which is the Tab order of a surface without a positive tabindex.
+            for (const [run, direction] of [[forward, 1], [backward, -1]]) {
                 if (run.end === 'stuck') {
                     const own = new Set(run.stops);
-                    if (candidates.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
+                    const at = candidates.findIndex(candidate => candidate.id === run.stops.at(-1));
+                    const beyond = at < 0 ? candidates : direction > 0 ? candidates.slice(at + 1) : candidates.slice(0, at);
+                    if (beyond.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
                         const [info] = await ev(id => window.__kb.stopsInfo([id]), run.stops.at(-1));
                         gap('reach', 'trap', info);
                         trapped = true;
