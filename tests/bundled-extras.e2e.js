@@ -95,7 +95,7 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
             ? route.fulfill({ json: { display_name: folder, loading_order: 100, requires: [], optional: [], version: '1.0.0', author: 'Fixture', ...(world.cleanHooks.has(folder) ? { hooks: { clean: 'onClean' } } : {}) } })
             : route.fulfill({ status: 404, body: 'missing' });
     });
-    // A theme from the server's allowlist needs a description of its own, and the fixture theme is not in the table of the app.
+    // Fixture themes are not in the app description table, so stub descriptions for them here.
     await page.route(assetRouteRegex('/scripts/sillybunny-home/bundled-extras-copy.js'), async (route) => {
         const url = new URL(route.request().url());
         if (url.searchParams.has('sb_orig')) {
@@ -180,7 +180,7 @@ async function openFromTile(page) {
     return host;
 }
 
-/** Opens the real window with more items than the static list has: the list has no theme, and a theme is added to it when one is made. */
+/** Appends fixture themes because BUNDLED_EXTRAS ships none. */
 async function openWithFixtureTheme(page, fixtures = [FIXTURE_THEME]) {
     await page.evaluate(async (extra) => {
         const { BUNDLED_EXTRAS } = await import('/scripts/sillybunny-bundled-extras.js');
@@ -336,9 +336,6 @@ for (const { name, checksColours, options } of VIEWPORTS) {
             });
 
             sizeFreeTest('Install on a theme that is an extension, listed in a Themes group of its own, goes through the same install route', async ({ page }) => {
-                await openFromTile(page);
-                await page.keyboard.press('Escape');
-                await expect(hosts(page)).toHaveCount(0);
                 const host = await openWithFixtureTheme(page, [FIXTURE_THEME_EXTENSION]);
                 await expect(host.getByRole('heading', { name: 'Themes', exact: true })).toBeVisible();
 

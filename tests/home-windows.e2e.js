@@ -2374,7 +2374,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(homeTile(page, 'extras')).not.toHaveAttribute('data-sb-stub', /.*/);
             });
 
-            sizeFreeTest('lists every extension, theme and preset, then UI Themes, with no Assistants group', async ({ page }) => {
+            sizeFreeTest('lists every extension and preset, then UI Themes, with no Assistants group', async ({ page }) => {
                 const host = await openFromTile(page, 'extras');
 
                 await expect(host.getByRole('heading', { level: 3 })).toHaveText(EXTRAS_GROUPS);
@@ -2435,7 +2435,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 expect(portraits).toEqual([]);
             });
 
-            sizeFreeTest('lists no link for an extension, a theme or a preset', async ({ page }) => {
+            sizeFreeTest('lists no link for an extension or a preset', async ({ page }) => {
                 const host = await openFromTile(page, 'extras');
 
                 await expect(host.locator('a')).toHaveCount(0);

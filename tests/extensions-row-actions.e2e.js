@@ -98,7 +98,6 @@ for (const viewport of [
             expect(JSON.parse(request.postData()).extensionName).toBe('/fixture-full-actions');
         }
 
-        // A row with no action button has nothing to collapse, so it gets no menu trigger at any width.
         await expect(noActionRow.locator('.extension_actions > button')).toHaveCount(0);
         await expect(noActionRow).not.toHaveClass(/sb-extension-actions-collapsed/);
         await expect(noActionRow.locator('.sb-extension-actions-menu')).toHaveCount(0);
