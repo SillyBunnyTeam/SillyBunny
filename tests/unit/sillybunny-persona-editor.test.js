@@ -590,14 +590,14 @@ describe('Persona editor shell', () => {
         container.querySelector('.sb-persona-row-menu').click();
         await settle();
         const actions = actionMenu.sections.flatMap(section => section.items);
-        expect(actions.map(({ label }) => label)).toEqual(['Use This Persona', 'Duplicate', 'Delete']);
+        expect(actions.map(({ label }) => label)).toEqual(['Select', 'Use This Persona', 'Duplicate', 'Delete']);
         expect(actions.at(-1).danger).toBe(true);
         expect(mountDetail).not.toHaveBeenCalled();
         await menuAction('Use This Persona', '.sb-persona-row-menu');
         expect(usePersona).toHaveBeenCalledWith(avatarIds[0]);
         container.querySelector('.sb-persona-row-menu').click();
         await settle();
-        expect(actionMenu.sections[0].items[0].disabled).toBe(true);
+        expect(actionMenu.sections.flatMap(section => section.items).find(item => item.label === 'Use This Persona').disabled).toBe(true);
     });
 
     test.each(['.sb-persona-sort-button', '.sb-persona-list-menu', '.sb-persona-row-menu'])('second click toggles %s closed', async selector => {
