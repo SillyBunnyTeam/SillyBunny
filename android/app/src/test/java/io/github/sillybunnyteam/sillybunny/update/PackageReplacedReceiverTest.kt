@@ -67,6 +67,17 @@ class PackageReplacedReceiverTest {
     }
 
     @Test
+    fun replacementReconcilesChannelForStagingAndReleaseDefaultRefs() {
+        val store = UpdateStore(context, defaultRef = "staging")
+        store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        PackageReplacedReceiver().handleReplacement(context, "staging")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, store.channel)
+
+        PackageReplacedReceiver().handleReplacement(context, "release")
+        assertEquals(AppUpdateChannel.STABLE, store.channel)
+    }
+
+    @Test
     fun ignoresOtherBroadcasts() {
         PackageReplacedReceiver().onReceive(context, Intent(Intent.ACTION_PACKAGE_REPLACED))
         assertNull(UpdateStore(context).consumeReplacement())

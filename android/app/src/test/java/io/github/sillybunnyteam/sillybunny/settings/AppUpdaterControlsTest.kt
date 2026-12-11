@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.AppUpdater
 import io.github.sillybunnyteam.sillybunny.update.UpdatePhase
 import io.github.sillybunnyteam.sillybunny.update.UpdateStore
@@ -70,6 +71,13 @@ class AppUpdaterControlsTest {
         assertSame(updater.state, controls.state)
         controls.enabled = true
         assertTrue(UpdateStore(context).enabled)
+
+        controls.channel = AppUpdateChannel.STABLE
+        assertEquals(AppUpdateChannel.STABLE, updater.channel)
+        assertEquals(AppUpdateChannel.STABLE, UpdateStore(context).channel)
+        controls.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, updater.channel)
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context).channel)
     }
 
     @Test

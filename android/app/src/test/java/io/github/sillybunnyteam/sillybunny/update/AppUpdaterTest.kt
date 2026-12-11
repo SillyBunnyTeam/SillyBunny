@@ -8,8 +8,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import io.github.sillybunnyteam.sillybunny.ClosingFileObserver
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -395,12 +397,17 @@ class AppUpdaterTest {
         }
     }
 
-    private fun updaterFor(activity: ComponentActivity, repository: UpdateRepository): AppUpdater =
+    private fun updaterFor(
+        activity: ComponentActivity,
+        repository: UpdateRepository,
+        autoCheckDelayMillis: Long = AppUpdater.AUTO_CHECK_DELAY_MILLIS,
+    ): AppUpdater =
         ViewModelProvider(
             activity,
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T = AppUpdater(context, repository) as T
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AppUpdater(context, repository, autoCheckDelayMillis) as T
             },
         )[AppUpdater::class.java]
 
@@ -562,6 +569,232 @@ class AppUpdaterTest {
             await { deferred.lastResult != null }
             assertFalse(deferred.state.visible)
             assertEquals(UpdatePhase.UPDATED, deferred.state.phase)
+        }
+    }
+
+    @Test
+    fun switchingChannelPersistsAndClearsStaleResult() {
+        UpdateTestServer().use { server ->
+            server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 2).toString())
+            server.json("/releases", "[]")
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "release"))
+                subject.enabled = false
+                assertEquals(AppUpdateChannel.STABLE, subject.channel)
+                subject.checkNow()
+                await { subject.state.phase == UpdatePhase.AVAILABLE }
+                assertNotNull(subject.state.candidate)
+                assertNotNull(subject.lastResult)
+
+                subject.channel = AppUpdateChannel.RELEASE_CANDIDATES
+                assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, UpdateStore(context, defaultRef = "release").channel)
+                assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, subject.state.channel)
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+                assertFalse(subject.state.visible)
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+
+                subject.checkNow()
+                await { subject.lastResult == UpdateCheckResult.UpToDate }
+                assertTrue(server.requests.contains("/releases"))
+            }
+        }
+    }
+
+    @Test
+    fun stableUpgradeWithoutBroadcastSwitchesChannelToStableWhileSameVersionKeepsOptIn() {
+        UpdateTestServer().use { server ->
+            server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 2).toString())
+            server.json("/releases", "[]")
+            val store = UpdateStore(context, defaultRef = "staging")
+            store.reconcileInstalledVersion(1, defaultRef = "staging")
+            store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+            installedVersion(2)
+            withActivity { activity ->
+                val upgraded = updaterFor(activity, repository(server, defaultRef = "release"))
+                upgraded.enabled = false
+                upgraded.onLaunch()
+                await { upgraded.state.initialized }
+                assertEquals(AppUpdateChannel.STABLE, upgraded.channel)
+                assertEquals(AppUpdateChannel.STABLE, upgraded.state.channel)
+                assertEquals(AppUpdateChannel.STABLE, UpdateStore(context, defaultRef = "staging").channel)
+                upgraded.channel = AppUpdateChannel.RELEASE_CANDIDATES
+            }
+
+            withActivity { activity ->
+                val relaunched = updaterFor(activity, repository(server, defaultRef = "release"))
+                relaunched.enabled = false
+                relaunched.onLaunch()
+                await { relaunched.state.initialized }
+                assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, relaunched.channel)
+                assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, relaunched.state.channel)
+            }
+        }
+    }
+
+    @Test
+    fun channelSwitchDuringInFlightAutomaticCheckDropsStaleCandidateQuietly() {
+        UpdateTestServer().use { server ->
+            val firstStarted = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val rcServed = CountDownLatch(1)
+            val rcManifest = CoreTestFixtures.manifest(version = 3, prerelease = true).toString()
+            val releasesJson = JSONArray().put(
+                CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url("/rc/${CoreTestFixtures.APK_NAME}")),
+            ).toString()
+            server.handle("/rc/android-update.json") { exchange ->
+                val body = rcManifest.toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+                rcServed.countDown()
+            }
+            server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 1).toString())
+            server.handle("/releases") { exchange ->
+                firstStarted.countDown()
+                releaseFirst.await(10, TimeUnit.SECONDS)
+                val body = releasesJson.toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"), autoCheckDelayMillis = 0L)
+                subject.enabled = true
+                subject.onLaunch()
+                await { subject.state.initialized }
+                assertTrue(firstStarted.await(10, TimeUnit.SECONDS))
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+
+                subject.channel = AppUpdateChannel.STABLE
+                releaseFirst.countDown()
+                assertTrue(rcServed.await(10, TimeUnit.SECONDS))
+                subject.awaitWorkerForTest()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(AppUpdateChannel.STABLE, subject.state.channel)
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+                assertFalse(subject.state.visible)
+            }
+        }
+    }
+
+    @Test
+    fun externalChannelPreferenceChangeClearsStaleCandidateAndResult() {
+        UpdateTestServer().use { server ->
+            val rcManifest = CoreTestFixtures.manifest(version = 3, prerelease = true).toString()
+            val releasesJson = JSONArray().put(
+                CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url("/rc/${CoreTestFixtures.APK_NAME}")),
+            ).toString()
+            server.json("/releases", releasesJson)
+            server.json("/rc/android-update.json", rcManifest)
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"))
+                subject.enabled = false
+                subject.onLaunch()
+                await { subject.state.initialized }
+                subject.checkNow()
+                await { subject.state.phase == UpdatePhase.AVAILABLE }
+                assertNotNull(subject.state.candidate)
+                assertTrue(subject.state.visible)
+
+                UpdateStore(context, defaultRef = "staging").channel = AppUpdateChannel.STABLE
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(AppUpdateChannel.STABLE, subject.state.channel)
+                assertEquals(UpdatePhase.IDLE, subject.state.phase)
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+                assertFalse(subject.state.visible)
+            }
+        }
+    }
+
+    @Test
+    fun dismissedManualCheckAfterChannelSwitchClearsStaleCandidateAndStaysDismissedWhenBlocked() {
+        UpdateTestServer().use { server ->
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val rcManifest = CoreTestFixtures.manifest(version = 3, prerelease = true).toString()
+            val releasesJson = JSONArray().put(
+                CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url("/rc/${CoreTestFixtures.APK_NAME}")),
+            ).toString()
+            server.json("/rc/android-update.json", rcManifest)
+            server.json("/releases", releasesJson)
+            blockedStatus("""{"required":2,"installed":1,"reason":"newer"}""")
+
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"))
+                subject.enabled = false
+                subject.onLaunch()
+                await { subject.state.initialized && subject.state.blocked != null }
+                subject.checkNow()
+                await { subject.state.phase == UpdatePhase.AVAILABLE }
+                assertNotNull(subject.state.candidate)
+
+                server.handle("/releases") { exchange ->
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    val body = releasesJson.toByteArray(Charsets.UTF_8)
+                    exchange.sendResponseHeaders(200, body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
+                subject.checkNow()
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+                assertEquals(UpdatePhase.CHECKING, subject.state.phase)
+
+                subject.channel = AppUpdateChannel.STABLE
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+                subject.later()
+                assertFalse(subject.state.visible)
+
+                release.countDown()
+                subject.awaitWorkerForTest()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(AppUpdateChannel.STABLE, subject.state.channel)
+                assertEquals(UpdatePhase.REQUIRED, subject.state.phase)
+                assertFalse(subject.state.visible)
+                assertNull(subject.state.candidate)
+                assertNull(subject.lastResult)
+            }
+        }
+    }
+
+    @Test
+    fun manualCheckAfterChannelSwitchDuringAutomaticCheckRechecksNewChannel() {
+        UpdateTestServer().use { server ->
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val rcManifest = CoreTestFixtures.manifest(version = 3, prerelease = true).toString()
+            val releasesJson = JSONArray().put(
+                CoreTestFixtures.release(server.url("/rc/android-update.json"), server.url("/rc/${CoreTestFixtures.APK_NAME}")),
+            ).toString()
+            server.json("/rc/android-update.json", rcManifest)
+            server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 1).toString())
+            server.handle("/releases") { exchange ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                val body = releasesJson.toByteArray(Charsets.UTF_8)
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+
+            withActivity { activity ->
+                val subject = updaterFor(activity, repository(server, defaultRef = "staging"), autoCheckDelayMillis = 0L)
+                subject.enabled = true
+                subject.onLaunch()
+                await { subject.state.initialized }
+                assertTrue(started.await(10, TimeUnit.SECONDS))
+
+                subject.channel = AppUpdateChannel.STABLE
+                subject.checkNow()
+                assertEquals(UpdatePhase.CHECKING, subject.state.phase)
+                release.countDown()
+                await { subject.lastResult == UpdateCheckResult.UpToDate }
+                assertEquals(UpdatePhase.UP_TO_DATE, subject.state.phase)
+                assertNull(subject.state.candidate)
+                assertTrue(server.requests.contains("/latest/android-update.json"))
+            }
         }
     }
 

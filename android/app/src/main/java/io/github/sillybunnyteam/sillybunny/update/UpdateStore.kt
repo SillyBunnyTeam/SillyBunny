@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.sillybunnyteam.sillybunny.BuildConfig
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -27,13 +28,25 @@ data class InstallResult(
     val sessionId: Int? = null,
 )
 
-class UpdateStore(context: Context) {
+class UpdateStore(
+    context: Context,
+    private val defaultRef: String = BuildConfig.DEFAULT_REF,
+) {
     private val context = context.applicationContext
     private val preferences = this.context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     var enabled: Boolean
         get() = preferences.getBoolean(ENABLED, true)
         set(value) = preferences.edit { putBoolean(ENABLED, value) }
+
+    var channel: AppUpdateChannel
+        get() = synchronized(lock) {
+            AppUpdateChannel.fromId(preferences.getString(CHANNEL, null))
+                ?: AppUpdateChannel.defaultFor(defaultRef)
+        }
+        set(value) = synchronized(lock) {
+            preferences.edit { putString(CHANNEL, value.id) }
+        }
 
     var lastInstallResult: InstallResult
         get() = synchronized(lock) {
@@ -70,7 +83,7 @@ class UpdateStore(context: Context) {
             preferences.edit { putString(DOWNLOADED_APK, ownedDownload(value)?.path).remove(DOWNLOADED_VERSION) }
         }
 
-    fun recordReplacement(versionCode: Long) = synchronized(lock) {
+    fun recordReplacement(versionCode: Long, defaultRef: String = this.defaultRef) = synchronized(lock) {
         if (versionCode <= 0) return@synchronized
         clearPendingUserAction()
         UpdateNotifications.cancelInstall(context)
@@ -81,6 +94,11 @@ class UpdateStore(context: Context) {
         // Replacement can kill the old process before its final install callback is delivered.
         preferences.edit(commit = true) {
             putLong(REPLACEMENT, versionCode)
+            putLong(LAST_SEEN_VERSION, versionCode)
+            // Return release-candidate testers to stable updates once they install a stable release.
+            if (defaultRef == "release") {
+                putString(CHANNEL, AppUpdateChannel.STABLE.id)
+            }
             remove(USER_ACTION_PRESENTED)
             if (replacesActiveSession) {
                 putResult(InstallResult(InstallOutcome.SUCCESS, sessionId = sessionId))
@@ -89,6 +107,27 @@ class UpdateStore(context: Context) {
         }
         download?.delete()
         Unit
+    }
+
+    /**
+     * Reconciles the installed [versionCode] at app launch. If the installed version changed since the last
+     * launch without `ACTION_MY_PACKAGE_REPLACED` running, a stable build switches the channel back to
+     * [AppUpdateChannel.STABLE] while leaving an unchanged version's manual channel choice alone.
+     */
+    fun reconcileInstalledVersion(versionCode: Long, defaultRef: String = this.defaultRef) = synchronized(lock) {
+        if (versionCode <= 0) return@synchronized
+        val previous = if (preferences.contains(LAST_SEEN_VERSION)) {
+            preferences.getLong(LAST_SEEN_VERSION, -1)
+        } else {
+            null
+        }
+        if (previous == versionCode) return@synchronized
+        preferences.edit(commit = true) {
+            putLong(LAST_SEEN_VERSION, versionCode)
+            if (previous != null && defaultRef == "release") {
+                putString(CHANNEL, AppUpdateChannel.STABLE.id)
+            }
+        }
     }
 
     fun consumeReplacement(): Long? = synchronized(lock) {
@@ -327,6 +366,8 @@ class UpdateStore(context: Context) {
     private companion object {
         const val PREFERENCES = "app_updates"
         const val ENABLED = "enabled"
+        const val CHANNEL = "update_channel"
+        const val LAST_SEEN_VERSION = "last_seen_version"
         const val OUTCOME = "install_outcome"
         const val STATUS = "install_status"
         const val LEGACY_STATUS = "install_legacy_status"
