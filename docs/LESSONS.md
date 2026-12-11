@@ -75,7 +75,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/sw.js`, `public/index.html` (`?v=` keys), `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
 | A new start-up import, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
-| `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
+| `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
 | `package.json`, `bun.lock`, `.npmrc`, `start.sh`, `android/runtime.lock`, `android/runtime/**`, `android/app/src/main/**` | [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) |
 | `.github/workflows/*.yml`, `tsconfig.server.json`, `tests/jest.config.json` | [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) |
 | `assets-src/art/**`, `scripts/art/**`, `default/content/sillybunny-managed.json` | [Derived art files](lessons/art-pipeline.md) |
@@ -111,7 +111,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (6): dry runs, response length, streamed blocks, auto-continue, busy token
-- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (13): launchers, Bun and Node.js differences, Windows files
+- [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (14): launchers, Bun and Node.js differences, Windows files
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
