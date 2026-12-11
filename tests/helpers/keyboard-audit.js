@@ -276,8 +276,9 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
     // A surface that is the content of a frame (a status page in a window) is closed and opened by the frame, which is a surface of its own.
+    // The settings page is a named region and no dialog, but it frames its content in the same way: it has its own surfaces for the Esc and the opener checks.
     if (overlay && await ev(() => {
-        const frame = 'dialog, [role="dialog"], section.sb-dialog, .sb-action-popover, .sb-action-sheet, .sb-custom-popover, .sb-picker, .sb-picker-sheet';
+        const frame = 'dialog, [role="dialog"], #sb-settings-page, section.sb-dialog, .sb-action-popover, .sb-action-sheet, .sb-custom-popover, .sb-picker, .sb-picker-sheet';
         return !window.__kb.root.matches(frame) && Boolean(window.__kb.root.parentElement?.closest(frame));
     })) {
         overlay = false;
@@ -551,12 +552,17 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             if (truncated) {
                 gap('reach', 'too-many-stops', rootDescription);
             }
-            // A trap: Tab stays on one control and controls lie beyond it.
+            // A trap: Tab stays on one control and controls lie beyond it, in the direction of the key.
             // Each direction is judged by the stops it made: what the other direction reaches is the asymmetry, and the trap is the cause.
-            for (const run of [forward, backward]) {
+            // A modal dialog does not move the focus past its first or last control in a headless browser, so a walk that starts on the first control and
+            // presses Shift+Tab stays on it; nothing lies before that control, so it is the end of the dialog and no trap. The candidates are in document
+            // order, which is the Tab order of a surface without a positive tabindex.
+            for (const [run, direction] of [[forward, 1], [backward, -1]]) {
                 if (run.end === 'stuck') {
                     const own = new Set(run.stops);
-                    if (candidates.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
+                    const at = candidates.findIndex(candidate => candidate.id === run.stops.at(-1));
+                    const beyond = at < 0 ? candidates : direction > 0 ? candidates.slice(at + 1) : candidates.slice(0, at);
+                    if (beyond.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
                         const [info] = await ev(id => window.__kb.stopsInfo([id]), run.stops.at(-1));
                         gap('reach', 'trap', info);
                         trapped = true;

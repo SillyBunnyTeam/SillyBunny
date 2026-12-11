@@ -10,6 +10,7 @@
 const NO_CONTROL = 'the open step calls the dialog\'s function in the page and clicks no control, because the control that a user presses sits behind another flow that this step does not drive';
 const NO_CONTROL_STATUS = 'a status page that the step\'s stubbed answer or empty data produces, with no control that opens it';
 const HIDDEN_CONTROL = 'an upstream button that the shell hides opens it, and the step clicks that button through the DOM; a user reaches it through a SillyBunny row or menu item that this step does not click yet';
+const PHONE_HIDDEN = 'an upstream button that the phone layout hides opens it; the desktop layout shows the button and the step clicks it';
 const FIRST_RUN = 'the app shows it by itself at the first start, and the step shows it again with the shell\'s function';
 
 const reasons = (reason, ids) => ids.map(id => [id, reason]);
@@ -40,9 +41,10 @@ export const OPENERLESS = Object.freeze(Object.fromEntries([
         'dialog.window.comfy-workflow-editor', 'dialog.window.custom-endpoint-parameters', 'dialog.window.data-bank', 'dialog.window.data-bank~attachment-edit',
         'dialog.window.data-maid', 'dialog.window.debug-menu', 'dialog.window.debugger-report', 'dialog.window.maximized-editor', 'dialog.window.prompt-inspector',
         'dialog.window.regex-debugger', 'dialog.window.regex-editor', 'dialog.window.sampler-select', 'dialog.window.secrets-view', 'dialog.window.token-counter',
-        'header.side-panel.authors-note', 'panel.companion.panel', 'panel.moving.gallery', 'panel.moving.group-members-popout',
+        'header.side-panel.authors-note', 'panel.companion.panel', 'panel.moving.gallery',
         'panel.moving.summary-popout', 'panel.side.authors-note', 'panel.side.authors-note~position-before', 'panel.side.cfg', 'panel.side.cfg~group-chat',
         'panel.side.stacked', 'panel.side.token-probabilities', 'panel.side.token-probabilities~token-selected']),
     ...reasons(FIRST_RUN, ['home.welcome.first-run', 'home.welcome.first-run~import-page', 'home.welcome.first-run~persona-named', 'home.welcome.first-run~persona-page', 'home.welcome.first-run~whats-next']),
-    ['panel.moving.quick-reply-popout@390x844', 'an upstream button that the phone layout hides opens it; the desktop layout shows the button and the step clicks it'],
+    ['panel.moving.group-members-popout@390x844', PHONE_HIDDEN],
+    ['panel.moving.quick-reply-popout@390x844', PHONE_HIDDEN],
 ].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
