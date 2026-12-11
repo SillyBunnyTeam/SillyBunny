@@ -1,0 +1,53 @@
+{
+    "id": "tpl-intent-reader",
+    "name": "Intent Reader",
+    "description": "Fast one-line read of what {{user}}'s latest message is asking for, OOC asides included. Don't run it with: Beat Planner.",
+    "icon": "",
+    "category": "content",
+    "subcategory": "behaviour",
+    "tags": [
+        "fast",
+        "intent",
+        "pre-generation"
+    ],
+    "version": 1,
+    "author": "Purachina",
+    "prompt": "Read {{user}}'s latest message in the context. Write one plain line saying what {{user}} wants from the next reply: the action they are taking, the question they want answered, or where they want the scene to go.\n\nIf the message has an out-of-character request (in brackets, or after OOC), include it word for word.\n\nDo not plan the reply or add ideas of your own. Write only the line.",
+    "phase": "pre",
+    "injection": {
+        "position": 0,
+        "depth": 0,
+        "role": 0,
+        "order": 80,
+        "scan": false
+    },
+    "preProcess": {
+        "mode": "intercept",
+        "interceptTiming": "pre-generation",
+        "applyMode": "wrap",
+        "wrapPosition": "after",
+        "wrapPrefix": "[What the user wants from this reply]\n",
+        "wrapSuffix": "",
+        "patchStartTag": "<context_patch>",
+        "patchEndTag": "</context_patch>",
+        "maxTokens": 400
+    },
+    "postProcess": {
+        "enabled": false,
+        "type": "regex",
+        "regexFind": "",
+        "regexReplace": "",
+        "regexFlags": "g",
+        "appendText": "",
+        "extractPattern": "",
+        "extractVariable": ""
+    },
+    "enabled": false,
+    "conditions": {
+        "triggerKeywords": [],
+        "triggerProbability": 100,
+        "generationTypes": [
+            "normal"
+        ]
+    }
+}

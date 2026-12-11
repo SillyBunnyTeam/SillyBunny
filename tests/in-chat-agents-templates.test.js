@@ -20,19 +20,25 @@ const sourceFilenames = [
     'actor-interview-companion.json',
     'afflictions-blessings.json',
     'almanac-generator.json',
+    'beat-planner.json',
     'chat-only-companion.json',
     'chatroom-companion.json',
     'clock-is-lying.json',
     'continuity-companion.json',
+    'continuity-pins.json',
     'cyoa-choices-skill-checks.json',
+    'dialogue-humaniser.json',
     'directors-commentary-companion.json',
     'doors-fate-checks.json',
     'doors.json',
     'drift-tracker.json',
     'entanglement-tracker.json',
     'event-tracker.json',
+    'format-fixer.json',
     'four-winds.json',
+    'friction-keeper.json',
     'improbable-effects.json',
+    'intent-reader.json',
     'item-tracker.json',
     'lorebook-scout-companion.json',
     'meanwhile-impossibly.json',
@@ -41,11 +47,17 @@ const sourceFilenames = [
     'motif-tracker.json',
     'npc-motivator.json',
     'npc-profiles.json',
+    'nsfw-enhancer.json',
     'omen-tracker.json',
+    'pace-setter.json',
+    'parallel-tracker-extended.json',
     'parallel-tracker.json',
     'plot-compass-companion.json',
+    'proofreader.json',
     'relationship-lens-companion.json',
     'relationship-tracker.json',
+    'repeat-spotter.json',
+    'repetition-breaker.json',
     'reputation-tracker.json',
     'scene-tracker.json',
     'secrets-tracker.json',
@@ -60,6 +72,7 @@ const sourceFilenames = [
     'thought-cabinet.json',
     'time-tracker.json',
     'unscheduled-phenomena.json',
+    'user-agency-guard.json',
     'what-the-town-knows.json',
     'world-detail.json',
 ];
@@ -679,6 +692,48 @@ describe('in-chat agent bundled templates', () => {
         expect(unknownCategories).toEqual([]);
     });
 
+    test('lists every template file in the catalogue and every catalogue entry in a file', () => {
+        const catalog = readTemplate('index.json');
+        const metaFiles = new Set(['index.json', 'groups.json', 'regex-bundles.json']);
+        const templates = fs.readdirSync(templateDir)
+            .filter(filename => filename.endsWith('.json') && !metaFiles.has(filename))
+            .map(filename => readTemplate(filename));
+
+        expect(catalog.map(entry => entry.id).sort()).toEqual(templates.map(template => template.id).sort());
+        for (const template of templates) {
+            expect(findCatalogTemplate(catalog, template.id)).toEqual(template);
+        }
+    });
+
+    test('bundles the contributor inline agents as credited v1 templates without companion blocks', () => {
+        const inlineFilenames = [
+            'beat-planner.json', 'continuity-pins.json', 'intent-reader.json', 'pace-setter.json',
+            'repeat-spotter.json', 'dialogue-humaniser.json', 'format-fixer.json', 'friction-keeper.json',
+            'nsfw-enhancer.json', 'repetition-breaker.json', 'user-agency-guard.json', 'proofreader.json',
+        ];
+
+        for (const filename of [...inlineFilenames, 'parallel-tracker-extended.json']) {
+            const template = readTemplate(filename);
+            expect(template.author).toBe('Purachina');
+            expect(template.version).toBe(1);
+        }
+
+        for (const filename of inlineFilenames) {
+            const template = readTemplate(filename);
+            expect(template).not.toHaveProperty('companion');
+            expect(template).not.toHaveProperty('execution');
+            expect(template.prompt).not.toContain('{{//');
+        }
+    });
+
+    test('lets Proofreader rewrite impersonation output and no other new inline agent', () => {
+        expect(readTemplate('proofreader.json').conditions.runOnImpersonate).toBe(true);
+
+        for (const filename of ['dialogue-humaniser.json', 'format-fixer.json', 'friction-keeper.json', 'nsfw-enhancer.json', 'repetition-breaker.json', 'user-agency-guard.json']) {
+            expect(readTemplate(filename).conditions.runOnImpersonate).toBe(false);
+        }
+    });
+
     test('renders the relationship bond card and keeps the 5-field tracker for old chats', () => {
         const scripts = readTemplate('regex-bundles.json')['tpl-relationship-tracker'];
         expect(scripts.map(script => script.scriptName)).toEqual(['Replace Relationship Bond', 'Replace Relationship Tracker']);
@@ -712,6 +767,17 @@ describe('in-chat agent bundled templates', () => {
         const oldBlock = applyRegexScriptList('[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
         expect(oldBlock).toContain('AFFECTION');
         expect(oldBlock).not.toContain('[/METER]');
+    });
+
+    test('renders the extended parallel tracker without leaving tags behind', () => {
+        const scripts = readTemplate('regex-bundles.json')['tpl-parallel-tracker-extended'];
+        const html = applyRegexScriptList('[OFFSCREEN|Harbor|Dusk]\nScene 1: Docks\nBen mends a net.\nScene 2: Market\nAva haggles over fish.\n[/OFFSCREEN]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, {
+            isMarkdown: true,
+        });
+
+        expect(html).toContain('Docks');
+        expect(html).toContain('Ava haggles over fish.');
+        expect(html).not.toMatch(/\[\/?OFFSCREEN/);
     });
 
     test('keeps bundled content metadata such as HTML Toggle after retiring the install browser', async () => {
