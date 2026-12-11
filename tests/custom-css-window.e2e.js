@@ -210,7 +210,6 @@ for (const viewport of VIEWPORTS) {
             await expect(page.locator('#CustomCSS-block > h4')).toBeHidden();
             await expect(page.locator('#CustomCSS-block > h4')).toBeEmpty();
 
-            // A late extension appends after the Window was built.
             await page.evaluate(() => {
                 const button = document.createElement('span');
                 button.className = 'menu_button menu_button_icon fa-solid fa-list-check qa-late-trigger';
@@ -226,7 +225,6 @@ for (const viewport of VIEWPORTS) {
             await expect(header.locator('#custom_css_ai_wand')).toBeVisible();
             await expect(header.getByRole('button', { name: 'Close' })).toBeVisible();
 
-            // One appended while the Window is open joins the others, and all of them return with the Window's close.
             await page.evaluate(() => {
                 const button = document.createElement('span');
                 button.className = 'menu_button menu_button_icon fa-solid fa-list-check qa-open-trigger';
@@ -235,10 +233,18 @@ for (const viewport of VIEWPORTS) {
             await expect(header.locator('.qa-open-trigger')).toBeVisible();
             await expect(header.getByRole('button', { name: 'Close' })).toBeVisible();
 
+            await page.evaluate(() => {
+                document.querySelector('#CustomCSS-block > h4').append(document.querySelector('.qa-open-trigger'));
+            });
+            await expect(header.locator('.qa-open-trigger')).toHaveCount(1);
+            await expect(header.locator('.qa-open-trigger')).toBeVisible();
+            await expect(page.locator('#CustomCSS-block > h4')).toBeEmpty();
+
             await page.keyboard.press('Escape');
             await expect(cssWindow(page)).toHaveCount(0);
             await cssRow(panel).click();
             for (const name of ['qa-early-trigger', 'qa-late-trigger', 'qa-open-trigger']) {
+                await expect(cssWindow(page).locator(`.sb-dialog__header-end .${name}`)).toHaveCount(1);
                 await expect(cssWindow(page).locator(`.sb-dialog__header-end .${name}`)).toBeVisible();
             }
         });
@@ -262,7 +268,6 @@ for (const viewport of VIEWPORTS) {
             await expect(header.locator('.qa-keep-trigger')).toBeVisible();
             await expect(buttons('qa-gone-closed-trigger')).toHaveCount(0);
 
-            // Removed while the Window is open.
             await page.evaluate(() => document.querySelector('.qa-gone-open-trigger').remove());
             await expect(buttons('qa-gone-open-trigger')).toHaveCount(0);
 
