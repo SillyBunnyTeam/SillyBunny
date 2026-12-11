@@ -508,6 +508,8 @@ export function createSelectionMode({
 
     function handlePointerDown(event) {
         suppressNextClick = false;
+        // A pointer press after the Menu key means that the next `contextmenu` event is the pointer's, so the key window is over.
+        lastMenuKeyAt = -Infinity;
         if (event.pointerType === 'touch') {
             lastTouchAt = Date.now();
         }
