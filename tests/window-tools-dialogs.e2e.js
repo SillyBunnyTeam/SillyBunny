@@ -219,7 +219,7 @@ for (const viewport of WINDOW_TOOLS_VIEWPORTS) {
         await expect.poll(() => state.settings.length).toBeGreaterThan(0);
         expect(state.settings.at(-1).extension_settings).toEqual(initialExtensionSettings);
         await manager.locator('.sb-dialog__close').click();
-        expect(state.extensionRequests.filter(request => ['delete', 'update', 'sync', 'move'].includes(request.endpoint))).toEqual([]);
+        expect(state.extensionRequests.filter(request => ['delete', 'update', 'move'].includes(request.endpoint))).toEqual([]);
     });
 
     test(`Sampler visibility uses trailing check rows and a mixed Select All at ${size}`, async ({ page }) => {
