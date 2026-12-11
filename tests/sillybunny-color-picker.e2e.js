@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { fetchBodyOrSkip } from './helpers/route-fetch.js';
+import { inEngines } from './support/engines.js';
 
 const publicRoot = path.resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const appBaseUrl = process.env.SILLYBUNNY_TEST_BASE_URL || 'http://127.0.0.1:4455';
@@ -232,6 +233,94 @@ test('supports keyboard opening, plane controls, Escape and focus return', async
     await expect(page.locator('.sb-color-picker-menu')).toHaveCount(0);
     await expect(button).toBeFocused();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
+});
+
+// The plane draws one point, so its keys move that point in both directions from either axis input, as GtkColorPlane does:
+// Left and Right set the saturation, Up and Down the brightness, one step each and ten with Shift. They run in the three engines.
+inEngines(() => {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        test.describe(`The colour plane by keyboard at ${width}x${height}`, () => {
+            test.use({ viewport: { width, height } });
+
+            async function openPlane(page) {
+                await mountPicker(page);
+                await page.locator('toolcool-color-picker .button').click();
+                const saturation = page.getByRole('slider', { name: 'Saturation', exact: true });
+                const brightness = page.getByRole('slider', { name: 'Brightness', exact: true });
+                await saturation.focus();
+                const point = async () => ({ s: Number(await saturation.inputValue()), v: Number(await brightness.inputValue()) });
+                return { saturation, brightness, point };
+            }
+
+            test('the arrow keys move the point up, down, left and right, from either axis, and the focus stays', async ({ page }) => {
+                const { saturation, brightness, point } = await openPlane(page);
+                const start = await point();
+                const colour = () => page.locator('toolcool-color-picker').evaluate(picker => picker.rgba);
+                const first = await colour();
+
+                await saturation.press('ArrowUp');
+                expect(await point()).toEqual({ s: start.s, v: start.v + 1 });
+                await saturation.press('ArrowRight');
+                expect(await point()).toEqual({ s: start.s + 1, v: start.v + 1 });
+                await saturation.press('ArrowDown');
+                await saturation.press('ArrowLeft');
+                expect(await point()).toEqual(start);
+                await expect(saturation).toBeFocused();
+                await saturation.press('ArrowUp');
+                expect(await colour()).not.toBe(first);
+
+                await brightness.focus();
+                await brightness.press('ArrowRight');
+                expect(await point()).toEqual({ s: start.s + 1, v: start.v + 1 });
+                await brightness.press('ArrowLeft');
+                await brightness.press('ArrowDown');
+                expect(await point()).toEqual(start);
+                await expect(brightness).toBeFocused();
+            });
+
+            test('Shift with an arrow moves ten steps, Page Up and Page Down ten brightness steps, Home and End the saturation to its ends', async ({ page }) => {
+                const { saturation, point } = await openPlane(page);
+                const start = await point();
+
+                await saturation.press('Shift+ArrowRight');
+                expect(await point()).toEqual({ s: start.s + 10, v: start.v });
+                await saturation.press('Shift+ArrowLeft');
+                await saturation.press('Shift+ArrowDown');
+                expect(await point()).toEqual({ s: start.s, v: start.v - 10 });
+                await saturation.press('Shift+ArrowUp');
+                expect(await point()).toEqual(start);
+
+                await saturation.press('PageUp');
+                expect(await point()).toEqual({ s: start.s, v: Math.min(100, start.v + 10) });
+                await saturation.press('PageUp');
+                expect(await point()).toEqual({ s: start.s, v: 100 });
+                await saturation.press('PageDown');
+                expect(await point()).toEqual({ s: start.s, v: 90 });
+
+                await saturation.press('Home');
+                expect((await point()).s).toBe(0);
+                await saturation.press('End');
+                expect((await point()).s).toBe(100);
+                await saturation.press('ArrowRight');
+                expect((await point()).s).toBe(100);
+                await expect(saturation).toBeFocused();
+            });
+
+            test('both axes read out both values, and a key that moves the other axis changes what they read', async ({ page }) => {
+                const { saturation, brightness, point } = await openPlane(page);
+                const start = await point();
+
+                const reading = (s, v) => `Saturation ${s}%, Brightness ${v}%`;
+                await expect(saturation).toHaveAttribute('aria-valuetext', reading(start.s, start.v));
+                await expect(brightness).toHaveAttribute('aria-valuetext', reading(start.s, start.v));
+                await saturation.press('ArrowUp');
+                await expect(saturation).toHaveAttribute('aria-valuetext', reading(start.s, start.v + 1));
+                await expect(brightness).toHaveAttribute('aria-valuetext', reading(start.s, start.v + 1));
+                await saturation.press('Shift+ArrowLeft');
+                await expect(saturation).toHaveAttribute('aria-valuetext', reading(start.s - 10, start.v + 1));
+            });
+        });
+    }
 });
 
 test('retains a chosen hue when moving from white back into the colour field', async ({ page }) => {
