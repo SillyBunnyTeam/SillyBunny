@@ -625,6 +625,22 @@ describe('the arrow keys of a presented menu', () => {
         expect(document.activeElement).toBe(checkbox);
     });
 
+    test('go on from the row that holds the focused control, and not from the first row', async () => {
+        const parts = makeMenu();
+        present(parts);
+        await show(parts.node);
+        const [one, two] = parts.wrapper.children;
+        const inner = Object.assign(document.createElement('button'), { type: 'button' });
+        one.append(inner);
+        inner.focus();
+
+        key(inner, 'ArrowDown');
+        expect(document.activeElement).toBe(two);
+        inner.focus();
+        key(inner, 'ArrowUp');
+        expect(document.activeElement).toBe(two);
+    });
+
     test('do nothing for a key of a text composition', async () => {
         const parts = makeMenu();
         present(parts);

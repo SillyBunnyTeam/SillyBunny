@@ -334,7 +334,10 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
 
     function onKeydown(event) {
         if (!open || closing || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) return;
-        const target = getMenuKeyTarget(event.key, getRows(), document.activeElement);
+        const rows = getRows();
+        const active = document.activeElement;
+        // The focus can sit on a control inside a row, and the walk goes on from that row.
+        const target = getMenuKeyTarget(event.key, rows, rows.find(row => row.contains(active)) ?? active);
         if (!target) return;
         event.preventDefault();
         event.stopPropagation();
