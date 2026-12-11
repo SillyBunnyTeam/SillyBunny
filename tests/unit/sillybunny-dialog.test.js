@@ -243,6 +243,18 @@ describe('openDialog structure', () => {
         expect(dialog.header.querySelector('.sb-dialog__title').textContent).toBe('New');
         expect(dialog.header.querySelector('.sb-dialog__subtitle').hidden).toBe(true);
     });
+
+    test('adoptTitle puts the caller heading in the header and keeps the focus that initialFocus gave it', () => {
+        const heading = document.createElement('h2');
+        heading.tabIndex = -1;
+        heading.textContent = 'Properties';
+        const dialog = openDialog({ title: 'Properties', content: heading, initialFocus: () => heading });
+        expect(document.activeElement).toBe(heading);
+        dialog.adoptTitle(heading);
+        expect(dialog.header.querySelector('.sb-dialog__title')).toBe(heading);
+        expect(heading.classList.contains('sb-dialog__title')).toBe(true);
+        expect(document.activeElement).toBe(heading);
+    });
 });
 
 describe('content-sized Window height lock', () => {

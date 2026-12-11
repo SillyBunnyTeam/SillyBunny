@@ -689,6 +689,13 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
         page, header, titleNode, body, bottomBar, status, buttons, menuButton, closeButton, searchToggle,
         search: searchControl, searchInput,
         setTitle(text) { titleNode.textContent = text; },
+        adoptTitle(node) {
+            // The caller's heading may be what `initialFocus` just focused, and moving a focused node blurs it.
+            const hadFocus = document.activeElement === node;
+            titleNode.replaceWith(node);
+            node.classList.add('sb-dialog__title');
+            if (hadFocus) node.focus({ preventScroll: true });
+        },
         setSubtitle(text) {
             subtitleNode.textContent = text;
             subtitleNode.hidden = !text;
@@ -1348,6 +1355,7 @@ export function openDialog({
             searchInput: view.searchInput,
             searchToggle: view.searchToggle,
             setTitle: view.setTitle,
+            adoptTitle: view.adoptTitle,
             setSubtitle: view.setSubtitle,
             setResponseEnabled: view.setResponseEnabled,
         };

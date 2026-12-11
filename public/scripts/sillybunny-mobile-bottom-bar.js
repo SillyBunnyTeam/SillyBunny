@@ -94,8 +94,7 @@ function openSheet() {
         className: 'sb-bottom-chat-sheet',
         initialFocus: () => state.sheetTitle,
     });
-    dialog.header.querySelector('.sb-dialog__title')?.replaceWith(state.sheetTitle);
-    state.sheetTitle.classList.add('sb-dialog__title');
+    dialog.adoptTitle(state.sheetTitle);
     dialog.root.setAttribute('aria-labelledby', SHEET_TITLE_ID);
     state.sheetCloseButton.classList.add('sb-dialog__icon-button');
     dialog.header.querySelector('.sb-dialog__close')?.remove();

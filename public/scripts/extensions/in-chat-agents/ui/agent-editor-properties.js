@@ -107,8 +107,7 @@ export function createAgentEditorProperties({ categories, onChange, preparePopup
             className: 'sb-prompt-properties-dialog ica-agent-properties-dialog',
             initialFocus: () => heading,
         });
-        dialog.header.querySelector('.sb-dialog__title')?.replaceWith(heading);
-        heading.classList.add('sb-dialog__title');
+        dialog.adoptTitle(heading);
         const closeButton = dialog.header.querySelector('.sb-dialog__close');
         closeButton?.setAttribute('aria-label', t`Close Agent Properties`);
         closeButton?.setAttribute('title', t`Close Agent Properties`);

@@ -348,8 +348,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             className: 'sb-world-info-properties-dialog',
             initialFocus: () => heading,
         });
-        dialog.header.querySelector('.sb-dialog__title')?.replaceWith(heading);
-        heading.classList.add('sb-dialog__title');
+        dialog.adoptTitle(heading);
         dialog.root.setAttribute('aria-labelledby', heading.id);
         dialog.surface.addEventListener('keydown', onKeydown, true);
         propertyDialog = dialog;

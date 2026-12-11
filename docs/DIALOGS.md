@@ -98,7 +98,7 @@ The handle has:
 - Elements: `root` (the `<dialog>`), `surface`, `page`, `header`, `headerStart`, `headerEnd`, `titles`,
   `titleNode` and `body`. `menuButton`, `closeButton`, `search` (a `createListSearch` control),
   `searchInput` and `searchToggle` are `null` when absent. `closeButton` is `null` with `responses`.
-- `setTitle(text)`, `setSubtitle(text)` and `setResponseEnabled(id, enabled)`.
+- `setTitle(text)`, `adoptTitle(node)`, `setSubtitle(text)` and `setResponseEnabled(id, enabled)`. `adoptTitle` puts a heading that the caller built, and may have named in `initialFocus`, in the place of the title and keeps its focus: moving a focused node on its own drops the focus to the page.
 - `closed`, a promise of `{ response }`. Dismissal resolves `'cancel'` with responses and `'close'`
   without. A response button resolves its id.
 - `close(response, reason = 'programmatic')` goes through `canClose` and returns a boolean or a

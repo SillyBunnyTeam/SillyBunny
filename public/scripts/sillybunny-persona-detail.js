@@ -795,8 +795,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             className: 'sb-persona-properties-dialog',
             initialFocus: () => heading,
         });
-        dialog.header.querySelector('.sb-dialog__title')?.replaceWith(heading);
-        heading.classList.add('sb-dialog__title');
+        dialog.adoptTitle(heading);
         dialog.root.setAttribute('aria-labelledby', heading.id);
         dialog.surface.addEventListener('keydown', onKeydown, true);
         propertyDialog = dialog;

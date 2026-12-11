@@ -491,6 +491,17 @@ test.describe('Persona editor on mobile', () => {
         await expect(editor.getByRole('listitem', { name: persona.name, exact: true })).toBeInViewport();
     });
 
+    test('the properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
+        const persona = await currentPersona(page);
+        const editor = await openList(page);
+        await editor.getByRole('listitem', { name: persona.name, exact: true }).click();
+        await entryFor(page).locator('.sb-persona-property-summary').click();
+        const sheet = page.getByRole('dialog', { name: 'Persona Properties', exact: true });
+        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+        await page.keyboard.press('Tab');
+        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    });
+
     test('the properties sheet keeps a gutter and none of its controls is clipped', async ({ page }) => {
         const persona = await currentPersona(page);
         const editor = await openList(page);
