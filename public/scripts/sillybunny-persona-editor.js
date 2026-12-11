@@ -235,9 +235,9 @@ export function mountPersonaEditor(container) {
         return shell?.selectedItem?.kind === 'persona' ? shell.selectedItem.avatarId : null;
     }
 
-    function menu(trigger, title, sections) {
+    function menu(trigger, title, sections, how = {}) {
         openActionMenu({
-            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section),
+            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section), ...how,
             onClose: () => { if (menuTrigger === trigger) menuTrigger = null; },
         });
         menuTrigger = isActionMenuOpen(trigger) ? trigger : null;
@@ -361,15 +361,18 @@ export function mountPersonaEditor(container) {
         selection.exit();
     }
 
-    function openPersonaMenu(trigger, avatarId) {
+    function openPersonaMenu(trigger, avatarId, how = {}) {
         const record = getPersonaRecord(avatarId);
         if (!record) return;
+        const row = trigger.closest('.sb-persona-row');
+        const select = row ? selection.menuItem(row) : null;
         menu(trigger, record.name, [
+            ...(select ? [[select]] : []),
             // HUMAN: replace — Use this persona action.
             [menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), false, getPersonaEditorStates(avatarId).inUse)],
             [menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId))],
             [menuItem(t`Delete`, 'trash', () => deletePersona(avatarId), true)],
-        ]);
+        ], how);
     }
 
     function badges(avatarId) {
@@ -609,6 +612,7 @@ export function mountPersonaEditor(container) {
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
         getAllKeys: () => entries, range: true, iconOnlyAtNarrow: true,
         canEnter: () => !bulkBusy && allIds.length > 0,
+        openRowMenu: (row, how) => openPersonaMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveSelectedToFolder(selectionBar.querySelector('[data-action-id="folder"]'), existingSelected(keys)) },
             { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected)) },

@@ -4,6 +4,7 @@ import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
 import { q56Screenshot } from './helpers/q56-review.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { selectTheme } from './helpers/page-contrast.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION_TONES } from './helpers/selection-forms.js';
 import { TOAST_CONTAINERS } from './helpers/toasts.js';
 import { bootApp } from './support/app/boot.js';
@@ -1531,11 +1532,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await expect.poll(() => page.evaluate(() => window.__sbSelectionEvents)).toEqual([['before', 1], ['after', 1], ['before', 0], ['after', 0]]);
     });
 
-    test(`a right click on a row starts the selection, and Escape returns the focus to the row at ${viewport.width}px`, async ({ page }) => {
+    test(`the secondary click, the Menu key and Shift+F10 on a row open its menu, whose Select item starts the selection, and Escape returns the focus to the row at ${viewport.width}px`, async ({ page }) => {
         await prepareList(page, viewport);
         const row = listRows(page, 'characters').first();
-        await row.locator('.ch_name').click({ button: 'right' });
-        await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');
+        await expect(row.getByRole('button', { name: /^Actions for/ })).toHaveAttribute('aria-haspopup', 'menu');
+        await expectRowMenuStartsSelection(page, { row, root: list(page) });
         await expect(list(page).locator('.sb-selection-title')).toHaveText('1 selected');
         await page.keyboard.press('Escape');
         await expect(row).toBeFocused();

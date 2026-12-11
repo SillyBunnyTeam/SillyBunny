@@ -1584,7 +1584,7 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
         color: var(--sb-osd-ink);
     }
 
-    body.documentstyle #chat .mes:not(.last_mes):not(.sb-message-actions-open, [data-sb-actions-expanded]):not(:hover, :focus-within) .ch_name > .mes_buttons {
+    body.documentstyle #chat .mes:not(.last_mes):not(.sb-message-actions-open, [data-sb-actions-expanded]):not(:hover, :focus-visible, :has(:focus-visible)) .ch_name > .mes_buttons {
         opacity: 0;
         pointer-events: none;
     }
@@ -1652,9 +1652,32 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
     transform: translateY(-50%);
 }
 
+/* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). The ring is solid
+   Accent: the shared focus ring (Accent at about 55%) falls under 3:1 on the message surfaces of 44 of the 56 bundled themes, and
+   solid Accent keeps 3:1 on every one (tests/transcript-focus-ring-contrast.test.js). It is drawn on a layer above the message's
+   content, because the picture slot, the name row and the text of the chat styles fill the edge of the message and hide an inset
+   shadow of the message itself (tests/transcript-focus-ring-paint.e2e.js). */
+#chat > .mes:focus-visible {
+    outline: 2px solid transparent;
+}
+
+#chat > .mes:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: var(--sb-transcript-focus-ring);
+    pointer-events: none;
+}
+
 #sheld[data-selection-mode='true'] #chat > .mes:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
+}
+
+#sheld[data-selection-mode='true'] #chat > .mes:focus-visible::after {
+    content: none;
 }
 
 /* Grows the 18px counter to the pointer's floor without moving it: up beside the arrow (which keeps its taps by z-index),

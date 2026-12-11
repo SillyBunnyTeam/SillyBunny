@@ -8,6 +8,7 @@ import {
 import { copiedText, suggestedName, trackClipboard } from './helpers/browser-neutral.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
 import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
@@ -20,6 +21,28 @@ async function readExtensions(page) {
 }
 
 inEngines(() => {
+    for (const viewport of WINDOW_VIEWPORTS) {
+        const size = `${viewport.width}×${viewport.height}`;
+
+        test(`a rule of the Regex debugger takes the keyboard and moves with Alt and the arrow keys at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const debuggerPopup = await openRegex(page, 'debugger');
+            const rules = debuggerPopup.locator('#regex_debugger_rules_global > .regex-debugger-rule');
+            const names = () => rules.locator('.rule-name').allTextContents();
+            const first = rules.first();
+            await expect(first).toHaveAttribute('tabindex', '0');
+            const before = await names();
+            await first.focus();
+            await expect(first).toBeFocused();
+            await page.keyboard.press('Alt+ArrowDown');
+            await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+            await expect(rules.nth(1)).toBeFocused();
+            await expect(page.locator('.sb-reorder-status').last()).toContainText(before[0]);
+            await page.keyboard.press('Alt+Home');
+            await expect.poll(names).toEqual(before);
+        });
+    }
+
     test('Regex debugger keeps its two-column rows coherent at 1024×768', async ({ page }) => {
         const viewport = { width: 1024, height: 768, presentation: 'floating' };
         await bootWindowDialogs(page, viewport);
@@ -300,6 +323,33 @@ inEngines(() => {
             await page.keyboard.press('Escape');
             await expect(manager.locator('.actionButtonsModal')).toBeHidden();
             await expect(add).toBeFocused();
+        });
+
+        test(`the Data Bank Bulk Edit button takes Enter and Space from the keyboard at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            const bulk = manager.locator('.attachmentsBulkEditButton');
+            await expect(bulk).toHaveAttribute('role', 'button');
+            await bulk.focus();
+            await expect(bulk).toBeFocused();
+            for (const key of ['Space', 'Enter']) {
+                await page.keyboard.press(key);
+                await expect(manager).toHaveAttribute('data-selection-mode', 'true');
+                await expect(bulk).toHaveAttribute('aria-pressed', 'true');
+                // The mode moves the focus to its Cancel button, and one press must not also click that button.
+                await expect(manager.locator('.sb-dialog__selection-cancel')).toBeFocused();
+                await page.keyboard.press('Escape');
+                await expect(manager).toHaveAttribute('data-selection-mode', 'false');
+                await expect(bulk).toHaveAttribute('aria-pressed', 'false');
+                await expect(bulk).toBeFocused();
+            }
+        });
+
+        test(`the secondary click, the Menu key and Shift+F10 on an attachment open its menu, whose Select item starts selection with that attachment at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            await expectRowMenuStartsSelection(page, { row: manager.locator('.attachmentListItem').first(), root: manager });
+            await expect(manager.locator('.sb-dialog__selection-title')).toHaveText('1 selected');
         });
 
         test(`Data Bank Window reaches last actions, toggles :has() bulk mode and accepts a .popup file drop at ${size}`, async ({ page, browserName }) => {

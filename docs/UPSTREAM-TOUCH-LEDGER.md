@@ -2785,13 +2785,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/keyboard.js` [`handleGlobalKeyDown()`: early return for native controls, and a Space branch; `handleGlobalKeyUp()`; `findActivatableInteractable()`] |
 | Area | Keyboard activation of `.interactable` controls, by Enter and by Space. |
-| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`, and answers no other key. A real `<button>` already clicks on Enter, so one press ran its handler twice. A Tab stop that is a `div` did nothing on Space. |
+| Divergence reason | Upstream turns Enter on any `.interactable` into a synthetic `click()`, and answers no other key. A real `<button>` ran its handler twice on one press. A `div` did nothing on Space. A click can move the focus, and the same Enter then clicked the control that took it. |
 | Target seam | `handleGlobalKeyDown()` and `handleGlobalKeyUp()` in `public/scripts/keyboard.js`. |
-| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Space on an interactable prevents the scroll on keydown and clicks on keyup. It leaves every native control, text field, contenteditable, modifier key and key that a handler already took. |
+| Adapter shape | One early return, under one `// SillyBunny:` marker, skips the synthetic click when the focused element is a native `button`, `summary`, `a[href]`, or a button, submit, reset or image `input`. Space on an interactable prevents the scroll on keydown and clicks on keyup. It leaves every native control, text field, contenteditable, modifier key and key that a handler already took. After the synthetic click of Enter the key's default action is prevented, except on a form field. |
 | Protecting tests | `tests/unit/sillybunny-keyboard-enter.test.js`; `tests/unit/sillybunny-keyboard-space.test.js`; `tests/keyboard-space-activation.e2e.js`; `tests/dialogs-accessibility.e2e.js` (Enter on a real button activates once); `tests/native-dialog-replacements.e2e.js`. |
-| Validation | 2026-12-09: Jest keyboard tests, `keyboard-space-activation` in Chromium, WebKit and Firefox. |
-| Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice on Enter. Drop the Space tests. |
-| Last reviewed | 2026-12-09, Space branch added. |
+| Validation | 2026-12-11: Jest keyboard tests; `keyboard-space-activation` and `window-dialogs` (Bulk Edit by key) in Chromium. |
+| Rollback path | Delete the Space branch, `handleGlobalKeyUp()` and its listener, and the `preventDefault()` after the synthetic click of Enter. Keep the marked early return in `handleGlobalKeyDown()`, or first remove `.interactable` from the SillyBunny `<button>` controls, because a native button then activates twice. Drop the tests. |
+| Last reviewed | 2026-12-11, Enter keeps the default of a field. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/keyboard.js` - Tab stops for the rows of two menus
@@ -2807,6 +2807,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-11: both specs in Chromium, WebKit and Firefox at 1440×900 and 390×844 (Firefox desktop only). |
 | Rollback path | Remove the two selectors. The rows leave the Tab order again and the arrow keys find no row in these two menus. |
 | Last reviewed | 2026-12-11, Phase 6 keyboard menus. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/keyboard.js`, `public/scripts/a11y.js`, `public/scripts/templates/snapshotsView.html` and the Quick Reply context menu - keyboard routes for controls that only a click reached
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/keyboard.js` [`interactableSelectors`: `#mes_stop`, `.nGY2GThumbnail` and `.ctx-menu > .ctx-item`]; `public/scripts/a11y.js` [`.nGY2GThumbnail` in `buttonSelectors`; `:not(.ctx-menu)` in `listSelectors` and `listItemSelectors`]; `public/scripts/templates/snapshotsView.html` [`interactable` on `.snapshotExpandButton`]; `public/scripts/extensions/gallery/index.js` [`keydown` listener in `initGallery()`]; `public/scripts/extensions/quick-reply/src/ui/ctx/ContextMenu.js` [import, `findItem()`, `findOwnerOfSubMenu()`, `handleKey()`, `show()`, the Escape handler, `hide()`]; `ctx/MenuItem.js` [`role`, `tabIndex`, `aria-haspopup`, `aria-expanded`]; `ctx/MenuHeader.js` [`role`]; `ctx/SubMenu.js` [`role`, `aria-expanded` of its parent]; `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindContextMenuKeys()` call and `isEcho()`] |
+| Area | Keyboard access to the abort button, gallery thumbnails, snapshots and the Quick Reply menu. |
+| Divergence reason | Upstream gives these controls a click handler and no Tab stop or key. A keyboard user could not stop a reply, open a gallery image, open a snapshot or choose from the Quick Reply menu, which the `list` roles of `a11y.js` also named a list. |
+| Target seam | `getMenuKeyTarget()` in `public/scripts/sillybunny-editor/sheet-gestures.js` for the arrow keys; the keyboard layer of `keyboard.js` for Enter and Space. |
+| Adapter shape | Three selectors in `interactableSelectors` and one in `buttonSelectors`, each under a `// SillyBunny:` marker. In the gallery, Enter and Space on a thumbnail send a whole mouse click, because nanogallery2 reads a Hammer tap and ignores a lone `click`. The two list selectors skip `.ctx-menu`. The snapshot header takes the `interactable` class, because `.inline-drawer-toggle` with `aria-expanded` is left out of the layer. The menu focuses itself or its first row when shown, walks its rows with Down, Up, Home and End, opens and closes a submenu with Right, Left and Escape, and gives the focus back when it closes. The Menu key and Shift+F10 on a button open it, through `bindContextMenuKeys()` in `sillybunny-editor.js`. |
+| Protecting tests | `tests/keyboard-gap-routes.e2e.js` (abort button, a real gallery thumbnail opens its image); `tests/quick-reply-context-menu.e2e.js` (the context menu, three engines); `tests/window-content-dialogs.e2e.js` (snapshot header and Make a Snapshot); `tests/unit/sillybunny-keyboard-enter.test.js`. |
+| Validation | 2026-12-11: the specs in Chromium at 1440×900 and 390×844, the menu spec also in WebKit and Firefox; the unit test. |
+| Rollback path | Remove the selectors and the `:not(.ctx-menu)` parts, the `interactable` class in the template, and the added code of `ContextMenu.js`, `MenuItem.js`, `MenuHeader.js` and `SubMenu.js`, the gallery listener, and the `bindContextMenuKeys()` call in `QuickReply.js`. Drop the specs. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/quick-reply/src/QuickReply.js` and `public/scripts/extensions/quick-reply/html/qrEditor.html` - leaving the message field with the keyboard
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/quick-reply/src/QuickReply.js` [`bindLeaveFieldKeys()` call and `leaveKeys.claimed()` in the message field's `keydown` handler; `bindContextMenuKeys()` call in `render()`]; `public/scripts/extensions/quick-reply/html/qrEditor.html` [`#qr--modal-leaveHint` and `aria-describedby` on `#qr--modal-message`] |
+| Area | Quick Reply keyboard: leaving the editor's message field, and opening a button's context menu. |
+| Divergence reason | Upstream makes Tab and Shift+Tab indent in the message field, so a keyboard user could never reach the controls below it. Ctrl+Tab belongs to the browser tab bar and may never reach the page. |
+| Target seam | `bindLeaveFieldKeys()` in `public/scripts/extensions/quick-reply/src/sillybunny-editor.js`. |
+| Adapter shape | One call before the field's `keydown` listener and one early return on `leaveKeys.claimed()`. Escape arms the field, and the next Tab or Shift+Tab moves the focus as usual. Ctrl+Tab and Ctrl+Shift+Tab move it where the page sees them. Any other key, a click, a change of text and a blur disarm it. The hint names the keys, and the field takes it as its description. |
+| Protecting tests | `tests/quick-reply-editor.e2e.js` (Escape then Tab and Shift+Tab, the hint, Ctrl+Tab, and the ways to disarm). |
+| Validation | 2026-12-11: `quick-reply-editor` in Chromium at 1440×900 and 390×844. |
+| Rollback path | Delete the `bindLeaveFieldKeys()` call and the early return in `QuickReply.js`, the hint and `aria-describedby` in `qrEditor.html`, and the tests. |
+| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css` - Home stylesheet import

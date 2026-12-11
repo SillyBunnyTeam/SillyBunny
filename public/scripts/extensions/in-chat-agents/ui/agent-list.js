@@ -229,13 +229,13 @@ export function mountAgentsPanel(column) {
         closePicker({ animate: false, restoreFocus: false });
         if (!isActionMenuOpen(trigger)) closeActionMenu({ animate: false, restoreFocus: false });
     };
-    const showMenu = (trigger, sections, title) => {
+    const showMenu = (trigger, sections, title, how = {}) => {
         if (isPickerOpen(trigger)) {
             closePicker({ animate: false, restoreFocus: true });
             return;
         }
         preparePopup(trigger);
-        openActionMenu({ trigger, sections, title });
+        openActionMenu({ trigger, sections, title, ...how });
     };
     const header = createListHeader({
         title: t`Agents`, actions: [
@@ -455,9 +455,10 @@ export function mountAgentsPanel(column) {
         });
     }
 
-    function openRowMenu(row, trigger) {
+    function openRowMenu(row, trigger, how = {}) {
         const current = rowEntry(row);
-        const sections = ['organise', 'run', 'manage', 'destructive'].map(section => ({
+        const select = selection.menuItem(row);
+        const sections = [...(select ? [{ items: [select] }] : []), ...['organise', 'run', 'manage', 'destructive'].map(section => ({
             items: [
                 ...getAgentRowMenuItems(current.entry, { model, rowKey: current.key }).filter(item => item.section === section && !item.id.startsWith('move-')).map(item => ({
                     label: menuLabel(item), icon: `fa-solid fa-${ROW_MENU_GLYPHS[item.id]}`, danger: item.danger, onSelect: () => run(async () => {
@@ -467,8 +468,8 @@ export function mountAgentsPanel(column) {
                 })),
                 ...(section === 'organise' ? moveItems(current) : []),
             ],
-        }));
-        showMenu(trigger, sections, current.entry.agent.name);
+        }))];
+        showMenu(trigger, sections, current.entry.agent.name, how);
     }
 
     function makeRow(value) {
@@ -697,6 +698,7 @@ export function mountAgentsPanel(column) {
         getKey: row => getAgentSelectionKey(row.dataset.sbListKey), getAllKeys: () => getAgentSelectionKeys(model),
         header: selectionHeader, actionBar, title: count => t`${count} selected`, selectAllLabel: t`Select All`,
         canEnter: () => !bulkBusy && !shell.isOpen, iconOnlyAtNarrow: true,
+        openRowMenu: (row, how) => openRowMenu(row, how.trigger, how),
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction('on')) },
             { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(() => bulkAction('off')) },

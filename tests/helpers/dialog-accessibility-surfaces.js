@@ -849,16 +849,8 @@ SURFACES.push(
         structure: { name: 'Welcome' },
         open: page => openFromMenu(page, 'Show Welcome'),
         pushPage: pushWelcomePersona,
-        escapes: [
-            popToFirstWelcomePage,
-            stayOnFirstPage,
-            // The reopened dialog has a Close button on its first page, and it is the only way out of that page.
-            { closes: true, async act(page) {
-                const close = shown(page).getByRole('button', { name: 'Close', exact: true });
-                await close.focus();
-                await pressKey(page, 'Enter');
-            }, async check() {} },
-        ],
+        // The reopened dialog has a Close button on its first page, so Escape there closes it, as it closes any window.
+        escapes: [popToFirstWelcomePage, { closes: true, async check() {} }],
         states: welcomeStates,
     },
     {

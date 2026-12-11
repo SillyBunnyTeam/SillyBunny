@@ -133,6 +133,8 @@ async function boot(page, { extensionSettings = null, theme = null } = {}) {
     await openQuietChatForSmoke(page, {
         selectCharacter: false,
         writes: 'stubbed',
+        // Tokens are counted through `/api/tokenizers/openai/count` only for this backend, and the allowlist names that path.
+        backend: 'openai',
         settings: (settings, answer) => {
             settings.extension_settings = settings.extension_settings || {};
             Object.assign(settings.extension_settings, extensionSettings ?? {});

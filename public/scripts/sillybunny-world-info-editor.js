@@ -464,9 +464,9 @@ export function mountWorldInfoEditor(container) {
         });
     }
 
-    function menu(trigger, title, sections) {
+    function menu(trigger, title, sections, how = {}) {
         openActionMenu({
-            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section),
+            trigger, title, sections: sections.map(section => Array.isArray(section) ? { items: section } : section), ...how,
             onClose: () => { if (menuTrigger === trigger) menuTrigger = null; },
         });
         menuTrigger = isActionMenuOpen(trigger) ? trigger : null;
@@ -741,9 +741,11 @@ export function mountWorldInfoEditor(container) {
         return [actions, moves, [menuItem(t`Delete`, 'trash', () => deleteEntry(uid), true)]];
     }
 
-    function openEntryMenu(trigger, uid) {
+    function openEntryMenu(trigger, uid, how = {}) {
         const entry = state.data.entries[uid];
-        menu(trigger, entryTitle(entry, t`Untitled entry`), entryMenuSections(trigger, uid));
+        const row = trigger.closest('.sb-wi-row');
+        const select = row ? selection.menuItem(row) : null;
+        menu(trigger, entryTitle(entry, t`Untitled entry`), [...(select ? [[select]] : []), ...entryMenuSections(trigger, uid)], how);
     }
 
     function makeEntryRow(entry) {
@@ -1074,6 +1076,7 @@ export function mountWorldInfoEditor(container) {
         rowSelector: '.sb-wi-row', getKey: row => row.dataset.uid, keySourceSelector: '.sb-wi-grip',
         getAllKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
         canEnter: () => Boolean(state.name && Object.keys(state.data?.entries ?? {}).length),
+        openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
         actions: [
             { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction(uids => setEntryEnabled(uids, true))) },

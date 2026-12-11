@@ -131,6 +131,8 @@ const GENERAL_KEYS = {
     'Mod+?': 'Control+?',
     'F1': 'F1',
     'F10': 'F10',
+    'F6': 'F6',
+    'Shift+F6': 'Shift+F6',
     'Mod+O': 'Control+o',
     'Mod+U': 'Control+u',
     'Mod+I': 'Control+i',
@@ -174,6 +176,38 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(page.locator(SHORTCUTS)).toHaveCount(0);
                 expect(await lastKeydown(page)).toEqual({ key: 'F1', prevented: true });
             });
+
+            // The divider follows the splitter pattern: Tab reaches it, Left and Right move it, and it has no other key. A narrow window
+            // shows the sections as a page of their own, so it has no divider to reach.
+            if (options.viewport.width > 768) {
+                test('the sidebar divider of Help is a separator that Left and Right move, and Enter and Space leave it alone', async ({ page }) => {
+                    await page.keyboard.press('F1');
+                    const divider = page.locator(`${HELP} .sb-list-editor__divider`);
+                    await expect(divider).toHaveAttribute('role', 'separator');
+                    await expect(divider).toHaveAttribute('aria-orientation', 'vertical');
+                    await expect(divider).toHaveAccessibleName('Resize Sidebar');
+                    await divider.focus();
+                    await expect(divider).toBeFocused();
+                    const width = async () => Number(await divider.getAttribute('aria-valuenow'));
+                    const start = await width();
+                    await page.keyboard.press('ArrowRight');
+                    await expect.poll(width).toBe(start + 10);
+                    await page.keyboard.press('ArrowLeft');
+                    await page.keyboard.press('ArrowLeft');
+                    await expect.poll(width).toBe(start - 10);
+                    for (const key of ['Enter', 'Space']) {
+                        await page.keyboard.press(key);
+                        await expect(divider).toBeFocused();
+                        expect(await width()).toBe(start - 10);
+                    }
+                });
+            } else {
+                test('a narrow Help window has no sidebar divider to reach', async ({ page }) => {
+                    await page.keyboard.press('F1');
+                    await expect(page.locator(HELP)).toBeVisible();
+                    await expect(page.locator(`${HELP} .sb-list-editor__divider`)).toBeHidden();
+                });
+            }
 
             sizeFreeTest('Ctrl+? opens Keyboard Shortcuts and holds the key back', async ({ page }) => {
                 await page.keyboard.press('Control+?');
@@ -391,6 +425,15 @@ for (const { name, options } of VIEWPORTS) {
                 await page.keyboard.press('Control+?');
                 await expect(page.locator(SHORTCUTS)).toBeVisible();
                 await closeTopDialog(page);
+                await expect(page.locator('#send_textarea')).toHaveValue('draft');
+            });
+
+            sizeFreeTest('F6 and Shift+F6 move focus between the transcript and the message box, and leave the draft alone', async ({ page }) => {
+                await page.keyboard.press(GENERAL_KEYS['Shift+F6']);
+                await expect(page.locator('#chat').locator(':focus')).toHaveCount(1);
+
+                await page.keyboard.press(GENERAL_KEYS.F6);
+                await expect(page.locator('#send_textarea')).toBeFocused();
                 await expect(page.locator('#send_textarea')).toHaveValue('draft');
             });
 

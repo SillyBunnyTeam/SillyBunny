@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
+import { bindListFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
@@ -53,7 +54,6 @@ let rendering = false;
 let pendingRender = false;
 let touchPress = false;
 let touchGraceTimer = 0;
-let swallowContextMenuUntil = 0;
 let suppressClickUntil = 0;
 let bulkBusy = false;
 let selectionShown = false;
@@ -67,6 +67,7 @@ let unfiledGridCache = new Map();
 let noResultsStatusNode = null;
 let galleryUnsubscribe = null;
 let galleryScrollbarObserver = null;
+let tileFocus = [];
 
 function el(tag, className = '', text = '') {
     const node = document.createElement(tag);
@@ -175,13 +176,18 @@ function moveTo(trigger, keys, after = () => {}) {
     });
 }
 
-function openBackgroundMenu(trigger, file, { keyboard = false } = {}) {
+function openBackgroundMenu(trigger, file, { keyboard = false, point = null, trackTrigger = true } = {}) {
     const locked = hooks.isLocked(file);
+    const cell = trigger.closest('.bg_example');
+    const select = cell ? selection?.menuItem(cell) : null;
     openActionMenu({
         trigger,
         title: friendlyName(file),
         keyboard,
+        point,
+        trackTrigger,
         sections: [
+            ...(select ? [{ items: [select] }] : []),
             { items: [
                 item(t`Set as Background`, 'image', () => hooks.selectBackground(file)),
                 locked ? item(t`Unlock`, 'lock-open', () => hooks.unlockBackground()) : item(t`Lock`, 'lock', () => hooks.lockBackground(file)),
@@ -302,6 +308,8 @@ function makeCell(file, imageMap) {
         isAnimated: image.isAnimated ?? false,
         mediaType: image.mediaType ?? (hooks.isVideo(file) ? 'video' : 'image'),
     });
+    // A long press on a thumbnail opens its menu (bindTouchPress), so the selection mode does not take the same press.
+    cell.setAttribute('data-sb-own-long-press', '');
     const more = el('button', 'sb-bg-cell-menu');
     more.type = 'button';
     const name = friendlyName(file);
@@ -784,7 +792,7 @@ function cellFrom(target) {
     return cell && container.contains(cell) ? cell : null;
 }
 
-function bindTouchAndKeyboard() {
+function bindTouchPress() {
     let press = null;
     const endPress = () => {
         clearTimeout(press?.timer);
@@ -833,20 +841,9 @@ function bindTouchAndKeyboard() {
         event.stopPropagation();
     }, true);
     container.addEventListener('contextmenu', event => {
-        if (!touchPress && performance.now() >= swallowContextMenuUntil) return;
+        if (!touchPress) return;
         event.preventDefault();
         event.stopPropagation();
-    }, true);
-    container.addEventListener('keydown', event => {
-        const menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-        if (!menuKey || event.isComposing || selection?.isActive) return;
-        const cell = cellFrom(event.target);
-        if (!cell || !(event.target === cell || event.target.classList?.contains('sb-bg-cell-menu'))) return;
-        event.preventDefault();
-        event.stopPropagation();
-        // The browser also sends a `contextmenu` event for these keys; it must not start a selection.
-        swallowContextMenuUntil = performance.now() + 400;
-        openBackgroundMenu(cell.querySelector('.sb-bg-cell-menu') ?? cell, cell.getAttribute('bgfile'), { keyboard: true });
     }, true);
 }
 
@@ -860,6 +857,8 @@ function resetGalleryState() {
     galleryScrollbarObserver = null;
     selection?.destroy();
     selection = null;
+    for (const binding of tileFocus) binding.destroy();
+    tileFocus = [];
     hooks = null;
     initialized = null;
     container = null;
@@ -916,7 +915,7 @@ async function start() {
         root: drawer, list: container, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
         rowLabel: row => friendlyName(row.getAttribute('bgfile') ?? ''),
-        range: true, iconOnlyAtNarrow: true,
+        range: true, iconOnlyAtNarrow: true, rowMenuSelector: '.sb-bg-cell-menu',
         // The gallery sits in a scrolling page, so the header that appears at its top is brought into view with the selection.
         onChange: () => {
             if (!selection?.isActive || selectionShown) return;
@@ -928,14 +927,16 @@ async function start() {
             selectionShown = false;
             syncFolderRows();
         },
-        // A touch press belongs to the thumbnail's own menu, so selection mode does not start from it.
-        canEnter: () => !touchPress && !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
+        canEnter: () => !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
+        openRowMenu: (cell, how) => openBackgroundMenu(how.trigger, cell.getAttribute('bgfile'), how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveTo(selectionBar.querySelector('[data-action-id="folder"]'), keys, () => selection.exit()) },
             { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
         ],
     });
-    bindTouchAndKeyboard();
+    bindTouchPress();
+    // The tiles of a tab are one Tab stop with arrow keys across the grid, as the icon picker's cells are (DESIGN.md, Keyboard in long lists).
+    tileFocus = [container, document.getElementById('bg_custom_content')].filter(Boolean).map(grid => bindListFocus(grid, { rowSelector: '.bg_example' }));
 
     galleryUnsubscribe = subscribe(({ scope, reason }) => {
         if (scope && scope !== SCOPE) return;

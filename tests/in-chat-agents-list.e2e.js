@@ -4,6 +4,7 @@ import { selectSampleCharacter } from './chat-scroll-regression-helpers.js';
 import { chooseAgentTemplate, expectAgentMenuIcons } from './helpers/in-chat-agents-editor.js';
 import { buttonStates, expectRaisedSelectionButtons, promptButtonReference, q56Screenshot } from './helpers/q56-review.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { selectionCheckAppearance } from './helpers/selection-check-appearance.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { declareSearchDismissTests } from './helpers/list-search-dismiss.js';
@@ -590,6 +591,12 @@ for (const width of [1440, 390]) {
         await expect(root.locator('.ica-agent-row[data-saved="false"]')).toHaveCount(0);
         expect(writes.filter(write => write.path === '/api/in-chat-agents/delete')).toHaveLength(1);
         expect(errors).toEqual([]);
+    });
+
+    test(`${width}px the secondary click, the Menu key and Shift+F10 on an agent open its menu, whose Select item starts selection with that agent`, async ({ page, baseURL }) => {
+        const { root } = await openAgents(page, baseURL, width);
+        await expectRowMenuStartsSelection(page, { row: root.locator('.ica-agent-row[data-agent-id="qa-bravo"]'), root });
+        await expect(root.locator('.sb-selection-title')).toHaveText('1 selected');
     });
 
     test(`${width}px the selection check of a row is a round check that a click sets and clears`, async ({ page, baseURL }) => {

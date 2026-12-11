@@ -58,6 +58,7 @@ import {
 import { getActiveTypingParticipants, getPrimaryTypingParticipant, withTypingParticipant } from './typing.js';
 import { getConversationWorldInfo } from './world-info.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
+import { bindTranscriptFocus } from '../sillybunny-editor/list-focus.js';
 import { toSafeAttachmentUrl } from './safe-url.js';
 
 export { escapeHtmlAttribute, escapeHtmlText } from './render-utils.js';
@@ -993,6 +994,19 @@ function reconcileConversationMessageNodes(timeline, messages, { avatar, groupId
     return nodeById;
 }
 
+/** One Tab stop for the timeline, arrow keys between its messages, and the names that a screen reader reads (DESIGN.md, Chat Transcript). */
+const TRANSCRIPT_FOCUS = Object.freeze({
+    itemSelector: '.sb-conversation-message[data-message-id]:not(.sb-conversation-typing-indicator, .sb-conversation-image-pending), .sb-conversation-event',
+    isEditing: item => item.classList.contains('is-editing'),
+    editControl: item => item.querySelector('.sb-conversation-message-actions .sb-conversation-message-edit'),
+    nameOf: item => item.querySelector('.sb-conversation-message-name'),
+    textOf: item => item.querySelector('.sb-conversation-message-text, .sb-conversation-event-text'),
+    position: (item, index) => index + 1,
+    total: () => 0,
+    composer: () => document.getElementById(CHROME_IDS.input),
+    label: 'Messages',
+});
+
 export function renderConversationTimeline() {
     const timeline = document.getElementById(CHROME_IDS.timeline);
     const avatar = getCurrentCharAvatar();
@@ -1768,6 +1782,7 @@ export function ensureConversationChrome() {
                 </div>
             </form>
         `;
+        bindTranscriptFocus(stage.querySelector(`#${CHROME_IDS.timeline}`), TRANSCRIPT_FOCUS);
         sheld.insertBefore(stage, chatElement);
     }
 

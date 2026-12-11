@@ -21,6 +21,11 @@ export async function loadDataBankStyles() {
     }
 }
 
+/** The selection mode of the open dialog: the menu of a row offers its Select item. */
+let activeSelection = null;
+/** @type {WeakMap<HTMLElement, (how?: { point?: { x: number, y: number }|null, keyboard?: boolean }) => void>} */
+const rowMenus = new WeakMap();
+
 function iconButton(label, glyph, className = '', base = 'sb-dialog__icon-button') {
     const button = document.createElement('button');
     button.type = 'button';
@@ -147,6 +152,8 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     bulkToggle.title = t`Bulk Edit`;
     bulkToggle.setAttribute('aria-label', t`Bulk Edit`);
     bulkToggle.setAttribute('role', 'button');
+    // Without `menu_button` the keyboard layer no longer knows the toggle, and a label has no key route of its own.
+    bulkToggle.classList.add('interactable');
     bulkToggle.querySelector('span')?.setAttribute('hidden', '');
     const bulkIcon = bulkToggle.querySelector('i');
     bulkIcon?.classList.replace('fa-edit', 'fa-check-square');
@@ -206,6 +213,8 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             closeButton,
         },
         actionBar: selectionBar,
+        openRowMenu: (row, how) => rowMenus.get(row)?.(how),
+        rowMenuSelector: '.attachmentRowMenu',
         actions: [
             { id: 'disable', label: t`Disable`, icon: 'fa-solid fa-comment-slash', onActivate: () => clickBulk('Disable') },
             { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-comment', onActivate: () => clickBulk('Enable') },
@@ -223,6 +232,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
         onExit: () => syncBulk(false),
         iconOnlyAtNarrow: true,
     });
+    activeSelection = selection;
 
     for (const section of body.querySelectorAll('.globalAttachmentsBlock, .characterAttachmentsBlock, .chatAttachmentsBlock')) {
         const heading = section.querySelector('h3');
@@ -257,6 +267,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             emptySearch.element.hidden = status.hidden;
         },
         destroy() {
+            if (activeSelection === selection) activeSelection = null;
             selection.destroy();
             selectionBar.remove();
             bulkInput?.removeEventListener('change', onBulkChange);
@@ -297,12 +308,18 @@ export function decorateDataBankRow(row, { view, actions }) {
         danger: action.danger ?? action.button.classList.contains('deleteAttachmentButton'),
         onSelect: () => action.button.click(),
     }));
-    overflow.addEventListener('click', () => openActionMenu({
-        trigger: overflow,
-        title: row.querySelector('.attachmentListItemName')?.textContent?.trim() || t`Menu`,
-        sections: [{ items: actionItems.filter(item => !item.danger) }, { items: actionItems.filter(item => item.danger) }],
-        bounds: row.closest('.sb-dialog'),
-    }));
+    const openMenu = (how = {}) => {
+        const select = activeSelection?.menuItem(row);
+        openActionMenu({
+            trigger: how.trigger ?? overflow,
+            title: row.querySelector('.attachmentListItemName')?.textContent?.trim() || t`Menu`,
+            sections: [...(select ? [{ items: [select] }] : []), { items: actionItems.filter(item => !item.danger) }, { items: actionItems.filter(item => item.danger) }],
+            bounds: row.closest('.sb-dialog'),
+            ...how,
+        });
+    };
+    overflow.addEventListener('click', () => openMenu());
+    rowMenus.set(row, openMenu);
 
     const activate = event => {
         if (event.target instanceof Element && event.target.closest('button, input, a, .right_menu_button')) return;

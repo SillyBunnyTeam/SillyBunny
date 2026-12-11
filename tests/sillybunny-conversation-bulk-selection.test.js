@@ -250,11 +250,16 @@ describe('bulk actions: selection mode on a page of the details window', () => {
         expect(bulk.selectedKeys).toEqual(['k2']);
     });
 
-    test('a row that has no menu is chosen by a secondary click', () => {
+    test('a row that has no menu is chosen by a secondary click, the Menu key and Shift+F10', () => {
         mountPage({ gestures: true });
-        list.querySelector('[data-sb-list-key="k4"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+        list.querySelector('[data-sb-list-key="k4"]').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
         expect(bulk.isActive).toBe(true);
         expect(bulk.selectedKeys).toEqual(['k4']);
+        bulk.exit();
+        list.querySelector('[data-sb-list-key="k5"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+        expect(bulk.selectedKeys).toEqual(['k5']);
     });
 
     test('Escape leaves selection mode', () => {

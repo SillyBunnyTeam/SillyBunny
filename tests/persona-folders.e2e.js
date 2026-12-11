@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
+import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
@@ -98,6 +99,16 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
             expect(savedFolders(page).characters.members).toEqual((await storedFolders(page)).characters.members);
             // The persona is filed under its header, so it is not dirty and Save stays off.
             await expect(editor.locator('.sb-persona-entry').getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+        });
+
+        test('the secondary click, the Menu key and Shift+F10 on a persona open its menu, whose Select item starts selection with that persona', async ({ page }) => {
+            const persona = await currentPersona(page);
+            const editor = await openList(page);
+            await expectRowMenuStartsSelection(page, {
+                row: editor.locator(`.sb-persona-row[data-avatar-id="${persona.avatarId}"]`),
+                root: editor,
+            });
+            await expect(editor.locator('.sb-selection-title')).toHaveText('1 selected');
         });
 
         test('a header collapses and opens its folder, a search opens it for the match, and the stored choice survives', async ({ page }) => {

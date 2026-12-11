@@ -1,6 +1,6 @@
 # Testing: state that specs share through one server
 
-**Read this when you change:** `tests/support/app/boot.js`, `tests/support/app/writes.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
+**Read this when you change:** `tests/support/app/boot.js`, `tests/support/app/writes.js`, `tests/support/app/account.js`, `tests/helpers/maintainer-server.js`, `tests/helpers/saves-in-page.js`, `tests/helpers/welcome-dialog.js`, `tests/helpers/getting-started-state.js`, `tests/helpers/fixture-chats.js`, `tests/helpers/misc-dialogs.js`, `tests/helpers/conversation-isolation.js`, `tests/helpers/conversation-seed.js`, `tests/chat-scroll-regression-helpers.js`.
 
 ## A spec must not save into the shared data root
 
@@ -17,8 +17,14 @@
 ## Saved reduced motion and font scale
 
 - **Rule:** Set what a test depends on in the `/api/settings/get` answer of its boot: `reduced_motion: false` for motion, `waifuMode: false` where the chat column is measured (`tests/side-panel-engine.e2e.js`), `font_scale: 1` where size matters (`bootMiscDialogs()` in `tests/helpers/misc-dialogs.js`).
-- **Why:** A `writes: 'real'` test, or an earlier run, leaves its changes in the account of the worker, and a stubbed boot loads that account. Later tests then fail.
+- **Why:** A save that `bootApp()` does not give back, or an earlier run, leaves its changes in the account of the worker, and a stubbed boot loads that account. Later tests then fail.
 - **Guard:** none: each boot helper sets the value itself.
+
+## A spec of real writes leaves the backend and the motion flag as it found them
+
+- **Rule:** A spec whose saves must reach the server boots with `bootApp(page, { writes: 'real' })`, which writes `main_api` and `reduced_motion` back at close. Add a behaviour setting to `SWITCHES` in `tests/support/app/account.js`.
+- **Why:** The next spec of the worker loads the account. A left `main_api` makes a temporary chat post `/api/tokenizers/llama/encode`; a save under a reduced motion preference stores `reduced_motion` on.
+- **Guard:** partial: `tests/support-modules.e2e.js`, `tests/unit/support-app-account.test.js`; other settings, presets, chats and characters are not given back.
 
 ## A save that falls due as a test ends
 
