@@ -37,7 +37,8 @@ const isExcluded = (file, excluded) => Object.keys(excluded).some(entry => (entr
 
 /**
  * SillyBunny's own scripts and stylesheets: the `sillybunny-*` files of `public/scripts` and `public/css`, the folders
- * `public/scripts/sillybunny-*`, the bundled in-chat agents, and the `src/` modules that upstream does not have.
+ * `public/scripts/sillybunny-*`, the bundled in-chat agents, and every module of `src/` that the fixture does not name
+ * as one of SillyTavern's. A new module of `src/` is in scope from the start.
  */
 function listScope() {
     const own = [
@@ -47,8 +48,9 @@ function listScope() {
             .flatMap(entry => listFiles(`public/scripts/${entry.name}`, { recursive: true })),
         ...listFiles('public/scripts/extensions/in-chat-agents', { recursive: true }),
         ...listFiles('public/css', { recursive: false }).filter(file => path.posix.basename(file).startsWith('sillybunny-')),
+        ...listFiles('src', { recursive: true }).filter(file => !fixture.upstreamServerModules.includes(file)),
     ];
-    return [...new Set([...own, ...fixture.serverModules])]
+    return [...new Set(own)]
         .filter(file => isSource(file) && !isExcluded(file, fixture.excluded))
         .sort();
 }
@@ -65,7 +67,8 @@ function findProblems(lengths, { thresholds, ceilings }) {
         const ceiling = ceilings[file];
         if (ceiling === undefined) {
             if (lines > threshold) {
-                problems.push(`${file} has ${lines} lines and is over the ${threshold} lines that a ${kindOf(file)} may have. Split the file. If it must stay as it is, add "${file}": ${lines} to "ceilings" in ${fixturePath}, in this PR, where a reviewer sees it.`);
+                const upstream = file.startsWith('src/') ? ` If SillyTavern has this file, add it to "upstreamServerModules" in ${fixturePath} instead (a sync brings such files).` : '';
+                problems.push(`${file} has ${lines} lines and is over the ${threshold} lines that a ${kindOf(file)} may have. Split the file. If it must stay as it is, add "${file}": ${lines} to "ceilings" in ${fixturePath}, in this PR, where a reviewer sees it.${upstream}`);
             }
         } else if (lines > ceiling) {
             problems.push(`${file} has ${lines} lines and is over its ceiling of ${ceiling}. Split the file. If it must grow, raise its ceiling to ${lines} in ${fixturePath}, in this PR, where a reviewer sees it.`);
@@ -79,6 +82,13 @@ function findProblems(lengths, { thresholds, ceilings }) {
         }
     }
     return problems;
+}
+
+/** @returns {string[]} A message for each entry of `upstreamServerModules` that names a file that is not there. */
+function findMissingUpstreamModules(entries, exists) {
+    return entries
+        .filter(file => !exists(file))
+        .map(file => `${file} is in "upstreamServerModules" in ${fixturePath} and is not a file any more. Remove the entry.`);
 }
 
 describe('the rules of the source size ratchet', () => {
@@ -110,6 +120,18 @@ describe('the rules of the source size ratchet', () => {
         expect(problems).toEqual([expect.stringContaining('or remove the entry, because the file is under the threshold')]);
     });
 
+    test('an unlisted module of src/ over the threshold says that an upstream file goes into the upstream list', () => {
+        const problems = findProblems({ 'src/new.js': 1501, 'src/small.js': 20 }, { thresholds, ceilings: {} });
+
+        expect(problems).toEqual([expect.stringMatching(/^src\/new\.js has 1501 lines .* add it to "upstreamServerModules" in tests\/fixtures\/source-size-ceilings\.json instead/)]);
+    });
+
+    test('a name in the upstream list that is not a file is a problem', () => {
+        const problems = findMissingUpstreamModules(['src/here.js', 'src/gone.js'], file => file === 'src/here.js');
+
+        expect(problems).toEqual([expect.stringMatching(/^src\/gone\.js is in "upstreamServerModules" .* Remove the entry\.$/)]);
+    });
+
     test('a ceiling for a file that is not in scope is a problem', () => {
         const problems = findProblems({}, { thresholds, ceilings: { 'gone.js': 1800 } });
 
@@ -128,6 +150,10 @@ describe('the source size ratchet of SillyBunny\'s own scripts and stylesheets',
         }
     });
 
+    test('the fixture records the SillyTavern commit that the upstream list was taken from', () => {
+        expect(fixture.upstream).toEqual({ repository: 'SillyTavern/SillyTavern', branch: 'release', commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
+    });
+
     test('the scope holds the scripts and the stylesheets that the ratchet is for', () => {
         expect(scope).toEqual(expect.arrayContaining([
             'public/scripts/sillybunny-tabs.js',
@@ -139,17 +165,17 @@ describe('the source size ratchet of SillyBunny\'s own scripts and stylesheets',
         expect(scope.filter(file => !/^(?:public\/(?:scripts|css)|src)\//.test(file))).toEqual([]);
     });
 
-    test('every file that the fixture names as a server module, or leaves out, is there', () => {
-        const missing = [...fixture.serverModules, ...Object.keys(fixture.excluded)]
-            .filter(entry => !fs.existsSync(path.join(repoRoot, entry)));
+    test('every file that the fixture leaves out, and every upstream module that it names, is there', () => {
+        const exists = file => fs.existsSync(path.join(repoRoot, file));
 
-        expect(missing).toEqual([]);
+        expect(findMissingUpstreamModules(fixture.upstreamServerModules, exists)).toEqual([]);
+        expect(Object.keys(fixture.excluded).filter(entry => !exists(entry))).toEqual([]);
         expect(Object.entries(fixture.excluded).filter(([, reason]) => typeof reason !== 'string' || reason.trim() === '')).toEqual([]);
     });
 
-    test('the server modules are source files of src/ and are listed once, in order', () => {
-        expect(fixture.serverModules.filter(file => !/^src\/.+\.js$/.test(file))).toEqual([]);
-        expect(fixture.serverModules).toEqual([...new Set(fixture.serverModules)].sort());
+    test('the upstream modules are source files of src/ and are listed once, in order', () => {
+        expect(fixture.upstreamServerModules.filter(file => !/^src\/.+\.js$/.test(file))).toEqual([]);
+        expect(fixture.upstreamServerModules).toEqual([...new Set(fixture.upstreamServerModules)].sort());
     });
 
     test('no file is over its threshold, or over its ceiling, or has a ceiling that is stale', () => {
