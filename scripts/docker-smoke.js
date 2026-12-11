@@ -43,7 +43,7 @@ const SAFE_COMMAND_NAME = /^[a-zA-Z0-9._-]+$/;
 export const REQUIRED_IMAGE_COMMANDS = Object.freeze([
     // Runs init, server.js, healthcheck.js, and dependency installs.
     Object.freeze({ command: 'bun', source: 'base-image' }),
-    // Runs package.json init, npm, and Quick Image Gen sync transforms.
+    // Runs package.json init and npm.
     Object.freeze({ command: 'node', source: 'apk', apkPackage: 'nodejs' }),
     // Runs npm ci for server plugin updates and fallback installs.
     Object.freeze({ command: 'npm', source: 'apk', apkPackage: 'npm' }),
