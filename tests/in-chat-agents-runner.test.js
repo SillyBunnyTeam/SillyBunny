@@ -3739,7 +3739,7 @@ describe('in-chat agent post-processing runner', () => {
         expect(injected).not.toContain('{{user}}');
     });
 
-    test('runs connected companions from wrench/fix flow', async () => {
+    test('a dependent companion waits for its source and receives the source result', async () => {
         globalSettings.companionExecutionMode = 'sequential';
         generateQuietPrompt
             .mockResolvedValueOnce('Source note')
@@ -3759,12 +3759,7 @@ describe('in-chat agent post-processing runner', () => {
                 waitForDependencies: true,
             },
         });
-        const unrelatedCompanion = createCompanionAgent({
-            id: 'unrelated-companion',
-            name: 'Unrelated Companion',
-            companion: { trigger: 'manual' },
-        });
-        enabledAgents = [sourceCompanion, connectedCompanion, unrelatedCompanion];
+        enabledAgents = [sourceCompanion, connectedCompanion];
 
         const companionRunner = await import('../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
 
@@ -3772,8 +3767,7 @@ describe('in-chat agent post-processing runner', () => {
             { mes: 'Assistant reply', name: 'Assistant', is_user: false, is_system: false, extra: {} },
         );
 
-        expect(companionRunner.hasConnectedCompanionAgents()).toBe(true);
-        const results = await companionRunner.runConnectedCompanionsOnMessage(0);
+        const results = await companionRunner.runCompanionsOnMessage(0);
 
         expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
         expect(results).toHaveLength(2);

@@ -201,19 +201,6 @@ function findEntryByUid(entries, uid) {
     return findEntry(entries, uid);
 }
 
-export async function listNodeEntries(bookName, nodeId) {
-    const tree = getTree(bookName);
-    if (!tree) return [];
-    const node = findNodeById(tree, nodeId);
-    if (!node) return [];
-    const bookData = await loadWI(bookName);
-    if (!bookData) return [];
-    return (node.entries || [])
-        .map(uid => findEntryByUid(bookData.entries, uid))
-        .filter(isEntryEligible)
-        .map(e => ({ uid: e.uid, title: e.comment || e.key?.[0] || '', content: e.content || '' }));
-}
-
 export function mergeEntries(bookName, uid1, uid2, mergedTitle, options = {}) {
     return writeBook(bookName, bookData => {
         const e1 = requireEntry(bookName, bookData, uid1, true);

@@ -38,7 +38,6 @@ import {
     isAssistantMessage,
     isChatOnlyAgent,
     isChatroomAgent,
-    isMessageInboxAgent,
     isPlotCompassAgent,
     isSuppressedCompanionResult,
     isValidCompanionMessage,
@@ -293,10 +292,6 @@ export function isHiddenCompanionResult(agentId, result = {}) {
 
     const agent = getAgentById(agentId);
     return Boolean(agent && OFF_LEDGER_DISPLAY_MODES.has(getCompanionConfig(agent).displayMode));
-}
-
-export function isSilentCompanionAgent(agent = {}) {
-    return isMessageInboxAgent(agent);
 }
 
 export { isSuppressedCompanionResult };

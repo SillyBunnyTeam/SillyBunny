@@ -18,7 +18,7 @@ await jest.unstable_mockModule('../public/scripts/slash-commands/SlashCommandPar
 const { clearAllTrees, getTree, getSettings, getAllEntryUids, replaceSettings, setBookPermission } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-store.js');
 const { buildTreeFromMetadata, buildTreeWithLLM } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-builder.js');
 const { LAYOUT_KEY } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-layout.js');
-const { initEntryManagerAPIs, listNodeEntries } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/entry-manager.js');
+const { initEntryManagerAPIs } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/entry-manager.js');
 const { initCommands, removeCommands } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/commands.js');
 const { registerActions } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tools/search.js');
 const { getToolAction } = await import('../public/scripts/extensions/in-chat-agents/tool-action-registry.js');
@@ -84,7 +84,6 @@ describe('Pathfinder search and category reads', () => {
         expect(result).not.toContain('blacklisted content');
         expect(result).not.toContain('UID:2');
         expect(result).not.toContain('UID:3');
-        expect((await listNodeEntries('Book', tree.id)).map(entry => entry.uid)).toEqual([0]);
     });
 
     test('slash search lazily builds readable books and keeps IDs usable by the tool', async () => {
