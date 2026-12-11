@@ -12,7 +12,12 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -61,7 +66,10 @@ class FirstRunEntryTest {
         fixture = FirstRunFixture(temporary.root)
     }
 
-    private fun start(localNetwork: LocalNetworkAccess? = null): FirstRunController {
+    private fun start(
+        localNetwork: LocalNetworkAccess? = null,
+        overlayOpen: State<Boolean> = mutableStateOf(false),
+    ): FirstRunController {
         val dependencies = fixture.dependencies(Dispatchers.Main, localNetwork = localNetwork)
         lateinit var controller: FirstRunController
         compose.runOnUiThread { controller = FirstRun.controller(compose.activity, dependencies) }
@@ -70,13 +78,18 @@ class FirstRunEntryTest {
         }
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                FirstRunScreen(
-                    controller = controller,
-                    onInstalled = { installedCalls++ },
-                    onRepair = { repairCalls++ },
-                    onShareLogs = { shareCalls++ },
-                    onLeftoverFolders = { leftoverCalls++ },
-                )
+                // The app composes one screen at a time: an open overlay replaces the first-run screen.
+                if (overlayOpen.value) {
+                    Box(Modifier.testTag("overlay"))
+                } else {
+                    FirstRunScreen(
+                        controller = controller,
+                        onInstalled = { installedCalls++ },
+                        onRepair = { repairCalls++ },
+                        onShareLogs = { shareCalls++ },
+                        onLeftoverFolders = { leftoverCalls++ },
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -311,6 +324,25 @@ class FirstRunEntryTest {
         assertEquals(1, leftoverCalls)
         assertEquals(1, shareCalls)
         assertEquals(0, installedCalls)
+    }
+
+    @Test
+    fun theLeftoverFoldersButtonGoesWhenTheOverlayDeletedTheLastFolder() {
+        fixture.writePartialCheckout()
+        val leftover = java.io.File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").apply { mkdirs() }
+        val overlayOpen = mutableStateOf(false)
+        start(overlayOpen = overlayOpen)
+        compose.onNodeWithTag("firstrun_leftover_folders").assertExists()
+
+        compose.runOnUiThread { overlayOpen.value = true }
+        compose.waitForIdle()
+        compose.onNodeWithTag("overlay").assertExists()
+        leftover.deleteRecursively()
+        compose.runOnUiThread { overlayOpen.value = false }
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        compose.onNodeWithTag("firstrun_leftover_folders").assertDoesNotExist()
     }
 
     /** Records launches instead of starting anything; [answer] delivers the oldest pending result. */
