@@ -410,6 +410,24 @@ describe('in-chat agent scoped enabled state', () => {
         }));
     });
 
+    test('keeps the recent-message count of the prompt pass as a whole number of 0 or more with no upper limit', async () => {
+        const store = await importStore();
+        const countOf = value => store.normalizeAgent({ postProcess: { promptTransformContextMessages: value } }).postProcess.promptTransformContextMessages;
+
+        expect(store.createDefaultAgent().postProcess.promptTransformContextMessages).toBe(0);
+        expect(store.normalizeAgent({}).postProcess.promptTransformContextMessages).toBe(0);
+        expect(countOf('12')).toBe(12);
+        expect(countOf(7.9)).toBe(7);
+        expect(countOf(500)).toBe(500);
+        expect(countOf(-3)).toBe(0);
+        expect(countOf('abc')).toBe(0);
+        expect(countOf(null)).toBe(0);
+        expect(countOf(Number.NaN)).toBe(0);
+        expect(countOf(Infinity)).toBe(0);
+        expect(store.normalizePromptTransformContextMessages('4')).toBe(4);
+        expect(store.normalizePromptTransformContextMessages(undefined)).toBe(0);
+    });
+
     test('defaults agents to inline execution with companion settings available', async () => {
         const store = await importStore();
         const agent = store.createDefaultAgent();

@@ -80,6 +80,7 @@ import {
  * @property {boolean} promptTransformShowNotifications
  * @property {'rewrite'|'append'} promptTransformMode
  * @property {number} promptTransformMaxTokens
+ * @property {number} promptTransformContextMessages - Recent chat messages sent with a rewrite; 0 sends none
  */
 
 /**
@@ -1039,6 +1040,11 @@ export function normalizePromptTransformMaxTokens(value) {
     return Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(value)));
 }
 
+export function normalizePromptTransformContextMessages(value) {
+    const count = Math.trunc(Number(value));
+    return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
 export function normalizePreProcessMaxTokens(value) {
     if (!Number.isFinite(Number(value))) {
         return DEFAULT_AGENT_MAX_TOKENS;
@@ -1374,6 +1380,7 @@ export function createDefaultAgent() {
             promptTransformShowNotifications: true,
             promptTransformMode: 'rewrite',
             promptTransformMaxTokens: DEFAULT_AGENT_MAX_TOKENS,
+            promptTransformContextMessages: 0,
         },
         regexScripts: [],
         enabled: false,
@@ -1501,6 +1508,7 @@ export function normalizeAgent(rawAgent = {}) {
             promptTransformMaxTokens: Number.isFinite(Number(rawPostProcess.promptTransformMaxTokens))
                 ? Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(rawPostProcess.promptTransformMaxTokens)))
                 : defaults.postProcess.promptTransformMaxTokens,
+            promptTransformContextMessages: normalizePromptTransformContextMessages(rawPostProcess.promptTransformContextMessages),
         },
         regexScripts: Array.isArray(rawAgent.regexScripts)
             ? rawAgent.regexScripts.map(script => normalizeRegexScript(script ?? {}))

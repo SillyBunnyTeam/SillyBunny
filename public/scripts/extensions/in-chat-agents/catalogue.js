@@ -178,6 +178,22 @@ export function buildAgentFromTemplate(template, options = {}) {
     return agent;
 }
 
+function isRecord(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+// toolStates is merged by tool so that a tool the template adds keeps its default state.
+function mergeSavedSettings(templateSettings, savedSettings) {
+    const base = isRecord(templateSettings) ? templateSettings : {};
+    if (!isRecord(savedSettings)) return base;
+
+    const merged = { ...base, ...structuredClone(savedSettings) };
+    if (isRecord(base.toolStates) && isRecord(savedSettings.toolStates)) {
+        merged.toolStates = { ...base.toolStates, ...structuredClone(savedSettings.toolStates) };
+    }
+    return merged;
+}
+
 export function buildUpdatedAgentFromTemplate(agent, template, options = {}) {
     const updatedAgent = buildAgentFromTemplate(template, options);
     updatedAgent.id = agent.id;
@@ -186,6 +202,7 @@ export function buildUpdatedAgentFromTemplate(agent, template, options = {}) {
     updatedAgent.connectionProfile = typeof agent.connectionProfile === 'string' ? agent.connectionProfile : '';
     updatedAgent.modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride : '';
     updatedAgent.injection = { ...updatedAgent.injection, order: getAgentOrderValue(agent) };
+    updatedAgent.settings = mergeSavedSettings(updatedAgent.settings, agent.settings);
     updatedAgent.phaseLocked = false;
     return updatedAgent;
 }
