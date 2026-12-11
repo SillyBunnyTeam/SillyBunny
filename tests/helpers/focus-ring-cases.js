@@ -23,6 +23,8 @@ export const FREE = [
     { surface: 'settings.backend.presets', state: 'expanded', checks: [{ selector: 'a.note-link-span', name: 'help link in a select row' }] },
     { surface: 'settings.customize.interface', state: 'expanded', checks: [{ selector: '#movingui-preset-save-button', name: 'icon button in a select row' }] },
     { surface: 'settings.customize.extensions', state: 'detail-page', noFirefox: FIREFOX_NEVER_SETTLES, checks: [{ selector: '#expression_custom_add', name: 'button in a select row' }] },
+    // K-11: the accent swatches of Appearance draw the shared ring, round their own shape.
+    { surface: 'settings.customize.appearance', state: 'expanded', checks: [{ selector: '.sb-accent-preset', name: 'accent swatch' }] },
     // K-11: an editor's buttons draw the shared ring, though a reset for the editor's buttons sets `box-shadow: none`.
     { surface: 'editor.prompt', noFirefox: FIREFOX_NEVER_SETTLES, checks: [
         { selector: '.sb-prompt-dropdown', name: 'dropdown button', viewports: ['1440x900'] },
