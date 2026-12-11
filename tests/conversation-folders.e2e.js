@@ -608,6 +608,53 @@ inEngines(() => {
         });
     });
 
+    // The phone width turns the menus into sheets and the list into a page of its own, so the keys and the menu are tried there too.
+    test.describe('the keyboard routes for a move at a phone width', () => {
+        test.use({ viewport: { width: 390, height: 844 } });
+
+        test('Alt with an arrow key walks a row through the folders, keeps focus, announces each move, and a reload shows where it ended', async ({ page, baseURL }) => {
+            const { ids, made, persona } = await openFoldersList(page, baseURL, { folders: [{ name: 'Work' }, { name: 'Friends' }] });
+            const [work, friends] = folderKeys(ids);
+            await patchConversation(page, made.seraphina.conversationId, { favorite: true });
+            await expectNames(page, 'favorites', ['Seraphina']);
+
+            await rowNamed(page, 'Seraphina').locator(ITEM).focus();
+            await page.keyboard.press('Alt+ArrowDown');
+            await expectNames(page, work, ['Seraphina']);
+            await expect(rowNamed(page, 'Seraphina').locator(ITEM)).toBeFocused();
+            await expect(page.locator(STATUS)).toHaveText('Seraphina moved to Work');
+            await page.keyboard.press('Alt+ArrowDown');
+            await expectNames(page, friends, ['Seraphina']);
+            await expect(page.locator(STATUS)).toHaveText('Seraphina moved to Friends');
+            await expect(rowNamed(page, 'Seraphina').locator(ITEM)).toBeFocused();
+            await expect.poll(() => filedIn(page, persona, made.seraphina.conversationId)).toBe(ids[1]);
+
+            // Quick Image Gen asks about the browser-only settings of the first load on a second one, as it does not in a fresh test.
+            await page.addInitScript(() => window.localStorage.clear());
+            await reloadApp(page);
+            await openConversationList(page);
+            await expectNames(page, friends, ['Seraphina']);
+        });
+
+        test('Shift+F10 opens the menu of a row as a sheet, and Move to Folder files the row by keys alone, with focus back on it', async ({ page, baseURL }) => {
+            const { ids, made, persona } = await openFoldersList(page, baseURL, { folders: [{ name: 'Work' }] });
+
+            await rowNamed(page, 'Seraphina').locator(ITEM).focus();
+            await page.keyboard.press('Shift+F10');
+            await expect(page.locator('.sb-action-sheet')).toBeVisible();
+            await page.getByRole('menuitem', { name: 'Move to Folder…' }).focus();
+            await page.keyboard.press('Enter');
+            await expect(page.getByRole('menuitemradio', { name: 'No Folder' })).toBeFocused();
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('Enter');
+
+            await expectNames(page, folderKeys(ids)[0], ['Seraphina']);
+            await expect(rowNamed(page, 'Seraphina').locator(ITEM)).toBeFocused();
+            await expect(page.locator(STATUS)).toHaveText('Seraphina moved to Work');
+            await expect.poll(() => filedIn(page, persona, made.seraphina.conversationId)).toBe(ids[0]);
+        });
+    });
+
     test.describe('moving a row into a folder by touch on a phone', () => {
         test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
