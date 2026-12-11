@@ -10,7 +10,7 @@
 
 ## Upstream slash commands and the explicit-save editor draft
 
-- **Rule:** An upstream slash command that changes a group (`/member-up`, `/member-remove`) acts on `selected_group`, writes the live group and saves it, as `runGroupMemberCommand` does. It never reads `editorDraft`, `openGroupId` or the editor's member actions.
+- **Rule:** An upstream slash command that changes a group (`/member-up`, `/member-remove`) acts on `selected_group`, writes the live group and saves it, as `runGroupMemberCommand` does. It never targets the draft, `openGroupId` or the editor's member actions; an editor that owns the group adopts the saved change.
 - **Why:** The draft changes nothing until the user saves it. `openGroupId` is null after a list click, and after a group switch it names the other group.
 - **Guard:** partial: `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group), `tests/group-editor-member-lists.e2e.js` (a saved reorder); the other group commands have no test.
 
@@ -52,9 +52,9 @@
 
 ## Adopting an upstream control into a row
 
-- **Rule:** A row that adopts an upstream control (`adoptEditorFields`) keeps its id, name, classes and listeners, and gives the id of each node it removes (`#first_message_div`) to the replacement. Call upstream's own handler for a change. Read late-bound values when used, and catch the error.
+- **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps its id, name, classes and listeners, and gives the id of each node it removes (`#first_message_div`) to the replacement. Call upstream's own handler. Read late-bound values when used (`getContext()` throws at start-up).
 - **Why:** Extensions read the original node and anchor to its ids. A copy goes out of step, and a throw at mount leaves the editor half built.
-- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, classes, listeners kept; a removed header's id moves), `tests/character-editor-rendering.e2e.js` (both header ids exist); no test makes `getContext()` throw
+- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, classes, listeners kept; a removed header's id moves), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler), `tests/character-editor-rendering.e2e.js` (both header ids exist); no test makes `getContext()` throw
 
 ## Fields that upstream keeps as textareas
 
