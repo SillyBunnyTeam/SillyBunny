@@ -16,7 +16,7 @@ import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
 import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
@@ -612,7 +612,7 @@ export function mountPersonaEditor(container) {
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
         getAllKeys: () => entries, range: true, iconOnlyAtNarrow: true,
         canEnter: () => !bulkBusy && allIds.length > 0,
-        openRowMenu: (row, how) => openPersonaMenu(rowMenuTrigger(row), row.dataset.avatarId, how),
+        openRowMenu: (row, how) => openPersonaMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveSelectedToFolder(selectionBar.querySelector('[data-action-id="folder"]'), existingSelected(keys)) },
             { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected)) },

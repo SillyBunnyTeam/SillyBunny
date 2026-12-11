@@ -20,7 +20,7 @@ import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { createListPagination } from './sillybunny-editor/list-pagination.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
@@ -1076,7 +1076,7 @@ export function mountWorldInfoEditor(container) {
         rowSelector: '.sb-wi-row', getKey: row => row.dataset.uid, keySourceSelector: '.sb-wi-grip',
         getAllKeys: () => pagination.slice(entries).map(entry => String(entry.uid)),
         canEnter: () => Boolean(state.name && Object.keys(state.data?.entries ?? {}).length),
-        openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(rowMenuTrigger(row), row.dataset.uid, how); },
+        openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
         actions: [
             { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction(uids => setEntryEnabled(uids, true))) },

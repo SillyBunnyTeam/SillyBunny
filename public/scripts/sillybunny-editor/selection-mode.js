@@ -57,10 +57,10 @@ function isVisibleFocusTarget(element) {
  * The control a row's menu opens from: the row's ⋮ button while it is shown, otherwise the row itself (a list that sits beside an open
  * detail pane hides the button), so that the menu has a visible trigger to anchor to and to give the focus back to.
  * @param {HTMLElement} row
- * @param {string} [selector]
+ * @param {string} selector
  * @returns {HTMLElement}
  */
-export function rowMenuTrigger(row, selector = '[aria-haspopup="menu"]') {
+function rowMenuTrigger(row, selector) {
     const button = [...row.querySelectorAll(selector)].find(candidate => candidate instanceof HTMLElement && candidate.getClientRects().length > 0);
     return button ?? row;
 }
@@ -88,9 +88,12 @@ export function rowMenuTrigger(row, selector = '[aria-haspopup="menu"]') {
  * @param {(count: number) => string} [options.title]
  * @param {string} [options.selectAllLabel] Defaults to the existing Select All label.
  * @param {() => boolean} [options.canEnter] Whether gestures or enter() may start selection.
- * @param {(row: HTMLElement, how: { point: { x: number, y: number }|null, keyboard: boolean }) => void} [options.openRowMenu] Opens the
- * menu of a row (the one behind its ⋮ button). The secondary click, the Menu key and Shift+F10 on a row call it and never start
- * selection: selection starts from a long press, from the check box, and from the Select item of that menu (`menuItem()`).
+ * @param {string} [options.rowMenuSelector='[aria-haspopup="menu"]'] The ⋮ button of a row, which its menu opens from while it is shown.
+ * @param {(row: HTMLElement, how: { point: { x: number, y: number }|null, keyboard: boolean, trigger: HTMLElement, trackTrigger: boolean }) => void} [options.openRowMenu]
+ * Opens the menu of a row (the one behind its ⋮ button). The secondary click, the Menu key and Shift+F10 on a row call it and never start
+ * selection: selection starts from a long press, from the check box, and from the Select item of that menu (`menuItem()`). `how` is
+ * what the action menu takes for the way it was asked: `trigger` is the row's ⋮ button while it is shown and else the row, and
+ * `trackTrigger` is false for the row, which is no control to mark as expanded.
  * A list whose rows have no menu leaves it out, and the same three gestures start selection with that row (DESIGN.md, Selection Mode).
  * @param {(keys: string[]) => void|null} [options.onChange=null]
  * @param {() => void|null} [options.onExit=null]
@@ -118,6 +121,7 @@ export function createSelectionMode({
     selectAllLabel = t`Select All`,
     canEnter = () => true,
     openRowMenu = null,
+    rowMenuSelector = '[aria-haspopup="menu"]',
     onChange = null,
     onExit = null,
     headerSlots = null,
@@ -578,6 +582,11 @@ export function createSelectionMode({
     const KEY_CONTEXTMENU_MS = 400;
     const TEXT_ENTRY_SELECTOR = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"])';
 
+    function openMenuOf(row, point, keyboard) {
+        const trigger = rowMenuTrigger(row, rowMenuSelector);
+        openRowMenu(row, { point, keyboard, trigger, trackTrigger: trigger !== row });
+    }
+
     /** Whether this `contextmenu` event comes from the touch press that was already answered. A mouse event never does. */
     function endsTouchPress(event, now) {
         // Chromium and Firefox name the device. Where an engine does not, the time since the last touch stands in.
@@ -600,7 +609,7 @@ export function createSelectionMode({
             return;
         }
         // A list with no menu on its rows starts selection with this row, which is what its secondary click does.
-        if (openRowMenu) openRowMenu(row, { point: { x: event.clientX, y: event.clientY }, keyboard: false });
+        if (openRowMenu) openMenuOf(row, { x: event.clientX, y: event.clientY }, false);
         else enter(keyFromRow(row), row);
     }
 
@@ -617,7 +626,7 @@ export function createSelectionMode({
         event.preventDefault();
         event.stopPropagation();
         lastMenuKeyAt = Date.now();
-        if (openRowMenu) openRowMenu(row, { point: null, keyboard: true });
+        if (openRowMenu) openMenuOf(row, null, true);
         else enter(keyFromRow(row), row);
     }
 

@@ -2,7 +2,7 @@ import { t } from '../../i18n.js';
 import { openActionMenu } from '../../sillybunny-action-menu.js';
 import { bindListFocus } from '../list-focus.js';
 import { createListSearch } from '../list-search.js';
-import { createSelectionMode, rowMenuTrigger } from '../selection-mode.js';
+import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
 // The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
@@ -214,6 +214,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
         },
         actionBar: selectionBar,
         openRowMenu: (row, how) => rowMenus.get(row)?.(how),
+        rowMenuSelector: '.attachmentRowMenu',
         actions: [
             { id: 'disable', label: t`Disable`, icon: 'fa-solid fa-comment-slash', onActivate: () => clickBulk('Disable') },
             { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-comment', onActivate: () => clickBulk('Enable') },
@@ -310,7 +311,7 @@ export function decorateDataBankRow(row, { view, actions }) {
     const openMenu = (how = {}) => {
         const select = activeSelection?.menuItem(row);
         openActionMenu({
-            trigger: how.point || how.keyboard ? rowMenuTrigger(row, '.attachmentRowMenu') : overflow,
+            trigger: how.trigger ?? overflow,
             title: row.querySelector('.attachmentListItemName')?.textContent?.trim() || t`Menu`,
             sections: [...(select ? [{ items: [select] }] : []), { items: actionItems.filter(item => !item.danger) }, { items: actionItems.filter(item => item.danger) }],
             bounds: row.closest('.sb-dialog'),

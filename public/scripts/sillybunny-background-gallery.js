@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 import { haptic } from './sillybunny-haptics.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { animateFolderBody, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
@@ -174,7 +174,7 @@ function moveTo(trigger, keys, after = () => {}) {
     });
 }
 
-function openBackgroundMenu(trigger, file, { keyboard = false, point = null } = {}) {
+function openBackgroundMenu(trigger, file, { keyboard = false, point = null, trackTrigger = true } = {}) {
     const locked = hooks.isLocked(file);
     const cell = trigger.closest('.bg_example');
     const select = cell ? selection?.menuItem(cell) : null;
@@ -183,6 +183,7 @@ function openBackgroundMenu(trigger, file, { keyboard = false, point = null } = 
         title: friendlyName(file),
         keyboard,
         point,
+        trackTrigger,
         sections: [
             ...(select ? [{ items: [select] }] : []),
             { items: [
@@ -910,7 +911,7 @@ async function start() {
         root: drawer, list: container, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.bg_example', getKey: row => row.getAttribute('bgfile'),
         rowLabel: row => friendlyName(row.getAttribute('bgfile') ?? ''),
-        range: true, iconOnlyAtNarrow: true,
+        range: true, iconOnlyAtNarrow: true, rowMenuSelector: '.sb-bg-cell-menu',
         // The gallery sits in a scrolling page, so the header that appears at its top is brought into view with the selection.
         onChange: () => {
             if (!selection?.isActive || selectionShown) return;
@@ -923,7 +924,7 @@ async function start() {
             syncFolderRows();
         },
         canEnter: () => !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
-        openRowMenu: (cell, how) => openBackgroundMenu(rowMenuTrigger(cell, '.sb-bg-cell-menu'), cell.getAttribute('bgfile'), how),
+        openRowMenu: (cell, how) => openBackgroundMenu(how.trigger, cell.getAttribute('bgfile'), how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveTo(selectionBar.querySelector('[data-action-id="folder"]'), keys, () => selection.exit()) },
             { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },

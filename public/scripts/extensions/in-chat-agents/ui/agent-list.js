@@ -6,7 +6,7 @@ import { createListSearch } from '../../../sillybunny-editor/list-search.js';
 import { createSearchEntry } from '../../../sillybunny-editor/search-entry.js';
 import { createStatusPage } from '../../../sillybunny-editor/status-page.js';
 import { createBanner } from '../../../sillybunny-editor/banner.js';
-import { createSelectionMode, rowMenuTrigger } from '../../../sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from '../../../sillybunny-editor/selection-mode.js';
 import { registerEditorNavigation, confirmEditorLeave } from '../../../sillybunny-editor/navigation.js';
 import { objectNavigation } from '../../../sillybunny-editor/object-navigation.js';
 import { closePicker, isPickerOpen, openPicker } from '../../../sillybunny-editor/picker.js';
@@ -698,7 +698,7 @@ export function mountAgentsPanel(column) {
         getKey: row => getAgentSelectionKey(row.dataset.sbListKey), getAllKeys: () => getAgentSelectionKeys(model),
         header: selectionHeader, actionBar, title: count => t`${count} selected`, selectAllLabel: t`Select All`,
         canEnter: () => !bulkBusy && !shell.isOpen, iconOnlyAtNarrow: true,
-        openRowMenu: (row, how) => openRowMenu(row, rowMenuTrigger(row), how),
+        openRowMenu: (row, how) => openRowMenu(row, how.trigger, how),
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction('on')) },
             { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(() => bulkAction('off')) },

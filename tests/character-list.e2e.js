@@ -1535,6 +1535,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     test(`the secondary click, the Menu key and Shift+F10 on a row open its menu, whose Select item starts the selection, and Escape returns the focus to the row at ${viewport.width}px`, async ({ page }) => {
         await prepareList(page, viewport);
         const row = listRows(page, 'characters').first();
+        await expect(row.getByRole('button', { name: /^Actions for/ })).toHaveAttribute('aria-haspopup', 'menu');
         await expectRowMenuStartsSelection(page, { row, root: list(page) });
         await expect(list(page).locator('.sb-selection-title')).toHaveText('1 selected');
         await page.keyboard.press('Escape');

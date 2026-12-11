@@ -10,7 +10,7 @@ import { openDialog, createIconButton } from './sillybunny-editor/dialog.js';
 import { announceReorder, LONG_LIST, reorderMenuItems } from './sillybunny-editor/reorder-menu.js';
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import * as settingsFolderStore from './sillybunny-folders.js';
 import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, openFolderNamePopover, parseFolderName } from './sillybunny-editor/folder-popovers.js';
@@ -624,7 +624,7 @@ export function createFolderManager(scope, adapter) {
                 canEnter: () => !bulkBusy && store.getFolders(scope).length > 0,
                 openRowMenu: (row, how) => {
                     const folder = store.getFolders(scope).find(candidate => candidate.id === row.dataset.folderId);
-                    if (folder) folderMenu(rowMenuTrigger(row), folder, how);
+                    if (folder) folderMenu(how.trigger, folder, how);
                 },
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },

@@ -7,7 +7,7 @@ import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { attachTagFilterMenu } from './sillybunny-editor/tag-filter-menu.js';
 import { closePicker, isPickerOpen } from './sillybunny-editor/picker.js';
@@ -100,9 +100,10 @@ function run(action) {
     Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error?.message ?? String(error)));
 }
 
-function actionButton(label, glyph, action) {
+function actionButton(label, glyph, action, { menu = false } = {}) {
     const button = node('button', 'ds-entity-row__button');
     button.type = 'button';
+    if (menu) button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-label', label);
     button.title = label;
     button.append(icon(glyph));
@@ -428,7 +429,7 @@ function createRowEntry(entry, actionHandlers) {
         activation: 'activate',
         suffix: [
             actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row))),
-            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row))),
+            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row)), { menu: true }),
         ],
     });
     ({ row } = factory);
@@ -1221,7 +1222,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             canEnter: () => !bulkBusy && state.selectableKeys.length > 0,
             openRowMenu: (row, how) => {
                 const entry = rowEntry(row);
-                if (entry) openRowMenu(rowMenuTrigger(row), entry, how);
+                if (entry) openRowMenu(how.trigger, entry, how);
             },
             actions,
             onChange: decorateSelection,

@@ -21,8 +21,6 @@ const BATCH_SIZE = 50;
 let createListShowMore = null;
 /** @type {typeof import('./sillybunny-editor/selection-mode.js').createSelectionMode|null} */
 let createSelectionMode = null;
-/** @type {typeof import('./sillybunny-editor/selection-mode.js').rowMenuTrigger|null} */
-let rowMenuTrigger = null;
 let activeManager = null;
 let opening = null;
 let refreshQueued = false;
@@ -99,7 +97,7 @@ export function updateTagColors(tag, root = document) {
 
 /** The Show More row and the selection mode are only needed once the dialog opens, so their modules stay out of the startup graph. */
 export async function loadTagManagerModules() {
-    [{ createListShowMore }, { createSelectionMode, rowMenuTrigger }] = await Promise.all([
+    [{ createListShowMore }, { createSelectionMode }] = await Promise.all([
         import('./sillybunny-editor/list-show-more.js'),
         import('./sillybunny-editor/selection-mode.js'),
     ]);
@@ -341,7 +339,7 @@ export function createTagManager(adapter) {
 
     function openRowMenu(row, how) {
         const tag = getState().tags.find(candidate => candidate.id === row.id);
-        if (tag) openMenu(rowMenuTrigger(row), rowSections(tag, row), tag.name, how);
+        if (tag) openMenu(how.trigger, rowSections(tag, row), tag.name, how);
     }
 
     function move(tag, direction) {

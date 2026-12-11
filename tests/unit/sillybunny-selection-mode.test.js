@@ -521,7 +521,7 @@ describe('selection mode', () => {
 
             expect(event.defaultPrevented).toBe(true);
             expect(openRowMenu).toHaveBeenCalledTimes(1);
-            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: { x: 31, y: 47 }, keyboard: false });
+            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: { x: 31, y: 47 }, keyboard: false, trigger: rows[1], trackTrigger: false });
             expect(selection.isActive).toBe(false);
         });
 
@@ -537,8 +537,8 @@ describe('selection mode', () => {
             expect(shiftF10.defaultPrevented).toBe(true);
             expect(following.defaultPrevented).toBe(true);
             expect(openRowMenu.mock.calls).toEqual([
-                [rows[0], { point: null, keyboard: true }],
-                [rows[2], { point: null, keyboard: true }],
+                [rows[0], { point: null, keyboard: true, trigger: rows[0], trackTrigger: false }],
+                [rows[2], { point: null, keyboard: true, trigger: rows[2], trackTrigger: false }],
             ]);
             expect(selection.isActive).toBe(false);
         });
@@ -558,6 +558,22 @@ describe('selection mode', () => {
             expect(openRowMenu).not.toHaveBeenCalled();
         });
 
+        test('the menu opens from the row\'s menu button while it is shown, and marks only a button as expanded', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu, rowMenuSelector: '.more' });
+            const more = document.createElement('button');
+            more.className = 'more';
+            rows[1].append(more);
+            // A hidden button (a list beside an open detail pane) has no box, and the row stands in for it.
+            contextmenu(rows[1]);
+            expect(openRowMenu.mock.calls[0][1].trigger).toBe(rows[1]);
+            expect(openRowMenu.mock.calls[0][1].trackTrigger).toBe(false);
+            jest.spyOn(more, 'getClientRects').mockReturnValue([{}]);
+            contextmenu(rows[1]);
+            expect(openRowMenu.mock.calls[1][1].trigger).toBe(more);
+            expect(openRowMenu.mock.calls[1][1].trackTrigger).toBe(true);
+        });
+
         test('a button in the row opens the row menu from the keyboard', () => {
             const openRowMenu = jest.fn();
             const { rows } = makeSelection({ openRowMenu });
@@ -566,7 +582,7 @@ describe('selection mode', () => {
 
             keydown(button, 'ContextMenu');
 
-            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: null, keyboard: true });
+            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: null, keyboard: true, trigger: rows[1], trackTrigger: false });
         });
 
         test('while selection is active a secondary click and the menu keys open nothing', () => {

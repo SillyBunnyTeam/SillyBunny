@@ -22,7 +22,7 @@ import { announceReorder, reorderMenuItems } from './sillybunny-editor/reorder-m
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
 import { createListHeader } from './sillybunny-editor/list-header.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
-import { createSelectionMode, rowMenuTrigger } from './sillybunny-editor/selection-mode.js';
+import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { createCheckRow, releaseRowIds } from './sillybunny-editor/rows.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -1131,7 +1131,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         canEnter: () => !bulkBusy && !shell.isOpen && !textCompletionView(),
         openRowMenu: (row, how) => {
             const prompt = promptFor(row.dataset.promptId);
-            if (prompt) promptMenu(rowMenuTrigger(row), prompt, Boolean(row.closest('.sb-prompt-available')), how);
+            if (prompt) promptMenu(how.trigger, prompt, Boolean(row.closest('.sb-prompt-available')), how);
         },
         actions: [
             { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => void bulkAction('on') },

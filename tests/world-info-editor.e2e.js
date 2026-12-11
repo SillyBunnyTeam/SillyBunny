@@ -660,6 +660,24 @@ test.describe('World Info editor on mobile', () => {
 test.describe('World Info selection mode', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
+    test('a row that stands in for a hidden menu button is no control: it keeps no aria-expanded after its menu closes at 1440px', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const editor = await openBook(page);
+        await row(editor, 'Alpha').click();
+        await expect(editor.locator('.sb-wi-entry')).toBeVisible();
+        const other = row(editor, 'Beta');
+        // Beside an open detail pane the rows hide their menu button, so the menu opens from the row.
+        await expect(other.locator('.sb-wi-row-menu')).toBeHidden();
+        await other.click({ button: 'right' });
+        await expect(page.getByRole('menuitem', { name: 'Select', exact: true })).toBeVisible();
+        await expect(other).not.toHaveAttribute('aria-expanded', /.*/);
+        await expect(other).not.toHaveAttribute('aria-controls', /.*/);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menuitem', { name: 'Select', exact: true })).toBeHidden();
+        await expect(other).not.toHaveAttribute('aria-expanded', /.*/);
+        await expect(other).not.toHaveAttribute('aria-controls', /.*/);
+    });
+
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         test(`the secondary click, the Menu key and Shift+F10 on an entry open its menu, whose Select item starts selection with that entry at ${viewport.width}px`, async ({ page }) => {
             await page.setViewportSize(viewport);
