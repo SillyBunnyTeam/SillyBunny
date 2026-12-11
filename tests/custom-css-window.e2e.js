@@ -243,6 +243,40 @@ for (const viewport of VIEWPORTS) {
             }
         });
 
+        test('a button that an extension removes from #CustomCSS-block > h4 stays removed, while the Window is open or closed', async ({ page, baseURL }) => {
+            await loadSettings(page, baseURL);
+            await page.evaluate(() => {
+                for (const name of ['qa-keep-trigger', 'qa-gone-open-trigger', 'qa-gone-closed-trigger']) {
+                    const button = document.createElement('span');
+                    button.className = `menu_button menu_button_icon fa-solid fa-list-check ${name}`;
+                    document.querySelector('#CustomCSS-block > h4').append(button);
+                }
+            });
+            const panel = await openAppearance(page);
+            const buttons = name => page.locator(`.${name}`);
+
+            // Removed while the Window is closed: the buttons wait in the hidden home of the editor.
+            await page.evaluate(() => document.querySelector('.qa-gone-closed-trigger').remove());
+            await openWindow(page, panel);
+            const header = cssWindow(page).locator('.sb-dialog__header-end');
+            await expect(header.locator('.qa-keep-trigger')).toBeVisible();
+            await expect(buttons('qa-gone-closed-trigger')).toHaveCount(0);
+
+            // Removed while the Window is open.
+            await page.evaluate(() => document.querySelector('.qa-gone-open-trigger').remove());
+            await expect(buttons('qa-gone-open-trigger')).toHaveCount(0);
+
+            await page.keyboard.press('Escape');
+            await expect(cssWindow(page)).toHaveCount(0);
+            await expect(buttons('qa-gone-open-trigger')).toHaveCount(0);
+            await expect(buttons('qa-gone-closed-trigger')).toHaveCount(0);
+            await cssRow(panel).click();
+            await expect(cssWindow(page).locator('.sb-dialog__header-end .qa-keep-trigger')).toBeVisible();
+            await expect(buttons('qa-gone-open-trigger')).toHaveCount(0);
+            await expect(buttons('qa-gone-closed-trigger')).toHaveCount(0);
+            await expect(cssWindow(page).locator('.sb-dialog__header-end #custom_css_save_state')).toBeVisible();
+        });
+
         test('with no extension, the compatibility h4 of #CustomCSS-block stays hidden and the Window header holds only its own controls', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
             await expect(page.locator('#CustomCSS-block > h4')).toHaveCount(1);
