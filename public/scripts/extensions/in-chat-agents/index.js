@@ -1237,7 +1237,7 @@ async function updateAgentFromSourceTemplate(agent) {
     const templateVersion = getTemplateVersionValue(template);
     // SillyBunny: template updates use an explicit affirmative action label.
     const result = await new Popup(
-        `Update "${escapeHtml(agent.name || template.name)}" from template v${escapeHtml(agentVersion)} to v${escapeHtml(templateVersion)}? Enabled state, quick toggle pin, order, and profile overrides will be kept.`,
+        `Update "${escapeHtml(agent.name || template.name)}" from template v${escapeHtml(agentVersion)} to v${escapeHtml(templateVersion)}? Enabled state, quick toggle pin, order, profile overrides, and settings will be kept.`,
         POPUP_TYPE.CONFIRM,
         '',
         { tier: 'alert', title: t`Update Agent`, okButton: t`Update` },
@@ -1268,7 +1268,7 @@ async function updateAllAgentsFromSourceTemplates() {
         .join('');
     // SillyBunny: bulk template updates use an explicit affirmative action label.
     const result = await new Popup(
-        `Update ${outdatedAgents.length} agent(s) to their latest templates? Enabled state, quick toggle pin, order, and profile overrides will be kept.<ul class="ica--update-all-list">${names}</ul>`,
+        `Update ${outdatedAgents.length} agent(s) to their latest templates? Enabled state, quick toggle pin, order, profile overrides, and settings will be kept.<ul class="ica--update-all-list">${names}</ul>`,
         POPUP_TYPE.CONFIRM,
         '',
         { tier: 'alert', allowVerticalScrolling: true, title: t`Update All Agents`, okButton: t`Update` },
