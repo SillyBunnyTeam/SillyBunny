@@ -49,7 +49,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `src/endpoints/**`, `src/route-errors.js`, `src/endpoints/data-maid.js`, `src/middleware/validateFileName.js` | [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) |
 | `src/endpoints/characters.js`, `src/external-media-import.js`, `src/png/extract.js`, `src/jimp-safe.js`, `src/provider-image-download.js`, `src/provider-url-validation.js` | [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) |
 | Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
-| `src/file-stamp.js`, `src/chat-file-lock.js`, `src/chat-backup-store.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
+| `src/file-stamp.js`, `src/chat-file-lock.js`, `src/chat-backup-store.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/conversation-store.js`, `src/endpoints/chats.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
 | `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
 | `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
 | `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
@@ -102,7 +102,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (16): request fields, paths, response types, route errors, limits, Data Maid scans
 - [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (7): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
-- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (8): stat stamps, file locks, derived indexes, thumbnails
+- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (10): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
@@ -126,7 +126,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (6): popovers, pickers, glyph boxes, context-menu key, secondary click
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
-- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (16): adopted controls, hover text, extension rows, sprites
+- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (17): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (12): row handlers, keyboard moves, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (7): label checker, locale keys, placeholders, button forms

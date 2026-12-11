@@ -105,6 +105,25 @@ export function getEntityLastChat(userRoot, id) {
     return sidecar.read(userRoot).store.characters.entries[id];
 }
 
+function isLastChatUnchanged(userRoot, id, normalizedChatName) {
+    const cachedStore = sidecar.readCachedIfExists(userRoot);
+    if (!cachedStore) {
+        return false;
+    }
+    const current = cachedStore.characters.entries[id];
+    return (Boolean(normalizedChatName) && current === normalizedChatName)
+        || (!normalizedChatName && current === undefined);
+}
+
+function applySetLastChat(scope, id, normalizedChatName) {
+    if (normalizedChatName) {
+        scope.entries[id] = normalizedChatName;
+    } else {
+        delete scope.entries[id];
+    }
+    return normalizedChatName;
+}
+
 /**
  * Records the chat a character most recently had open.
  * @param {string} userRoot User data root.
@@ -118,26 +137,19 @@ export function setEntityLastChat(userRoot, id, chatName) {
     }
 
     const normalizedChatName = normalizeChatName(chatName);
-    const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const current = cachedStore.characters.entries[id];
-        if ((normalizedChatName && current === normalizedChatName) || (!normalizedChatName && current === undefined)) {
-            return normalizedChatName;
-        }
+    if (isLastChatUnchanged(userRoot, id, normalizedChatName)) {
+        return normalizedChatName;
     }
 
-    return updateStore(userRoot, (scope) => {
-        if (normalizedChatName) {
-            scope.entries[id] = normalizedChatName;
-        } else {
-            delete scope.entries[id];
-        }
-        return normalizedChatName;
-    });
+    return updateStore(userRoot, scope => applySetLastChat(scope, id, normalizedChatName));
 }
 
 /**
  * Non-blocking async counterpart to setEntityLastChat using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {string} id Avatar filename.
+ * @param {string} chatName Chat filename without its extension.
+ * @returns {Promise<string>} Persisted chat name.
  */
 export async function setEntityLastChatAsync(userRoot, id, chatName) {
     if (typeof id !== 'string' || !id) {
@@ -145,22 +157,20 @@ export async function setEntityLastChatAsync(userRoot, id, chatName) {
     }
 
     const normalizedChatName = normalizeChatName(chatName);
-    const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const current = cachedStore.characters.entries[id];
-        if ((normalizedChatName && current === normalizedChatName) || (!normalizedChatName && current === undefined)) {
-            return normalizedChatName;
-        }
+    if (isLastChatUnchanged(userRoot, id, normalizedChatName)) {
+        return normalizedChatName;
     }
 
-    return updateStoreAsync(userRoot, (scope) => {
-        if (normalizedChatName) {
-            scope.entries[id] = normalizedChatName;
-        } else {
-            delete scope.entries[id];
-        }
-        return normalizedChatName;
-    });
+    return updateStoreAsync(userRoot, scope => applySetLastChat(scope, id, normalizedChatName));
+}
+
+function applyPrepareMove(scope, oldId, newId, fallback) {
+    const chatName = normalizeChatName(scope.entries[oldId]) || normalizeChatName(fallback);
+    delete scope.entries[oldId];
+    if (chatName) {
+        scope.entries[newId] = chatName;
+    }
+    return chatName || undefined;
 }
 
 /**
@@ -176,14 +186,29 @@ export function prepareEntityLastChatMove(userRoot, oldId, newId, fallback) {
         throw new TypeError('Entity last-chat moves require non-empty string IDs.');
     }
 
-    return updateStore(userRoot, (scope) => {
-        const chatName = normalizeChatName(scope.entries[oldId]) || normalizeChatName(fallback);
-        delete scope.entries[oldId];
-        if (chatName) {
-            scope.entries[newId] = chatName;
-        }
-        return chatName || undefined;
-    });
+    return updateStore(userRoot, scope => applyPrepareMove(scope, oldId, newId, fallback));
+}
+
+/**
+ * Non-blocking async counterpart to prepareEntityLastChatMove using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {string} oldId Previous avatar filename.
+ * @param {string} newId New avatar filename.
+ * @param {string} [fallback] Chat name to adopt when the old ID was not indexed.
+ * @returns {Promise<string|undefined>} Chat name assigned to the new ID.
+ */
+export async function prepareEntityLastChatMoveAsync(userRoot, oldId, newId, fallback) {
+    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
+        throw new TypeError('Entity last-chat moves require non-empty string IDs.');
+    }
+
+    return updateStoreAsync(userRoot, scope => applyPrepareMove(scope, oldId, newId, fallback));
+}
+
+function applyRemove(scope, id) {
+    const chatName = scope.entries[id];
+    delete scope.entries[id];
+    return chatName;
 }
 
 /**
@@ -197,25 +222,36 @@ export function removeEntityLastChat(userRoot, id) {
         throw new TypeError('Entity last-chat removal requires a non-empty string ID.');
     }
 
-    return updateStore(userRoot, (scope) => {
-        const chatName = scope.entries[id];
-        delete scope.entries[id];
-        return chatName;
-    });
+    return updateStore(userRoot, scope => applyRemove(scope, id));
+}
+
+/**
+ * Non-blocking async counterpart to removeEntityLastChat using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {string} id Avatar filename.
+ * @returns {Promise<string|undefined>} Removed chat name.
+ */
+export async function removeEntityLastChatAsync(userRoot, id) {
+    if (typeof id !== 'string' || !id) {
+        throw new TypeError('Entity last-chat removal requires a non-empty string ID.');
+    }
+
+    return updateStoreAsync(userRoot, scope => applyRemove(scope, id));
 }
 
 /**
  * Merges metadata from an account import without dropping concurrent local writes.
  * @param {string} userRoot User data root.
  * @param {string|Buffer|object} value Imported metadata.
+ * @returns {Promise<void>}
  */
-export function importEntityLastChat(userRoot, value) {
+export async function importEntityLastChat(userRoot, value) {
     const parsed = typeof value === 'string' || Buffer.isBuffer(value)
         ? JSON.parse(value.toString())
         : value;
     const importedStore = normalizeStore(parsed);
 
-    sidecar.replace(userRoot, (current) => {
+    await sidecar.replaceAsync(userRoot, (current) => {
         for (const [id, chatName] of Object.entries(current.characters.entries)) {
             if (!Object.hasOwn(importedStore.characters.entries, id)) {
                 importedStore.characters.entries[id] = chatName;

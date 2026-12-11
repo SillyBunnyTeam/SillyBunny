@@ -1027,6 +1027,7 @@ export async function importScriptModule(options = {}) {
             replaceItemizedPromptText: jest.fn(),
             saveItemizedPrompts: jest.fn(async () => {}),
             swapItemizedPrompts: jest.fn(),
+            trimItemizedPrompts: jest.fn(list => list),
         },
         'scripts/system-messages.js': {
             getSystemMessageByType: jest.fn(() => null),

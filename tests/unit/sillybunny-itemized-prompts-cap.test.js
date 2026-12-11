@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const store = new Map();
@@ -86,10 +85,15 @@ describe('itemized prompts kept per chat', () => {
         expect(itemized.findItemizedPromptSet(itemized.itemizedPrompts, 1)).toBeUndefined();
     });
 
-    test('Generate() trims the set list at the same bound', () => {
-        const scriptSource = readFileSync(new URL('../../public/script.js', import.meta.url), 'utf8');
+    test('trimItemizedPrompts trims a list in place only when it exceeds MAX_ITEMIZED_PROMPTS', () => {
+        const atLimit = makeSets(itemized.MAX_ITEMIZED_PROMPTS);
+        expect(itemized.trimItemizedPrompts(atLimit)).toBe(atLimit);
+        expect(atLimit).toHaveLength(itemized.MAX_ITEMIZED_PROMPTS);
 
-        expect(scriptSource).toContain(`itemizedPrompts.length > ${itemized.MAX_ITEMIZED_PROMPTS}`);
-        expect(scriptSource).toContain(`itemizedPrompts.splice(0, itemizedPrompts.length - ${itemized.MAX_ITEMIZED_PROMPTS})`);
+        const oversized = makeSets(itemized.MAX_ITEMIZED_PROMPTS + 12);
+        itemized.trimItemizedPrompts(oversized);
+        expect(oversized).toHaveLength(itemized.MAX_ITEMIZED_PROMPTS);
+        expect(oversized[0].mesId).toBe(12 * 2 + 1);
+        expect(oversized.at(-1).mesId).toBe((itemized.MAX_ITEMIZED_PROMPTS + 11) * 2 + 1);
     });
 });

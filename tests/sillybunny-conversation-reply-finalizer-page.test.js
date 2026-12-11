@@ -154,6 +154,8 @@ describe('the finalizer of this page', () => {
 
         await data.loadChat(ADDRESS);
         await settle();
+        await data.flush();
+        await settle();
 
         expect(data.chat(ADDRESS).messages.map(message => message.id)).toEqual(['main-0', 'main-1', `${pending.id}.0`]);
         expect(afterIncomingMessage).toHaveBeenCalledTimes(1);

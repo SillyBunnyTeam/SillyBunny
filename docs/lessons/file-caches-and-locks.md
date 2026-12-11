@@ -1,6 +1,6 @@
 # File caches, derived indexes and locks
 
-**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
+**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`, `src/conversation-store.js`, `src/endpoints/chats.js`.
 
 ## Caches keyed on a file's stat use a settled stamp
 
@@ -16,9 +16,21 @@
 
 ## Chat-file locks in synchronous sections
 
-- **Rule:** Hold `acquireChatFileLock()` only in a section with no `await`. Lock the folder of the conversation, not conversation.json.
-- **Why:** The lock is not reentrant: the same process that asks again gets `ELOCKED` at once. A lock beside a file inside the folder goes with the folder when a deleter removes it.
-- **Guard:** partial: `tests/conversation-folders-store.test.js` (`ELOCKED` while the path is held). Nothing checks for an `await` inside a lock.
+- **Rule:** Hold `acquireChatFileLock()` only without `await`, and lock the conversation folder, not conversation.json. Async routes use `withChatFileLockAsync()` or `*Async` sidecar helpers, and `lockFileSync()` fast-fails with `ELOCKED` if an in-process async lock owns the path.
+- **Why:** Reentering a sync lock throws `ELOCKED`, waiting in `Atomics.wait` on an async holder deadlocks for 5 s, and an inner lock goes with a deleted folder.
+- **Guard:** partial: `tests/conversation-folders-store.test.js` (`ELOCKED` while held), `tests/file-lock.test.js` (sync-vs-async fast-fail), `tests/chat-recovery-endpoints.test.js` (async concurrency). Nothing checks for an `await` inside a sync lock.
+
+## Async file locks release before HTTP send and never recreate deleted parents
+
+- **Rule:** Send HTTP responses only after `withChatFileLockAsync()` or `withChatFileLocksAsync()` resolves, pass `createDirectory: false` when the parent folder must already exist, and keep retry timers referenced.
+- **Why:** Early sends flush before `.lock` removal, recursive `mkdir` resurrects deleted folders while awaiting the mutex, and unrefed timers exit standalone processes early.
+- **Guard:** partial: `tests/hostile-file-names-chats.test.js` (`/rename` release before send), `tests/file-lock.test.js` (`createDirectory: false`), `tests/chat-save-interprocess-lock.test.js` (child retries). Nothing checks new routes for early sends or missing `createDirectory: false`.
+
+## A check made before awaiting a lock is stale once the lock is held
+
+- **Rule:** Check again, once the lock is held, what a route checked before its `await`: pass `beforeSave` to `trySaveChat()`, or check in the lock callback. A delete unlists first, then awaits the same lock, and does not give up on an in-process holder.
+- **Why:** Other requests run while a route waits, so a save that checked the chat list first writes back the file of a deleted chat.
+- **Guard:** partial: `tests/conversation-chat-delete-save-race.test.js`, `tests/groups-edit-delete-race.test.js`. Nothing finds a new route with a check before its await.
 
 ## Order of two locks
 

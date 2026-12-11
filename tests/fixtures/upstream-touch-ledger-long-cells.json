@@ -233,10 +233,5 @@
         "heading": "`src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `public/scripts/openai.js`, `public/style.css` and `public/index.html` - prompt cache markers, routing keys and the server request settings",
         "field": "Rollback path",
         "words": 106
-    },
-    {
-        "heading": "`public/scripts/world-info.js`, `public/scripts/openai.js`, `public/script.js`, `public/scripts/itemized-prompts.js`, `public/scripts/macros/engine/MacroEngine.js`, `public/scripts/macros/definitions/core-macros.js` and `public/scripts/power-user.js` - client TTFT tokenization, pre-send waterfall, and macro/template caching",
-        "field": "Adapter shape",
-        "words": 143
     }
 ]

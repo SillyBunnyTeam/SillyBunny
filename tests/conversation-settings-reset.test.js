@@ -88,7 +88,7 @@ describe('the import of the old browser storage after a reset', () => {
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
         await client.post('/api/users/reset-settings');
-        const outcome = importLegacyThreads(user, { personaId: PERSONA, characters });
+        const outcome = await importLegacyThreads(user, { personaId: PERSONA, characters });
 
         expect(outcome).toEqual({ state: 'already_imported' });
         expect(readConversation(user, CONVERSATION_ID).chats).toHaveLength(1);

@@ -28,8 +28,9 @@ import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
 import { CharacterIndex } from '../character-index.js';
-import { createEntityDateAdded, ensureEntityDateAdded, prepareEntityDateAddedMove, reconcileEntityDateAdded, removeEntityDateAdded } from '../entity-date-added.js';
-import { getEntityLastChat, prepareEntityLastChatMove, readEntityLastChats, removeEntityLastChat, setEntityLastChat } from '../entity-last-chat.js';
+// SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
+import { createEntityDateAddedAsync, ensureEntityDateAddedAsync, prepareEntityDateAddedMoveAsync, reconcileEntityDateAddedAsync, removeEntityDateAddedAsync } from '../entity-date-added.js';
+import { getEntityLastChat, prepareEntityLastChatMoveAsync, readEntityLastChats, removeEntityLastChatAsync, setEntityLastChatAsync } from '../entity-last-chat.js';
 import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
@@ -328,6 +329,11 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
             }
         }
 
+        // SillyBunny: ensure date-added metadata before evicting caches so no await separates eviction from tryWriteFileSync.
+        if (fileExists) {
+            await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
+        }
+
         // Reset the cache only when the card actually changed.
         // SillyBunny: also evict outputImagePath when inputFile is a Buffer or an upload path, so memoryCache hits cannot serve stale data on coarse-mtime filesystems.
         const outputKeyPrefix = `${outputImagePath}-`;
@@ -344,9 +350,6 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
         // SillyBunny: a file system with coarse timestamps can give the edited card the same size and mtime, so the index cannot detect the change.
         characterIndex.delete(outputImagePath);
 
-        if (fileExists) {
-            ensureEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
-        }
         tryWriteFileSync(outputImagePath, outputImage, undefined, {
             preserveFileIdentity: shouldPreserveFileIdentity,
             expectedFileIdentity,
@@ -354,10 +357,11 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
         });
         if (!fileExists) {
             try {
+                // SillyBunny: record new character date-added asynchronously so concurrent saves do not stall the event loop.
                 if (preserveDateAdded) {
-                    ensureEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
+                    await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
                 } else {
-                    createEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
+                    await createEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
                 }
             } catch (metadataError) {
                 console.error('Could not record date-added metadata after creating a character.', metadataError);
@@ -1579,14 +1583,15 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
 
     try {
         operationTime = Date.now();
-        oldDateAdded = ensureEntityDateAdded(
+        // SillyBunny: move date-added metadata asynchronously before renaming so concurrent requests do not block on Atomics.wait.
+        oldDateAdded = await ensureEntityDateAddedAsync(
             dateAddedRoot,
             'characters',
             oldAvatarName,
             getCharacterDateAddedFallback(fs.statSync(oldAvatarPath)),
             operationTime,
         );
-        prepareEntityDateAddedMove(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
+        await prepareEntityDateAddedMoveAsync(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
         dateAddedMoved = true;
 
         // Read old file, replace name int it
@@ -1596,7 +1601,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         const oldData = getCharaCardV2(JSON.parse(rawOldData), request.user.directories);
         // SillyBunny: carry the sidecar's last opened chat onto the new avatar name,
         // falling back to the card for installs that predate the sidecar.
-        prepareEntityLastChatMove(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
+        await prepareEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
         _.set(oldData, 'data.name', newName);
         _.set(oldData, 'name', newName);
         const newData = JSON.stringify(oldData);
@@ -1619,7 +1624,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         // Remove the old character file
         fs.unlinkSync(oldAvatarPath);
         try {
-            removeEntityDateAdded(dateAddedRoot, 'characters', oldAvatarName);
+            // SillyBunny: drop the old avatar's date-added entry asynchronously without blocking the event loop.
+            await removeEntityDateAddedAsync(dateAddedRoot, 'characters', oldAvatarName);
         } catch (metadataError) {
             console.error('Could not remove stale date-added metadata after character rename.', metadataError);
         }
@@ -1644,8 +1650,9 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
             if (chatsRestored) {
                 try {
                     fs.rmSync(newAvatarPath, { force: true });
-                    removeEntityDateAdded(dateAddedRoot, 'characters', newAvatarName, operationTime);
-                    removeEntityLastChat(dateAddedRoot, newAvatarName);
+                    // SillyBunny: roll back destination sidecar entries asynchronously without blocking the event loop when rename fails.
+                    await removeEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
+                    await removeEntityLastChatAsync(dateAddedRoot, newAvatarName);
                 } catch (rollbackError) {
                     console.error('Could not clean up date-added metadata after a failed character rename.', rollbackError);
                 }
@@ -1942,7 +1949,7 @@ router.post('/last-chat', getFileNameValidationFunction('avatar'), async functio
             return response.status(400).send({ message: 'Invalid chat name provided.' });
         }
 
-        setEntityLastChat(getEntityDateAddedRoot(request.user.directories), avatar, chatName ?? '');
+        await setEntityLastChatAsync(getEntityDateAddedRoot(request.user.directories), avatar, chatName ?? '');
         return response.sendStatus(200);
     } catch (exception) {
         console.error('Could not save the last opened chat.', exception);
@@ -2029,7 +2036,8 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(500);
     }
     try {
-        removeEntityDateAdded(
+        // SillyBunny: remove deleted character sidecar entries asynchronously so deletes do not stall the event loop.
+        await removeEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             avatar,
@@ -2038,7 +2046,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         console.error('Could not remove date-added metadata after character deletion.', metadataError);
     }
     try {
-        removeEntityLastChat(getEntityDateAddedRoot(request.user.directories), avatar);
+        await removeEntityLastChatAsync(getEntityDateAddedRoot(request.user.directories), avatar);
     } catch (metadataError) {
         console.error('Could not remove last-chat metadata after character deletion.', metadataError);
     }
@@ -2132,7 +2140,8 @@ router.post('/all', async function (request, response) {
                 .catch(error => (error?.code === 'ENOENT' ? new Set() : undefined)),
         ]);
         const dateAddedEntries = statResults.filter(Boolean);
-        const dateAddedByFile = reconcileEntityDateAdded(
+        // SillyBunny: reconcile character date-added metadata asynchronously so concurrent list requests do not block on Atomics.wait.
+        const dateAddedByFile = await reconcileEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             dateAddedEntries,
@@ -2188,7 +2197,8 @@ router.post('/get', validateAvatarUrlMiddleware, async function (request, respon
             }
             throw error;
         }
-        const dateAddedByFile = reconcileEntityDateAdded(
+        // SillyBunny: reconcile single-character date-added metadata asynchronously without blocking the event loop.
+        const dateAddedByFile = await reconcileEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             [{ id: item, fallback: getCharacterDateAddedFallback(fileStat) }],
@@ -2467,7 +2477,8 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
         recoverFileWriteSync(filename);
         fs.copyFileSync(filename, newFilename, fs.constants.COPYFILE_EXCL);
         try {
-            createEntityDateAdded(dateAddedRoot, 'characters', newAvatarName, operationTime);
+            // SillyBunny: record duplicated character creation date asynchronously without blocking the event loop.
+            await createEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
         } catch (metadataError) {
             console.error('Could not record date-added metadata after duplicating a character.', metadataError);
         }

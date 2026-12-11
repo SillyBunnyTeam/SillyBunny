@@ -1,6 +1,6 @@
 # Adapters for upstream controls and extensions
 
-**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/in-chat-agents/agent-store.js`.
 
 ## Upstream elements that extensions append to
 
@@ -97,3 +97,9 @@
 - **Rule:** `chat-style-sprites.js` sets only `data-sb-expression` and `--sb-message-expression`. It never calls `validateImages()` or `drawSpritesList()`.
 - **Why:** The two calls redraw the sprite list of the settings page, which is not part of a message.
 - **Guard:** partial: `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style). No test covers the two calls.
+
+## One writer of the in-chat agent settings
+
+- **Rule:** Write `extension_settings.inChatAgents` only in `public/scripts/extensions/in-chat-agents/agent-store.js`. Other code reads it or calls the store.
+- **Why:** A second writer keeps its own copy of `globalSettings` or `autoSeededTemplateIds`, and the next `persistAgentGlobalSettings()` overwrites it.
+- **Guard:** partial: `tests/in-chat-agents-store.test.js` parses `public/script.js` and `public/scripts/**` for writes, `delete`, `Object.assign()` and array mutators, also through a variable, bracket access or `getContext().extensionSettings`. It does not follow an object passed to another function, a write of the whole settings object, or a key imported from another file.

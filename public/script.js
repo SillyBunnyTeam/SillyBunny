@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -357,7 +357,8 @@ import { extractReasoningFromData, extractReasoningSignatureFromData, initReason
 import { accountStorage } from './scripts/util/AccountStorage.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
-import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts } from './scripts/itemized-prompts.js';
+// SillyBunny: import trimItemizedPrompts so Generate() shares the itemized-prompts cap.
+import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts, trimItemizedPrompts } from './scripts/itemized-prompts.js';
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
@@ -8723,7 +8724,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = typeof getCharacterCardFieldsLazy === 'function' ? getCharacterCardFieldsLazy() : getCharacterCardFields();
+        } = getCharacterCardFieldsLazy();
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -9838,15 +9839,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
-                // SillyBunny: keep only the latest prompt snapshots inline so extracted VM test harnesses need no extra import.
-                if (itemizedPrompts.length > 500) {
-                    itemizedPrompts.splice(0, itemizedPrompts.length - 500);
-                }
+                // SillyBunny: bound retained prompt snapshots with the shared itemized-prompts cap.
+                trimItemizedPrompts(itemizedPrompts);
             }
             // SillyBunny: mark itemizedPrompts dirty only when a prompt snapshot is written.
-            if (typeof markItemizedPromptsDirty === 'function') {
-                markItemizedPromptsDirty();
-            }
+            markItemizedPromptsDirty();
 
             console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
@@ -13811,9 +13808,7 @@ async function saveSettingsInner(loopCounter = 0) {
             throw new Error(`Failed to save settings: ${result.statusText}`);
         }
         // SillyBunny: record recent server contact after a successful settings save.
-        if (typeof recordSuccessfulServerContact === 'function') {
-            recordSuccessfulServerContact();
-        }
+        recordSuccessfulServerContact();
 
         const saveResult = await result.json().catch(() => ({}));
         const savedSettingsVersion = normalizeSettingsVersion(saveResult?.version);
@@ -18937,7 +18932,7 @@ jQuery(async function () {
         await userInputGenerateMutex.update();
     }, { isIOS: isIOSFocusSensitiveBrowser });
     // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
-    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: avoidsAutoTextFocus }));
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: isCoarseTouchDevice }));
 
     //menu buttons setup
 
