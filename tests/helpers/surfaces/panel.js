@@ -30,6 +30,7 @@ import {
     openSidePanelById,
     waitForPanelToSettle,
 } from './panel-steps.js';
+import { openAuditGroupEditor } from './menu-steps.js';
 import { settle } from './settle.js';
 
 const SCRIPTS = 'public/scripts';
@@ -573,8 +574,23 @@ export const surfaces = [
         ready: '#groupMemberListPopout .group_member',
         async open(page) {
             if (!await page.locator('#groupMemberListPopout').count()) {
-                await openAuditGroup(page, { switchMenu: true });
-                await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
+                // A user pops the list out from the Members heading of the group editor, which the Groups list opens; the click is a real one
+                // so that the keyboard audit finds the opener. The page closes through the shell, which is no click that the audit could take for
+                // the opener. A phone hides the button and shows the popout over the Close button of the page, so there the page closes first
+                // and the click on the button goes through the DOM.
+                await openAuditGroupEditor(page);
+                const button = page.locator('#groupCurrentMemberPopoutButton');
+                const closeSettings = async () => {
+                    await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
+                    await page.locator('#sb-settings-page').waitFor({ state: 'hidden' });
+                };
+                if (await button.isVisible()) {
+                    await button.click();
+                    await closeSettings();
+                } else {
+                    await closeSettings();
+                    await button.evaluate(element => element.click());
+                }
             }
             await page.locator('#groupMemberListPopout').waitFor({ state: 'visible' });
             await page.waitForFunction(() => getComputedStyle(document.getElementById('groupMemberListPopout')).opacity === '1');
