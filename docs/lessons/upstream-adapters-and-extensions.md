@@ -1,6 +1,6 @@
 # Adapters for upstream controls and extensions
 
-**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`.
 
 ## Wrappers that Backend source rules show and hide
 
@@ -85,3 +85,9 @@
 - **Rule:** `chat-style-sprites.js` sets only `data-sb-expression` and `--sb-message-expression`. It never calls `validateImages()` or `drawSpritesList()`.
 - **Why:** The two calls redraw the sprite list of the settings page, which is not part of a message.
 - **Guard:** `tests/unit/chat-style-sprites.test.js` (the module names neither call), `tests/chat-style-expressions.e2e.js` (sprite shown, streamed reply, no request under the default style).
+
+## An upstream label that acts as a button
+
+- **Rule:** Do not keep a `<label>` as a button that script gives the focus to. Replace it with a `div` or a `button` that clicks the hidden control (`bulkToggle` in `data-bank-dialog.js`).
+- **Why:** WebKit forwards `focus()` on a label to its control, or ignores it, while a stylesheet is loading. The control is hidden, so the focus is lost.
+- **Guard:** `tests/unit/data-bank-dialog-adapter.test.js` (the toggle is no label), `tests/window-dialogs.e2e.js` (`the Data Bank Bulk Edit button takes Enter and Space…`)

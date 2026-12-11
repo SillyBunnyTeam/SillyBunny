@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -28,9 +28,9 @@
 
 ## A keydown that opens a menu also gets a `contextmenu` event
 
-- **Rule:** A handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown and also listens for `contextmenu` ignores the follow-up `contextmenu` event for a short window (`KEY_CONTEXTMENU_WINDOW_MS` in `conversation-list-controls.js` and `sillybunny-message-actions.js`, `CLICK_SWALLOW_MS` in `reactions-ui.js`). A mouse `pointerdown` clears the window.
+- **Rule:** A handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown and also listens for `contextmenu` ignores the follow-up `contextmenu` event for a short window (`KEY_CONTEXTMENU_WINDOW_MS` in `conversation-list-controls.js` and `sillybunny-message-actions.js`, `CLICK_SWALLOW_MS` in `reactions-ui.js`, `KEY_CONTEXTMENU_MS` in `selection-mode.js`). A mouse `pointerdown` clears the window.
 - **Why:** On Windows the browser sends `contextmenu` after the keydown. The menu then reopens without keyboard focus, or a popover that the keydown opened closes at once.
-- **Guard:** partial: `tests/sillybunny-conversation-focus-and-popovers.test.js` (the reaction chips), `tests/sillybunny-message-actions-context-menu.test.js` (the Menu key of a Roleplay message). No test runs on Windows.
+- **Guard:** partial: `tests/sillybunny-conversation-focus-and-popovers.test.js` (the reaction chips), `tests/sillybunny-message-actions-context-menu.test.js` (the Menu key of a Roleplay message), `tests/unit/sillybunny-selection-mode.test.js`. No test runs on Windows.
 
 ## A custom menu on a secondary click of selectable text
 

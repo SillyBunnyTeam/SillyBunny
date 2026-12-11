@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
 const openPicker = jest.fn();
 jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker }));
-const { adaptQuickReplyEditor } = await import('../../public/scripts/extensions/quick-reply/src/sillybunny-editor.js');
+const { adaptQuickReplyEditor, bindContextMenuKeys } = await import('../../public/scripts/extensions/quick-reply/src/sillybunny-editor.js');
 
 function template() {
     document.body.innerHTML = readFileSync(new URL('../../public/scripts/extensions/quick-reply/html/qrEditor.html', import.meta.url), 'utf8');
@@ -87,4 +87,19 @@ test('dynamic context rows keep source select, chain label and existing click/ch
 
 test('invalid template fails at the adapter boundary', () => {
     expect(() => adaptQuickReplyEditor(null)).toThrow('source template');
+});
+
+test('a menu key opens the menu and names the contextmenu event after it an echo, and a pointer press ends the echo window', () => {
+    const button = document.createElement('div');
+    button.tabIndex = 0;
+    document.body.append(button);
+    const open = jest.fn();
+    const keys = bindContextMenuKeys(button, { canOpen: () => true, open });
+
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(keys.isEcho()).toBe(true);
+
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(keys.isEcho()).toBe(false);
 });

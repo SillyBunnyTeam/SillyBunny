@@ -543,6 +543,20 @@ describe('selection mode', () => {
             expect(selection.isActive).toBe(false);
         });
 
+        test('a secondary click right after the Menu key opens the menu, because a pointer press shows that the contextmenu event is the pointer\'s', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu });
+
+            keydown(rows[0], 'ContextMenu');
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            pointer(rows[1], 'pointerdown', { pointerType: 'mouse', button: 2 });
+            const event = contextmenu(rows[1], { pointerType: 'mouse' });
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(openRowMenu).toHaveBeenCalledTimes(2);
+            expect(openRowMenu.mock.calls[1]).toEqual([rows[1], { point: { x: 31, y: 47 }, keyboard: false, trigger: rows[1], trackTrigger: false }]);
+        });
+
         test('a key from a text field in the row, a modified key and a composing key keep their own meaning', () => {
             const openRowMenu = jest.fn();
             const { rows } = makeSelection({ openRowMenu });

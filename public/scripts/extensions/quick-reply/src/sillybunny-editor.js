@@ -215,5 +215,9 @@ export function bindContextMenuKeys(button, { canOpen, open }) {
         const box = button.getBoundingClientRect();
         open({ clientX: box.left, clientY: box.bottom, keyboard: true });
     });
+    // A pointer press after the key means that the next `contextmenu` event is the pointer's, so it is no echo.
+    button.addEventListener('pointerdown', () => {
+        keyAt = -Infinity;
+    });
     return { isEcho: () => Date.now() - keyAt < 400 };
 }

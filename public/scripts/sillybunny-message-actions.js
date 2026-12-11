@@ -863,6 +863,8 @@ function handleMenuKey(event) {
  * is modal). The key is taken in every case, so that the browser does not move focus to its address bar. A key with another
  * modifier is the browser's, and a menu that is open keeps it.
  */
+let paneFocus = null;
+
 function handlePaneKey(event) {
     if (event.key !== 'F6' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
         return;
@@ -871,8 +873,17 @@ function handlePaneKey(event) {
     if (event.repeat || isActionMenuOpen()) {
         return;
     }
+    // Once the module is loaded the focus moves in the key event itself. A promise would run it later, after a dialog that opened or
+    // closed in between, or after the next key.
+    if (paneFocus) {
+        paneFocus.cyclePanes({ backwards: event.shiftKey });
+        return;
+    }
     import('./sillybunny-editor/pane-focus.js')
-        .then(({ cyclePanes }) => cyclePanes({ backwards: event.shiftKey }))
+        .then((module) => {
+            paneFocus = module;
+            module.cyclePanes({ backwards: event.shiftKey });
+        })
         .catch(error => console.warn('The pane keys could not load.', error));
 }
 

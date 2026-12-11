@@ -811,7 +811,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(current.locator('.sb-dialog__title')).toHaveText('Welcome');
             });
 
-            sizeFreeTest('Escape pops the Import page, and then does nothing on the first page', async ({ page }) => {
+            sizeFreeTest('Escape pops the Import page, and then closes the reopened Welcome on its first page', async ({ page }) => {
                 const host = await openFromMenu(page, 'Show Welcome');
                 await host.getByRole('button', { name: 'Import From SillyTavern' }).click();
                 await expect(shownPage(host).locator('.sb-dialog__title')).toHaveText('Import From SillyTavern');
@@ -821,24 +821,22 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(hosts(page)).toHaveCount(1);
 
                 await page.keyboard.press('Escape');
-                await expect(shownPage(host).locator('.sb-dialog__title')).toHaveText('Welcome');
-                await expect(hosts(page)).toHaveCount(1);
+                await expectClosed(page);
             });
 
-            sizeFreeTest('Escape on the first page does nothing, and Close is still reached by Tab', async ({ page }) => {
+            sizeFreeTest('Escape on the first page closes the reopened Welcome, and Close is also reached by Tab', async ({ page }) => {
                 const host = await openFromMenu(page, 'Show Welcome');
-
-                await page.keyboard.press('Escape');
-                await page.keyboard.press('Escape');
-
-                await expect(hosts(page)).toHaveCount(1);
-                await expect(shownPage(host).locator('.sb-dialog__title')).toHaveText('Welcome');
                 const close = shownPage(host).getByRole('button', { name: 'Close', exact: true });
                 await expect(async () => {
                     await page.keyboard.press('Tab');
                     await expect(close).toBeFocused({ timeout: 500 });
                 }, 'Tab reaches Close').toPass({ timeout: 10_000 });
                 await page.keyboard.press('Enter');
+                await expectClosed(page);
+
+                const reopened = await openFromMenu(page, 'Show Welcome');
+                await expect(shownPage(reopened).locator('.sb-dialog__title')).toHaveText('Welcome');
+                await page.keyboard.press('Escape');
                 await expectClosed(page);
             });
 
@@ -941,14 +939,18 @@ for (const { name, sheet, options } of VIEWPORTS) {
         });
 
         test.describe('Keyboard Shortcuts', () => {
-            sizeFreeTest('lists General, Editors and Lists, List Navigation, Chat and Formatting, with the Keyboard Shortcuts and Help keys in General', async ({ page }) => {
+            sizeFreeTest('lists General, Editors and Lists, List Navigation, Chat and Formatting, with the Keyboard Shortcuts, Help and pane keys in General', async ({ page }) => {
                 const host = await openFromMenu(page, 'Keyboard Shortcuts');
 
                 for (const group of ['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Formatting']) {
                     await expect(host.getByRole('group', { name: group })).toBeVisible();
                 }
                 const general = host.getByRole('group', { name: 'General' });
-                await expect(general.locator('.ds-row')).toHaveCount(9);
+                // One row per 'general' entry of getShortcuts() in sillybunny-shortcuts.js. The file name here makes e2e-related list this
+                // spec when that file changes.
+                await expect(general.locator('.ds-row')).toHaveCount(11);
+                await expect(general.locator('.ds-row', { has: page.getByText('Next Pane', { exact: true }) }).locator('kbd kbd')).toHaveText(['F6']);
+                await expect(general.locator('.ds-row', { has: page.getByText('Previous Pane', { exact: true }) }).locator('kbd kbd')).toHaveText(['Shift', 'F6']);
                 await expect(general.locator('.ds-row', { hasText: 'Home' }).locator('kbd kbd')).toHaveText(['Ctrl', 'O']);
                 await expect(general.locator('.ds-row', { hasText: 'Keyboard Shortcuts' }).locator('kbd kbd')).toHaveText(['Ctrl', '?']);
                 await expect(general.locator('.ds-row', { hasText: 'Help' }).locator('kbd kbd')).toHaveText(['F1']);

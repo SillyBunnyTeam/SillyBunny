@@ -68,10 +68,10 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     const body = page.querySelector('.popup-content');
     const searchInput = popup.dlg.querySelector('#attachmentSearch');
     const sortSelect = popup.dlg.querySelector('#attachmentSort');
-    const bulkToggle = popup.dlg.querySelector('.attachmentsBulkEditButton');
+    const bulkLabel = popup.dlg.querySelector('.attachmentsBulkEditButton');
     const managerRoot = popup.dlg.querySelector('.dataBankAttachments');
     if (!(header instanceof HTMLElement) || !(body instanceof HTMLElement) || !(searchInput instanceof HTMLInputElement)
-        || !(sortSelect instanceof HTMLSelectElement) || !(bulkToggle instanceof HTMLElement) || !(managerRoot instanceof HTMLElement)) {
+        || !(sortSelect instanceof HTMLSelectElement) || !(bulkLabel instanceof HTMLElement) || !(managerRoot instanceof HTMLElement)) {
         throw new TypeError('The Data Bank manager is missing its source controls.');
     }
 
@@ -146,6 +146,12 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     });
     headerEnd.prepend(sortButton);
 
+    // WebKit forwards focus() on a label to its control while a stylesheet loads, or does nothing, and the control is hidden. The
+    // selection mode gives the focus back to this toggle, so the toggle is a div that clicks the control, as the label did.
+    const bulkToggle = document.createElement('div');
+    bulkToggle.className = bulkLabel.className;
+    bulkToggle.append(...bulkLabel.childNodes);
+    bulkLabel.remove();
     headerEnd.append(bulkToggle);
     bulkToggle.classList.remove('menu_button', 'menu_button_icon', 'margin0');
     bulkToggle.classList.add('sb-dialog__icon-button', 'sb-header-icon-button');
@@ -161,9 +167,8 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     bulkToggle.setAttribute('aria-pressed', String(Boolean(bulkToggle.querySelector('input')?.checked)));
     const bulkInput = bulkToggle.querySelector('input');
     if (bulkInput instanceof HTMLInputElement) {
-        bulkInput.id ||= 'sb-data-bank-bulk-edit';
-        bulkToggle.htmlFor = bulkInput.id;
         managerRoot.append(bulkInput);
+        bulkToggle.addEventListener('click', () => bulkInput.click());
     }
     const onBulkChange = () => {
         if (!(bulkInput instanceof HTMLInputElement)) return;
