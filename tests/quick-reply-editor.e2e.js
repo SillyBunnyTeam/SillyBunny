@@ -219,6 +219,46 @@ for (const viewport of UTILITY_VIEWPORTS) {
         await expect(popup).toHaveCount(0);
     });
 
+    test(`Escape, then Tab, leaves the message field of the Quick Reply editor, and a Tab after any other key still indents at ${size}`, async ({ page }) => {
+        await bootUtilityDialogs(page, viewport);
+        const popup = await openEditor(page);
+        const message = popup.locator('#qr--modal-message');
+        await expect(message).toHaveAttribute('aria-describedby', 'qr--modal-leaveHint');
+        // The hint is a placeholder for the maintainers' wording, and the field points at it.
+        await expect(popup.locator('#qr--modal-leaveHint')).toHaveAttribute('data-sb-copy-placeholder', 'true');
+        await message.fill('abc');
+        await message.focus();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Tab');
+        await expect(message).toBeFocused();
+        await expect(message).toHaveValue('abc\t');
+
+        await page.keyboard.press('Escape');
+        await expect(popup).toBeVisible();
+        await page.keyboard.press('Tab');
+        await expect(message).not.toBeFocused();
+        await expect(popup.locator('.qr--modal-messageContainer, #qr--qrOptions').first()).toBeAttached();
+        await expect(message).toHaveValue('abc\t');
+        await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('dialog[open]')))).toBe(true);
+
+        await message.focus();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Shift+Tab');
+        await expect(message).not.toBeFocused();
+
+        await message.focus();
+        await page.keyboard.press('End');
+        await page.keyboard.press('Escape');
+        await page.keyboard.type('x');
+        await page.keyboard.press('Tab');
+        await expect(message).toBeFocused();
+        await expect(message).toHaveValue('abc\tx\t');
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(popup).toHaveCount(0);
+    });
+
     test(`Quick Reply editor Ctrl+Enter, F9 and Ctrl+Backslash shortcuts work at ${size}`, async ({ page }) => {
         await bootUtilityDialogs(page, viewport);
         const popup = await openEditor(page);

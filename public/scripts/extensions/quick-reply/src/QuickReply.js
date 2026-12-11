@@ -707,8 +707,28 @@ export class QuickReply {
                 }
                 return lineStart;
             };
+            // SillyBunny: Tab inserts a tab here, so the keyboard needs a way out of the field. Escape arms it, and the next Tab or Shift+Tab
+            // moves the focus as it does everywhere else; any other key disarms it. The first Escape does not close the editor, because it
+            // would take the focus away with it; a second Escape closes it as before. Ctrl+Tab is not handled here and is left to the browser.
+            let tabLeavesField = false;
+            message.addEventListener('blur', () => {
+                tabLeavesField = false;
+            });
             message.addEventListener('keydown', async (evt) => {
                 if (this.isExecuting) return;
+                if (evt.key == 'Tab' && tabLeavesField) {
+                    tabLeavesField = false;
+                    return;
+                }
+                if (evt.key == 'Escape' && !evt.ctrlKey && !evt.shiftKey && !evt.altKey && !evt.isComposing && !tabLeavesField && !ac?.isActive) {
+                    tabLeavesField = true;
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    return;
+                }
+                if (!['Shift', 'Control', 'Alt', 'Meta'].includes(evt.key)) {
+                    tabLeavesField = false;
+                }
                 if (evt.key == 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.altKey) {
                     // increase indent
                     evt.preventDefault();
