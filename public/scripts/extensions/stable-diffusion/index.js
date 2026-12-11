@@ -4875,7 +4875,9 @@ async function onComfyOpenWorkflowEditorClick() {
         });
         el.find('.sd_comfy_workflow_editor_custom_remove').on('click', () => {
             el.remove();
-            extension_settings.sd.comfy_placeholders.splice(extension_settings.sd.comfy_placeholders.indexOf(placeholder));
+            // SillyBunny: `splice(indexOf(...))` with no count removed this placeholder and every later one, and the last one when it was not found.
+            const index = extension_settings.sd.comfy_placeholders.indexOf(placeholder);
+            if (index !== -1) extension_settings.sd.comfy_placeholders.splice(index, 1);
             saveSettingsDebounced();
         });
     };

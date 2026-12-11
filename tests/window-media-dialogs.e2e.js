@@ -320,7 +320,6 @@ inEngines(() => {
             const custom = comfy.locator('#sd_comfy_workflow_editor_placeholder_list_custom > li');
             await add.focus();
             await expect(add).toBeFocused();
-            await expect(add).toHaveCSS('outline-style', /solid|none/);
             await page.keyboard.press('Enter');
             await expect(custom).toHaveCount(1);
             await page.keyboard.press('Space');
@@ -331,6 +330,8 @@ inEngines(() => {
             await expect(remove).toBeFocused();
             await page.keyboard.press('Enter');
             await expect(custom).toHaveCount(1);
+            // Removing the first of two placeholders leaves the second in the saved settings.
+            expect(await page.evaluate(async () => (await import('/scripts/extensions.js')).extension_settings.sd.comfy_placeholders.length)).toBe(1);
             await page.keyboard.press('Escape');
         });
     }

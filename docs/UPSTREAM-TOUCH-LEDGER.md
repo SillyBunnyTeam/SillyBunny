@@ -488,7 +488,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/assets/index.js` [`callGenericPopup()` of the character browser: `tier: 'window'`, `title`]; `public/scripts/extensions/assets/style.css` [marked rules: asset card titles]; `public/scripts/extensions/stable-diffusion/index.js` [`Popup` of the ComfyUI workflow editor: `tier: 'window'`, `title`; the custom placeholder remove control is a button]; `public/scripts/extensions/stable-diffusion/comfyWorkflowEditor.html` [the Add placeholder control is a button]; `public/scripts/extensions/stable-diffusion/style.css` [marked rules: workflow editor] |
+| File | `public/scripts/extensions/assets/index.js` [`callGenericPopup()` of the character browser: `tier: 'window'`, `title`]; `public/scripts/extensions/assets/style.css` [marked rules: asset card titles]; `public/scripts/extensions/stable-diffusion/index.js` [`Popup` of the ComfyUI workflow editor: `tier: 'window'`, `title`; the custom placeholder remove control is a button and removes only its own placeholder]; `public/scripts/extensions/stable-diffusion/comfyWorkflowEditor.html` [the Add placeholder control is a button]; `public/scripts/extensions/stable-diffusion/style.css` [marked rules: workflow editor] |
 | Area | Assets character browser and ComfyUI workflow editor. |
 | Divergence reason | Upstream opens the asset browser and the ComfyUI workflow editor as popups sized for desktop. SillyBunny gives them explicit Window tiers, so their long content scrolls in the shared frame and fits phones. |
 | Target seam | Shared Popup frame (`public/scripts/sillybunny-editor/popup-frame.js`) plus the feature-local editor styles. |
