@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { importPowerUserModule } from './util/power-user-harness.js';
+import { stylesheetHref } from './util/stylesheet-keys.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readSource = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8').replace(/\r\n/g, '\n');
@@ -86,7 +87,7 @@ describe('core message transparency wiring', () => {
         expect(chatStylesSource).toContain('backdrop-filter: blur(calc(var(--sheldBlurStrength, 0) * 1px));');
         expect(backgroundsSource).toContain('opacity: var(--customCSS-bg-opacity, 1);');
         expect(backgroundsSource).toContain('filter: blur(calc(var(--customCSS-bg-blur, 0) * 1px));');
-        expect(styleSource).toContain('@import url(css/backgrounds.css?v=20261118s);');
+        expect(styleSource).toContain(`@import url(${stylesheetHref('css/backgrounds.css')});`);
     });
 
     test('keeps zero-strength theme blur and Fast UI free of backdrop-filter layers', () => {

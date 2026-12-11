@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 let options;
 const picker = { close: jest.fn(), refresh: jest.fn() };
@@ -72,7 +73,7 @@ describe('tag filter menu', () => {
         button().click();
         expect(openPicker).not.toHaveBeenCalled();
         await settle();
-        expect(globalThis.SillyBunnyAssets.loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261205a', { id: 'deferred-editor-shell-css' });
+        expect(globalThis.SillyBunnyAssets.loadStylesheetAsync).toHaveBeenCalledWith(stylesheetHref('css/sillybunny-editor-shell.css'), { id: 'deferred-editor-shell-css' });
         expect(options).toMatchObject({ title: 'Tags', multiple: true });
         expect(options.bounds).toBe(controls.parentElement);
         expect(options.items.map(({ value, label, muted }) => ({ value, label, muted }))).toEqual([

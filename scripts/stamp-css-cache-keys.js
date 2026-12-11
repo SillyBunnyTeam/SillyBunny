@@ -134,9 +134,10 @@ function isStampable(reference) {
  * it leaves `css/user.css` alone.
  * @param {string} publicRoot
  * @param {{ write?: boolean }} [options] `write` rewrites the files; without it nothing changes.
- * @returns {{ problems: Problem[], references: number, stamped: number, files: number }} The problems that were found
- *   before any write, the number of references that it read, the number of references that needed a key, and the number
- *   of files that held them.
+ * @returns {{ problems: Problem[], references: number, stamped: number, files: number, keys: Map<string, string> }} The
+ *   problems that were found before any write, the number of references that it read, the number of references that
+ *   needed a key, the number of files that held them, and the key of each sheet that a reference names, by its path
+ *   below `publicRoot`.
  * @throws {Error} When the `@import`s of the sheets form a cycle, because no key can then cover its own sheet.
  */
 export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
@@ -212,7 +213,7 @@ export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
         }
     }
 
-    return { problems, references, stamped, files };
+    return { problems, references, stamped, files, keys };
 }
 
 /**

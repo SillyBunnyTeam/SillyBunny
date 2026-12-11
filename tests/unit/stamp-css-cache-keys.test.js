@@ -46,9 +46,10 @@ describe('stampCssCacheKeys', () => {
         put('css/a.css', 'a { color: red; }\n');
         put('index.html', '<link rel="stylesheet" href="css/a.css">\n');
 
-        stamp();
+        const { keys } = stamp();
 
         expect(read('index.html')).toBe(`<link rel="stylesheet" href="css/a.css?v=${keyOfText('a { color: red; }\n')}">\n`);
+        expect(keys.get('css/a.css')).toBe(keyOfText('a { color: red; }\n'));
     });
 
     test('a missing key is reported with its line and a stale key is replaced', () => {

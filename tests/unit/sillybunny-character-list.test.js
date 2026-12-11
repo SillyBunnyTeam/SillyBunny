@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 let renderer;
 let stateRenderer;
@@ -240,7 +241,7 @@ describe('shared Characters/Groups list', () => {
     test('mounts keyed character rows with upstream hooks and updates retained nodes', async () => {
         await mount();
         const row = rows()[0];
-        expect(globalThis.SillyBunnyAssets.loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261205a', { id: 'deferred-editor-shell-css' });
+        expect(globalThis.SillyBunnyAssets.loadStylesheetAsync).toHaveBeenCalledWith(stylesheetHref('css/sillybunny-editor-shell.css'), { id: 'deferred-editor-shell-css' });
         expect(attachTagFilterMenu).toHaveBeenCalledWith(document.querySelector('.rm_tag_controls'));
         expect(row.id).toBe('CharID0');
         expect(row.getAttribute('data-chid')).toBe('0');
