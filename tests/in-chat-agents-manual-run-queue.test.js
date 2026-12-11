@@ -33,12 +33,19 @@ describe('in-chat agent manual run queue', () => {
             waitForIdle: jest.fn(() => (idleDelayMs > 0
                 ? new Promise(resolve => setTimeout(resolve, idleDelayMs))
                 : Promise.resolve())),
-            isBusy: () => busyElsewhere || queue.isActive(),
-            readRunSettings: jest.fn(() => ({ ...settings })),
+            isPromptTransformOrRetrievalActive: () => busyElsewhere,
             onChange: jest.fn(() => events.push(`change:${queue.isActive()}`)),
-            notice: jest.fn(message => notices.push(message)),
+            notice: jest.fn(message => {
+                notices.push(message);
+                events.push(`notice:${message}`);
+            }),
         });
         return queue;
+    }
+
+    // The settings of a request are read from the fixture when the request is made, as the runner reads its own.
+    function enqueue(agentId, target) {
+        return queue.enqueue(agentId, target, { ...settings });
     }
 
     async function flush() {
@@ -62,8 +69,8 @@ describe('in-chat agent manual run queue', () => {
 
     describe('in sequential mode', () => {
         test('runs one at a time, in the order they were queued, and resolves each with its own result', async () => {
-            const first = queue.enqueue('a', 'one');
-            const second = queue.enqueue('b', 'two');
+            const first = enqueue('a', 'one');
+            const second = enqueue('b', 'two');
             await flush();
 
             expect(executions.map(run => run.agentId)).toEqual(['a']);
@@ -82,11 +89,11 @@ describe('in-chat agent manual run queue', () => {
             expect(queue.hasActiveRun()).toBe(false);
         });
 
-        test('passes the agent, the target and the cancel revision that was read when the run was queued', async () => {
+        test('passes the agent, the target and the cancel revision that was given when the run was queued', async () => {
             settings.cancelRevision = 3;
-            const first = queue.enqueue('a', { kind: 'composer' });
+            const first = enqueue('a', { kind: 'composer' });
             settings.cancelRevision = 4;
-            const second = queue.enqueue('b', 7);
+            const second = enqueue('b', 7);
             await flush();
             executions[0].resolve(null);
             await first;
@@ -98,34 +105,11 @@ describe('in-chat agent manual run queue', () => {
             await second;
         });
 
-        test('reads the run settings once per request', async () => {
-            const run = queue.enqueue('a', 0);
-            queue.enqueue('b', 1);
-            await flush();
-
-            expect(queue.isActive()).toBe(true);
-            executions[0].resolve(null);
-            await run;
-
-            const readRunSettings = jest.fn(() => ({ parallel: false, cancelRevision: 0 }));
-            const counted = createManualRunQueue({
-                execute: async () => null,
-                waitForIdle: async () => {},
-                isBusy: () => false,
-                readRunSettings,
-                onChange: () => {},
-                notice: () => {},
-            });
-            await Promise.all([counted.enqueue('a', 0), counted.enqueue('b', 1), counted.enqueue('c', 2)]);
-
-            expect(readRunSettings).toHaveBeenCalledTimes(3);
-        });
-
         test('says "Queued agent run" only when something was already running', async () => {
-            const first = queue.enqueue('a', 0);
+            const first = enqueue('a', 0);
             expect(notices).toEqual([]);
 
-            const second = queue.enqueue('b', 1);
+            const second = enqueue('b', 1);
             expect(notices).toEqual(['Queued agent run']);
 
             await flush();
@@ -136,7 +120,7 @@ describe('in-chat agent manual run queue', () => {
             await second;
 
             busyElsewhere = true;
-            const third = queue.enqueue('c', 2);
+            const third = enqueue('c', 2);
             expect(notices).toEqual(['Queued agent run', 'Queued agent run']);
             await flush();
             executions[2].resolve(null);
@@ -145,8 +129,8 @@ describe('in-chat agent manual run queue', () => {
 
         test('waits for the idle signal before each run', async () => {
             idleDelayMs = 100;
-            const first = queue.enqueue('a', 0);
-            const second = queue.enqueue('b', 1);
+            const first = enqueue('a', 0);
+            const second = enqueue('b', 1);
 
             await jest.advanceTimersByTimeAsync(99);
             expect(executions).toHaveLength(0);
@@ -165,8 +149,14 @@ describe('in-chat agent manual run queue', () => {
             await second;
         });
 
-        test('reports each change of the active state in order, and ends inactive', async () => {
-            const run = queue.enqueue('a', 0);
+        test('starts draining in the same tick as the request, and ends inactive', async () => {
+            const run = enqueue('a', 0);
+
+            expect(events).toEqual([
+                'change:true',   // queued
+                'change:true',   // drain loop started, before it waits for idle
+            ]);
+
             await flush();
             executions[0].resolve('done');
             await run;
@@ -182,9 +172,24 @@ describe('in-chat agent manual run queue', () => {
             ]);
         });
 
+        test('shows the notice before it reports the change, in the tick of the request', async () => {
+            busyElsewhere = true;
+            const run = enqueue('a', 0);
+
+            expect(events).toEqual([
+                'notice:Queued agent run',
+                'change:true',
+                'change:true',
+            ]);
+
+            await flush();
+            executions[0].resolve(null);
+            await run;
+        });
+
         test('a run that throws rejects only its own promise, and the queue goes on', async () => {
-            const failing = queue.enqueue('a', 0);
-            const following = queue.enqueue('b', 1);
+            const failing = enqueue('a', 0);
+            const following = enqueue('b', 1);
             const failure = new Error('agent failed');
             await flush();
 
@@ -204,8 +209,8 @@ describe('in-chat agent manual run queue', () => {
 
         test('cancel while the drain loop waits for idle drops every queued run and starts none', async () => {
             idleDelayMs = 100;
-            const first = queue.enqueue('a', 0);
-            const second = queue.enqueue('b', 1);
+            const first = enqueue('a', 0);
+            const second = enqueue('b', 1);
             await jest.advanceTimersByTimeAsync(50);
 
             expect(queue.cancel()).toBe(2);
@@ -218,9 +223,9 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('cancel while a run is active lets that run finish and drops the queued ones', async () => {
-            const first = queue.enqueue('a', 0);
-            const second = queue.enqueue('b', 1);
-            const third = queue.enqueue('c', 2);
+            const first = enqueue('a', 0);
+            const second = enqueue('b', 1);
+            const third = enqueue('c', 2);
             await flush();
 
             expect(queue.hasActiveRun()).toBe(true);
@@ -241,7 +246,7 @@ describe('in-chat agent manual run queue', () => {
         test('cancel with nothing queued returns 0, and the next request still runs', async () => {
             expect(queue.cancel()).toBe(0);
 
-            const run = queue.enqueue('a', 0);
+            const run = enqueue('a', 0);
             await flush();
 
             expect(executions.map(item => item.agentId)).toEqual(['a']);
@@ -251,13 +256,13 @@ describe('in-chat agent manual run queue', () => {
 
         test('a request after a cancel clears the cancel flag of the drain loop', async () => {
             idleDelayMs = 100;
-            const dropped = queue.enqueue('a', 0);
+            const dropped = enqueue('a', 0);
             queue.cancel();
             await expect(dropped).resolves.toBeNull();
             await jest.advanceTimersByTimeAsync(100);
             expect(executions).toHaveLength(0);
 
-            const kept = queue.enqueue('b', 1);
+            const kept = enqueue('b', 1);
             await jest.advanceTimersByTimeAsync(100);
 
             expect(executions.map(run => run.agentId)).toEqual(['b']);
@@ -265,10 +270,40 @@ describe('in-chat agent manual run queue', () => {
             await expect(kept).resolves.toBe('ok');
         });
 
-        test('a request that arrives while a run is active joins the same drain loop', async () => {
-            const first = queue.enqueue('a', 0);
+        test('a request made after a cancel, while the drain loop still waits for idle, runs in that loop', async () => {
+            idleDelayMs = 100;
+            const dropped = enqueue('a', 0);
+            await jest.advanceTimersByTimeAsync(50);
+
+            queue.cancel();
+            await expect(dropped).resolves.toBeNull();
+            const kept = enqueue('b', 1);
+            await jest.advanceTimersByTimeAsync(49);
+
+            expect(executions).toHaveLength(0);
+
+            await jest.advanceTimersByTimeAsync(1);
+
+            expect(executions.map(run => run.agentId)).toEqual(['b']);
+            expect(events).toEqual([
+                'change:true',   // a queued
+                'change:true',   // the drain loop started
+                'notice:Queued agent run',
+                'change:true',   // b queued, no second loop starts
+                'change:true',   // b became active
+                'start:b',
+            ]);
+            executions[0].resolve('ok');
+            await expect(kept).resolves.toBe('ok');
             await flush();
-            const second = queue.enqueue('b', 1);
+
+            expect(queue.isActive()).toBe(false);
+        });
+
+        test('a request that arrives while a run is active joins the same drain loop', async () => {
+            const first = enqueue('a', 0);
+            await flush();
+            const second = enqueue('b', 1);
 
             executions[0].resolve(null);
             await first;
@@ -290,8 +325,8 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('starts each run at once, with the cancel revision of the request', async () => {
-            const first = queue.enqueue('a', 0);
-            const second = queue.enqueue('b', 1);
+            const first = enqueue('a', 0);
+            const second = enqueue('b', 1);
 
             expect(executions.map(run => run.agentId)).toEqual(['a', 'b']);
             expect(executions.map(run => run.cancelRevision)).toEqual([5, 5]);
@@ -308,10 +343,10 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('says "Running agent in parallel" only when something was already running', async () => {
-            const first = queue.enqueue('a', 0);
+            const first = enqueue('a', 0);
             expect(notices).toEqual([]);
 
-            const second = queue.enqueue('b', 1);
+            const second = enqueue('b', 1);
             expect(notices).toEqual(['Running agent in parallel']);
 
             executions[0].resolve(null);
@@ -319,9 +354,18 @@ describe('in-chat agent manual run queue', () => {
             await Promise.all([first, second]);
         });
 
+        test('counts a prompt transform or a retrieval as running work for the notice', async () => {
+            busyElsewhere = true;
+            const run = enqueue('a', 0);
+
+            expect(notices).toEqual(['Running agent in parallel']);
+            executions[0].resolve(null);
+            await run;
+        });
+
         test('does not wait for the idle signal', async () => {
             idleDelayMs = 100;
-            const run = queue.enqueue('a', 0);
+            const run = enqueue('a', 0);
 
             expect(executions).toHaveLength(1);
             executions[0].resolve(null);
@@ -329,8 +373,8 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('a run that throws rejects its own promise and frees its slot', async () => {
-            const failing = queue.enqueue('a', 0);
-            const other = queue.enqueue('b', 1);
+            const failing = enqueue('a', 0);
+            const other = enqueue('b', 1);
             const failure = new Error('agent failed');
 
             executions[0].reject(failure);
@@ -343,7 +387,7 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('reports the start and the end of each run', async () => {
-            const run = queue.enqueue('a', 0);
+            const run = enqueue('a', 0);
             executions[0].resolve(null);
             await run;
 
@@ -351,7 +395,7 @@ describe('in-chat agent manual run queue', () => {
         });
 
         test('cancel drops nothing, because no run waits in a queue', async () => {
-            const run = queue.enqueue('a', 0);
+            const run = enqueue('a', 0);
 
             expect(queue.cancel()).toBe(0);
             expect(queue.isActive()).toBe(true);
@@ -362,7 +406,7 @@ describe('in-chat agent manual run queue', () => {
 
         test('a request after a cancel still runs in parallel mode', async () => {
             queue.cancel();
-            const run = queue.enqueue('a', 0);
+            const run = enqueue('a', 0);
 
             expect(executions).toHaveLength(1);
             executions[0].resolve('ok');
@@ -370,11 +414,11 @@ describe('in-chat agent manual run queue', () => {
         });
     });
 
-    test('the mode is read for each request, so a queued run and a parallel run can overlap', async () => {
-        const queued = queue.enqueue('a', 0);
+    test('the mode is set per request, so a queued run and a parallel run can overlap', async () => {
+        const queued = enqueue('a', 0);
         await flush();
         settings = { parallel: true, cancelRevision: 0 };
-        const parallel = queue.enqueue('b', 1);
+        const parallel = enqueue('b', 1);
 
         expect(executions.map(run => run.agentId)).toEqual(['a', 'b']);
         expect(notices).toEqual(['Running agent in parallel']);

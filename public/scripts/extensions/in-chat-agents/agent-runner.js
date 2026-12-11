@@ -157,11 +157,7 @@ const agentGenerationStateListeners = new Set();
 const manualRuns = createManualRunQueue({
     execute: (agentId, target, cancelRevision) => executeManualAgentRun(agentId, target, cancelRevision),
     waitForIdle: waitForPromptTransformIdle,
-    isBusy: isAgentGenerationActive,
-    readRunSettings: () => ({
-        parallel: getGlobalSettings().appendAgentsExecutionMode !== 'sequential',
-        cancelRevision: agentGenerationCancelRevision,
-    }),
+    isPromptTransformOrRetrievalActive,
     onChange: notifyAgentGenerationStateChanged,
     notice: message => toastr.info(message),
 });
@@ -302,8 +298,12 @@ function escapeToastHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function isPromptTransformOrRetrievalActive() {
+    return internalPromptTransformDepth > 0 || activePathfinderRetrievalAbortControllers.size > 0;
+}
+
 export function isAgentGenerationActive() {
-    return internalPromptTransformDepth > 0 || manualRuns.isActive() || activePathfinderRetrievalAbortControllers.size > 0;
+    return isPromptTransformOrRetrievalActive() || manualRuns.isActive();
 }
 
 export function onAgentGenerationStateChanged(listener) {
@@ -487,7 +487,10 @@ function enqueueManualAgentRun(agentId, target) {
         generationStopRequested = false;
     }
 
-    return manualRuns.enqueue(agentId, target);
+    return manualRuns.enqueue(agentId, target, {
+        parallel: getGlobalSettings().appendAgentsExecutionMode !== 'sequential',
+        cancelRevision: agentGenerationCancelRevision,
+    });
 }
 
 function isPathfinderToolAgent(agent) {

@@ -1,19 +1,18 @@
 /**
  * Starts the agent runs that the user asks for by hand. In sequential mode the runs wait in a queue and one
  * drain loop runs them one at a time. In parallel mode each run starts at once and is only counted. The
- * queue owns the state of both modes. The runner reads it through `isActive()`, `hasActiveRun()` and `cancel()`.
+ * queue owns the state of both modes.
  *
  * @template TTarget
  * @template TResult
  * @param {object} deps
  * @param {(agentId: string, target: TTarget, cancelRevision: number) => Promise<TResult>} deps.execute Runs one agent on one target.
  * @param {() => Promise<void>} deps.waitForIdle Resolves when no prompt transform is running. The drain loop waits for it before each run.
- * @param {() => boolean} deps.isBusy True while any agent generation is active, the queue included. Decides whether a new run gets a notice.
- * @param {() => { parallel: boolean, cancelRevision: number }} deps.readRunSettings Read once per `enqueue()`. The cancel revision lets `execute` drop a run that a later cancel made stale.
+ * @param {() => boolean} deps.isPromptTransformOrRetrievalActive True while a prompt transform or a Pathfinder retrieval runs. The queue adds its own runs to this to decide whether a new run gets a notice.
  * @param {() => void} deps.onChange Called each time the active state of the queue may have changed.
  * @param {(message: string) => void} deps.notice Shows a message to the user.
  */
-export function createManualRunQueue({ execute, waitForIdle, isBusy, readRunSettings, onChange, notice }) {
+export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOrRetrievalActive, onChange, notice }) {
     /** @type {Array<{ agentId: string, target: TTarget, cancelRevision: number, resolve: (result: TResult | null) => void, reject: (error: unknown) => void }>} */
     const queue = [];
     let processing = false;
@@ -78,17 +77,22 @@ export function createManualRunQueue({ execute, waitForIdle, isBusy, readRunSett
         }
     }
 
+    function isActive() {
+        return processing || queue.length > 0 || parallelCount > 0;
+    }
+
     /**
      * Starts a run, or queues it in sequential mode. The result is `null` when a cancel dropped the run from the queue.
      * @param {string} agentId
      * @param {TTarget} target
+     * @param {object} runSettings
+     * @param {boolean} runSettings.parallel True to start the run at once, false to queue it.
+     * @param {number} runSettings.cancelRevision Passed to `execute`, which drops the run when a later cancel made this revision stale.
      * @returns {Promise<TResult | null>}
      */
-    function enqueue(agentId, target) {
-        const wasAlreadyActive = isBusy();
+    function enqueue(agentId, target, { parallel, cancelRevision }) {
+        const wasAlreadyActive = isPromptTransformOrRetrievalActive() || isActive();
         cancelRequested = false;
-
-        const { parallel, cancelRevision } = readRunSettings();
 
         if (parallel) {
             if (wasAlreadyActive) {
@@ -134,10 +138,6 @@ export function createManualRunQueue({ execute, waitForIdle, isBusy, readRunSett
         const queuedCount = clearQueue();
         cancelRequested = true;
         return queuedCount;
-    }
-
-    function isActive() {
-        return processing || queue.length > 0 || parallelCount > 0;
     }
 
     function hasActiveRun() {
