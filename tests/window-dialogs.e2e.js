@@ -21,6 +21,28 @@ async function readExtensions(page) {
 }
 
 inEngines(() => {
+    for (const viewport of WINDOW_VIEWPORTS) {
+        const size = `${viewport.width}×${viewport.height}`;
+
+        test(`a rule of the Regex debugger takes the keyboard and moves with Alt and the arrow keys at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const debuggerPopup = await openRegex(page, 'debugger');
+            const rules = debuggerPopup.locator('#regex_debugger_rules_global > .regex-debugger-rule');
+            const names = () => rules.locator('.rule-name').allTextContents();
+            const first = rules.first();
+            await expect(first).toHaveAttribute('tabindex', '0');
+            const before = await names();
+            await first.focus();
+            await expect(first).toBeFocused();
+            await page.keyboard.press('Alt+ArrowDown');
+            await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
+            await expect(rules.nth(1)).toBeFocused();
+            await expect(page.locator('.sb-reorder-status').last()).toContainText(before[0]);
+            await page.keyboard.press('Alt+Home');
+            await expect.poll(names).toEqual(before);
+        });
+    }
+
     test('Regex debugger keeps its two-column rows coherent at 1024×768', async ({ page }) => {
         const viewport = { width: 1024, height: 768, presentation: 'floating' };
         await bootWindowDialogs(page, viewport);

@@ -175,6 +175,38 @@ for (const { name, options } of VIEWPORTS) {
                 expect(await lastKeydown(page)).toEqual({ key: 'F1', prevented: true });
             });
 
+            // The divider follows the splitter pattern: Tab reaches it, Left and Right move it, and it has no other key. A narrow window
+            // shows the sections as a page of their own, so it has no divider to reach.
+            if (options.viewport.width > 768) {
+                test('the sidebar divider of Help is a separator that Left and Right move, and Enter and Space leave it alone', async ({ page }) => {
+                    await page.keyboard.press('F1');
+                    const divider = page.locator(`${HELP} .sb-list-editor__divider`);
+                    await expect(divider).toHaveAttribute('role', 'separator');
+                    await expect(divider).toHaveAttribute('aria-orientation', 'vertical');
+                    await expect(divider).toHaveAccessibleName('Resize Sidebar');
+                    await divider.focus();
+                    await expect(divider).toBeFocused();
+                    const width = async () => Number(await divider.getAttribute('aria-valuenow'));
+                    const start = await width();
+                    await page.keyboard.press('ArrowRight');
+                    await expect.poll(width).toBe(start + 10);
+                    await page.keyboard.press('ArrowLeft');
+                    await page.keyboard.press('ArrowLeft');
+                    await expect.poll(width).toBe(start - 10);
+                    for (const key of ['Enter', 'Space']) {
+                        await page.keyboard.press(key);
+                        await expect(divider).toBeFocused();
+                        expect(await width()).toBe(start - 10);
+                    }
+                });
+            } else {
+                test('a narrow Help window has no sidebar divider to reach', async ({ page }) => {
+                    await page.keyboard.press('F1');
+                    await expect(page.locator(HELP)).toBeVisible();
+                    await expect(page.locator(`${HELP} .sb-list-editor__divider`)).toBeHidden();
+                });
+            }
+
             sizeFreeTest('Ctrl+? opens Keyboard Shortcuts and holds the key back', async ({ page }) => {
                 await page.keyboard.press('Control+?');
 
