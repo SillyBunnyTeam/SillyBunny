@@ -912,5 +912,24 @@ inEngines(() => {
             expect(state.secrets.filter(request => request.endpoint === 'delete')).toEqual([]);
             await expectNoSecretLeaks(page, state);
         });
+
+        test(`API Keys Window: the ID of a key is a button that Tab reaches and Enter and Space press at ${size}`, async ({ page, browserName }) => {
+            await bootWindowDialogs(page, viewport);
+            await trackClipboard(page, browserName);
+            const manager = await openApiKeyManager(page);
+            const row = manager.locator('.secretKeyManagerItem[data-sb-list-key="secret:window-secret-23"]');
+            await row.scrollIntoViewIfNeeded();
+            const copyId = row.locator('.secretKeyManagerItemId');
+            await expect(copyId).toHaveAttribute('role', 'button');
+            await expect(copyId).toHaveAccessibleName(/Copy ID/);
+            await row.focus();
+            await page.keyboard.press('Tab');
+            await expect(copyId).toBeFocused();
+            await page.keyboard.press('Enter');
+            await expect.poll(() => copiedText(page, browserName)).toBe('window-secret-23');
+            await page.keyboard.press('Space');
+            await expect(copyId).toBeFocused();
+            await expect(row).not.toHaveClass(/\bactive\b/);
+        });
     }
 });
