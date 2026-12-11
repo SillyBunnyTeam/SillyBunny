@@ -4,6 +4,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { existsSync } from 'node:fs'; // SillyBunny: the background queue checks that its user root is still there
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { imageSize } from 'image-size';
@@ -377,10 +378,10 @@ const METADATA_LOCK_UPDATE_MS = 10_000;
  */
 async function withMetadataIndexLock(userDataRoot, callback) {
     const lockPath = path.join(userDataRoot, `${METADATA_FILE}.lock`);
+    // SillyBunny: no `directory`, so a write that was queued while its user was purged fails with ENOENT instead of making the user root again.
     const release = await lockFileAsync({
         filePath: path.join(userDataRoot, METADATA_FILE),
         lockPath,
-        directory: userDataRoot,
         queueKey: path.resolve(lockPath),
         stale: METADATA_LOCK_STALE_MS,
         update: METADATA_LOCK_UPDATE_MS,
@@ -580,6 +581,11 @@ export function queueMetadataGeneration(userDataRoot, relativePaths, type) {
                         try {
                             await getOrGenerateMetadataBatch(userDataRoot, paths, pathType);
                         } catch (error) {
+                            // SillyBunny: the user was purged while the images were decoded, so there is nothing left to write.
+                            if (!existsSync(userDataRoot)) {
+                                activeQueue.pending.clear();
+                                break;
+                            }
                             console.warn('[ImageMetadata] Background metadata generation failed:', error.message);
                         }
                     }

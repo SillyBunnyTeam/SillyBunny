@@ -241,6 +241,19 @@ describe('sidecar JSON store', () => {
         expect(thrown.cause).toBe(renameError);
     });
 
+    test('an update of a purged user fails and does not make the user root again', async () => {
+        const userRoot = path.join(createUserRoot(), 'purged-user');
+        const sidecar = createTestStore();
+
+        expect(() => sidecar.update(userRoot, (store) => {
+            store.values.alpha = 1;
+        })).toThrow(expect.objectContaining({ code: 'ENOENT' }));
+        await expect(sidecar.updateAsync(userRoot, (store) => {
+            store.values.alpha = 1;
+        })).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(fs.existsSync(userRoot)).toBe(false);
+    });
+
     test('refuses a missing user root and names the label', () => {
         const sidecar = createTestStore();
 

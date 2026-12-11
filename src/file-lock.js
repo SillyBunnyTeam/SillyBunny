@@ -122,7 +122,7 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
  * @param {object} options
  * @param {string} options.filePath File to lock. proper-lockfile keys its registry on this path, so every file needs its own.
  * @param {string} options.lockPath Lock file of that file.
- * @param {string} options.directory Directory to make once the call has its place in the queue.
+ * @param {string} [options.directory] Directory to make once the call has its place in the queue. Leave it out for a directory that must exist already, such as the root of a user: a caller that waited in the queue while the user was purged would make the root again, and the lock then fails with ENOENT instead.
  * @param {string} options.queueKey Callers with the same key wait for each other in this process.
  * @param {number} options.stale Age in ms after which another process may take the lock over.
  * @param {number} options.update Interval in ms at which the lock file is touched.
@@ -146,7 +146,9 @@ export async function lockFileAsync({
 
     let releaseFileLock;
     try {
-        await fs.promises.mkdir(directory, { recursive: true });
+        if (directory) {
+            await fs.promises.mkdir(directory, { recursive: true });
+        }
         for (let attempt = 0; attempt <= retryLimit; attempt++) {
             try {
                 releaseFileLock = await lockfile.lock(filePath, {

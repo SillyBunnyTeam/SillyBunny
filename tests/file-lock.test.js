@@ -85,6 +85,15 @@ describe('lockFileAsync', () => {
         expect(order).toEqual(holdTimesMs.flatMap((_, index) => [`enter-${index}`, `exit-${index}`]));
     });
 
+    test('without a directory, a directory that is gone is not made and the lock fails', async () => {
+        const directory = path.join(createDirectory(), 'purged');
+        const options = { ...lockOptionsFor(directory, 'store.json'), directory: undefined };
+
+        await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'ENOENT' });
+
+        expect(fs.existsSync(directory)).toBe(false);
+    });
+
     test('never blocks the thread with Atomics.wait', async () => {
         const atomicsWaitSpy = jest.spyOn(Atomics, 'wait');
         const directory = createDirectory();
