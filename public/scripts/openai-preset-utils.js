@@ -567,3 +567,71 @@ export function getCustomEndpointFavoritesKey(source, url) {
     const normalizedUrl = String(url ?? '').trim().replace(/\/+$/, '');
     return normalizedUrl ? `${normalizedSource}::${normalizedUrl}` : normalizedSource;
 }
+
+/**
+ * Gets the store of favourite models that the settings hold, and creates it when it is missing or of the wrong kind.
+ * The store maps a favourites key (see `getCustomEndpointFavoritesKey`) to a list of model ids.
+ *
+ * @param {Record<string, any>} settings Live OpenAI settings, changed in place
+ * @returns {Record<string, string[]>} The store, which is `settings.model_favorites` itself
+ */
+export function ensureModelFavoritesStore(settings) {
+    if (!settings.model_favorites || typeof settings.model_favorites !== 'object' || Array.isArray(settings.model_favorites)) {
+        settings.model_favorites = {};
+    }
+
+    return settings.model_favorites;
+}
+
+/**
+ * Keeps the model ids that are text, trimmed, not empty and not repeated, in their first order.
+ * @param {unknown[]} models
+ * @returns {string[]}
+ */
+function cleanModelFavorites(models) {
+    return [...new Set(
+        models
+            .filter(model => typeof model === 'string')
+            .map(model => model.trim())
+            .filter(Boolean),
+    )];
+}
+
+/**
+ * Gets the favourite models of a source and stores the cleaned list. A Custom source keeps one list per endpoint URL.
+ * The first read of a URL copies the legacy list of the Custom source into it, and leaves that list in place.
+ *
+ * @param {Record<string, any>} settings Live OpenAI settings, changed in place
+ * @param {string} source Chat Completion source
+ * @returns {string[]} The list that the store holds
+ */
+export function getModelFavoritesForSource(settings, source) {
+    const favoritesStore = ensureModelFavoritesStore(settings);
+    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
+
+    if (source === 'custom' && favoritesKey !== source && !Object.hasOwn(favoritesStore, favoritesKey)) {
+        favoritesStore[favoritesKey] = Array.isArray(favoritesStore[source]) ? [...favoritesStore[source]] : [];
+    }
+
+    if (!Array.isArray(favoritesStore[favoritesKey])) {
+        favoritesStore[favoritesKey] = [];
+    }
+
+    favoritesStore[favoritesKey] = cleanModelFavorites(favoritesStore[favoritesKey]);
+
+    return favoritesStore[favoritesKey];
+}
+
+/**
+ * Stores the cleaned favourite models of a source, under the same key that `getModelFavoritesForSource` reads.
+ *
+ * @param {Record<string, any>} settings Live OpenAI settings, changed in place
+ * @param {string} source Chat Completion source
+ * @param {unknown} favorites Model ids; anything but a list stores an empty list
+ */
+export function setModelFavoritesForSource(settings, source, favorites) {
+    const favoritesStore = ensureModelFavoritesStore(settings);
+    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
+
+    favoritesStore[favoritesKey] = cleanModelFavorites(Array.isArray(favorites) ? favorites : []);
+}

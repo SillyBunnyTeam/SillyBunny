@@ -6,6 +6,7 @@ import {
     buildChatCompletionSamplingSettingsSnapshot,
     buildCustomEndpointPresetForSave,
     buildReverseProxyPresetForSave,
+    ensureModelFavoritesStore,
     fillMissingCustomEndpointParameters,
     findCustomEndpointPresetByName,
     getChatCompletionConnectionPresetKeys,
@@ -14,12 +15,14 @@ import {
     getChatCompletionSamplingSettingsKeys,
     getCustomEndpointFavoritesKey,
     getCustomEndpointProfileRequestOverrides,
+    getModelFavoritesForSource,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
     pickCustomEndpointParameters,
     removeCustomEndpointPreset,
     resolveCustomEndpointSelectionBySecretId,
     resolveSavedCustomEndpointSelection,
+    setModelFavoritesForSource,
     shouldIncludeConnectionFieldsInPreset,
     shouldIncludeSamplingFieldsInPreset,
     upsertCustomEndpointPreset,
@@ -780,6 +783,114 @@ describe('Custom endpoint profile state changes', () => {
 
         test('finds no None profile when the array lacks one', () => {
             expect(findCustomEndpointPresetByName([profile('Production')], 'none')).toBeUndefined();
+        });
+    });
+});
+
+describe('Model favourites store', () => {
+    describe('ensureModelFavoritesStore', () => {
+        test('creates an empty store on settings that have none or a store of the wrong kind', () => {
+            for (const stored of [undefined, null, [], 'text', 3]) {
+                const settings = { model_favorites: stored };
+
+                const store = ensureModelFavoritesStore(settings);
+
+                expect(store).toEqual({});
+                expect(settings.model_favorites).toBe(store);
+            }
+        });
+
+        test('returns the store that settings hold, not a copy', () => {
+            const settings = { model_favorites: { openai: ['gpt-x'] } };
+
+            expect(ensureModelFavoritesStore(settings)).toBe(settings.model_favorites);
+            expect(settings.model_favorites).toEqual({ openai: ['gpt-x'] });
+        });
+    });
+
+    describe('getModelFavoritesForSource', () => {
+        const urlKey = getCustomEndpointFavoritesKey('custom', 'https://alpha.example/v1');
+
+        test('returns the bucket of a source, cleaned of blanks, non-strings and repeats, and stores the cleaned list', () => {
+            const settings = { model_favorites: { openai: ['b', '  a  ', 'b', '', 7, null, ' '] } };
+
+            const favorites = getModelFavoritesForSource(settings, 'openai');
+
+            expect(favorites).toEqual(['b', 'a']);
+            expect(settings.model_favorites.openai).toBe(favorites);
+        });
+
+        test('returns an empty bucket for a source that has none, or whose bucket is not a list', () => {
+            const settings = { model_favorites: { openai: 'not-a-list' } };
+
+            expect(getModelFavoritesForSource(settings, 'openai')).toEqual([]);
+            expect(getModelFavoritesForSource(settings, 'claude')).toEqual([]);
+            expect(Object.keys(settings.model_favorites).sort()).toEqual(['claude', 'openai']);
+        });
+
+        test('copies the legacy custom bucket into the bucket of the endpoint URL, and leaves the legacy one in place', () => {
+            const legacy = ['zeta', '  alpha  ', 'zeta'];
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: { custom: legacy } };
+
+            const favorites = getModelFavoritesForSource(settings, 'custom');
+
+            expect(favorites).toEqual(['zeta', 'alpha']);
+            expect(settings.model_favorites[urlKey]).toBe(favorites);
+            expect(favorites).not.toBe(legacy);
+            expect(settings.model_favorites.custom).toBe(legacy);
+        });
+
+        test('does not copy the legacy bucket over a bucket that the URL already has', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: { custom: ['legacy'], [urlKey]: ['own'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['own']);
+        });
+
+        test('starts the bucket of a new URL empty when there is no legacy bucket', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: {} };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual([]);
+            expect(settings.model_favorites[urlKey]).toEqual([]);
+        });
+
+        test('keeps the bucket of a Custom source with no URL under the source name', () => {
+            const settings = { custom_url: '  ', model_favorites: { custom: ['a'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['a']);
+            expect(Object.keys(settings.model_favorites)).toEqual(['custom']);
+        });
+
+        test('keeps the buckets of other URLs apart', () => {
+            const otherKey = getCustomEndpointFavoritesKey('custom', 'https://beta.example/v1');
+            const settings = { custom_url: 'https://beta.example/v1', model_favorites: { [urlKey]: ['alpha-only'], [otherKey]: ['beta-only'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['beta-only']);
+        });
+    });
+
+    describe('setModelFavoritesForSource', () => {
+        test('stores the cleaned list under the bucket of the source', () => {
+            const settings = { model_favorites: {} };
+
+            setModelFavoritesForSource(settings, 'openai', ['b', ' a ', 'b', '', 4]);
+
+            expect(settings.model_favorites).toEqual({ openai: ['b', 'a'] });
+        });
+
+        test('stores the favourites of a Custom source under the endpoint URL', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: {} };
+
+            setModelFavoritesForSource(settings, 'custom', ['m']);
+
+            expect(settings.model_favorites).toEqual({ [getCustomEndpointFavoritesKey('custom', 'https://alpha.example/v1')]: ['m'] });
+        });
+
+        test('stores an empty list for a value that is not a list, and builds the store when settings have none', () => {
+            const settings = {};
+
+            setModelFavoritesForSource(settings, 'openai', 'not-a-list');
+
+            expect(settings.model_favorites).toEqual({ openai: [] });
         });
     });
 });

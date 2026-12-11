@@ -106,9 +106,10 @@ import {
     buildReverseProxyPresetForSave,
     CUSTOM_ENDPOINT_PARAMETER_KEYS,
     fillMissingCustomEndpointParameters,
+    ensureModelFavoritesStore,
     findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
-    getCustomEndpointFavoritesKey,
+    getModelFavoritesForSource,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
@@ -116,6 +117,7 @@ import {
     removeCustomEndpointPreset,
     resolveCustomEndpointSelectionBySecretId,
     resolveSavedCustomEndpointSelection,
+    setModelFavoritesForSource,
     shouldIncludeSamplingFieldsInPreset,
     upsertCustomEndpointPreset,
 } from './openai-preset-utils.js';
@@ -2436,48 +2438,6 @@ function getCustomReasoningPresetConfig(preset = custom_reasoning_preset_types.O
     return CUSTOM_REASONING_PRESETS[preset] ?? CUSTOM_REASONING_PRESETS[custom_reasoning_preset_types.OPENAI];
 }
 
-function ensureModelFavoritesStore(settings = oai_settings) {
-    if (!settings.model_favorites || typeof settings.model_favorites !== 'object' || Array.isArray(settings.model_favorites)) {
-        settings.model_favorites = {};
-    }
-
-    return settings.model_favorites;
-}
-
-function getModelFavoritesForSource(source = oai_settings.chat_completion_source, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    if (source === chat_completion_sources.CUSTOM && favoritesKey !== source && !Object.hasOwn(favoritesStore, favoritesKey)) {
-        favoritesStore[favoritesKey] = Array.isArray(favoritesStore[source]) ? [...favoritesStore[source]] : [];
-    }
-
-    if (!Array.isArray(favoritesStore[favoritesKey])) {
-        favoritesStore[favoritesKey] = [];
-    }
-
-    favoritesStore[favoritesKey] = [...new Set(
-        favoritesStore[favoritesKey]
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-
-    return favoritesStore[favoritesKey];
-}
-
-function setModelFavoritesForSource(source, favorites, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    favoritesStore[favoritesKey] = [...new Set(
-        (Array.isArray(favorites) ? favorites : [])
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-}
-
 function isMessageStyleChatCompletions(settings = oai_settings) {
     const activeMainApi = String($('#main_api').val() || main_api || '');
 
@@ -3154,7 +3114,7 @@ function updateOpenAIModelFavoriteButton() {
     }
 
     const currentModel = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(chat_completion_sources.OPENAI).includes(currentModel);
+    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI).includes(currentModel);
     const title = currentModel.length === 0
         // SillyBunny: capitalisation by DESIGN.md
         ? t`Select a Model First`
@@ -3178,7 +3138,7 @@ function rebuildOpenAIModelSelect() {
 
     const optionMap = collectOpenAIOptionMap();
     const selectedValue = String(oai_settings.openai_model || $modelSelect.val() || default_settings.openai_model || '');
-    const favoriteOptions = getModelFavoritesForSource(chat_completion_sources.OPENAI)
+    const favoriteOptions = getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)
         .filter(Boolean)
         .map(modelId => optionMap.get(modelId) || { value: modelId, text: modelId });
     const favoriteValues = new Set(favoriteOptions.map(option => option.value));
@@ -3255,7 +3215,7 @@ function toggleOpenAIModelFavorite() {
         return;
     }
 
-    const favorites = [...getModelFavoritesForSource(chat_completion_sources.OPENAI)];
+    const favorites = [...getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)];
     const favoriteIndex = favorites.indexOf(modelId);
 
     if (favoriteIndex >= 0) {
@@ -3264,7 +3224,7 @@ function toggleOpenAIModelFavorite() {
         favorites.unshift(modelId);
     }
 
-    setModelFavoritesForSource(chat_completion_sources.OPENAI, favorites);
+    setModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI, favorites);
     rebuildOpenAIModelSelect();
     $('#model_openai_select').val(modelId).trigger('change.select2');
     updateOpenAIModelFavoriteButton();
@@ -3469,7 +3429,7 @@ function rebuildModelIdSearchControl(control, { preserveQuery = false } = {}) {
     const staticEntries = getModelIdSearchStaticEntries(control);
     const query = preserveQuery ? normalizeModelIdSearchValue(state.query).toLowerCase() : '';
     const selectedValue = normalizeModelIdSearchValue(oai_settings[control.setting] ?? input.value ?? select.value);
-    const favorites = [...getModelFavoritesForSource(control.source)].sort((left, right) => left.localeCompare(right));
+    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)].sort((left, right) => left.localeCompare(right));
     const favoriteValues = new Set(favorites);
     const dynamicOptions = getModelIdSearchDynamicOptions(control);
     const optionMap = new Map();
@@ -3595,7 +3555,7 @@ function updateModelIdSearchFavoriteButton(control) {
     }
 
     const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(control.source).includes(modelId);
+    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(oai_settings, control.source).includes(modelId);
     const title = modelId.length === 0
         // SillyBunny: capitalisation by DESIGN.md
         ? t`Enter a Model First`
@@ -3627,7 +3587,7 @@ function toggleModelIdSearchFavorite(control) {
         return;
     }
 
-    const favorites = [...getModelFavoritesForSource(control.source)];
+    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)];
     const favoriteIndex = favorites.indexOf(modelId);
 
     if (favoriteIndex >= 0) {
@@ -3638,7 +3598,7 @@ function toggleModelIdSearchFavorite(control) {
 
     oai_settings[control.setting] = modelId;
     input.value = modelId;
-    setModelFavoritesForSource(control.source, favorites);
+    setModelFavoritesForSource(oai_settings, control.source, favorites);
     getModelIdSearchState(control.source).query = '';
     rebuildModelIdSearchControl(control);
     saveSettingsDebounced();
