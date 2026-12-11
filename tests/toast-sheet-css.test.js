@@ -238,7 +238,7 @@ describe('the toast layer', () => {
         expect(box).toContain('--sb-toast-part-size: max(34px, 1lh)');
         expect(box).toContain('backdrop-filter: none');
         expect(box).toContain('-webkit-backdrop-filter: none');
-        // Neither the dark toast layer nor its shadow is the toast's any more: those are for the tooltips and the press-and-hold label.
+        // The dark toast layer is not the toast's any more: it is for the tooltips and the press-and-hold label. The toast shadow token is gone.
         expect(box).not.toContain('--sb-layer-toast');
         expect(box).not.toContain('--sb-shadow-toast');
     });
