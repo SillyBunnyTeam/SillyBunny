@@ -249,6 +249,20 @@ async function initGallery(items, url) {
         },
     });
 
+    // SillyBunny: nanogallery2 opens a thumbnail on a Hammer `tap`, which it reads from the press and release of the mouse, so the single
+    // `click` that the keyboard layer sends for Enter does nothing. Enter and Space send the whole mouse click instead.
+    gallery[0].addEventListener('keydown', (event) => {
+        const thumbnail = event.target instanceof Element ? event.target.closest('.nGY2GThumbnail') : null;
+        if (!thumbnail || (event.key !== 'Enter' && event.key !== ' ') || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const box = thumbnail.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, view: window, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+        thumbnail.dispatchEvent(new MouseEvent('mousedown', { ...init, buttons: 1 }));
+        thumbnail.dispatchEvent(new MouseEvent('mouseup', init));
+        thumbnail.dispatchEvent(new MouseEvent('click', init));
+    }, true);
+
     const dragDropHandler = new DragAndDropHandler(`#dragGallery.${nonce}`, async (files) => {
         if (!Array.isArray(files) || files.length === 0) {
             return;

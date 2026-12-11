@@ -17,8 +17,7 @@ const buttonSelectors = [
     '.character_select',
     '.tags .tag',
     '.jg-menu .jg-button',
-    // SillyBunny: a thumbnail of the character gallery is a button that opens the image.
-    '.nGY2GThumbnail',
+    '.nGY2GThumbnail', // SillyBunny: a thumbnail of the character gallery is a button that opens the image.
     '.bg_example .mobile-only-menu-toggle',
     '.paginationjs-pages li a',
     '#show_more_messages',
@@ -61,8 +60,7 @@ const listSelectors = [
 
 const listItemSelectors = [
     '.options-content .list-group-item',
-    // SillyBunny: the Quick Reply context menu is a menu of menu items, not a list.
-    '.list-group:not(.ctx-menu) .list-group-item',
+    '.list-group:not(.ctx-menu) .list-group-item', // SillyBunny: the rows of the Quick Reply context menu are menu items, not list items.
     '#rm_print_characters_block .entity_block',
     '#rm_group_members .group_member',
     '#rm_group_add_members .group_member',

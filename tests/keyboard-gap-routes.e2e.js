@@ -3,11 +3,14 @@ import { bootMiscWithChat } from './helpers/dialog-accessibility-surfaces.js';
 
 /*
  * Controls that have a click handler and no keyboard route of their own, and that the keyboard layer of `keyboard.js` now makes a Tab
- * stop with Enter and Space: the abort button of the composer and the thumbnails of the character gallery. The Help window's
- * sidebar divider is a separator that the arrow keys move; Enter and Space belong to no part of that pattern.
+ * stop with Enter and Space: the abort button of the composer and the thumbnails of the character gallery (the real gallery, with three
+ * images that the test serves).
  */
 
 test.describe.configure({ timeout: 120_000 });
+
+// A 1×1 transparent PNG.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const VIEWPORTS = [
     { name: '1440×900', width: 1440, height: 900 },
@@ -48,27 +51,29 @@ for (const viewport of VIEWPORTS) {
             await expect.poll(() => clicks(page)).toBe(2);
         });
 
-        test('a thumbnail of the character gallery is a named Tab stop that Enter and Space press', async ({ page, baseURL }) => {
+        test('a thumbnail of the character gallery is a named Tab stop, and Enter and Space open its image', async ({ page, baseURL }) => {
             await bootMiscWithChat(page, baseURL, { width: viewport.width, height: viewport.height }, { motion: false });
-            // nanogallery2 draws each thumbnail as a div with a click handler and the label inside it.
-            await page.evaluate(() => {
-                const thumbnail = document.createElement('div');
-                thumbnail.className = 'nGY2GThumbnail nGY2GThumbnail_l1';
-                thumbnail.id = 'k6-gallery-thumbnail';
-                thumbnail.style.cssText = 'position:fixed;left:20px;top:20px;width:80px;height:80px;z-index:99999';
-                thumbnail.textContent = 'audit-image-1.png';
-                document.body.append(thumbnail);
-            });
-            const thumbnail = page.locator('#k6-gallery-thumbnail');
-            await expect(thumbnail).toHaveAttribute('tabindex', '0');
-            await expect(thumbnail).toHaveAttribute('role', 'button');
-            await expect(thumbnail).toHaveAccessibleName('audit-image-1.png');
-            await countClicks(page, '#k6-gallery-thumbnail');
-            await thumbnail.focus();
-            await page.keyboard.press('Enter');
-            await expect.poll(() => clicks(page)).toBe(1);
-            await page.keyboard.press('Space');
-            await expect.poll(() => clicks(page)).toBe(2);
+            // The real gallery of the page, listing three images that the test serves.
+            await page.route('**/api/images/list', route => route.fulfill({ json: ['k6-image-1.png', 'k6-image-2.png', 'k6-image-3.png'] }));
+            await page.route('**/api/files/sanitize-filename', route => route.fulfill({ json: { fileName: 'k6-gallery' } }));
+            await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+            await page.evaluate(() => document.getElementById('show_gallery_wand_button').click());
+            const thumbnails = page.locator('#gallery .nGY2GThumbnail');
+            await expect(thumbnails).toHaveCount(3);
+            const first = thumbnails.first();
+            await expect(first).toHaveAttribute('tabindex', '0');
+            await expect(first).toHaveAttribute('role', 'button');
+            await expect(first).toHaveAccessibleName(/k6-image-\d\.png/);
+            const viewer = page.locator('[id^="draggable_"]');
+            for (const key of ['Enter', 'Space']) {
+                await first.focus();
+                await expect(first).toBeFocused();
+                await expect(viewer).toHaveCount(0);
+                await page.keyboard.press(key);
+                await expect(viewer.first()).toBeVisible();
+                await viewer.first().locator('.dragClose').click();
+                await expect(viewer).toHaveCount(0);
+            }
         });
     });
 }
