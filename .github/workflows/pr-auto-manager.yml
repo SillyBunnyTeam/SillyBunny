@@ -17,6 +17,9 @@ concurrency:
   # Keep non-mutating PR events out of the updates queue so body edits or reopens cannot evict pending label runs.
   group: pr-auto-manager-${{ github.event.pull_request.number || github.ref_name }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}-{1}', github.event.action, github.event.label.id || github.event.label.name) || (github.event.action == 'opened' || github.event.action == 'synchronize' || (github.event.action == 'edited' && (github.event.changes.base || github.event.changes.title))) && 'updates' || 'checks' }}
   cancel-in-progress: false
+  # Events in one group run different jobs (a push labels by size and files, a title edit by title), so a
+  # pending run must wait its turn: the default queue cancels it when the next event arrives.
+  queue: max
 
 jobs:
   label-by-size:
@@ -238,6 +241,8 @@ jobs:
 
       - name: Apply Labels Based on Changed Files
         # Keep sync-labels off because label-by-branches and maintainers also apply overlapping labels.
+        # The labeler writes the whole label set at the end of its run, so a label that someone removes while it
+        # runs comes back; the hourly scan of Check Merge Conflicts corrects a stale merge-conflict label.
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           configuration-path: .github/pr-auto-labels-by-files.yml

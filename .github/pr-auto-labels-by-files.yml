@@ -41,9 +41,11 @@
     - "Dockerfile"
     - "webpack.config.js"
 
+# Nearly every PR also changes tests, the upstream touch ledger or a lesson, so these two labels
+# mark only PRs in which every changed file matches.
 documentation:
 - changed-files:
-  - any-glob-to-any-file:
+  - any-glob-to-all-files:
     - "docs/**"
 
 🌐 Language:
@@ -67,5 +69,5 @@ documentation:
 
 🧪 Tests:
 - changed-files:
-  - any-glob-to-any-file:
+  - any-glob-to-all-files:
     - "tests/**"

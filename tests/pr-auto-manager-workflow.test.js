@@ -82,12 +82,20 @@ async function runTitleLabelScript({ title, existingLabels = [], includePullRequ
     return { addLabels, paginate: github.paginate };
 }
 
-function matchFileLabels(filePath) {
+// The changed-files modes the labeler config uses, with the meaning actions/labeler gives them.
+const FILE_MATCH_MODES = {
+    'any-glob-to-any-file': (files, globs) => files.some(file => globs.some(glob => path.posix.matchesGlob(file, glob))),
+    'any-glob-to-all-files': (files, globs) => files.every(file => globs.some(glob => path.posix.matchesGlob(file, glob))),
+};
+
+/** Labels that the file rules give a pull request that changes `filePaths`. */
+function matchFileLabels(...filePaths) {
     const matched = [];
     for (const [label, ruleGroups] of Object.entries(fileLabels)) {
-        const hit = ruleGroups.some(group => (group['changed-files'] ?? []).some(
-            cfg => (cfg['any-glob-to-any-file'] ?? []).some(glob => path.posix.matchesGlob(filePath, glob)),
-        ));
+        const hit = ruleGroups.some(group => (group['changed-files'] ?? []).some(cfg => {
+            const [[mode, globs]] = Object.entries(cfg);
+            return FILE_MATCH_MODES[mode](filePaths, globs);
+        }));
         if (hit) {
             matched.push(label);
         }
@@ -200,6 +208,7 @@ describe('pull request manager workflow', () => {
             'pull-requests': 'write',
         });
         expect(workflow.concurrency['cancel-in-progress']).toBe(false);
+        expect(workflow.concurrency.queue).toBe('max');
         expect(workflow.concurrency.group).toContain('github.event.label.id || github.event.label.name');
         expect(workflow.concurrency.group).toContain('github.event.changes.base || github.event.changes.title');
         expect(workflow.concurrency.group).toContain('\'updates\' || \'checks\'');
@@ -294,9 +303,11 @@ describe('pull request manager workflow', () => {
                 expect(Object.keys(group)).toEqual(['changed-files']);
                 expect(Array.isArray(group['changed-files'])).toBe(true);
                 for (const cfg of group['changed-files']) {
-                    expect(Object.keys(cfg)).toEqual(['any-glob-to-any-file']);
-                    expect(Array.isArray(cfg['any-glob-to-any-file'])).toBe(true);
-                    expect(cfg['any-glob-to-any-file'].length).toBeGreaterThan(0);
+                    const modes = Object.keys(cfg);
+                    expect(modes).toHaveLength(1);
+                    expect(Object.keys(FILE_MATCH_MODES)).toContain(modes[0]);
+                    expect(Array.isArray(cfg[modes[0]])).toBe(true);
+                    expect(cfg[modes[0]].length).toBeGreaterThan(0);
                 }
             }
         }
@@ -343,6 +354,40 @@ describe('pull request manager workflow', () => {
         expect(matchFileLabels('android-extra/Main.kt')).toEqual([]);
         expect(matchFileLabels('docs-extra/note.md')).toEqual([]);
         expect(matchFileLabels('tests-extra/helper.js')).toEqual([]);
+
+        // A pull request gets the Tests or documentation label only when every changed file is a test or a doc.
+        expect(matchFileLabels('tests/a.test.js', 'tests/util/b.js')).toEqual(['🧪 Tests']);
+        expect(matchFileLabels('tests/a.test.js', 'src/users.js')).toEqual(['🏭 Backend Changes']);
+        expect(matchFileLabels('docs/CONTRIBUTING.md', 'docs/lessons/ci-workflows-and-ratchets.md')).toEqual(['documentation']);
+        expect(matchFileLabels('docs/UPSTREAM-TOUCH-LEDGER.md', 'public/scripts/sillybunny-tabs.js')).toEqual([]);
+        expect(matchFileLabels('tests/package.json', 'package.json')).toEqual(['📥 Dependencies']);
+    });
+
+    test('pastes no expression into a script, checks out no pull request code, and keeps each job\'s permissions', () => {
+        const steps = Object.values(workflow.jobs).flatMap(job => job.steps);
+        for (const step of steps) {
+            // pull_request_target runs with a write token, so outsider-controlled text reaches scripts only through env or context.payload.
+            expect(step.run ?? '').not.toContain('${{');
+            expect(step.with?.script ?? '').not.toContain('${{');
+        }
+        const checkouts = steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+        expect(checkouts.length).toBeGreaterThan(0);
+        for (const checkout of checkouts) {
+            expect(checkout.with?.ref).toBeUndefined();
+            expect(checkout.with?.repository).toBeUndefined();
+        }
+
+        const labelWriter = { contents: 'read', issues: 'write', 'pull-requests': 'write' };
+        const jobPermissions = Object.fromEntries(
+            Object.entries(workflow.jobs).map(([name, job]) => [name, job.permissions ?? 'workflow']),
+        );
+        expect(jobPermissions).toEqual({
+            'label-by-size': labelWriter,
+            'label-by-branches': 'workflow',
+            'label-by-files': labelWriter,
+            'check-merge-blocking-labels': { checks: 'write', contents: 'read', 'pull-requests': 'read' },
+            'write-auto-comments': 'workflow',
+        });
     });
 
     test('labels test, chore, style, and revert pull requests from title and branch prefix', async () => {
