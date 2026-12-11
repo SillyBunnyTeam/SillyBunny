@@ -7,8 +7,19 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const fixturePath = 'tests/fixtures/source-size-ceilings.json';
 const fixture = JSON.parse(fs.readFileSync(path.join(repoRoot, fixturePath), 'utf8'));
 
-/** A ceiling that is this much above the real length of its file is stale. */
-const STALE_FACTOR = 1.05;
+/**
+ * A ceiling is the length of its file plus this much room, so that ordinary growth passes and only a file that grows by
+ * a tenth asks for a decision. With an exact ceiling about one pull request in five raised one, and a reviewer stops
+ * reading an edit that common.
+ */
+const ROOM_PERCENT = 10;
+
+/** A ceiling more than this much above the one that the file's length gives is stale: the file has shrunk. */
+const STALE_PERCENT = 5;
+
+/** Integer arithmetic, because `2000 * 1.1` is 2200.0000000000005 and would round up to 2201. */
+const ceilingFor = lines => Math.ceil(lines * (100 + ROOM_PERCENT) / 100);
+const isStale = (ceiling, lines) => ceiling * 100 > ceilingFor(lines) * (100 + STALE_PERCENT);
 
 const kindOf = file => (file.endsWith('.css') ? 'stylesheet' : 'script');
 const isSource = file => /\.(?:js|css)$/.test(file);
@@ -68,12 +79,12 @@ function findProblems(lengths, { thresholds, ceilings }) {
         if (ceiling === undefined) {
             if (lines > threshold) {
                 const upstream = file.startsWith('src/') ? ` If SillyTavern has this file, add it to "upstreamServerModules" in ${fixturePath} instead (a sync brings such files).` : '';
-                problems.push(`${file} has ${lines} lines and is over the ${threshold} lines that a ${kindOf(file)} may have. Split the file. If it must stay as it is, add "${file}": ${lines} to "ceilings" in ${fixturePath}, in this PR, where a reviewer sees it.${upstream}`);
+                problems.push(`${file} has ${lines} lines and is over the ${threshold} lines that a ${kindOf(file)} may have. Split the file. If it must stay as it is, add "${file}": ${ceilingFor(lines)} (its length plus ${ROOM_PERCENT}%) to "ceilings" in ${fixturePath}, in this PR, where a reviewer sees it.${upstream}`);
             }
         } else if (lines > ceiling) {
-            problems.push(`${file} has ${lines} lines and is over its ceiling of ${ceiling}. Split the file. If it must grow, raise its ceiling to ${lines} in ${fixturePath}, in this PR, where a reviewer sees it.`);
-        } else if (ceiling > lines * STALE_FACTOR) {
-            problems.push(`${file} has ${lines} lines and its ceiling of ${ceiling} is more than 5% above that. Lower the ceiling to ${lines} in ${fixturePath}${lines <= threshold ? ', or remove the entry, because the file is under the threshold' : ''}.`);
+            problems.push(`${file} has ${lines} lines and is over its ceiling of ${ceiling}. Split the file. If it must grow, raise its ceiling to ${ceilingFor(lines)} (its length plus ${ROOM_PERCENT}%) in ${fixturePath}, in this PR, where a reviewer sees it.`);
+        } else if (isStale(ceiling, lines)) {
+            problems.push(`${file} has ${lines} lines, so its ceiling of ${ceiling} leaves more than ${ROOM_PERCENT}% room. Lower the ceiling to ${ceilingFor(lines)} in ${fixturePath}${lines <= threshold ? ', or remove the entry, because the file is under the threshold' : ''}.`);
         }
     }
     for (const file of Object.keys(ceilings)) {
@@ -98,20 +109,26 @@ describe('the rules of the source size ratchet', () => {
         const problems = findProblems({ 'a.js': 1501, 'b.js': 1500, 'c.css': 2501, 'd.css': 2500 }, { thresholds, ceilings: {} });
 
         expect(problems).toHaveLength(2);
-        expect(problems[0]).toMatch(/^a\.js has 1501 lines and is over the 1500 lines that a script may have\. Split the file\./);
+        expect(problems[0]).toMatch(/^a\.js has 1501 lines and is over the 1500 lines that a script may have\. Split the file\. If it must stay as it is, add "a\.js": 1652 \(its length plus 10%\)/);
         expect(problems[1]).toMatch(/^c\.css has 2501 lines and is over the 2500 lines that a stylesheet may have\./);
     });
 
     test('a listed file over its ceiling is a problem, and one at its ceiling is not', () => {
         const problems = findProblems({ 'a.js': 1801, 'b.js': 1800 }, { thresholds, ceilings: { 'a.js': 1800, 'b.js': 1800 } });
 
-        expect(problems).toEqual([expect.stringMatching(/^a\.js has 1801 lines and is over its ceiling of 1800\. Split the file\. If it must grow, raise its ceiling to 1801 in tests\/fixtures\/source-size-ceilings\.json, in this PR/)]);
+        expect(problems).toEqual([expect.stringMatching(/^a\.js has 1801 lines and is over its ceiling of 1800\. Split the file\. If it must grow, raise its ceiling to 1982 \(its length plus 10%\) in tests\/fixtures\/source-size-ceilings\.json, in this PR/)]);
     });
 
-    test('a ceiling more than 5% above the length of its file is stale, and 5% is not', () => {
-        const problems = findProblems({ 'a.js': 2000, 'b.js': 2000 }, { thresholds, ceilings: { 'a.js': 2101, 'b.js': 2100 } });
+    test('a ceiling gives its file 10% room, and a file that grows within it passes', () => {
+        expect(ceilingFor(2000)).toBe(2200);
+        expect(ceilingFor(1801)).toBe(1982);
+        expect(findProblems({ 'a.js': 2200 }, { thresholds, ceilings: { 'a.js': 2200 } })).toEqual([]);
+    });
 
-        expect(problems).toEqual([expect.stringMatching(/^a\.js has 2000 lines and its ceiling of 2101 is more than 5% above that\. Lower the ceiling to 2000 in /)]);
+    test('a ceiling more than 5% above the length plus its room is stale, and 5% is not', () => {
+        const problems = findProblems({ 'a.js': 2000, 'b.js': 2000 }, { thresholds, ceilings: { 'a.js': 2311, 'b.js': 2310 } });
+
+        expect(problems).toEqual([expect.stringMatching(/^a\.js has 2000 lines, so its ceiling of 2311 leaves more than 10% room\. Lower the ceiling to 2200 in /)]);
     });
 
     test('a ceiling for a file that is under its threshold says that the entry may go', () => {
