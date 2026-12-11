@@ -1034,9 +1034,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/ooc-blocks.js` (retention); `public/css/sillybunny-chat-styles.css` and `public/scripts/power-user.js` (core transparency); `src/middleware/frontend-assets.js` (JS served with `Cache-Control: no-cache`). |
 | Adapter shape | Only static boot references and settings labels and tooltips change. `script.js` never carries `?v=`. Adwaita Sans and Mono links replace Figtree; saved `Figtree` values still load as a custom Google Font. Each fork stylesheet has one cache key at every call site and in its deferred loader (`login.html` loads `css/login.css` with a key, `style.css` with none). The favicon block links `img/sillybunny/logo-{16,32,48,64}.png`; the apple-touch links keep `img/apple-icon-*`. |
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
-| Validation | Unit tests for script identity and frontend assets, the status-page and mobile Characters e2e cases, frontend budgets, browser smoke at desktop and mobile widths. No date recorded. |
+| Validation | 2026-12-11: `stylesheet-cache-keys.test.js` passes; the theme, tabs, mobile shell and mobile navigation keys moved to `20261211k7`. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-06, stylesheet cache-key bumps (Paper Texture rules removed). |
+| Last reviewed | 2026-12-11, keys of the focus ring fixes (`phase6/k7-rings`). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
@@ -2339,9 +2339,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/css/sillybunny-theme.css` owns layer, radius, motion and light-tone tokens; `style.css` keeps only root defaults and base control styling. |
 | Adapter shape | Variable value swaps in `:root`, the checkbox rule block, and one `sb-chat-disclosure-in` keyframe with its two selectors. The status-colour and checkbox blocks carry inline `SillyBunny` comments. |
 | Protecting tests | `tests/ui-motion-css-compliance.test.js`; `tests/mobile-css-budgets.test.js`; `tests/frontend-assets.test.js`; `tests/unit/body-line-height-token.test.js` (Body line height token and its readers); `tests/field-height-body-line.e2e.js`. |
-| Validation | 2026-12-06: `style.css?v=20261206a` at both `index.html` call sites and `data-maid.css?v=20261206a` in the import. |
+| Validation | 2026-12-11: `style.css?v=20261211k7` at both `index.html` call sites; `stylesheet-cache-keys.test.js` passes. |
 | Rollback path | Revert the variable values, checkbox block and disclosure keyframe. Persisted themes and user CSS are unaffected. |
-| Last reviewed | 2026-12-06 (`data-maid.css` import and `style.css` cache keys). |
+| Last reviewed | 2026-12-11, `style.css` cache key (`phase6/k7-rings`). |
 | Owner | UI and shell integrator. |
 
 ### `public/style.css` - hover gating of the drawer header
@@ -2849,9 +2849,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/css/sillybunny-home.css` (all Home rules: state, shell width, bottom gap, one-column layout, Recent Chats, art panels, hero, and two rules carried from `welcome.css`: `#chat .mes[type="assistant_message"] .mes_button` and `.welcomeForkNotice*`); `public/scripts/sillybunny-home-state.js` (`#sheld[data-sb-home='on']`). |
 | Adapter shape | The `welcome.css` import is replaced by one `@import url(css/sillybunny-home.css?v=…)` line under one `/* SillyBunny: */` marker. `public/css/welcome.css` stays on disk, unreferenced. A change to `style.css` needs a new `style.css?v=` key at both `public/index.html` call sites. The Home shell width is `min(max(1120px, var(--sheldWidth)), 100dvw - 32px)`, and the top bar keeps its chat width while Home is shown. |
 | Protecting tests | `tests/unit/sillybunny-home-state.test.js`; `tests/home-state.e2e.js` (composer hidden on Home, top-bar box equal on Home and in a chat); `tests/home-layout.e2e.js` (shell width, one column, header, tiles, bottom gap); `tests/unit/sillybunny-home-stylesheet-guard.test.js`; `tests/unit/side-panel.test.js`; `tests/side-panel-engine.e2e.js`; `tests/art-panels.e2e.js`; `tests/art-pixel-evenness.e2e.js`; `tests/home-hero-art.e2e.js`; `tests/unit/sillybunny-home-art-layout.test.js`. |
-| Validation | 2026-12-03 (art refresh): `art-panels`, `art-pixel-evenness`, `home-layout`, `home-windows`, `art-motion`, `art-motion-frames` and `home-hero-art` pass; `style.css` import key and both `index.html` keys bumped. |
+| Validation | 2026-12-11: `sillybunny-home.css` import key and both `style.css` keys moved to `20261211k7`; `home-layout.e2e.js` and the ring check pass. |
 | Rollback path | Put the upstream `welcome.css` import back in `public/style.css` in place of the `sillybunny-home.css` import, and change the `style.css?v=` key at both `public/index.html` call sites. Revert it together with the Home skeleton adapter, because only `sillybunny-home.css` styles the Home markup. No saved data changes. |
-| Last reviewed | 2026-12-03, art refresh. |
+| Last reviewed | 2026-12-11, Home card focus ring (`phase6/k7-rings`). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/welcome-screen.js` - Home recent chats that failed to load
