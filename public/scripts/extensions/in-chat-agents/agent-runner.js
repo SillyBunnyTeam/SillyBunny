@@ -75,8 +75,8 @@ import { injectPathfinderRetrieval, PATHFINDER_RETRIEVAL_PROMPT_KEYS, runSidecar
 import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-summary.js';
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
-import { getCompanionReferenceIds } from './companion/companion-shared.js';
-import { formatRecentChat } from './agent-prompt-context.js';
+import { COMPANION_RESULTS_EXTRA_KEY, getCompanionReferenceIds } from './companion/companion-shared.js';
+import { buildAgentContextMacros, formatRecentChat } from './agent-prompt-context.js';
 import {
     getTrackerMetadataKey,
     getTrackerRepairPayload,
@@ -127,6 +127,8 @@ const POST_MAIN_GENERATION_INTERCEPT_TIMING = 'post-main-generation';
 /** @type {{ generationType: string, activeAgentIds: string[], chatId: string } | null} */
 let pendingGenerationSnapshot = null;
 let internalPromptTransformDepth = 0;
+/** @type {{ chatId: string, entries: string[] } | null} Entry texts that the latest main generation activated, for {{active-lore}}. */
+let activatedLore = null;
 let isGenerationInProgress = false;
 let generationStopRequested = false;
 const deferredPostProcessingQueue = new Map();
@@ -2032,12 +2034,72 @@ function getActiveAgentsForMessage(generationType, activationSnapshot = null) {
     return getSnapshotAgents(snapshot);
 }
 
+function readGroupMembers({ groupId, groups, characters }) {
+    if (!groupId || !Array.isArray(groups) || !Array.isArray(characters)) {
+        return null;
+    }
+
+    const group = groups.find(entry => String(entry?.id) === String(groupId));
+    if (!Array.isArray(group?.members)) {
+        return null;
+    }
+
+    const mutedAvatars = new Set(group.disabled_members ?? []);
+    return group.members.flatMap(avatar => {
+        const character = characters.find(entry => entry?.avatar === avatar);
+        return character
+            ? [{
+                name: character.name,
+                muted: mutedAvatars.has(avatar),
+                description: character.description ?? character.data?.description,
+                personality: character.personality ?? character.data?.personality,
+                scenario: character.scenario ?? character.data?.scenario,
+            }]
+            : [];
+    });
+}
+
+function readAuthorsNote(messageIndex) {
+    if (!Number.isInteger(messageIndex)) {
+        return '';
+    }
+
+    return itemizedPrompts.find(item => Number(item?.mesId) === messageIndex)?.authorsNoteString ?? '';
+}
+
+function readActivatedLore() {
+    return activatedLore?.chatId === getCurrentSnapshotChatId() ? activatedLore.entries : [];
+}
+
+// The values are read when a macro is used, so a prompt that uses none of them pays nothing.
+function readAgentPromptSources(agent, message, generationType) {
+    const context = getContext() ?? {};
+    const messageIndex = getRecentChatEndIndex(message, undefined);
+
+    return {
+        agent,
+        chat,
+        chatMetadata: chat_metadata,
+        endIndex: messageIndex,
+        generationType,
+        userName: context.name1,
+        charName: String(message?.name ?? '').trim() || context.name2,
+        readCompanionResults: target => getAgentExtraValue(target, COMPANION_RESULTS_EXTRA_KEY),
+        get agents() { return getEnabledAgents(); },
+        get groupMembers() { return readGroupMembers(context); },
+        get activatedLore() { return readActivatedLore(); },
+        get authorsNote() { return readAuthorsNote(messageIndex); },
+        get chatCompletionSettings() { return context.mainApi === 'openai' ? context.chatCompletionSettings ?? null : null; },
+    };
+}
+
 export function buildPromptDynamicMacros(messageText = '', message = null, agent = null, generationType = 'normal') {
     const normalizedGenerationType = normalizeGenerationType(generationType);
     const assistantName = String(message?.name ?? '').trim();
     const agentName = String(agent?.name ?? '').trim();
 
     return {
+        ...buildAgentContextMacros(readAgentPromptSources(agent, message, normalizedGenerationType)),
         currentMessage: messageText,
         lastMessage: messageText,
         latestMessage: messageText,
@@ -3849,6 +3911,7 @@ function onGenerationStarted(generationType, options, dryRun) {
     generationStartedAt = Date.now();
     lastMainGenerationEndedAt = 0;
     postProcessingGenerationRunId++;
+    activatedLore = null;
     invalidateToolApprovals();
     stoppedGenerationRunId = -1;
     stoppedStreamingMessageIndexes.clear();
@@ -5433,7 +5496,22 @@ function onWorldInfoEntriesLoaded(data) {
     void data;
 }
 
+// An activation counts only when it carries the origin of the generation that runs now. An event
+// without it comes from a quiet or an agent request, and its entries are not the reply's lore.
+function recordActivatedLore(entries, generationContext) {
+    const origin = getAgentGenerationContext();
+    if (internalPromptTransformDepth > 0 || !isGenerationInProgress || !Array.isArray(entries)
+        || generationContext?.runId !== origin.runId || generationContext?.chatId !== origin.chatId
+        || generationContext?.cancelRevision !== origin.cancelRevision) {
+        return;
+    }
+
+    activatedLore = { chatId: origin.chatId, entries: entries.map(entry => String(entry?.content ?? '')) };
+}
+
 function onWorldInfoActivated(entries, generationContext) {
+    recordActivatedLore(entries, generationContext);
+
     const run = pathfinderRetrievalRun;
     // Native activation is emitted after retrieval, before either prompt builder
     // reads extension prompts. Untagged events cannot identify overlapping scans.
