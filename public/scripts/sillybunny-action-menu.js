@@ -622,9 +622,10 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
 /**
  * Opens a popover or, in the mobile layout, a sheet around `content`.
  * @param {object} options
- * @param {boolean} [options.arrowKeys=false] - Up, Down, Home and End also move between the controls of the content, as they move
- *     between the items of a menu, for a content that is a short list of related controls (a pick-several list, a small form).
- *     A field keeps the keys that it uses itself.
+ * @param {boolean} [options.arrowKeys=false] - Up, Down, Home and End walk the controls of the content in document order: Down and
+ *     Up wrap, Home and End go to the first and the last. For a short list of related controls (a pick-several list, a small form),
+ *     as DESIGN.md asks: "arrow keys move around a group of related controls" (Keyboard). It is a list walk, not a spatial one, and
+ *     Tab keeps its own order. A field keeps the keys that it uses itself (`ownsMenuKey()`).
  */
 export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false }) {
     if (!(trigger instanceof HTMLElement) || !(content instanceof HTMLElement)) {

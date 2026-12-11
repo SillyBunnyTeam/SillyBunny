@@ -198,7 +198,7 @@ const KEY_FREE_INPUT_TYPES = new Set(['checkbox', 'button', 'submit', 'reset', '
 
 /**
  * Whether the field keeps a key of `getMenuKeyTarget()` for itself: a one-line text field keeps Home and End for its caret and
- * leaves Up and Down, as a GTK entry does; a text area, a select, a slider, a radio group, a number or date field and an
+ * leaves Up and Down, which it does not use; a text area, a select, a slider, a radio group, a number or date field and an
  * editable region keep all four; a checkbox, a button and the like keep none.
  * @param {EventTarget|null} element
  * @param {string} key
