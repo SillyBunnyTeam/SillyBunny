@@ -11,7 +11,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () =
     stopMotion,
 }));
 
-const { presentMenuAsSheet, adoptComposerMenus, getMenuKeyTarget } = await import('../../public/scripts/sillybunny-editor/sheet-gestures.js');
+const { presentMenuAsSheet, adoptComposerMenus, getMenuKeyTarget, ownsMenuKey } = await import('../../public/scripts/sillybunny-editor/sheet-gestures.js');
 const { MENU_SHEET_QUERY } = await import('../../public/scripts/sillybunny-editor/breakpoints.js');
 const { readFileSync } = await import('node:fs');
 
@@ -604,10 +604,9 @@ describe('the arrow keys of a presented menu', () => {
 
     test('leave a field that uses them, a modifier key and a menu that is not open', async () => {
         const parts = makeMenu();
-        const field = Object.assign(document.createElement('input'), { type: 'text' });
-        parts.wrapper.append(field);
+        const number = Object.assign(document.createElement('input'), { type: 'number' });
         const checkbox = Object.assign(document.createElement('input'), { type: 'checkbox' });
-        parts.wrapper.append(checkbox);
+        parts.wrapper.append(number, checkbox);
         present(parts);
         const [one] = parts.wrapper.children;
         one.focus();
@@ -615,14 +614,48 @@ describe('the arrow keys of a presented menu', () => {
         expect(document.activeElement).toBe(one);
 
         await show(parts.node);
-        field.focus();
-        expect(key(field, 'ArrowDown').defaultPrevented).toBe(false);
-        expect(document.activeElement).toBe(field);
+        number.focus();
+        expect(key(number, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(number);
         one.focus();
         expect(key(one, 'ArrowDown', { altKey: true }).defaultPrevented).toBe(false);
         expect(document.activeElement).toBe(one);
         // A checkbox is a row, and a control inside a row is not.
         expect(key(one, 'End').defaultPrevented).toBe(true);
         expect(document.activeElement).toBe(checkbox);
+    });
+
+    test('leave a one-line field its caret keys and take the others', async () => {
+        const parts = makeMenu();
+        const field = Object.assign(document.createElement('input'), { type: 'text' });
+        parts.wrapper.append(field);
+        present(parts);
+        await show(parts.node);
+        field.focus();
+
+        expect(key(field, 'Home').defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(field);
+        expect(key(field, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(parts.wrapper.children[0]);
+    });
+});
+
+describe('ownsMenuKey', () => {
+    const input = type => Object.assign(document.createElement('input'), { type });
+
+    test('a text area, a select, a slider, a radio, a number field and an editable region keep every key', () => {
+        for (const element of [document.createElement('textarea'), document.createElement('select'), input('range'), input('radio'), input('number'), input('date')]) {
+            expect(['ArrowDown', 'ArrowUp', 'Home', 'End'].map(name => ownsMenuKey(element, name))).toEqual([true, true, true, true]);
+        }
+    });
+
+    test('a one-line field keeps Home and End only, and a checkbox, a button and a link keep none', () => {
+        expect(ownsMenuKey(input('text'), 'Home')).toBe(true);
+        expect(ownsMenuKey(input('search'), 'End')).toBe(true);
+        expect(ownsMenuKey(input('text'), 'ArrowDown')).toBe(false);
+        for (const element of [input('checkbox'), input('button'), document.createElement('button'), document.createElement('a')]) {
+            expect(['ArrowDown', 'Home'].map(name => ownsMenuKey(element, name))).toEqual([false, false]);
+        }
+        expect(ownsMenuKey(null, 'ArrowDown')).toBe(false);
     });
 });

@@ -173,6 +173,7 @@ function openFilters(ctx, state, ui, trigger) {
         trigger,
         title: tr(ctx, 'Filters'),
         content,
+        arrowKeys: true,
         bounds: ui.dialog.surface,
         onClose: () => {
             flush();

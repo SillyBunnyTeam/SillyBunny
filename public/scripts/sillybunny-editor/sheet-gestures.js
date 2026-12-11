@@ -193,13 +193,23 @@ export function getMenuKeyTarget(key, rows, current) {
     }
 }
 
-const OWN_ARROWS_INPUT_TYPES = new Set(['checkbox', 'button', 'submit', 'reset', 'image', 'file', 'color']);
+const LINE_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);
+const KEY_FREE_INPUT_TYPES = new Set(['checkbox', 'button', 'submit', 'reset', 'image', 'file', 'color']);
 
-/** A field that uses the arrow keys itself (a text field, a select, a slider, a radio group) is not a row of the menu. */
-function usesArrowKeys(element) {
+/**
+ * Whether the field keeps a key of `getMenuKeyTarget()` for itself: a one-line text field keeps Home and End for its caret and
+ * leaves Up and Down, as a GTK entry does; a text area, a select, a slider, a radio group, a number or date field and an
+ * editable region keep all four; a checkbox, a button and the like keep none.
+ * @param {EventTarget|null} element
+ * @param {string} key
+ */
+export function ownsMenuKey(element, key) {
     if (!(element instanceof HTMLElement)) return false;
-    if (element instanceof HTMLInputElement) return !OWN_ARROWS_INPUT_TYPES.has(element.type);
-    return element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || element.isContentEditable;
+    if (element instanceof HTMLInputElement) {
+        if (LINE_INPUT_TYPES.has(element.type)) return key === 'Home' || key === 'End';
+        return !KEY_FREE_INPUT_TYPES.has(element.type);
+    }
+    return element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || Boolean(element.isContentEditable);
 }
 
 function onEscapeKey(event) {
@@ -323,7 +333,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     }
 
     function onKeydown(event) {
-        if (!open || closing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || usesArrowKeys(event.target)) return;
+        if (!open || closing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) return;
         const target = getMenuKeyTarget(event.key, getRows(), document.activeElement);
         if (!target) return;
         event.preventDefault();

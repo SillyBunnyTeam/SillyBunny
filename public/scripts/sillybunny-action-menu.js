@@ -10,7 +10,7 @@ import { MOTION_EASE_OUT_CUBIC, MOTION_FAST, MOTION_POPOVER_CLOSE, animateIn, an
 import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sheet.js';
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
-import { bindSheetSwipeClose, createSheetHandle, getMenuKeyTarget } from './sillybunny-editor/sheet-gestures.js';
+import { bindSheetSwipeClose, createSheetHandle, getMenuKeyTarget, ownsMenuKey } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
 import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
@@ -24,6 +24,7 @@ const MENU_ID = 'sb-action-menu';
 const MIN_REACTION_CELL = 40;
 const REACTION_GAP = 4;
 const ITEM_SELECTOR = '[role^="menuitem"]:not([aria-disabled="true"])';
+const CONTROL_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * @typedef {object} ActionMenuItem
@@ -618,7 +619,14 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
     });
 }
 
-export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true }) {
+/**
+ * Opens a popover or, in the mobile layout, a sheet around `content`.
+ * @param {object} options
+ * @param {boolean} [options.arrowKeys=false] - Up, Down, Home and End also move between the controls of the content, as they move
+ *     between the items of a menu, for a content that is a short list of related controls (a pick-several list, a small form).
+ *     A field keeps the keys that it uses itself.
+ */
+export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false }) {
     if (!(trigger instanceof HTMLElement) || !(content instanceof HTMLElement)) {
         throw new TypeError('openPopover requires a trigger and content element');
     }
@@ -639,7 +647,8 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.subtitle.hidden = true;
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger };
+        if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
+        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger, arrowKeys };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
@@ -664,7 +673,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
     const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger };
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger, arrowKeys };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -731,8 +740,7 @@ function handlePopoverKeydown(event) {
     }
     if (event.key === 'Tab') {
         if (open?.custom) {
-            const focusable = [...open.popover.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-                .filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+            const focusable = getControls(open.popover);
             if (!focusable.length) return;
             const currentIndex = focusable.indexOf(document.activeElement);
             const nextIndex = event.shiftKey
@@ -749,6 +757,27 @@ function handlePopoverKeydown(event) {
         return;
     }
     handleFrameKeydown(event);
+    handleControlsKeydown(event);
+}
+
+/** The controls of a custom popover or sheet that a key can reach, in document order. */
+function getControls(root) {
+    return [...root.querySelectorAll(CONTROL_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+}
+
+/** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */
+function handleControlsKeydown(event) {
+    if (!open?.arrowKeys || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || ownsMenuKey(event.target, event.key)) {
+        return;
+    }
+    const root = open.kind === 'popover' ? open.popover : open.frame.body;
+    const target = getMenuKeyTarget(event.key, getControls(root).filter(node => node.getClientRects().length > 0), document.activeElement);
+    if (!target) {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    target.focus({ preventScroll: true });
 }
 
 /**

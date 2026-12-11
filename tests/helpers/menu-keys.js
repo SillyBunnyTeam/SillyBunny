@@ -15,7 +15,8 @@ function readFocusedRow(page, { node, rows }) {
 
 /**
  * @param {import('@playwright/test').Page} page
- * @param {{ node: string, rows: string }} menu The menu's selector and the selector of its rows
+ * @param {{ node: string, rows: string, from?: 'row'|'frame' }} menu The menu's selector, the selector of its rows, and where the
+ *     focus is when it opens: on its first row (the default), or on its frame, which the first arrow key leaves for the first row
  */
 export async function expectArrowKeysMoveBetweenRows(page, menu) {
     // The rows that apply to the backend are decided after the menu is shown, so the count is read each time.
@@ -26,6 +27,9 @@ export async function expectArrowKeysMoveBetweenRows(page, menu) {
         await page.keyboard.press(key);
         await expectFocus(`${key} moves the focus to ${label}`, isExpected);
     };
+    if (menu.from === 'frame') {
+        await press('ArrowDown', 'the first row, from the frame', ({ index }) => index === 0);
+    }
     await expectFocus('a menu opened from the keyboard puts the focus on its first row', ({ index }) => index === 0);
     expect((await readFocusedRow(page, menu)).count).toBeGreaterThanOrEqual(3);
 
@@ -37,3 +41,6 @@ export async function expectArrowKeysMoveBetweenRows(page, menu) {
     await press('ArrowUp', 'the last row, past the start', ({ index, count }) => index === count - 1);
     await press('Home', 'the first row', ({ index }) => index === 0);
 }
+
+/** The controls of a popover that takes the Tab key as a trap: the selector that the popover's own Tab handling uses. */
+export const POPOVER_CONTROLS = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
