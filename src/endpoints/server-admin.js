@@ -127,12 +127,15 @@ function parseOptionalFiniteNumber(value, fieldName) {
     throw createHttpError(400, `${fieldName} must be a number.`);
 }
 
-// An absent value skips the stale-file check. null is a client mistake and must not skip it silently.
+// An absent value skips the stale-file check. Any other value that is not a finite number is a client mistake and must not skip it silently.
 function parseExpectedLastModifiedMs(value) {
-    if (value === null) {
-        throw createHttpError(400, 'expectedLastModifiedMs must be a number.');
+    if (value === undefined) {
+        return undefined;
     }
-    return parseOptionalFiniteNumber(value, 'expectedLastModifiedMs');
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw createHttpError(400, 'expectedLastModifiedMs must be a finite number.');
+    }
+    return value;
 }
 
 function parseOptionalInteger(value, fieldName, { min = 0, max = Number.MAX_SAFE_INTEGER, fallback = 0 } = {}) {
