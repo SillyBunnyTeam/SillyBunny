@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.sillybunnyteam.sillybunny.BuildConfig
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -91,12 +92,12 @@ class UpdateStore(
         val replacesActiveSession = sessionId != null &&
             preferences.getLong(ACTIVE_VERSION, -1) == versionCode
         val download = if (replacesActiveSession) ownedDownload(downloadedApk) else null
+        val switchToStable = returnsToStable(defaultRef)
         // Replacement can kill the old process before its final install callback is delivered.
         preferences.edit(commit = true) {
             putLong(REPLACEMENT, versionCode)
             putLong(LAST_SEEN_VERSION, versionCode)
-            // Return release-candidate testers to stable updates once they install a stable release.
-            if (defaultRef == "release") {
+            if (switchToStable) {
                 putString(CHANNEL, AppUpdateChannel.STABLE.id)
             }
             remove(USER_ACTION_PRESENTED)
@@ -111,8 +112,8 @@ class UpdateStore(
 
     /**
      * Reconciles the installed [versionCode] at app launch. If the installed version changed since the last
-     * launch without `ACTION_MY_PACKAGE_REPLACED` running, a stable build switches the channel back to
-     * [AppUpdateChannel.STABLE] while leaving an unchanged version's manual channel choice alone.
+     * launch without `ACTION_MY_PACKAGE_REPLACED` running, a stable build with a `release` checkout switches the
+     * channel back to [AppUpdateChannel.STABLE] while leaving an unchanged version's manual channel choice alone.
      */
     fun reconcileInstalledVersion(versionCode: Long, defaultRef: String = this.defaultRef) = synchronized(lock) {
         if (versionCode <= 0) return@synchronized
@@ -122,13 +123,23 @@ class UpdateStore(
             null
         }
         if (previous == versionCode) return@synchronized
+        val switchToStable = previous != null && returnsToStable(defaultRef)
         preferences.edit(commit = true) {
             putLong(LAST_SEEN_VERSION, versionCode)
-            if (previous != null && defaultRef == "release") {
+            if (switchToStable) {
                 putString(CHANNEL, AppUpdateChannel.STABLE.id)
             }
         }
     }
+
+    /**
+     * A stable build returns release-candidate testers to stable updates only when the checkout also tracks
+     * `release`. A checkout that tracks another branch can need a release-candidate APK (`android/min-app-version`),
+     * so it keeps its channel, and so does an install whose tracked branch cannot be read.
+     */
+    private fun returnsToStable(defaultRef: String): Boolean =
+        defaultRef == "release" &&
+            UpdateChannel.trackedBranchOrNull(RuntimePaths.checkoutIn(context.filesDir)) == "release"
 
     fun consumeReplacement(): Long? = synchronized(lock) {
         if (!preferences.contains(REPLACEMENT)) return@synchronized null

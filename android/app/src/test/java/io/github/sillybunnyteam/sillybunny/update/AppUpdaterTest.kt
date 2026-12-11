@@ -606,6 +606,7 @@ class AppUpdaterTest {
         UpdateTestServer().use { server ->
             server.json("/latest/android-update.json", CoreTestFixtures.manifest(version = 2).toString())
             server.json("/releases", "[]")
+            CoreTestFixtures.trackCheckout(context, "release")
             val store = UpdateStore(context, defaultRef = "staging")
             store.reconcileInstalledVersion(1, defaultRef = "staging")
             store.channel = AppUpdateChannel.RELEASE_CANDIDATES

@@ -68,6 +68,7 @@ class PackageReplacedReceiverTest {
 
     @Test
     fun replacementReconcilesChannelForStagingAndReleaseDefaultRefs() {
+        CoreTestFixtures.trackCheckout(context, "release")
         val store = UpdateStore(context, defaultRef = "staging")
         store.channel = AppUpdateChannel.RELEASE_CANDIDATES
         PackageReplacedReceiver().handleReplacement(context, "staging")
@@ -75,6 +76,17 @@ class PackageReplacedReceiverTest {
 
         PackageReplacedReceiver().handleReplacement(context, "release")
         assertEquals(AppUpdateChannel.STABLE, store.channel)
+    }
+
+    @Test
+    fun aStableBuildOverAStagingCheckoutKeepsTheReleaseCandidateChannel() {
+        CoreTestFixtures.trackCheckout(context, "staging")
+        val store = UpdateStore(context, defaultRef = "release")
+        store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+
+        PackageReplacedReceiver().handleReplacement(context, "release")
+
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, store.channel)
     }
 
     @Test

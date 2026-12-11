@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.update
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -346,6 +347,7 @@ class UpdateStoreTest {
 
     @Test
     fun stableReplacementAndVersionChangeMoveReleaseCandidateUsersToStable() {
+        CoreTestFixtures.trackCheckout(context, "release")
         val stagingStore = UpdateStore(context, defaultRef = "staging")
         stagingStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
         stagingStore.recordReplacement(4, defaultRef = "staging")
@@ -365,6 +367,29 @@ class UpdateStoreTest {
         releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
         releaseStore.reconcileInstalledVersion(7, defaultRef = "staging")
         assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+    }
+
+    @Test
+    fun aStableBuildKeepsTheChannelWhenTheCheckoutTracksAnotherBranchOrCannotBeRead() {
+        val releaseStore = UpdateStore(context, defaultRef = "release")
+        var version = 10L
+        fun assertKeepsReleaseCandidates() {
+            releaseStore.channel = AppUpdateChannel.RELEASE_CANDIDATES
+            releaseStore.recordReplacement(version++, defaultRef = "release")
+            assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+            releaseStore.reconcileInstalledVersion(version++, defaultRef = "release")
+            assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, releaseStore.channel)
+        }
+
+        CoreTestFixtures.trackCheckout(context, "staging")
+        assertKeepsReleaseCandidates()
+
+        RuntimePaths.checkoutIn(context.filesDir).deleteRecursively()
+        assertKeepsReleaseCandidates()
+
+        CoreTestFixtures.trackCheckout(context, "release")
+        releaseStore.recordReplacement(version, defaultRef = "release")
+        assertEquals(AppUpdateChannel.STABLE, releaseStore.channel)
     }
 
     @Test
