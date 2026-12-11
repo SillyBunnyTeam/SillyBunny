@@ -4504,6 +4504,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |
 | Owner | Client performance and UI integrator. |
 
+### `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, and `public/index.html` - sampler order locks
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/textgen-settings.js` [`initSamplerOrderLock()`]; `public/scripts/kai-settings.js` [`initKoboldSamplerOrderLock()`]; `public/scripts/nai-settings.js` [`initNovelSamplerOrderLock()`]; `public/index.html` [the `[data-sampler-order-lock]` buttons beside each sampler order list] |
+| Area | Sampler order lock buttons: a locked list neither drags nor moves by keys. |
+| Divergence reason | Upstream's sampler order lists drag at once. SillyBunny locks each until the user opens the lock, so a stray drag cannot reorder samplers. |
+| Target seam | none yet. |
+| Adapter shape | Each file builds its lock in its own `init…SamplerOrderLock()`: `setLocked()` sets `is-locked`, `aria-pressed`, the label and `sortable('disable')` or `sortable('enable')`, and a click handler flips it. The lock is a `.menu_button`, so `keyboard.js` clicks it on Enter and Space; the file adds no keydown handler, which would click twice on Enter. `index.html` holds the buttons. |
+| Protecting tests | `tests/sortable-keys.e2e.js` (each lock opens by Enter and Space; an unlocked list moves by Alt+Arrow and keeps its order after a reload); `tests/unit/sillybunny-sortable-keys.test.js` (the keys attach to the listed lists). |
+| Validation | 2026-12-11: `tests/sortable-keys.e2e.js` in Chromium at 1440x900 and 390x844. |
+| Rollback path | Remove the three `init…SamplerOrderLock()` functions and their calls, the `[data-sampler-order-lock]` buttons in `index.html` and the `.sampler-order-lock` rules in `public/css/sillybunny-theme.css`. The lists then drag at once. No stored data changes. |
+| Last reviewed | 2026-12-11, `phase6/k3-drag-routes`. |
+| Owner | UI overhaul integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

@@ -4,12 +4,15 @@ import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { selectBackend } from './helpers/surfaces/steps.js';
 import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
-import { bootApp } from './support/app/boot.js';
+import { bootApp, reloadApp } from './support/app/boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-/** Boots the app with every write intercepted, and keeps the last settings save for the spec to read. */
-async function loadSettings(page, baseURL) {
+/**
+ * Boots the app with every write intercepted, and keeps the last settings save for the spec to read. With `keepSaves` the
+ * settings save still reaches the server of the worker, so that a reload shows what was saved.
+ */
+async function loadSettings(page, baseURL, { keepSaves = false } = {}) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     const store = { saved: null, saves: 0 };
@@ -29,7 +32,7 @@ async function loadSettings(page, baseURL) {
         if (url.pathname === '/api/settings/save') {
             store.saved = route.request().postDataJSON();
             store.saves++;
-            return route.fulfill({ json: { version: ++version } });
+            return keepSaves ? route.fallback() : route.fulfill({ json: { version: ++version } });
         }
         if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
         if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method()) && url.pathname.startsWith('/api/')) {
@@ -231,4 +234,81 @@ test('a drag still moves a logit bias row', async ({ page, baseURL }) => {
         const saved = store.saved?.oai_settings;
         return saved?.bias_presets?.[saved.bias_preset_selected]?.map(entry => entry.text);
     }, { timeout: 15000 }).toEqual(['two', 'one']);
+});
+
+/**
+ * The four sampler order lists that a drag could move and the lock holds shut. Each starts locked on purpose, so a locked list has
+ * no keyboard route; the lock button is a button, and once it is pressed the list moves by Alt+Arrow like a drag.
+ */
+const LOCKED_BY_DEFAULT = [
+    SAMPLER_LISTS[0],
+    { name: 'KoboldCpp', backend: 'koboldcpp', list: '#koboldcpp_order', key: 'id', saved: saved => saved?.textgenerationwebui_settings?.sampler_order, asSaved: order => order.map(Number) },
+    ...SAMPLER_LISTS.slice(1),
+];
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+    test.describe(`sampler order lists by keyboard at ${width}x${height}`, () => {
+        test.use({ viewport: { width, height } });
+
+        for (const { name, backend, list: selector, key, saved, prepare = async () => {}, asSaved = order => order } of LOCKED_BY_DEFAULT) {
+            test(`${name}: locked it has no key route, unlocked Alt+Arrow moves a row, announces it, and the order is there after a reload`, async ({ page, baseURL }) => {
+                test.setTimeout(180000);
+                await loadSettings(page, baseURL, { keepSaves: true });
+                await selectBackend(page, backend);
+                await showList(page, selector);
+                await prepare(page);
+
+                const list = page.locator(selector);
+                const rows = list.locator(':scope > div');
+                const ids = () => rows.evaluateAll((nodes, dataKey) => nodes.map(node => node.dataset[dataKey]), key);
+                const lock = page.locator(`[data-sampler-order-lock="${selector.slice(1)}"]`);
+                const before = await ids();
+                const moved = [before[1], before[0], ...before.slice(2)];
+
+                await expect(lock).toHaveAttribute('aria-pressed', 'true');
+                await rows.first().evaluate(node => node.focus());
+                await page.keyboard.press('Alt+ArrowDown');
+                expect(await ids(), 'a locked list does not move').toEqual(before);
+
+                // Enter and Space each press the lock once: a second click would shut the list again.
+                await lock.focus();
+                await page.keyboard.press('Enter');
+                await expect(lock).toHaveAttribute('aria-pressed', 'false');
+                await page.keyboard.press('Space');
+                await expect(lock).toHaveAttribute('aria-pressed', 'true');
+                await page.keyboard.press('Space');
+                await expect(lock).toHaveAttribute('aria-pressed', 'false');
+                await rows.first().focus();
+                // The save that holds the move must reach the server before the page goes, so the reload reads it.
+                const reached = page.waitForResponse(response => response.url().endsWith('/api/settings/save')
+                    && JSON.stringify(saved(JSON.parse(response.request().postData() ?? '{}'))) === JSON.stringify(asSaved(moved)));
+                await page.keyboard.press('Alt+ArrowDown');
+                expect(await ids()).toEqual(moved);
+                await expect(rows.nth(1), 'the focus stays on the moved row').toBeFocused();
+                await expect(page.locator('.sb-reorder-status')).toHaveText(/^Moved .+ to position 2 of \d+$/);
+                await reached;
+
+                await reloadApp(page);
+                await showList(page, selector);
+                expect(await ids(), 'the reload shows the moved order').toEqual(moved);
+            });
+        }
+    });
+}
+
+test('the NovelAI sampler lock opens and shuts with one Enter or Space, as the other locks do', async ({ page, baseURL }) => {
+    test.setTimeout(120000);
+    await loadSettings(page, baseURL);
+    await selectBackend(page, 'novelai');
+    await showList(page, '#novel_order');
+
+    const lock = page.locator('[data-sampler-order-lock="novel_order"]');
+    await expect(lock).toHaveAttribute('aria-pressed', 'true');
+    await lock.focus();
+    await page.keyboard.press('Enter');
+    await expect(lock).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#novel_order')).not.toHaveClass(/ui-sortable-disabled/);
+    await page.keyboard.press('Space');
+    await expect(lock).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#novel_order')).toHaveClass(/ui-sortable-disabled/);
 });
