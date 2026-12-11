@@ -8801,7 +8801,7 @@ function revealSearchMatch(shellKey, match) {
     }, 40);
 }
 
-function setActiveTab(shellKey, tabId, { preload = true } = {}) {
+function setActiveTab(shellKey, tabId) {
     const shellState = getShellState(shellKey);
     const shellConfig = getShellConfig(shellKey);
 
@@ -8820,7 +8820,7 @@ function setActiveTab(shellKey, tabId, { preload = true } = {}) {
         blurActiveTextEntry();
     }
 
-    if (preload && isSettingsPageHosting(shellKey)) {
+    if (isSettingsPageHosting(shellKey)) {
         void preloadPanelStylesheets(shellKey, tabId);
     }
 
@@ -9186,13 +9186,8 @@ function buildShell(shellKey) {
 
     const storedTabId = migrateTabId(shellKey, migrateLegacyWorldInfoRoute(safeGetItem(shellConfig.storageKey)));
     const nextActiveTab = shellState.tabs.has(storedTabId) ? storedTabId : shellConfig.defaultTabId;
-    // SillyBunny: the sheets of the tab that the page starts on wait for `load`, because a sheet that script asks for sooner delays `load` and the start of the app.
-    setActiveTab(shellKey, nextActiveTab, { preload: false });
-    if (document.readyState === 'complete') {
-        preloadPanelStylesheets(shellKey, nextActiveTab);
-    } else {
-        window.addEventListener('load', () => setTimeout(preloadPanelStylesheets, 0, shellKey, nextActiveTab), { once: true });
-    }
+    // SillyBunny: the settings page is closed here, so this requests no sheet; a shell's sheets load when the page shows it.
+    setActiveTab(shellKey, nextActiveTab);
 }
 
 function registerShellTab(shellKey, tabConfig, panelBundle, explicitSearchRoot = null) {

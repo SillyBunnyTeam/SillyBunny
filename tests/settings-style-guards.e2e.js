@@ -57,6 +57,26 @@ inEngines(() => {
                 expect(unlinked, 'a script asked for these sheets before the load event; load them when their surface opens').toEqual([]);
             });
 
+            test('a shell that the page last showed requests no sheet of its own tab at start-up, while no page shows it', async ({ page }) => {
+                // Each shell remembers its tab; these two tabs own a sheet that nothing else at start-up asks for.
+                await page.addInitScript(() => {
+                    localStorage.setItem('sb-left-tab', 'editor');
+                    localStorage.setItem('sb-right-tab', 'extensions');
+                });
+                const requested = [];
+                page.on('request', request => {
+                    const { pathname } = new URL(request.url());
+                    if (pathname.endsWith('.css')) requested.push(pathname.slice(1));
+                });
+                await bootApp(page, { writes: 'stubbed' });
+                await page.waitForLoadState('load');
+                // The start-up preload ran a task after `load`; the page shows no settings surface, so no sheet may follow.
+                await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1500)));
+
+                expect(requested.filter(sheet => /^css\/(sillybunny-prompt-editor|extensions-panel)\.css$/.test(sheet))).toEqual([]);
+                await expect(page.locator('#sb-settings-page')).toBeHidden();
+            });
+
             test('the search entry of the sidebar draws one focus ring, round the entry and none on its input', async ({ page }) => {
                 await bootApp(page, { writes: 'stubbed' });
                 await openPage(page, 'right:interface');

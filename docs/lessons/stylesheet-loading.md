@@ -6,7 +6,7 @@
 
 - **Rule:** `script.js` waits for `DOMContentLoaded`, never for `load`. `performance-loader.js` activates deferred sheets from the `sb-app-ready` or `sb-welcome-shown` mark, or from a fallback timer at `load`: 10 s, or 15 s while `#preloader` shows. A start-up module must not call `SillyBunnyLoadStylesheet` or `loadStylesheetAsync()` before `load`.
 - **Why:** An activated sheet delays `load` and the service worker registration that follows it. A slow sheet then holds the start of the app.
-- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"), `tests/settings-style-guards.e2e.js` (no unlinked sheet is requested before `load`; the banner and the shells' first tabs wait for it)
+- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"), `tests/settings-style-guards.e2e.js` (no unlinked sheet is requested before `load`, and a shell's remembered tab requests none at start-up; the banner waits for `load`)
 
 ## Panel sheets belong to their surface
 
