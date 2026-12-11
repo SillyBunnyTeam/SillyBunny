@@ -137,10 +137,9 @@ describe('e2e smoke and cross-browser Playwright configs', () => {
 
     test('an engine exclusion tag has a comment in its spec that names the engine behaviour', () => {
         const engineNames = { '@no-firefox': /Firefox|Gecko/, '@no-webkit': /WebKit|Safari/ };
-        const specs = fs.readdirSync(testsDirectory).filter(name => name.endsWith('.e2e.js'));
         let tagged = 0;
-        for (const spec of specs) {
-            const source = fs.readFileSync(path.join(testsDirectory, spec), 'utf8');
+        for (const [spec, specPath] of specFiles) {
+            const source = fs.readFileSync(specPath, 'utf8');
             for (const [tag, engine] of Object.entries(engineNames)) {
                 if (!source.includes(`'${tag}'`)) {
                     continue;
