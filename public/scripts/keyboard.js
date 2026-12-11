@@ -22,6 +22,12 @@ const interactableSelectors = [
     // so that the arrow keys of `presentMenuAsSheet()` have rows to move between.
     '#sd_dropdown .list-group-item',
     '.actionButtonsModal > .actionButton',
+    // SillyBunny: two controls that upstream marks with a click handler and no keyboard route: the abort button of the composer
+    // (the send button beside it is `.interactable`) and the thumbnails of the character gallery.
+    '#mes_stop',
+    '.nGY2GThumbnail',
+    // SillyBunny: the rows of the Quick Reply context menu are list items with a click handler.
+    '.ctx-menu > .ctx-item',
     '.mes_buttons .mes_button', // Small inline buttons on the chat messages
     '.extraMesButtons>div:not(.mes_button)', // The extra/extension buttons inline on the chat messages
     '.swipe_left, .swipe_right', // Swipe buttons on the last message
@@ -581,6 +587,10 @@ function handleGlobalKeyDown(event) {
         if (target) {
             console.debug('Triggering click on keyboard-focused interactable control via Enter', target);
             target.click();
+            // SillyBunny: the click can move the focus (Select and Bulk Edit start a mode that focuses its Cancel button), and the
+            // default action of this Enter would then click the button that took the focus. A form control keeps its own Enter.
+            if (!event.target.matches('input, select, textarea'))
+                event.preventDefault();
         }
     }
 }

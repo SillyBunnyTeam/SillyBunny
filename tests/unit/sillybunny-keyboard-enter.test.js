@@ -50,6 +50,23 @@ describe('Enter on a keyboard interactable', () => {
         expect(pressEnter(html)).toBe(0);
     });
 
+    test('keeps the default action of Enter from clicking the control that took the focus after the synthetic click', () => {
+        document.body.innerHTML = '<div id="target" class="interactable" tabindex="0">Run</div><button id="next" type="button">Cancel</button>';
+        const target = document.querySelector('#target');
+        const next = document.querySelector('#next');
+        jest.spyOn(target, 'click').mockImplementation(() => next.focus());
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    test('leaves the Enter of a checkbox its default action', () => {
+        document.body.innerHTML = '<input id="target" class="interactable" type="checkbox">';
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        document.querySelector('#target').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
     test('ignores Enter with a modifier key', () => {
         expect(pressEnter('<div id="target" class="interactable" tabindex="0">Run</div>', { shiftKey: true })).toBe(0);
     });

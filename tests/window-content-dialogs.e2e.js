@@ -216,6 +216,39 @@ inEngines(() => {
             expect(state.snapshotRequests).not.toContain('restore-snapshot');
         });
 
+        test(`Settings Snapshots: Make a Snapshot and a snapshot's header take Enter and Space from the keyboard at ${size}`, async ({ page }) => {
+            const state = await bootWindowContentDialogs(page, viewport);
+            // The Account Info Window opens the Data & Security page, where the Snapshots button is.
+            await (await openAccountProfile(page)).locator('.sb-dialog__close').click();
+            await page.locator('[data-sb-panel="data-security"] #settings_snapshots_button').click();
+            const snapshots = await openWindow(page, '.snapshotList');
+            const make = snapshots.locator('.sb-dialog__header .makeSnapshotButton');
+            await expect(make).toHaveAccessibleName('Make a Snapshot');
+            await expect(make).toHaveAttribute('tabindex', '0');
+            await make.focus();
+            await page.keyboard.press('Enter');
+            await expect.poll(() => state.snapshotRequests.filter(request => request === 'make-snapshot')).toHaveLength(1);
+            await make.focus();
+            await page.keyboard.press('Space');
+            await expect.poll(() => state.snapshotRequests.filter(request => request === 'make-snapshot')).toHaveLength(2);
+
+            const toggle = snapshots.locator('.snapshotList > .snapshot .snapshotExpandButton');
+            await toggle.focus();
+            await page.keyboard.press('Enter');
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            await expect(snapshots.locator('.snapshotList > .snapshot .snapshotContent')).toHaveValue(SNAPSHOT_TEXT);
+            await page.keyboard.press('Space');
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            // The restore button inside the header keeps its own press: Enter on it asks first and does not open the snapshot.
+            await snapshots.locator('.snapshotList > .snapshot .snapshotRestoreButton').focus();
+            await page.keyboard.press('Enter');
+            const confirm = page.locator('dialog.popup[open]').last();
+            await expect(confirm).toHaveClass(/sb-dialog--alert/);
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await page.keyboard.press('Escape');
+            expect(state.snapshotRequests).not.toContain('restore-snapshot');
+        });
+
         test(`Admin Window keeps the four original new-user fields and blocks account writes at ${size}`, async ({ page }) => {
             const adminUsers = [
                 { handle: 'other-user', name: 'Other User', admin: true, enabled: true, password: true, created: 0, avatar: '/img/ai4.png' },

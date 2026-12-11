@@ -152,6 +152,8 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     bulkToggle.title = t`Bulk Edit`;
     bulkToggle.setAttribute('aria-label', t`Bulk Edit`);
     bulkToggle.setAttribute('role', 'button');
+    // Without `menu_button` the keyboard layer no longer knows the toggle, and a label has no key route of its own.
+    bulkToggle.classList.add('interactable');
     bulkToggle.querySelector('span')?.setAttribute('hidden', '');
     const bulkIcon = bulkToggle.querySelector('i');
     bulkIcon?.classList.replace('fa-edit', 'fa-check-square');

@@ -42,6 +42,10 @@ export class MenuItem {
                 this.root = item;
                 item.classList.add('list-group-item');
                 item.classList.add('ctx-item');
+                // SillyBunny: the keyboard layer gives the row its Tab stop; the role names it for assistive technology.
+                item.setAttribute('role', 'menuitem');
+                // It can take the focus as soon as it is drawn; the layer adds the Enter and Space press a moment later.
+                item.tabIndex = 0;
 
                 // if a title/tooltip is set, add it, otherwise use the QR content
                 // same as for the main QR list

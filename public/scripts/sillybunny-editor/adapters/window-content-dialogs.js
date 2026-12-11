@@ -84,7 +84,9 @@ export function snapshotsOptions(source) {
         title: t`Settings Snapshots`,
         onOpening(popup) {
             action.classList.remove('menu_button', 'menu_button_icon');
-            action.classList.add('sb-dialog__icon-button');
+            // Without `menu_button` the keyboard layer no longer knows the action, so it is named as a control again.
+            action.classList.add('sb-dialog__icon-button', 'interactable');
+            action.setAttribute('role', 'button');
             action.setAttribute('aria-label', t`Make a Snapshot`);
             action.querySelector('span')?.setAttribute('hidden', '');
             const header = popup.dlg.querySelector(':scope > .sb-dialog__header');

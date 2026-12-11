@@ -303,6 +303,26 @@ inEngines(() => {
             await expect(add).toBeFocused();
         });
 
+        test(`the Data Bank Bulk Edit button takes Enter and Space from the keyboard at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            const bulk = manager.locator('.attachmentsBulkEditButton');
+            await expect(bulk).toHaveAttribute('role', 'button');
+            await bulk.focus();
+            await expect(bulk).toBeFocused();
+            for (const key of ['Space', 'Enter']) {
+                await page.keyboard.press(key);
+                await expect(manager).toHaveAttribute('data-selection-mode', 'true');
+                await expect(bulk).toHaveAttribute('aria-pressed', 'true');
+                // The mode moves the focus to its Cancel button, and one press must not also click that button.
+                await expect(manager.locator('.sb-dialog__selection-cancel')).toBeFocused();
+                await page.keyboard.press('Escape');
+                await expect(manager).toHaveAttribute('data-selection-mode', 'false');
+                await expect(bulk).toHaveAttribute('aria-pressed', 'false');
+                await expect(bulk).toBeFocused();
+            }
+        });
+
         test(`the secondary click, the Menu key and Shift+F10 on an attachment open its menu, whose Select item starts selection with that attachment at ${size}`, async ({ page }) => {
             await bootWindowDialogs(page, viewport);
             const manager = await openDataBank(page);
