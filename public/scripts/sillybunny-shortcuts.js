@@ -7,7 +7,7 @@ import { createArtIntro } from './sillybunny-home/art-intro.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { ensureWindowStyles } from './sillybunny-window-styles.js';
 
-export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'chat', 'formatting']);
+export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'chat', 'messages', 'formatting']);
 
 /**
  * `Mod` stands for the modifier of the shell shortcuts: Ctrl, or Command on Apple platforms. The chat and
@@ -15,7 +15,7 @@ export const SHORTCUT_SCOPES = Object.freeze(['general', 'editors', 'lists', 'ch
  *
  * @typedef {object} Shortcut
  * @property {string[]} keys One entry per key of the combination.
- * @property {'general' | 'editors' | 'lists' | 'chat' | 'formatting'} scope
+ * @property {'general' | 'editors' | 'lists' | 'chat' | 'messages' | 'formatting'} scope
  * @property {string} label
  */
 
@@ -28,6 +28,8 @@ export function getShortcuts() {
         { keys: ['Mod', '?'], scope: 'general', label: t`Keyboard Shortcuts` },
         { keys: ['F1'], scope: 'general', label: t`Help` },
         { keys: ['F10'], scope: 'general', label: t`Open Menu` },
+        { keys: ['F6'], scope: 'general', label: t`Next Pane` },
+        { keys: ['Shift', 'F6'], scope: 'general', label: t`Previous Pane` },
         { keys: ['Mod', 'O'], scope: 'general', label: t`Home` },
         { keys: ['Mod', 'U'], scope: 'general', label: t`Backend` },
         { keys: ['Mod', 'I'], scope: 'general', label: t`Customize` },
@@ -64,6 +66,22 @@ export function getShortcuts() {
         { keys: ['Ctrl', 'Shift', 'Up'], scope: 'chat', label: t`Scroll to Context Line` },
         { keys: ['Ctrl', 'Shift', 'Down'], scope: 'chat', label: t`Scroll to Bottom` },
 
+        // With a message focused: Tab enters the transcript on one message, and the arrow keys move between messages. The swipe keys
+        // above act on the last message while no message has focus.
+        { keys: ['Up'], scope: 'messages', label: t`Previous Message` },
+        { keys: ['Down'], scope: 'messages', label: t`Next Message` },
+        { keys: ['Home'], scope: 'messages', label: t`First Message` },
+        { keys: ['End'], scope: 'messages', label: t`Last Message` },
+        { keys: ['Page Up'], scope: 'messages', label: t`Previous Page` },
+        { keys: ['Page Down'], scope: 'messages', label: t`Next Page` },
+        { keys: ['Enter'], scope: 'messages', label: t`Edit Message` },
+        { keys: ['Menu'], scope: 'messages', label: t`Message Menu` },
+        { keys: ['Shift', 'F10'], scope: 'messages', label: t`Message Menu` },
+        { keys: ['Right'], scope: 'messages', label: t`Show Reasoning` },
+        { keys: ['Left'], scope: 'messages', label: t`Hide Reasoning` },
+        { keys: ['Escape'], scope: 'messages', label: t`Return to Message` },
+        { keys: ['Letter'], scope: 'messages', label: t`Start a Message` },
+
         { keys: ['Ctrl', 'B'], scope: 'formatting', label: t`Bold` },
         { keys: ['Ctrl', 'I'], scope: 'formatting', label: t`Italic` },
         { keys: ['Ctrl', 'U'], scope: 'formatting', label: t`Underline` },
@@ -73,7 +91,7 @@ export function getShortcuts() {
 }
 
 function getScopeTitles() {
-    return { general: t`General`, editors: t`Editors and Lists`, lists: t`List Navigation`, chat: t`Chat`, formatting: t`Formatting` };
+    return { general: t`General`, editors: t`Editors and Lists`, lists: t`List Navigation`, chat: t`Chat`, messages: t`Messages`, formatting: t`Formatting` };
 }
 
 /**

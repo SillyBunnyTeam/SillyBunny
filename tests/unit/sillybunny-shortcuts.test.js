@@ -30,15 +30,15 @@ const { isApplePlatform } = await import('../../public/scripts/sillybunny-platfo
 const keysOf = scope => getShortcuts().filter(entry => entry.scope === scope).map(entry => entry.keys.join('+'));
 
 describe('Keyboard shortcut registry', () => {
-    test('sorts every entry into General, Editors and Lists, List Navigation, Chat or Formatting', () => {
-        expect([...SHORTCUT_SCOPES]).toEqual(['general', 'editors', 'lists', 'chat', 'formatting']);
+    test('sorts every entry into General, Editors and Lists, List Navigation, Chat, Messages or Formatting', () => {
+        expect([...SHORTCUT_SCOPES]).toEqual(['general', 'editors', 'lists', 'chat', 'messages', 'formatting']);
         const strays = getShortcuts().filter(entry => !SHORTCUT_SCOPES.includes(entry.scope));
 
         expect(strays).toEqual([]);
     });
 
     test('lists the shell shortcuts of General', () => {
-        expect(keysOf('general')).toEqual(['Mod+?', 'F1', 'F10', 'Mod+O', 'Mod+U', 'Mod+I', 'Mod+P', 'Mod+F', 'Mod+M']);
+        expect(keysOf('general')).toEqual(['Mod+?', 'F1', 'F10', 'F6', 'Shift+F6', 'Mod+O', 'Mod+U', 'Mod+I', 'Mod+P', 'Mod+F', 'Mod+M']);
     });
 
     test('lists the save and find shortcuts that editors and lists handle', () => {
@@ -54,6 +54,10 @@ describe('Keyboard shortcut registry', () => {
             'Up', 'Ctrl+Up', 'Left', 'Right', 'Enter', 'Ctrl+Enter', 'Alt+Enter', 'Escape', 'Ctrl+Shift+Up', 'Ctrl+Shift+Down',
         ]);
         expect(keysOf('formatting')).toEqual(['Ctrl+B', 'Ctrl+I', 'Ctrl+U', 'Ctrl+K', 'Ctrl+Shift+~']);
+    });
+
+    test('lists the keys of a focused message, which the transcript handles', () => {
+        expect(keysOf('messages')).toEqual(['Up', 'Down', 'Home', 'End', 'Page Up', 'Page Down', 'Enter', 'Menu', 'Shift+F10', 'Right', 'Left', 'Escape', 'Letter']);
     });
 
     test('never repeats a key combination inside one scope', () => {
@@ -113,7 +117,7 @@ describe('Keyboard Shortcuts window', () => {
     test('titles one group per scope', () => {
         const titles = [...fill().querySelectorAll('section')].map(section => section.dataset.title);
 
-        expect(titles).toEqual(['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Formatting']);
+        expect(titles).toEqual(['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Messages', 'Formatting']);
     });
 
     test('preloads and awaits the code face before opening the dialog', async () => {
@@ -167,7 +171,7 @@ describe('Keyboard Shortcuts search', () => {
         expect(shownTitles(body)).toEqual([]);
         expect(list.filter('')).toBe(getShortcuts().length);
         expect(shownLabels(body)).toHaveLength(getShortcuts().length);
-        expect(shownTitles(body)).toHaveLength(5);
+        expect(shownTitles(body)).toHaveLength(6);
     });
 });
 
