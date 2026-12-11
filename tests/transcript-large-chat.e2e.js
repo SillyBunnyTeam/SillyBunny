@@ -105,7 +105,6 @@ for (const form of Object.values(FORMS)) {
             keyToFocus: summarise(durations),
         };
         await testInfo.attach(`${form.name}-500-messages.json`, { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
-        console.log(`TRANSCRIPT-500 ${JSON.stringify(report)}`);
 
         expect(meanMoveMs, 'the mean of 40 arrow moves made in one task, in ms').toBeLessThan(MEAN_MOVE_MS);
         expect(report.keyToFocus.medianMs, 'the median key press to its focus change, in ms').toBeLessThan(MEDIAN_KEY_TO_FOCUS_MS);

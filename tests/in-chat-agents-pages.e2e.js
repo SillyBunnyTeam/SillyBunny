@@ -182,22 +182,19 @@ for (const width of [1440, 390]) {
         for (const [id, key, kind, choice = 'sequential'] of fields) {
             test(`the ${id} setting applies once and is saved once`, async ({ page, baseURL }) => {
                 const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
-                // Startup migrations may already have queued a debounced settings snapshot.
-                await page.waitForTimeout(1500);
-                let saved;
                 let version = 1_000_000_000_000_000;
                 const savedWrites = [];
                 await page.route('**/api/settings/save', async route => {
-                    saved = { ...route.request().postDataJSON(), _version: ++version };
-                    savedWrites.push(saved);
+                    savedWrites.push({ ...route.request().postDataJSON(), _version: ++version });
                     await route.fulfill({ json: { result: 'ok', version } });
                 });
                 const settings = await destination(page, driver, 'Settings', 'settings');
                 const value = await changeSetting(page, settings, [id, key, kind, choice]);
-                await expect.poll(() => savedWrites.length).toBe(1);
-                expect(saved.extension_settings.inChatAgents.globalSettings[key], key).toBe(value);
+                // A debounced snapshot that start-up migrations queued can reach the route too, with the old value, so only the saves that hold the new one count.
+                const savesWithValue = () => savedWrites.filter(write => write.extension_settings?.inChatAgents?.globalSettings?.[key] === value);
+                await expect.poll(() => savesWithValue().length, { message: key }).toBe(1);
                 await page.waitForTimeout(1100);
-                expect(savedWrites).toHaveLength(1);
+                expect(savesWithValue()).toHaveLength(1);
                 await expectClean(page, driver);
             });
         }
@@ -222,8 +219,6 @@ for (const width of [1440, 390]) {
 
         test('all eleven settings survive guarded serialization and a reload', async ({ page, baseURL }) => {
             const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
-            // Startup migrations may already have queued a debounced settings snapshot.
-            await page.waitForTimeout(1500);
             let saved;
             let version = 1_000_000_000_000_000;
             const agents = await page.evaluate(async () => (await import('/scripts/extensions/in-chat-agents/agent-store.js')).getAgents());
