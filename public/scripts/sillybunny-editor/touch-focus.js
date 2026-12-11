@@ -6,6 +6,8 @@
  * a tap that asks to type (a Search button, a one-field prompt) uses `focusForTyping`.
  */
 
+import { getVisibleViewportRect, isKeyboardOpen } from '../viewport-coordinator.js';
+
 export const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -51,6 +53,13 @@ export function isCoarseTouchDevice(win = globalThis.window) {
     return maxTouchPoints > 0 && !match('(hover: hover)') && !match('(pointer: fine)');
 }
 
+// An empty `event.code` marks the iOS on-screen keyboard, but nothing guarantees that every soft keyboard (Gboard,
+// Samsung Keyboard, the Android WebView) leaves `code` empty. A key counts as physical only while no soft keyboard
+// shortens or pans the visible viewport. A pinch-zoomed page shortens it too, which keeps auto-focus locked.
+function isOnScreenKeyboardOpen(win) {
+    return isKeyboardOpen(getVisibleViewportRect({ win, doc: win?.document ?? null }));
+}
+
 function isPhysicalKeyboardKeydown(event, win) {
     if (!event || event.isTrusted !== true) return false;
     if (event.isComposing === true || event.key === 'Process' || event.key === 'Unidentified' || event.keyCode === 229) {
@@ -69,7 +78,7 @@ function isPhysicalKeyboardKeydown(event, win) {
             return false;
         }
     }
-    return true;
+    return !isOnScreenKeyboardOpen(win);
 }
 
 function isDirectTouchStart(event) {

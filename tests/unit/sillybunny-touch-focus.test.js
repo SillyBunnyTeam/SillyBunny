@@ -15,11 +15,17 @@ import {
     showModalWithoutTextAutoFocus,
     stripTextAutofocus,
 } from '../../public/scripts/sillybunny-editor/touch-focus.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, resetDefaultViewportCoordinator, setHostKeyboardInset } from '../../public/scripts/viewport-coordinator.js';
 
-function fakeWindow({ coarse = false, fine = !coarse, hover = !coarse, maxTouchPoints = coarse ? 5 : 0 } = {}) {
+const LAYOUT_HEIGHT = 800;
+
+function fakeWindow({ coarse = false, fine = !coarse, hover = !coarse, maxTouchPoints = coarse ? 5 : 0, visibleHeight = LAYOUT_HEIGHT, offsetTop = 0 } = {}) {
     const listeners = new Map();
     return {
         document,
+        innerWidth: 400,
+        innerHeight: LAYOUT_HEIGHT,
+        visualViewport: { width: 400, height: visibleHeight, offsetTop, offsetLeft: 0, scale: 1 },
         navigator: { maxTouchPoints },
         matchMedia(query) {
             if (query === COARSE_POINTER_QUERY) return { matches: coarse };
@@ -127,6 +133,56 @@ describe('avoidsAutoTextFocus', () => {
 
         win.emit('pointerdown', { isTrusted: false, pointerType: 'touch' });
         win.emit('touchstart', { isTrusted: false });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+});
+
+describe('avoidsAutoTextFocus while an on-screen keyboard is open', () => {
+    const typedKey = { isTrusted: true, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body };
+
+    afterEach(() => {
+        resetDefaultViewportCoordinator();
+    });
+
+    // The first read attaches the key listeners to the window.
+    function armedWindow(options) {
+        const win = fakeWindow({ coarse: true, ...options });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+        return win;
+    }
+
+    test('a key with a real code does not unlock when the visible viewport is shortened by a keyboard', () => {
+        const win = armedWindow({ visibleHeight: LAYOUT_HEIGHT - KEYBOARD_OPEN_MIN_HEIGHT_PX - 1 });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('a key with a real code does not unlock when the visible viewport is panned down', () => {
+        const win = armedWindow({ offsetTop: 120 });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('the same key unlocks when the viewport shrinks by no more than a browser bar', () => {
+        const win = armedWindow({ visibleHeight: LAYOUT_HEIGHT - KEYBOARD_OPEN_MIN_HEIGHT_PX });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+
+    test('the same key unlocks when the viewport is full', () => {
+        const win = armedWindow();
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+
+    test('a host keyboard inset from the Android app also blocks the unlock', () => {
+        const win = armedWindow();
+        setHostKeyboardInset(KEYBOARD_OPEN_MIN_HEIGHT_PX + 220, { doc: document });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        setHostKeyboardInset(0, { doc: document });
+        win.emit('keydown', typedKey);
         expect(avoidsAutoTextFocus(win)).toBe(false);
     });
 });
