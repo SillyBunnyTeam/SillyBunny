@@ -8,6 +8,7 @@ import {
     updateBaselineFile, withFileLock, writeFileAtomically,
 } from '../helpers/keyboard-baseline.js';
 import { variantContextOptions, viewportsFor } from '../helpers/surface-matrix.js';
+import { INTENDED } from '../helpers/surfaces/intended-gaps.js';
 import { SURFACES, loadProblemsFor, selectSurfaces, validateSurfaces } from '../helpers/surfaces/index.js';
 
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect, playwright/expect-expect -- A surface lists its own viewports, the checks that run are chosen by the environment, and the comparison is soft. */
@@ -131,6 +132,10 @@ for (const { surface, state, viewports } of runnable) {
                 fs.writeFileSync(path.join(OUTPUT, `${surface.id}${state ? `~${state.id}` : ''}@${viewport}.json`), `${JSON.stringify({ surface: surface.id, ...(state && { state: state.id }), owner: surface.owner, viewport, judged: result.judged, opener: result.opener, ...(result.fault && { fault: result.fault }), notes: result.notes, gaps: result.observations }, null, 2)}\n`);
                 // A fault of the registry is not a gap: it fails the unit with its message, and nothing is judged.
                 expect.soft(result.fault, 'the registry names an opener for the overlay').toBeUndefined();
+                // An intended gap that no longer occurs is a decision that the code has outgrown: the entry goes.
+                for (const entry of INTENDED[`${surface.id}${state ? `~${state.id}` : ''}`] ?? []) {
+                    expect.soft(result.intended.some(hit => hit.check === entry.check && hit.kind === entry.kind), `${surface.id}${state ? ` state ${state.id}` : ''} at ${viewport}: the intended gap ${entry.check}/${entry.kind} no longer occurs. Remove it from helpers/surfaces/intended-gaps.js`).toBe(true);
+                }
                 for (const note of result.notes) {
                     test.info().annotations.push({ type: 'not-judged', description: note });
                 }

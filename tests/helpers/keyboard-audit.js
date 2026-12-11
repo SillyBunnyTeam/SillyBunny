@@ -21,6 +21,7 @@ import { initKeyboardRecorder, installKeyboardProbe } from './keyboard-probe.js'
 import { isOverlaySurface } from './surface-matrix.js';
 import { bootSurfaceApp, openSurface, readySelectors, rebootSurfaceApp } from './surfaces/boot.js';
 import { backendsOf } from './surfaces/index.js';
+import { intendedFor } from './surfaces/intended-gaps.js';
 import { OPENERLESS } from './surfaces/openerless.js';
 import { settle } from './surfaces/settle.js';
 
@@ -121,13 +122,15 @@ export async function quiet(page, pending, before = new Set()) {
 /**
  * Runs the checks on one surface, or one state of it (opened on top of the surface, as the registry defines), at one viewport.
  * @param {{ page: import('@playwright/test').Page, baseURL: string, surface: import('./surfaces/index.js').Surface, viewport: string, pending: Set<unknown>, stateId?: string, progress?: { step?: string } }} input `progress.step` names the step that the audit is in, for the message of a stall.
- * @returns {Promise<{ observations: object[], notes: string[], judged: Record<string, boolean>, opener: object | null, fault?: string }>} `judged` says which checks could run; a check that could not is no gap. `fault` is a fault of the registry (an overlay with no opener that is not explained), not a gap.
+ * @returns {Promise<{ observations: object[], notes: string[], judged: Record<string, boolean>, intended: Array<{ check: string, kind: string }>, opener: object | null, fault?: string }>} `intended` lists the gaps that a decision makes intended (`surfaces/intended-gaps.js`), which are not observations. `judged` says which checks could run; a check that could not is no gap. `fault` is a fault of the registry (an overlay with no opener that is not explained), not a gap.
  */
 export async function auditSurface({ page, baseURL, surface, viewport, pending, stateId, progress = {} }) {
     const variant = { viewport };
     const backend = backendsOf(surface)[0];
     const observations = [];
     const notes = [];
+    /** The gaps that a decision makes intended (`surfaces/intended-gaps.js`): named in the notes, and not recorded. */
+    const intended = [];
     const judged = { reach: false, ring: false, activate: false, escape: false, menu: false, drag: false };
     const state = stateId === undefined ? undefined : surface.states?.find(candidate => candidate.id === stateId);
     // A state with a root of its own (a menu or a dialog that the surface opens) is an overlay whatever the surface is.
@@ -153,6 +156,12 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     };
     const note = message => notes.push(`${label} at ${viewport}: ${message}`);
     const gap = (check, kind, control, hints = {}) => {
+        const decision = intendedFor({ surface: surface.id, stateId, check, kind });
+        if (decision) {
+            intended.push({ check, kind });
+            note(`intended, so no record: ${check}/${kind} on ${control.sel}. ${decision.decision}`);
+            return;
+        }
         const observation = { surface: surface.id, ...(stateId && { state: stateId }), owner: surface.owner, viewport, check, kind, target: control.sel, name: control.name, hints };
         observations.push({ ...observation, cause: causeOf(observation) });
     };
@@ -300,7 +309,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }
     if (NOT_INTERACTIVE.test(surface.id)) {
         note('a tooltip has no control and carries no essential information, so no keyboard rule applies');
-        return { observations, notes, judged, opener: null };
+        return { observations, notes, judged, intended, opener: null };
     }
     // An overlay opens from a control that a user clicks or presses, or the registry says why not: the focus goes back to that control.
     const openerState = opener ? { sel: opener.sel, via: opener.via, trusted: opener.trusted, focusable: opener.focusable } : null;
@@ -311,7 +320,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             ? `${label}: no click or key of the open step reached a shown control outside the surface, so there is no opener to return the focus to. Make the step click the control that a user uses, or list the surface in helpers/surfaces/openerless.js with the reason.`
             : opener && reason ? `${label}: the open step reaches ${opener.sel}, so openerless.js must not list the surface (it says: ${reason}).` : null;
         if (fault) {
-            return { observations, notes, judged, fault, opener: openerState };
+            return { observations, notes, judged, intended, fault, opener: openerState };
         }
     }
 
@@ -904,5 +913,5 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }
 
     step('done');
-    return { observations, notes, judged, opener: openerState };
+    return { observations, notes, judged, intended, opener: openerState };
 }
