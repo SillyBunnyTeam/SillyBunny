@@ -109,7 +109,7 @@ function applySetLastChat(scope, id, normalizedChatName) {
 }
 
 /**
- * Records the chat a character most recently had open, under the in-process mutex queue.
+ * Records the chat a character most recently had open.
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
  * @param {string} chatName Chat filename without its extension.
@@ -138,7 +138,7 @@ function applyPrepareMove(scope, oldId, newId, fallback) {
 }
 
 /**
- * Carries a character's last-opened chat across a rename, under the in-process mutex queue.
+ * Carries a character's last-opened chat across a rename, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {string} oldId Previous avatar filename.
  * @param {string} newId New avatar filename.
@@ -160,7 +160,7 @@ function applyRemove(scope, id) {
 }
 
 /**
- * Drops a character's persisted last-opened chat, under the in-process mutex queue.
+ * Drops a character's persisted last-opened chat, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
  * @returns {Promise<string|undefined>} Removed chat name.

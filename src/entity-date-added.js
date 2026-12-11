@@ -165,7 +165,7 @@ function applyReconcile(scope, entities, discoveredAt) {
 }
 
 /**
- * Reconciles persisted date-added metadata with the entities on disk, under the in-process mutex queue.
+ * Reconciles persisted date-added metadata with the entities on disk.
  * The first reconciliation migrates filesystem timestamps; later discoveries use discovery time.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection to reconcile.
@@ -210,7 +210,7 @@ function applyEnsure(scope, id, fallback, discoveredAt) {
 }
 
 /**
- * Gets or assigns an immutable local date-added timestamp for an entity, under the in-process mutex queue.
+ * Gets or assigns an immutable local date-added timestamp for an entity.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.
@@ -239,7 +239,7 @@ function applyCreate(scope, id, timestamp) {
 }
 
 /**
- * Assigns a new immutable date-added timestamp after an entity file is created, under the in-process mutex queue.
+ * Assigns a new immutable date-added timestamp after an entity file is created, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.
@@ -266,7 +266,7 @@ function applyPrepareMove(scope, oldId, newId, fallback, discoveredAt) {
 }
 
 /**
- * Prepares a rename by assigning the original date-added timestamp to the new ID, under the in-process mutex queue.
+ * Prepares a rename by assigning the original date-added timestamp to the new ID, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} oldId Previous entity ID.
@@ -292,7 +292,7 @@ function applyRemove(scope, id, deletedAt) {
 }
 
 /**
- * Removes an entity's persisted date-added timestamp, under the in-process mutex queue.
+ * Removes an entity's persisted date-added timestamp, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.
