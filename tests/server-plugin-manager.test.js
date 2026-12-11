@@ -781,7 +781,7 @@ describe('server plugin release manager', () => {
         discardStagedServerPluginRelease(staged);
     });
 
-    test('still reports a missing plugin as not installed when native realpath is unavailable', async () => {
+    test('still reports a missing plugin as not installed when native realpath fails with EISDIR', async () => {
         const { pluginsRoot } = createReleaseRepository();
         const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
             throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
