@@ -3,6 +3,26 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
+import { findAgentSettingsWrites } from './helpers/agent-settings-writes.js';
+
+const VENDORED_SOURCE_DIRECTORIES = new Set(['third-party', 'node_modules']);
+
+// The app's own browser code: `public/script.js` and everything under `public/scripts/` except vendored extensions.
+function listAppSources(publicRoot) {
+    const files = [path.join(publicRoot, 'script.js')];
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (!VENDORED_SOURCE_DIRECTORIES.has(entry.name)) walk(full);
+            } else if (entry.name.endsWith('.js')) {
+                files.push(full);
+            }
+        }
+    };
+    walk(path.join(publicRoot, 'scripts'));
+    return files;
+}
 
 describe('in-chat agent scoped enabled state', () => {
     let context;
@@ -1243,20 +1263,12 @@ describe('in-chat agent scoped enabled state', () => {
         store.persistAgentGlobalSettings();
         expect(extensionSettings.inChatAgents.autoSeededTemplateIds).toEqual(['tpl-restored']);
 
-        const extRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'scripts', 'extensions', 'in-chat-agents');
-        const jsFiles = [];
-        const walk = (dir) => {
-            for (const entry of readdirSync(dir, { withFileTypes: true })) {
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) walk(full);
-                else if (entry.name.endsWith('.js')) jsFiles.push(full);
-            }
-        };
-        walk(extRoot);
-        const writers = jsFiles
-            .filter(file => /extension_settings\.inChatAgents(?:\.[A-Za-z_$][\w$]*)?\s*=/.test(readFileSync(file, 'utf8')))
-            .map(file => path.relative(extRoot, file).replace(/\\/g, '/'));
-        expect(writers).toEqual(['agent-store.js']);
+        const publicRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+        const writers = listAppSources(publicRoot)
+            .map(file => ({ file, source: readFileSync(file, 'utf8') }))
+            .filter(({ source }) => source.includes('inChatAgents') && findAgentSettingsWrites(source).length > 0)
+            .map(({ file }) => path.relative(publicRoot, file).replace(/\\/g, '/'));
+        expect(writers).toEqual(['scripts/extensions/in-chat-agents/agent-store.js']);
     });
 
     test('keeps the agent in memory when deleteAgent fails on the server', async () => {
@@ -1266,5 +1278,58 @@ describe('in-chat agent scoped enabled state', () => {
 
         await expect(store.deleteAgent('agent-individual')).rejects.toThrow('Failed to delete agent');
         expect(store.getAgentById('agent-individual')).toBeTruthy();
+    });
+});
+
+describe('findAgentSettingsWrites', () => {
+    const writeForms = {
+        'assignment': 'extension_settings.inChatAgents = {};',
+        'nested assignment': 'extension_settings.inChatAgents.globalSettings.separateRecentChats = true;',
+        'compound assignment': 'extension_settings.inChatAgents.count += 1;',
+        'update': 'extension_settings.inChatAgents.count++;',
+        'destructuring assignment': '({ a: extension_settings.inChatAgents.a } = value);',
+        'delete': 'delete extension_settings.inChatAgents.groups;',
+        'Object.assign': 'Object.assign(extension_settings.inChatAgents, { x: 1 });',
+        'nested Object.assign': 'Object.assign(extension_settings.inChatAgents.globalSettings, { x: 1 });',
+        'Object.defineProperty': 'Object.defineProperty(extension_settings.inChatAgents, "x", { value: 1 });',
+        'Reflect.set': 'Reflect.set(extension_settings.inChatAgents, "x", 1);',
+        'push': 'extension_settings.inChatAgents.autoSeededTemplateIds.push("a");',
+        'splice': 'extension_settings.inChatAgents.globalSettings.list.splice(0, 1);',
+        'sort': 'extension_settings.inChatAgents.autoSeededTemplateIds.sort();',
+        'bracket access': 'extension_settings[\'inChatAgents\'] = {};',
+        'bracket access below the object': 'extension_settings[\'inChatAgents\'].x = 1;',
+        'bracket access with a template literal': 'extension_settings[`inChatAgents`].x = 1;',
+        'a key kept in a constant': 'const KEY = \'inChatAgents\'; extension_settings[KEY].x = 1;',
+        'getContext().extensionSettings': 'getContext().extensionSettings.inChatAgents.x = 1;',
+        'getContext().extensionSettings by bracket': 'SillyTavern.getContext().extensionSettings[\'inChatAgents\'] = {};',
+        'an extensionSettings variable': 'const { extensionSettings } = getContext(); extensionSettings.inChatAgents.x = 1;',
+        'a context variable': 'const context = getContext(); context.extensionSettings.inChatAgents.x = 1;',
+        'a variable that holds the object': 'const mine = extension_settings.inChatAgents; mine.x = 1;',
+        'a variable that holds the object, with a default': 'const mine = extension_settings.inChatAgents ?? {}; mine.x = 1;',
+        'a variable that holds the settings': 'const all = getContext().extensionSettings; all.inChatAgents.x = 1;',
+        'a destructured part of the object': 'const { globalSettings } = extension_settings.inChatAgents; globalSettings.x = 1;',
+        'a method call on a variable': 'const mine = extension_settings.inChatAgents; mine.autoSeededTemplateIds.push("a");',
+        'an import under another name': 'import { extension_settings as settings } from \'./extensions.js\'; settings.inChatAgents.x = 1;',
+        'a loop target': 'for (extension_settings.inChatAgents.item of list) {}',
+    };
+
+    test.each(Object.entries(writeForms))('finds %s', (_name, source) => {
+        expect(findAgentSettingsWrites(source)).toHaveLength(1);
+    });
+
+    test.each(Object.entries({
+        'a read': 'const value = extension_settings.inChatAgents.globalSettings.x;',
+        'a comparison': 'if (extension_settings.inChatAgents.x === 1) {}',
+        'a read of a variable': 'const mine = extension_settings.inChatAgents; const x = mine.x;',
+        'a copy that is changed': 'const copy = structuredClone(extension_settings.inChatAgents); copy.x = 1;',
+        'a spread read': 'const copy = { ...extension_settings.inChatAgents, x: 1 };',
+        'array reads': 'extension_settings.inChatAgents.autoSeededTemplateIds.map(id => id).slice(0, 1).includes("a");',
+        'another extension': 'extension_settings.regex.x = 1;',
+        'the chat message field': 'message.extra.inChatAgents.edited = true; mes.extra.inChatAgents = {};',
+        'a field of fetched settings': 'settings.inChatAgents.x = 1;',
+        'a comment': '// extension_settings.inChatAgents = {};\n/* delete extension_settings.inChatAgents.groups; */',
+        'a string': 'const text = "extension_settings.inChatAgents = {}";',
+    }))('ignores %s', (_name, source) => {
+        expect(findAgentSettingsWrites(source)).toEqual([]);
     });
 });
