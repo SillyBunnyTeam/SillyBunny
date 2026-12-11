@@ -567,7 +567,7 @@ export class ChatInfoCache {
 
     /**
      * @param {string} filePath
-     * @param {import('node:fs').Stats} stats
+     * @param {import('node:fs').Stats | import('node:fs').BigIntStats} stats
      * @param {number} previewLimit
      * @returns {any|null}
      */
@@ -600,7 +600,7 @@ export class ChatInfoCache {
      * Caches a summary only when the file's timestamps leave no racy window: a summary has no content hash to
      * confirm a later hit with, so a file changed within the margin before `validatedAtNs` is not cached.
      * @param {string} filePath
-     * @param {import('node:fs').Stats} stats Stat taken before the file was scanned
+     * @param {import('node:fs').Stats | import('node:fs').BigIntStats} stats Stat taken before the file was scanned
      * @param {object} infoEntry
      * @param {bigint} [validatedAtNs] Time taken before `stats` was read
      */
@@ -791,6 +791,15 @@ export const chatStateCache = new ChatStateCache();
 export const chatInfoCache = new ChatInfoCache();
 export const backupDedupeCache = new BackupDedupeCache();
 
+function serializeNormalizedBackupHeader(headerRecord) {
+    if (isPlainObject(headerRecord) && isPlainObject(headerRecord.chat_metadata)) {
+        const chatMetadata = { ...headerRecord.chat_metadata };
+        delete chatMetadata.integrity;
+        return JSON.stringify({ ...headerRecord, chat_metadata: chatMetadata });
+    }
+    return JSON.stringify(headerRecord);
+}
+
 /**
  * Computes the SHA-256 hash of `normalizeSerializedChatForBackupComparison(data)` without splitting
  * the entire serialized chat string or copying the body rows.
@@ -813,11 +822,8 @@ export function computeNormalizedBackupHash(data) {
             return computeSha256(serialized);
         }
 
-        const chatMetadata = { ...header.chat_metadata };
-        delete chatMetadata.integrity;
-        const normalizedFirstLine = JSON.stringify({ ...header, chat_metadata: chatMetadata });
         const hash = crypto.createHash('sha256');
-        hash.update(normalizedFirstLine);
+        hash.update(serializeNormalizedBackupHeader(header));
         if (firstNewline !== -1) {
             hash.update(serialized.slice(firstNewline));
         }
@@ -825,6 +831,23 @@ export function computeNormalizedBackupHash(data) {
     } catch {
         return computeSha256(serialized);
     }
+}
+
+/**
+ * Stream-hashes a parsed header (without `chat_metadata.integrity`) and pre-serialized message rows
+ * so backup deduplication avoids copying large chats into a single string.
+ * @param {object} headerRecord Parsed chat header record
+ * @param {string[]} messageLines Pre-serialized JSONL message lines
+ * @returns {string} Hex SHA-256 digest matching `computeNormalizedBackupHash`
+ */
+export function computeNormalizedBackupHashFromLines(headerRecord, messageLines) {
+    const hash = crypto.createHash('sha256');
+    hash.update(serializeNormalizedBackupHeader(headerRecord));
+    for (let index = 0; index < messageLines.length; index++) {
+        hash.update('\n');
+        hash.update(messageLines[index]);
+    }
+    return hash.digest('hex');
 }
 
 function isRetryableWindowsWriteError(error) {
