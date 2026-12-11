@@ -169,7 +169,11 @@ for (const width of [1440, 390]) {
                 }
                 await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
                 await page.locator('#sb-universal-search input').fill('Editor companion');
-                await expect(page.getByRole('group', { name: 'Backend · Agents', exact: true })).toHaveCount(0);
+                // The help of Companion Connection Profile also holds both words, so its row is the group's only row and shows
+                // that the debounced render has landed; the agent named Editor companion is never a result.
+                const agents = page.getByRole('group', { name: 'Backend · Agents', exact: true }).getByRole('option');
+                await expect(agents).toHaveCount(1);
+                await expect(agents.locator('strong')).toHaveText(descriptors.find(item => item.dedupeKey.endsWith(':ica--companionConnectionProfile')).displayText);
                 await page.keyboard.press('Escape');
                 await expectClean(page, driver);
             });
