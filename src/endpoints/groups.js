@@ -455,9 +455,12 @@ router.post('/edit', getFileNameValidationFunction('id'), async (request, respon
                 migrationFallback,
                 operationTime,
             );
-            tryWriteFileSync(pathToFile, fileData);
-            // SillyBunny: invalidate cached group JSON on edit.
-            invalidateGroupJsonCache(pathToFile);
+            // SillyBunny: a delete that ran while the sidecar call waited has removed the group, and this edit came first, so writing would bring the group back.
+            if (fs.existsSync(pathToFile)) {
+                tryWriteFileSync(pathToFile, fileData);
+                // SillyBunny: invalidate cached group JSON on edit.
+                invalidateGroupJsonCache(pathToFile);
+            }
         } else {
             tryWriteFileSync(pathToFile, fileData);
             // SillyBunny: invalidate cached group JSON on edit.
