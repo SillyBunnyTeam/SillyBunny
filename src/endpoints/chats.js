@@ -1664,6 +1664,7 @@ function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
  * @param {boolean} [options.persistDerivedMetadata] Persist metadata normally ignored during load-only saves.
  * @param {string} [options.integrity] Integrity slug to write instead of a fresh one; only for restoring a chat's exact earlier state.
  * @param {boolean} [options.createDirectory=true] Create the target chat folder when missing; pass false when a deleted parent must not be recreated.
+ * @param {() => void} [options.beforeSave] Runs once the save holds the lock, before it writes; a throw refuses the save. A caller that checked a precondition before awaiting the lock checks it again here.
  */
 export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false, handle, cardName, backupDirectory, options = {}) {
     if (!isValidChatSavePayload(chatData)) {
@@ -1673,7 +1674,10 @@ export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false
     // SillyBunny: serialize concurrent saves with a non-blocking async lock so lock contention does not block the event loop.
     return await withChatFileLockAsync(
         filePath,
-        () => trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options),
+        () => {
+            options.beforeSave?.();
+            return trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options);
+        },
         { createDirectory: options.createDirectory !== false },
     );
 }
@@ -2233,6 +2237,9 @@ async function updateChatRecordsAt(user, { cardName, filePath, recoveryTarget },
     // The check compares against the file as read: a save landing in between is still a conflict.
     const [header, ...messages] = next.records;
     const records = [{ ...header, chat_metadata: { ...(/** @type {any} */ (header)?.chat_metadata ?? {}), integrity: previousIntegrity } }, ...messages];
+    // SillyBunny: a delete that was queued ahead of this save removes the file while the save waits, and a save of an absent file would write it again.
+    let lockHeld = false;
+    let fileGone = false;
     try {
         // SillyBunny: keep createDirectory off so an in-flight update cannot recreate a deleted conversation or character folder while awaiting the chat lock.
         const result = await trySaveChat(records, filePath, false, user.profile.handle, cardName, user.directories.backups, {
@@ -2240,10 +2247,18 @@ async function updateChatRecordsAt(user, { cardName, filePath, recoveryTarget },
             integrity: next.integrity,
             allowShrink: next.allowShrink === true,
             createDirectory: false,
+            beforeSave: () => {
+                lockHeld = true;
+                fileGone = !fs.existsSync(filePath);
+                if (fileGone) {
+                    throw new Error(`The chat file is gone: "${filePath}".`);
+                }
+            },
         });
         return { status: 'saved', integrity: result.integrity, previousIntegrity };
     } catch (error) {
-        if (error?.code === 'ENOENT') {
+        // An ENOENT after the lock is held is a failed write, not a missing chat.
+        if (fileGone || (!lockHeld && error?.code === 'ENOENT')) {
             return { status: 'missing', reason: 'missing' };
         }
         if (error instanceof IntegrityMismatchError || error instanceof DestructiveChatSaveError || error instanceof InvalidChatDataError) {
@@ -2450,14 +2465,19 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
                     }
                 }
                 console.info(`Successfully renamed chat file (${renameResult.method}).`);
-                return { ok: true, sanitizedFileName };
+                renameOutcome = { ok: true, sanitizedFileName };
+                return renameOutcome;
             }, { createDirectory: false });
         } catch (lockError) {
-            if (!enteredCallback && lockError?.code === 'ENOENT') {
+            if (renameOutcome?.ok) {
+                // SillyBunny: the file is renamed already, so a failed lock release (for example rmdir EPERM on Windows) must not turn the answer into a 500.
+                console.error('Could not release the chat file locks after a rename:', lockError);
+            } else if (!enteredCallback && lockError?.code === 'ENOENT') {
                 console.error('Either Source or Destination files are not available');
                 return response.status(400).send({ error: true });
+            } else {
+                throw lockError;
             }
-            throw lockError;
         }
         if (!renameOutcome.ok) {
             return response.status(400).send({ error: true });

@@ -261,7 +261,7 @@ router.post('/chat/save', route(async (user, body) => {
 
 router.post('/chat/rename', route((user, body) => ({ conversation: renameChat(user, body.id, body.chatId, body.name) })));
 
-router.post('/chat/delete', route((user, body) => ({ conversation: deleteChat(user, body.id, body.chatId) })));
+router.post('/chat/delete', route(async (user, body) => ({ conversation: await deleteChat(user, body.id, body.chatId) })));
 
 router.post('/chat/export', route((user, body, _request, response) => {
     const { fileName, data } = exportChat(user, body.id, body.chatId);

@@ -715,9 +715,9 @@ function unusedChatId(conversation) {
  * @param {MigrationUser} user
  * @param {{ personaId?: unknown, characters?: unknown }} body `characters` maps an avatar file name to a thread.
  * @param {{ now?: number }} [options]
- * @returns {{ state: 'imported', conversations: number, chats: number, messages: number } | { state: 'already_imported' }}
+ * @returns {Promise<{ state: 'imported', conversations: number, chats: number, messages: number } | { state: 'already_imported' }>}
  */
-export function importLegacyThreads(user, body, { now = Date.now() } = {}) {
+export async function importLegacyThreads(user, body, { now = Date.now() } = {}) {
     if (!isSafeName(body.personaId) || !isObject(body.characters)) {
         throw new ConversationStoreError('invalid_input', 'personaId must be a persona file name, and characters an object of threads.');
     }
@@ -782,7 +782,7 @@ export function importLegacyThreads(user, body, { now = Date.now() } = {}) {
         made.forEach(id => removeConversationFolder(user, id));
         for (const { conversationId, chatId } of appended) {
             try {
-                deleteChat(user, conversationId, chatId);
+                await deleteChat(user, conversationId, chatId);
             } catch (cleanupError) {
                 console.error('The legacy thread import could not remove an appended chat:', cleanupError);
             }

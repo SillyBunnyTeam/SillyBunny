@@ -26,7 +26,7 @@ import path from 'node:path';
 
 import sanitize from 'sanitize-filename';
 
-import { acquireChatFileLock } from './chat-file-lock.js';
+import { acquireChatFileLock, withChatFileLockAsync } from './chat-file-lock.js';
 import {
     clearChatRecoveryState,
     loadActiveChatWithRecovery,
@@ -758,6 +758,10 @@ export async function saveChat(user, conversationId, chatId, records, { allowShr
             deferBackup: deferBackup === true,
             deferSequenceId: typeof deferSequenceId === 'string' ? deferSequenceId : undefined,
             createDirectory: false,
+            // A delete can unlist the chat while this save waits for the chat file lock; without this check the save would write the file of a deleted chat.
+            beforeSave: () => {
+                requireListedChat(readConversation(user, conversationId), chatId);
+            },
         });
         recordChatSummary(user, conversationId, entry, records, result.integrity);
         return { integrity: result.integrity };
@@ -859,17 +863,20 @@ export function renameChat(user, conversationId, chatId, name) {
 /**
  * Removes a chat from the list and then its file. Deleting the last chat leaves one empty chat, and deleting the active
  * chat makes the newest of the others the active one.
+ *
+ * The chat is unlisted before the file lock is awaited, so a save that gets the lock after that finds the chat unlisted
+ * and refuses. The file is removed under the chat file lock, after any save that holds it.
  * @param {StoreUser} user
  * @param {string} conversationId
  * @param {string} chatId
- * @returns {Record<string, any>} The conversation after the change.
+ * @returns {Promise<Record<string, any>>} The conversation after the change.
  */
-export function deleteChat(user, conversationId, chatId) {
+export async function deleteChat(user, conversationId, chatId) {
     const directory = conversationDirectory(user, conversationId);
     if (!directoryExists(directory)) {
         throw notFound('The conversation');
     }
-    return withConversationLock(user, conversationId, () => {
+    const next = withConversationLock(user, conversationId, () => {
         const current = readConversation(user, conversationId);
         requireListedChat(current, chatId);
         const remaining = current.chats.filter(chat => chat.id !== chatId);
@@ -882,25 +889,27 @@ export function deleteChat(user, conversationId, chatId) {
         if (activeChatId === chatId || !remaining.some(chat => chat.id === activeChatId)) {
             activeChatId = remaining.reduce((newest, chat) => (chat.createdAt >= newest.createdAt ? chat : newest)).id;
         }
-        const next = { ...current, chats: remaining, activeChatId, updatedAt: Math.max(Date.now(), current.updatedAt) };
-        writeJson(guard(() => getConversationJsonPath(user.directories, conversationId)), next);
-        removeChatFile(user, conversationId, chatId);
-        return next;
+        const unlisted = { ...current, chats: remaining, activeChatId, updatedAt: Math.max(Date.now(), current.updatedAt) };
+        writeJson(guard(() => getConversationJsonPath(user.directories, conversationId)), unlisted);
+        return unlisted;
     });
+    // The folder lock is released before the chat file lock is awaited: a lock that is held across an await blocks every synchronous section that needs it.
+    await removeChatFile(user, conversationId, chatId);
+    return next;
 }
 
-function removeChatFile(user, conversationId, chatId) {
+async function removeChatFile(user, conversationId, chatId) {
     const filePath = guard(() => getChatFilePath(user.directories, conversationId, chatId));
     forgetChatRecoveryState(user, conversationId, chatId);
     // The chat is already unlisted, so file removal is best-effort while index and recovery cleanup still run.
-    runBestEffort(() => {
-        const release = acquireChatFileLock(filePath);
-        try {
-            fs.rmSync(filePath, { force: true });
-        } finally {
-            release();
+    try {
+        await withChatFileLockAsync(filePath, () => fs.rmSync(filePath, { force: true }), { createDirectory: false });
+    } catch (error) {
+        // A conversation folder that went meanwhile took the file and its lock folder with it.
+        if (error?.code !== 'ENOENT') {
+            console.error(`Could not remove the file of deleted chat "${chatId}" of conversation ${conversationId}.`, error);
         }
-    }, `Could not remove the file of deleted chat "${chatId}" of conversation ${conversationId}.`);
+    }
     runBestEffort(() => conversationIndex.delete(filePath), `Could not drop the index row of deleted chat "${chatId}" of conversation ${conversationId}.`);
     clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
 }

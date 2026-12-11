@@ -204,7 +204,7 @@ describe('deleting through the store', () => {
         const stat = fs.statSync(chatFile(second.id));
         expect(conversationIndex.get(chatFile(second.id), stat, '')).toBeDefined();
 
-        deleteChat(user, conversationId, second.id);
+        await deleteChat(user, conversationId, second.id);
 
         expect(conversationIndex.get(chatFile(second.id), stat, '')).toBeUndefined();
     });
