@@ -313,6 +313,8 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
         ['How do I move a conversation to my favorites?', 'A84'],
         ['How do I put a conversation in a folder?', 'A92'],
         ['Can I run patch agents in parallel?', 'A93'],
+        ['How do I change the target language of the Translator agent?', 'A56'],
+        ['What does Recent Messages do in a prompt pass?', 'A55'],
         ['Why does the New Group list only show 50 characters?', 'A54'],
         ['How do I insert an emoji in Conversation mode?', 'A90'],
         ['How can I see who reacted to my message?', 'A91'],
