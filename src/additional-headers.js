@@ -245,8 +245,9 @@ export function setAdditionalHeadersByType(requestHeaders, type, server, directo
         [TEXTGEN_TYPES.GENERIC]: getGenericHeaders,
     };
 
-    const getHeaders = headerGetters[type];
-    const headers = getHeaders ? getHeaders(directories, secretId) : {};
+    // SillyBunny: check own properties on headerGetters because prototype keys like constructor or toString must not run with user directories.
+    const getHeaders = typeof type === 'string' && Object.hasOwn(headerGetters, type) ? headerGetters[type] : null;
+    const headers = typeof getHeaders === 'function' ? getHeaders(directories, secretId) : {};
 
     if (typeof server === 'string' && server.length > 0) {
         try {

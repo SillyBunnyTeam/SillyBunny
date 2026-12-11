@@ -33,7 +33,8 @@ export const router = express.Router();
  * @returns {string} Slugified text
  */
 function slugify(text) {
-    return lodash.deburr(String(text ?? '').toLowerCase().trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    // SillyBunny: the preceding pass collapses runs into one hyphen, so at most one hyphen sits at either end.
+    return lodash.deburr(String(text ?? '').toLowerCase().trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
 router.post('/get', requireAdminMiddleware, async (_request, response) => {

@@ -32,23 +32,18 @@ describe('Bundled Extras data', () => {
 
         expect(namesOf(firstParty)).toEqual([
             'Alternate Descriptions',
-            'Bot Searcher',
-            'CSS Snippets',
             'Deep Swipe',
+            'Dialogue Colors',
             'Macro Enhanced',
-            'Prompt Tags',
-            'Prompting Lab',
-            'Regex Agent Themes',
             'Time Machine',
-            'World Info Lab',
         ]);
     });
 
     test('lists the third-party extensions, the themes and the presets', () => {
         const [, thirdParty, themes, presets] = groupBundledExtras();
 
-        expect(namesOf(thirdParty)).toEqual(['Dialogue Colors', 'Summary Sharder', 'Group Chat Overhaul', 'LALib']);
-        expect(namesOf(themes)).toEqual(['Moonlit Echoes', 'Terminal UI']);
+        expect(namesOf(thirdParty)).toEqual(['Summary Sharder', 'Group Chat Overhaul', 'LALib']);
+        expect(namesOf(themes)).toEqual([]);
         expect(namesOf(presets)).toEqual(['Geechan - Universal Roleplay (v5.2)', 'TLD Card Conversion Preset']);
     });
 
@@ -57,7 +52,7 @@ describe('Bundled Extras data', () => {
 
         expect(kindsByGroup['first-party-extensions']).toEqual(new Set(['extension']));
         expect(kindsByGroup['third-party-extensions']).toEqual(new Set(['extension']));
-        expect(kindsByGroup.themes).toEqual(new Set(['theme-extension']));
+        expect(kindsByGroup.themes).toEqual(new Set());
         expect([...BUNDLED_EXTRA_KINDS]).toEqual(['extension', 'theme-extension', 'theme-css', 'preset']);
         expect(kindsByGroup.presets).toEqual(new Set(['preset']));
     });
@@ -77,6 +72,22 @@ describe('Bundled Extras data', () => {
 
         expect(notHttps).toEqual([]);
         expect(BUNDLED_EXTRAS.filter(item => item.kind !== 'preset' && withoutPage.includes(item.name))).toEqual([]);
+    });
+
+    test('lists Dialogue Colors as a first-party extension, from its SillyBunnyTeam fork', () => {
+        const item = BUNDLED_EXTRAS.find(candidate => candidate.id === 'dialogue-colors');
+
+        expect(item).toMatchObject({ name: 'Dialogue Colors', group: 'first-party-extensions', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Dialogue-Colours' });
+        expect(getExtensionFolderName(item)).toBe('SillyBunny-Dialogue-Colours');
+    });
+
+    test('lists no item whose repository is archived', () => {
+        const addresses = BUNDLED_EXTRAS.map(item => item.url);
+
+        for (const repository of ['BotSearcher', 'CssSnippets', 'PromptTags', 'Prompting-Lab', 'WorldInfo-Lab', 'Regex-Agent-Themes', 'MoonlitEchoesTheme', 'Terminal-UI']) {
+            expect(addresses).not.toContain(`https://github.com/SillyBunnyTeam/SillyBunny-${repository}`);
+        }
+        expect(addresses).not.toContain('https://github.com/platberlitz/sillytavern-character-colors');
     });
 
     test('points first-party items at the SillyBunnyTeam repositories', () => {
@@ -132,7 +143,7 @@ describe('Bundled Extras items that install', () => {
             .filter(item => item.kind === 'extension' || item.kind === 'theme-extension')
             .map(getExtensionFolderName);
 
-        expect(folders.length).toBeGreaterThanOrEqual(16);
+        expect(folders.length).toBeGreaterThanOrEqual(8);
         expect(new Set(folders).size).toBe(folders.length);
         for (const folder of folders) {
             expect(folder).toMatch(/^[A-Za-z0-9._-]+$/);

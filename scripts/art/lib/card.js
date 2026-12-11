@@ -231,7 +231,7 @@ export function cardOnGrid(master, { crop, gradient }, id) {
  * @param {{ text: string }} asset
  * @throws {ArtProblem} `card-text-missing`, `card-text-invalid`, `card-parser-missing`
  */
-export async function cardTextOf({ root, id }, { text }) {
+async function cardTextOf({ root, id }, { text }) {
     const path = outputFile(root, text);
     if (!existsSync(path)) {
         throw new ArtProblem('card-text-missing', `The card text is read from ${text}, which does not exist.`, { asset: id, path: text });

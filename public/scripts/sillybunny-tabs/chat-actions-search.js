@@ -2,6 +2,7 @@ import { t } from '../i18n.js';
 import { openMassDeleteChatDialog } from '../sillybunny-chat-dialogs.js';
 import { openAlert } from '../sillybunny-editor/dialog.js';
 import { registerSidePanel } from '../sillybunny-editor/side-panel.js';
+import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { isReservedChatName } from '../sillybunny-temporary-chat-state.js';
 import { escapeRegex } from '../util/escape-regex.js';
 
@@ -85,6 +86,9 @@ export function createChatActionsSearchController({
     normalizeChatFileName,
     formatChatTimestamp,
     getChatFilesForContext,
+    getCachedChatFilesForContext = () => null,
+    getChatFilesCacheKey = () => '',
+    normalizeChatInfo = null,
     invalidateChatFilesCache,
     getChatUiContext,
     getBottomChatBarState,
@@ -96,6 +100,7 @@ export function createChatActionsSearchController({
     getReducedMotionScrollBehavior,
     setButtonDisabled,
     setSearchStatusText,
+    refreshChatbarState = null,
     scheduleChatbarRefresh,
     scheduleBottomChatBarRefresh,
     scrollElementIntoManagedView,
@@ -328,9 +333,29 @@ export function createChatActionsSearchController({
         return button;
     }
 
-    function renderChatFiles(listRoot, files, currentChatId, { emptyTitle = 'No chats yet.', emptyBody = 'Start a chat to see it here.', onSelect } = {}) {
+    let sidebarRefreshToken = 0;
+
+    function releaseSidebarLoadingPage(refs = getChatSidebarRefs()) {
+        if (refs?.loadingPage) {
+            const { element } = refs.loadingPage;
+            refs.loadingPage.release();
+            refs.loadingPage = null;
+            if (element?.parentNode === refs.list) {
+                element.remove();
+            }
+        }
+    }
+
+    function renderChatFiles(listRoot, files, currentChatId, { emptyTitle = 'No chats yet.', emptyBody = 'Start a chat to see it here.', onSelect, contextKey = '' } = {}) {
         if (!(listRoot instanceof HTMLElement)) {
             return;
+        }
+
+        const refs = getChatSidebarRefs();
+        if (refs?.list === listRoot) {
+            sidebarRefreshToken += 1;
+            releaseSidebarLoadingPage(refs);
+            refs.renderedContextKey = contextKey || getChatFilesCacheKey(getChatUiContext());
         }
 
         listRoot.replaceChildren();
@@ -393,14 +418,53 @@ export function createChatActionsSearchController({
             element: root,
             title: t`Recent Chats`,
             defaultSide: 'left',
-            onClose: () => { getChatbarState().sidebarOpen = false; },
+            onClose: () => {
+                sidebarRefreshToken += 1;
+                getChatbarState().sidebarOpen = false;
+                releaseSidebarLoadingPage();
+            },
         });
-        getChatbarState().sidebar = { root, title, list, controller };
+        getChatbarState().sidebar = { root, title, list, controller, renderedContextKey: '', loadingPage: null };
         return getChatbarState().sidebar;
     }
 
     function isChatSidebarOpen() {
         return Boolean(getChatbarState().sidebarOpen);
+    }
+
+    function primeSidebarContentBeforeOpen(refs) {
+        const chatContext = getChatUiContext();
+        const contextKey = getChatFilesCacheKey(chatContext);
+        const freshCachedFiles = getCachedChatFilesForContext(chatContext, { allowStale: false });
+        const retainedCachedFiles = freshCachedFiles ?? getCachedChatFilesForContext(chatContext, { allowStale: true });
+
+        if (retainedCachedFiles) {
+            const files = [...retainedCachedFiles];
+            if (chatContext.chatId && normalizeChatInfo && !files.some(chat => chat.fileName === chatContext.chatId)) {
+                files.unshift(normalizeChatInfo(chatContext.chatId));
+            }
+            renderChatFiles(refs.list, files, chatContext.chatId, {
+                onSelect: chatId => openChatById(chatId),
+                contextKey,
+            });
+            return { needsRefresh: freshCachedFiles === null };
+        }
+
+        const hasSameContextRows = Boolean(contextKey) && refs.renderedContextKey === contextKey && refs.list.childElementCount > 0 && !refs.loadingPage;
+        if (!hasSameContextRows) {
+            releaseSidebarLoadingPage(refs);
+            const loadingPage = createStatusPage({
+                state: 'loading',
+                title: t`Loading Chats`,
+                compact: true,
+                delay: 0,
+                busy: refs.list,
+            });
+            refs.loadingPage = loadingPage;
+            refs.renderedContextKey = '';
+            refs.list.replaceChildren(loadingPage.element);
+        }
+        return { needsRefresh: true };
     }
 
     function setChatSidebarOpenState(shouldOpen, { opener = document.activeElement, restoreFocus = false } = {}) {
@@ -415,9 +479,31 @@ export function createChatActionsSearchController({
         refs.root.classList.toggle('sb-chat-sidebar-visible', isOpen);
 
         if (isOpen) {
+            const { needsRefresh } = primeSidebarContentBeforeOpen(refs);
+            const refreshToken = ++sidebarRefreshToken;
             void refs.controller.open({ opener });
-            scheduleChatbarRefresh(0, { refreshStale: true });
+            if (needsRefresh) {
+                const chatbarState = getChatbarState();
+                window.clearTimeout(chatbarState.refreshTimer);
+                chatbarState.refreshTimer = 0;
+                chatbarState.refreshStale = false;
+                if (typeof refreshChatbarState === 'function') {
+                    void refreshChatbarState({ refreshStale: true }).catch(error => {
+                        if (refreshToken === sidebarRefreshToken) {
+                            releaseSidebarLoadingPage(refs);
+                            if (refs.list.childElementCount === 0) {
+                                refs.renderedContextKey = '';
+                            }
+                        }
+                        console.warn('[SillyBunny] Failed to refresh chat tools state.', error);
+                    });
+                } else {
+                    scheduleChatbarRefresh(0, { refreshStale: true });
+                }
+            }
         } else {
+            sidebarRefreshToken += 1;
+            releaseSidebarLoadingPage(refs);
             refs.controller.close({ restoreFocus });
         }
     }

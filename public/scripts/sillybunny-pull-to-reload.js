@@ -12,11 +12,11 @@
  */
 
 import { resolveTopmostBackTarget } from './sillybunny-android-bridge.js';
-import { avoidsAutoTextFocus, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
 import { haptic } from './sillybunny-haptics.js';
 import { prefersReducedMotion } from './sillybunny-motion.js';
 
-export const PULL_STYLESHEET = Object.freeze({ href: 'css/sillybunny-pull-to-reload.css?v=20261204a', id: 'sb-pull-to-reload-css' });
+const PULL_STYLESHEET = Object.freeze({ href: 'css/sillybunny-pull-to-reload.css?v=20261204a', id: 'sb-pull-to-reload-css' });
 
 /**
  * A drag that starts in the top 24dp of the Android app belongs to its title-bar reveal gesture. A pull that starts
@@ -27,11 +27,11 @@ export const TOP_EDGE_GUARD_PX = 32;
 /** The finger travel that decides whether a touch is a pull or something else. */
 export const TRACKING_START_PX = 10;
 /** The pull must be at least this many times longer than the sideways drift. */
-export const VERTICAL_DOMINANCE = 1.5;
+const VERTICAL_DOMINANCE = 1.5;
 /** A finger that stays down this long before it moves is a press, such as the start of a row drag, and not a pull. */
 export const MAX_HOLD_BEFORE_PULL_MS = 350;
 /** The share of the finger travel that the indicator follows. */
-export const PULL_RESISTANCE = 0.5;
+const PULL_RESISTANCE = 0.5;
 /** The resisted pull, in CSS px, at which a release reloads. */
 export const RELOAD_THRESHOLD_PX = 80;
 /** The most that the resisted pull can pass the threshold. */
@@ -464,7 +464,7 @@ export function initPullToReload({
     schedule = callback => win.requestAnimationFrame(callback),
     unschedule = handle => win.cancelAnimationFrame(handle),
 } = {}) {
-    if (!win || !doc || !avoidsAutoTextFocus(win)) {
+    if (!win || !doc || !isCoarseTouchDevice(win)) {
         return null;
     }
     if (activeInstance && win === globalThis.window) {

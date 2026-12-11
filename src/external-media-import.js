@@ -117,7 +117,7 @@ function isTrueForm(value) {
  * @param {import('express').Request} request Express request
  * @returns {boolean} Whether external media localization is enabled
  */
-export function shouldImportExternalMedia(request) {
+function shouldImportExternalMedia(request) {
     if (!isTrueForm(request?.body?.import_external_media)) {
         return false;
     }
@@ -135,7 +135,7 @@ export function shouldImportExternalMedia(request) {
  * @param {import('./users.js').UserDirectoryList} directories User directories
  * @returns {string|null} Validated child folder name, or null if unsafe
  */
-export function getExternalMediaFolder(name, fallbackName, directories) {
+function getExternalMediaFolder(name, fallbackName, directories) {
     if (typeof directories?.userImages !== 'string' || !directories.userImages) {
         return null;
     }

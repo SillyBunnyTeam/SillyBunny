@@ -200,7 +200,7 @@ function patchConsoleMethod(methodName, streamName) {
     };
 }
 
-export function initServerLogBuffer() {
+function initServerLogBuffer() {
     if (state.initialized) {
         return;
     }

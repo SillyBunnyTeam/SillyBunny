@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import zlib from 'node:zlib';
 import archiver from 'archiver';
 import { Zip, unzipSync } from 'fflate';
+import yauzl from 'yauzl';
 
 import {
     BACKUP_DEFLATE_LEVEL,
@@ -88,8 +89,21 @@ describe('getZipEntryName', () => {
         ['\\', ''],
         ['..\\', ''],
         ['C:', ''],
-    ])('cleans %j to %j, as the archiver backup did', (name, expected) => {
-        expect(getZipEntryName(name)).toBe(expected);
+        ['..', ''],
+        ['\\..', ''],
+        ['C:..', ''],
+        ['foo\\..', ''],
+        ['..\\..', ''],
+        ['a\\..\\b.json', 'b.json'],
+        ['chats/foo\\..\\bar.json', 'chats/bar.json'],
+        ['a\\..\\C:drive.json', 'drive.json'],
+        ['.\\secrets.json', 'secrets.json'],
+        ['a\\./..\\b.json', 'b.json'],
+        ['a/b\\../', 'a/'],
+    ])('cleans %j to %j into a yauzl-safe entry name', (name, expected) => {
+        const cleaned = getZipEntryName(name);
+        expect(cleaned).toBe(expected);
+        expect(cleaned ? yauzl.validateFileName(cleaned) : null).toBeNull();
     });
 
     // archiver is the oracle: its backup wrote these names, and the restore of such a backup is what has to keep working.
@@ -130,7 +144,7 @@ describe('getZipEntryName', () => {
         for (const name of names) {
             const ours = getZipEntryName(name);
             const theirs = await nameWrittenByArchiver(name);
-            // archiver cleans in three places, one after the other; a name that still needs cleaning after that is not compared.
+            // archiver cleans in three passes and leaves '.' and non-leading or bare '..' segments intact, so any archiver output that still needs cleaning is not compared.
             if (getZipEntryName(theirs) === theirs && ours !== theirs) {
                 mismatches.push({ name, ours, theirs });
             }
@@ -140,6 +154,9 @@ describe('getZipEntryName', () => {
             expect(ours).not.toMatch(/^\w+:/);
             expect(ours).not.toMatch(/^\//);
             expect(ours).not.toMatch(/^\.\.\//);
+            expect(ours.split('/')).not.toContain('..');
+            expect(ours.split('/')).not.toContain('.');
+            expect(ours ? yauzl.validateFileName(ours) : null).toBeNull();
         }
         expect(mismatches).toEqual([]);
     });
@@ -210,6 +227,32 @@ describe('NativeDeflateZipEntry in an fflate Zip', () => {
         stopped.destroy();
         expect(output.destroyed).toBe(true);
         expect(endless.destroyed).toBe(true);
+    });
+
+    test('aborts mid-stream when uncompressed bytes reach maxUncompressedBytes before size can wrap', async () => {
+        const bounded = new NativeDeflateZipEntry('growing.jsonl', { maxUncompressedBytes: 4096 });
+        let pushes = 0;
+        const source = new Readable({
+            read() {
+                pushes += 1;
+                if (pushes <= 6) {
+                    this.push(Buffer.alloc(1024, 0x61));
+                } else {
+                    this.push(null);
+                }
+            },
+        });
+        const zip = new Zip(() => {});
+        zip.add(bounded);
+
+        await expect((async () => {
+            for await (const chunk of bounded.start(source)) {
+                bounded.ondata(null, chunk, false);
+            }
+        })()).rejects.toThrow(/ZIP32 size limit/);
+
+        expect(bounded.size).toBeLessThan(4096);
+        expect(source.destroyed).toBe(true);
     });
 
     describe('after the entry is done', () => {

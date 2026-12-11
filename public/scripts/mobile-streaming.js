@@ -3,7 +3,7 @@ import { extractOocBlocksForDisplay, restoreOocBlocksForDisplay } from './ooc-bl
 
 export const IOS_STREAMING_UPDATE_INTERVAL_MS = 250;
 export const IOS_REASONING_RENDER_INTERVAL_MS = 1500;
-export const IOS_ADAPTIVE_RENDER_BUDGET_MS = 33;
+const IOS_ADAPTIVE_RENDER_BUDGET_MS = 33;
 export const IOS_MAX_ADAPTIVE_INTERVAL_MS = 500;
 export const ANDROID_STREAMING_UPDATE_INTERVAL_MS = 250;
 export const ANDROID_REASONING_RENDER_INTERVAL_MS = 1500;
@@ -109,8 +109,12 @@ export function getStreamingReasoningRenderInterval(navigatorRef = globalThis.na
  * @param {boolean} [options.isFinal] Whether this is the final streamed render
  * @param {boolean} [options.isReducedDomWork] Whether reduced mobile DOM work is active
  * @param {boolean} [options.isAndroidPlatform] Whether the current browser is Android
+ * @param {boolean} [options.isIOSWebKit] Whether the current browser is iOS WebKit
+ * @param {number} [options.renderDurationMs] Recent formatting and DOM write duration
+ * @param {number} [options.frameBudgetMs] Frame budget threshold for iOS WebKit fallback
  * @param {boolean} [options.isImpersonate] Whether the stream writes to the user input box
  * @param {boolean} [options.useBasicMarkdown] Whether to use basic markdown (middle ground)
+ * @param {boolean} [options.alreadyUsingPlainText] Whether this stream already latched into plain-text preview
  * @returns {boolean}
  */
 export function shouldUsePlainTextStreamingPreview({
@@ -122,12 +126,19 @@ export function shouldUsePlainTextStreamingPreview({
     frameBudgetMs = IOS_ADAPTIVE_RENDER_BUDGET_MS,
     isImpersonate = false,
     useBasicMarkdown = false,
+    alreadyUsingPlainText = false,
 } = {}) {
     if (!isReducedDomWork || isFinal || isImpersonate || useBasicMarkdown) {
         return false;
     }
 
     if (isAndroidPlatform) {
+        return true;
+    }
+
+    // Keep iOS WebKit latched in plain-text preview once a slow frame triggers it,
+    // because fast plain-text frames decay renderDurationMs below budget and would otherwise cause flicker.
+    if (alreadyUsingPlainText && isIOSWebKit) {
         return true;
     }
 

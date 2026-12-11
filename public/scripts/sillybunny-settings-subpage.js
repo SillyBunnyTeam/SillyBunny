@@ -37,9 +37,6 @@ const SB_SUBPAGE_ATTRIBUTE = 'data-sb-subpage';
  */
 const SB_SUBPAGE_STORE_CLASS = 'sb-subpage-store';
 
-/** The distance the list recedes by when a detail page covers it, matching GNOME's push. */
-const SB_SUBPAGE_LIST_SHIFT = '26%';
-
 /** How long the slide takes, in milliseconds. Matches `--sb-subpage-duration` in the stylesheet. */
 const SB_SUBPAGE_DURATION = 180;
 
@@ -81,7 +78,7 @@ function signatureOf(rows) {
 /**
  * A list page and a detail page that slide over one another.
  */
-export class SubpageStack {
+class SubpageStack {
     /**
      * @param {HTMLElement} host the panel the stack is mounted in
      * @param {{name?: string, backLabel?: string, onContent?: (content: HTMLElement, row: SubpageRow) => void}} [options]
@@ -516,4 +513,4 @@ export function createSubpageStack(host, options = {}) {
     return new SubpageStack(host, options);
 }
 
-export { SB_SUBPAGE_ATTRIBUTE, SB_SUBPAGE_DURATION, SB_SUBPAGE_LIST_SHIFT, SB_SUBPAGE_STORE_CLASS };
+export { SB_SUBPAGE_DURATION, SB_SUBPAGE_STORE_CLASS };

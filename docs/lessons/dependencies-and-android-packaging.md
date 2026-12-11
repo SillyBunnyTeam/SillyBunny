@@ -1,6 +1,6 @@
 # Dependencies, lock files and Android packaging
 
-**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `start.sh`, `src/endpoints/server-admin.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/app/src/main/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
+**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `start.sh`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/app/src/main/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
 
 ## Two lock files
 
@@ -16,8 +16,8 @@
 
 ## Bun lock file version and overrides
 
-- **Rule:** Keep `"lockfileVersion": 1` in `bun.lock` and `overrides` at the top level of `package.json`. After a migrate, set the version back to 1. After an `overrides` edit, regenerate both lock files. Check that frozen installs on Bun 1.4 and 1.3.14 leave `bun.lock` unchanged.
-- **Why:** Bun 1.4 writes version 2, which Bun 1.3.14 (allowed by `engines.bun`) cannot read. A nested override gives version 3. A changed `overrides` fails a frozen install.
+- **Rule:** Keep `"lockfileVersion": 1` in `bun.lock` and `overrides` at the top level of `package.json`. After a migrate, set it back to 1. After an `overrides` edit, regenerate both lock files. Check frozen installs on Bun 1.4 and 1.3.14: `bun.lock` stays unchanged.
+- **Why:** Bun 1.4 writes version 2, which the Bun 1.3.x that launchers leave in older installs cannot read. A nested override gives version 3. A changed `overrides` fails a frozen install.
 - **Guard:** none: no test reads `lockfileVersion` of `bun.lock`.
 
 ## A dependency refresh changes behaviour

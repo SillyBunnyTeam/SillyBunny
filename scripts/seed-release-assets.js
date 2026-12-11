@@ -37,11 +37,16 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const OPTIONAL_CHECKSUMS_TIMEOUT_MS = 6_000;
 // Cover downloads and cold Sigstore TUF refreshes for both tarballs under one launch-path deadline.
 const OPTIONAL_SEED_DEADLINE_MS = 20_000;
-// Holds the tag of a release that publishes no tarballs, so the launch path asks for it only once.
+// Holds the tag and Unix timestamp in seconds when a release publishes no tarballs, so the launch path retries only after the TTL expires.
 const NO_ASSETS_STAMP_FILENAME = '.release-assets-none';
+// Keep the stamp format and 21600 s (6 h) TTL in sync with scripts/self-update.js and scripts/self-update.sh.
+export const NO_ASSETS_STAMP_TTL_SECONDS = 6 * 60 * 60;
+// Holds the tag, base URL, and per-target tarball SHA-256, checkout inputsHash, and TTL timestamp after a mismatch, so launches do not re-download an incompatible tarball.
+const INCOMPATIBLE_STAMP_FILENAME = '.release-assets-incompatible.json';
 // Holds the tag and the state of `gh` (see describeGhState) when `gh` could not verify, so the launch path does not start the seeder again until the tag or `gh` changes.
 const CANNOT_VERIFY_STAMP_FILENAME = '.release-assets-no-gh';
 const GH_PROBE_TIMEOUT_MS = 5_000;
+const STALE_EXTRACT_TMP_AGE_MS = 15 * 60 * 1000;
 // Keeps `gh` from sending telemetry (device id), checking for updates or prompting, none of which belongs on the launch path.
 const GH_PRIVACY_ENV = Object.freeze({
     GH_TELEMETRY: 'false',
@@ -50,8 +55,8 @@ const GH_PRIVACY_ENV = Object.freeze({
     GH_PROMPT_DISABLED: '1',
 });
 const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
-// SHA256SUMS lists a few files with one line each.
-const MAX_CHECKSUMS_BYTES = 1024 * 1024;
+// SHA256SUMS lists a few release files with one line each.
+export const MAX_CHECKSUMS_BYTES = 64 * 1024;
 export const MAX_REDIRECT_HOPS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_EXTRACTED_TAR_BYTES = 128 * 1024 * 1024;
@@ -59,7 +64,7 @@ const PREBUILT_LIB_FILENAME = 'lib.js';
 const PREBUILT_LIB_MANIFEST_FILENAME = 'lib.manifest.json';
 const FRONTEND_MANIFEST_FILE = 'asset-manifest.json';
 
-export const RELEASE_ASSET_TARGETS = Object.freeze([
+const RELEASE_ASSET_TARGETS = Object.freeze([
     {
         key: 'prebuiltLib',
         tarballName: 'sillybunny-prebuilt-lib.tar.gz',
@@ -75,6 +80,7 @@ export const RELEASE_ASSET_TARGETS = Object.freeze([
         manifestFile: FRONTEND_MANIFEST_FILE,
     },
 ]);
+const KNOWN_RELEASE_ASSET_TARGET_KEYS = new Set(RELEASE_ASSET_TARGETS.map(target => target.key));
 
 let prebuiltLibHelpersPromise = null;
 let frontendAssetHelpersPromise = null;
@@ -210,6 +216,75 @@ function validateArchiveEntryPath(rawPath, expectedPrefix) {
     return stripped.slice(normalizedPrefix.length + 1);
 }
 
+function isProcessAlive(pid) {
+    if (!Number.isSafeInteger(pid) || pid <= 0) {
+        return false;
+    }
+    if (pid === process.pid) {
+        return true;
+    }
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return error?.code === 'EPERM';
+    }
+}
+
+/**
+ * Removes orphaned `.<name>.seed-*.tmp` and `.<name>.prev-*.tmp` extraction folders in `destDir`'s
+ * parent after a crash or forced termination during an atomic swap. Leaves folders owned by a live
+ * PID alone until they exceed `STALE_EXTRACT_TMP_AGE_MS` to avoid disturbing concurrent extractions.
+ * @param {string} destDir
+ * @param {Set<string>} [exclude]
+ */
+function cleanupStaleExtractTempDirs(destDir, exclude = new Set()) {
+    const nowMs = Date.now();
+    const parentDir = path.dirname(destDir);
+    let entries;
+    try {
+        entries = fs.readdirSync(parentDir);
+    } catch {
+        return;
+    }
+
+    const escapedBase = path.basename(destDir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tempPattern = new RegExp(`^\\.${escapedBase}\\.(?:seed|prev)-(\\d+)-[0-9a-f]{8}\\.tmp$`);
+
+    for (const entryName of entries) {
+        if (exclude.has(entryName)) {
+            continue;
+        }
+        const match = tempPattern.exec(entryName);
+        if (!match) {
+            continue;
+        }
+
+        const candidate = path.join(parentDir, entryName);
+        let stat;
+        try {
+            stat = fs.lstatSync(candidate);
+        } catch {
+            continue;
+        }
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+            continue;
+        }
+
+        const ownerPid = Number.parseInt(match[1], 10);
+        const ageMs = nowMs - stat.mtimeMs;
+        if (isProcessAlive(ownerPid) && ageMs < STALE_EXTRACT_TMP_AGE_MS) {
+            continue;
+        }
+
+        try {
+            fs.rmSync(candidate, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+        } catch {
+            // Best-effort cleanup so a locked folder cannot fail seeding.
+        }
+    }
+}
+
 /**
  * Safely extracts a POSIX USTAR/PAX `.tar.gz` buffer strictly under `expectedPrefix` into `destDir`.
  * Rejects symlinks, hardlinks, device nodes, absolute paths, path traversal, and paths outside `expectedPrefix`.
@@ -287,6 +362,7 @@ export function extractSafeTarGz(gzBuffer, { expectedPrefix, destDir, validate =
     fs.mkdirSync(parentDir, { recursive: true });
     const tempDir = path.join(parentDir, `.${path.basename(destDir)}.seed-${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`);
     const backupDir = path.join(parentDir, `.${path.basename(destDir)}.prev-${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`);
+    cleanupStaleExtractTempDirs(destDir, new Set([path.basename(tempDir), path.basename(backupDir)]));
 
     try {
         fs.mkdirSync(tempDir, { recursive: true });
@@ -304,6 +380,13 @@ export function extractSafeTarGz(gzBuffer, { expectedPrefix, destDir, validate =
 
         const hadExisting = fs.existsSync(destDir);
         if (hadExisting) {
+            // Refresh mtime before moving to backupDir because rename keeps old directory mtime and could look expired to concurrent cleanup.
+            try {
+                const now = new Date();
+                fs.utimesSync(destDir, now, now);
+            } catch {
+                // Best-effort mtime refresh only.
+            }
             fs.renameSync(destDir, backupDir);
         }
         try {
@@ -319,12 +402,20 @@ export function extractSafeTarGz(gzBuffer, { expectedPrefix, destDir, validate =
             throw renameError;
         }
         if (hadExisting) {
-            fs.rmSync(backupDir, { recursive: true, force: true });
+            try {
+                fs.rmSync(backupDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+            } catch {
+                // Best-effort cleanup; the next run sweeps orphaned .<name>.prev-*.tmp folders.
+            }
         }
 
         return { fileCount: extractedFiles.length, totalBytes };
     } catch (error) {
-        fs.rmSync(tempDir, { recursive: true, force: true });
+        try {
+            fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+        } catch {
+            // Preserve the original extraction or validation error.
+        }
         throw error;
     }
 }
@@ -335,7 +426,7 @@ export function extractSafeTarGz(gzBuffer, { expectedPrefix, destDir, validate =
  * @param {NodeJS.ProcessEnv} [env=process.env]
  * @returns {string}
  */
-export function resolveExactReleaseTag(repoDir = DEFAULT_REPO_DIR, env = process.env) {
+function resolveExactReleaseTag(repoDir = DEFAULT_REPO_DIR, env = process.env) {
     const result = spawnSync('git', ['describe', '--tags', '--exact-match', 'HEAD'], {
         cwd: repoDir,
         env,
@@ -603,22 +694,121 @@ function verifyTarballWithGh({
     }
 }
 
+function isStampTimestampFresh(recordedAtSec, nowSec) {
+    return Number.isSafeInteger(recordedAtSec)
+        && recordedAtSec > 0
+        && nowSec >= recordedAtSec
+        && (nowSec - recordedAtSec) < NO_ASSETS_STAMP_TTL_SECONDS;
+}
+
 function readNoAssetsStamp(repoDir) {
     try {
-        return fs.readFileSync(path.join(repoDir, 'dist', NO_ASSETS_STAMP_FILENAME), 'utf8').trim();
+        const [tag = '', rawTimestamp = ''] = fs.readFileSync(path.join(repoDir, 'dist', NO_ASSETS_STAMP_FILENAME), 'utf8')
+            .split(/\r?\n/)
+            .map(line => line.trim());
+        const recordedAtSec = /^[1-9]\d{0,14}$/.test(rawTimestamp) ? Number.parseInt(rawTimestamp, 10) : NaN;
+        return { tag, recordedAtSec };
     } catch {
-        return '';
+        return { tag: '', recordedAtSec: NaN };
     }
 }
 
-function writeNoAssetsStamp(repoDir, tag) {
+function isNoAssetsStampFresh(repoDir, tag, nowSec = Math.floor(Date.now() / 1000)) {
+    const stamp = readNoAssetsStamp(repoDir);
+    return stamp.tag === tag && isStampTimestampFresh(stamp.recordedAtSec, nowSec);
+}
+
+function writeNoAssetsStamp(repoDir, tag, nowSec = Math.floor(Date.now() / 1000)) {
     try {
         const distDir = path.join(repoDir, 'dist');
         fs.mkdirSync(distDir, { recursive: true });
-        fs.writeFileSync(path.join(distDir, NO_ASSETS_STAMP_FILENAME), `${tag}\n`, 'utf8');
+        fs.writeFileSync(path.join(distDir, NO_ASSETS_STAMP_FILENAME), `${tag}\n${nowSec}\n`, 'utf8');
     } catch {
         // Best-effort stamp only.
     }
+}
+
+function clearDistStampFile(repoDir, fileName) {
+    try {
+        fs.rmSync(path.join(repoDir, 'dist', fileName), { force: true });
+    } catch {
+        // Best-effort cleanup only.
+    }
+}
+
+function readIncompatibleStamp(repoDir) {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(path.join(repoDir, 'dist', INCOMPATIBLE_STAMP_FILENAME), 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return null;
+        }
+        if (typeof parsed.tag !== 'string' || typeof parsed.baseUrl !== 'string') {
+            return null;
+        }
+        if (!parsed.targets || typeof parsed.targets !== 'object' || Array.isArray(parsed.targets)) {
+            return null;
+        }
+        /** @type {Record<string, { tarballSha: string, inputsHash: string, recordedAtSec: number }>} */
+        const targets = Object.create(null);
+        for (const [key, entry] of Object.entries(parsed.targets)) {
+            if (
+                KNOWN_RELEASE_ASSET_TARGET_KEYS.has(key)
+                && entry
+                && typeof entry === 'object'
+                && !Array.isArray(entry)
+                && typeof entry.tarballSha === 'string'
+                && SHA256_HEX_RE.test(entry.tarballSha)
+                && typeof entry.inputsHash === 'string'
+                && Number.isSafeInteger(entry.recordedAtSec)
+                && entry.recordedAtSec > 0
+            ) {
+                targets[key] = {
+                    tarballSha: entry.tarballSha.toLowerCase(),
+                    inputsHash: entry.inputsHash,
+                    recordedAtSec: entry.recordedAtSec,
+                };
+            }
+        }
+        return { tag: parsed.tag, baseUrl: parsed.baseUrl, targets };
+    } catch {
+        return null;
+    }
+}
+
+function writeIncompatibleStamp(repoDir, stamp) {
+    if (!stamp || Object.keys(stamp.targets || {}).length === 0) {
+        clearDistStampFile(repoDir, INCOMPATIBLE_STAMP_FILENAME);
+        return;
+    }
+    try {
+        const distDir = path.join(repoDir, 'dist');
+        fs.mkdirSync(distDir, { recursive: true });
+        fs.writeFileSync(path.join(distDir, INCOMPATIBLE_STAMP_FILENAME), `${JSON.stringify(stamp, null, 2)}\n`, 'utf8');
+    } catch {
+        // Best-effort stamp only.
+    }
+}
+
+function computeTargetCheckoutInputsHash(target, repoDir, helper) {
+    if (!helper) {
+        return '';
+    }
+    try {
+        if (target.key === 'prebuiltLib') {
+            const hash = helper.computePublicLibInputsHash({ rootDir: repoDir });
+            return typeof hash === 'string' && hash ? hash : null;
+        }
+        if (target.key === 'frontendAssets') {
+            const hash = helper.computeFrontendInputsHash({
+                repoRoot: repoDir,
+                publicRoot: path.join(repoDir, 'public'),
+            });
+            return typeof hash === 'string' && hash ? hash : null;
+        }
+    } catch {
+        return null;
+    }
+    return null;
 }
 
 function readCannotVerifyStamp(repoDir) {
@@ -660,10 +850,10 @@ function hasMatchingHeadStamp(repoDir, currentHeadSha) {
  * checkout's build inputs. Without it, the manifest must parse and the HEAD stamp must match.
  * @param {{ key: string, manifestFile: string }} target
  * @param {string} repoDir
- * @param {{ outputDir: string, currentHeadSha?: string, helper?: object | null }} options
+ * @param {{ outputDir: string, currentHeadSha?: string, helper?: object | null, expectedInputsHash?: string | null }} options
  * @returns {boolean}
  */
-function targetOutputIsUsable(target, repoDir, { outputDir, currentHeadSha = '', helper = null }) {
+function targetOutputIsUsable(target, repoDir, { outputDir, currentHeadSha = '', helper = null, expectedInputsHash = undefined }) {
     const manifestPath = path.join(outputDir, target.manifestFile);
     if (!isRegularFile(manifestPath)) {
         return false;
@@ -676,7 +866,10 @@ function targetOutputIsUsable(target, repoDir, { outputDir, currentHeadSha = '',
                 if (!manifest) {
                     return false;
                 }
-                return manifest.inputsHash === helper.computePublicLibInputsHash({ rootDir: repoDir });
+                const checkoutHash = expectedInputsHash !== undefined
+                    ? expectedInputsHash
+                    : computeTargetCheckoutInputsHash(target, repoDir, helper);
+                return Boolean(checkoutHash) && manifest.inputsHash === checkoutHash;
             }
 
             if (!isRegularFile(path.join(outputDir, PREBUILT_LIB_FILENAME)) || !hasMatchingHeadStamp(repoDir, currentHeadSha)) {
@@ -695,10 +888,10 @@ function targetOutputIsUsable(target, repoDir, { outputDir, currentHeadSha = '',
                 if (typeof manifest.inputsHash !== 'string') {
                     return false;
                 }
-                return manifest.inputsHash === helper.computeFrontendInputsHash({
-                    repoRoot: repoDir,
-                    publicRoot: path.join(repoDir, 'public'),
-                });
+                const checkoutHash = expectedInputsHash !== undefined
+                    ? expectedInputsHash
+                    : computeTargetCheckoutInputsHash(target, repoDir, helper);
+                return Boolean(checkoutHash) && manifest.inputsHash === checkoutHash;
             }
             return hasMatchingHeadStamp(repoDir, currentHeadSha);
         }
@@ -905,14 +1098,51 @@ export async function seedReleaseAssets({
         }
     };
 
-    const missingTargets = [];
-    for (const target of RELEASE_ASSET_TARGETS) {
-        if (!await isTargetAlreadyFresh(target, repoDir, { currentHeadSha, helpers })) {
-            missingTargets.push(target);
+    const distDirPath = path.join(repoDir, 'dist');
+    if (fs.existsSync(distDirPath)) {
+        for (const target of RELEASE_ASSET_TARGETS) {
+            cleanupStaleExtractTempDirs(path.join(repoDir, target.destRelative));
         }
     }
-    if (missingTargets.length === 0) {
+
+    const missingTargetEntries = [];
+    for (const target of RELEASE_ASSET_TARGETS) {
+        let helperResolved = false;
+        let cachedHelper = null;
+        let hashComputed = false;
+        /** @type {string | null} */
+        let cachedInputsHash = null;
+        const getHelper = async () => {
+            if (!helperResolved) {
+                cachedHelper = await resolveTargetHelper(target, helpers);
+                helperResolved = true;
+            }
+            return cachedHelper;
+        };
+        const getCheckoutInputsHash = async () => {
+            if (!hashComputed) {
+                cachedInputsHash = computeTargetCheckoutInputsHash(target, repoDir, await getHelper());
+                hashComputed = true;
+            }
+            return cachedInputsHash;
+        };
+
+        const destDir = path.join(repoDir, target.destRelative);
+        const isFresh = isRegularFile(path.join(destDir, target.manifestFile))
+            && targetOutputIsUsable(target, repoDir, {
+                outputDir: destDir,
+                currentHeadSha,
+                helper: await getHelper(),
+                expectedInputsHash: await getCheckoutInputsHash(),
+            });
+        if (!isFresh) {
+            missingTargetEntries.push({ target, getHelper, getCheckoutInputsHash });
+        }
+    }
+    if (missingTargetEntries.length === 0) {
         writeReleaseAssetsStamp();
+        clearDistStampFile(repoDir, NO_ASSETS_STAMP_FILENAME);
+        clearDistStampFile(repoDir, INCOMPATIBLE_STAMP_FILENAME);
         return { ok: true, seeded: [], skipped: ['already-fresh'] };
     }
 
@@ -923,9 +1153,39 @@ export async function seedReleaseAssets({
         return { ok: optional, seeded: [], skipped: ['invalid-base-url'] };
     }
 
+    const nowSec = Math.floor(Date.now() / 1000);
     // An explicit run always asks, so a maintainer can retry after a release gains its tarballs.
-    if (optional && readNoAssetsStamp(repoDir) === resolvedTag) {
+    if (optional && isNoAssetsStampFresh(repoDir, resolvedTag, nowSec)) {
         return { ok: true, seeded: [], skipped: ['no-assets'] };
+    }
+
+    const rememberedIncompatible = readIncompatibleStamp(repoDir);
+    const matchingIncompatibleTargets = rememberedIncompatible
+        && rememberedIncompatible.tag === resolvedTag
+        && rememberedIncompatible.baseUrl === effectiveBaseUrl
+        ? rememberedIncompatible.targets
+        : Object.create(null);
+    if (optional && Object.keys(matchingIncompatibleTargets).length > 0) {
+        let allRememberedFresh = true;
+        for (const entry of missingTargetEntries) {
+            const record = matchingIncompatibleTargets[entry.target.key];
+            if (!record || !isStampTimestampFresh(record.recordedAtSec, nowSec)) {
+                allRememberedFresh = false;
+                break;
+            }
+            const checkoutHash = await entry.getCheckoutInputsHash();
+            if (checkoutHash === null || record.inputsHash !== checkoutHash) {
+                allRememberedFresh = false;
+                break;
+            }
+        }
+        if (allRememberedFresh) {
+            return {
+                ok: true,
+                seeded: [],
+                skipped: missingTargetEntries.map(entry => `${entry.target.key}:mismatch`),
+            };
+        }
     }
 
     const describeFailure = reason => (optional
@@ -974,6 +1234,20 @@ export async function seedReleaseAssets({
         return { timeoutMs: Math.min(timeoutMs, remainingMs) };
     };
 
+    /** @type {Record<string, { tarballSha: string, inputsHash: string, recordedAtSec: number }>} */
+    const nextIncompatibleTargets = Object.create(null);
+    let incompatibleStampDirty = false;
+    const flushIncompatibleStamp = () => {
+        if (incompatibleStampDirty) {
+            writeIncompatibleStamp(repoDir, {
+                tag: resolvedTag,
+                baseUrl: effectiveBaseUrl,
+                targets: nextIncompatibleTargets,
+            });
+            incompatibleStampDirty = false;
+        }
+    };
+
     try {
         const sumsUrl = `${effectiveBaseUrl}/${encodeURIComponent(resolvedTag)}/SHA256SUMS`;
         let sumsBuffer;
@@ -986,19 +1260,60 @@ export async function seedReleaseAssets({
         } catch (error) {
             // Only a 404 means "this release has no assets". A timeout or a network error says nothing about the release.
             if (optional && error instanceof HttpStatusError && error.status === 404) {
-                writeNoAssetsStamp(repoDir, resolvedTag);
+                writeNoAssetsStamp(repoDir, resolvedTag, nowSec);
+                clearDistStampFile(repoDir, INCOMPATIBLE_STAMP_FILENAME);
                 return { ok: true, seeded: [], skipped: ['no-assets'] };
             }
             throw error;
         }
         const checksums = parseSha256Sums(sumsBuffer.toString('utf8'));
 
-        // Fetch the shipped Sigstore bundle once when any missing target is present so unauthenticated gh can verify without GitHub API credentials.
+        const missingKeys = new Set(missingTargetEntries.map(entry => entry.target.key));
+        for (const [key, record] of Object.entries(matchingIncompatibleTargets)) {
+            if (missingKeys.has(key)) {
+                nextIncompatibleTargets[key] = record;
+            } else {
+                incompatibleStampDirty = true;
+            }
+        }
+
+        // Pre-classify targets so we fetch the attestation bundle only when at least one tarball needs downloading.
+        const plannedEntries = [];
+        let hasDownloadableTarget = false;
+        let hasPublishedChecksum = false;
+        for (const entry of missingTargetEntries) {
+            const expectedSha = checksums.get(entry.target.tarballName);
+            if (!expectedSha || !SHA256_HEX_RE.test(expectedSha)) {
+                if (Object.hasOwn(nextIncompatibleTargets, entry.target.key)) {
+                    delete nextIncompatibleTargets[entry.target.key];
+                    incompatibleStampDirty = true;
+                }
+                plannedEntries.push({ entry, status: 'missing-checksum', expectedSha: '' });
+                continue;
+            }
+            hasPublishedChecksum = true;
+            const record = nextIncompatibleTargets[entry.target.key];
+            if (record) {
+                const checkoutHash = record.tarballSha === expectedSha ? await entry.getCheckoutInputsHash() : null;
+                if (record.tarballSha === expectedSha && checkoutHash !== null && record.inputsHash === checkoutHash) {
+                    if (optional) {
+                        plannedEntries.push({ entry, status: 'remembered-mismatch', expectedSha, record });
+                        continue;
+                    }
+                } else {
+                    delete nextIncompatibleTargets[entry.target.key];
+                    incompatibleStampDirty = true;
+                }
+            }
+            plannedEntries.push({ entry, status: 'download', expectedSha });
+            hasDownloadableTarget = true;
+        }
+        if (hasPublishedChecksum) {
+            clearDistStampFile(repoDir, NO_ASSETS_STAMP_FILENAME);
+        }
+
+        // Fetch the shipped Sigstore bundle once when any missing target will be downloaded so unauthenticated gh can verify without GitHub API credentials.
         let attestationBundleBuffer = null;
-        const hasDownloadableTarget = missingTargets.some((target) => {
-            const sha = checksums.get(target.tarballName);
-            return Boolean(sha && SHA256_HEX_RE.test(sha));
-        });
         if (hasDownloadableTarget) {
             const bundleUrl = `${effectiveBaseUrl}/${encodeURIComponent(resolvedTag)}/${ATTESTATION_BUNDLE_FILENAME}`;
             try {
@@ -1019,10 +1334,17 @@ export async function seedReleaseAssets({
             }
         }
 
-        for (const target of missingTargets) {
-            const expectedSha = checksums.get(target.tarballName);
-            if (!expectedSha || !SHA256_HEX_RE.test(expectedSha)) {
+        for (const planned of plannedEntries) {
+            const { entry, status, expectedSha } = planned;
+            const { target } = entry;
+            if (status === 'missing-checksum') {
                 skipped.push(`${target.key}:missing-checksum`);
+                continue;
+            }
+            if (status === 'remembered-mismatch') {
+                nextIncompatibleTargets[target.key] = { ...planned.record, recordedAtSec: nowSec };
+                incompatibleStampDirty = true;
+                skipped.push(`${target.key}:mismatch`);
                 continue;
             }
 
@@ -1062,14 +1384,15 @@ export async function seedReleaseAssets({
             }
 
             const destDir = path.join(repoDir, target.destRelative);
-            const helper = await resolveTargetHelper(target, helpers);
+            const helper = await entry.getHelper();
+            const checkoutInputsHash = await entry.getCheckoutInputsHash();
             try {
                 extractSafeTarGz(gzBuffer, {
                     expectedPrefix: target.expectedPrefix,
                     destDir,
                     // Nothing replaces dist/ before the files are known to fit this checkout.
                     validate: (stagingDir) => {
-                        if (!targetOutputIsUsable(target, repoDir, { outputDir: stagingDir, helper })) {
+                        if (!targetOutputIsUsable(target, repoDir, { outputDir: stagingDir, helper, expectedInputsHash: checkoutInputsHash })) {
                             throw new ReleaseAssetMismatchError(`${target.tarballName} does not match this checkout and was not installed.`);
                         }
                     },
@@ -1078,10 +1401,23 @@ export async function seedReleaseAssets({
                 if (!(error instanceof ReleaseAssetMismatchError)) {
                     throw error;
                 }
+                if (optional && checkoutInputsHash !== null) {
+                    nextIncompatibleTargets[target.key] = {
+                        tarballSha: expectedSha,
+                        inputsHash: checkoutInputsHash,
+                        recordedAtSec: nowSec,
+                    };
+                    incompatibleStampDirty = true;
+                }
                 skipped.push(`${target.key}:mismatch`);
                 mismatched = true;
                 stderr(describeFailure(error.message));
                 continue;
+            }
+
+            if (Object.hasOwn(nextIncompatibleTargets, target.key)) {
+                delete nextIncompatibleTargets[target.key];
+                incompatibleStampDirty = true;
             }
 
             if (target.key === 'frontendAssets' && helper && typeof helper.writeFrontendInputsStamp === 'function') {
@@ -1107,16 +1443,26 @@ export async function seedReleaseAssets({
                 break;
             }
         }
-        const stillMissing = missingTargets.filter(target => !seededSet.has(target.key));
+        const stillMissing = missingTargetEntries
+            .map(entry => entry.target)
+            .filter(target => !seededSet.has(target.key));
         if (allFresh) {
             writeReleaseAssetsStamp();
-        } else if (optional && stillMissing.length > 0 && stillMissing.every(target => skipped.includes(`${target.key}:missing-checksum`))) {
-            // SHA256SUMS was readable and has no line for any tarball that is still missing, so this release does not publish them.
-            writeNoAssetsStamp(repoDir, resolvedTag);
+            clearDistStampFile(repoDir, NO_ASSETS_STAMP_FILENAME);
+            clearDistStampFile(repoDir, INCOMPATIBLE_STAMP_FILENAME);
+        } else {
+            if (optional && stillMissing.length > 0 && stillMissing.every(target => skipped.includes(`${target.key}:missing-checksum`))) {
+                // SHA256SUMS was readable and has no line for any tarball that is still missing, so this release does not publish them.
+                writeNoAssetsStamp(repoDir, resolvedTag, nowSec);
+            } else if (seeded.length > 0) {
+                clearDistStampFile(repoDir, NO_ASSETS_STAMP_FILENAME);
+            }
+            flushIncompatibleStamp();
         }
 
         return { ok: optional || !mismatched, seeded, skipped };
     } catch (error) {
+        flushIncompatibleStamp();
         const reason = error instanceof Error ? error.message : String(error);
         stderr(describeFailure(reason));
         return { ok: optional, seeded, skipped: [...skipped, 'error'] };

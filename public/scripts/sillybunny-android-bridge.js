@@ -14,7 +14,7 @@
  */
 
 import { setHostKeyboardInset } from './viewport-coordinator.js';
-import { avoidsAutoTextFocus, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
 
 export const ANDROID_HOST_SYMBOL = Symbol.for('sillybunny.androidHost');
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
@@ -533,7 +533,7 @@ export function resolveThemeBarState(doc = document) {
  * @param {Document} doc
  * @returns {{ color: string, foreground: string } | null}
  */
-export function resolveHeaderBarColors(doc = document) {
+function resolveHeaderBarColors(doc = document) {
     const topBar = doc?.getElementById?.('top-bar');
     const getStyle = doc?.defaultView?.getComputedStyle;
     if (!topBar || typeof getStyle !== 'function') {
@@ -983,7 +983,7 @@ export function initAndroidHostBridge({
         }
 
         syncThemeBar(true);
-    } else if (doc && win && avoidsAutoTextFocus(win)) {
+    } else if (doc && win && isCoarseTouchDevice(win)) {
         // Loaded on demand so that a desktop start does not fetch it.
         import('./sillybunny-browser-back.js').then(({ createBrowserBackHost }) => {
             if (disposed) {

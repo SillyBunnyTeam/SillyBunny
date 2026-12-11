@@ -497,7 +497,7 @@
    win without !important, matching how the rest of the shell scopes its
    overrides. Without it the toolbar renders as a mix of bordered chips and flat
    buttons. */
-#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button) {
+#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button) {
     flex: 0 0 auto;
     width: var(--sb-control-icon-physical-size, 36px);
     min-width: var(--sb-control-icon-physical-size, 36px);
@@ -515,15 +515,25 @@
 }
 
 @media (hover: hover) {
-    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):hover {
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):hover {
         background: var(--sb-flat-hover-bg);
         border-color: transparent;
         box-shadow: none;
     }
+
+    /* Match :hover with :focus-visible inside this media block so dynamic-styles.js does not mirror box-shadow: none onto keyboard focus. */
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):focus-visible {
+        box-shadow: var(--sb-focus-ring-inset);
+    }
 }
 
-#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):active {
+#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):active {
     background: var(--sb-flat-active-bg);
+}
+
+/* The slot for buttons that extensions add to the group toolbar has no box, so what it holds is a toolbar item. */
+.sb-group-toolbar-extension-slot {
+    display: contents;
 }
 
 /* Transport elements kept in the DOM for their handlers and for extensions.
@@ -735,7 +745,7 @@
 .sb-editor-icon-button:focus-visible,
 .sb-editor-title-button:focus-visible,
 .sb-editor-title-input:focus,
-#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button):focus-visible,
+#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button):focus-visible,
 .sb-editor-tokens__warning:focus-visible,
 .ds-row-button:focus-visible,
 #right-nav-panel .sb-editor-sheet .editor_maximize:focus-visible,
@@ -1134,7 +1144,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button),
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button),
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):not(.sb-header-icon-button),
     .sb-character-essentials__avatar :is(#avatar_div_div, #group_avatar_div),
     .ds-row-button,
     #right-nav-panel #form_create :is(.sb-greetings-editor__add, #sb_character_add_group_greeting, #sb_creator_notes_maximize, #Extension-GroupGreetings-button > .menu_button),
@@ -1146,7 +1157,7 @@
 }
 
 body.reduced-motion :is(
-    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button),
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button),
     .sb-character-essentials__avatar :is(#avatar_div_div, #group_avatar_div),
     .ds-row-button,
     #right-nav-panel #form_create :is(.sb-greetings-editor__add, #sb_character_add_group_greeting, #sb_creator_notes_maximize, #Extension-GroupGreetings-button > .menu_button),

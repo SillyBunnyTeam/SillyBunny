@@ -70,9 +70,8 @@ function extractFunctionSource(source, name) {
 }
 
 describe('PR 7 shell boot diet & topbar layout', () => {
-    test('initAll drops eager drag listeners, Select2 reinit, and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
+    test('initAll drops Select2 reinit and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
         const initSource = extractFunctionSource(tabsSource, 'initAll');
-        expect(initSource).not.toContain('bindTopbarDragEvents()');
         expect(initSource).not.toContain('reinitSelect2AfterShell()');
         expect(initSource).not.toContain('groupAdvancedFormattingIntoDrawers()');
 
@@ -81,68 +80,6 @@ describe('PR 7 shell boot diet & topbar layout', () => {
         expect(iconsOnlyIdx).toBeGreaterThan(-1);
         expect(buildTopBarIdx).toBeGreaterThan(iconsOnlyIdx);
         expect(initSource).not.toContain('applyTopbarIconsOnlyPreference()');
-    });
-
-    test('topbar drag listeners bind only inside startTopbarDrag and unbind inside endTopbarDrag', () => {
-        const startSource = extractFunctionSource(tabsSource, 'startTopbarDrag');
-        const endSource = extractFunctionSource(tabsSource, 'endTopbarDrag');
-        expect(startSource).toContain('bindTopbarDragEvents();');
-        expect(endSource).toContain('unbindTopbarDragEvents();');
-
-        const listeners = new Map();
-        const mockWindow = {
-            addEventListener: jest.fn((type, fn, opts) => listeners.set(type, { fn, opts })),
-            removeEventListener: jest.fn(type => listeners.delete(type)),
-        };
-        const mockBody = { classList: { add: jest.fn(), remove: jest.fn() } };
-        const chatbarState = { dragging: null, dragListenersBound: false, topbarOffset: { x: 0, y: 0 }, renderedTopbarOffset: { x: 0, y: 0 } };
-        class FakeElement {}
-        const handle = new FakeElement();
-
-        const harness = new Function(
-            'window',
-            'document',
-            'HTMLElement',
-            'getChatbarState',
-            'getRenderedTopbarOffset',
-            'clampTopbarOffset',
-            'setTopbarOffset',
-            [
-                extractFunctionSource(tabsSource, 'getTopbarDragKey'),
-                extractFunctionSource(tabsSource, 'getTopbarDragPoint'),
-                extractFunctionSource(tabsSource, 'updateTopbarDrag'),
-                extractFunctionSource(tabsSource, 'endTopbarDrag'),
-                extractFunctionSource(tabsSource, 'unbindTopbarDragEvents'),
-                extractFunctionSource(tabsSource, 'bindTopbarDragEvents'),
-                extractFunctionSource(tabsSource, 'startTopbarDrag'),
-                'return { startTopbarDrag, endTopbarDrag };',
-            ].join('\n'),
-        )(
-            mockWindow,
-            { body: mockBody },
-            FakeElement,
-            () => chatbarState,
-            () => ({ x: 0, y: 0 }),
-            offset => offset,
-            offset => { chatbarState.renderedTopbarOffset = offset; },
-        );
-
-        expect(listeners.size).toBe(0);
-        harness.startTopbarDrag({
-            currentTarget: handle,
-            pointerType: 'touch',
-            pointerId: 7,
-            clientX: 20,
-            clientY: 30,
-            cancelable: true,
-            preventDefault: jest.fn(),
-        });
-        expect(listeners.has('touchmove')).toBe(true);
-        expect(listeners.get('touchmove').opts).toEqual({ passive: false });
-
-        harness.endTopbarDrag({ pointerType: 'touch', pointerId: 7 });
-        expect(listeners.size).toBe(0);
-        expect(chatbarState.dragListenersBound).toBe(false);
     });
 
     test('defers PromptEditor, ConnectionsPanel, In-Chat Agents, and BackgroundGallery at boot', () => {
@@ -655,12 +592,23 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
             MESSAGE_SWIPE_DELETED: 'message_swipe_deleted',
         };
 
+        const windowListeners = new Map();
         const fakeWindow = {
-            addEventListener() {},
+            addEventListener(name, fn) {
+                if (!windowListeners.has(name)) windowListeners.set(name, []);
+                windowListeners.get(name).push(fn);
+            },
+            dispatch(name) {
+                for (const fn of windowListeners.get(name) ?? []) fn();
+            },
             clearTimeout() {},
         };
-        const chatbarState = { sidebarOpen: false, boundEventSource: null, bindingRetryTimer: 0 };
-        const chatContext = {
+        const fakeDocument = {
+            hidden: false,
+            addEventListener() {},
+        };
+        const chatbarState = { sidebarOpen: false, boundEventSource: null, bindingRetryTimer: 0, windowBindingsAttached: false, refreshToken: 0, sidebar: null };
+        let chatContext = {
             context: {},
             chatId: 'chat-1',
             group: null,
@@ -669,22 +617,35 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
             canBrowseChats: true,
         };
         let serverFiles = [{ file_name: 'chat-1', mes: 'first' }];
-        const mockFetch = jest.fn(async () => ({ ok: true, json: async () => serverFiles }));
+        let fetchImpl = async () => ({ ok: true, json: async () => serverFiles });
+        const mockFetch = jest.fn((...args) => fetchImpl(...args));
         const scheduleChatbarRefresh = jest.fn();
+        const renderChatFiles = jest.fn();
+        const listRoot = new (class FakeElement {})();
+        chatbarState.sidebar = { list: listRoot };
 
         const harness = new Function(
             'window',
+            'document',
+            'HTMLElement',
             'fetch',
             'getChatbarState',
+            'getChatSidebarRefs',
             'getSillyTavernContext',
             'getChatUiContext',
             'getAuthorizedRequestHeadersOrNull',
             'normalizeChatInfo',
             'sortChatFiles',
-            'bindChatbarWindowEvents',
+            'handleChatListWindowReturn',
             'initChatSearchObserver',
             'scheduleChatbarRefresh',
             'scheduleChatbarBindingRetry',
+            'setChatSidebarOpenState',
+            'clearChatSearchHighlights',
+            'getSearchTerms',
+            'scheduleChatSearchHighlight',
+            'openChatById',
+            'chatActionsSearchController',
             [
                 tabsSource.match(/const SB_CHAT_FILES_FOCUS_STALE_MS[\s\S]*?const sbChatFilesCache = \{[\s\S]*?\};/)[0],
                 extractFunctionSource(tabsSource, 'fetchCharacterChatFiles'),
@@ -695,13 +656,18 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
                 extractFunctionSource(tabsSource, 'getChatFilesForContext'),
                 extractFunctionSource(tabsSource, 'bindChatFilesCacheInvalidation'),
                 extractFunctionSource(tabsSource, 'isChatSidebarOpen'),
+                extractFunctionSource(tabsSource, 'bindChatbarWindowEvents'),
                 extractFunctionSource(tabsSource, 'bindChatbarEvents'),
-                'return { getChatFilesForContext, bindChatbarEvents };',
+                extractFunctionSource(tabsSource, 'refreshChatbarState'),
+                'return { getChatFilesForContext, bindChatbarEvents, markChatFilesCacheStale, refreshChatbarState };',
             ].join('\n'),
         )(
             fakeWindow,
+            fakeDocument,
+            listRoot.constructor,
             mockFetch,
             () => chatbarState,
+            () => chatbarState.sidebar,
             () => ({ eventSource, eventTypes }),
             () => chatContext,
             async () => ({ 'Content-Type': 'application/json' }),
@@ -711,50 +677,113 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
             () => {},
             scheduleChatbarRefresh,
             () => {},
+            open => { chatbarState.sidebarOpen = open; },
+            () => {},
+            () => [],
+            () => {},
+            () => {},
+            { renderChatFiles },
         );
 
         return {
             harness,
             eventSource,
+            fakeWindow,
             chatbarState,
             chatContext,
             mockFetch,
             scheduleChatbarRefresh,
+            renderChatFiles,
+            setChatContext: next => { chatContext = next; },
             setServerFiles: files => { serverFiles = files; },
+            setFetchImpl: fn => { fetchImpl = fn; },
         };
     }
 
-    test('a reply refreshes the list an open sidebar shows, and a closed sidebar fetches nothing', async () => {
-        const { harness, eventSource, chatbarState, chatContext, mockFetch, scheduleChatbarRefresh, setServerFiles } = createHarness();
+    test('sb:chat-saved refreshes an open sidebar after persistence while pre-save message events only mark stale', async () => {
+        const { harness, eventSource, fakeWindow, chatbarState, chatContext, mockFetch, scheduleChatbarRefresh, setServerFiles } = createHarness();
         harness.bindChatbarEvents();
         scheduleChatbarRefresh.mockClear();
 
-        // Closed: the list is not rendered, so a reply schedules nothing.
         for (const name of messageEventNames) eventSource.emit(name);
+        fakeWindow.dispatch('sb:chat-saved');
         expect(scheduleChatbarRefresh).not.toHaveBeenCalled();
 
-        // Open, with a cached list that a reply then makes stale.
         chatbarState.sidebarOpen = true;
         expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('first');
         expect(mockFetch).toHaveBeenCalledTimes(1);
 
-        setServerFiles([{ file_name: 'chat-1', mes: 'a reply' }]);
-        eventSource.emit('message_received');
+        for (const name of messageEventNames) eventSource.emit(name);
+        expect(scheduleChatbarRefresh).not.toHaveBeenCalled();
+
+        setServerFiles([{ file_name: 'chat-1', mes: 'saved reply' }]);
+        fakeWindow.dispatch('sb:chat-saved');
         expect(scheduleChatbarRefresh).toHaveBeenCalledTimes(1);
         const [delay, options] = scheduleChatbarRefresh.mock.calls[0];
         expect(delay).toBe(0);
         expect(options).toEqual({ refreshStale: true });
 
-        // The refresh that was scheduled reads the new list; a read that does not ask for it keeps the cached one.
         expect((await harness.getChatFilesForContext(chatContext))[0].preview).toBe('first');
-        expect((await harness.getChatFilesForContext(chatContext, options))[0].preview).toBe('a reply');
+        expect((await harness.getChatFilesForContext(chatContext, options))[0].preview).toBe('saved reply');
         expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
 
-        // Each of the other message events that changed the list before asks for a refresh too.
-        scheduleChatbarRefresh.mockClear();
-        for (const name of messageEventNames.slice(1)) eventSource.emit(name);
-        expect(scheduleChatbarRefresh).toHaveBeenCalledTimes(messageEventNames.length - 1);
-        for (const call of scheduleChatbarRefresh.mock.calls) expect(call).toEqual([0, { refreshStale: true }]);
+    test('markChatFilesCacheStale during an in-flight cold fetch keeps stale=true after resolve', async () => {
+        const { harness, chatContext, mockFetch, setFetchImpl } = createHarness();
+        let resolveFirstFetch;
+        setFetchImpl(() => new Promise(resolve => {
+            resolveFirstFetch = () => resolve({ ok: true, json: async () => [{ file_name: 'chat-1', mes: 'pre-save' }] });
+        }));
+
+        const firstRequest = harness.getChatFilesForContext(chatContext);
+        await Promise.resolve();
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+
+        harness.markChatFilesCacheStale();
+        resolveFirstFetch();
+        expect((await firstRequest)[0].preview).toBe('pre-save');
+
+        setFetchImpl(async () => ({ ok: true, json: async () => [{ file_name: 'chat-1', mes: 'post-save' }] }));
+        expect((await harness.getChatFilesForContext(chatContext, { refreshStale: true }))[0].preview).toBe('post-save');
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    test('refreshChatbarState ignores stale character fetches that resolve after switching characters', async () => {
+        const { harness, eventSource, chatbarState, renderChatFiles, setChatContext, setFetchImpl } = createHarness();
+        harness.bindChatbarEvents();
+        chatbarState.sidebarOpen = true;
+
+        let resolveAliceFetch;
+        setFetchImpl(() => new Promise(resolve => {
+            resolveAliceFetch = () => resolve({ ok: true, json: async () => [{ file_name: 'alice-1', mes: 'Alice chat' }] });
+        }));
+
+        const pendingAliceRefresh = harness.refreshChatbarState({ refreshStale: true });
+        await Promise.resolve();
+
+        setChatContext({
+            context: {},
+            chatId: 'bob-1',
+            group: null,
+            character: { avatar: 'bob.png', name: 'Bob' },
+            hasChat: true,
+            canBrowseChats: true,
+        });
+        eventSource.emit('chat_changed');
+
+        resolveAliceFetch();
+        await pendingAliceRefresh;
+        expect(renderChatFiles).not.toHaveBeenCalled();
+
+        setFetchImpl(async () => ({ ok: true, json: async () => [{ file_name: 'bob-1', mes: 'Bob chat' }] }));
+        await harness.refreshChatbarState({ refreshStale: true });
+        expect(renderChatFiles).toHaveBeenCalledTimes(1);
+        expect(renderChatFiles).toHaveBeenCalledWith(
+            chatbarState.sidebar.list,
+            [{ fileName: 'bob-1', preview: 'Bob chat' }],
+            'bob-1',
+            expect.objectContaining({ contextKey: 'character:bob.png' }),
+        );
     });
 
     test('a read fetches a list again once it is older than the window that the focus handler uses', async () => {

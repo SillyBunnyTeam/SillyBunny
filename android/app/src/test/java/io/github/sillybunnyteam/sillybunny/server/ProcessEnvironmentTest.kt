@@ -37,6 +37,7 @@ class ProcessEnvironmentTest {
         "NODE_OPTIONS" to "--require /sdcard/evil.js",
         "NODE_COMPILE_CACHE" to "/sdcard/evil-v8-cache",
         "GIT_CONFIG_GLOBAL" to "/sdcard/gitconfig",
+        "NPM_CONFIG_USERCONFIG" to "/sdcard/npmrc",
         "npm_config_prefix" to "/sdcard/npm",
         "CLASSPATH" to "/system/framework/framework.jar",
         "BOOTCLASSPATH" to "/apex/com.android.art/javalib/core-oj.jar",
@@ -80,6 +81,7 @@ class ProcessEnvironmentTest {
             "SILLYTAVERN_LISTEN" to "false",
             "SILLYBUNNY_ANDROID_NPM_CLI" to "$runtime/lib/node_modules/npm/bin/npm-cli.js",
             "SILLYBUNNY_ANDROID_NPX_CLI" to "$runtime/lib/node_modules/npm/bin/npx-cli.js",
+            "NPM_CONFIG_USERCONFIG" to "/dev/null",
             "NODE_COMPILE_CACHE" to "$cache/v8",
         )
         if (launchToken != null) values["SILLYBUNNY_LAUNCH_TOKEN"] = launchToken
@@ -114,6 +116,16 @@ class ProcessEnvironmentTest {
     }
 
     @Test
+    fun noUserLevelNpmConfigFromWritableStorageIsReadAndAnInheritedPathIsReplaced() {
+        val setup = ProcessEnvironment.build(paths, frameworkRoots + hostile, 4021, autoUpdate = true, launchToken = null)
+        val server = ProcessEnvironment.build(paths, frameworkRoots + hostile, 4021, autoUpdate = true, launchToken = token)
+
+        for (environment in listOf(setup, server)) {
+            assertEquals("/dev/null", environment["NPM_CONFIG_USERCONFIG"])
+        }
+    }
+
+    @Test
     fun autoUpdateOffIsAnExplicitZeroBecauseStartShDefaultsToOn() {
         val on = ProcessEnvironment.build(paths, emptyMap(), 1, autoUpdate = true, launchToken = null)
         val off = ProcessEnvironment.build(paths, emptyMap(), 1, autoUpdate = false, launchToken = null)
@@ -134,7 +146,10 @@ class ProcessEnvironmentTest {
         // Exactly the bundled bin directory and /system/bin: no inherited entry, so no bun executable.
         assertEquals(listOf("$files/runtime/bin", "/system/bin"), environment.getValue("PATH").split(':'))
         assertFalse(environment.keys.any { it.startsWith("BUN_") || it.contains("_BUN_") || it.endsWith("_BUN") })
-        assertFalse(environment.keys.any { it.startsWith("npm_config", ignoreCase = true) })
+        assertEquals(
+            listOf("NPM_CONFIG_USERCONFIG"),
+            environment.keys.filter { it.startsWith("npm_config", ignoreCase = true) },
+        )
     }
 
     @Test

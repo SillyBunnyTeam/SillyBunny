@@ -19,7 +19,7 @@ export const USER_REACTOR = 'user';
 export const MAX_DISTINCT_REACTIONS = 20;
 const MAX_READ_ENTRIES = 64;
 const MAX_REACTOR_LENGTH = 256;
-export const QUICK_ROW_SIZE = 6;
+const QUICK_ROW_SIZE = 6;
 
 /** The three reactions that the first version of the mode stored by name, in an object that counted them. */
 const LEGACY_REACTION_EMOJI = Object.freeze({

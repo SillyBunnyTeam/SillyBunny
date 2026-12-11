@@ -971,7 +971,8 @@ function executeRegexScriptForDebugging(script, text) {
         if (!originalRegex) throw new Error('Invalid regex string');
     } catch (e) {
         err = `Compile error: ${e.message}`;
-        return { output: text, highlightedOutput: text, error: err, charsCaptured: 0, charsAdded: 0, charsRemoved: 0 };
+        // SillyBunny: escape raw text on compile errors because the debugger renders highlightedOutput as HTML.
+        return { output: text, highlightedOutput: escapeHtml(text), error: err, charsCaptured: 0, charsAdded: 0, charsRemoved: 0 };
     }
 
     const globalRegex = new RegExp(originalRegex.source, originalRegex.flags.includes('g') ? originalRegex.flags : originalRegex.flags + 'g');
@@ -1289,7 +1290,8 @@ async function onRegexDebuggerOpenClick() {
                 }
 
                 if (result.error) {
-                    stepHeader.append($(`<div class='warning_text text_rose-500'>${result.error}</div>`));
+                    // SillyBunny: insert the error message as text so invalid regex patterns cannot inject HTML.
+                    stepHeader.append($('<div class="warning_text text_rose-500"></div>').text(result.error));
                 }
 
                 stepsOutput.append(stepElement);

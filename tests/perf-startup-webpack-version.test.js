@@ -496,12 +496,46 @@ describe('memoized getVersion and util hotfixes', () => {
         expect(updated.gitRevision).not.toBe(first.gitRevision);
     });
 
-    test('reads the checkout that holds the server and ignores GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE from the environment', async () => {
-        const ambientNames = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'];
+    test('reads the checkout that holds the server and ignores repository and inline-config GIT_* environment variables', async () => {
+        const ambientNames = [
+            'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+            'GIT_CEILING_DIRECTORIES',
+            'GIT_COMMON_DIR',
+            'GIT_CONFIG',
+            'GIT_CONFIG_COUNT',
+            'GIT_CONFIG_GLOBAL',
+            'GIT_CONFIG_NOSYSTEM',
+            'GIT_CONFIG_PARAMETERS',
+            'GIT_CONFIG_SYSTEM',
+            'GIT_DIR',
+            'GIT_GRAFT_FILE',
+            'GIT_IMPLICIT_WORK_TREE',
+            'GIT_INDEX_FILE',
+            'GIT_NAMESPACE',
+            'GIT_NO_REPLACE_OBJECTS',
+            'GIT_OBJECT_DIRECTORY',
+            'GIT_PREFIX',
+            'GIT_QUARANTINE_PATH',
+            'GIT_REPLACE_REF_BASE',
+            'GIT_SHALLOW_FILE',
+            'GIT_SUPER_PREFIX',
+            'GIT_WORK_TREE',
+        ];
+        const emptyGlobalConfig = path.join(tempDir, 'empty-global.gitconfig');
+        fs.writeFileSync(emptyGlobalConfig, '', 'utf8');
+        const abbrev40Config = path.join(tempDir, 'abbrev40.gitconfig');
+        fs.writeFileSync(abbrev40Config, '[core]\n\tabbrev = 40\n', 'utf8');
+
         const cleanEnv = { ...process.env };
-        for (const name of ambientNames) {
-            delete cleanEnv[name];
+        for (const name of Object.keys(cleanEnv)) {
+            const upper = name.toUpperCase();
+            if (ambientNames.includes(upper) || /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(upper)) {
+                delete cleanEnv[name];
+            }
         }
+        cleanEnv.GIT_CONFIG_NOSYSTEM = '1';
+        cleanEnv.GIT_CONFIG_GLOBAL = emptyGlobalConfig;
+
         const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: cleanEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
         const makeRepo = (dir, commits) => {
             fs.mkdirSync(dir, { recursive: true });
@@ -520,6 +554,8 @@ describe('memoized getVersion and util hotfixes', () => {
         makeRepo(serverRepo, 2);
         makeRepo(otherRepo, 1);
         const expectedRevision = git(serverRepo, 'rev-parse', '--short', 'HEAD');
+        const fullRevision = git(serverRepo, 'rev-parse', 'HEAD');
+        expect(expectedRevision.length).toBeLessThan(fullRevision.length);
         expect(git(otherRepo, 'rev-parse', '--short', 'HEAD')).not.toBe(expectedRevision);
 
         // Jest gives the test its own copy of process.env, which child processes of the code under test never see, so the lookup runs in a real process.
@@ -527,21 +563,51 @@ describe('memoized getVersion and util hotfixes', () => {
             `const { getVersion } = await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, 'src', 'util.js')).href)});`,
             `console.log(JSON.stringify(await getVersion({ baseDir: ${JSON.stringify(serverRepo)} })));`,
         ].join('\n');
-        const raw = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
-            cwd: repoRoot,
-            encoding: 'utf8',
-            env: {
-                ...cleanEnv,
-                GIT_DIR: path.join(otherRepo, '.git'),
-                GIT_WORK_TREE: otherRepo,
-                GIT_INDEX_FILE: path.join(otherRepo, '.git', 'index'),
-                GIT_COMMON_DIR: path.join(otherRepo, '.git'),
-            },
-        }).trim();
-        const version = JSON.parse(raw.split(/\r?\n/).pop());
-        expect(version.gitRevision).toBe(expectedRevision);
-        expect(version.gitBranch).toBe('main');
-    });
+        const runWithEnv = (extraEnv) => {
+            const raw = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+                cwd: repoRoot,
+                encoding: 'utf8',
+                env: {
+                    ...cleanEnv,
+                    ...extraEnv,
+                },
+            }).trim();
+            return JSON.parse(raw.split(/\r?\n/).pop());
+        };
+
+        expect(runWithEnv({ GIT_CONFIG_GLOBAL: abbrev40Config }).gitRevision).toBe(fullRevision);
+
+        const repoRedirectVersion = runWithEnv({
+            GIT_DIR: path.join(otherRepo, '.git'),
+            GIT_WORK_TREE: otherRepo,
+            GIT_INDEX_FILE: path.join(otherRepo, '.git', 'index'),
+            GIT_COMMON_DIR: path.join(otherRepo, '.git'),
+            GIT_OBJECT_DIRECTORY: path.join(otherRepo, '.git', 'objects'),
+            GIT_ALTERNATE_OBJECT_DIRECTORIES: path.join(otherRepo, '.git', 'objects'),
+            GIT_CONFIG: abbrev40Config,
+            GIT_NAMESPACE: 'isolated-other-ns',
+            GIT_CEILING_DIRECTORIES: tempDir,
+            GIT_IMPLICIT_WORK_TREE: '0',
+            GIT_PREFIX: 'nested/',
+            GIT_SUPER_PREFIX: 'sub/',
+            GIT_SHALLOW_FILE: path.join(otherRepo, '.git', 'shallow'),
+            GIT_GRAFT_FILE: path.join(otherRepo, '.git', 'info', 'grafts'),
+            GIT_NO_REPLACE_OBJECTS: '1',
+            GIT_REPLACE_REF_BASE: 'refs/other-replace/',
+            GIT_QUARANTINE_PATH: path.join(otherRepo, '.git', 'objects'),
+        });
+        expect(repoRedirectVersion.gitRevision).toBe(expectedRevision);
+        expect(repoRedirectVersion.gitBranch).toBe('main');
+
+        for (const inlineConfigEnv of [
+            { GIT_CONFIG_PARAMETERS: '\'core.abbrev=40\'' },
+            { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.abbrev', GIT_CONFIG_VALUE_0: '40' },
+        ]) {
+            const isolated = runWithEnv(inlineConfigEnv);
+            expect(isolated.gitRevision).toBe(expectedRevision);
+            expect(isolated.gitBranch).toBe('main');
+        }
+    }, 20_000);
 
     test('does not poison version cache across concurrent ref changes or mid-flight invalidation', async () => {
         fs.writeFileSync(path.join(tempDir, 'package.json'), JSON.stringify({ version: '2.0.0-race' }), 'utf8');

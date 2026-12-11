@@ -327,25 +327,6 @@ async function getCachedConnectionTable(platform = os.platform()) {
 }
 
 /**
- * Checks the OS connection table for the given socket.
- * Falls back to connected when the platform check is unavailable.
- * @param {import('node:net').Socket} socket Socket to check
- * @returns {Promise<boolean>} True if the socket appears connected or cannot be checked
- */
-export async function isSocketConnected(socket) {
-    if (!socket || socket.destroyed) {
-        return false;
-    }
-
-    const address = getSocketAddress(socket);
-    if (!address) {
-        return true;
-    }
-
-    return isSocketAddressConnected(address);
-}
-
-/**
  * Checks the OS connection table for a captured socket address 4-tuple.
  * Used by the streaming disconnect poller to avoid re-reading the live socket
  * fields, which runtimes like Bun may clear mid-request (leaving the poller

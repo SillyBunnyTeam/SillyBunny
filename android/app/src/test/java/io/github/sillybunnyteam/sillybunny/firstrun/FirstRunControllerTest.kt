@@ -333,14 +333,156 @@ class FirstRunControllerTest {
     }
 
     @Test
-    fun aNonZeroExitShowsTheErrorWithItsLinesAndRepairForAPartialCheckout() = runTest {
+    fun aNonZeroExitDeletesAFailedFreshCloneAndHidesRepair() = runTest {
         val (controller, job) = installing()
         fixture.writePartialCheckout()
+        finish(job, 128, listOf("fatal: early EOF"))
+        assertEquals(
+            FirstRunStage.Failed(
+                FirstRunFailure.Install(128),
+                listOf("fatal: early EOF"),
+                partialCheckout = false,
+                hasLeftoverFolders = false,
+            ),
+            controller.state.value.stage,
+        )
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertEquals(1, fixture.deleteCalls)
+        assertTrue(fixture.brokenCheckouts().isEmpty())
+    }
+
+    @Test
+    fun repeatedFailedFreshRetriesLeaveNoLeftoverFolders() = runTest {
+        val (controller, firstJob) = installing()
+        fixture.writePartialCheckout()
+        finish(firstJob, 128, listOf("fatal: early EOF"))
+        assertFalse(fixture.paths.checkoutDir.exists())
+
+        repeat(2) {
+            controller.retry()
+            runCurrent()
+            assertTrue(controller.state.value.stage is FirstRunStage.Installing)
+            fixture.writePartialCheckout()
+            finish(fixture.host.jobs.last(), 128, listOf("fatal: early EOF"))
+            assertFalse(fixture.paths.checkoutDir.exists())
+            assertFalse((controller.state.value.stage as FirstRunStage.Failed).partialCheckout)
+            assertFalse((controller.state.value.stage as FirstRunStage.Failed).hasLeftoverFolders)
+        }
+        assertEquals(3, fixture.host.jobs.size)
+        assertEquals(3, fixture.deleteCalls)
+        assertTrue(fixture.brokenCheckouts().isEmpty())
+    }
+
+    @Test
+    fun aCancelledFreshCloneDeletesItsPartialCheckout() = runTest {
+        val (controller, job) = installing()
+        fixture.writePartialCheckout()
+        controller.requestCancel()
+        controller.confirmCancel()
+        runCurrent()
+        finish(job, 143)
+        assertEquals(
+            FirstRunStage.Failed(FirstRunFailure.Cancelled, listOf("last"), partialCheckout = false),
+            controller.state.value.stage,
+        )
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertTrue(fixture.brokenCheckouts().isEmpty())
+    }
+
+    @Test
+    fun aNonZeroExitShowsRepairWhenFailedFreshCloneCannotBeDeleted() = runTest {
+        fixture.deleteFailedCheckout = { false }
+        val (controller, job) = installing()
+        val partial = fixture.writePartialCheckout()
         finish(job, 128, listOf("fatal: early EOF"))
         assertEquals(
             FirstRunStage.Failed(FirstRunFailure.Install(128), listOf("fatal: early EOF"), partialCheckout = true),
             controller.state.value.stage,
         )
+        assertEquals(partial, FirstRunFixture.tree(fixture.paths.checkoutDir))
+        assertEquals(1, fixture.deleteCalls)
+    }
+
+    @Test
+    fun aPreExistingEmptyCheckoutFolderIsNotAutoDeletedOnFailure() = runTest {
+        fixture.paths.checkoutDir.mkdirs()
+        val controller = controller()
+        controller.continueFromWelcome()
+        runCurrent()
+        val partial = fixture.writePartialCheckout()
+        finish(fixture.host.jobs.single(), 1)
+        assertTrue((controller.state.value.stage as FirstRunStage.Failed).partialCheckout)
+        assertEquals(0, fixture.deleteCalls)
+        assertEquals(partial, FirstRunFixture.tree(fixture.paths.checkoutDir))
+    }
+
+    @Test
+    fun failedScreenTracksAndRefreshesLeftoverFolders() = runTest {
+        val leftover = File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").apply { mkdirs() }
+        fixture.availableBytes = FirstRunStorage.REQUIRED_FREE_BYTES - 1
+        val controller = controller()
+        controller.continueFromWelcome()
+        runCurrent()
+        val failed = controller.state.value.stage as FirstRunStage.Failed
+        assertTrue(failed.failure is FirstRunFailure.LowStorage)
+        assertTrue(failed.hasLeftoverFolders)
+
+        leftover.deleteRecursively()
+        controller.setVisible(false)
+        controller.setVisible(true)
+        runCurrent()
+        assertFalse((controller.state.value.stage as FirstRunStage.Failed).hasLeftoverFolders)
+    }
+
+    @Test
+    fun deleteIsSkippedWhenHostBecomesBusyBeforeCleanup() = runTest {
+        val (controller, job) = installing()
+        val partial = fixture.writePartialCheckout()
+        fixture.host.state.value = ServerState.Starting(1)
+        finish(job, 1)
+        assertEquals(0, fixture.deleteCalls)
+        assertEquals(partial, FirstRunFixture.tree(fixture.paths.checkoutDir))
+        assertTrue((controller.state.value.stage as FirstRunStage.Failed).partialCheckout)
+    }
+
+    @Test
+    fun aFailedFreshCloneLeavingEmptyCheckoutDirIsAutoDeleted() = runTest {
+        val (controller, job) = installing()
+        fixture.paths.checkoutDir.mkdirs()
+        finish(job, 128)
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertEquals(1, fixture.deleteCalls)
+
+        controller.retry()
+        runCurrent()
+        val retryJob = fixture.host.jobs.last()
+        fixture.writePartialCheckout()
+        finish(retryJob, 128)
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertEquals(2, fixture.deleteCalls)
+        assertTrue(fixture.brokenCheckouts().isEmpty())
+    }
+
+    @Test
+    fun deleterExceptionFallsBackToRepairAndMoveAsideOnRetry() = runTest {
+        fixture.deleteFailedCheckout = { throw IllegalStateException("unlink failed") }
+        val (controller, job) = installing()
+        val partial = fixture.writePartialCheckout()
+        finish(job, 128)
+        assertTrue((controller.state.value.stage as FirstRunStage.Failed).partialCheckout)
+        assertEquals(partial, FirstRunFixture.tree(fixture.paths.checkoutDir))
+
+        fixture.deleteFailedCheckout = { NoFollowCheckoutDeleter(fixture.paths).delete() }
+        controller.retry()
+        runCurrent()
+        val retryJob = fixture.host.jobs.last()
+        fixture.writePartialCheckout()
+        finish(retryJob, 128)
+        val failed = controller.state.value.stage as FirstRunStage.Failed
+        assertFalse(failed.partialCheckout)
+        assertTrue(failed.hasLeftoverFolders)
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertEquals(1, fixture.brokenCheckouts().size)
     }
 
     @Test
@@ -428,7 +570,8 @@ class FirstRunControllerTest {
     }
 
     @Test
-    fun retryMovesAPartialCheckoutAsideWithoutDeletingAnything() = runTest {
+    fun retryMovesAPartialCheckoutAsideWhenDeletionFails() = runTest {
+        fixture.deleteFailedCheckout = { false }
         val (controller, job) = installing()
         val partial = fixture.writePartialCheckout()
         finish(job, 1)
@@ -449,7 +592,8 @@ class FirstRunControllerTest {
     }
 
     @Test
-    fun aSecondRetryUsesTheNextFreeName() = runTest {
+    fun aSecondRetryAfterFailedDeletesUsesTheNextFreeNameAndSurfacesLeftovers() = runTest {
+        fixture.deleteFailedCheckout = { false }
         val (controller, job) = installing()
         fixture.writePartialCheckout()
         finish(job, 1)
@@ -457,6 +601,7 @@ class FirstRunControllerTest {
         runCurrent()
         fixture.writePartialCheckout()
         finish(fixture.host.jobs.last(), 1)
+        assertTrue((controller.state.value.stage as FirstRunStage.Failed).hasLeftoverFolders)
         controller.retry()
         runCurrent()
         assertEquals(
@@ -548,9 +693,9 @@ class FirstRunControllerTest {
 
     @Test
     fun aRetryInTheBackgroundKeepsThePartialCheckoutUntilTheNextStart() = runTest {
-        val (controller, job) = installing()
         val partial = fixture.writePartialCheckout()
-        finish(job, 1)
+        val controller = controller()
+        assertEquals(FirstRunFailure.Interrupted, (controller.state.value.stage as FirstRunStage.Failed).failure)
         fixture.network = NetworkKind.METERED
         controller.retry()
         runCurrent()
@@ -558,13 +703,13 @@ class FirstRunControllerTest {
         controller.setVisible(false)
         runCurrent()
         assertEquals(FirstRunStage.WaitingForForeground, controller.state.value.stage)
-        assertEquals(1, fixture.host.jobs.size)
+        assertTrue(fixture.host.jobs.isEmpty())
         assertEquals(partial, FirstRunFixture.tree(fixture.paths.checkoutDir))
         assertTrue(fixture.brokenCheckouts().isEmpty())
 
         controller.setVisible(true)
         runCurrent()
-        assertEquals(2, fixture.host.jobs.size)
+        assertEquals(1, fixture.host.jobs.size)
         assertEquals(partial, FirstRunFixture.tree(fixture.brokenCheckouts().single()))
     }
 

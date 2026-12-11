@@ -189,6 +189,12 @@ await jest.unstable_mockModule(resolvePublic('scripts/utils.js'), () => ({
     copyText: noopAsync,
     debounce: fn => fn,
     delay: noopAsync,
+    escapeHtml: value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;'),
     equalsIgnoreCaseAndAccents: (a, b) => a === b,
     findChar: () => null,
     findPersona: () => null,
@@ -231,6 +237,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/group-chats.js'), () => ({
     selected_group: null,
     getGroupMembers: () => [],
     runGroupMemberActionByChid: noopAsync,
+    runGroupMemberCommand: noopAsync,
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/personas.js'), () => ({ user_avatar: '' }));
 await jest.unstable_mockModule(resolvePublic('scripts/variables.js'), () => ({ registerVariableCommands: noop, resolveVariable: () => '' }));

@@ -20,20 +20,30 @@ const sourceFilenames = [
     'actor-interview-companion.json',
     'afflictions-blessings.json',
     'almanac-generator.json',
+    'beat-planner.json',
+    'character-authenticity.json',
     'chat-only-companion.json',
     'chatroom-companion.json',
     'clock-is-lying.json',
     'continuity-companion.json',
+    'continuity-corrector.json',
+    'continuity-pins.json',
     'cyoa-choices-skill-checks.json',
+    'dialogue-humaniser.json',
     'directors-commentary-companion.json',
     'doors-fate-checks.json',
     'doors.json',
     'drift-tracker.json',
     'entanglement-tracker.json',
     'event-tracker.json',
+    'format-fixer.json',
     'four-winds.json',
+    'friction-keeper.json',
     'improbable-effects.json',
+    'intent-reader.json',
     'item-tracker.json',
+    'knowledge-guard.json',
+    'length-trimmer.json',
     'lorebook-scout-companion.json',
     'meanwhile-impossibly.json',
     'memory-shard-companion.json',
@@ -41,11 +51,18 @@ const sourceFilenames = [
     'motif-tracker.json',
     'npc-motivator.json',
     'npc-profiles.json',
+    'nsfw-enhancer.json',
     'omen-tracker.json',
+    'pace-setter.json',
+    'parallel-tracker-extended.json',
     'parallel-tracker.json',
     'plot-compass-companion.json',
+    'prompt-adherence-checker.json',
+    'proofreader.json',
     'relationship-lens-companion.json',
     'relationship-tracker.json',
+    'repeat-spotter.json',
+    'repetition-breaker.json',
     'reputation-tracker.json',
     'scene-tracker.json',
     'secrets-tracker.json',
@@ -59,7 +76,9 @@ const sourceFilenames = [
     'thin-places-tracker.json',
     'thought-cabinet.json',
     'time-tracker.json',
+    'translator.json',
     'unscheduled-phenomena.json',
+    'user-agency-guard.json',
     'what-the-town-knows.json',
     'world-detail.json',
 ];
@@ -70,6 +89,10 @@ function readTemplate(filename) {
 
 async function importCatalogue() {
     await importAgentStore();
+    // The real tool definitions import the Pathfinder tool tree, which needs a browser environment.
+    await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/tool-definitions.js', () => ({
+        getPathfinderToolDefinitions: () => [],
+    }));
     return await import('../public/scripts/extensions/in-chat-agents/catalogue.js');
 }
 
@@ -158,7 +181,7 @@ describe('in-chat agent bundled templates', () => {
             ['tpl-item-tracker', '[ITEM|GAINED|Key|Brass]\nnote: found\n[/ITEM]'],
             ['tpl-npc-profiles', '[NPC:REF|Ava|red scarf|wary][/NPC]'],
             ['tpl-parallel-tracker', '[PARALLEL|Background|threat]\n- A\n- B\n- C\n[/PARALLEL]'],
-            ['tpl-relationship-tracker', '[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]'],
+            ['tpl-relationship-tracker', '[METER|Ava|Friendly|STABLE|WARMING]\nroute: Slow Burn\n[/METER]'],
             ['tpl-reputation-tracker', '[REP|Town|Helpful|RISING]\ncause: rescue\n[/REP]'],
             ['tpl-scene-tracker', '[SCENE|Harbor|Dusk|Foggy]\ndetail: bells\n[/SCENE]'],
             ['tpl-secrets-tracker', '[SECRET|Ava|Map|No one]\ncontext: hidden\n[/SECRET]'],
@@ -298,9 +321,14 @@ describe('in-chat agent bundled templates', () => {
     });
 
     test('keeps draft companion template versions at v1', () => {
-        // Memory Shard shipped a full prompt rewrite and Level Up added a -webkit-user-select companion,
-        // so both carry a real version bump to hand installed copies the update pill. Everything else is still a v1 draft.
-        const bumpedCompanionVersions = new Map([['memory-shard-companion.json', 2], ['level-up-companion.json', 2]]);
+        // Memory Shard shipped a full prompt rewrite, Level Up added a -webkit-user-select companion and the
+        // Director's Commentary prompt took a new voice, so each carries a real version bump to hand installed
+        // copies the update pill. Everything else is still a v1 draft.
+        const bumpedCompanionVersions = new Map([
+            ['memory-shard-companion.json', 2],
+            ['level-up-companion.json', 3],
+            ['directors-commentary-companion.json', 2],
+        ]);
         const companionFilenames = sourceFilenames.filter(filename => filename.includes('companion') || filename === 'npc-motivator.json');
 
         for (const filename of companionFilenames) {
@@ -668,6 +696,165 @@ describe('in-chat agent bundled templates', () => {
             .filter(category => !knownCategories.includes(category));
 
         expect(unknownCategories).toEqual([]);
+    });
+
+    test('lists every template file in the catalogue and every catalogue entry in a file', () => {
+        const catalog = readTemplate('index.json');
+        const metaFiles = new Set(['index.json', 'groups.json', 'regex-bundles.json']);
+        const templates = fs.readdirSync(templateDir)
+            .filter(filename => filename.endsWith('.json') && !metaFiles.has(filename))
+            .map(filename => readTemplate(filename));
+
+        expect(catalog.map(entry => entry.id).sort()).toEqual(templates.map(template => template.id).sort());
+        for (const template of templates) {
+            expect(findCatalogTemplate(catalog, template.id)).toEqual(template);
+        }
+    });
+
+    test('bundles the contributor inline agents as credited v1 templates without companion blocks', () => {
+        const inlineFilenames = [
+            'beat-planner.json', 'continuity-pins.json', 'intent-reader.json', 'pace-setter.json',
+            'repeat-spotter.json', 'dialogue-humaniser.json', 'format-fixer.json', 'friction-keeper.json',
+            'nsfw-enhancer.json', 'repetition-breaker.json', 'user-agency-guard.json', 'proofreader.json',
+        ];
+
+        for (const filename of [...inlineFilenames, 'parallel-tracker-extended.json']) {
+            const template = readTemplate(filename);
+            expect(template.author).toBe('Purachina');
+            expect(template.version).toBe(1);
+        }
+
+        for (const filename of inlineFilenames) {
+            const template = readTemplate(filename);
+            expect(template).not.toHaveProperty('companion');
+            expect(template).not.toHaveProperty('execution');
+            expect(template.prompt).not.toContain('{{//');
+        }
+    });
+
+    test('lets Proofreader rewrite impersonation output and no other new inline agent', () => {
+        expect(readTemplate('proofreader.json').conditions.runOnImpersonate).toBe(true);
+
+        for (const filename of ['dialogue-humaniser.json', 'format-fixer.json', 'friction-keeper.json', 'nsfw-enhancer.json', 'repetition-breaker.json', 'user-agency-guard.json']) {
+            expect(readTemplate(filename).conditions.runOnImpersonate).toBe(false);
+        }
+    });
+
+    test('bundles the contributor rewrite agents as credited v1 templates with their editor settings', async () => {
+        const { DEFAULT_LENGTH_TARGET, DEFAULT_TARGET_LANGUAGE } = await import('../public/scripts/extensions/in-chat-agents/agent-prompt-context.js');
+        const { AGENT_SUBCATEGORIES } = await importAgentStore();
+        const rewriteFilenames = [
+            'character-authenticity.json', 'continuity-corrector.json', 'knowledge-guard.json',
+            'prompt-adherence-checker.json', 'length-trimmer.json', 'translator.json',
+        ];
+
+        for (const filename of rewriteFilenames) {
+            const template = readTemplate(filename);
+            expect(template.author).toBe('Purachina');
+            expect(template.version).toBe(1);
+            expect(template).not.toHaveProperty('companion');
+            expect(template).not.toHaveProperty('execution');
+            expect(Object.keys(AGENT_SUBCATEGORIES)).toContain(template.subcategory);
+            expect(template.postProcess).toEqual(expect.objectContaining({
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+            }));
+            expect(template.postProcess.promptTransformContextMessages).toBeGreaterThanOrEqual(0);
+        }
+
+        expect(readTemplate('length-trimmer.json').settings).toEqual({ lengthTarget: DEFAULT_LENGTH_TARGET });
+        expect(readTemplate('translator.json').settings).toEqual({ targetLanguage: DEFAULT_TARGET_LANGUAGE });
+    });
+
+    test('limits the prompt adherence checker to enabled preset prompts', () => {
+        const template = readTemplate('prompt-adherence-checker.json');
+
+        expect(template.description).toBe('Check the reply against your enabled Chat Completion preset prompts');
+        expect(template.prompt).toContain('received instructions from the user\'s preset. Make the message');
+        expect(template.prompt).not.toMatch(/injected|Agent instructions|Author's Note/);
+    });
+
+    test('uses only context macros the runner provides in bundled templates', async () => {
+        const { buildAgentContextMacros } = await import('../public/scripts/extensions/in-chat-agents/agent-prompt-context.js');
+        const providedMacros = new Set(Object.keys(buildAgentContextMacros({})));
+        const contextMacroPattern = /\{\{\s*([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+|lengthTarget|targetLanguage)\s*\}\}/g;
+        const unknownMacros = [];
+
+        for (const template of readTemplate('index.json')) {
+            for (const match of String(template.prompt ?? '').matchAll(contextMacroPattern)) {
+                if (!providedMacros.has(match[1])) {
+                    unknownMacros.push(`${template.id}: ${match[0]}`);
+                }
+            }
+        }
+
+        expect(unknownMacros).toEqual([]);
+    });
+
+    test('keeps the memory extension macros out of bundled templates', () => {
+        // The name is built from two parts so a repository search for the retired extension finds no match here.
+        const retiredMacroName = new RegExp(`mew${'mory'}`, 'i');
+        const mentioning = fs.readdirSync(templateDir)
+            .filter(filename => filename.endsWith('.json'))
+            .filter(filename => retiredMacroName.test(fs.readFileSync(new URL(filename, templateDir), 'utf8')));
+
+        expect(mentioning).toEqual([]);
+    });
+
+    test('renders the relationship bond card and keeps the 5-field tracker for old chats', () => {
+        const scripts = readTemplate('regex-bundles.json')['tpl-relationship-tracker'];
+        expect(scripts.map(script => script.scriptName)).toEqual(['Replace Relationship Bond', 'Replace Relationship Tracker']);
+        expect(scripts[1].id).toBe('2ed3a072-ebe8-48aa-a36b-62b7c284ae8a');
+
+        const card = applyRegexScriptList([
+            '[METER|Ava|Friendly|💚 STABLE|🌅 WARMING]',
+            'route: 🌱 Slow Burn',
+            'path: Acquaintance > Friendly > Close',
+            'heart: Laughs easier around {{user}}.',
+            'trust: Would share a map, not a name.',
+            'want: A quiet evening.',
+            'guard: An old betrayal.',
+            'likes: Tea.',
+            'dislikes: Being rushed.',
+            'tell: Taps the table.',
+            'unsaid: Stay.',
+            'memory: The Bridge: sharing an umbrella.',
+            'date: A walk by the harbor.',
+            'turn: The umbrella.',
+            'next: A kept secret.',
+            '[/METER]',
+        ].join('\n'), scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
+
+        expect(card).toContain('ROUTE');
+        expect(card).toContain('NEXT THRESHOLD');
+        expect(card).toContain('A kept secret.');
+        expect(card).not.toContain('[/METER]');
+        expect(card).not.toContain('AFFECTION');
+
+        const emojiCard = applyRegexScriptList(
+            ['[METER|🦊 Fox|Friendly|💚 STABLE|🌅 WARMING]', 'route: 🌱 Slow Burn', 'path: Acquaintance > Friendly > Close', 'heart: a', 'trust: b', 'want: c', 'guard: d', 'likes: e', 'dislikes: f', 'tell: g', 'unsaid: h', 'memory: i', 'date: j', 'turn: k', 'next: l', '[/METER]'].join('\n'),
+            scripts,
+            AGENT_REGEX_PLACEMENT.AI_OUTPUT,
+            { isMarkdown: true },
+        );
+        // The portrait holds the first character of the name; a name that starts with an emoji must not be cut in half.
+        expect(emojiCard).toContain('overflow:hidden">🦊</span>');
+        expect(emojiCard).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+
+        const oldBlock = applyRegexScriptList('[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
+        expect(oldBlock).toContain('AFFECTION');
+        expect(oldBlock).not.toContain('[/METER]');
+    });
+
+    test('renders the extended parallel tracker without leaving tags behind', () => {
+        const scripts = readTemplate('regex-bundles.json')['tpl-parallel-tracker-extended'];
+        const html = applyRegexScriptList('[OFFSCREEN|Harbor|Dusk]\nScene 1: Docks\nBen mends a net.\nScene 2: Market\nAva haggles over fish.\n[/OFFSCREEN]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, {
+            isMarkdown: true,
+        });
+
+        expect(html).toContain('Docks');
+        expect(html).toContain('Ava haggles over fish.');
+        expect(html).not.toMatch(/\[\/?OFFSCREEN/);
     });
 
     test('keeps bundled content metadata such as HTML Toggle after retiring the install browser', async () => {

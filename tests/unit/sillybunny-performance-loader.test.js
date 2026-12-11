@@ -3,9 +3,9 @@ import { describe, expect, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-// An activated deferred sheet delays the window `load` event while it loads, and `public/script.js` waits for `load` at its top
-// level before the app starts. So the idle activation of `performance-loader.js` must not run before `load`: a slow sheet
-// would then hold the start of the app. The functions that a caller can use to get a sheet early stay available.
+// An activated deferred sheet delays the window `load` event and the service worker registration that follows it.
+// So the idle activation of `performance-loader.js` must not run before `load`: a slow sheet would delay `load`
+// or compete with startup APIs. The functions that a caller can use to get a sheet early stay available.
 //
 // A browser has `PerformanceObserver`, and then the loader waits for a mark of the start instead of `load` alone. The first
 // describe runs the page without one, which is the path of a browser that cannot observe marks; the second describe runs
@@ -29,19 +29,29 @@ function fakeLink(href) {
  * Runs the loader against a page in the given state. `fire('load')` and `fire('DOMContentLoaded')` dispatch to what the loader registered.
  * @param {{ readyState?: string, idleCallbacks?: boolean }} [options]
  */
-function loadPage({ readyState = 'interactive', idleCallbacks = true, links = [fakeLink('css/a.css'), fakeLink('webfonts/b.css'), fakeLink('css/c.css')], observeMarks = null } = {}) {
+function loadPage({ readyState = 'interactive', idleCallbacks = true, links = [fakeLink('css/a.css'), fakeLink('webfonts/b.css'), fakeLink('css/c.css')], observeMarks = null, preloader = null } = {}) {
     const idle = [];
     const timers = [];
+    let nextTimerId = 1;
     const documentListeners = {};
     const windowListeners = {};
     const document = {
         readyState,
         querySelectorAll: selector => (selector === 'link[data-sb-deferred-style]' ? links : []),
+        getElementById: id => (id === 'preloader' ? preloader : null),
         addEventListener: (type, listener) => { (documentListeners[type] ??= []).push(listener); },
     };
     const window = {
         addEventListener: (type, listener) => { (windowListeners[type] ??= []).push(listener); },
-        setTimeout: (callback, delay) => { timers.push({ callback, delay }); },
+        setTimeout: (callback, delay) => {
+            const id = nextTimerId++;
+            timers.push({ id, callback, delay });
+            return id;
+        },
+        clearTimeout: id => {
+            const idx = timers.findIndex(entry => entry.id === id);
+            if (idx >= 0) timers.splice(idx, 1);
+        },
     };
     if (idleCallbacks) {
         window.requestIdleCallback = (callback, options) => { idle.push({ callback, options }); };
@@ -205,7 +215,7 @@ describe('performance loader: the activation in a browser that observes marks', 
 
         page.fire('load');
         expect(page.idle).toHaveLength(0);
-        expect(page.timers).toEqual([expect.objectContaining({ delay: 3000 })]);
+        expect(page.timers).toEqual([expect.objectContaining({ delay: 10000 })]);
         expect(page.activated()).toBe(0);
     });
 
@@ -249,7 +259,29 @@ describe('performance loader: the activation in a browser that observes marks', 
     test('arms its timer at once when the page has loaded before the loader runs', () => {
         const { page } = start({ readyState: 'complete' });
 
-        expect(page.timers).toEqual([expect.objectContaining({ delay: 3000 })]);
+        expect(page.timers).toEqual([expect.objectContaining({ delay: 10000 })]);
+    });
+
+    test('extends the fallback once while the boot preloader is still visible and clears timers once ready', () => {
+        const preloader = { hidden: false, style: { display: 'flex' } };
+        const { page, fontLinks } = start({ preloader });
+        page.fire('load');
+        expect(page.timers).toEqual([expect.objectContaining({ delay: 10000 })]);
+
+        page.runTimers();
+        expect(page.idle).toHaveLength(0);
+        expect(page.timers).toEqual([expect.objectContaining({ delay: 5000 })]);
+
+        page.runTimers();
+        expect(page.idle).toHaveLength(1);
+        page.runIdle();
+        expect(fontLinks.every(link => link.rel === 'stylesheet')).toBe(true);
+
+        const fast = start();
+        fast.page.fire('load');
+        expect(fast.page.timers).toHaveLength(1);
+        fast.page.mark('sb-app-ready');
+        expect(fast.page.timers).toHaveLength(0);
     });
 
     test.each(['sb-app-ready', 'sb-welcome-shown'])('activates at once when %s was made before the loader ran', (name) => {

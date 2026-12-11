@@ -1,5 +1,5 @@
 import { Fuse, DOMPurify } from '../lib.js';
-import { canUseNegativeLookbehind, copyText, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
+import { canUseNegativeLookbehind, copyText, escapeHtml, findPersona, flashHighlight, resolveAvatarData } from './utils.js';
 
 import {
     Generate,
@@ -75,8 +75,8 @@ import { getMessageTimeStamp, isMobile } from './RossAscends-mods.js';
 import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-// SillyBunny: member commands use pagination-independent action transport
-import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid } from './group-chats.js';
+// SillyBunny: member commands mutate the selected group directly; view uses pagination-independent action transport
+import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
 import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
@@ -4888,11 +4888,16 @@ async function unhideMessageCallback(args, value) {
 
 /**
  * Copium for running group actions when the member is offscreen.
+ * `up`, `down`, `remove`, `enable` and `disable` change the selected group and save it; `view` opens the member's card.
  * @param {number} chid - character ID
  * @param {string} action - one of 'enable', 'disable', 'up', 'down', 'view', 'remove'
  * @returns {Promise<void>}
  */
 function performGroupMemberAction(chid, action) {
+    // SillyBunny: a member command changes the selected group and saves it, as upstream does, instead of the editor draft
+    if (['up', 'down', 'remove', 'enable', 'disable'].includes(action)) {
+        return runGroupMemberCommand(chid, action);
+    }
     // SillyBunny: off-page actions never reconfigure the visible list
     return runGroupMemberActionByChid(chid, action);
 }
@@ -7169,10 +7174,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
         if (options.handleParserErrors && e instanceof SlashCommandParserError) {
             /**@type {SlashCommandParserError}*/
             const ex = e;
+            // SillyBunny: escape parser error fields because toastr and the popup render this string as HTML.
             const toast = `
-                <div>${ex.message}</div>
-                <div>${t`Line`}: ${ex.line} ${t`Column`}: ${ex.column}</div>
-                <pre style="text-align:left;">${ex.hint}</pre>
+                <div>${escapeHtml(ex.message)}</div>
+                <div>${t`Line`}: ${escapeHtml(ex.line)} ${t`Column`}: ${escapeHtml(ex.column)}</div>
+                <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                 `;
             const clickHint = `<p>${t`Click to see details`}</p>`;
             toastr.error(
@@ -7199,10 +7205,11 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
             if (e instanceof SlashCommandExecutionError) {
                 /**@type {SlashCommandExecutionError}*/
                 const ex = e;
+                // SillyBunny: escape execution error fields because toastr and the popup render this string as HTML.
                 const toast = `
-                    <div>${ex.message}</div>
-                    <div>Line: ${ex.line} Column: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
+                    <div>${escapeHtml(ex.message)}</div>
+                    <div>Line: ${escapeHtml(ex.line)} Column: ${escapeHtml(ex.column)}</div>
+                    <pre style="text-align:left;">${escapeHtml(ex.hint)}</pre>
                     `;
                 const clickHint = '<p>Click to see details</p>';
                 toastr.error(

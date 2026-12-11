@@ -31,7 +31,7 @@ export const CHAT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 export const CONVERSATION_FILE_NAME = 'conversation.json';
 export const CHARACTERS_FILE_NAME = 'characters.json';
-export const FOLDERS_FILE_NAME = 'folders.json';
+const FOLDERS_FILE_NAME = 'folders.json';
 export const CHATS_DIRECTORY_NAME = 'chats';
 
 /**

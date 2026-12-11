@@ -9,7 +9,7 @@ import compression from 'compression';
 import mime from 'mime-types';
 
 import { hasForwardingHeaders, isLoopbackAddress } from '../loopback-request.js';
-import { isBunRuntime, isNativeTermuxEnvironment } from '../runtime.js';
+import { isNativeTermuxEnvironment } from '../runtime.js';
 import { getConfigValue } from '../util.js';
 
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -31,7 +31,13 @@ const TEST_COMPRESSION_ENV_KEY = 'SILLYBUNNY_TEST_COMPRESSION';
 
 export const ANDROID_STATIC_COMPRESSION_CACHE_BYTES = 32 * 1024 * 1024;
 export const DESKTOP_STATIC_COMPRESSION_CACHE_BYTES = 128 * 1024 * 1024;
-export const DEFAULT_COMPRESSION_THRESHOLD_BYTES = 2048;
+const DEFAULT_COMPRESSION_THRESHOLD_BYTES = 2048;
+// Keep half of libuv's default 4-thread pool free for live I/O while static warms run in the background.
+export const MAX_CONCURRENT_STATIC_WARMS = 2;
+export const MAX_QUEUED_STATIC_WARMS = 256;
+// Bound concurrent cold-response capture buffers to half the Android static cache budget so
+// slow remote requests cannot amplify memory use without bound.
+export const MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_ZSTD_LEVEL = 1;
 
 const STATIC_COMPRESSIBLE_EXTENSIONS = new Set([
@@ -64,9 +70,16 @@ function getHeaderValue(response, headerName) {
     return value === undefined || value === null ? '' : String(value);
 }
 
+function hasHeaderCacheDirective(headerValue, directive) {
+    const raw = Array.isArray(headerValue) ? headerValue.join(',') : String(headerValue ?? '');
+    if (!raw) {
+        return false;
+    }
+    return raw.toLowerCase().split(',').some(part => part.trim() === directive);
+}
+
 function hasCacheDirective(response, directive) {
-    const cacheControl = getHeaderValue(response, 'Cache-Control').toLowerCase();
-    return cacheControl.split(',').map(part => part.trim()).includes(directive);
+    return hasHeaderCacheDirective(getHeaderValue(response, 'Cache-Control'), directive);
 }
 
 function appendVaryAcceptEncoding(response) {
@@ -350,13 +363,13 @@ function parseEncodingQuality(rawHeader, encodingName) {
 }
 
 /**
- * Selects the preferred static encoding (`br` on Node, `gzip` on Bun) from `Accept-Encoding`.
+ * Selects the preferred static encoding (`br` by default, or `gzip` when `preferGzip` is true) from `Accept-Encoding`.
  * @param {string | string[] | undefined} acceptEncoding Raw header
  * @param {object} [options]
- * @param {boolean} [options.preferGzip] Prefer gzip over brotli
+ * @param {boolean} [options.preferGzip=false] Prefer gzip over brotli
  * @returns {'br' | 'gzip' | null}
  */
-export function negotiateStaticEncoding(acceptEncoding, { preferGzip = isBunRuntime() } = {}) {
+function negotiateStaticEncoding(acceptEncoding, { preferGzip = false } = {}) {
     const raw = Array.isArray(acceptEncoding) ? acceptEncoding.join(', ') : String(acceptEncoding || '');
     if (!raw) {
         return null;
@@ -397,8 +410,116 @@ export function getDefaultStaticCompressionCacheMaxBytes({ env = process.env, pl
  * @param {'br' | 'gzip'} encoding Compression encoding
  * @returns {string}
  */
-export function buildStaticCompressionCacheKey(filePath, size, mtimeMs, encoding) {
+function buildStaticCompressionCacheKey(filePath, size, mtimeMs, encoding) {
     return `${path.resolve(filePath)}|${size}|${Math.trunc(mtimeMs)}|${encoding}`;
+}
+
+let activeStaticWarms = 0;
+let activeStaticCaptureBytes = 0;
+/** @type {Array<{ owner: object, run: () => void, cancel: () => void }>} */
+const queuedStaticWarms = [];
+/** @type {WeakMap<object, { minBytes: number, maxBytes: number, activeCaptures: Map<string, object>, getGeneration: () => number }>} */
+const staticCacheInternals = new WeakMap();
+/** @type {WeakMap<object, { arm: (plan: any) => boolean, disarm: () => void }>} */
+const staticCompressionCaptures = new WeakMap();
+
+function drainStaticWarmQueue() {
+    while (activeStaticWarms < MAX_CONCURRENT_STATIC_WARMS && queuedStaticWarms.length > 0) {
+        const nextTask = queuedStaticWarms.shift();
+        if (!nextTask) {
+            break;
+        }
+        activeStaticWarms += 1;
+        nextTask.run();
+    }
+}
+
+function scheduleStaticWarm(owner, task) {
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (value) => {
+            if (!settled) {
+                settled = true;
+                resolve(value);
+            }
+        };
+
+        const run = () => {
+            Promise.resolve()
+                .then(task)
+                .then(finish, () => finish(null))
+                .finally(() => {
+                    activeStaticWarms = Math.max(0, activeStaticWarms - 1);
+                    drainStaticWarmQueue();
+                });
+        };
+
+        if (activeStaticWarms < MAX_CONCURRENT_STATIC_WARMS) {
+            activeStaticWarms += 1;
+            run();
+            return;
+        }
+
+        queuedStaticWarms.push({
+            owner,
+            run,
+            cancel: () => finish(null),
+        });
+    });
+}
+
+function cancelQueuedStaticWarms(owner) {
+    for (let i = queuedStaticWarms.length - 1; i >= 0; i -= 1) {
+        if (queuedStaticWarms[i].owner === owner) {
+            const [removed] = queuedStaticWarms.splice(i, 1);
+            removed.cancel();
+        }
+    }
+}
+
+// Node.js constructs `stat.mtime` by rounding fractional `mtimeMs`, whereas `Math.trunc(stat.mtimeMs)`
+// truncates. Checking `getTime` by method instead of `instanceof Date` also survives cross-realm `fs.Stats`.
+function getStatMtimeMs(stat) {
+    return typeof stat?.mtime?.getTime === 'function'
+        ? stat.mtime.getTime()
+        : Math.trunc(stat.mtimeMs);
+}
+
+function isSameFileStat(expectedStat, currentStat) {
+    if (typeof currentStat?.isFile === 'function' && !currentStat.isFile()) {
+        return false;
+    }
+    if (
+        currentStat.size !== expectedStat.size
+        || Math.trunc(currentStat.mtimeMs) !== Math.trunc(expectedStat.mtimeMs)
+    ) {
+        return false;
+    }
+    if (typeof expectedStat?.mtime?.getTime === 'function') {
+        return getStatMtimeMs(currentStat) === getStatMtimeMs(expectedStat);
+    }
+    return true;
+}
+
+function releaseCapturePlan(plan) {
+    if (!plan || plan.released) {
+        return;
+    }
+    plan.released = true;
+    plan.chunks = null;
+    if (plan.capturedBytes > 0) {
+        activeStaticCaptureBytes = Math.max(0, activeStaticCaptureBytes - plan.capturedBytes);
+        plan.capturedBytes = 0;
+    }
+    if (plan.activeCaptures && plan.activeCaptures.get(plan.cacheKey) === plan) {
+        plan.activeCaptures.delete(plan.cacheKey);
+    }
+}
+
+// Match the weak stat ETag emitted by `express.static` (`send`) so cold-to-warm revalidation
+// hits 304 and `Range` + `If-Range` clients never receive a strong validator for compressed bytes.
+function buildStaticEtag(stat) {
+    return `W/"${stat.size.toString(16)}-${getStatMtimeMs(stat).toString(16)}"`;
 }
 
 /**
@@ -423,7 +544,11 @@ export function createStaticCompressionCache({
     const activeKeyByPathEncoding = new Map();
     /** @type {Map<string, Promise<{ buffer: Buffer, encoding: 'br' | 'gzip', etag: string, size: number, mtimeMs: number } | null>>} */
     const inFlight = new Map();
+    /** @type {Map<string, object>} */
+    const activeCaptures = new Map();
+    const owner = {};
 
+    let generation = 0;
     let bytesUsed = 0;
     let hits = 0;
     let misses = 0;
@@ -455,7 +580,8 @@ export function createStaticCompressionCache({
         return entry;
     }
 
-    function set(filePath, { size, mtimeMs }, encoding, compressedBuffer) {
+    function set(filePath, fileStat, encoding, compressedBuffer) {
+        const { size, mtimeMs } = fileStat;
         if (!Buffer.isBuffer(compressedBuffer) || size < minBytes) {
             return null;
         }
@@ -491,7 +617,7 @@ export function createStaticCompressionCache({
         const entry = {
             buffer: compressedBuffer,
             encoding,
-            etag: `"${size.toString(16)}-${truncatedMtime.toString(16)}-${encoding}"`,
+            etag: buildStaticEtag(fileStat),
             size,
             mtimeMs: truncatedMtime,
             pathSlotKey,
@@ -502,7 +628,8 @@ export function createStaticCompressionCache({
         return entry;
     }
 
-    function warm(filePath, { size, mtimeMs }, encoding, rawBuffer) {
+    function warm(filePath, fileStat, encoding, rawBuffer) {
+        const { size, mtimeMs } = fileStat;
         if (size < minBytes || maxBytes <= 0) {
             return Promise.resolve(null);
         }
@@ -518,51 +645,71 @@ export function createStaticCompressionCache({
             return pending;
         }
 
-        const job = (async () => {
-            try {
-                const sourceBuffer = rawBuffer ?? await fs.promises.readFile(filePath);
-                if (sourceBuffer.byteLength < minBytes) {
+        if (activeStaticWarms >= MAX_CONCURRENT_STATIC_WARMS && queuedStaticWarms.length >= MAX_QUEUED_STATIC_WARMS) {
+            return Promise.resolve(null);
+        }
+
+        const startGeneration = generation;
+        const job = scheduleStaticWarm(owner, async () => {
+            if (generation !== startGeneration) {
+                return null;
+            }
+            const alreadyCached = entries.get(key);
+            if (alreadyCached) {
+                return alreadyCached;
+            }
+            const sourceBuffer = rawBuffer ?? await fs.promises.readFile(filePath);
+            if (generation !== startGeneration || sourceBuffer.byteLength < minBytes) {
+                return null;
+            }
+            let effectiveStat = fileStat;
+            if (!rawBuffer) {
+                if (sourceBuffer.byteLength !== size) {
                     return null;
                 }
-                let effectiveSize = sourceBuffer.byteLength;
-                let effectiveMtimeMs = mtimeMs;
-                if (!rawBuffer) {
-                    if (sourceBuffer.byteLength !== size) {
-                        return null;
-                    }
-                    const currentStat = await fs.promises.stat(filePath);
-                    if (currentStat.size !== size || Math.trunc(currentStat.mtimeMs) !== Math.trunc(mtimeMs)) {
-                        return null;
-                    }
-                    effectiveSize = currentStat.size;
-                    effectiveMtimeMs = currentStat.mtimeMs;
+                const currentStat = await fs.promises.stat(filePath);
+                if (generation !== startGeneration || !isSameFileStat(fileStat, currentStat)) {
+                    return null;
                 }
-                const compressed = encoding === 'br'
-                    ? await brotliCompressAsync(sourceBuffer, {
-                        params: {
-                            [zlib.constants.BROTLI_PARAM_QUALITY]: brotliQuality,
-                            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: sourceBuffer.byteLength,
-                        },
-                    })
-                    : await gzipAsync(sourceBuffer, { level: gzipLevel });
+                effectiveStat = currentStat;
+            }
+            const compressed = encoding === 'br'
+                ? await brotliCompressAsync(sourceBuffer, {
+                    params: {
+                        [zlib.constants.BROTLI_PARAM_QUALITY]: brotliQuality,
+                        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: sourceBuffer.byteLength,
+                    },
+                })
+                : await gzipAsync(sourceBuffer, { level: gzipLevel });
 
-                return set(filePath, { size: effectiveSize, mtimeMs: effectiveMtimeMs }, encoding, compressed);
-            } catch {
+            if (generation !== startGeneration) {
                 return null;
-            } finally {
+            }
+
+            return set(filePath, effectiveStat, encoding, compressed);
+        }).finally(() => {
+            if (inFlight.get(key) === job) {
                 inFlight.delete(key);
             }
-        })();
+        });
 
         inFlight.set(key, job);
         return job;
     }
 
     function clear() {
+        generation += 1;
         entries.clear();
         activeKeyByPathEncoding.clear();
+        const staleCaptures = [...activeCaptures.values()];
+        activeCaptures.clear();
+        for (const plan of staleCaptures) {
+            plan.aborted = true;
+            releaseCapturePlan(plan);
+        }
         inFlight.clear();
         bytesUsed = 0;
+        cancelQueuedStaticWarms(owner);
     }
 
     function stats() {
@@ -576,13 +723,20 @@ export function createStaticCompressionCache({
         };
     }
 
-    return {
+    const cacheApi = {
         get,
         set,
         warm,
         clear,
         stats,
     };
+    staticCacheInternals.set(cacheApi, {
+        minBytes,
+        maxBytes,
+        activeCaptures,
+        getGeneration: () => generation,
+    });
+    return cacheApi;
 }
 
 let defaultStaticCompressionCache = null;
@@ -700,7 +854,11 @@ function resolveStaticTargetPath(rootDir, requestPath) {
 
 function probeStaticHeaders(response, setHeaders, targetPath, fileStat) {
     if (typeof setHeaders !== 'function') {
-        return { noTransform: hasCacheDirective(response, 'no-transform'), apply: () => {} };
+        return {
+            noTransform: hasCacheDirective(response, 'no-transform'),
+            etag: getHeaderValue(response, 'ETag').trim(),
+            apply: () => {},
+        };
     }
 
     const ops = [];
@@ -716,7 +874,7 @@ function probeStaticHeaders(response, setHeaders, targetPath, fileStat) {
             return staged.has(key) ? staged.get(key) : response.getHeader?.(name);
         },
         removeHeader(name) {
-            staged.delete(String(name).toLowerCase());
+            staged.set(String(name).toLowerCase(), undefined);
             ops.push(['removeHeader', name]);
             return this;
         },
@@ -735,9 +893,11 @@ function probeStaticHeaders(response, setHeaders, targetPath, fileStat) {
 
     setHeaders(recorder, targetPath, fileStat);
     const noTransform = hasCacheDirective(recorder, 'no-transform');
+    const etag = getHeaderValue(recorder, 'ETag').trim();
 
     return {
         noTransform,
+        etag,
         apply() {
             for (const [op, name, value] of ops) {
                 if (op === 'setHeader') {
@@ -760,31 +920,284 @@ function isServeAllowed(canServe, targetPath, fileStat) {
     }
 }
 
-function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
-    if (typeof ifNoneMatchHeader !== 'string' || !ifNoneMatchHeader.trim()) {
-        return false;
+function normalizeRequestHeader(value) {
+    if (Array.isArray(value)) {
+        return value.join(',');
     }
+    return typeof value === 'string' ? value : '';
+}
 
-    const stripWeak = tag => tag.trim().replace(/^W\//, '');
-    const target = stripWeak(etag);
-    for (const rawTag of ifNoneMatchHeader.split(',')) {
-        const trimmed = rawTag.trim();
-        if (trimmed === '*' || stripWeak(trimmed) === target) {
-            return true;
+function parseHttpDate(value) {
+    if (typeof value !== 'string' || !value.trim()) {
+        return Number.NaN;
+    }
+    const timestamp = Date.parse(value);
+    return typeof timestamp === 'number' ? timestamp : Number.NaN;
+}
+
+function parseTokenList(raw) {
+    const tokens = [];
+    let start = 0;
+    let end = 0;
+
+    for (let i = 0; i < raw.length; i += 1) {
+        const code = raw.charCodeAt(i);
+        if (code === 0x20 || code === 0x09) {
+            if (start === end) {
+                start = i + 1;
+                end = i + 1;
+            }
+        } else if (code === 0x2c) {
+            tokens.push(raw.slice(start, end));
+            start = i + 1;
+            end = i + 1;
+        } else {
+            end = i + 1;
         }
     }
 
-    return false;
+    tokens.push(raw.slice(start, end));
+    return tokens;
+}
+
+function stripWeakEtagPrefix(value) {
+    return value.startsWith('W/') ? value.slice(2) : value;
+}
+
+// Match the freshness rules of `fresh` (used by `send`) so warm cache hits and `express.static`
+// agree on `If-None-Match`, `If-Modified-Since`, and `Cache-Control: no-cache`.
+function isFreshStaticRequest(requestHeaders, { etag, lastModified }) {
+    const modifiedSince = normalizeRequestHeader(requestHeaders['if-modified-since']);
+    const noneMatch = normalizeRequestHeader(requestHeaders['if-none-match']);
+    if (!modifiedSince && !noneMatch) {
+        return false;
+    }
+
+    if (hasHeaderCacheDirective(requestHeaders['cache-control'], 'no-cache')) {
+        return false;
+    }
+
+    if (noneMatch && noneMatch.trim() !== '*') {
+        if (!etag) {
+            return false;
+        }
+
+        const targetTag = stripWeakEtagPrefix(etag);
+        let etagMatched = false;
+        for (const token of parseTokenList(noneMatch)) {
+            if (token && stripWeakEtagPrefix(token) === targetTag) {
+                etagMatched = true;
+                break;
+            }
+        }
+        if (!etagMatched) {
+            return false;
+        }
+    }
+
+    if (modifiedSince) {
+        const lastModifiedMs = parseHttpDate(lastModified);
+        const modifiedSinceMs = parseHttpDate(modifiedSince);
+        if (!lastModified || !(lastModifiedMs <= modifiedSinceMs)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function extractWriteChunk(chunk, encoding) {
+    if (chunk === undefined || chunk === null || typeof chunk === 'function') {
+        return null;
+    }
+    return toBuffer(chunk, typeof encoding === 'string' ? encoding : undefined);
+}
+
+function isResponseClosed(request, response) {
+    const socket = request?.socket ?? response?.socket ?? null;
+    return Boolean(
+        response.destroyed
+        || response.writableEnded
+        || response.writableAborted
+        || response.errored
+        || socket?.destroyed,
+    );
+}
+
+// Tap compressed output below `compression` so cold static misses populate the LRU from the bytes
+// already written to the client instead of reading and compressing the file a second time.
+function attachStaticCompressionCapture(request, response) {
+    if (staticCompressionCaptures.has(response)) {
+        return;
+    }
+
+    const origWrite = response.write;
+    const origEnd = response.end;
+    const socket = request?.socket ?? response?.socket ?? null;
+    let activePlan = null;
+    let closed = isResponseClosed(request, response);
+
+    const abortPlan = (plan) => {
+        if (plan) {
+            plan.aborted = true;
+            releaseCapturePlan(plan);
+        }
+    };
+
+    const cleanupDisconnectListeners = () => {
+        response.off?.('close', onDisconnect);
+        response.off?.('finish', cleanupDisconnectListeners);
+        socket?.off?.('close', onDisconnect);
+    };
+
+    function onDisconnect() {
+        closed = true;
+        cleanupDisconnectListeners();
+        if (activePlan) {
+            activePlan.disconnected = true;
+        }
+        abortPlan(activePlan);
+        activePlan = null;
+    }
+
+    const validateCaptureHeaders = (plan) => {
+        if (!plan || plan.aborted) {
+            return false;
+        }
+        if (plan.validatedHeaders) {
+            return true;
+        }
+        plan.validatedHeaders = true;
+        if (response.statusCode !== 200 || hasCacheDirective(response, 'no-transform')) {
+            abortPlan(plan);
+            return false;
+        }
+        const actualEncoding = getHeaderValue(response, 'Content-Encoding').trim().toLowerCase();
+        if (actualEncoding !== plan.expectedEncoding) {
+            abortPlan(plan);
+            return false;
+        }
+        const actualEtag = getHeaderValue(response, 'ETag').trim();
+        if (actualEtag !== plan.expectedEtag) {
+            abortPlan(plan);
+            return false;
+        }
+        plan.sameEncodingHandled = true;
+        return true;
+    };
+
+    const appendChunk = (plan, chunk, encoding) => {
+        if (!validateCaptureHeaders(plan)) {
+            return;
+        }
+        const buf = extractWriteChunk(chunk, encoding);
+        if (!buf || buf.byteLength === 0) {
+            return;
+        }
+        if (
+            plan.capturedBytes + buf.byteLength > plan.maxCaptureBytes
+            || activeStaticCaptureBytes + buf.byteLength > MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES
+        ) {
+            abortPlan(plan);
+            return;
+        }
+        plan.chunks.push(Buffer.from(buf));
+        plan.capturedBytes += buf.byteLength;
+        activeStaticCaptureBytes += buf.byteLength;
+    };
+
+    response.write = function captureWrite(...args) {
+        if (activePlan && !activePlan.aborted) {
+            appendChunk(activePlan, args[0], args[1]);
+        }
+        return origWrite.apply(this, args);
+    };
+
+    response.end = function captureEnd(...args) {
+        const plan = activePlan;
+        activePlan = null;
+        const wasClosed = closed || isResponseClosed(request, response);
+        closed = true;
+        cleanupDisconnectListeners();
+        let chunksToStore = null;
+
+        if (plan && wasClosed) {
+            plan.disconnected = true;
+        }
+
+        if (plan && !plan.aborted && !wasClosed) {
+            appendChunk(plan, args[0], args[1]);
+            if (!plan.aborted && plan.validatedHeaders && plan.capturedBytes > 0 && plan.chunks) {
+                chunksToStore = plan.chunks;
+            }
+        }
+
+        releaseCapturePlan(plan);
+
+        if (chunksToStore && (!plan.getGeneration || plan.getGeneration() === plan.startGeneration)) {
+            try {
+                const currentStat = fs.statSync(plan.targetPath);
+                if (isSameFileStat(plan.fileStat, currentStat)) {
+                    const combined = chunksToStore.length === 1 ? chunksToStore[0] : Buffer.concat(chunksToStore);
+                    plan.cache.set(
+                        plan.targetPath,
+                        currentStat,
+                        plan.expectedEncoding,
+                        combined,
+                    );
+                }
+            } catch {
+                // Skip caching this response when the file vanishes or becomes unreadable mid-stream.
+            }
+        }
+
+        return origEnd.apply(this, args);
+    };
+
+    // Watch both response and socket close because Bun 1.3.x emits close only on the socket,
+    // and detach on finish so reused keep-alive sockets never accumulate listeners.
+    if (!closed) {
+        response.once?.('close', onDisconnect);
+        response.once?.('finish', cleanupDisconnectListeners);
+        socket?.once?.('close', onDisconnect);
+    }
+
+    staticCompressionCaptures.set(response, {
+        arm(plan) {
+            if (activePlan) {
+                activePlan.superseded = true;
+                abortPlan(activePlan);
+                activePlan = null;
+            }
+            if (closed || isResponseClosed(request, response)) {
+                plan.aborted = true;
+                plan.released = true;
+                plan.chunks = null;
+                return false;
+            }
+            activePlan = plan;
+            plan.activeCaptures?.set(plan.cacheKey, plan);
+            return true;
+        },
+        disarm() {
+            if (activePlan) {
+                activePlan.superseded = true;
+                abortPlan(activePlan);
+                activePlan = null;
+            }
+        },
+    });
 }
 
 /**
- * Express middleware that serves pre-compressed static files from a bounded LRU cache
- * and warms misses asynchronously in the background without blocking the first response.
+ * Express middleware that serves pre-compressed static files from a bounded LRU cache.
+ * Cold GET misses capture the compressed response stream when the outer compression middleware
+ * produces the same encoding, and otherwise queue bounded background warming after completion.
  * @param {string} rootDir Static root directory
  * @param {object} [options]
  * @param {ReturnType<typeof createStaticCompressionCache>} [options.cache]
  * @param {unknown} [options.loopbackBypass]
- * @param {boolean} [options.preferGzip]
+ * @param {boolean} [options.preferGzip=false]
  * @param {NodeJS.ProcessEnv} [options.env]
  * @param {(res: import('express').Response, filePath: string, stat: fs.Stats) => void} [options.setHeaders]
  * @param {(filePath: string, stat: fs.Stats) => boolean} [options.canServe] Called with the resolved absolute path and its
@@ -796,7 +1209,7 @@ function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
 export function createCompressedStaticMiddleware(rootDir, {
     cache = getDefaultStaticCompressionCache(),
     loopbackBypass,
-    preferGzip = isBunRuntime(),
+    preferGzip = false,
     env = process.env,
     setHeaders,
     canServe,
@@ -838,42 +1251,130 @@ export function createCompressedStaticMiddleware(rootDir, {
             return next();
         }
 
+        const capture = staticCompressionCaptures.get(response);
         const encoding = negotiateStaticEncoding(request.headers?.['accept-encoding'], { preferGzip });
         if (!encoding) {
+            capture?.disarm();
             return next();
         }
 
         const headerProbe = probeStaticHeaders(response, setHeaders, targetPath, fileStat);
         if (headerProbe.noTransform) {
+            capture?.disarm();
             return next();
         }
 
         if (canServe && !isServeAllowed(canServe, targetPath, fileStat)) {
+            capture?.disarm();
             return next();
         }
 
         const cached = cache.get(targetPath, fileStat, encoding);
         if (!cached) {
             appendVaryAcceptEncoding(response);
-            void cache.warm(targetPath, fileStat, encoding);
+            if (request.method === 'GET') {
+                const cacheConfig = staticCacheInternals.get(cache);
+                const cacheMinBytes = cacheConfig?.minBytes ?? DEFAULT_COMPRESSION_THRESHOLD_BYTES;
+                const cacheMaxBytes = cacheConfig?.maxBytes ?? (cache.stats?.().maxBytes ?? 0);
+                const maxCaptureBytes = Math.min(fileStat.size - 1, cacheMaxBytes, MAX_IN_FLIGHT_STATIC_CAPTURE_BYTES);
+                const cacheKey = buildStaticCompressionCacheKey(targetPath, fileStat.size, fileStat.mtimeMs, encoding);
+
+                if (fileStat.size >= cacheMinBytes && maxCaptureBytes > 0) {
+                    if (isResponseClosed(request, response)) {
+                        capture?.disarm();
+                        return next();
+                    }
+                    // Disarm any earlier static mount on this response before checking `activeCaptures`
+                    // so a chained mount over the same key does not mistake its own capture for a concurrent request.
+                    capture?.disarm();
+                    if (capture && cacheConfig?.activeCaptures.has(cacheKey)) {
+                        return next();
+                    }
+
+                    const expectedEtag = headerProbe.etag || buildStaticEtag(fileStat);
+                    const plan = {
+                        cache,
+                        cacheKey,
+                        activeCaptures: capture ? cacheConfig?.activeCaptures ?? null : null,
+                        targetPath,
+                        fileStat,
+                        expectedEncoding: encoding,
+                        expectedEtag,
+                        maxCaptureBytes,
+                        chunks: [],
+                        capturedBytes: 0,
+                        aborted: false,
+                        disconnected: false,
+                        released: false,
+                        validatedHeaders: false,
+                        sameEncodingHandled: false,
+                        superseded: false,
+                        getGeneration: cacheConfig?.getGeneration ?? null,
+                        startGeneration: cacheConfig ? cacheConfig.getGeneration() : 0,
+                    };
+                    if (capture && !capture.arm(plan)) {
+                        return next();
+                    }
+                    // Defer fallback warming until the cold response finishes so it does not compete with
+                    // `express.static` and skips 304, 404, aborted, or already-captured responses.
+                    response.once('finish', () => {
+                        const socket = request?.socket ?? response?.socket ?? null;
+                        if (
+                            plan.superseded
+                            || plan.sameEncodingHandled
+                            || plan.disconnected
+                            || response.statusCode !== 200
+                            || response.writableAborted
+                            || response.errored
+                            || (!capture && (response.destroyed || socket?.destroyed))
+                            || hasCacheDirective(response, 'no-transform')
+                        ) {
+                            return;
+                        }
+                        if (plan.getGeneration && plan.getGeneration() !== plan.startGeneration) {
+                            return;
+                        }
+                        const actualEtag = getHeaderValue(response, 'ETag').trim();
+                        if (actualEtag !== expectedEtag) {
+                            return;
+                        }
+                        void cache.warm(targetPath, fileStat, encoding);
+                    });
+                } else {
+                    capture?.disarm();
+                }
+            }
             return next();
         }
 
+        capture?.disarm();
         headerProbe.apply();
         appendVaryAcceptEncoding(response);
+
+        const etag = getHeaderValue(response, 'ETag').trim() || buildStaticEtag(fileStat);
+        if (!response.getHeader('ETag')) {
+            response.setHeader('ETag', etag);
+        }
+        const lastModified = getHeaderValue(response, 'Last-Modified') || fileStat.mtime.toUTCString();
+        if (!response.getHeader('Last-Modified')) {
+            response.setHeader('Last-Modified', lastModified);
+        }
+
+        const isCachableStatus = (response.statusCode >= 200 && response.statusCode < 300) || response.statusCode === 304;
+        if (isCachableStatus && isFreshStaticRequest(requestHeaders, { etag, lastModified })) {
+            response.removeHeader('Content-Encoding');
+            response.removeHeader('Content-Language');
+            response.removeHeader('Content-Length');
+            response.removeHeader('Content-Range');
+            response.removeHeader('Content-Type');
+            response.status(304);
+            return response.end();
+        }
 
         const contentType = mime.contentType(ext);
         if (contentType && !response.getHeader('Content-Type')) {
             response.setHeader('Content-Type', contentType);
         }
-        response.setHeader('ETag', cached.etag);
-        response.setHeader('Last-Modified', fileStat.mtime.toUTCString());
-
-        if (matchesIfNoneMatch(request.headers?.['if-none-match'], cached.etag)) {
-            response.status(304);
-            return response.end();
-        }
-
         response.setHeader('Content-Encoding', cached.encoding);
         response.setHeader('Content-Length', String(cached.buffer.byteLength));
         if (request.method === 'HEAD') {
@@ -1324,6 +1825,10 @@ export default function getResponseCompressionMiddleware({
     return function responseCompressionMiddleware(request, response, next) {
         if (shouldBypassLoopbackCompression(request, { loopbackBypass, env })) {
             return next();
+        }
+
+        if (request.method === 'GET') {
+            attachStaticCompressionCapture(request, response);
         }
 
         return dynamicCompression(request, response, next);

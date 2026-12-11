@@ -85,7 +85,7 @@ function referenceBaseKey(reference) {
 }
 
 /** Prepares the provider's fixed-size, black-padded PNG without cropping the reference. */
-export async function prepareNovelAIPreciseReference(file) {
+async function prepareNovelAIPreciseReference(file) {
     if (!file.type.startsWith('image/') || file.size > MAX_PRECISE_REFERENCE_BYTES) {
         throw new Error(t`Choose an image smaller than 25 MiB`);
     }
@@ -118,7 +118,7 @@ export async function prepareNovelAIPreciseReference(file) {
 }
 
 /** Stores a prepared PNG as a user file so settings.json only carries its path and controls. */
-export async function uploadNovelAIPreciseReference(base64Png, { fetchFn = globalThis.fetch, getRequestHeaders = defaultRequestHeaders } = {}) {
+async function uploadNovelAIPreciseReference(base64Png, { fetchFn = globalThis.fetch, getRequestHeaders = defaultRequestHeaders } = {}) {
     if (typeof fetchFn !== 'function') throw new Error(t`Failed to store the reference image`);
     const name = `${PRECISE_REFERENCE_FILE_PREFIX}${randomHex(8)}.png`;
     const response = await fetchFn('/api/files/upload', {

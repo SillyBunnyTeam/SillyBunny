@@ -33,8 +33,10 @@ import kotlinx.coroutines.withContext
  * in the server host's foreground service, so it survives backgrounding; this controller only observes it.
  *
  * Recreation: [saveState] returns the minimal record; a controller built with it derives the rest from
- * `ServerHost.setup` and the filesystem. A partial checkout is never deleted: it is moved aside with
- * [BrokenCheckouts.moveAside] right before `install.sh` runs again.
+ * `ServerHost.setup` and the filesystem. A fresh clone that this controller started from an absent
+ * `checkoutDir` is deleted without following symbolic links if it fails; any pre-existing partial checkout
+ * or one that could not be deleted is left in place and moved aside with [BrokenCheckouts.moveAside] right
+ * before `install.sh` runs again.
  *
  * `checkoutDir` is left alone while the server or any setup job runs (Repair clones and migrates into it):
  * the flow shows Busy instead. A finished checkout found there counts as installed and is never moved.
@@ -56,7 +58,9 @@ class FirstRunController(
 
     private var pipeline: Job? = null
     private var observer: Job? = null
+    private var leftoverRefresh: Job? = null
     private var startedJob: SetupJob? = null
+    private var startedFreshClone = false
     private var cancelRequested = restored?.cancelRequested ?: false
     private var sawRunning = false
     private val localNetworkLock = Mutex()
@@ -73,6 +77,8 @@ class FirstRunController(
         refreshPermissions()
         if (state.value.stage == FirstRunStage.WaitingForForeground) {
             launchPipeline { installWhenVisible() }
+        } else if (state.value.stage is FirstRunStage.Failed) {
+            refreshLeftoverFolders()
         }
     }
 
@@ -434,8 +440,9 @@ class FirstRunController(
         }
         // install.sh refuses a non-empty --dir and updates, instead of reinstalling, one that already has
         // .git (scripts/bootstrap/install.sh main()). A finished clone is the whole install, so it counts as
-        // installed; anything else left there is renamed aside, never deleted.
-        when (inspect()) {
+        // installed; anything else found there before the install starts is renamed aside, never deleted. Only the
+        // clone of a fresh target that this install fails to finish is deleted (see complete()).
+        val freshTarget = when (inspect()) {
             CheckoutStatus.INSTALLED -> {
                 enter(FirstRunStage.Installed)
                 return
@@ -456,18 +463,20 @@ class FirstRunController(
                     enter(FirstRunStage.Busy)
                     return
                 }
+                true
             }
-            CheckoutStatus.ABSENT, CheckoutStatus.EMPTY -> Unit
+            CheckoutStatus.ABSENT -> true
+            CheckoutStatus.EMPTY -> false
         }
         // Asynchronous work just ran: recheck right before the foreground-service start.
         if (!state.value.visible) {
             enter(FirstRunStage.WaitingForForeground)
             return
         }
-        startInstall()
+        startInstall(freshTarget)
     }
 
-    private suspend fun startInstall() {
+    private suspend fun startInstall(freshTarget: Boolean) {
         val canRunBun = paths.canRunBun
         val runtimeEngine = if (canRunBun) state.value.selectedRuntime else RuntimeEngine.NODE
         if (canRunBun) {
@@ -476,6 +485,7 @@ class FirstRunController(
         val job = FirstRunInstall.job(dependencies.installScript, paths, dependencies.defaultRef, runtimeEngine)
         cancelRequested = false
         sawRunning = false
+        startedFreshClone = false
         val started = try {
             host.runSetup(dependencies.context, job)
         } catch (error: RuntimeException) {
@@ -487,6 +497,7 @@ class FirstRunController(
             return
         }
         startedJob = job
+        startedFreshClone = freshTarget
         val running = (host.setup.value as? SetupState.Running)?.takeIf { it.job === job }
         enter(FirstRunStage.Installing(running?.lines.orEmpty(), cancelling = false))
         observeSetup()
@@ -527,14 +538,38 @@ class FirstRunController(
                 }
             }.firstOrNull()
             if (state.value.stage !is FirstRunStage.Installing) return@launch
-            if (end != null) complete(end) else fail(FirstRunFailure.Interrupted)
+            if (end != null) {
+                complete(end)
+            } else {
+                startedFreshClone = false
+                fail(FirstRunFailure.Interrupted)
+            }
         }
     }
 
     private suspend fun complete(finished: SetupState.Finished) {
-        val checkout = inspect()
+        val ownsFreshClone = startedFreshClone && startedJob === finished.job
+        startedFreshClone = false
+        var checkout = inspect()
+        if (finished.exitCode == 0 && checkout == CheckoutStatus.INSTALLED) {
+            enter(FirstRunStage.Installed)
+            cancelRequested = false
+            return
+        }
+        if (ownsFreshClone && (checkout == CheckoutStatus.PARTIAL || checkout == CheckoutStatus.EMPTY) && !hostBusy()) {
+            try {
+                withContext(io) {
+                    // Recheck right before deletion so a concurrent Repair or server start is never disturbed.
+                    if (!hostBusy()) dependencies.failedCheckoutDeleter.delete()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Leave the partial checkout in place so Repair or move-aside on Retry can handle it.
+            }
+            checkout = inspect()
+        }
         when {
-            finished.exitCode == 0 && checkout == CheckoutStatus.INSTALLED -> enter(FirstRunStage.Installed)
             cancelRequested || finished.cancelled -> fail(FirstRunFailure.Cancelled, finished.lines, checkout)
             finished.exitCode != 0 -> fail(FirstRunFailure.Install(finished.exitCode), finished.lines, checkout)
             else -> fail(FirstRunFailure.NoCheckout, finished.lines, checkout)
@@ -549,7 +584,32 @@ class FirstRunController(
     ) {
         val checkout = known ?: inspect()
         val partial = checkout == CheckoutStatus.PARTIAL || checkout == CheckoutStatus.INSTALLED
-        enter(FirstRunStage.Failed(failure, lines, partialCheckout = partial))
+        val leftovers = hasLeftoverFolders()
+        enter(FirstRunStage.Failed(failure, lines, partialCheckout = partial, hasLeftoverFolders = leftovers))
+    }
+
+    private fun refreshLeftoverFolders() {
+        if (state.value.stage !is FirstRunStage.Failed) return
+        leftoverRefresh?.cancel()
+        leftoverRefresh = scope.launch {
+            val leftovers = hasLeftoverFolders()
+            mutableState.update { current ->
+                val failed = current.stage as? FirstRunStage.Failed ?: return@update current
+                if (failed.hasLeftoverFolders == leftovers) {
+                    current
+                } else {
+                    current.copy(stage = failed.copy(hasLeftoverFolders = leftovers))
+                }
+            }
+        }
+    }
+
+    private suspend fun hasLeftoverFolders(): Boolean = try {
+        withContext(io) { dependencies.leftoverFolders.count() > 0 }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        false
     }
 
     private suspend fun inspect(): CheckoutStatus = try {
@@ -562,6 +622,8 @@ class FirstRunController(
     }
 
     private fun enter(stage: FirstRunStage) {
+        leftoverRefresh?.cancel()
+        leftoverRefresh = null
         mutableState.update {
             it.copy(
                 stage = stage,

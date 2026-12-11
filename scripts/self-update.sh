@@ -261,9 +261,10 @@ if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]] && (( OPTIONAL )); then
         finish_early "could not fetch from '$upstream_remote'."
     fi
 elif (( OPTIONAL )); then
+    # 1 B/s aborts truly stalled transfers after low_speed_time while keeping slow links and pack progress alive.
     if ! git \
         -c "remote.$upstream_remote.tagOpt=--no-tags" \
-        -c "http.lowSpeedLimit=1000" \
+        -c "http.lowSpeedLimit=1" \
         -c "http.lowSpeedTime=$low_speed_time" \
         fetch --quiet --no-tags -- "$upstream_remote"; then
         finish_early "could not fetch from '$upstream_remote'."
@@ -320,12 +321,21 @@ maybe_seed_release_assets() {
     fi
     [[ -n "$release_tag" ]] || return 0
 
-    # seed-release-assets.js writes this file when the release publishes no tarballs.
-    local no_assets_tag=""
+    # Keep stamp format and 21600 s (6 h) TTL in sync with scripts/seed-release-assets.js and scripts/self-update.js.
     if [[ -f "$REPO_DIR/dist/.release-assets-none" ]]; then
-        IFS= read -r no_assets_tag < "$REPO_DIR/dist/.release-assets-none" || true
+        local no_assets_tag="" no_assets_ts="" now_sec=""
+        {
+            IFS= read -r no_assets_tag || true
+            IFS= read -r no_assets_ts || true
+        } 2>/dev/null < "$REPO_DIR/dist/.release-assets-none" || true
         no_assets_tag="${no_assets_tag%$'\r'}"
-        [[ "$no_assets_tag" != "$release_tag" ]] || return 0
+        no_assets_ts="${no_assets_ts%$'\r'}"
+        if [[ "$no_assets_tag" == "$release_tag" && "$no_assets_ts" =~ ^[1-9][0-9]{0,14}$ ]]; then
+            now_sec="$(date +%s 2>/dev/null || true)"
+            if [[ "$now_sec" =~ ^[1-9][0-9]{0,14}$ ]] && (( now_sec >= no_assets_ts && now_sec - no_assets_ts < 21600 )); then
+                return 0
+            fi
+        fi
     fi
 
     # seed-release-assets.js writes this file when gh could not verify: the tag, then describeGhState() of that moment
@@ -434,7 +444,7 @@ if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
 elif (( OPTIONAL )); then
     if ! git \
         -c "remote.$upstream_remote.tagOpt=--no-tags" \
-        -c "http.lowSpeedLimit=1000" \
+        -c "http.lowSpeedLimit=1" \
         -c "http.lowSpeedTime=$low_speed_time" \
         pull --ff-only; then
         finish_early "git pull --ff-only failed."

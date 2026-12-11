@@ -25,11 +25,11 @@ export const BEGIN_MARKER = '/* clamp-curve:begin (written by scripts/generate-c
 export const END_MARKER = '/* clamp-curve:end */';
 
 /** The tightening threshold is two thirds of the maximum. The fraction stays exact in the formulas below. */
-export const THRESHOLD_RATIO = Object.freeze({ numerator: 2, denominator: 3 });
+const THRESHOLD_RATIO = Object.freeze({ numerator: 2, denominator: 3 });
 /** Chords of the curve. The unit test holds the error of eight under 3px for both maximums of the settings page. */
 export const SEGMENTS = 8;
 /** `upper = lower + EASE_OUT_TAN_CUBIC * (max - lower)`: libadwaita's ADW_EASE_OUT_TAN_CUBIC. */
-export const EASE_OUT_TAN_CUBIC = 3;
+const EASE_OUT_TAN_CUBIC = 3;
 
 const easeOutCubic = progress => 1 - (1 - progress) ** 3;
 

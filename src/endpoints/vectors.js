@@ -5,6 +5,8 @@ import express from 'express';
 import sanitize from 'sanitize-filename';
 
 import { getConfigValue } from '../util.js';
+// SillyBunny: map provider URL validation errors from vector backends to HTTP 400 and validate Workers AI account IDs.
+import { encodeSafePathSegment, InvalidProviderParameterError } from '../provider-url-validation.js';
 
 import { getNomicAIBatchVector, getNomicAIVector } from '../vectors/nomicai-vectors.js';
 import { getOpenAIVector, getOpenAIBatchVector } from '../vectors/openai-vectors.js';
@@ -267,12 +269,23 @@ function getSourceSettings(source, request) {
                     ? 'https://api.siliconflow.cn/v1' : null,
             };
         case 'workers_ai': {
-            const accountId = String(request.body.workers_ai_account_id || '').trim();
+            const rawAccountId = typeof request.body.workers_ai_account_id === 'string'
+                ? request.body.workers_ai_account_id.trim()
+                : '';
+            if (!rawAccountId) {
+                return {
+                    model: String(request.body.model || '@cf/baai/bge-m3'),
+                    urlOverride: null,
+                };
+            }
+            // SillyBunny: validate the Workers AI account ID path segment so dot segments cannot leave /accounts/.
+            const encodedAccountId = encodeSafePathSegment(rawAccountId);
+            if (!encodedAccountId) {
+                throw new InvalidProviderParameterError('Invalid Cloudflare Workers AI Account ID');
+            }
             return {
                 model: String(request.body.model || '@cf/baai/bge-m3'),
-                urlOverride: accountId
-                    ? `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1`
-                    : null,
+                urlOverride: `https://api.cloudflare.com/client/v4/accounts/${encodedAccountId}/ai/v1`,
             };
         }
         default:
@@ -448,6 +461,15 @@ async function multiQueryCollection(directories, collectionIds, source, sourceSe
     return groupedResults;
 }
 
+// SillyBunny: map each regenerable vector route to a fixed path so req.originalUrl cannot drive an open redirect.
+const REGENERATED_VECTOR_ROUTES = new Map([
+    ['/query', '/api/vector/query?regenerated=true'],
+    ['/query-multi', '/api/vector/query-multi?regenerated=true'],
+    ['/insert', '/api/vector/insert?regenerated=true'],
+    ['/list', '/api/vector/list?regenerated=true'],
+    ['/delete', '/api/vector/delete?regenerated=true'],
+]);
+
 /**
  * Performs a request to regenerate the index if it is corrupted.
  * @param {import('express').Request} req Express request object
@@ -456,8 +478,8 @@ async function multiQueryCollection(directories, collectionIds, source, sourceSe
  * @returns {Promise<any>} Promise
  */
 async function regenerateCorruptedIndexErrorHandler(req, res, error) {
-    // SillyBunny: a refused folder name is an error in the request.
-    if (error instanceof InvalidVectorFolderError) {
+    // SillyBunny: a refused folder name or provider URL parameter is an error in the request.
+    if (error instanceof InvalidVectorFolderError || error instanceof InvalidProviderParameterError) {
         return res.sendStatus(400);
     }
 
@@ -476,7 +498,11 @@ async function regenerateCorruptedIndexErrorHandler(req, res, error) {
                     const path = index.folderPath;
                     console.warn(`Corrupted index detected at ${path}, regenerating...`);
                     await index.deleteIndex();
-                    return res.redirect(307, req.originalUrl + '?regenerated=true');
+                    const redirectTarget = REGENERATED_VECTOR_ROUTES.get(req.path);
+                    if (!redirectTarget) {
+                        return res.sendStatus(500);
+                    }
+                    return res.redirect(307, redirectTarget);
                 }
             }
         }

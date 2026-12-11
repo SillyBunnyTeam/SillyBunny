@@ -65,7 +65,8 @@ router.post('/generate-voice', async (req, res) => {
         if (!response.ok) {
             const logid = response.headers.get('X-Tt-Logid') || '';
             console.warn('Volcengine Request failed', response.status, response.statusText, logid);
-            return res.header('X-Tt-Logid', logid).status(500).send(`TTS Generation Failed: ${response.statusText}`);
+            // SillyBunny: return plain text so upstream status text cannot render as HTML.
+            return res.header('X-Tt-Logid', logid).status(500).type('text/plain').send(`TTS Generation Failed: ${response.statusText}`);
         }
         const decoder = new TextDecoder();
 
@@ -131,6 +132,7 @@ router.post('/generate-voice', async (req, res) => {
         res.status(200).send(finalAudioData);
     } catch (error) {
         console.error('Volcengine generate-voice fetch failed', error);
-        res.status(500).send(`TTS Generation Failed: ${error}`);
+        // SillyBunny: return plain text so upstream stream or fetch errors cannot render as HTML.
+        res.status(500).type('text/plain').send(`TTS Generation Failed: ${error}`);
     }
 });

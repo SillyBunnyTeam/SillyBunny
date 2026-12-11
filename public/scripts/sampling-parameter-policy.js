@@ -34,16 +34,6 @@ export const POLICY_SCHEMA_VERSION = 1;
 export const UNSELECTED_MODEL_SENTINEL = '__unselected__';
 
 /**
- * Valid transmission states.
- * @type {ReadonlyArray<'inherit'|'include'|'omit'>}
- */
-export const SAMPLING_TRANSMISSION_STATES = Object.freeze([
-    'inherit',
-    'include',
-    'omit',
-]);
-
-/**
  * Segments rejected from any wire path to prevent prototype pollution.
  * @type {ReadonlySet<string>}
  */
@@ -206,7 +196,7 @@ export const SAMPLING_PARAMETER_DESCRIPTORS = deepFreeze({
  *
  * @type {ReadonlyArray<CapabilityRule>}
  */
-export const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
+const BUILTIN_SAMPLING_CAPABILITIES = deepFreeze([
     {
         id: 'grok-no-penalties',
         description:
@@ -509,14 +499,6 @@ export function setTargetParameterState(policySettings, targetKey, parameterId, 
 // ---------------------------------------------------------------------------
 
 /**
- * @param {string} parameterId
- * @returns {SamplingParameterDescriptor|undefined}
- */
-export function getSamplingParameterDescriptor(parameterId) {
-    return SAMPLING_PARAMETER_DESCRIPTORS[parameterId];
-}
-
-/**
  * Resolve the wire path for a canonical parameter in the request context.
  * Returns `null` when the parameter is not emitted by the backend.
  *
@@ -524,7 +506,7 @@ export function getSamplingParameterDescriptor(parameterId) {
  * @param {Partial<SamplingRequestContext>|null|undefined} requestContext
  * @returns {ReadonlyArray<string>|null}
  */
-export function getWirePath(parameterId, requestContext) {
+function getWirePath(parameterId, requestContext) {
     const descriptor = SAMPLING_PARAMETER_DESCRIPTORS[parameterId];
     if (!descriptor) {
         return null;
@@ -1076,43 +1058,4 @@ export function parseLegacySamplingExclusions(rawValue) {
     }
 
     return result;
-}
-
-// ---------------------------------------------------------------------------
-// UI subscription primitives
-// ---------------------------------------------------------------------------
-
-/** @type {Set<(payload: { targetKey: string, parameterId?: CanonicalParameterId }) => void>} */
-const policySubscribers = new Set();
-
-/**
- * Subscribe to policy target changes. Returns an unsubscribe function.
- *
- * @param {(payload: { targetKey: string, parameterId?: CanonicalParameterId }) => void} callback
- * @returns {() => void}
- */
-export function subscribeToSamplingPolicyTargetChanges(callback) {
-    if (typeof callback !== 'function') {
-        return () => {};
-    }
-    policySubscribers.add(callback);
-    return () => {
-        policySubscribers.delete(callback);
-    };
-}
-
-/**
- * Notify subscribers of a change. Safe to call even when there are none.
- *
- * @param {{ targetKey: string, parameterId?: CanonicalParameterId }} payload
- */
-export function notifySamplingPolicyTargetChange(payload) {
-    for (const callback of policySubscribers) {
-        try {
-            callback(payload);
-        } catch (err) {
-            // Bounded: never let a subscriber throw into engine code.
-            console.error('[sampling-policy] subscriber error', err);
-        }
-    }
 }

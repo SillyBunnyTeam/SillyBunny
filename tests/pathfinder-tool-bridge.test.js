@@ -15,8 +15,6 @@ const { getSettings, replaceSettings, setBookPermission, getBookPermission, isLo
 const {
     getActiveTunnelVisionBooks,
     getContextualLorebookDetails,
-    getAllEntriesWithContent,
-    getEntryContent,
     getReadableBooks,
     getWritableBooks,
     getDeletableBooks,
@@ -94,15 +92,9 @@ describe('Pathfinder lorebook source selection', () => {
         expect(copy).toEqual(before);
     });
 
-    test('explicit exclusions block contextual inclusion and direct content reads', async () => {
+    test('explicit exclusions block contextual inclusion', () => {
         setBookPermission('Chat Book', 'enabled', false);
-        const load = jest.fn();
-        const context = globalThis.window.SillyTavern.getContext();
-        globalThis.window.SillyTavern.getContext = () => ({ ...context, loadWorldInfo: load });
         expect(getActiveTunnelVisionBooks()).not.toContain('Chat Book');
-        expect(await getEntryContent('Chat Book', 0)).toBeNull();
-        expect(await getAllEntriesWithContent('Chat Book')).toEqual([]);
-        expect(load).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -148,28 +140,5 @@ describe('Pathfinder lorebook source selection', () => {
             expect.objectContaining({ name: 'Hero Primary', types: ['group'] }),
             expect.objectContaining({ name: 'Mage Card Book', types: ['group'] }),
         ]));
-    });
-
-    test('single and bulk reads both recheck disabled and agent-blacklisted entries', async () => {
-        const load = jest.fn(async () => ({ entries: {
-            0: { uid: 0, comment: 'Visible', content: 'allowed' },
-            1: { uid: 1, comment: 'Disabled secret', content: 'hidden', disable: true },
-            2: { uid: 2, comment: 'Blacklisted secret', content: 'private', agentBlacklisted: true },
-        } }));
-        globalThis.window.SillyTavern.getContext = () => ({ loadWorldInfo: load });
-        const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        try {
-            expect((await getAllEntriesWithContent('Manual Book')).map(entry => entry.uid)).toEqual([0]);
-            expect(await getEntryContent('Manual Book', 0)).toMatchObject({ content: 'allowed' });
-            expect(await getEntryContent('Manual Book', 1)).toBeNull();
-            expect(await getEntryContent('Manual Book', 2)).toBeNull();
-            setBookPermission('Manual Book', 'read', false);
-            load.mockClear();
-            expect(await getAllEntriesWithContent('Manual Book')).toEqual([]);
-            expect(await getEntryContent('Manual Book', 0)).toBeNull();
-            expect(load).not.toHaveBeenCalled();
-        } finally {
-            warning.mockRestore();
-        }
     });
 });

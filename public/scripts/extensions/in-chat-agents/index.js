@@ -1,8 +1,8 @@
-import { DiffMatchPatch } from '../../../lib.js';
+import { DiffMatchPatch, DOMPurify } from '../../../lib.js';
 import { extension_settings, renderExtensionTemplateAsync, getContext } from '../../extensions.js';
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../popup.js';
 import { download, escapeHtml, escapeRegex } from '../../utils.js';
-import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, generateQuietPrompt, is_send_press, normalizeContentText, saveChatDebounced, saveSettingsDebounced, substituteParams } from '../../../script.js';
+import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, generateQuietPrompt, is_send_press, normalizeContentText, saveChatDebounced, substituteParams } from '../../../script.js';
 import { eventSource, event_types } from '../../events.js';
 import { is_group_generating } from '../../group-chats.js';
 import {
@@ -10,7 +10,6 @@ import {
     getAgents,
     getEnabledAgents,
     getAgentById,
-    getAgentRegexScripts,
     loadAgents,
     saveAgent,
     deleteAgent,
@@ -23,18 +22,17 @@ import {
     DEFAULT_AGENT_MAX_TOKENS,
     MAX_AGENT_MAX_TOKENS,
     getGlobalSettings,
+    getAutoSeededTemplateIds,
     initializeScopedAgentEnableState,
     captureScopedEnableState,
+    persistAgentGlobalSettings,
+    restoreAutoSeededTemplateIds,
     restoreScopedEnableState,
     isAgentEnabledForCurrentScope,
-    LEGACY_AGENT_MAX_TOKENS,
     getAgentChatScopeLabel,
-    getPromptTransformMode,
     isTrackerFixAgent,
     isPathfinderSubmoduleEnabled,
     findTemplateForAgentSnapshot,
-    getBundledAgentLatestTemplatePlan,
-    getRedundantBundledAgentDuplicateIds,
     reconcileScopedEnabledAgentIdsFromLegacyFlags,
     resolveConnectionProfileForRequest,
     setAgentEnabledForCurrentScope,
@@ -45,9 +43,6 @@ import {
     getCompanionConfig,
     loadBuiltinGroups,
     loadCustomGroups,
-    applyCompanionContextAccessDefaults,
-    applyCompanionPanelDisplayDefault,
-    applyTrackerCompanionAutoLoopDefaults,
     convertAgentExecution,
     isCompanionAgent,
     isToolAgent,
@@ -82,7 +77,12 @@ import {
 } from './regex-scripts.js';
 import { initPathfinder, teardownPathfinder } from './pathfinder-init.js';
 import { openPathfinderSettings, closePathfinderSettings, canClosePathfinderSettings, cancelPathfinderSummary, refreshPathfinderSettings, isPathfinderAgent } from './pathfinder-settings-ui.js';
-import { getPathfinderToolDefinitions } from './pathfinder/tool-definitions.js';
+import {
+    DEFAULT_LENGTH_TARGET,
+    DEFAULT_TARGET_LANGUAGE,
+    LENGTH_TRIMMER_TEMPLATE_ID,
+    TRANSLATOR_TEMPLATE_ID,
+} from './agent-prompt-context.js';
 import { buildFallbackPromptText, extractProfileResponseText } from './llm-utils.js';
 import { appendHelperPrefillMessages } from '../helper-prefill.js';
 import {
@@ -92,7 +92,22 @@ import {
 import { collectRecentCompanionResults, getCompanionResults, initCompanionRunner, getLatestValidCompanionMessageIndex, runTrackerCompanionsOnMessage, runCompanionsOnMessage, COMPANION_RESULTS_UPDATED_EVENT, syncCompanionChatHistoryConfig } from './companion/companion-runner.js';
 import { resolveCompanionContentMacros } from './companion/companion-macros.js';
 import { createAgentSettingsControls } from './settings-controls.js';
-import { getCompanionReferenceIds } from './companion/companion-shared.js';
+import {
+    CHATROOM_TEMPLATE_ID,
+    DIRECTORS_COMMENTARY_TEMPLATE_ID,
+    PLOT_COMPASS_TEMPLATE_ID,
+    getActiveChatroomCharacterAvatarKeys,
+    getChatroomCustomStylesSetting,
+    getCompanionReferenceIds,
+    getDirectorCustomVoicesSetting,
+    normalizeChatroomCustomStyleName,
+    normalizeChatroomExtraCharacterAvatars,
+    normalizeChatroomStyle,
+    normalizeDirectorCommentaryVoice,
+    normalizeDirectorCustomVoiceName,
+    parseChatroomCustomStyles,
+    parseDirectorCustomVoices,
+} from './companion/companion-shared.js';
 import { initCompanionCardUi, updateCompanionButtonVisibility } from './companion/companion-ui.js';
 import {
     configureCompanionDashboard,
@@ -123,16 +138,15 @@ import {
     getDefaultBundledTemplates as getCatalogueDefaultBundledTemplates,
     hasMatchingAgentSnapshot as hasCatalogueMatchingAgentSnapshot,
     HIDDEN_TEMPLATE_BROWSER_IDS,
-    isBundledRegexPostDefaultTemplate,
-    isRemovedBundledAgent,
     mergeTemplateDefaults as mergeCatalogueTemplateDefaults,
     REMOVED_BUNDLED_TEMPLATE_IDS,
     resetBundledAgents,
-    shouldUseTrackerPromptPassDefaults,
     listAgentEntries,
     materialise,
+    migratePathfinderAgentTools,
     duplicate,
     restoreDefault,
+    syncBundledAgents,
     turnOnGroup,
 } from './catalogue.js';
 
@@ -148,7 +162,6 @@ let templatesLoadPromise = null;
 // After a failed load the render-driven path waits for this time before it loads again; a user action that calls loadTemplates() is not held back.
 const TEMPLATES_RENDER_RETRY_DELAY_MS = 30_000;
 let templatesRenderRetryAt = 0;
-let autoSeededTemplateIds = new Set();
 let bundledAgentsReconciled = false;
 let bundledAgentsReconcilePromise = null;
 let consumedInitialSettingsSnapshot = false;
@@ -198,143 +211,6 @@ const REMOVED_BUNDLED_GROUP_IDS = new Set([
     'grp-pura-director',
 ]);
 
-const CHATROOM_TEMPLATE_ID = 'tpl-chatroom-companion';
-const DIRECTORS_COMMENTARY_TEMPLATE_ID = 'tpl-directors-commentary-companion';
-const PLOT_COMPASS_TEMPLATE_ID = 'tpl-plot-compass-companion';
-const LEVEL_UP_COMPANION_TEMPLATE_ID = 'tpl-level-up-companion';
-const USER_BASED_STATS_TEMPLATE_ID = 'tpl-user-based-stats-generator';
-const CHATROOM_CUSTOM_STYLE_VALUE = 'custom';
-const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
-const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
-const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
-const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
-const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
-const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
-const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
-const LEVEL_UP_STATS_CONTEXT_LINKS_VERSION = 2;
-const CHATROOM_STYLE_VALUES = Object.freeze([
-    'mixed',
-    'in-world',
-    'discord/twitch',
-    'twitter/x',
-    'reddit',
-    'ao3/wattpad',
-    'newsroom',
-    'thread-board/4chan',
-    'infomercial',
-    CHATROOM_CUSTOM_STYLE_VALUE,
-]);
-const DIRECTOR_COMMENTARY_VOICE_VALUES = Object.freeze([
-    'active',
-    'conspiratorial-absurdity',
-    'bureaucratic-irony',
-    'cosmic-playbook',
-    'beige-undercurrents',
-    'gossipy-voyeurism',
-    'cruel-realism',
-    'solemn-witness',
-    'grand-satirical-stage',
-    'randomised',
-    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
-]);
-const BUNDLED_PROMPT_TRANSFORM_IMPERSONATE_TEMPLATE_IDS = new Set([
-    'tpl-prose-polisher',
-]);
-const CYOA_CHOICES_TEMPLATE_ID = 'tpl-cyoa-choices';
-const CYOA_CHOICES_EMPTY_ROW_CLEANUP_SCRIPT_ID = '9fa2958c-215f-4fef-9a3e-804c0846f4fb';
-
-function normalizeChatroomStyle(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return CHATROOM_STYLE_VALUES.includes(normalized) ? normalized : 'mixed';
-}
-
-function normalizeChatroomCustomStyles(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
-}
-
-function normalizeChatroomCustomStyleName(value = '') {
-    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
-}
-
-function parseChatroomCustomStyles(value = '') {
-    const seenNames = new Set();
-    return normalizeChatroomCustomStyles(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getChatroomCustomStylesSetting(settings = {}) {
-    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
-    if (customStyles) return customStyles;
-
-    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
-    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
-}
-
-function normalizeChatroomExtraCharacterAvatars(value = []) {
-    const rawValues = Array.isArray(value)
-        ? value
-        : String(value ?? '').split(/[\n,]/);
-    const seenAvatars = new Set();
-    const avatars = [];
-
-    for (const rawValue of rawValues) {
-        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
-        const key = avatar.toLowerCase();
-        if (!avatar || seenAvatars.has(key)) continue;
-
-        seenAvatars.add(key);
-        avatars.push(avatar);
-        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
-    }
-
-    return avatars;
-}
-
-function getActiveChatroomCharacterAvatars(context = getContext()) {
-    const activeAvatars = new Set();
-    const characters = Array.isArray(context?.characters) ? context.characters : [];
-
-    if (context?.groupId) {
-        const activeGroup = Array.isArray(context?.groups)
-            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
-            : null;
-        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
-        for (const avatar of members) {
-            const value = String(avatar ?? '').trim();
-            if (value) activeAvatars.add(value.toLowerCase());
-        }
-        return activeAvatars;
-    }
-
-    const characterIndex = Number(context?.characterId);
-    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
-        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
-    }
-
-    return activeAvatars;
-}
-
 function getChatroomCharacterOptionLabel(character = {}, index = 0) {
     const name = String(character?.name || character?.data?.name || '').trim();
     const avatar = String(character?.avatar ?? '').trim();
@@ -346,7 +222,7 @@ function getChatroomCharacterOptionLabel(character = {}, index = 0) {
 function getChatroomSelectableCharacters() {
     const context = getContext();
     const characters = Array.isArray(context?.characters) ? context.characters : [];
-    const activeAvatars = getActiveChatroomCharacterAvatars(context);
+    const activeAvatars = getActiveChatroomCharacterAvatarKeys(context);
     const seenAvatars = new Set();
 
     return characters
@@ -363,25 +239,6 @@ function getChatroomSelectableCharacters() {
         })
         .filter(Boolean)
         .sort((a, b) => a.label.localeCompare(b.label));
-}
-
-function normalizeCompanionBatchAgentIds(value = []) {
-    const rawValues = Array.isArray(value)
-        ? value
-        : String(value ?? '').split(/[\n,]/);
-    const seenIds = new Set();
-    const ids = [];
-
-    for (const rawValue of rawValues) {
-        const id = String(rawValue ?? '').trim().slice(0, 128);
-        const key = id.toLowerCase();
-        if (!id || seenIds.has(key)) continue;
-
-        seenIds.add(key);
-        ids.push(id);
-    }
-
-    return ids;
 }
 
 function getCompanionAgentOptionLabel(agent) {
@@ -401,52 +258,6 @@ function getAgentEditorCompanionOptions(id, enabledOnly = false, selectedIds = [
         });
 }
 
-
-function normalizeDirectorCommentaryVoice(value = '') {
-    const normalized = String(value ?? '').trim().toLowerCase();
-    return DIRECTOR_COMMENTARY_VOICE_VALUES.includes(normalized) ? normalized : 'active';
-}
-
-function normalizeDirectorCustomVoices(value = '') {
-    return String(value ?? '')
-        .replace(/\r\n?/g, '\n')
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .join('\n')
-        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
-}
-
-function normalizeDirectorCustomVoiceName(value = '') {
-    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
-}
-
-function parseDirectorCustomVoices(value = '') {
-    const seenNames = new Set();
-    return normalizeDirectorCustomVoices(value)
-        .split('\n')
-        .map(line => {
-            const separatorIndex = line.indexOf(':');
-            if (separatorIndex <= 0) return null;
-
-            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
-            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
-            const normalizedName = name.toLowerCase();
-
-            if (!name || !prompt || seenNames.has(normalizedName)) return null;
-            seenNames.add(normalizedName);
-            return { name, prompt };
-        })
-        .filter(Boolean);
-}
-
-function getDirectorCustomVoicesSetting(settings = {}) {
-    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
-    if (customVoices) return customVoices;
-
-    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
-    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
-}
 
 // SillyBunny: the detail uses the same library migrations and parsers as the retained editor.
 function agentEditorTemplateSettings(agent) {
@@ -471,6 +282,10 @@ function agentEditorTemplateSettings(agent) {
         delete settings.directorCommentaryCustomVoice;
     } else if (agent.sourceTemplateId === PLOT_COMPASS_TEMPLATE_ID) {
         settings.plotCompassObjective = String(settings.plotCompassObjective ?? '').trim();
+    } else if (agent.sourceTemplateId === LENGTH_TRIMMER_TEMPLATE_ID) {
+        settings.lengthTarget = String(settings.lengthTarget ?? '').trim() || DEFAULT_LENGTH_TARGET;
+    } else if (agent.sourceTemplateId === TRANSLATOR_TEMPLATE_ID) {
+        settings.targetLanguage = String(settings.targetLanguage ?? '').trim() || DEFAULT_TARGET_LANGUAGE;
     }
     return settings;
 }
@@ -491,16 +306,6 @@ function getTemplateAssetUrl(filename) {
     return `/scripts/extensions/${MODULE_NAME}/templates/${filename}?v=${encodeURIComponent(CLIENT_VERSION || 'dev')}`;
 }
 
-function persistExtensionState() {
-    extension_settings.inChatAgents = {
-        ...(extension_settings.inChatAgents ?? {}),
-        globalSettings: structuredClone(getGlobalSettings()),
-        autoSeededTemplateIds: [...autoSeededTemplateIds],
-    };
-    delete extension_settings.inChatAgents.groups;
-    saveSettingsDebounced();
-}
-
 function getCatalogueContext() {
     return {
         templates,
@@ -509,9 +314,18 @@ function getCatalogueContext() {
         saveAgent,
         initializeScopedAgentEnableState,
         setAgentEnabledForCurrentScope,
-        persistState: persistExtensionState,
-        autoSeededTemplateIds,
+        persistState: persistAgentGlobalSettings,
+        autoSeededTemplateIds: getAutoSeededTemplateIds(),
         t,
+    };
+}
+
+// The getters keep the steps current: loadTemplates replaces both variables, and a step reads them when it runs.
+function getBundledAgentSyncContext() {
+    return {
+        get templates() { return templates; },
+        get regexBundles() { return templateRegexBundles; },
+        persistState: persistAgentGlobalSettings,
     };
 }
 
@@ -556,7 +370,7 @@ async function setAgentListEntryEnabled(entry, enabled) {
         Object.assign(settings, previousScopeState);
         throw error;
     }
-    persistExtensionState();
+    persistAgentGlobalSettings();
     refreshRegexSnapshotsForAgent(saved.id);
     syncToolAgentRegistrations();
     renderAgentList();
@@ -790,7 +604,7 @@ async function registerAgentListUi(settingsStore, settingsFields) {
         setGlobalEnabled: enabled => {
             setGlobalSettings({ enabled });
             if (!enabled) cancelPathfinderSummary();
-            persistExtensionState();
+            persistAgentGlobalSettings();
             syncToolAgentRegistrations();
             renderAgentList();
         },
@@ -1039,15 +853,6 @@ async function editAgentListProperties(keys, options) {
     }
 }
 
-function restoreAutoSeededTemplateIds(savedState) {
-    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
-    autoSeededTemplateIds = new Set(
-        rawIds
-            .map(id => String(id ?? '').trim())
-            .filter(Boolean),
-    );
-}
-
 function getLastAssistantMessageIndex() {
     return chat.findLastIndex(message => message && !message.is_user && !message.is_system);
 }
@@ -1257,120 +1062,6 @@ function populateSeparateRecentChatsToggle() {
     $('#ica--separateRecentChats').prop('checked', Boolean(getGlobalSettings().separateRecentChats));
 }
 
-const TRACKER_COMPANION_AUTO_LOOP_VERSION = 4;
-
-async function migrateTrackerCompanionsToAutoLoop() {
-    const settings = getGlobalSettings();
-    const appliedVersion = Number(settings.trackerCompanionAutoLoopVersion ?? (settings.trackerCompanionAutoLoopApplied ? 1 : 0)) || 0;
-    if (appliedVersion >= TRACKER_COMPANION_AUTO_LOOP_VERSION) {
-        return 0;
-    }
-
-    let migrated = 0;
-    for (const agent of getAgents()) {
-        const contextChanged = applyCompanionContextAccessDefaults(agent);
-        const displayChanged = applyCompanionPanelDisplayDefault(agent);
-        const loopChanged = applyTrackerCompanionAutoLoopDefaults(agent);
-        if (contextChanged || displayChanged || loopChanged) {
-            await saveAgent(agent);
-            migrated++;
-        }
-    }
-
-    setGlobalSettings({
-        trackerCompanionAutoLoopApplied: true,
-        trackerCompanionAutoLoopVersion: TRACKER_COMPANION_AUTO_LOOP_VERSION,
-    });
-    persistExtensionState();
-    return migrated;
-}
-
-function getLevelUpStatsContextRecipientTemplateId(agent) {
-    const templateId = String(agent?.sourceTemplateId || agent?.id || '').trim();
-    if (templateId === LEVEL_UP_COMPANION_TEMPLATE_ID) {
-        return USER_BASED_STATS_TEMPLATE_ID;
-    }
-
-    if (templateId === USER_BASED_STATS_TEMPLATE_ID) {
-        return LEVEL_UP_COMPANION_TEMPLATE_ID;
-    }
-
-    return '';
-}
-
-function applyLevelUpStatsContextLinkDefault(agent) {
-    const recipientTemplateId = getLevelUpStatsContextRecipientTemplateId(agent);
-    if (!recipientTemplateId || !isCompanionAgent(agent)) {
-        return false;
-    }
-
-    const companion = getCompanionConfig(agent);
-    const recipientIds = normalizeCompanionBatchAgentIds(companion.contextRecipientAgentIds);
-    const dependencyIds = normalizeCompanionBatchAgentIds(companion.dependencies);
-    const templateId = String(agent?.sourceTemplateId || agent?.id || '').trim();
-    const recipientKey = recipientTemplateId.toLowerCase();
-    let changed = false;
-
-    if (!recipientIds.some(id => id.toLowerCase() === recipientKey)) {
-        recipientIds.push(recipientTemplateId);
-        changed = true;
-    }
-
-    if (!companion.sendContextToCompanions) {
-        companion.sendContextToCompanions = true;
-        changed = true;
-    }
-
-    if (templateId === USER_BASED_STATS_TEMPLATE_ID) {
-        const dependencyKey = LEVEL_UP_COMPANION_TEMPLATE_ID.toLowerCase();
-        if (!dependencyIds.some(id => id.toLowerCase() === dependencyKey)) {
-            dependencyIds.push(LEVEL_UP_COMPANION_TEMPLATE_ID);
-            changed = true;
-        }
-
-        if (!companion.waitForDependencies) {
-            companion.waitForDependencies = true;
-            changed = true;
-        }
-    }
-
-    if (!changed) {
-        return false;
-    }
-
-    agent.companion = {
-        ...(agent.companion || {}),
-        ...companion,
-        sendContextToCompanions: true,
-        contextRecipientAgentIds: recipientIds,
-        dependencies: dependencyIds,
-        waitForDependencies: templateId === USER_BASED_STATS_TEMPLATE_ID ? true : companion.waitForDependencies,
-    };
-    return true;
-}
-
-async function migrateLevelUpStatsContextLinks() {
-    const settings = getGlobalSettings();
-    const appliedVersion = Number(settings.levelUpStatsContextLinksVersion ?? 0) || 0;
-    if (appliedVersion >= LEVEL_UP_STATS_CONTEXT_LINKS_VERSION) {
-        return 0;
-    }
-
-    let migrated = 0;
-    for (const agent of getAgents()) {
-        if (applyLevelUpStatsContextLinkDefault(agent)) {
-            await saveAgent(agent);
-            migrated++;
-        }
-    }
-
-    setGlobalSettings({
-        levelUpStatsContextLinksVersion: LEVEL_UP_STATS_CONTEXT_LINKS_VERSION,
-    });
-    persistExtensionState();
-    return migrated;
-}
-
 async function applyAgentExecutionConversion(agent, targetExecution) {
     const movesToCustom = targetExecution === 'inline' && agent.category === 'companion';
     if (!convertAgentExecution(agent, targetExecution)) {
@@ -1413,10 +1104,6 @@ function getDefaultBundledTemplates() {
 
 function getVisibleInChatAgents(agentList = getAgents()) {
     return agentList.filter(agent => !isPathfinderAgent(agent));
-}
-
-function getTemplateRegexCount(template) {
-    return Array.isArray(template?.regexScripts) ? template.regexScripts.length : 0;
 }
 
 
@@ -1533,7 +1220,7 @@ async function updateAgentFromSourceTemplate(agent) {
     const templateVersion = getTemplateVersionValue(template);
     // SillyBunny: template updates use an explicit affirmative action label.
     const result = await new Popup(
-        `Update "${escapeHtml(agent.name || template.name)}" from template v${escapeHtml(agentVersion)} to v${escapeHtml(templateVersion)}? Enabled state, quick toggle pin, order, and profile overrides will be kept.`,
+        `Update "${escapeHtml(agent.name || template.name)}" from template v${escapeHtml(agentVersion)} to v${escapeHtml(templateVersion)}? Enabled state, quick toggle pin, order, profile overrides, and settings will be kept.`,
         POPUP_TYPE.CONFIRM,
         '',
         { tier: 'alert', title: t`Update Agent`, okButton: t`Update` },
@@ -1564,7 +1251,7 @@ async function updateAllAgentsFromSourceTemplates() {
         .join('');
     // SillyBunny: bulk template updates use an explicit affirmative action label.
     const result = await new Popup(
-        `Update ${outdatedAgents.length} agent(s) to their latest templates? Enabled state, quick toggle pin, order, and profile overrides will be kept.<ul class="ica--update-all-list">${names}</ul>`,
+        `Update ${outdatedAgents.length} agent(s) to their latest templates? Enabled state, quick toggle pin, order, profile overrides, and settings will be kept.<ul class="ica--update-all-list">${names}</ul>`,
         POPUP_TYPE.CONFIRM,
         '',
         { tier: 'alert', allowVerticalScrolling: true, title: t`Update All Agents`, okButton: t`Update` },
@@ -1593,77 +1280,6 @@ globalThis.SillyBunnyAgents = Object.assign(globalThis.SillyBunnyAgents || {}, {
     getEnabledAgents,
 });
 
-function shouldMigratePathfinderAgentTools(agent, template) {
-    if (!template) {
-        return false;
-    }
-
-    if (String(template?.id ?? '').trim() !== 'tpl-pathfinder') {
-        return false;
-    }
-
-    const templateTools = Array.isArray(template?.tools) ? template.tools : [];
-    const agentTools = Array.isArray(agent?.tools) ? agent.tools : [];
-    const agentToolNames = new Set(agentTools.map(tool => tool?.name).filter(Boolean));
-    const expectedToolNames = new Set([...templateTools, ...getPathfinderToolDefinitions()].map(tool => tool?.name).filter(Boolean));
-    const toolStates = agent?.settings?.toolStates;
-    const hasAllToolStates = toolStates && typeof toolStates === 'object' && [...expectedToolNames].every(name => Object.hasOwn(toolStates, name));
-
-    return expectedToolNames.size > 0 && ([...expectedToolNames].some(name => !agentToolNames.has(name)) || !hasAllToolStates);
-}
-
-function getDefaultPathfinderTools(template) {
-    const toolsByName = new Map();
-    const templateTools = Array.isArray(template?.tools) ? template.tools : [];
-    for (const tool of [...templateTools, ...getPathfinderToolDefinitions()]) {
-        if (tool?.name && !toolsByName.has(tool.name)) {
-            toolsByName.set(tool.name, tool);
-        }
-    }
-
-    return [...toolsByName.values()];
-}
-
-async function migratePathfinderAgentToolsFromTemplate() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        const template = findTemplateForAgent(agent);
-        if (!shouldMigratePathfinderAgentTools(agent, template)) {
-            continue;
-        }
-
-        const existingTools = Array.isArray(agent.tools) ? agent.tools : [];
-        const existingToolNames = new Set(existingTools.map(tool => tool?.name).filter(Boolean));
-        const defaultTools = getDefaultPathfinderTools(template);
-        const missingTools = defaultTools
-            .filter(tool => tool?.name && !existingToolNames.has(tool.name))
-            .map(tool => structuredClone(tool));
-        const toolStates = { ...(agent.settings?.toolStates || {}) };
-        for (const tool of [...existingTools, ...missingTools]) {
-            if (!tool?.name || Object.hasOwn(toolStates, tool.name)) {
-                continue;
-            }
-            toolStates[tool.name] = tool.enabled !== false;
-        }
-
-        agent.tools = [...existingTools, ...missingTools];
-        agent.settings = {
-            ...(agent.settings || {}),
-            toolStates,
-        };
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-function shouldSkipBundledTemplateMigrations(agent) {
-    return Boolean(agent?.phaseLocked);
-}
-
 function lockBundledAgentCustomization(agent, template = null) {
     const linkedTemplate = template ?? findTemplateForAgent(agent);
     const templateId = String(linkedTemplate?.id ?? agent?.sourceTemplateId ?? '').trim();
@@ -1674,335 +1290,6 @@ function lockBundledAgentCustomization(agent, template = null) {
     agent.sourceTemplateId = templateId;
     agent.phaseLocked = true;
     return true;
-}
-
-function shouldMigrateBundledRegex(agent) {
-    if (!agent || shouldSkipBundledTemplateMigrations(agent) || getAgentRegexScripts(agent).length > 0) {
-        return false;
-    }
-
-    const template = findTemplateForAgent(agent);
-    return Boolean(template && getTemplateRegexCount(template) > 0);
-}
-
-async function migrateBundledRegexScriptsToSavedAgents() {
-    for (const agent of getAgents()) {
-        if (!shouldMigrateBundledRegex(agent)) {
-            continue;
-        }
-
-        const template = findTemplateForAgent(agent);
-        if (!template) {
-            continue;
-        }
-
-        agent.regexScripts = structuredClone(template.regexScripts);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
-    }
-}
-
-function hasCyoaChoiceEmptyRowCleanup(agent) {
-    return getAgentRegexScripts(agent).some(script =>
-        script.id === CYOA_CHOICES_EMPTY_ROW_CLEANUP_SCRIPT_ID
-        || String(script.scriptName ?? '').trim().toLowerCase() === 'remove empty choice rows',
-    );
-}
-
-function shouldMigrateCyoaChoiceRegexCleanup(agent, template) {
-    if (!template || shouldSkipBundledTemplateMigrations(agent)) {
-        return false;
-    }
-
-    if (String(template?.id ?? '').trim() !== CYOA_CHOICES_TEMPLATE_ID) {
-        return false;
-    }
-
-    if (String(agent?.name ?? '').trim() !== String(template?.name ?? '').trim()) {
-        return false;
-    }
-
-    if (String(agent?.prompt ?? '').trim() !== String(template?.prompt ?? '').trim()) {
-        return false;
-    }
-
-    return !hasCyoaChoiceEmptyRowCleanup(agent);
-}
-
-async function migrateCyoaChoiceRegexCleanupToSavedAgents() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        const template = findTemplateForAgent(agent);
-        if (!shouldMigrateCyoaChoiceRegexCleanup(agent, template)) {
-            continue;
-        }
-
-        agent.regexScripts = structuredClone(template.regexScripts);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-async function migrateBundledTemplateMetadataToSavedAgents() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        if (shouldSkipBundledTemplateMigrations(agent)) {
-            continue;
-        }
-
-        const template = findTemplateForAgent(agent);
-        if (!template) {
-            continue;
-        }
-
-        const desiredTemplate = mergeTemplateDefaults(template);
-        const desiredAuthor = typeof desiredTemplate.author === 'string' ? desiredTemplate.author : '';
-        const currentAuthor = typeof agent.author === 'string' ? agent.author : '';
-
-        if (currentAuthor === desiredAuthor) {
-            continue;
-        }
-
-        agent.author = desiredAuthor;
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-function shouldMigrateBundledTrackerPromptPass(agent, template) {
-    if (!template || !shouldUseTrackerPromptPassDefaults(template)) {
-        return false;
-    }
-
-    if (shouldSkipBundledTemplateMigrations(agent)) {
-        return false;
-    }
-
-    if (String(agent?.name ?? '').trim() !== String(template?.name ?? '').trim()) {
-        return false;
-    }
-
-    if (String(agent?.prompt ?? '').trim() !== String(template?.prompt ?? '').trim()) {
-        return false;
-    }
-
-    const mergedDefaults = mergeTemplateDefaults(template);
-    const desiredPhase = mergedDefaults.phase ?? 'pre';
-    const desiredRole = mergedDefaults.injection?.role ?? 1;
-    const desiredPromptTransformEnabled = Boolean(mergedDefaults.postProcess?.promptTransformEnabled);
-    const desiredPromptTransformMode = mergedDefaults.postProcess?.promptTransformMode === 'append' ? 'append' : 'rewrite';
-    return String(agent?.phase ?? '') !== desiredPhase
-        || Number(agent?.injection?.role ?? 0) !== desiredRole
-        || Boolean(agent?.postProcess?.promptTransformEnabled) !== desiredPromptTransformEnabled
-        || (agent?.postProcess?.promptTransformMode ?? 'rewrite') !== desiredPromptTransformMode;
-}
-
-async function migrateBundledTrackerPromptPassesToSavedAgents() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        const template = findTemplateForAgent(agent);
-        if (!shouldMigrateBundledTrackerPromptPass(agent, template)) {
-            continue;
-        }
-
-        const mergedTemplate = mergeTemplateDefaults(template);
-        agent.phase = String(mergedTemplate.phase ?? 'pre');
-        agent.injection.role = Number(mergedTemplate.injection?.role ?? 1);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        agent.postProcess.promptTransformEnabled = Boolean(mergedTemplate.postProcess?.promptTransformEnabled);
-        agent.postProcess.promptTransformShowNotifications = Object.hasOwn(mergedTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
-            ? Boolean(mergedTemplate.postProcess?.promptTransformShowNotifications)
-            : true;
-        agent.postProcess.promptTransformMode = mergedTemplate.postProcess?.promptTransformMode === 'append' ? 'append' : 'rewrite';
-        agent.postProcess.promptTransformMaxTokens = Number(mergedTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS;
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-function shouldMigrateBundledRegexPostDefaults(agent, template) {
-    if (!template) {
-        return false;
-    }
-
-    if (shouldSkipBundledTemplateMigrations(agent)) {
-        return false;
-    }
-
-    const desiredTemplate = mergeTemplateDefaults(template);
-    if (!isBundledRegexPostDefaultTemplate(desiredTemplate, desiredTemplate.regexScripts)) {
-        return false;
-    }
-
-    if (String(agent?.name ?? '').trim() !== String(template?.name ?? '').trim()) {
-        return false;
-    }
-
-    if (String(agent?.prompt ?? '').trim() !== String(template?.prompt ?? '').trim()) {
-        return false;
-    }
-
-    if (String(agent?.phase ?? '') !== String(desiredTemplate?.phase ?? 'post')) {
-        return true;
-    }
-
-    if (!desiredTemplate?.postProcess?.promptTransformEnabled) {
-        return false;
-    }
-
-    if (!agent?.postProcess?.promptTransformEnabled) {
-        return true;
-    }
-
-    return getPromptTransformMode(agent) !== getPromptTransformMode(desiredTemplate);
-}
-
-function shouldMigrateBundledPromptTransformImpersonate(agent, template) {
-    if (!template) {
-        return false;
-    }
-
-    if (shouldSkipBundledTemplateMigrations(agent)) {
-        return false;
-    }
-
-    const templateId = String(template?.id ?? '').trim();
-    if (!BUNDLED_PROMPT_TRANSFORM_IMPERSONATE_TEMPLATE_IDS.has(templateId)) {
-        return false;
-    }
-
-    if (String(agent?.name ?? '').trim() !== String(template?.name ?? '').trim()) {
-        return false;
-    }
-
-    if (String(agent?.prompt ?? '').trim() !== String(template?.prompt ?? '').trim()) {
-        return false;
-    }
-
-    const desiredTemplate = mergeTemplateDefaults(template);
-    const desiredRunOnImpersonate = Boolean(desiredTemplate?.conditions?.runOnImpersonate);
-    return Boolean(agent?.conditions?.runOnImpersonate) !== desiredRunOnImpersonate;
-}
-
-async function migrateBundledPromptTransformImpersonateToSavedAgents() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        const template = findTemplateForAgent(agent);
-        if (!shouldMigrateBundledPromptTransformImpersonate(agent, template)) {
-            continue;
-        }
-
-        const desiredTemplate = mergeTemplateDefaults(template);
-        agent.conditions.runOnImpersonate = Boolean(desiredTemplate?.conditions?.runOnImpersonate);
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-async function migrateBundledRegexPostDefaultsToSavedAgents() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        const template = findTemplateForAgent(agent);
-        if (!shouldMigrateBundledRegexPostDefaults(agent, template)) {
-            continue;
-        }
-
-        const desiredTemplate = mergeTemplateDefaults(template);
-        agent.phase = String(desiredTemplate.phase ?? 'post');
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-
-        if (desiredTemplate?.postProcess?.promptTransformEnabled) {
-            agent.postProcess.promptTransformEnabled = true;
-            agent.postProcess.promptTransformShowNotifications = Object.hasOwn(desiredTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
-                ? Boolean(desiredTemplate.postProcess.promptTransformShowNotifications)
-                : true;
-            agent.postProcess.promptTransformMode = getPromptTransformMode(desiredTemplate);
-            agent.postProcess.promptTransformMaxTokens = Number(desiredTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS;
-        }
-
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-async function migrateLegacyPromptTransformMaxTokens() {
-    let migratedCount = 0;
-
-    for (const agent of getAgents()) {
-        if (shouldSkipBundledTemplateMigrations(agent)) {
-            continue;
-        }
-
-        const currentValue = Number(agent?.postProcess?.promptTransformMaxTokens);
-        if (currentValue !== LEGACY_AGENT_MAX_TOKENS) {
-            continue;
-        }
-
-        agent.postProcess.promptTransformMaxTokens = DEFAULT_AGENT_MAX_TOKENS;
-        await saveAgent(agent);
-        migratedCount++;
-    }
-
-    return migratedCount;
-}
-
-async function removeRedundantBundledAgentDuplicates() {
-    const redundantIds = getRedundantBundledAgentDuplicateIds(getAgents(), templates);
-
-    for (const agentId of redundantIds) {
-        await deleteAgent(agentId);
-    }
-
-    return redundantIds.length;
-}
-
-async function refreshBundledAgentsFromLatestTemplates() {
-    const { updates, redundantIds } = getBundledAgentLatestTemplatePlan(getAgents(), templates);
-
-    for (const agentId of redundantIds) {
-        await deleteAgent(agentId);
-    }
-
-    for (const update of updates) {
-        await saveAgent(update.agent);
-    }
-
-    return {
-        updatedCount: updates.length,
-        removedCount: redundantIds.length,
-    };
-}
-
-async function purgeRemovedBundledAgents() {
-    let removedCount = 0;
-
-    for (const agent of [...getAgents()]) {
-        if (!isRemovedBundledAgent(agent)) {
-            continue;
-        }
-
-        await deleteAgent(agent.id);
-        removedCount++;
-    }
-
-    return removedCount;
 }
 
 async function loadCustomGroupsFromServer() {
@@ -2650,7 +1937,7 @@ function buildTrackerHtmlPreviewNode(generatedKit, sampleText) {
 
     if (previewFrame) {
         previewFrame.innerHTML = hasRenderedPreview
-            ? renderedOutput
+            ? DOMPurify.sanitize(renderedOutput)
             : `<pre class="ica--tracker-preview-source">${escapeHtml(sampleOutput || '(empty tracker sample)')}</pre>`;
     }
 
@@ -3648,6 +2935,27 @@ async function resetBundledAgentsFromSettings() {
     return result;
 }
 
+const BUNDLED_AGENT_SYNC_TOASTS = {
+    latestTemplateUpdates: count => `Updated ${count} bundled agent${count !== 1 ? 's' : ''} to the latest template defaults`,
+    latestTemplateDuplicates: count => `Removed ${count} redundant bundled agent duplicate${count !== 1 ? 's' : ''}`,
+    cyoaChoiceRegex: count => `Updated ${count} bundled CYOA choice regex script${count !== 1 ? 's' : ''}`,
+    templateCredits: count => `Updated ${count} bundled agent credit${count !== 1 ? 's' : ''}`,
+    trackerPromptPass: count => `Updated ${count} bundled tracker agent(s) to pre-generation defaults`,
+    regexPostDefaults: count => `Updated ${count} bundled regex agent(s) to post-generation defaults`,
+    pathfinderTools: count => `Updated ${count} Pathfinder agent(s) with default tool toggles`,
+    promptTransformImpersonate: count => `Updated ${count} bundled prompt pass agent(s) for impersonations`,
+    promptTransformTokens: count => `Updated ${count} agent(s) to the new 8192 prompt transform token default`,
+    removedBundledAgents: count => `Removed ${count} bundled agent(s) from the default catalog`,
+    redundantDuplicates: count => `Removed ${count} redundant bundled agent duplicate(s)`,
+    trackerAutoLoop: count => `${count} tracker companion(s) now run automatically with their own prompt, feed state back into context, and show in the Tracker panel`,
+};
+
+function announceBundledAgentSync(step, count) {
+    if (count > 0 && BUNDLED_AGENT_SYNC_TOASTS[step]) {
+        toastr.success(BUNDLED_AGENT_SYNC_TOASTS[step](count));
+    }
+}
+
 async function reconcileBundledAgentsOnce() {
     if (bundledAgentsReconciled) {
         return;
@@ -3661,77 +2969,23 @@ async function reconcileBundledAgentsOnce() {
         // and the others still run, so a boot with a failed load saves the same as before the templates were loaded lazily.
         await loadTemplates();
 
-        await ensureDefaultBundledAgents();
-        const latestBundledAgentMigration = await refreshBundledAgentsFromLatestTemplates();
-        if (latestBundledAgentMigration.updatedCount > 0) {
-            toastr.success(`Updated ${latestBundledAgentMigration.updatedCount} bundled agent${latestBundledAgentMigration.updatedCount !== 1 ? 's' : ''} to the latest template defaults`);
-        }
-        if (latestBundledAgentMigration.removedCount > 0) {
-            toastr.success(`Removed ${latestBundledAgentMigration.removedCount} redundant bundled agent duplicate${latestBundledAgentMigration.removedCount !== 1 ? 's' : ''}`);
-        }
-
-        await migrateBundledRegexScriptsToSavedAgents();
-        const migratedCyoaChoiceRegexCount = await migrateCyoaChoiceRegexCleanupToSavedAgents();
-        if (migratedCyoaChoiceRegexCount > 0) {
-            toastr.success(`Updated ${migratedCyoaChoiceRegexCount} bundled CYOA choice regex script${migratedCyoaChoiceRegexCount !== 1 ? 's' : ''}`);
-        }
-
-        const migratedTemplateMetadataCount = await migrateBundledTemplateMetadataToSavedAgents();
-        if (migratedTemplateMetadataCount > 0) {
-            toastr.success(`Updated ${migratedTemplateMetadataCount} bundled agent credit${migratedTemplateMetadataCount !== 1 ? 's' : ''}`);
-        }
-
-        const migratedTrackerPromptPassCount = await migrateBundledTrackerPromptPassesToSavedAgents();
-        if (migratedTrackerPromptPassCount > 0) {
-            toastr.success(`Updated ${migratedTrackerPromptPassCount} bundled tracker agent(s) to pre-generation defaults`);
-        }
-
-        const migratedRegexPostDefaultsCount = await migrateBundledRegexPostDefaultsToSavedAgents();
-        if (migratedRegexPostDefaultsCount > 0) {
-            toastr.success(`Updated ${migratedRegexPostDefaultsCount} bundled regex agent(s) to post-generation defaults`);
-        }
-
-        if (isPathfinderSubmoduleEnabled()) {
-            const migratedPathfinderToolCount = await migratePathfinderAgentToolsFromTemplate();
-            if (migratedPathfinderToolCount > 0) {
-                toastr.success(`Updated ${migratedPathfinderToolCount} Pathfinder agent(s) with default tool toggles`);
-            }
-        }
-
-        const migratedPromptTransformImpersonateCount = await migrateBundledPromptTransformImpersonateToSavedAgents();
-        if (migratedPromptTransformImpersonateCount > 0) {
-            toastr.success(`Updated ${migratedPromptTransformImpersonateCount} bundled prompt pass agent(s) for impersonations`);
-        }
-
-        const migratedPromptTransformTokenCount = await migrateLegacyPromptTransformMaxTokens();
-        if (migratedPromptTransformTokenCount > 0) {
-            toastr.success(`Updated ${migratedPromptTransformTokenCount} agent(s) to the new 8192 prompt transform token default`);
-        }
-
-        const removedBundledAgentCount = await purgeRemovedBundledAgents();
-        if (removedBundledAgentCount > 0) {
-            toastr.success(`Removed ${removedBundledAgentCount} bundled agent(s) from the default catalog`);
-        }
-
-        const removedDuplicateCount = await removeRedundantBundledAgentDuplicates();
-        if (removedDuplicateCount > 0) {
-            toastr.success(`Removed ${removedDuplicateCount} redundant bundled agent duplicate(s)`);
-        }
-
-        const migratedTrackerCompanionCount = await migrateTrackerCompanionsToAutoLoop();
-        if (migratedTrackerCompanionCount > 0) {
-            toastr.success(`${migratedTrackerCompanionCount} tracker companion(s) now run automatically with their own prompt, feed state back into context, and show in the Tracker panel`);
-        }
-
-        await migrateLevelUpStatsContextLinks();
-
-        bundledAgentsReconciled = true;
         try {
-            syncToolAgentRegistrations();
-        } catch (err) {
-            console.warn('[InChatAgents] Tool agent sync failed:', err);
+            // Seeding the defaults is not one of the sync steps, so its failure would skip every one of them.
+            try {
+                await ensureDefaultBundledAgents();
+            } catch (error) {
+                console.warn('[InChatAgents] Failed to seed the default bundled agents:', error);
+            }
+            await syncBundledAgents(getBundledAgentSyncContext(), announceBundledAgentSync);
+            bundledAgentsReconciled = true;
+        } finally {
+            try {
+                syncToolAgentRegistrations();
+            } catch (err) {
+                console.warn('[InChatAgents] Tool agent sync failed:', err);
+            }
+            renderAgentList();
         }
-        renderAgentList();
     })().catch((error) => {
         console.warn('[InChatAgents] Failed to reconcile bundled agents:', error);
     }).finally(() => {
@@ -3806,7 +3060,7 @@ async function reconcileBundledAgentsOnce() {
     }
 
     if (savedState && Object.hasOwn(savedState, 'groups')) {
-        persistExtensionState();
+        persistAgentGlobalSettings();
     }
 
     // The reconcile saves agents, so it finishes here, before the Agents surface and the first generation can read them.
@@ -3817,7 +3071,7 @@ async function reconcileBundledAgentsOnce() {
         const initializedScopedAgentState = initializeScopedAgentEnableState();
         const reconciledScopedAgentState = reconcileScopedEnabledAgentIdsFromLegacyFlags();
         if (initializedScopedAgentState || reconciledScopedAgentState) {
-            persistExtensionState();
+            persistAgentGlobalSettings();
         }
     }
 
@@ -3871,12 +3125,12 @@ async function reconcileBundledAgentsOnce() {
     populateGlobalHelperPrefillField();
     $('#ica--connectionProfile').on('change', function () {
         setGlobalSettings({ connectionProfile: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
     });
     $('#ica--companionConnectionProfile').on('change', function () {
         setGlobalSettings({ companionConnectionProfile: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
     });
     // Switching on seeds the per-chat-type lists from the agents' own flags; switching back off puts the saved lists back as
@@ -3894,7 +3148,7 @@ async function reconcileBundledAgentsOnce() {
             restoreScopedEnableState(scopedStateBeforeSeparation.before, scopedStateBeforeSeparation.seeded);
             scopedStateBeforeSeparation = null;
         }
-        persistExtensionState();
+        persistAgentGlobalSettings();
         renderAgentList();
         syncToolAgentRegistrations();
         toastr.info(separated
@@ -3903,26 +3157,23 @@ async function reconcileBundledAgentsOnce() {
     });
     $('#ica--promptTransformShowNotifications').on('change', function () {
         setGlobalSettings({ promptTransformShowNotifications: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--postMainInterceptShowMessageFirst').on('change', function () {
         setGlobalSettings({ postMainInterceptShowMessageFirst: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--pathfinderSubmoduleEnabled').on('change', async function () {
         const enabled = $(this).prop('checked');
         setPathfinderSubmoduleEnabled(enabled);
-        persistExtensionState();
+        persistAgentGlobalSettings();
         populatePathfinderSubmoduleToggle();
 
         if (enabled) {
             try {
                 await loadTemplates();
                 await ensureDefaultBundledAgents();
-                const migratedPathfinderToolCount = await migratePathfinderAgentToolsFromTemplate();
-                if (migratedPathfinderToolCount > 0) {
-                    toastr.success(`Updated ${migratedPathfinderToolCount} Pathfinder agent(s) with default tool toggles`);
-                }
+                announceBundledAgentSync('pathfinderTools', await migratePathfinderAgentTools(getBundledAgentSyncContext()));
                 initPathfinder(getContext());
                 schedulePathfinderExtensionsMount();
                 syncToolAgentRegistrations();
@@ -3941,23 +3192,23 @@ async function reconcileBundledAgentsOnce() {
     });
     $('#ica--appendAgentsExecutionMode').on('change', function () {
         setGlobalSettings({ appendAgentsExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--patchAgentsExecutionMode').on('change', function () {
         setGlobalSettings({ patchAgentsExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--companionExecutionMode').on('change', function () {
         setGlobalSettings({ companionExecutionMode: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--companionConcurrent').on('change', function () {
         setGlobalSettings({ companionConcurrentWithPostGen: $(this).prop('checked') });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     $('#ica--helperPrefillMessages').on('input', function () {
         setGlobalSettings({ helperPrefillMessages: this.value });
-        persistExtensionState();
+        persistAgentGlobalSettings();
     });
     // Refresh profiles when chat changes (profiles may have been added/removed)
     const refreshProfileUi = () => {

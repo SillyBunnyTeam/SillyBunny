@@ -3,7 +3,7 @@ export const CONNECTION_ATTRIBUTE = 'data-sb-connection';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 5000;
 
-export const CONNECTION_STATES = Object.freeze({
+const CONNECTION_STATES = Object.freeze({
     connecting: 'connecting',
     offline: 'offline',
     online: 'online',

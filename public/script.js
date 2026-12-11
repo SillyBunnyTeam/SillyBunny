@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -298,6 +298,7 @@ import {
     registerCharacterListSortAccessors,
     registerCharacterListStateRenderer,
     resetListPage,
+    resolveGroupRowData,
 } from './scripts/sillybunny-character-list-state.js';
 import { getCfgPrompt, getGuidanceScale, initCfg } from './scripts/cfg-scale.js';
 import {
@@ -356,7 +357,8 @@ import { extractReasoningFromData, extractReasoningSignatureFromData, initReason
 import { accountStorage } from './scripts/util/AccountStorage.js';
 import { initWelcomeScreen, openPermanentAssistantChat, openPermanentAssistantCard, getPermanentAssistantAvatar } from './scripts/welcome-screen.js';
 import { initDataMaid } from './scripts/data-maid.js';
-import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts } from './scripts/itemized-prompts.js';
+// SillyBunny: import trimItemizedPrompts so Generate() shares the itemized-prompts cap.
+import { clearItemizedPrompts, deleteItemizedPromptForMessage, deleteItemizedPrompts, findItemizedPromptSet, initItemizedPrompts, itemizedParams, itemizedPrompts, loadItemizedPrompts, markItemizedPromptsDirty, promptItemize, replaceItemizedPromptText, saveItemizedPrompts, swapItemizedPrompts, trimItemizedPrompts } from './scripts/itemized-prompts.js';
 import { getSystemMessageByType, initSystemMessages, SAFETY_CHAT, sendSystemMessage, system_message_types, system_messages } from './scripts/system-messages.js';
 import { event_types, eventSource } from './scripts/events.js';
 import { initAccessibility } from './scripts/a11y.js';
@@ -1873,39 +1875,9 @@ export function getCharacterRowData(item, id) {
  * @param {Group} group
  * @returns {object}
  */
+// SillyBunny: share group row projection with the virtualized character list so both stay in sync.
 export function getGroupRowData(group) {
-    const members = Array.isArray(group?.members) ? group.members : [];
-    const memberCharacters = members
-        .map(member => characters.find(character => character.avatar === member || character.name === member))
-        .filter(Boolean);
-    const memberNames = memberCharacters.map(character => character.name);
-    const memberCount = memberNames.length;
-    const avatarUrl = typeof group?.avatar_url === 'string' ? group.avatar_url : '';
-    const customAvatar = Boolean(avatarUrl && (isDataURL(avatarUrl) || avatarUrl.startsWith('user') || avatarUrl.startsWith('/user')));
-    return {
-        id: group?.id,
-        name: group?.name ?? '',
-        favorite: Boolean(group?.fav),
-        fav: group?.fav,
-        active: selected_group === group?.id,
-        isActive: selected_group === group?.id,
-        memberNames,
-        memberNamesText: memberNames.join(', '),
-        memberCount,
-        memberCountText: `${memberCount} ` + (memberCount !== 1 ? t`characters` : t`character`),
-        nameTitle: `[Group] ${group?.name ?? ''}`,
-        avatarTitle: `[Group] ${group?.name ?? ''}`,
-        favIconDisplay: 'none',
-        avatarUrl: customAvatar ? avatarUrl : '',
-        avatarInfo: {
-            custom: customAvatar,
-            memberAvatars: members
-                .map(member => characters.find(character => character.avatar === member))
-                .filter(character => character && character.avatar !== 'none')
-                .map(character => character.avatar)
-                .slice(0, 4),
-        },
-    };
+    return resolveGroupRowData(group, characters, selected_group, { translate: t, isDataUrl: isDataURL });
 }
 
 // SillyBunny: renderer registration lets the list controller replace pagination
@@ -4138,6 +4110,8 @@ export async function clearChat({ clearData = false } = {}) {
     }
     //This will also remove non '.mes' elements, e.g. chat history window controls.
     chatElement.children().remove();
+    // SillyBunny: release offscreen code-block highlight entries from the cleared chat so detached messages do not accumulate across switches.
+    pruneDisconnectedCodeBlockHighlights();
     if ($('.zoomed_avatar[forChar]').length) {
         console.debug('saw avatars to remove');
         $('.zoomed_avatar[forChar]').remove();
@@ -4881,13 +4855,19 @@ function getStreamingBlockFormatSignature(source, messageId, name, isSystem, isU
         }
     }
 
+    // SillyBunny: macros in markdown_escape_strings can resolve dynamically per render, so force whole-message formatting.
+    const nonMarkdownRaw = power_user.markdown_escape_strings ?? '';
+    if (nonMarkdownRaw && (nonMarkdownRaw.includes('{{') || /<(?:user|bot|char|group|charifnotgroup)>/i.test(nonMarkdownRaw))) {
+        return null;
+    }
+
     return [
         messageId, name,
         power_user.auto_fix_generated_markdown ? 1 : 0,
         power_user.encode_tags ? 1 : 0,
         power_user.allow_name2_display ? 1 : 0,
         isExternalMediaAllowed() ? 1 : 0,
-        power_user.markdown_escape_strings ?? '',
+        nonMarkdownRaw,
     ].join('\0');
 }
 
@@ -4998,21 +4978,22 @@ const CUSTOM_MODEL_ICON_PATTERNS = Object.freeze([
     { icon: 'perplexity', pattern: /\bsonar\b|perplexity[/:_-]|r1-1776/i },
     { icon: 'moonshot', pattern: /\b(?:kimi|moonshot)\b/i },
     { icon: 'zai', pattern: /\b(?:glm|autoglm)\b|zai-org[/:_-]/i },
-    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)*\b/i },
+    // SillyBunny: use optional suffix groups instead of nested quantifiers to avoid exponential backtracking.
+    { icon: 'minimax', pattern: /\bminimax(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'poolside', pattern: /poolside[/:_-]|\blaguna-(?:xs|s)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'meta', pattern: /meta[/:]|meta-llama[/:_-]|\b(?:llama|codellama)(?:[-_.][\w.-]+)?\b/i },
     { icon: 'microsoft', pattern: /microsoft[/:_-]|\bphi-[\w.-]+\b/i },
-    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)*\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)*\b/i },
-    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'nova', pattern: /(?:amazon[/:_-]|amazon\.)nova(?:[-_.][\w.-]+)?\b|\bnova-(?:micro|lite|pro|premier)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ai2', pattern: /allenai[/:_-]|\b(?:olmoe?|tulu)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'nousresearch', pattern: /nousresearch[/:_-]|\b(?:nous|hermes)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'ibm', pattern: /ibm-granite[/:_-]|\bgranite(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'arcee', pattern: /arcee-ai[/:_-]|\barcee(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'inception', pattern: /inception[/:_-]|\bmercury(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'baidu', pattern: /baidu[/:_-]|\b(?:ernie|wenxin)(?:[-_.][\w.-]+)?\b/i },
+    { icon: 'upstage', pattern: /upstage[/:_-]|\bsolar(?:[-_.][\w.-]+)?\b/i },
     { icon: 'qwen', pattern: /\bqwen[\w.-]*\b|\b(?:qwq|qvq)(?:[\w.-]*)?\b/i },
-    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)*\b|\bxiaomi\b|xiaomi[/:_-]/i },
-    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)*\b/i },
+    { icon: 'xiaomi', pattern: /\bmimo(?:[-_.][\w.-]+)?\b|\bxiaomi\b|xiaomi[/:_-]/i },
+    { icon: 'longcat', pattern: /\blong[-_ ]?cat(?:[-_.][\w.-]+)?\b/i },
     { icon: 'doubao', pattern: /\bdoubao[\w.-]*\b|\bbyte[-_ ]?dance\b|bytedance[/:_-]/i },
     { icon: 'crofai', pattern: /\bcrofai\b|crofai[/:_-]|\bgreg(?:[-_.][\w.-]+)?\b/i },
     { icon: 'nvidia', pattern: /\bnemotron[\w.-]*\b|\bnvidia\b|nvidia[/:_-]/i },
@@ -5613,8 +5594,11 @@ const HLJS_AUTO_LANGUAGE_CANDIDATES = Object.freeze([
 ]);
 const HLJS_LARGE_UNLABELED_BLOCK_CHARS = 2048;
 let cachedHljsAutoSubset = null;
-let codeBlockHighlightObserver = null;
-const pendingCodeBlockHighlights = new Set();
+// SillyBunny: observe #chat code blocks against #chat and popup/dialog code blocks against the viewport because nodes outside #chat never intersect a #chat-rooted IntersectionObserver.
+let chatCodeBlockHighlightObserver = null;
+let chatCodeBlockHighlightRoot = null;
+let viewportCodeBlockHighlightObserver = null;
+const pendingCodeBlockHighlights = new Map();
 let codeBlockPrintListenerAttached = false;
 
 function getHljsAutoLanguageSubset() {
@@ -5630,6 +5614,7 @@ function highlightCodeElementNow(codeEl) {
     if (!(codeEl instanceof HTMLElement) || codeEl.dataset.sbHighlighted === 'true') {
         return;
     }
+    pendingCodeBlockHighlights.get(codeEl)?.unobserve(codeEl);
     pendingCodeBlockHighlights.delete(codeEl);
     codeEl.dataset.sbHighlighted = 'true';
     const existingCopy = codeEl.querySelector(':scope > .code-copy');
@@ -5656,14 +5641,77 @@ function highlightCodeElementNow(codeEl) {
     }
 }
 
+function pruneDisconnectedCodeBlockHighlights() {
+    for (const [el, observer] of pendingCodeBlockHighlights) {
+        if (observer !== null && !el.isConnected) {
+            observer.unobserve(el);
+            pendingCodeBlockHighlights.delete(el);
+        }
+    }
+}
+
 function flushPendingCodeBlockHighlights() {
-    for (const codeEl of Array.from(pendingCodeBlockHighlights)) {
+    for (const [codeEl, observer] of Array.from(pendingCodeBlockHighlights.entries())) {
+        if (observer === null && !codeEl.isConnected) {
+            continue;
+        }
         pendingCodeBlockHighlights.delete(codeEl);
-        codeBlockHighlightObserver?.unobserve(codeEl);
+        observer?.unobserve(codeEl);
         if (codeEl.isConnected) {
             highlightCodeElementNow(codeEl);
         }
     }
+}
+
+function createCodeBlockHighlightObserver(root) {
+    return new IntersectionObserver((entries, observer) => {
+        for (const entry of entries) {
+            if (entry.isIntersecting && entry.target instanceof HTMLElement) {
+                observer.unobserve(entry.target);
+                pendingCodeBlockHighlights.delete(entry.target);
+                highlightCodeElementNow(entry.target);
+            }
+        }
+    }, root ? { root, rootMargin: '300px 0px' } : { rootMargin: '300px 0px' });
+}
+
+function getCodeBlockHighlightObserver(codeEl) {
+    const chatRoot = document.getElementById('chat');
+    if (chatRoot && chatRoot.contains(codeEl)) {
+        if (!chatCodeBlockHighlightObserver || chatCodeBlockHighlightRoot !== chatRoot) {
+            const previousChatObserver = chatCodeBlockHighlightObserver;
+            previousChatObserver?.disconnect();
+            if (previousChatObserver) {
+                for (const [el, obs] of pendingCodeBlockHighlights) {
+                    if (obs === previousChatObserver) {
+                        pendingCodeBlockHighlights.delete(el);
+                    }
+                }
+            }
+            chatCodeBlockHighlightRoot = chatRoot;
+            chatCodeBlockHighlightObserver = createCodeBlockHighlightObserver(chatRoot);
+        }
+        return chatCodeBlockHighlightObserver;
+    }
+    if (!viewportCodeBlockHighlightObserver) {
+        viewportCodeBlockHighlightObserver = createCodeBlockHighlightObserver(null);
+    }
+    return viewportCodeBlockHighlightObserver;
+}
+
+function observeConnectedCodeBlock(codeEl) {
+    pruneDisconnectedCodeBlockHighlights();
+    if (codeEl.dataset.sbHighlighted === 'true') {
+        pendingCodeBlockHighlights.delete(codeEl);
+        return;
+    }
+    const previousObserver = pendingCodeBlockHighlights.get(codeEl);
+    const observer = getCodeBlockHighlightObserver(codeEl);
+    if (previousObserver && previousObserver !== observer) {
+        previousObserver.unobserve(codeEl);
+    }
+    pendingCodeBlockHighlights.set(codeEl, observer);
+    observer.observe(codeEl);
 }
 
 function scheduleCodeElementHighlight(codeEl) {
@@ -5674,32 +5722,34 @@ function scheduleCodeElementHighlight(codeEl) {
         highlightCodeElementNow(codeEl);
         return;
     }
-    if (!codeBlockHighlightObserver) {
-        codeBlockHighlightObserver = new IntersectionObserver((entries, observer) => {
-            for (const entry of entries) {
-                if (entry.isIntersecting && entry.target instanceof HTMLElement) {
-                    observer.unobserve(entry.target);
-                    pendingCodeBlockHighlights.delete(entry.target);
-                    highlightCodeElementNow(entry.target);
-                }
-            }
-        }, { rootMargin: '300px 0px' });
-    }
     if (!codeBlockPrintListenerAttached && typeof window.addEventListener === 'function') {
         codeBlockPrintListenerAttached = true;
         window.addEventListener('beforeprint', flushPendingCodeBlockHighlights);
     }
-    pendingCodeBlockHighlights.add(codeEl);
-    codeBlockHighlightObserver.observe(codeEl);
-    if (!codeEl.isConnected) {
-        requestAnimationFrame(() => {
-            if (!codeEl.isConnected && pendingCodeBlockHighlights.has(codeEl)) {
-                pendingCodeBlockHighlights.delete(codeEl);
-                codeBlockHighlightObserver?.unobserve(codeEl);
-                highlightCodeElementNow(codeEl);
-            }
-        });
+    if (codeEl.isConnected) {
+        observeConnectedCodeBlock(codeEl);
+        return;
     }
+    // SillyBunny: addOneMessage runs addCopyToCodeBlocks while detached, so wait one frame to classify #chat vs viewport nodes.
+    if (pendingCodeBlockHighlights.has(codeEl)) {
+        const existingObserver = pendingCodeBlockHighlights.get(codeEl);
+        if (existingObserver === null) {
+            return;
+        }
+        existingObserver.unobserve(codeEl);
+    }
+    pendingCodeBlockHighlights.set(codeEl, null);
+    requestAnimationFrame(() => {
+        if (!pendingCodeBlockHighlights.has(codeEl) || codeEl.dataset.sbHighlighted === 'true') {
+            return;
+        }
+        if (codeEl.isConnected) {
+            observeConnectedCodeBlock(codeEl);
+        } else {
+            pendingCodeBlockHighlights.delete(codeEl);
+            highlightCodeElementNow(codeEl);
+        }
+    });
 }
 
 export function addCopyToCodeBlocks(messageElement) {
@@ -7228,6 +7278,9 @@ class StreamingProcessor {
         /** @type {string?} Latest reasoning received from the stream, applied on UI ticks */
         this.pendingReasoning = null;
         this.streamingRenderDurationMs = 0;
+        // SillyBunny: latch plain-text preview per messageId once iOS WebKit exceeds frame budget so decaying render durations do not flicker back to markdown.
+        this.plainTextStreamingPreviewLatched = false;
+        this.plainTextStreamingPreviewMessageId = -1;
         // SillyBunny: per-stream incremental block formatting cache (cleared on finish/stop/error/context change).
         this.incrementalBlockFormatter = null;
         this.incrementalBlockFormatterKey = null;
@@ -7476,9 +7529,13 @@ class StreamingProcessor {
             }
 
             const isAndroidStreamingPreview = isAndroidStreamingPlatform(globalThis.navigator);
-            // SillyBunny: with iOS WebKit reduced streaming work on, a frame that costs more than the budget gets the plain-text preview.
+            // SillyBunny: with iOS WebKit reduced streaming work on, a frame that costs more than the budget latches into plain-text preview until isFinal.
             const isIOSWebKitPreview = typeof isIOSWebKitPlatform === 'function' && isIOSWebKitPlatform(globalThis.navigator);
             const shouldUseAndroidBasicMarkdown = power_user.android_streaming_basic_markdown && isAndroidStreamingPreview;
+            if (this.plainTextStreamingPreviewMessageId !== messageId) {
+                this.plainTextStreamingPreviewLatched = false;
+                this.plainTextStreamingPreviewMessageId = messageId;
+            }
             const shouldUsePlainTextPreview = shouldUsePlainTextStreamingPreview({
                 isFinal,
                 isReducedDomWork: shouldReduceIntermediateStreamingWork,
@@ -7487,7 +7544,9 @@ class StreamingProcessor {
                 renderDurationMs: this.streamingRenderDurationMs,
                 isImpersonate,
                 useBasicMarkdown: shouldUseAndroidBasicMarkdown,
+                alreadyUsingPlainText: this.plainTextStreamingPreviewLatched,
             });
+            this.plainTextStreamingPreviewLatched = shouldUsePlainTextPreview;
             const shouldUseBasicMarkdown = shouldReduceIntermediateStreamingWork
                 && !isFinal
                 && !isImpersonate
@@ -7589,6 +7648,10 @@ class StreamingProcessor {
         // SillyBunny: the reply is finished, so the server must no longer replace this message.
         delete this.message?.extra?.[GENERATION_PLACEHOLDER_KEY];
         await this.onProgressStreaming(messageId, text, true);
+        // SillyBunny: reset render duration and plain-text latch after finalization so subsequent messages start unlatched.
+        this.streamingRenderDurationMs = 0;
+        this.plainTextStreamingPreviewLatched = false;
+        this.plainTextStreamingPreviewMessageId = -1;
         this.incrementalBlockFormatter?.reset?.();
         if (!this.#isCurrent(messageId)) return;
         const messageElement = chatElement.find(`.mes[mesid="${messageId}"]`);
@@ -8661,7 +8724,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = typeof getCharacterCardFieldsLazy === 'function' ? getCharacterCardFieldsLazy() : getCharacterCardFields();
+        } = getCharacterCardFieldsLazy();
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();
@@ -9776,15 +9839,11 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 itemizedPrompts[itemizedIndex] = additionalPromptStuff;
             } else {
                 itemizedPrompts.push(additionalPromptStuff);
-                // SillyBunny: keep only the latest prompt snapshots inline so extracted VM test harnesses need no extra import.
-                if (itemizedPrompts.length > 500) {
-                    itemizedPrompts.splice(0, itemizedPrompts.length - 500);
-                }
+                // SillyBunny: bound retained prompt snapshots with the shared itemized-prompts cap.
+                trimItemizedPrompts(itemizedPrompts);
             }
             // SillyBunny: mark itemizedPrompts dirty only when a prompt snapshot is written.
-            if (typeof markItemizedPromptsDirty === 'function') {
-                markItemizedPromptsDirty();
-            }
+            markItemizedPromptsDirty();
 
             console.debug(`pushed prompt bits to itemizedPrompts array. Length is now: ${itemizedPrompts.length}`);
 
@@ -10367,44 +10426,45 @@ export function getNextMessageId(type, preserveLastMessage = false) {
  * @param {string} messageChunk Current message chunk
  * @param {boolean} isImpersonate Is the user impersonation
  * @param {GenerateOptions} [options] Request-local auto-continue controls
+ * @param {{ silent?: boolean }} [logOptions] Pass silent to avoid duplicate logs from pre-count checks
  * @returns {boolean} Whether the length of the last message decides the answer
  */
-function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContinue = false } = {}) {
+function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContinue = false } = {}, { silent = false } = {}) {
     if (suppressAutoContinue) {
         return false;
     }
     if (!power_user.auto_continue.enabled) {
-        console.debug('Auto-continue is disabled by user.');
+        if (!silent) console.debug('Auto-continue is disabled by user.');
         return false;
     }
 
     if (typeof messageChunk !== 'string') {
-        console.debug('Not triggering auto-continue because message chunk is not a string');
+        if (!silent) console.debug('Not triggering auto-continue because message chunk is not a string');
         return false;
     }
 
     if (isImpersonate) {
-        console.log('Continue for impersonation is not implemented yet');
+        if (!silent) console.log('Continue for impersonation is not implemented yet');
         return false;
     }
 
     if (is_send_press) {
-        console.debug('Auto-continue is disabled because a message is currently being sent.');
+        if (!silent) console.debug('Auto-continue is disabled because a message is currently being sent.');
         return false;
     }
 
     if (abortController && abortController.signal.aborted) {
-        console.debug('Auto-continue is not triggered because the generation was stopped.');
+        if (!silent) console.debug('Auto-continue is not triggered because the generation was stopped.');
         return false;
     }
 
     if (power_user.auto_continue.target_length <= 0) {
-        console.log('Auto-continue target length is 0, not triggering auto-continue');
+        if (!silent) console.log('Auto-continue target length is 0, not triggering auto-continue');
         return false;
     }
 
     if (main_api === 'openai' && !power_user.auto_continue.allow_chat_completions) {
-        console.log('Auto-continue for OpenAI is disabled by user.');
+        if (!silent) console.log('Auto-continue for OpenAI is disabled by user.');
         return false;
     }
 
@@ -10412,7 +10472,7 @@ function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContin
     const USABLE_LENGTH = 5;
 
     if (textareaText.length > 0) {
-        console.log('Not triggering auto-continue because user input is not empty');
+        if (!silent) console.log('Not triggering auto-continue because user input is not empty');
         return false;
     }
 
@@ -10420,7 +10480,7 @@ function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContin
         return true;
     }
 
-    console.log('Last generated chunk was empty, not triggering auto-continue');
+    if (!silent) console.log('Last generated chunk was empty, not triggering auto-continue');
     return false;
 }
 
@@ -10434,7 +10494,8 @@ function isAutoContinueAllowed(messageChunk, isImpersonate, { suppressAutoContin
  * @returns {Promise<number|null>} The token count, or null when auto-continue cannot run
  */
 async function countLastMessageForAutoContinue(messageChunk, isImpersonate, options = {}) {
-    if (selected_group || !isAutoContinueAllowed(messageChunk, isImpersonate, options)) {
+    // SillyBunny: pass silent so the pre-count check does not duplicate the console log from shouldAutoContinue().
+    if (selected_group || !isAutoContinueAllowed(messageChunk, isImpersonate, options, { silent: true })) {
         return null;
     }
 
@@ -12670,6 +12731,10 @@ async function saveChatImmediately(...args) {
             if (isActiveChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
                 chat_metadata.integrity = responseData.integrity;
             }
+            // SillyBunny: notify Recent Chats only after disk persistence completes so previews do not lag one save behind.
+            if (isActiveChatSave && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+                globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-saved'));
+            }
             return true;
         }
 
@@ -13422,7 +13487,8 @@ async function doOnboarding(avatarId) {
     let userName = await callGenericPopup(template, POPUP_TYPE.INPUT, currentUser?.name || name1, { wider: true, cancelButton: false });
 
     if (userName) {
-        userName = String(userName).replace('\n', ' ');
+        // SillyBunny: replace every newline so multi-line onboarding names become a single line.
+        userName = String(userName).replace(/\r?\n/g, ' ');
         setUserName(userName);
         console.log(`Binding persona ${avatarId} to name ${userName}`);
         power_user.personas[avatarId] = userName;
@@ -13742,9 +13808,7 @@ async function saveSettingsInner(loopCounter = 0) {
             throw new Error(`Failed to save settings: ${result.statusText}`);
         }
         // SillyBunny: record recent server contact after a successful settings save.
-        if (typeof recordSuccessfulServerContact === 'function') {
-            recordSuccessfulServerContact();
-        }
+        recordSuccessfulServerContact();
 
         const saveResult = await result.json().catch(() => ({}));
         const savedSettingsVersion = normalizeSettingsVersion(saveResult?.version);
@@ -18868,7 +18932,7 @@ jQuery(async function () {
         await userInputGenerateMutex.update();
     }, { isIOS: isIOSFocusSensitiveBrowser });
     // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
-    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: avoidsAutoTextFocus }));
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: isCoarseTouchDevice }));
 
     //menu buttons setup
 
@@ -20056,6 +20120,11 @@ jQuery(async function () {
 
     $(document).on('click', '.inline-drawer-toggle', async function (e) {
         if ($(e.target).hasClass('text_pole')) {
+            return;
+        }
+        // SillyBunny: the Extensions page shows an opened drawer's body for good. A click on a control that an extension put in
+        // the header must not close it, because the page has no toggle left to open it again.
+        if ($(this).closest('.inline-drawer').attr('data-sb-detail-opened') === 'true') {
             return;
         }
         const drawer = $(this).closest('.inline-drawer');

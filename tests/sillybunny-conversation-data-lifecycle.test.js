@@ -205,7 +205,7 @@ describe('Delete Chat and Delete Conversation', () => {
     test('a conversation that the list no longer has is announced as removed, and so is a chat that the server dropped', async () => {
         await started([TWO_CHATS, GROUP]);
         deleteStoredConversation(server.user, GROUP.id);
-        deleteStoredChat(server.user, DIRECT.id, 'trip');
+        await deleteStoredChat(server.user, DIRECT.id, 'trip');
         removals.length = 0;
 
         await data.refresh();

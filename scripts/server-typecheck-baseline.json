@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 543,
+    "totalErrors": 536,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -60,6 +60,10 @@
             "TS2345": 2,
             "TS2353": 4
         },
+        "src/durable-file-write.js": {
+            "TS2339": 3,
+            "TS2345": 1
+        },
         "src/encryption.js": {
             "TS2345": 1
         },
@@ -95,8 +99,8 @@
         "src/endpoints/chats.js": {
             "TS18047": 1,
             "TS2322": 3,
-            "TS2339": 7,
-            "TS2345": 9,
+            "TS2339": 4,
+            "TS2345": 5,
             "TS2353": 2
         },
         "src/endpoints/content-manager.js": {
@@ -291,9 +295,11 @@
         },
         "src/util.js": {
             "TS18047": 3,
-            "TS2322": 6,
-            "TS2339": 6,
-            "TS2345": 1
+            "TS2322": 4,
+            "TS2339": 3
+        },
+        "src/version-info.js": {
+            "TS2322": 2
         },
         "src/zip-native-deflate.js": {
             "TS2339": 3

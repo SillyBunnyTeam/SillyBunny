@@ -1,9 +1,10 @@
 /**
- * The four `performance` marks of a start. Two classic scripts make the first ones before any module loads
- * (`sillybunny-splash.js` and `sillybunny-boot-guard.js`), `script.js` makes the init mark, and this module makes the
- * last one. The module has no imports, so the performance script of the repository can load it too.
+ * The five `performance` marks of a start. Two classic scripts make the first ones before any module loads
+ * (`sillybunny-splash.js` and `sillybunny-boot-guard.js`), `script.js` makes the init mark, `sillybunny-welcome.js`
+ * marks first-run Welcome display, and this module makes the last one. The module has no imports, so the performance
+ * script of the repository can load it too.
  */
-export const BOOT_MARK_NAMES = Object.freeze(['sb-boot-inline', 'sb-boot-init-start', 'sb-boot-dismiss', 'sb-app-ready']);
+export const BOOT_MARK_NAMES = Object.freeze(['sb-boot-inline', 'sb-boot-init-start', 'sb-boot-dismiss', 'sb-welcome-shown', 'sb-app-ready']);
 
 /**
  * The marks of this start that were made, in boot order. A mark that was not made is left out.

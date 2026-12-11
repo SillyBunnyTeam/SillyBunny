@@ -85,3 +85,15 @@
 - **Rule:** Data Maid reads only the roleplay chat folders. A store that names uploads must feed `#parseAllChats()`. A scan that lists loose files passes `{ strict: true }`.
 - **Why:** The uploads of the new chats show as loose files. A swallowed read error also makes every roleplay upload loose.
 - **Guard:** partial: `tests/data-maid-conversations.test.js` (named files stay; loose ones are listed). `strict` has no test.
+
+## Stripping an extension can re-expose dot segments
+
+- **Rule:** Re-sanitise a name after stripping an extension such as `.png`, and check direct-child containment with `path.dirname(resolved) === path.resolve(root)` whenever the parent directory itself must be rejected.
+- **Why:** `sanitize('...png')` keeps `...png`, so dropping `.png` yields `..` and `isPathUnderParent()` also accepts the parent directory itself for `.`.
+- **Guard:** `tests/security-path-and-auth-limits.test.js`, `tests/hostile-file-names-characters.test.js`, `tests/hostile-file-names-chats.test.js`
+
+## Plain-text and JSON replies set their content type
+
+- **Rule:** Send string filenames and error messages with `response.type('text/plain').send(...)`, and send JSON objects or arrays with `response.json(...)`.
+- **Why:** Express sends strings as `text/html` by default, so reflected text renders as HTML while global CSP stays off.
+- **Guard:** `tests/security-server-hardening.test.js`, `tests/security-path-and-auth-limits.test.js`

@@ -14,7 +14,7 @@ import { sha256 } from './raster.js';
  * on its own, and an edited card is offered the new version while its `character_version` is lower. A file that changes
  * without a new version never reaches the installs that hold the earlier one.
  */
-export const MANAGED_FOLDER = 'default/content';
+const MANAGED_FOLDER = 'default/content';
 const APP_MANAGED = new URL('../../../src/sillybunny-managed-content.js', import.meta.url);
 
 /**

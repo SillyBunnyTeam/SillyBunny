@@ -1,8 +1,6 @@
 /* SillyBunny: entity boxed lists and Libadwaita tag filters.
-   Loaded as a deferred stylesheet so it stays out of the blocking-CSS budget; the
-   group editor activates it on open, and the Characters and Groups lists
-   adopt the same classes. The editors' own tag lists keep their rules in
-   sillybunny-character-editor.css, which loads at startup. */
+   Loaded as a deferred panel stylesheet so it stays out of the blocking-CSS budget;
+   the character/group editors, Characters and Groups lists, and Presets activate it on open. */
 
 /* Entity boxed list: optional grip · avatar · text (title/subtitle/tags) · badge ·
    suffix (up to two controls). The pref-group supplies the tint and outer border;

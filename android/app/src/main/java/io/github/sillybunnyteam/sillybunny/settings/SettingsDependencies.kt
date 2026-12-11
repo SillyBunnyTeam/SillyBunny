@@ -6,21 +6,26 @@ import io.github.sillybunnyteam.sillybunny.checkout.BrokenCheckouts
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.AppUpdater
+import io.github.sillybunnyteam.sillybunny.update.UpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdateUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
- * What Settings needs from the APK updater. Settings only toggles the automatic
- * check and asks for a manual one; the updater's own dialog presents and installs anything it finds.
- * Implementations must back [state] and [enabled] with Compose snapshot state so the screen observes them.
+ * What Settings needs from the APK updater. Settings toggles the automatic check, chooses the
+ * update channel and asks for a manual check; the updater's own dialog presents and installs anything it finds.
+ * Implementations must back [state], [enabled] and [channel] with Compose snapshot state so the screen observes them.
  */
 interface UpdateControls {
     val state: UpdateUiState
 
     /** The automatic check on launch, persisted by the updater. */
     var enabled: Boolean
+
+    /** Which release stream the APK updater checks, persisted by the updater. */
+    var channel: AppUpdateChannel
 
     fun checkNow()
 }
@@ -34,6 +39,12 @@ class AppUpdaterControls(private val updater: AppUpdater) : UpdateControls {
         get() = updater.enabled
         set(value) {
             updater.enabled = value
+        }
+
+    override var channel: AppUpdateChannel
+        get() = updater.channel
+        set(value) {
+            updater.channel = value
         }
 
     override fun checkNow() = updater.checkNow()
@@ -79,6 +90,8 @@ class SettingsDependencies(
     val localNetwork: LocalNetworkAccess? = null,
     /** Null never shows the notice that the data lives outside the folder the Files app shows. */
     val dataRoot: DataRootCheck? = null,
+    /** Remote branch tracked by the local checkout, or null when unreadable. Blocking; read off the main thread. */
+    val checkoutBranch: () -> String? = { null },
     /** Where blocking work runs: server stop, log reads, snapshots, notices and counters. */
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -110,6 +123,7 @@ class SettingsDependencies(
                 bunUsable = { RuntimePaths(context).canRunBun },
                 localNetwork = AndroidLocalNetworkAccess(context),
                 dataRoot = DataRootCheck { DataDocumentsProvider.dataRootElsewhere(context) },
+                checkoutBranch = { UpdateChannel.trackedBranchOrNull(RuntimePaths(context).checkoutDir) },
             )
         }
     }

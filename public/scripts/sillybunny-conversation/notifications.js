@@ -66,7 +66,7 @@ export async function clearAllConversationUnreadCounts() {
     return { changed, cleared, removedLegacy };
 }
 
-export function getTotalUnreadCount() {
+function getTotalUnreadCount() {
     return conversationData.totalUnread(getConversationPersonaId(), isUnreadConversationCountable);
 }
 
@@ -74,7 +74,7 @@ export function getBadgeLabel(count) {
     return count > 99 ? '99+' : String(count || '');
 }
 
-export function getDocumentTitleBase() {
+function getDocumentTitleBase() {
     const currentTitle = String(document.title || '').replace(/^\(\d+\+?\)\s+/, '').trim();
     if (!conversationState.originalDocumentTitle || /^\(\d+\+?\)\s+/.test(conversationState.originalDocumentTitle)) {
         conversationState.originalDocumentTitle = currentTitle || 'SillyBunny';
@@ -99,7 +99,7 @@ export function getFaviconLink() {
     return link;
 }
 
-export function updateConversationTitleBadge(totalUnread = getTotalUnreadCount()) {
+function updateConversationTitleBadge(totalUnread = getTotalUnreadCount()) {
     const baseTitle = getDocumentTitleBase();
     document.title = totalUnread > 0 ? `(${getBadgeLabel(totalUnread)}) ${baseTitle}` : baseTitle;
 }
@@ -157,7 +157,7 @@ export function updateConversationFaviconBadge(totalUnread = getTotalUnreadCount
     image.src = sourceHref;
 }
 
-export function updateListToggleBadge(totalUnread = getTotalUnreadCount()) {
+function updateListToggleBadge(totalUnread = getTotalUnreadCount()) {
     const badge = document.querySelector(`#${CHROME_IDS.listToggle} .sb-conversation-list-toggle-badge`);
     if (!(badge instanceof HTMLElement)) {
         return;
@@ -235,7 +235,7 @@ export async function openConversationFromNotification(avatar, { chatId = '', gr
     return selectConversation(avatar, { chatId, groupId, personaId, showToast: false });
 }
 
-export function showConversationToast(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
+function showConversationToast(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
     const toastr = globalThis.toastr;
     if (!toastr?.info) {
         return;

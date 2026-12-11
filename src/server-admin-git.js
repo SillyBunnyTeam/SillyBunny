@@ -19,7 +19,7 @@ export async function isGitRepository(git, hasOwnCheckout) {
     return Boolean(await git.checkIsRepo().catch(() => false));
 }
 
-export function getRemoteBranchDisplayName(remoteBranch) {
+function getRemoteBranchDisplayName(remoteBranch) {
     const branch = String(remoteBranch ?? '').trim();
 
     if (branch.startsWith(ORIGIN_REMOTE_PREFIX)) {

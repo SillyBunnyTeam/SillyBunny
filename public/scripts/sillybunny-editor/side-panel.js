@@ -21,10 +21,109 @@ const PANEL_FOCUSABLE_SELECTOR = 'button:not(:disabled), input:not(:disabled):no
 const ROOT_LAYOUT_PROPERTIES = ['--sb-dock-start', '--sb-dock-end', '--sb-chat-offset', '--sb-chat-shift', '--sb-chat-width', '--sb-side-panel-width', '--sb-side-panel-chat-height'];
 const sidePanels = new Map();
 
+const WATCHED_ROOT_INLINE_PROPS = ['--sheldWidth', '--sb-home-width', '--sb-topbar-layout-offset', '--mainFontSize', 'font-size'];
+const IGNORED_HEAD_STYLE_IDS = new Set(['dynamic-styles', 'dynamic-extension-styles']);
+const ENV_SAFE_AREA_VARS = {
+    'safe-area-inset-top': '--sb-safe-area-top',
+    'safe-area-inset-right': '--sb-safe-area-right',
+    'safe-area-inset-bottom': '--sb-safe-area-bottom',
+    'safe-area-inset-left': '--sb-safe-area-left',
+};
+
 let cachedRootMetrics = null;
+let rootStyleRevision = 0;
+let cssLengthProbe = null;
 
 function invalidateRootMetricsCache() {
     cachedRootMetrics = null;
+}
+
+function getWatchedRootInlineKey(root) {
+    return WATCHED_ROOT_INLINE_PROPS.map(prop => root.style.getPropertyValue(prop).trim()).join('|');
+}
+
+function isTrackedStyleNode(node) {
+    if (!node || typeof node !== 'object') return false;
+    if (node.nodeType === 3) {
+        return isTrackedStyleNode(node.parentElement ?? node.parentNode);
+    }
+    const tag = typeof node.tagName === 'string' ? node.tagName.toUpperCase() : '';
+    if (tag === 'STYLE') {
+        return !IGNORED_HEAD_STYLE_IDS.has(node.id);
+    }
+    if (tag === 'LINK') {
+        return String(node.getAttribute?.('rel') ?? node.rel ?? '').toLowerCase().split(/\s+/).includes('stylesheet');
+    }
+    return false;
+}
+
+function isRelevantHeadStyleMutation(mutation) {
+    if (mutation.type === 'characterData') {
+        return isTrackedStyleNode(mutation.target);
+    }
+    if (mutation.type === 'attributes') {
+        const tag = typeof mutation.target?.tagName === 'string' ? mutation.target.tagName.toUpperCase() : '';
+        return isTrackedStyleNode(mutation.target) || (tag === 'LINK' && mutation.attributeName === 'rel');
+    }
+    if (mutation.type === 'childList') {
+        if (isTrackedStyleNode(mutation.target)) return true;
+        for (const node of mutation.addedNodes ?? []) {
+            if (isTrackedStyleNode(node)) return true;
+        }
+        for (const node of mutation.removedNodes ?? []) {
+            if (isTrackedStyleNode(node)) return true;
+        }
+    }
+    return false;
+}
+
+function parseOuterCssCall(value) {
+    const match = /^([a-z-]+)\(/i.exec(value);
+    if (!match || !value.endsWith(')')) return null;
+    let depth = 0;
+    for (let i = match[0].length - 1; i < value.length; i++) {
+        const ch = value[i];
+        if (ch === '(') {
+            depth++;
+        } else if (ch === ')') {
+            depth--;
+            if (depth === 0) {
+                if (i !== value.length - 1) return null;
+                return {
+                    name: match[1].toLowerCase(),
+                    inner: value.slice(match[0].length, i).trim(),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+function ensureCssLengthProbe() {
+    if (cssLengthProbe?.isConnected) return cssLengthProbe;
+    if (typeof document === 'undefined') return null;
+    // Host on document.body rather than #movingDivs because mobile-styles.css forces #movingDivs > div to 100dvw !important and Escape handlers scan #movingDivs > div.
+    const host = document.body ?? document.documentElement;
+    if (!host) return null;
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.dataset.sbLengthProbe = '1';
+    probe.style.cssText = 'position:fixed;left:0;top:0;height:0;min-width:0;max-width:none;box-sizing:content-box;font-size:1rem;visibility:hidden;pointer-events:none;contain:strict;border:0;padding:0;margin:0;';
+    host.append(probe);
+    cssLengthProbe = probe;
+    return probe;
+}
+
+function measureCssLengthFallback(rawValue) {
+    if (typeof rawValue !== 'string' || !rawValue.trim() || typeof getComputedStyle !== 'function') return NaN;
+    const probe = ensureCssLengthProbe();
+    if (!probe) return NaN;
+    probe.style.width = '';
+    probe.style.width = rawValue;
+    if (!probe.style.width) return NaN;
+    const parsed = Number.parseFloat(getComputedStyle(probe).width);
+    probe.style.width = '';
+    return Number.isFinite(parsed) ? parsed : NaN;
 }
 
 function splitTopLevelCssArgs(input) {
@@ -127,21 +226,22 @@ function evaluateCssMath(expr, resolveToken) {
 }
 
 /**
- * Resolves a CSS length or math expression (`px`, `vw`, `dvw`, `vh`, `dvh`, `%`, `rem`, `em`, `var()`, `calc()`, `min()`, `max()`, `clamp()`)
- * into pixels without appending temporary probe nodes to the DOM.
+ * Resolves a CSS length or math expression (viewport, font, absolute units, `var()`, `env()`, `calc()`, `min()`, `max()`, `clamp()`)
+ * into pixels without touching the DOM.
  */
 export function resolveCssLengthPx(rawValue, {
     viewportWidth = 0,
     viewportHeight = 0,
     rootFontSize = 16,
     readVar = null,
+    readEnv = null,
     depth = 0,
 } = {}) {
     if (typeof rawValue !== 'string' || depth > 10) return NaN;
     const value = rawValue.trim();
     if (!value) return NaN;
 
-    const unitMatch = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|vw|dvw|svw|lvw|vh|dvh|svh|lvh|%|rem|em)?$/i.exec(value);
+    const unitMatch = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|vw|dvw|svw|lvw|vi|dvi|svi|lvi|vh|dvh|svh|lvh|vb|dvb|svb|lvb|vmin|dvmin|svmin|lvmin|vmax|dvmax|svmax|lvmax|%|rem|em|in|cm|mm|q|pt|pc)?$/i.exec(value);
     if (unitMatch) {
         const amount = Number.parseFloat(unitMatch[1]);
         const unit = (unitMatch[2] || '').toLowerCase();
@@ -154,34 +254,78 @@ export function resolveCssLengthPx(rawValue, {
             case 'dvw':
             case 'svw':
             case 'lvw':
+            case 'vi':
+            case 'dvi':
+            case 'svi':
+            case 'lvi':
             case '%':
                 return (amount / 100) * viewportWidth;
             case 'vh':
             case 'dvh':
             case 'svh':
             case 'lvh':
+            case 'vb':
+            case 'dvb':
+            case 'svb':
+            case 'lvb':
                 return (amount / 100) * viewportHeight;
+            case 'vmin':
+            case 'dvmin':
+            case 'svmin':
+            case 'lvmin':
+                return (amount / 100) * Math.min(viewportWidth, viewportHeight);
+            case 'vmax':
+            case 'dvmax':
+            case 'svmax':
+            case 'lvmax':
+                return (amount / 100) * Math.max(viewportWidth, viewportHeight);
             case 'rem':
             case 'em':
                 return amount * rootFontSize;
+            case 'in':
+                return amount * 96;
+            case 'cm':
+                return amount * (96 / 2.54);
+            case 'mm':
+                return amount * (96 / 25.4);
+            case 'q':
+                return amount * (96 / 101.6);
+            case 'pt':
+                return amount * (96 / 72);
+            case 'pc':
+                return amount * 16;
             default:
                 return NaN;
         }
     }
 
-    const fnMatch = /^([a-z-]+)\((.*)\)$/is.exec(value);
-    if (fnMatch) {
-        const fn = fnMatch[1].toLowerCase();
-        const inner = fnMatch[2].trim();
-        const nextOptions = { viewportWidth, viewportHeight, rootFontSize, readVar, depth: depth + 1 };
+    const outerCall = parseOuterCssCall(value);
+    if (outerCall) {
+        const { name: fn, inner } = outerCall;
+        const nextOptions = { viewportWidth, viewportHeight, rootFontSize, readVar, readEnv, depth: depth + 1 };
         if (fn === 'var') {
             const parts = splitTopLevelCssArgs(inner);
             const varName = parts[0];
             const fallback = parts.slice(1).join(', ').trim();
             const resolved = typeof readVar === 'function' ? String(readVar(varName) ?? '').trim() : '';
+            // CSS var() uses its fallback only when the custom property is absent; a defined value that returns NaN must propagate so callers can use the DOM probe.
             if (resolved) {
-                const parsed = resolveCssLengthPx(resolved, nextOptions);
-                if (Number.isFinite(parsed)) return parsed;
+                return resolveCssLengthPx(resolved, nextOptions);
+            }
+            return fallback ? resolveCssLengthPx(fallback, nextOptions) : NaN;
+        }
+        if (fn === 'env') {
+            const parts = splitTopLevelCssArgs(inner);
+            const envName = parts[0];
+            const fallback = parts.slice(1).join(', ').trim();
+            const rawResolved = typeof readEnv === 'function' ? readEnv(envName) : null;
+            // Null or undefined means JS cannot read the environment variable, so return NaN to let callers use the DOM probe instead of guessing the fallback.
+            if (rawResolved === null || rawResolved === undefined) {
+                return NaN;
+            }
+            const resolved = String(rawResolved).trim();
+            if (resolved) {
+                return resolveCssLengthPx(resolved, nextOptions);
             }
             return fallback ? resolveCssLengthPx(fallback, nextOptions) : NaN;
         }
@@ -198,6 +342,7 @@ export function resolveCssLengthPx(rawValue, {
             if (values.length !== 3 || values.some(v => !Number.isFinite(v))) return NaN;
             return clamp(values[1], values[0], values[2]);
         }
+        return NaN;
     }
 
     return evaluateCssMath(value, token => (token === value ? NaN : resolveCssLengthPx(token, {
@@ -205,6 +350,7 @@ export function resolveCssLengthPx(rawValue, {
         viewportHeight,
         rootFontSize,
         readVar,
+        readEnv,
         depth: depth + 1,
     })));
 }
@@ -213,7 +359,8 @@ let nextPanelTitleId = 0;
 let nextOpenOrder = 0;
 let layoutObserver = null;
 let rootStyleObserver = null;
-let lastConfiguredChatWidth = '';
+let headStyleObserver = null;
+let lastWatchedRootInlineKey = '';
 let windowEventsBound = false;
 let resizeFrame = 0;
 let pendingLayoutRevealTimer = 0;
@@ -490,14 +637,25 @@ function isPhoneLayout() {
     return Boolean(window.matchMedia?.(LAYOUT_MOBILE_QUERY).matches);
 }
 
+function resolveRootLengthPx(rawValue, resolveOptions) {
+    const resolved = resolveCssLengthPx(rawValue, resolveOptions);
+    if (Number.isFinite(resolved)) return resolved;
+    return measureCssLengthFallback(rawValue);
+}
+
 function getCachedRootMetrics(viewportWidth, viewportHeight) {
     const root = document.documentElement;
-    const inlineSheldWidth = root.style.getPropertyValue('--sheldWidth').trim();
+    const watchedInlineKey = getWatchedRootInlineKey(root);
+    const styleSheetCount = document.styleSheets?.length ?? 0;
+    const customStyleText = document.getElementById('custom-style')?.textContent ?? '';
     if (
         cachedRootMetrics
         && cachedRootMetrics.viewportWidth === viewportWidth
         && cachedRootMetrics.viewportHeight === viewportHeight
-        && cachedRootMetrics.inlineSheldWidth === inlineSheldWidth
+        && cachedRootMetrics.watchedInlineKey === watchedInlineKey
+        && cachedRootMetrics.rootStyleRevision === rootStyleRevision
+        && cachedRootMetrics.styleSheetCount === styleSheetCount
+        && cachedRootMetrics.customStyleText === customStyleText
     ) {
         return cachedRootMetrics;
     }
@@ -505,15 +663,25 @@ function getCachedRootMetrics(viewportWidth, viewportHeight) {
     const rootStyle = getComputedStyle(root);
     const rootFontSize = Number.parseFloat(rootStyle.fontSize) || 16;
     const readVar = name => rootStyle.getPropertyValue(name).trim();
-    const resolveOptions = { viewportWidth, viewportHeight, rootFontSize, readVar };
-    const sheldWidth = resolveCssLengthPx(readVar('--sheldWidth'), resolveOptions);
-    const homeWidth = resolveCssLengthPx(readVar('--sb-home-width'), resolveOptions);
-    const topBarOffset = resolveCssLengthPx(readVar('--sb-topbar-layout-offset'), resolveOptions);
+    const readEnv = (name) => {
+        const mappedVar = ENV_SAFE_AREA_VARS[String(name || '').trim().toLowerCase()];
+        if (!mappedVar) return null;
+        const raw = readVar(mappedVar);
+        // Stop recursion and trigger the DOM probe when --sb-safe-area-* is absent or delegates straight back to env().
+        return raw && !/\benv\(/i.test(raw) ? raw : null;
+    };
+    const resolveOptions = { viewportWidth, viewportHeight, rootFontSize, readVar, readEnv };
+    const sheldWidth = resolveRootLengthPx(readVar('--sheldWidth'), resolveOptions);
+    const homeWidth = resolveRootLengthPx(readVar('--sb-home-width'), resolveOptions);
+    const topBarOffset = resolveRootLengthPx(readVar('--sb-topbar-layout-offset'), resolveOptions);
 
     cachedRootMetrics = {
         viewportWidth,
         viewportHeight,
-        inlineSheldWidth,
+        watchedInlineKey,
+        rootStyleRevision,
+        styleSheetCount,
+        customStyleText,
         sheldWidth: Number.isFinite(sheldWidth) && sheldWidth > 0 ? sheldWidth : 0,
         homeWidth: Number.isFinite(homeWidth) && homeWidth > 0 ? homeWidth : 0,
         topBarOffset: Number.isFinite(topBarOffset) && topBarOffset > 0 ? topBarOffset : 0,
@@ -720,6 +888,10 @@ function updateLayout() {
         layoutObserver = null;
         rootStyleObserver?.disconnect();
         rootStyleObserver = null;
+        headStyleObserver?.disconnect();
+        headStyleObserver = null;
+        cssLengthProbe?.remove();
+        cssLengthProbe = null;
         if (windowEventsBound) {
             window.removeEventListener('resize', handleExternalLayoutInvalidation);
             window.removeEventListener('orientationchange', handleExternalLayoutInvalidation);
@@ -875,15 +1047,55 @@ function observeLayoutChanges() {
         windowEventsBound = true;
     }
 
-    if (!rootStyleObserver) {
-        lastConfiguredChatWidth = document.documentElement.style.getPropertyValue('--sheldWidth');
+    if (!rootStyleObserver && typeof MutationObserver !== 'undefined') {
+        lastWatchedRootInlineKey = getWatchedRootInlineKey(document.documentElement);
         rootStyleObserver = new MutationObserver(() => {
-            const configuredChatWidth = document.documentElement.style.getPropertyValue('--sheldWidth');
-            if (configuredChatWidth === lastConfiguredChatWidth) return;
-            lastConfiguredChatWidth = configuredChatWidth;
+            const watchedInlineKey = getWatchedRootInlineKey(document.documentElement);
+            if (watchedInlineKey === lastWatchedRootInlineKey) return;
+            lastWatchedRootInlineKey = watchedInlineKey;
+            rootStyleRevision++;
             handleExternalLayoutInvalidation();
         });
         rootStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    if (!headStyleObserver && document.head && typeof MutationObserver !== 'undefined') {
+        const attachedHeadLinkLoadListeners = new WeakSet();
+        let observer = null;
+        const attachHeadLinkLoadListener = (node) => {
+            const tag = typeof node?.tagName === 'string' ? node.tagName.toUpperCase() : '';
+            if (tag === 'LINK' && isTrackedStyleNode(node) && !attachedHeadLinkLoadListeners.has(node) && typeof node.addEventListener === 'function') {
+                attachedHeadLinkLoadListeners.add(node);
+                node.addEventListener('load', () => {
+                    attachedHeadLinkLoadListeners.delete(node);
+                    if (headStyleObserver !== observer) return;
+                    rootStyleRevision++;
+                    handleExternalLayoutInvalidation();
+                }, { once: true });
+            }
+        };
+        observer = new MutationObserver((mutations) => {
+            if (!mutations.some(isRelevantHeadStyleMutation)) return;
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    attachHeadLinkLoadListener(mutation.target);
+                } else {
+                    for (const node of mutation.addedNodes ?? []) {
+                        attachHeadLinkLoadListener(node);
+                    }
+                }
+            }
+            rootStyleRevision++;
+            handleExternalLayoutInvalidation();
+        });
+        headStyleObserver = observer;
+        headStyleObserver.observe(document.head, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['rel', 'href', 'disabled', 'media'],
+        });
     }
 }
 

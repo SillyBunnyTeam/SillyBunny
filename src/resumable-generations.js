@@ -27,7 +27,7 @@ const loadGenerationCommit = () => import('./generation-commit.js');
  * mode follows every conversation chat of the user over one stream (`owner=conversations`).
  */
 
-export const RESUMABLE_GENERATION_HEADER = 'x-generation-id';
+const RESUMABLE_GENERATION_HEADER = 'x-generation-id';
 const GENERATION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 /** A finished reply waits this long for the page to come back for it. */
 const FINISHED_RETENTION_MS = 15 * 60 * 1000;

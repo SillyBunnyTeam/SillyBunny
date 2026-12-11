@@ -26,23 +26,23 @@ import { t } from './i18n.js';
  * @property {() => string} uuid
  */
 
-export const FONT_FILE_PREFIX = 'sb-font-';
+const FONT_FILE_PREFIX = 'sb-font-';
 export const MAX_FONT_BYTES = 5 * 1024 * 1024;
-export const MAX_FONT_FILES = 20;
-export const MAX_FONT_FAMILIES = 20;
-export const MAX_FAMILY_LENGTH = 64;
+const MAX_FONT_FILES = 20;
+const MAX_FONT_FAMILIES = 20;
+const MAX_FAMILY_LENGTH = 64;
 /** The most a name, OS/2 or fvar table may inflate to. A WOFF table declares its own size, so it is capped before inflating. */
-export const MAX_TABLE_BYTES = 1024 * 1024;
+const MAX_TABLE_BYTES = 1024 * 1024;
 /** The most a WOFF2 stream may inflate to; the whole font is one stream. */
 const MAX_WOFF2_STREAM_BYTES = 32 * 1024 * 1024;
 const MAX_TABLES = 256;
 
-export const PRESET_STYLE_ID = 'sb-preset-font-style';
-export const IMPORTED_STYLE_ID = 'sb-imported-fonts';
-export const GOOGLE_STYLE_ID = 'google-font-style';
+const PRESET_STYLE_ID = 'sb-preset-font-style';
+const IMPORTED_STYLE_ID = 'sb-imported-fonts';
+const GOOGLE_STYLE_ID = 'google-font-style';
 /** Key of the preset stylesheet links; the files themselves are versioned by their own stylesheets. */
 export const PRESET_STYLESHEET_KEY = '20261118q';
-export const FONT_STACK_TAIL = '\'Adwaita Sans\', system-ui, sans-serif';
+const FONT_STACK_TAIL = '\'Adwaita Sans\', system-ui, sans-serif';
 
 /** The bundled presets: the name that `google_font` stores and the folder under `public/webfonts/`. */
 export const FONT_PRESETS = Object.freeze([
@@ -136,7 +136,7 @@ export function listImportedFamilies(fonts) {
 }
 
 /** The URL a saved entry is served from, built from the validated path only. */
-export function fontUrl(entry) {
+function fontUrl(entry) {
     return `/${entry.file.replace(/^\/+/, '')}`;
 }
 
@@ -193,7 +193,7 @@ export function buildPresetHref(preset) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** @returns {string} The lower-case extension without its dot, or an empty string. */
-export function extensionOf(fileName) {
+function extensionOf(fileName) {
     const match = /\.([A-Za-z0-9]+)$/.exec(String(fileName ?? ''));
     return match ? match[1].toLowerCase() : '';
 }
@@ -203,7 +203,7 @@ export function extensionOf(fileName) {
  * @param {Uint8Array} bytes
  * @returns {'woff2'|'woff'|'truetype'|'opentype'|'collection'|null}
  */
-export function sniffContainer(bytes) {
+function sniffContainer(bytes) {
     if (!bytes || bytes.length < 4) return null;
     const tag = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
     if (tag === 'wOF2') return 'woff2';
@@ -515,7 +515,7 @@ export function guessFromFileName(fileName) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Writes (or removes) the one style element that holds the imported faces. A face is fetched only when text uses it. */
-export function applyImportedFaces(fonts, doc = document) {
+function applyImportedFaces(fonts, doc = document) {
     const rules = buildFontFaceRules(fonts);
     let style = doc.getElementById(IMPORTED_STYLE_ID);
     if (!rules) {

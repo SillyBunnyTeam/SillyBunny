@@ -1477,4 +1477,15 @@ describe('Continue preserves stored message text', () => {
         expect(String(result)).toBe(stored + 'Continued text.');
         expect(receivedMes).toEqual([stored + 'Continued text.']);
     });
+
+    test('logs auto-continue rejection reason only once when pre-counting and evaluating shouldAutoContinue', async () => {
+        const runtime = await makeRuntime({ api: 'openai', stream: false });
+        runtime.state.reply = 'Hi';
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+
+        await runtime.script.Generate('normal');
+
+        const emptyChunkLogs = logSpy.mock.calls.filter(([msg]) => msg === 'Last generated chunk was empty, not triggering auto-continue');
+        expect(emptyChunkLogs).toHaveLength(1);
+    });
 });

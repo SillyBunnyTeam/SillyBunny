@@ -242,7 +242,7 @@ export const PROFILE_WATCH_LIST = Object.freeze([
  * The watch entry that holds the completion preset name, per main api.
  * @type {Readonly<Record<string, string>>}
  */
-export const PRESET_ENTRY_BY_API = Object.freeze({
+const PRESET_ENTRY_BY_API = Object.freeze({
     openai: 'preset.openai',
     textgenerationwebui: 'preset.textgenerationwebui',
     kobold: 'preset.kobold',

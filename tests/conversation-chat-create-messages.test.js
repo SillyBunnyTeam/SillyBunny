@@ -146,6 +146,20 @@ describe('createChatFromMessages', () => {
         expect(fs.existsSync(path.join(user.directories.conversations, conversationId))).toBe(false);
     });
 
+    test('updateChatRecords does not recreate a conversation folder deleted while awaiting the chat lock', async () => {
+        const { deleteConversation } = await import('../src/conversation-store.js');
+        const { updateChatRecords } = await import('../src/endpoints/chats.js');
+        const pending = updateChatRecords(
+            user,
+            { conversationChat: { conversationId, chatId: 'main' } },
+            (records) => ({ records: [...records, line('late-msg', 'hello')] }),
+        );
+        deleteConversation(user, conversationId);
+
+        expect(await pending).toEqual({ status: 'missing', reason: 'missing' });
+        expect(fs.existsSync(path.join(user.directories.conversations, conversationId))).toBe(false);
+    });
+
     test.each([
         ['messages that are not a list', { messages: 'text' }],
         ['no messages', { messages: undefined }],

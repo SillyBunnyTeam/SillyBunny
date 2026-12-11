@@ -523,29 +523,52 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
             expect(idOf()).not.toBe(baseline);
         });
 
-        test('fails towards changed, without throwing, when an extension exceeds the entry or depth bound', () => {
+        test('fails towards changed and logs a warning, without throwing, when an extension exceeds the entry or depth bound', () => {
             const { root, dataRoot, thirdParty } = makeServerRoot();
             const extension = writeExtension(thirdParty, 'big-ext');
             for (let index = 0; index < 10; index++) {
                 writeFile(path.join(extension, 'lib', `f${index}.js`));
             }
-            const idWith = extensionWalkLimits => computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits });
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+                const idWith = extensionWalkLimits => computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits });
 
-            // manifest.json, main.js, lib and its 10 files: 13 entries fit a limit of 13 exactly.
-            const exact = { maxEntries: 13, maxDepth: 4 };
-            expect(idWith(exact)).toBe(idWith(exact));
+                // manifest.json, main.js, lib and its 10 files: 13 entries fit a limit of 13 exactly.
+                const exact = { maxEntries: 13, maxDepth: 4 };
+                expect(idWith(exact)).toBe(idWith(exact));
+                expect(warnSpy).not.toHaveBeenCalled();
 
-            const tooFewEntries = { maxEntries: 12, maxDepth: 4 };
-            expect(() => idWith(tooFewEntries)).not.toThrow();
-            expect(idWith(tooFewEntries)).not.toBe(idWith(tooFewEntries));
+                const tooFewEntries = { maxEntries: 12, maxDepth: 4 };
+                expect(() => idWith(tooFewEntries)).not.toThrow();
+                expect(warnSpy).toHaveBeenCalledTimes(1);
+                expect(warnSpy.mock.calls[0][0]).toContain(extension);
+                expect(warnSpy.mock.calls[0][0]).toContain('12-entry limit');
+                expect(idWith(tooFewEntries)).not.toBe(idWith(tooFewEntries));
 
-            writeFile(path.join(extension, 'lib', 'deeper', 'deepest.js'));
-            // The extension folder is depth 0, `lib` depth 1, `lib/deeper` depth 2.
-            const tooShallow = { maxEntries: 100, maxDepth: 1 };
-            expect(() => idWith(tooShallow)).not.toThrow();
-            expect(idWith(tooShallow)).not.toBe(idWith(tooShallow));
-            const deepEnough = { maxEntries: 100, maxDepth: 2 };
-            expect(idWith(deepEnough)).toBe(idWith(deepEnough));
+                warnSpy.mockClear();
+                writeFile(path.join(extension, 'lib', 'deeper', 'deepest.js'));
+                // The extension folder is depth 0, `lib` depth 1, `lib/deeper` depth 2.
+                const tooShallow = { maxEntries: 100, maxDepth: 1 };
+                expect(() => idWith(tooShallow)).not.toThrow();
+                expect(warnSpy).toHaveBeenCalledTimes(1);
+                expect(warnSpy.mock.calls[0][0]).toContain(extension);
+                expect(warnSpy.mock.calls[0][0]).toContain('1-level depth limit');
+                expect(idWith(tooShallow)).not.toBe(idWith(tooShallow));
+
+                warnSpy.mockClear();
+                const deepEnough = { maxEntries: 100, maxDepth: 2 };
+                expect(idWith(deepEnough)).toBe(idWith(deepEnough));
+                expect(warnSpy).not.toHaveBeenCalled();
+
+                writeExtension(thirdParty, 'extra-ext-1');
+                writeExtension(thirdParty, 'extra-ext-2');
+                warnSpy.mockClear();
+                const cappedDirFirst = idWith({ maxEntries: 2, maxDepth: 4 });
+                expect(warnSpy.mock.calls.some(([msg]) => msg.includes(thirdParty) && msg.includes('2-entry limit'))).toBe(true);
+                expect(idWith({ maxEntries: 2, maxDepth: 4 })).not.toBe(cappedDirFirst);
+            } finally {
+                warnSpy.mockRestore();
+            }
         });
 
         test('stops listing an extension at the entry bound and still hashes the extensions after it', () => {
@@ -557,9 +580,14 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
             writeExtension(thirdParty, 'ccc-after');
             const limits = { maxEntries: 10, maxDepth: 4 };
 
+            const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
             const calls = recordFsCalls();
-            computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits: limits });
-            jest.restoreAllMocks();
+            try {
+                computeContentBootId({ rootDir: root, dataRoot, extensionWalkLimits: limits });
+            } finally {
+                warnSpy.mockRestore();
+                jest.restoreAllMocks();
+            }
 
             const readPaths = calls.paths;
             const bigEntriesRead = readPaths.filter(candidate => candidate.startsWith(`${big}${path.sep}f`));
@@ -612,7 +640,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
         const usersPrivateSource = fs.readFileSync(path.join(repoRoot, 'src', 'endpoints', 'users-private.js'), 'utf8');
         expect(extensionsSource).toMatch(/import\s*\{[^}]*bumpRestartCacheGeneration[^}]*\}\s*from\s*'\.\.\/server-boot-marker\.js'/);
         expect((extensionsSource.match(/invalidateBrowserCaches\(request, Boolean\(global\)\)/g) ?? []).length).toBe(6);
-        expect((extensionsSource.match(/bumpRestartCacheGeneration\(/g) ?? []).length).toBeGreaterThanOrEqual(3);
+        expect((extensionsSource.match(/bumpRestartCacheGeneration\(/g) ?? []).length).toBeGreaterThanOrEqual(2);
         expect(usersPrivateSource).toMatch(/import\s*\{[^}]*bumpRestartCacheGeneration[^}]*\}\s*from\s*'\.\.\/server-boot-marker\.js'/);
         expect(usersPrivateSource).toMatch(/bumpRestartCacheGeneration\(\)/);
     });
@@ -971,6 +999,8 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             const secondHit = await getRawHttp(url, { 'Accept-Encoding': 'gzip' });
             expect(secondHit.headers['content-encoding']).toBe('gzip');
             expect(secondHit.headers.vary).toContain('Accept-Encoding');
+            expect(secondHit.headers.etag).toBe(firstMiss.headers.etag);
+            expect(secondHit.headers.etag).toMatch(/^W\/"/);
             expect(gunzipSync(secondHit.body).toString('utf8')).toContain('export const a =');
 
             const notModified = await getRawHttp(url, {
@@ -979,11 +1009,11 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             });
             expect(notModified.statusCode).toBe(304);
 
-            const weakNotModified = await getRawHttp(url, {
+            const strongFormNotModified = await getRawHttp(url, {
                 'Accept-Encoding': 'gzip',
-                'If-None-Match': `W/${secondHit.headers.etag}`,
+                'If-None-Match': secondHit.headers.etag.replace(/^W\//, ''),
             });
-            expect(weakNotModified.statusCode).toBe(304);
+            expect(strongFormNotModified.statusCode).toBe(304);
 
             const wildcardNotModified = await getRawHttp(url, {
                 'Accept-Encoding': 'gzip',
@@ -1162,7 +1192,8 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
             });
             expect(proxiedHit.headers['content-encoding']).toBe('gzip');
             expect(proxiedHit.headers['cache-control']).toBe('no-cache');
-            expect(proxiedHit.headers.etag).toMatch(/-gzip"$/);
+            expect(proxiedHit.headers.etag).toBe(proxiedMiss.headers.etag);
+            expect(proxiedHit.headers.etag).toMatch(/^W\/"/);
             expect(proxiedHit.headers.vary).toContain('Accept-Encoding');
             expect(liveCache.stats().hits).toBeGreaterThanOrEqual(1);
             expect(gunzipSync(proxiedHit.body).toString('utf8')).toBe(payloadText);
@@ -1304,7 +1335,7 @@ describe('3. Loopback compression bypass and bounded static LRU', () => {
                     expect(response.statusCode).toBe(200);
                     expect(response.headers['content-encoding']).toBeUndefined();
                     expect(response.headers.vary).toBeUndefined();
-                    expect(response.headers.etag).not.toMatch(/-gzip"$/);
+                    expect(response.headers.etag).toMatch(/^W\/"/);
                     expect(response.body.toString('utf8')).toBe(body);
                 }
             });

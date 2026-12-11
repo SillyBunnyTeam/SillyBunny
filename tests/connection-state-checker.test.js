@@ -31,7 +31,6 @@ const connectionStateChecker = await import('../src/connection-state-checker.js'
 const { forwardFetchResponse } = await import('../src/util.js');
 
 const {
-    isSocketConnected,
     isSocketAddressConnected,
     pollSocketConnection,
     testExports,
@@ -106,14 +105,16 @@ describe('connection-state-checker parsers', () => {
     });
 });
 
-describe('isSocketConnected', () => {
+const isConnected = socket => isSocketAddressConnected(testExports.getSocketAddress(socket));
+
+describe('isSocketAddressConnected for the address of a live socket', () => {
     test('uses Linux proc tables to detect an active socket', async () => {
         mockPlatform.mockReturnValue('linux');
         mockReadFile.mockImplementation(async file => file === '/proc/net/tcp'
             ? createLinuxTcpTable()
             : createEmptyLinuxTable());
 
-        await expect(isSocketConnected(createSocket())).resolves.toBe(true);
+        await expect(isConnected(createSocket())).resolves.toBe(true);
         expect(mockReadFile).toHaveBeenCalledWith('/proc/net/tcp', 'utf8');
         expect(mockReadFile).toHaveBeenCalledWith('/proc/net/tcp6', 'utf8');
     });
@@ -124,7 +125,7 @@ describe('isSocketConnected', () => {
             ? createLinuxTcpTable('08')
             : createEmptyLinuxTable());
 
-        await expect(isSocketConnected(createSocket())).resolves.toBe(false);
+        await expect(isConnected(createSocket())).resolves.toBe(false);
     });
 
     test('uses netstat on Windows', async () => {
@@ -133,7 +134,7 @@ describe('isSocketConnected', () => {
             callback(null, '  TCP    127.0.0.1:8080    127.0.0.2:5555    ESTABLISHED    1234\n', '');
         });
 
-        await expect(isSocketConnected(createSocket())).resolves.toBe(true);
+        await expect(isConnected(createSocket())).resolves.toBe(true);
         expect(mockExecFile).toHaveBeenCalledWith('netstat', ['-ano', '-p', 'TCP'], expect.objectContaining({ timeout: 1000 }), expect.any(Function));
     });
 
@@ -143,13 +144,13 @@ describe('isSocketConnected', () => {
             callback(null, '  TCP    127.0.0.1:8080    127.0.0.2:5555    HERGESTELLT    1234\n', '');
         });
 
-        await expect(isSocketConnected(createSocket())).resolves.toBe(true);
+        await expect(isConnected(createSocket())).resolves.toBe(true);
     });
 
     test('falls back to connected on unsupported platforms', async () => {
         mockPlatform.mockReturnValue('sunos');
 
-        await expect(isSocketConnected(createSocket())).resolves.toBe(true);
+        await expect(isConnected(createSocket())).resolves.toBe(true);
         expect(mockReadFile).not.toHaveBeenCalled();
         expect(mockExecFile).not.toHaveBeenCalled();
     });
@@ -184,12 +185,12 @@ describe('isSocketAddressConnected', () => {
 
         // Simulate the post-disconnect state under Bun: the OS table no longer
         // has the connection, and the live socket address fields were cleared
-        // mid-request. isSocketConnected (live read) would fail-open here, but
-        // isSocketAddressConnected with a pre-captured snapshot still detects it.
+        // mid-request. A live read would fail open here, but a pre-captured
+        // snapshot still detects it.
         const address = testExports.getSocketAddress(createSocket());
         const clearedSocket = createSocket({ localAddress: undefined, localPort: undefined, remoteAddress: undefined, remotePort: undefined });
 
-        await expect(isSocketConnected(clearedSocket)).resolves.toBe(true);
+        await expect(isConnected(clearedSocket)).resolves.toBe(true);
         await expect(isSocketAddressConnected(address)).resolves.toBe(false);
     });
 });
@@ -217,7 +218,7 @@ describe('pollSocketConnection', () => {
         // fields (localAddress/localPort/remoteAddress/remotePort) can be cleared
         // mid-request, and the browser-disconnect events are missed. The poller
         // previously re-read those live fields every tick, so once they were gone
-        // getSocketAddress() returned null and isSocketConnected() failed open
+        // getSocketAddress() returned null and the check failed open
         // forever, so the upstream abort never fired. With an address snapshot
         // captured on the first readable tick, the poller still detects the
         // disconnect.

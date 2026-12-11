@@ -105,11 +105,15 @@ sealed interface FirstRunStage {
      */
     data object Busy : FirstRunStage
 
-    /** [partialCheckout] is true while something is left at `checkoutDir`; it shows Repair. */
+    /**
+     * [partialCheckout] is true while something is left at `checkoutDir`; it shows Repair.
+     * [hasLeftoverFolders] is true while moved-aside `SillyBunny.broken-*` folders exist; it shows Leftover folders.
+     */
     data class Failed(
         val failure: FirstRunFailure,
         val lines: List<String>,
         val partialCheckout: Boolean,
+        val hasLeftoverFolders: Boolean = false,
     ) : FirstRunStage
 
     data object Installed : FirstRunStage

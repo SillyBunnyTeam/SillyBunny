@@ -16,7 +16,8 @@ export const router = express.Router();
 
 router.post('/get', function (request, response) {
     const images = getImages(request.user.directories.avatars);
-    response.send(images);
+    // SillyBunny: send the avatar list with response.json so Content-Type is always application/json.
+    response.json(images);
 });
 
 router.post('/delete', getFileNameValidationFunction('avatar'), function (request, response) {

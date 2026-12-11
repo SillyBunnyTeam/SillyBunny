@@ -80,6 +80,41 @@ describe('Agents row data of the Prompt Manager', () => {
 
         expect(completion.getRuntimeAgentMessages().getCollection()).toEqual([]);
     });
+
+    test('deduplicates identical {role, content} payloads and uses countUntrackedAsync without writing counts.undefined', async () => {
+        const counts = {};
+        const countUntrackedAsync = jest.fn(async message => String(message.content).split(/\s+/).filter(Boolean).length);
+        const countAsync = jest.fn(async (message, _full, type) => {
+            counts[type] += 1;
+            return 1;
+        });
+        const context = vm.createContext({
+            console, Promise, Array, Object, Map, Number, String,
+            RUNTIME_AGENTS_IDENTIFIER, collectInChatAgentInspectionRecords,
+            tokenHandler: { counts, countAsync, countUntrackedAsync },
+        });
+        loadDeclarations(context, 'scripts/openai.js', ['Message', 'MessageCollection', 'ChatCompletion']);
+        const ChatCompletion = vm.runInContext('ChatCompletion', context);
+        const Message = vm.runInContext('Message', context);
+        const MessageCollection = vm.runInContext('MessageCollection', context);
+
+        const completion = new ChatCompletion();
+        const m1 = new Message('system', 'Shared agent rule.', 'inchat_agent_a');
+        m1.displayName = 'Agent A';
+        const m2 = new Message('system', 'Shared agent rule.', 'inchat_agent_b');
+        m2.displayName = 'Agent B';
+        const m3 = new Message('assistant', 'Unique text.', 'inchat_agent_c');
+        m3.displayName = 'Agent C';
+        completion.add(new MessageCollection('inchat_agent_a', m1));
+        completion.add(new MessageCollection('inchat_agent_b', m2));
+        completion.add(new MessageCollection('inchat_agent_c', m3));
+
+        const collection = await completion.buildRuntimeAgentMessages();
+        expect(countUntrackedAsync).toHaveBeenCalledTimes(2);
+        expect(countAsync).not.toHaveBeenCalled();
+        expect(Object.hasOwn(counts, 'undefined')).toBe(false);
+        expect(collection.getCollection().map(m => m.getTokens())).toEqual([3, 3, 2]);
+    });
 });
 
 describe('Agents row data on a send made while the Prompt Manager is closed', () => {

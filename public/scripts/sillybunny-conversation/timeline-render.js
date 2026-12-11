@@ -1172,7 +1172,7 @@ export function renderConversationTimeline() {
     }
 }
 
-export function updateConversationToolsState() {
+function updateConversationToolsState() {
     renderConversationComposerReplyPreview();
 
     const tools = document.getElementById(CHROME_IDS.tools);
@@ -1194,7 +1194,7 @@ export function updateConversationToolsState() {
     }
 }
 
-export function isConversationSearchBarOpen() {
+function isConversationSearchBarOpen() {
     return Boolean(conversationState.conversationSearchOpen) || Boolean(conversationState.conversationTimelineSearchQuery);
 }
 
@@ -1221,7 +1221,7 @@ export function updateConversationSearchQuery(value) {
     scheduleTimelineRender();
 }
 
-export function getConversationMessageById(messageId, { avatar = getCurrentCharAvatar(), chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getConversationMessageById(messageId, { avatar = getCurrentCharAvatar(), chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     if (!avatar || !messageId) {
         return null;
     }
@@ -1595,7 +1595,7 @@ export async function quickConversationReminder() {
     addConversationReminder(avatar, groupId, delay, memo, { chatId, personaId });
 }
 
-export function getConversationMentionTargets(avatar = getCurrentCharAvatar()) {
+function getConversationMentionTargets(avatar = getCurrentCharAvatar()) {
     if (!avatar) {
         return [];
     }
@@ -1605,7 +1605,7 @@ export function getConversationMentionTargets(avatar = getCurrentCharAvatar()) {
         .filter(character => character?.avatar && character.name);
 }
 
-export function collectMentionTextNodes(node, nodes = []) {
+function collectMentionTextNodes(node, nodes = []) {
     if (!node) {
         return nodes;
     }
@@ -1625,7 +1625,7 @@ export function collectMentionTextNodes(node, nodes = []) {
     return nodes;
 }
 
-export function highlightConversationMentions(container, avatar = getCurrentCharAvatar()) {
+function highlightConversationMentions(container, avatar = getCurrentCharAvatar()) {
     if (!(container instanceof HTMLElement)) {
         return;
     }

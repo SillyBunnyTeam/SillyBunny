@@ -2,6 +2,8 @@ import fetch from 'node-fetch';
 import { Router } from 'express';
 
 import { readSecret, SECRET_KEYS } from './secrets.js';
+// SillyBunny: validate the Azure region as a DNS label so a crafted region cannot send the subscription key to another host.
+import { isSafeSubdomainLabel } from '../provider-url-validation.js';
 
 export const router = Router();
 
@@ -16,8 +18,9 @@ router.post('/list', async (req, res) => {
 
         const region = req.body.region;
 
-        if (!region) {
-            console.warn('Azure TTS region not set');
+        // SillyBunny: reject invalid Azure regions before building the hostname so credentials stay on speech.microsoft.com.
+        if (!isSafeSubdomainLabel(region)) {
+            console.warn('Azure TTS region missing or invalid');
             return res.sendStatus(400);
         }
 
@@ -53,8 +56,9 @@ router.post('/generate', async (req, res) => {
         }
 
         const { text, voice, region } = req.body;
-        if (!text || !voice || !region) {
-            console.warn('Missing required parameters');
+        // SillyBunny: reject invalid Azure regions before building the hostname so credentials stay on speech.microsoft.com.
+        if (!text || !voice || !isSafeSubdomainLabel(region)) {
+            console.warn('Missing or invalid required parameters');
             return res.sendStatus(400);
         }
 

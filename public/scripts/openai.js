@@ -6141,10 +6141,18 @@ class InvalidCharacterNameError extends Error {
     }
 }
 
-// SillyBunny: bounded 32-entry LRU cache for inlined multimodal images keyed by (url, compressMode, quality).
+// SillyBunny: bounded 32-entry LRU cache for inlined multimodal images keyed by (url, compressMode, quality), also capped by byte budget so uncompressed data URLs cannot pin unbounded memory.
 const MULTIMODAL_IMAGE_CACHE_MAX = 32;
-/** @type {Map<string, { dataUrl: string, width: number, height: number, tokens: number }>} */
+const MULTIMODAL_IMAGE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+/** @type {Map<string, { value: { dataUrl: string, width: number, height: number, tokens: number }, bytes: number }>} */
 const multimodalImageCache = new Map();
+let multimodalImageCacheBytes = 0;
+
+function estimateMultimodalImageCacheBytes(key, value) {
+    const keyLength = typeof key === 'string' ? key.length : 0;
+    const dataUrlLength = typeof value?.dataUrl === 'string' ? value.dataUrl.length : 0;
+    return (keyLength + dataUrlLength) * 2;
+}
 
 const COMPRESS_IMAGE_SOURCES = [
     chat_completion_sources.OPENROUTER,
@@ -6166,23 +6174,41 @@ function getMultimodalImageCacheKey(image, compressMode, quality) {
 }
 
 function getCachedMultimodalImage(key) {
-    if (!multimodalImageCache.has(key)) {
+    const entry = multimodalImageCache.get(key);
+    if (!entry) {
         return null;
     }
-    const entry = multimodalImageCache.get(key);
     multimodalImageCache.delete(key);
     multimodalImageCache.set(key, entry);
-    return entry;
+    return entry.value;
 }
 
 function setCachedMultimodalImage(key, value) {
-    if (multimodalImageCache.has(key)) {
+    const existing = multimodalImageCache.get(key);
+    if (existing) {
+        multimodalImageCacheBytes = Math.max(0, multimodalImageCacheBytes - existing.bytes);
         multimodalImageCache.delete(key);
-    } else if (multimodalImageCache.size >= MULTIMODAL_IMAGE_CACHE_MAX) {
-        const oldestKey = multimodalImageCache.keys().next().value;
-        multimodalImageCache.delete(oldestKey);
     }
-    multimodalImageCache.set(key, value);
+    const entryBytes = estimateMultimodalImageCacheBytes(key, value);
+    if (entryBytes > MULTIMODAL_IMAGE_CACHE_MAX_BYTES) {
+        return;
+    }
+    while (
+        multimodalImageCache.size > 0
+        && (
+            multimodalImageCache.size >= MULTIMODAL_IMAGE_CACHE_MAX
+            || multimodalImageCacheBytes + entryBytes > MULTIMODAL_IMAGE_CACHE_MAX_BYTES
+        )
+    ) {
+        const oldestKey = multimodalImageCache.keys().next().value;
+        const oldest = multimodalImageCache.get(oldestKey);
+        multimodalImageCache.delete(oldestKey);
+        if (oldest) {
+            multimodalImageCacheBytes = Math.max(0, multimodalImageCacheBytes - oldest.bytes);
+        }
+    }
+    multimodalImageCache.set(key, { value, bytes: entryBytes });
+    multimodalImageCacheBytes += entryBytes;
 }
 
 /**
@@ -6190,6 +6216,7 @@ function setCachedMultimodalImage(key, value) {
  */
 export function clearMultimodalImageCache() {
     multimodalImageCache.clear();
+    multimodalImageCacheBytes = 0;
 }
 
 /**
@@ -6198,6 +6225,14 @@ export function clearMultimodalImageCache() {
  */
 export function getMultimodalImageCacheSize() {
     return multimodalImageCache.size;
+}
+
+/**
+ * SillyBunny: returns the estimated UTF-16 byte size of the multimodal attachment LRU cache.
+ * @returns {number}
+ */
+export function getMultimodalImageCacheBytes() {
+    return multimodalImageCacheBytes;
 }
 
 /**
@@ -6225,7 +6260,7 @@ function calculateImageTokensFromDimensions(width, height, quality) {
 }
 
 /**
- * Resolves, compresses, and token-costs an image attachment using the bounded 32-entry LRU cache.
+ * SillyBunny: resolves, compresses, and token-costs an image attachment using the entry- and byte-bounded LRU cache.
  * @param {string} image Image URL or Data URL.
  * @param {object} [options]
  * @param {string} [options.compressMode]
@@ -6883,7 +6918,11 @@ export class ChatCompletion {
         const runtimeMessages = new MessageCollection(RUNTIME_AGENTS_IDENTIFIER);
 
         try {
-            // SillyBunny: count detached In-Chat Agent inspection records concurrently in one batch.
+            // SillyBunny: count detached In-Chat Agent inspection records concurrently in one batch,
+            // deduplicating identical {role, content} payloads and using countUntrackedAsync to avoid tokenHandler.counts.undefined pollution.
+            const countMessageTokens = typeof tokenHandler.countUntrackedAsync === 'function'
+                ? message => tokenHandler.countUntrackedAsync(message)
+                : message => tokenHandler.countAsync(message);
             const builtMessages = collectInChatAgentInspectionRecords(this.messages.flatten()).map((record) => {
                 const message = new Message(record.role, record.content, record.identifier);
                 message.displayName = record.name;
@@ -6892,8 +6931,16 @@ export class ChatCompletion {
                 return message;
             });
             this.runtimeAgentMessages = runtimeMessages;
+            const pendingCounts = new Map();
             await Promise.all(builtMessages.map(async (message) => {
-                message.tokens = await tokenHandler.countAsync({ role: message.role, content: message.content });
+                const contentKey = typeof message.content === 'string' ? `s:${message.content}` : `j:${JSON.stringify(message.content)}`;
+                const key = `${message.role}\0${contentKey}`;
+                let countPromise = pendingCounts.get(key);
+                if (!countPromise) {
+                    countPromise = countMessageTokens({ role: message.role, content: message.content });
+                    pendingCounts.set(key, countPromise);
+                }
+                message.tokens = await countPromise;
             }));
         } catch (error) {
             console.warn('[PromptManager] Failed to count detached In-Chat Agent inspection tokens:', error);
@@ -11129,11 +11176,12 @@ function updateVertexAIServiceAccountStatus(isValid = false, message = '') {
         message = t`Service Account JSON is saved and ready to use`;
     }
 
+    // SillyBunny: escape status messages because callers pass uploaded JSON fields into this HTML slot.
     if (isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-check-circle" style="color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else if (!isValid && message) {
-        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${message}`);
+        infoSpan.html(`<i class="fa-solid fa-exclamation-triangle" style="color: var(--warning, #ffb46b);"></i> ${escapeHtml(message)}`);
         statusDiv.show();
     } else {
         statusDiv.hide();

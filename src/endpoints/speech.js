@@ -7,6 +7,8 @@ import mime from 'mime-types';
 import { getPipeline } from '../transformers.js';
 import { forwardFetchResponse } from '../util.js';
 import { readSecret, SECRET_KEYS } from './secrets.js';
+// SillyBunny: validate ElevenLabs resource identifiers as single path segments before constructing API URLs.
+import { encodeSafePathSegment } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -238,14 +240,16 @@ elevenlabs.post('/synthesize', async (req, res) => {
 
         const { voiceId, request } = req.body;
 
-        if (!voiceId || !request) {
-            console.warn('ElevenLabs synthesis request missing voiceId or request body');
+        // SillyBunny: validate voiceId as a single path segment so crafted IDs cannot traverse the ElevenLabs API path.
+        const encodedVoiceId = encodeSafePathSegment(voiceId);
+        if (!encodedVoiceId || !request) {
+            console.warn('ElevenLabs synthesis request missing or invalid voiceId or request body');
             return res.sendStatus(400);
         }
 
         console.debug('ElevenLabs TTS request:', request);
 
-        const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+        const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodedVoiceId}`, {
             method: 'POST',
             headers: {
                 'xi-api-key': apiKey,
@@ -305,14 +309,16 @@ elevenlabs.post('/history-audio', async (req, res) => {
         }
 
         const { historyItemId } = req.body;
-        if (!historyItemId) {
-            console.warn('ElevenLabs history audio request missing historyItemId');
+        // SillyBunny: validate historyItemId as a single path segment so crafted IDs cannot traverse the ElevenLabs API path.
+        const encodedHistoryItemId = encodeSafePathSegment(historyItemId);
+        if (!encodedHistoryItemId) {
+            console.warn('ElevenLabs history audio request missing or invalid historyItemId');
             return res.sendStatus(400);
         }
 
         console.debug('ElevenLabs history audio request for ID:', historyItemId);
 
-        const response = await fetch(`https://api.elevenlabs.io/v1/history/${historyItemId}/audio`, {
+        const response = await fetch(`https://api.elevenlabs.io/v1/history/${encodedHistoryItemId}/audio`, {
             headers: {
                 'xi-api-key': apiKey,
             },
@@ -342,13 +348,26 @@ elevenlabs.post('/voices/add', async (req, res) => {
 
         const { name, description, labels, files } = req.body;
 
+        // SillyBunny: reject non-array files and parse data URIs in linear time to avoid polynomial regex backtracking.
+        if (files !== undefined && !Array.isArray(files)) {
+            console.warn('Invalid files list provided for ElevenLabs voice upload');
+            return res.sendStatus(400);
+        }
+
         const formData = new FormData();
         formData.append('name', name || 'Custom Voice');
         formData.append('description', description || 'Uploaded via SillyTavern');
         formData.append('labels', labels || '');
 
+        const BASE64_DATA_URI_MARKER = ';base64,';
         for (const fileData of (files || [])) {
-            const [mimeType, base64Data] = /^data:(.+);base64,(.+)$/.exec(fileData)?.slice(1) || [];
+            if (typeof fileData !== 'string' || !fileData.startsWith('data:')) {
+                console.warn('Invalid audio file data provided for ElevenLabs voice upload');
+                continue;
+            }
+            const markerIndex = fileData.indexOf(BASE64_DATA_URI_MARKER, 5);
+            const mimeType = markerIndex > 5 ? fileData.slice(5, markerIndex) : '';
+            const base64Data = markerIndex > 5 ? fileData.slice(markerIndex + BASE64_DATA_URI_MARKER.length) : '';
             if (!mimeType || !base64Data) {
                 console.warn('Invalid audio file data provided for ElevenLabs voice upload');
                 continue;

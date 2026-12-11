@@ -57,7 +57,7 @@ const countTopics = sections => sections.reduce((sum, section) => sum + section.
 export async function openHelpWindow({ getSections = getHelpSections, topicId = null } = {}) {
     // Taken before the first await, so every opening uses the return up, also an opening that fails.
     const returnTopicId = takeHelpReturn();
-    await ensureWindowStyles();
+    await ensureWindowStyles({ codeFace: true });
     const sections = getSections();
     validateHelpSections(sections);
     const found = findHelpTopic(sections, topicId ?? returnTopicId ?? '');

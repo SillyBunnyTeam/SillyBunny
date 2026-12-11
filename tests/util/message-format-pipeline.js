@@ -49,6 +49,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         agentScripts: [],
         promptBias: '',
         nonMarkdownStrings: '',
+        substituteParams: (text) => text,
         power_user: {
             markdown_engine: engine,
             auto_fix_generated_markdown: true,
@@ -68,7 +69,12 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         })
         : createMarkdownItConverter(
             { markdownit, markdownItEmoji, markdownItCjkFriendly },
-            { getNonMarkdownStrings: () => state.nonMarkdownStrings },
+            {
+                getNonMarkdownStrings: () => {
+                    const raw = state.power_user.markdown_escape_strings || state.nonMarkdownStrings;
+                    return raw ? state.substituteParams(raw) : '';
+                },
+            },
         );
 
     const chat = [
@@ -93,7 +99,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
         chat,
         power_user: state.power_user,
-        substituteParams: (text) => text,
+        substituteParams: (text) => state.substituteParams(text),
         getEffectivePromptBias: () => state.promptBias,
         getRegexedString: (text) => state.regexScript(text),
         hasApplicableRegexScripts: () => state.regexActive,

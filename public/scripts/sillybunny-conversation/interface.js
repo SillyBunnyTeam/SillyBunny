@@ -78,7 +78,7 @@ export function getConversationListEntries() {
  * The folders of the persona and whether Favorites is open, as the list draws them. The same object comes back until the
  * persona's folders change.
  */
-export function getConversationListLayout() {
+function getConversationListLayout() {
     return conversationFolders.layout(getConversationPersonaId());
 }
 
@@ -137,7 +137,7 @@ function renderHeaderParticipantStack(container, participants, options = {}) {
     renderConversationParticipantStack(container, participants, options);
 }
 
-export function renderConversationList() {
+function renderConversationList() {
     const list = document.getElementById(CHROME_IDS.listItems);
     if (!(list instanceof HTMLElement)) {
         return;
@@ -226,7 +226,7 @@ export function updateConversationHeader(settings = getSettings()) {
     }
 }
 
-export function updateConversationChrome(settings = getSettings()) {
+function updateConversationChrome(settings = getSettings()) {
     updateConversationHeader(settings);
     renderConversationList();
 }
@@ -292,7 +292,7 @@ export function refreshConversationInterface() {
     updateProsePolisherButtonVisibility();
 }
 
-export function updateProsePolisherButtonVisibility() {
+function updateProsePolisherButtonVisibility() {
     const button = document.getElementById('sb_prose_polisher_but');
     if (button instanceof HTMLElement) {
         button.classList.add('displayNone');

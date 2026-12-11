@@ -44,14 +44,6 @@ export function logToolCallError(toolName, error) {
     });
 }
 
-export function logSidecarWrite(action, details = '') {
-    addFeedItem({
-        type: 'sidecar_write',
-        action,
-        details,
-    });
-}
-
 export function logSidecarRetrieval(nodeIds, entryCount) {
     addFeedItem({
         type: 'sidecar_retrieval',

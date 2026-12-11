@@ -8,18 +8,37 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.Locale
 
+/** Which GitHub Releases stream the APK updater checks. */
+enum class AppUpdateChannel(val id: String) {
+    /** Stable releases only (`releases/latest/download/android-update.json`). */
+    STABLE("stable"),
+
+    /** Both stable releases and release candidates (GitHub Releases list). */
+    RELEASE_CANDIDATES("prerelease"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): AppUpdateChannel? = entries.firstOrNull { it.id == raw }
+
+        fun defaultFor(defaultRef: String): AppUpdateChannel =
+            if (defaultRef == "release") STABLE else RELEASE_CANDIDATES
+    }
+}
+
 object UpdateChannel {
     private val sectionPattern =
         Regex("\\[([A-Za-z][A-Za-z0-9.-]*)(?:[ \\t]+\"([^\"\\\\]+)\")?][ \\t]*(?:[#;].*)?")
     private val keyPattern = Regex("([A-Za-z][A-Za-z0-9-]*)(?:[ \\t]*=[ \\t]*(.*))?")
     private val remotePattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
-    fun trackedBranch(checkout: File, defaultRef: String): String {
-        return try {
-            readTrackedBranch(checkout) ?: defaultRef
-        } catch (_: Exception) {
-            defaultRef
-        }
+    fun trackedBranch(checkout: File, defaultRef: String): String =
+        trackedBranchOrNull(checkout) ?: defaultRef
+
+    /** The remote branch name that [checkout] tracks, or null when no valid checkout or tracking branch exists. */
+    fun trackedBranchOrNull(checkout: File): String? = try {
+        readTrackedBranch(checkout)
+    } catch (_: Exception) {
+        null
     }
 
     private fun readTrackedBranch(checkout: File): String? {

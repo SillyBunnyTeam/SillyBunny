@@ -28,7 +28,7 @@ const TAR_BLOCK_SIZE = 512;
  * @param {string} [options.entry] Optional custom entry path (defaults to `public/lib.js`).
  * @returns {import('webpack').Configuration} Webpack configuration.
  */
-export function resolvePrebuiltPublicLibConfig(outputPath, { entry = undefined } = {}) {
+function resolvePrebuiltPublicLibConfig(outputPath, { entry = undefined } = {}) {
     const baseConfig = getPublicLibConfig({
         forceDist: true,
         outputPath,
@@ -68,7 +68,7 @@ export function resolvePrebuiltPublicLibConfig(outputPath, { entry = undefined }
  * @param {string} [options.entry] Optional custom entry path (defaults to `public/lib.js`).
  * @returns {Promise<{ bundle: Buffer, license: Buffer|null }>} Compiled `lib.js` and the licence notices that the minifier extracted, if any.
  */
-export async function compilePrebuiltPublicLibToDir(outputDir, { entry = undefined } = {}) {
+async function compilePrebuiltPublicLibToDir(outputDir, { entry = undefined } = {}) {
     if (isBunRuntime()) {
         throw new Error('Prebuilt lib.js must be compiled with Node.js (minified Webpack output is unsupported under Bun).');
     }

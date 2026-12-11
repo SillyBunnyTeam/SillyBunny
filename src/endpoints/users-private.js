@@ -359,7 +359,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
 
     if (importedEntityDateAdded !== undefined) {
         try {
-            importEntityDateAdded(targetRoot, importedEntityDateAdded);
+            await importEntityDateAdded(targetRoot, importedEntityDateAdded);
             copiedEntries++;
         } catch (error) {
             console.warn('Could not import date-added metadata. Imported entities will be indexed locally.', error);
@@ -368,7 +368,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
 
     if (importedEntityLastChat !== undefined) {
         try {
-            importEntityLastChat(targetRoot, importedEntityLastChat);
+            await importEntityLastChat(targetRoot, importedEntityLastChat);
             copiedEntries++;
         } catch (error) {
             console.warn('Could not import last-chat metadata. Imported characters will fall back to their card value.', error);
@@ -715,7 +715,8 @@ async function importZipContents(zipFilePath, targetRoot) {
             let importedEntityLastChat;
             let completed = false;
 
-            const finalize = (finalError = null) => {
+            // SillyBunny: async because the two metadata imports wait for the sidecar locks; `completed` is set before the first await, so a second event cannot run the body again.
+            const finalize = async (finalError = null) => {
                 if (completed) {
                     return;
                 }
@@ -730,7 +731,7 @@ async function importZipContents(zipFilePath, targetRoot) {
                 const completionError = finalError;
                 if (!completionError && importedEntityDateAdded !== undefined) {
                     try {
-                        importEntityDateAdded(targetRoot, importedEntityDateAdded);
+                        await importEntityDateAdded(targetRoot, importedEntityDateAdded);
                     } catch (error) {
                         importedFiles--;
                         console.warn('Could not import date-added metadata. Imported entities will be indexed locally.', error);
@@ -739,7 +740,7 @@ async function importZipContents(zipFilePath, targetRoot) {
 
                 if (!completionError && importedEntityLastChat !== undefined) {
                     try {
-                        importEntityLastChat(targetRoot, importedEntityLastChat);
+                        await importEntityLastChat(targetRoot, importedEntityLastChat);
                     } catch (error) {
                         importedFiles--;
                         console.warn('Could not import last-chat metadata. Imported characters will fall back to their card value.', error);
@@ -1184,7 +1185,8 @@ router.post('/reset-step1', async (request, response) => {
         const rateLimit = await resetLimiter.get(ip);
 
         // Check for existing rate limits, but allow requesting a new code unless locked out
-        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
+        // SillyBunny: lock out as soon as consumedPoints reaches points so exhausted clients cannot request another reset code.
+        if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
             throw rateLimit;
         }
 
@@ -1216,7 +1218,8 @@ router.post('/reset-step2', async (request, response) => {
         const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
         const rateLimit = await resetLimiter.get(ip);
 
-        if (rateLimit !== null && rateLimit.consumedPoints > resetLimiter.points) {
+        // SillyBunny: lock out as soon as consumedPoints reaches points so a client cannot verify a reset code after exhausting the limit.
+        if (rateLimit !== null && rateLimit.consumedPoints >= resetLimiter.points) {
             throw rateLimit;
         }
 

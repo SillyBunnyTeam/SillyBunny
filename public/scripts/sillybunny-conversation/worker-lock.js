@@ -13,11 +13,11 @@
 const LOCK_NAME = 'sb-conversation-worker';
 const CHANNEL_NAME = 'sb-conversation-worker';
 /** A leader says that it is alive this often. */
-export const HEARTBEAT_MS = 10_000;
+const HEARTBEAT_MS = 10_000;
 /** A follower takes over when it heard nothing from a leader for this long: more than two missed beats. */
-export const STALE_AFTER_MS = 25_000;
+const STALE_AFTER_MS = 25_000;
 /** A tab that wants to lead waits this long for a better claim or a leader's answer before it takes the lead. */
-export const CLAIM_WAIT_MS = 500;
+const CLAIM_WAIT_MS = 500;
 
 function createRandomId() {
     const bytes = crypto.getRandomValues(new Uint8Array(8));

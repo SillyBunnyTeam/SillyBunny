@@ -516,20 +516,103 @@ function applyBundledOptInDefaults({ migrateLegacy = false, initializeProcessedI
 
 // SillyBunny: observe #extensionsMenu mutations instead of running a permanent 1s setInterval poller when empty.
 let extensionsMenuObserver = null;
+let extensionsMenuBodyObserver = null;
+let extensionsMenuHeadObserver = null;
+let extensionsMenuSyncPending = false;
+
+function disconnectExtensionsMenuAuxObservers() {
+    extensionsMenuBodyObserver?.disconnect();
+    extensionsMenuBodyObserver = null;
+    extensionsMenuHeadObserver?.disconnect();
+    extensionsMenuHeadObserver = null;
+}
+
+function disconnectExtensionsMenuObservers() {
+    extensionsMenuObserver?.disconnect();
+    extensionsMenuObserver = null;
+    disconnectExtensionsMenuAuxObservers();
+}
+
+function syncExtensionsMenuAuxObservers(menu, hasMenuItems) {
+    if (hasMenuItems || !menu || menu.childElementCount === 0 || typeof MutationObserver !== 'function') {
+        disconnectExtensionsMenuAuxObservers();
+        return;
+    }
+    // SillyBunny: watch body classes and head stylesheets while hidden wand items exist because CSS rules such as body.groupSpeakerControlsHidden can reveal them without mutating #extensionsMenu.
+    if (!extensionsMenuBodyObserver && document.body) {
+        extensionsMenuBodyObserver = new MutationObserver(scheduleExtensionsMenuSync);
+        extensionsMenuBodyObserver.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+    }
+    if (!extensionsMenuHeadObserver && document.head) {
+        const attachedHeadLinkLoadListeners = new WeakSet();
+        let observer = null;
+        const attachHeadLinkLoadListener = (node) => {
+            if (node?.tagName?.toUpperCase?.() === 'LINK' && String(node.rel || '').toLowerCase().split(/\s+/).includes('stylesheet') && !attachedHeadLinkLoadListeners.has(node) && typeof node.addEventListener === 'function') {
+                attachedHeadLinkLoadListeners.add(node);
+                node.addEventListener('load', () => {
+                    attachedHeadLinkLoadListeners.delete(node);
+                    if (extensionsMenuHeadObserver !== observer) return;
+                    scheduleExtensionsMenuSync();
+                }, { once: true });
+            }
+        };
+        observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    attachHeadLinkLoadListener(mutation.target);
+                } else {
+                    for (const node of mutation.addedNodes ?? []) {
+                        attachHeadLinkLoadListener(node);
+                    }
+                }
+            }
+            scheduleExtensionsMenuSync();
+        });
+        extensionsMenuHeadObserver = observer;
+        extensionsMenuHeadObserver.observe(document.head, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['rel', 'href', 'disabled', 'media'],
+        });
+    }
+}
 
 function showHideExtensionsMenu() {
+    const menu = document.getElementById('extensionsMenu');
     // Get the number of menu items that are not hidden
     const hasMenuItems = $('#extensionsMenu').children().filter((_, child) => $(child).css('display') !== 'none').length > 0;
 
-    // We have menu items, so we can stop checking
+    // SillyBunny: stop observing once a visible wand item shows the button so observers do not stay attached, or arm body and head observers while hidden children can still be revealed by CSS.
     if (hasMenuItems) {
-        extensionsMenuObserver?.disconnect();
-        extensionsMenuObserver = null;
+        disconnectExtensionsMenuObservers();
+    } else {
+        syncExtensionsMenuAuxObservers(menu, false);
     }
 
     // Show or hide the menu button
     $('#extensionsMenuButton').toggle(hasMenuItems);
     return hasMenuItems;
+}
+
+// SillyBunny: coalesce wand-menu observer callbacks into one animation frame so mutation bursts do not repeat layout reads.
+function scheduleExtensionsMenuSync() {
+    if (extensionsMenuSyncPending) {
+        return;
+    }
+    extensionsMenuSyncPending = true;
+    const flush = () => {
+        extensionsMenuSyncPending = false;
+        showHideExtensionsMenu();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(flush);
+    } else {
+        queueMicrotask(flush);
+    }
 }
 
 // SillyBunny: attach a scoped MutationObserver on #extensionsMenu until at least one visible menu item appears.
@@ -545,15 +628,13 @@ function watchExtensionsMenu() {
         return;
     }
     extensionsMenuObserver?.disconnect();
-    extensionsMenuObserver = new MutationObserver(() => {
-        showHideExtensionsMenu();
-    });
+    extensionsMenuObserver = new MutationObserver(scheduleExtensionsMenuSync);
     extensionsMenuObserver.observe(menu, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['style', 'class', 'hidden'],
     });
+    syncExtensionsMenuAuxObservers(menu, false);
 }
 
 if (typeof document !== 'undefined') {
@@ -1312,6 +1393,9 @@ async function addExtensionsButtonAndMenu() {
             isDropdownVisible = false;
         }
     });
+
+    // SillyBunny: attach the menu observer right after injecting #extensionsMenu so items added before APP_READY are caught.
+    watchExtensionsMenu();
 }
 
 function notifyUpdatesInputHandler() {
@@ -1510,8 +1594,6 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
     let updateButton = isExternal ? `<button class="btn_update menu_button displayNone" data-name="${externalId}" title="Update available"><i class="fa-solid fa-download fa-fw"></i></button>` : '';
     let moveButton = isExternal && isUserAdmin ? `<button class="btn_move menu_button" data-name="${externalId}" data-i18n="[title]Move" title="Move"><i class="fa-solid fa-folder-tree fa-fw"></i></button>` : '';
     let branchButton = isExternal && isUserAdmin ? `<button class="btn_branch menu_button" data-name="${externalId}" data-i18n="[title]Switch branch" title="Switch branch"><i class="fa-solid fa-code-branch fa-fw"></i></button>` : '';
-    // SillyBunny: capitalisation by DESIGN.md
-    let syncButton = manifest.auto_update === true && !isExternal && isUserAdmin ? `<button class="btn_sync menu_button" data-name="${externalId}" title="Sync From Upstream"><i class="fa-solid fa-arrows-rotate fa-fw"></i></button>` : '';
     let modulesInfo = '';
 
     if (isActive && Array.isArray(manifest.optional)) {
@@ -1546,7 +1628,7 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
                     ${modulesInfo}
                 </span>
                 ${isExternal ? '</a>' : ''}
-                <div class="extension_actions flex-container alignItemsCenter">${updateButton}${syncButton}${branchButton}${moveButton}${cleanButton}${reinstallButton}${deleteButton}</div>
+                <div class="extension_actions flex-container alignItemsCenter">${updateButton}${branchButton}${moveButton}${cleanButton}${reinstallButton}${deleteButton}</div>
             </div>
             <div class="extension_toggle ds-row-suffix">
                 ${toggleElement}
@@ -1851,39 +1933,6 @@ async function onUpdateClick() {
     await updateExtension(extensionName, false);
     // updateExtension eats the error, but we can at least stop the spinner
     setIconBusy(icon[0], false);
-}
-
-async function onSyncClick() {
-    const extensionName = $(this).data('name');
-    const icon = $(this).find('i');
-    setIconBusy(icon[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
-
-    try {
-        const response = await fetch('/api/extensions/sync', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ extensionName }),
-        });
-
-        if (!response.ok) {
-            const text = await response.text();
-            // SillyBunny: capitalisation by DESIGN.md
-            toastr.error(text || response.statusText, t`Extension sync failed`, { timeOut: 5000 });
-            return;
-        }
-
-        const data = await response.json();
-        const versionText = data.version ? ` v${data.version}` : '';
-        const commitText = data.shortCommitHash ? ` (${data.shortCommitHash})` : '';
-        toastr.success(t`Extension ${extensionName} synced${versionText}${commitText}`, t`Reload the page to apply updates`); // SillyBunny: no trailing period, by DESIGN.md
-        requiresReload = true;
-        await showExtensionsDetails();
-    } catch (error) {
-        console.error('Extension sync error:', error);
-        toastr.error(t`Extension sync failed. See browser console for details.`);
-    } finally {
-        setIconBusy(icon[0], false);
-    }
 }
 
 /**
@@ -2937,7 +2986,6 @@ export async function initExtensions() {
     $(document).on('click', '.extensions_info .extension_block .toggle_disable', onDisableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .toggle_enable', onEnableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .btn_update', onUpdateClick);
-    $(document).on('click', '.extensions_info .extension_block .btn_sync', onSyncClick);
     $(document).on('click', '.extensions_info .extension_block .btn_delete', onDeleteClick);
     $(document).on('click', '.extensions_info .extension_block .btn_clean', onCleanClick);
     $(document).on('click', '.extensions_info .extension_block .btn_reinstall', onReinstallClick);

@@ -1,10 +1,8 @@
 import { isPathfinderSubmoduleEnabled } from '../agent-store.js';
 import { getLinkApiRequestFormat } from '../../../linkapi-utils.js';
-import { getSettings, getTree, getAllEntryUids, isEntryEligible, isLorebookEnabled, canReadBook, canWriteBook, canDeleteBook } from './tree-store.js';
+import { getSettings, getTree, getAllEntryUids, isLorebookEnabled, canReadBook, canWriteBook, canDeleteBook } from './tree-store.js';
 
 const CHAT_LOREBOOK_METADATA_KEY = 'world_info';
-
-const PATHFINDER_LOG_PREFIX = '[Pathfinder]';
 
 export const TOOL_NAMES = {
     SEARCH: 'Pathfinder_Search',
@@ -216,108 +214,4 @@ export function getBookListWithDescriptions() {
         const entryCount = getAllEntryUids(tree).length;
         return `📚 ${b} (${entryCount} entries)`;
     }).join('\n');
-}
-
-export function preflightToolRuntimeState() {
-    const books = getActiveTunnelVisionBooks();
-    return {
-        hasBooks: books.length > 0,
-        bookCount: books.length,
-        books,
-    };
-}
-
-/**
- * Get entry content by UID from a lorebook
- * @param {string} bookName - Lorebook name
- * @param {number} uid - Entry UID
- * @returns {Promise<Object|null>} Entry object with uid, comment, content, etc.
- */
-export async function getEntryContent(bookName, uid) {
-    if (!canReadBook(bookName)) return null;
-    const ctx = window?.SillyTavern?.getContext?.();
-    if (!ctx?.loadWorldInfo) {
-        console.warn(`${PATHFINDER_LOG_PREFIX} Cannot fetch lorebook entry because loadWorldInfo is unavailable.`, {
-            bookName,
-            uid,
-        });
-        return null;
-    }
-
-    try {
-        const bookData = await ctx.loadWorldInfo(bookName);
-        if (!bookData?.entries) {
-            console.warn(`${PATHFINDER_LOG_PREFIX} Lorebook "${bookName}" has no entries while fetching UID ${uid}.`);
-            return null;
-        }
-
-        for (const entry of Object.values(bookData.entries)) {
-            if (isEntryEligible(entry) && entry.uid === uid) {
-                return {
-                    uid: entry.uid,
-                    world: entry.world || bookName,
-                    comment: entry.comment || entry.key?.[0] || '',
-                    content: entry.content || '',
-                    key: entry.key || [],
-                    keysecondary: entry.keysecondary || [],
-                    selective: entry.selective ?? false,
-                    selectiveLogic: entry.selectiveLogic ?? 0,
-                    caseSensitive: entry.caseSensitive,
-                    matchWholeWords: entry.matchWholeWords,
-                    constant: entry.constant ?? false,
-                    decorators: entry.decorators || [],
-                    disable: entry.disable ?? false,
-                };
-            }
-        }
-        console.warn(`${PATHFINDER_LOG_PREFIX} Entry ${uid} was not found in lorebook "${bookName}".`);
-    } catch (err) {
-        console.warn(`[Pathfinder] Failed to get entry ${uid} from ${bookName}:`, err);
-    }
-
-    return null;
-}
-
-/**
- * Get all entries from a lorebook with their content
- * @param {string} bookName - Lorebook name
- * @returns {Promise<Object[]>} Array of entry objects
- */
-export async function getAllEntriesWithContent(bookName) {
-    if (!canReadBook(bookName)) return [];
-    const ctx = window?.SillyTavern?.getContext?.();
-    if (!ctx?.loadWorldInfo) {
-        console.warn(`${PATHFINDER_LOG_PREFIX} Cannot fetch lorebook contents because loadWorldInfo is unavailable.`, {
-            bookName,
-        });
-        return [];
-    }
-
-    try {
-        const bookData = await ctx.loadWorldInfo(bookName);
-        if (!bookData?.entries) {
-            console.warn(`${PATHFINDER_LOG_PREFIX} Lorebook "${bookName}" has no entries while fetching all content.`);
-            return [];
-        }
-
-        return Object.values(bookData.entries)
-            .filter(isEntryEligible)
-            .map(entry => ({
-                uid: entry.uid,
-                world: entry.world || bookName,
-                comment: entry.comment || entry.key?.[0] || '',
-                content: entry.content || '',
-                key: entry.key || [],
-                keysecondary: entry.keysecondary || [],
-                selective: entry.selective ?? false,
-                selectiveLogic: entry.selectiveLogic ?? 0,
-                caseSensitive: entry.caseSensitive,
-                matchWholeWords: entry.matchWholeWords,
-                constant: entry.constant ?? false,
-                decorators: entry.decorators || [],
-            }));
-    } catch (err) {
-        console.warn(`[Pathfinder] Failed to get entries from ${bookName}:`, err);
-        return [];
-    }
 }

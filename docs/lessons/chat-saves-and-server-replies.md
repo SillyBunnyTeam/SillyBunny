@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/chat-io-fastpath.js`.
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/endpoints/chats.js`, `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
 
 ## Server-written replies and the page's own save
 
@@ -31,3 +31,9 @@
 - **Rule:** Arm a chat I/O fault only through `armChatIoFault()` in `src/chat-io-fastpath.js`, called by the test's child process. Add no environment variable or setting that arms a fault.
 - **Why:** A production server that reads such a variable can stop in the middle of a chat write.
 - **Guard:** partial: `tests/chat-save-fastpath-differential.test.js` (a save completes with the old fault variables set). A variable with a new name is not covered.
+
+## Backup ring writes advance mtime and preserve the new file
+
+- **Rule:** After writing a chat backup before pruning the ring, call `ensureBackupMtimeAfterSync()` (`tryHardLinkPreWriteBackupSync()` bumps hard links itself and falls back on `utimesSync` failure) and pass `{ preserveFilePath }` to `pruneBackupsByPrefix()`. Cache only post-bump stat tuples in `backupDedupeCache`.
+- **Why:** Back-to-back saves within one millisecond on fast filesystems tie on `mtimeNs` and can unlink the backup just written.
+- **Guard:** partial: `tests/chat-backup-ring-prune.test.js`, `tests/chat-save-fastpath-differential.test.js` (covers `trySaveChat()` and fast-path helpers; does not guard new backup writers or assert directly that `backupDedupeCache` holds only post-bump tuples)

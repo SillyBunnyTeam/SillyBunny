@@ -11,8 +11,8 @@
 export const CHATROOM_TEMPLATE_ID = 'tpl-chatroom-companion';
 export const DIRECTORS_COMMENTARY_TEMPLATE_ID = 'tpl-directors-commentary-companion';
 export const PLOT_COMPASS_TEMPLATE_ID = 'tpl-plot-compass-companion';
-export const CHAT_ONLY_TEMPLATE_ID = 'tpl-chat-only-companion';
-export const MESSAGE_INBOX_TEMPLATE_ID = 'tpl-message-inbox-companion';
+const CHAT_ONLY_TEMPLATE_ID = 'tpl-chat-only-companion';
+const MESSAGE_INBOX_TEMPLATE_ID = 'tpl-message-inbox-companion';
 export const MEMORY_SHARD_TEMPLATE_ID = 'tpl-memory-shard-companion';
 export const EXPRESSIONS_AGENT_TEMPLATE_ID = 'tpl-expressions-agent';
 export const COMPANION_RESULTS_EXTRA_KEY = 'inChatAgentCompanionResults';
@@ -38,13 +38,178 @@ export const CHATROOM_STYLE_VALUES = new Set([
 
 export const CHATROOM_REPLY_MAX_CHARS = 2000;
 
+const CHATROOM_CUSTOM_STYLES_MAX_CHARS = 6000;
+const CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS = 80;
+const CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS = 2000;
+const CHATROOM_EXTRA_CHARACTER_LIMIT = 12;
+const CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS = 256;
+export const DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE = 'custom';
+const DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS = 6000;
+const DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS = 80;
+const DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS = 2000;
+const DIRECTOR_COMMENTARY_VOICE_VALUES = new Set([
+    'active',
+    'conspiratorial-absurdity',
+    'bureaucratic-irony',
+    'cosmic-playbook',
+    'beige-undercurrents',
+    'gossipy-voyeurism',
+    'cruel-realism',
+    'solemn-witness',
+    'grand-satirical-stage',
+    'randomised',
+    DIRECTOR_COMMENTARY_CUSTOM_VOICE_VALUE,
+]);
+
+export function normalizeChatroomStyle(value = '') {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return CHATROOM_STYLE_VALUES.has(normalized) ? normalized : 'mixed';
+}
+
+function normalizeChatroomCustomStyles(value = '') {
+    return String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, CHATROOM_CUSTOM_STYLES_MAX_CHARS);
+}
+
+export function normalizeChatroomCustomStyleName(value = '') {
+    return String(value ?? '').trim().slice(0, CHATROOM_CUSTOM_STYLE_NAME_MAX_CHARS);
+}
+
+export function parseChatroomCustomStyles(value = '') {
+    const seenNames = new Set();
+    return normalizeChatroomCustomStyles(value)
+        .split('\n')
+        .map(line => {
+            const separatorIndex = line.indexOf(':');
+            if (separatorIndex <= 0) return null;
+
+            const name = normalizeChatroomCustomStyleName(line.slice(0, separatorIndex));
+            const prompt = line.slice(separatorIndex + 1).trim().slice(0, CHATROOM_CUSTOM_STYLE_PROMPT_MAX_CHARS);
+            const normalizedName = name.toLowerCase();
+
+            if (!name || !prompt || seenNames.has(normalizedName)) return null;
+            seenNames.add(normalizedName);
+            return { name, prompt };
+        })
+        .filter(Boolean);
+}
+
+export function getChatroomCustomStylesSetting(settings = {}) {
+    const customStyles = normalizeChatroomCustomStyles(settings?.chatroomCustomStyles);
+    if (customStyles) return customStyles;
+
+    const legacyCustomStyle = String(settings?.chatroomCustomStyle ?? '').trim();
+    return legacyCustomStyle ? normalizeChatroomCustomStyles(`Custom: ${legacyCustomStyle}`) : '';
+}
+
+export function normalizeChatroomExtraCharacterAvatars(value = []) {
+    const rawValues = Array.isArray(value)
+        ? value
+        : String(value ?? '').split(/[\n,]/);
+    const seenAvatars = new Set();
+    const avatars = [];
+
+    for (const rawValue of rawValues) {
+        const avatar = String(rawValue ?? '').trim().slice(0, CHATROOM_EXTRA_CHARACTER_AVATAR_MAX_CHARS);
+        const key = avatar.toLowerCase();
+        if (!avatar || seenAvatars.has(key)) continue;
+
+        seenAvatars.add(key);
+        avatars.push(avatar);
+        if (avatars.length >= CHATROOM_EXTRA_CHARACTER_LIMIT) break;
+    }
+
+    return avatars;
+}
+
+// The caller passes the context, because this module imports nothing.
+export function getActiveChatroomCharacterAvatarKeys(context) {
+    const activeAvatars = new Set();
+    const characters = Array.isArray(context?.characters) ? context.characters : [];
+
+    if (context?.groupId) {
+        const activeGroup = Array.isArray(context?.groups)
+            ? context.groups.find(group => String(group?.id ?? '') === String(context.groupId ?? ''))
+            : null;
+        const members = Array.isArray(activeGroup?.members) ? activeGroup.members : [];
+        for (const avatar of members) {
+            const value = String(avatar ?? '').trim();
+            if (value) activeAvatars.add(value.toLowerCase());
+        }
+        return activeAvatars;
+    }
+
+    const characterIndex = Number(context?.characterId);
+    if (Number.isInteger(characterIndex) && characters[characterIndex]?.avatar) {
+        activeAvatars.add(String(characters[characterIndex].avatar).trim().toLowerCase());
+    }
+
+    return activeAvatars;
+}
+
+export function normalizeDirectorCommentaryVoice(value = '') {
+    const normalized = String(value ?? '').trim().toLowerCase();
+    return DIRECTOR_COMMENTARY_VOICE_VALUES.has(normalized) ? normalized : 'active';
+}
+
+function normalizeDirectorCustomVoices(value = '') {
+    return String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICES_MAX_CHARS);
+}
+
+export function normalizeDirectorCustomVoiceName(value = '') {
+    return String(value ?? '').trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_NAME_MAX_CHARS);
+}
+
+export function parseDirectorCustomVoices(value = '') {
+    const seenNames = new Set();
+    return normalizeDirectorCustomVoices(value)
+        .split('\n')
+        .map(line => {
+            const separatorIndex = line.indexOf(':');
+            if (separatorIndex <= 0) return null;
+
+            const name = normalizeDirectorCustomVoiceName(line.slice(0, separatorIndex));
+            const prompt = line.slice(separatorIndex + 1).trim().slice(0, DIRECTOR_COMMENTARY_CUSTOM_VOICE_PROMPT_MAX_CHARS);
+            const normalizedName = name.toLowerCase();
+
+            if (!name || !prompt || seenNames.has(normalizedName)) return null;
+            seenNames.add(normalizedName);
+            return { name, prompt };
+        })
+        .filter(Boolean);
+}
+
+export function getDirectorCustomVoicesSetting(settings = {}) {
+    const customVoices = normalizeDirectorCustomVoices(settings?.directorCommentaryCustomVoices);
+    if (customVoices) return customVoices;
+
+    const legacyCustomVoice = String(settings?.directorCommentaryCustomVoice ?? '').trim();
+    return legacyCustomVoice ? normalizeDirectorCustomVoices(`Custom: ${legacyCustomVoice}`) : '';
+}
+
 // SillyBunny: an agent with nothing to report returns one of these instead of prose or an empty
 // string, so "nothing happened" is a deliberate answer rather than a failed run. Tracker companions
 // are taught their sentinel automatically; other custom companions can opt in through their prompt.
-export const EMPTY_OUTPUT_SENTINELS = new Set(['phone-none', 'PHONE_NONE', 'tracker-none', 'TRACKER_NONE']);
+const EMPTY_OUTPUT_SENTINELS = new Set([
+    'phone-none', 'PHONE_NONE',
+    'tracker-none', 'TRACKER_NONE',
+    'levelup-none', 'LEVELUP_NONE',
+    'stats-none', 'STATS_NONE',
+]);
 export const TRACKER_EMPTY_OUTPUT_INSTRUCTION = 'Empty-turn rule: when your own instructions above produce no block for this turn, reply with exactly the single line tracker-none and nothing else. Apply this only when your instructions genuinely yield no content; when they call for output every turn, always produce that output in full.';
 
-export function isEmptyOutputSentinel(content = '') {
+function isEmptyOutputSentinel(content = '') {
     return EMPTY_OUTPUT_SENTINELS.has(String(content ?? '').trim());
 }
 
@@ -59,7 +224,7 @@ export function isSuppressedCompanionResult(agentId, result = {}) {
 }
 
 export const CHAT_ONLY_INPUT_MAX_CHARS = 2000;
-export const CHAT_ONLY_TRANSCRIPT_MAX_CHARS = 12000;
+const CHAT_ONLY_TRANSCRIPT_MAX_CHARS = 12000;
 export const PLOT_COMPASS_OBJECTIVE_MAX_CHARS = 2000;
 
 /**
@@ -67,7 +232,7 @@ export const PLOT_COMPASS_OBJECTIVE_MAX_CHARS = 2000;
  * @param {object} [agent]
  * @returns {string}
  */
-export function getAgentTemplateId(agent = {}) {
+function getAgentTemplateId(agent = {}) {
     return String(agent?.sourceTemplateId ?? agent?.id ?? '').trim();
 }
 
@@ -109,7 +274,7 @@ export function normalizeChatOnlyInput(value = '') {
     return String(value ?? '').replaceAll(/\r\n?/g, '\n').trim().slice(0, CHAT_ONLY_INPUT_MAX_CHARS);
 }
 
-export function normalizeChatOnlyTranscript(value = '') {
+function normalizeChatOnlyTranscript(value = '') {
     return String(value ?? '').replaceAll(/\r\n?/g, '\n').trim().slice(-CHAT_ONLY_TRANSCRIPT_MAX_CHARS);
 }
 
@@ -161,6 +326,49 @@ export function holdsReadableCompanionResults(message, { allowUserMessage = true
     return Boolean(message && (allowUserMessage || !message.is_user));
 }
 
+/**
+ * The newest finished results of one companion before a message, newest first.
+ *
+ * Sentinel results are skipped instead of counted, so the scan keeps walking back to the last
+ * turn that carried real content. A tracker that reported no change therefore keeps feeding its
+ * previous block forward instead of dropping out of the feedback window.
+ * @param {object[]} chat
+ * @param {(message: object) => object|undefined|null} readResults Reads the stored results of a message, by companion id.
+ * @param {string} agentId
+ * @param {{ beforeMessageIndex?: number, depth?: number, excludeChatHistory?: boolean, normalizeText?: (value: unknown) => string }} [options]
+ * @returns {object[]} Each result with its `messageIndex`.
+ */
+export function collectRecentCompanionResultEntries(chat, readResults, agentId, {
+    beforeMessageIndex = chat.length,
+    depth = 1,
+    excludeChatHistory = false,
+    normalizeText = value => String(value ?? '').trim(),
+} = {}) {
+    const found = [];
+    const maxDepth = Math.max(1, Math.min(10, Number(depth) || 1));
+
+    for (let index = Math.min(beforeMessageIndex - 1, chat.length - 1); index >= 0 && found.length < maxDepth; index--) {
+        const message = chat[index];
+        // Hidden hosts still count: "hide story above this shard" turns every earlier shard's
+        // message into a system note, and dropping those left the shard with no prior shards to
+        // consolidate and trackers with no last known state.
+        if (!holdsReadableCompanionResults(message, { allowUserMessage: false })) {
+            continue;
+        }
+
+        const stored = readResults(message);
+        const result = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored[agentId] : null;
+        if (result?.status === 'done' && normalizeText(result.content) && !isEmptyOutputSentinel(result.content) && !(excludeChatHistory && result.includeInChatHistory === true)) {
+            found.push({
+                messageIndex: index,
+                ...result,
+            });
+        }
+    }
+
+    return found;
+}
+
 export function normalizeCompanionMacroSyntax(content = '') {
     return String(content ?? '')
         .replace(ESCAPED_MACRO_OPEN_RE, '{{')
@@ -182,7 +390,7 @@ function getActiveCompanionResults(message) {
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
 }
 
-export function isRetainedCompanionResult(result) {
+function isRetainedCompanionResult(result) {
     return Boolean(
         result
         && result.status === 'done'

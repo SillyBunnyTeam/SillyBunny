@@ -484,7 +484,7 @@ function formatFinding(finding) {
     return `[${finding.severity.toUpperCase()}] ${finding.code} ${location} - ${finding.message}`;
 }
 
-export function formatAuditReport(findings) {
+function formatAuditReport(findings) {
     if (findings.length === 0) {
         return 'Frontend contract audit passed with no findings.';
     }

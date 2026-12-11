@@ -482,7 +482,7 @@ export function toggleStartDirectConversationPicker(anchor = getPickerAnchor(STA
     });
 }
 
-export function getUniqueConversationGroupMembers(memberAvatars) {
+function getUniqueConversationGroupMembers(memberAvatars) {
     const members = [];
     for (const avatar of Array.isArray(memberAvatars) ? memberAvatars : []) {
         if (avatar && !members.includes(avatar) && getCharacterForAvatar(avatar)) {
@@ -493,13 +493,13 @@ export function getUniqueConversationGroupMembers(memberAvatars) {
     return members;
 }
 
-export function getConversationGroupMemberNames(memberAvatars) {
+function getConversationGroupMemberNames(memberAvatars) {
     return getUniqueConversationGroupMembers(memberAvatars)
         .map(avatar => getCharacterForAvatar(avatar)?.name || 'Character')
         .filter(Boolean);
 }
 
-export function buildConversationGroupName(memberAvatars) {
+function buildConversationGroupName(memberAvatars) {
     const names = getConversationGroupMemberNames(memberAvatars);
     if (!names.length) {
         return 'Conversation Group';
@@ -510,7 +510,7 @@ export function buildConversationGroupName(memberAvatars) {
     return `Group: ${visibleNames}${hiddenCount ? ` +${hiddenCount}` : ''}`;
 }
 
-export async function createConversationGroup(memberAvatars) {
+async function createConversationGroup(memberAvatars) {
     const members = getUniqueConversationGroupMembers(memberAvatars);
     if (members.length < 2) {
         toastr.warning('Pick at least two characters for a group Conversation');
@@ -563,7 +563,7 @@ async function openNewConversationGroup(group, preferredAvatar = '') {
     return opened;
 }
 
-export async function createAndOpenConversationGroup(memberAvatars) {
+async function createAndOpenConversationGroup(memberAvatars) {
     // The open conversation stays on screen while the server makes the group, so its composer is held until the group opens.
     return withConversationSwitch(async () => openNewConversationGroup(await createConversationGroup(memberAvatars)));
 }

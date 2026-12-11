@@ -28,8 +28,9 @@ import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
 import { CharacterIndex } from '../character-index.js';
-import { createEntityDateAdded, ensureEntityDateAdded, prepareEntityDateAddedMove, reconcileEntityDateAdded, removeEntityDateAdded } from '../entity-date-added.js';
-import { getEntityLastChat, prepareEntityLastChatMove, readEntityLastChats, removeEntityLastChat, setEntityLastChat } from '../entity-last-chat.js';
+// SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
+import { createEntityDateAddedAsync, ensureEntityDateAddedAsync, prepareEntityDateAddedMoveAsync, reconcileEntityDateAddedAsync, removeEntityDateAddedAsync } from '../entity-date-added.js';
+import { getEntityLastChat, prepareEntityLastChatMoveAsync, readEntityLastChats, removeEntityLastChatAsync, setEntityLastChatAsync } from '../entity-last-chat.js';
 import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
@@ -58,24 +59,90 @@ const isChatBackupEnabled = !!getConfigValue('backups.chat.enabled', true, 'bool
 const maxTotalChatBackups = Number(getConfigValue('backups.chat.maxTotalBackups', 25, 'number'));
 const BULK_MERGE_CONCURRENCY = 8;
 const EXTENSION_UNSET_VALUE = '__@@UNSET@@__';
-const forbiddenAvatarRegExp = path.sep === '/' ? /[/\x00]/ : /[/\x00\\]/;
 const CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE = 'allow_empty_definition_save';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-const getPngFileName = fileName => path.extname(fileName).toLowerCase() === '.png'
+// SillyBunny: check endsWith('.png') instead of path.extname() so bare ".png" is not turned into ".png.png".
+const getPngFileName = fileName => fileName.toLowerCase().endsWith('.png')
     ? fileName
     : `${fileName}.png`;
 // SillyBunny: allow POSIX-valid character names while keeping avatar access inside the character folder.
 export const sanitiseFilenameForWindows = (filename) => process.platform === 'win32'
     ? sanitize(filename, { replacement: sanitizeSafeCharacterReplacements }) || 'character'
     : filename;
+// SillyBunny: reject dot stems such as ..png and ...png so avatar names stay direct PNG children of directory.
+/**
+ * Resolves a character avatar file name to a direct PNG child inside the characters directory.
+ * @param {string} directory Characters directory path
+ * @param {unknown} avatar Requested avatar file name
+ * @returns {string | null} Resolved avatar path, or null when the name is invalid or escapes the directory
+ */
 const resolveCharacterAvatarPath = (directory, avatar) => {
-    if (avatar.includes('\0') || path.basename(avatar) !== avatar || path.extname(avatar).toLowerCase() !== '.png') {
+    if (
+        typeof avatar !== 'string'
+        || !avatar
+        || avatar.includes('\0')
+        || avatar.includes('/')
+        || avatar.includes('\\')
+        || path.basename(avatar) !== avatar
+        || path.extname(avatar).toLowerCase() !== '.png'
+    ) {
+        return null;
+    }
+
+    const stem = avatar.slice(0, -'.png'.length);
+    const ownerStem = avatar.replace('.png', '');
+    if (!stem || stem === '.' || stem === '..' || !ownerStem || ownerStem === '.' || ownerStem === '..') {
         return null;
     }
 
     const charactersDirectory = path.resolve(directory);
     const avatarPath = path.resolve(charactersDirectory, avatar);
     return path.dirname(avatarPath) === charactersDirectory ? avatarPath : null;
+};
+// SillyBunny: require character chat and asset folders to resolve as direct children of their parent directory.
+/**
+ * Resolves a single folder name to a direct child directory inside a parent directory.
+ * @param {string} parentRoot Parent directory path
+ * @param {unknown} childName Direct child folder name
+ * @returns {string | null} Resolved child directory path, or null when the name is invalid or escapes the parent
+ */
+const resolveDirectChildDirectory = (parentRoot, childName) => {
+    if (
+        typeof childName !== 'string'
+        || !childName
+        || childName.includes('\0')
+        || childName.includes('/')
+        || childName.includes('\\')
+        || path.basename(childName) !== childName
+        || childName === '.'
+        || childName === '..'
+    ) {
+        return null;
+    }
+
+    const resolvedRoot = path.resolve(parentRoot);
+    const childPath = path.resolve(resolvedRoot, childName);
+    return path.dirname(childPath) === resolvedRoot ? childPath : null;
+};
+/**
+ * Resolves a character avatar name or stem to a direct child directory inside a parent directory.
+ * @param {string} chatsRoot Parent directory path
+ * @param {unknown} avatarOrStem Character avatar file name or stem
+ * @returns {string | null} Resolved child directory path, or null when the name is invalid or escapes the parent
+ */
+const resolveCharacterChatsPath = (chatsRoot, avatarOrStem) => {
+    if (
+        typeof avatarOrStem !== 'string'
+        || !avatarOrStem
+        || avatarOrStem.includes('\0')
+        || avatarOrStem.includes('/')
+        || avatarOrStem.includes('\\')
+    ) {
+        return null;
+    }
+
+    // SillyBunny: strip the first lower-case .png occurrence, as upstream does, so the chat folder name matches for Alice.png.backup.png -> Alice.backup.png and Dr.PNG Special.png -> Dr.PNG Special.
+    return resolveDirectChildDirectory(chatsRoot, avatarOrStem.replace('.png', ''));
 };
 const getEntityDateAddedRoot = directories => directories.root || path.dirname(directories.characters);
 const getCharacterDateAddedFallback = stat => [stat.ctimeMs, stat.birthtimeMs, stat.mtimeMs]
@@ -193,10 +260,10 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
     try {
         const outputImageName = getPngFileName(outputFile);
         // SillyBunny: callers can pass names that come from imported card data, so write only a PNG file directly inside the characters folder.
-        if (!resolveCharacterAvatarPath(request.user.directories.characters, outputImageName)) {
+        const outputImagePath = resolveCharacterAvatarPath(request.user.directories.characters, outputImageName);
+        if (!outputImagePath) {
             throw new Error(`Invalid character file name: ${outputImageName}`);
         }
-        const outputImagePath = path.join(request.user.directories.characters, outputImageName);
         const fileExists = fs.existsSync(outputImagePath);
         let expectedFileIdentity;
         let shouldPreserveFileIdentity = preserveFileIdentity;
@@ -239,8 +306,12 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
 
                 return await tryReadImage(inputFile, crop);
             } catch (error) {
-                const message = Buffer.isBuffer(inputFile) ? 'Failed to read image buffer.' : `Failed to read image: ${inputFile}.`;
-                console.warn(message, 'Using a fallback image.', error);
+                // SillyBunny: pass dynamic file paths as format arguments so untrusted names cannot inject console format specifiers.
+                if (Buffer.isBuffer(inputFile)) {
+                    console.warn('Failed to read image buffer. Using a fallback image.', error);
+                } else {
+                    console.warn('Failed to read image: %s. Using a fallback image.', inputFile, error);
+                }
                 return await fs.promises.readFile(DEFAULT_AVATAR_PATH);
             }
         };
@@ -256,6 +327,11 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
             if (fs.readFileSync(outputImagePath).equals(outputImage)) {
                 return true;
             }
+        }
+
+        // SillyBunny: ensure date-added metadata before evicting caches so no await separates eviction from tryWriteFileSync.
+        if (fileExists) {
+            await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
         }
 
         // Reset the cache only when the card actually changed.
@@ -274,9 +350,6 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
         // SillyBunny: a file system with coarse timestamps can give the edited card the same size and mtime, so the index cannot detect the change.
         characterIndex.delete(outputImagePath);
 
-        if (fileExists) {
-            ensureEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
-        }
         tryWriteFileSync(outputImagePath, outputImage, undefined, {
             preserveFileIdentity: shouldPreserveFileIdentity,
             expectedFileIdentity,
@@ -284,10 +357,11 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
         });
         if (!fileExists) {
             try {
+                // SillyBunny: record new character date-added asynchronously so concurrent saves do not stall the event loop.
                 if (preserveDateAdded) {
-                    ensureEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
+                    await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
                 } else {
-                    createEntityDateAdded(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
+                    await createEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
                 }
             } catch (metadataError) {
                 console.error('Could not record date-added metadata after creating a character.', metadataError);
@@ -468,7 +542,8 @@ async function tryReadImage(imgPath, crop) {
         return await applyAvatarCropResize(rawImg, crop);
     } catch (error) {
         // If it's an unsupported type of image (APNG) - just read the file as buffer
-        console.error(`Failed to read image: ${imgPath}`, error);
+        // SillyBunny: keep the console format string static so file paths cannot inject format specifiers.
+        console.error('Failed to read image: %s', imgPath, error);
         return fs.readFileSync(imgPath);
     }
 }
@@ -629,7 +704,8 @@ const toShallow = (character) => {
  */
 const processCharacter = async (item, directories, { shallow, fileStat, indexedEntries, pendingIndexWrites, existingChatDirs }) => {
     try {
-        const imgFile = path.join(directories.characters, item);
+        const imgFile = resolveCharacterAvatarPath(directories.characters, item);
+        if (!imgFile) throw new Error('Invalid character file name');
         // SillyBunny: pass the metadata and index entries that POST /all already read, so the card is not recovered, stat'ed and queried again.
         const imgData = await readCharacterData(imgFile, 'png', { fileStat, indexedEntries, pendingIndexWrites });
         if (imgData === undefined) throw new Error('Failed to read character file');
@@ -638,18 +714,18 @@ const processCharacter = async (item, directories, { shallow, fileStat, indexedE
         jsonObject.avatar = item;
         const character = jsonObject;
         character.json_data = imgData;
-        const charStat = fileStat ?? fs.statSync(path.join(directories.characters, item));
+        const charStat = fileStat ?? fs.statSync(imgFile);
         character.date_added = getCharacterDateAddedFallback(charStat);
         character.create_date = jsonObject.create_date || new Date(Math.round(charStat.ctimeMs)).toISOString();
-        const chatDirName = item.replace('.png', '');
-        const chatsDirectory = path.join(directories.chats, chatDirName);
+        const chatsDirectory = resolveCharacterChatsPath(directories.chats, item);
+        const chatDirName = chatsDirectory ? path.basename(chatsDirectory) : '';
 
         // SillyBunny: skip probing missing chat directories when POST /all already listed the chats root, and use the async per-file cached calculator.
         let chatSize = 0;
         let dateLastChat = 0;
-        if (!existingChatDirs || existingChatDirs.has(normalizeChatDirKey(chatDirName))) {
+        if (chatsDirectory && (!existingChatDirs || existingChatDirs.has(normalizeChatDirKey(chatDirName)))) {
             ({ chatSize, dateLastChat } = await calculateChatSize(chatsDirectory));
-        } else {
+        } else if (chatsDirectory) {
             chatSizeCache.delete(chatsDirectory);
         }
         character.chat_size = chatSize;
@@ -1036,8 +1112,8 @@ function convertWorldInfoToCharacterBook(name, entries, extensions = {}) {
  */
 function getImportAvatarPath(directories, preservedFileName) {
     if (preservedFileName) {
-        const avatarPath = path.join(directories.characters, `${preservedFileName}.png`);
-        if (fs.existsSync(avatarPath)) {
+        const avatarPath = resolveCharacterAvatarPath(directories.characters, `${preservedFileName}.png`);
+        if (avatarPath && fs.existsSync(avatarPath)) {
             return avatarPath;
         }
     }
@@ -1163,14 +1239,23 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
 
     // Don't import chats and images if the character is being replaced or updated, instead of newly imported.
     if (!preservedFileName) {
+        // SillyBunny: keep BYAF chats and backgrounds inside direct child folders of the user roots.
+        const byafChatsDir = resolveCharacterChatsPath(request.user.directories.chats, getPngFileName(fileName));
+        const byafImagesDir = resolveDirectChildDirectory(request.user.directories.userImages, fileName);
+        if (!byafChatsDir || !byafImagesDir) {
+            throw new Error(`Invalid character file name: ${fileName}`);
+        }
+
         /**
          * @param {Partial<ByafScenario>} scenario
         */
         const createChatAsCurrentPersona = (scenario) => {
             const chatName = sanitize(`${scenario.title || card.name} - ${humanizedDateTime()} imported.jsonl`, { replacement: sanitizeSafeCharacterReplacements });
-            const filePath = path.join(request.user.directories.chats, path.basename(fileName), chatName);
-            const dir = path.dirname(filePath);
-            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+            const filePath = path.resolve(byafChatsDir, chatName);
+            if (!chatName || path.dirname(filePath) !== byafChatsDir) {
+                throw new Error(`Invalid BYAF chat file name: ${chatName}`);
+            }
+            if (!fs.existsSync(byafChatsDir)) fs.mkdirSync(byafChatsDir, { recursive: true });
             tryWriteFileSync(filePath, ByafParser.getChatFromScenario(scenario, request.body.user_name, card.name, byafData.chatBackgrounds));
             console.log(`Created ${chatName} chat from BYAF import`);
             return chatName;
@@ -1182,13 +1267,16 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
         for (const bg of byafData.chatBackgrounds) {
             const extension = path.extname(bg.paths?.[0]) || '.png';
             const baseName = `${path.basename(fileName)}_bg`;
-            const filePath = path.join(request.user.directories.userImages, fileName);
-            if (!fs.existsSync(filePath)) fs.mkdirSync(filePath, { recursive: true });
-            const file = getUniqueName(baseName, (name) => fs.existsSync(path.join(filePath, `${name}${extension}`)));
+            if (!fs.existsSync(byafImagesDir)) fs.mkdirSync(byafImagesDir, { recursive: true });
+            const file = getUniqueName(baseName, (name) => fs.existsSync(path.join(byafImagesDir, `${name}${extension}`)));
             if (Buffer.isBuffer(bg.data)) {
                 const newFile = `${file}${extension}`;
-                tryWriteFileSync(path.join(filePath, newFile), bg.data);
-                bg.name = clientRelativePath(request.user.directories.root, path.join(filePath, newFile)); // Update background name to the new file
+                const targetBgPath = path.resolve(byafImagesDir, newFile);
+                if (path.dirname(targetBgPath) !== byafImagesDir) {
+                    continue;
+                }
+                tryWriteFileSync(targetBgPath, bg.data);
+                bg.name = clientRelativePath(request.user.directories.root, targetBgPath); // Update background name to the new file
                 console.log(`Created ${newFile} background from BYAF import`);
             }
         }
@@ -1213,12 +1301,20 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
             // even if the expression system did not tolerate additional icons that are not mapped to expressions.
             // This will not yet allow changing icons within the UI but at least the icons will be available for manual selection, rather than being lost.
             // SillyBunny: a card name that sanitizes to nothing would put the icons directly in the characters folder, so the file name names the folder then.
-            const altImagesFolder = path.join(request.user.directories.characters, getCardAssetFolder(card.name, fileName, request.user.directories));
+            const iconFolderName = getCardAssetFolder(card.name, fileName, request.user.directories);
+            if (!iconFolderName) {
+                continue;
+            }
+            const altImagesFolder = path.resolve(request.user.directories.characters, iconFolderName);
             if (!fs.existsSync(altImagesFolder)) fs.mkdirSync(altImagesFolder, { recursive: true });
             const extension = path.extname(icon.filename) || '.png';
             const file = getUniqueName(`${sanitize(icon.label, { replacement: sanitizeSafeCharacterReplacements }) || 'alt'}`, (name) => fs.existsSync(path.join(altImagesFolder, `${name}${extension}`)));
             if (Buffer.isBuffer(icon.image)) {
-                tryWriteFileSync(path.join(altImagesFolder, `${file}${extension}`), icon.image);
+                const targetIconPath = path.resolve(altImagesFolder, `${file}${extension}`);
+                if (path.dirname(targetIconPath) !== altImagesFolder) {
+                    continue;
+                }
+                tryWriteFileSync(targetIconPath, icon.image);
                 console.log(`Created ${file}${extension} alternate icon from BYAF import`);
             }
         }
@@ -1391,17 +1487,41 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
     try {
         if (!request.body) return response.sendStatus(400);
 
-        // SillyBunny: the file name also names the card's chats folder, so a name that sanitizes to nothing, such as `.` or `..`, would make that folder the chats folder or a folder above it.
-        if (request.body.file_name && !sanitize(String(request.body.file_name))) {
-            return response.sendStatus(400);
+        const cleanupUpload = () => {
+            if (request.file) {
+                fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
+            }
+        };
+
+        // SillyBunny: the file name also names the card's chats folder, so reject names that sanitise to nothing or strip to a dot segment such as ..png or ...png.
+        if (request.body.file_name !== undefined && request.body.file_name !== '') {
+            if (typeof request.body.file_name !== 'string') {
+                cleanupUpload();
+                return response.sendStatus(400);
+            }
+            const rawFileName = request.body.file_name;
+            const rawAvatarName = getPngFileName(rawFileName);
+            if (
+                !sanitize(rawFileName)
+                || !resolveCharacterAvatarPath(request.user.directories.characters, rawAvatarName)
+                || !resolveCharacterChatsPath(request.user.directories.chats, rawAvatarName)
+            ) {
+                cleanupUpload();
+                return response.sendStatus(400);
+            }
         }
 
         request.body.ch_name = sanitize(request.body.ch_name);
 
         const char = JSON.stringify(charaFormatData(request.body, request.user.directories));
         const internalName = request.body.file_name || getPngName(request.body.ch_name, request.user.directories);
-        const avatarName = `${internalName}.png`;
-        const chatsPath = path.join(request.user.directories.chats, internalName);
+        const avatarName = getPngFileName(internalName);
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, avatarName);
+        const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, avatarName);
+        if (!avatarPath || !chatsPath) {
+            cleanupUpload();
+            return response.sendStatus(400);
+        }
 
         if (!fs.existsSync(chatsPath)) fs.mkdirSync(chatsPath);
 
@@ -1410,7 +1530,8 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
             if (!result) {
                 return response.status(500).send('Failed to write character data');
             }
-            return response.send(avatarName);
+            // SillyBunny: return plain text so the avatar file name is not rendered as HTML.
+            return response.type('text/plain').send(avatarName);
         } else {
             const crop = tryParse(request.query.crop);
             const uploadPath = path.join(request.file.destination, request.file.filename);
@@ -1419,7 +1540,8 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
             if (!result) {
                 return response.status(500).send('Failed to write character data');
             }
-            return response.send(avatarName);
+            // SillyBunny: return plain text so the avatar file name is not rendered as HTML.
+            return response.type('text/plain').send(avatarName);
         }
     } catch (err) {
         console.error(err);
@@ -1432,22 +1554,27 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(400);
     }
 
-    // SillyBunny: sanitize() and path.parse() throw on a value that is not a string, and they run outside the try, so the error would leave the route.
+    // SillyBunny: sanitize() throws on a value that is not a string, and it runs outside the try, so the error would leave the route.
     if (typeof request.body.avatar_url !== 'string' || typeof request.body.new_name !== 'string') {
         return response.sendStatus(400);
     }
 
     const oldAvatarName = request.body.avatar_url;
     const newName = sanitize(request.body.new_name);
-    const oldInternalName = path.parse(request.body.avatar_url).name;
+    // SillyBunny: validate both source and target avatar and chat paths before reading, copying, or deleting anything.
+    const oldAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, oldAvatarName);
+    const oldChatsPath = resolveCharacterChatsPath(request.user.directories.chats, oldAvatarName);
+    if (!oldAvatarPath || !oldChatsPath) {
+        return response.sendStatus(400);
+    }
+
     const newInternalName = getPngName(newName, request.user.directories);
     const newAvatarName = `${newInternalName}.png`;
-
-    const oldAvatarPath = path.join(request.user.directories.characters, oldAvatarName);
-    const newAvatarPath = path.join(request.user.directories.characters, newAvatarName);
-
-    const oldChatsPath = path.join(request.user.directories.chats, oldInternalName);
-    const newChatsPath = path.join(request.user.directories.chats, newInternalName);
+    const newAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, newAvatarName);
+    const newChatsPath = resolveCharacterChatsPath(request.user.directories.chats, newAvatarName);
+    if (!newAvatarPath || !newChatsPath) {
+        return response.sendStatus(400);
+    }
     const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
     let dateAddedMoved = false;
     let chatsCopied = false;
@@ -1456,14 +1583,15 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
 
     try {
         operationTime = Date.now();
-        oldDateAdded = ensureEntityDateAdded(
+        // SillyBunny: move date-added metadata asynchronously before renaming so concurrent requests do not block on Atomics.wait.
+        oldDateAdded = await ensureEntityDateAddedAsync(
             dateAddedRoot,
             'characters',
             oldAvatarName,
             getCharacterDateAddedFallback(fs.statSync(oldAvatarPath)),
             operationTime,
         );
-        prepareEntityDateAddedMove(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
+        await prepareEntityDateAddedMoveAsync(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
         dateAddedMoved = true;
 
         // Read old file, replace name int it
@@ -1473,7 +1601,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         const oldData = getCharaCardV2(JSON.parse(rawOldData), request.user.directories);
         // SillyBunny: carry the sidecar's last opened chat onto the new avatar name,
         // falling back to the card for installs that predate the sidecar.
-        prepareEntityLastChatMove(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
+        await prepareEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
         _.set(oldData, 'data.name', newName);
         _.set(oldData, 'name', newName);
         const newData = JSON.stringify(oldData);
@@ -1496,7 +1624,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         // Remove the old character file
         fs.unlinkSync(oldAvatarPath);
         try {
-            removeEntityDateAdded(dateAddedRoot, 'characters', oldAvatarName);
+            // SillyBunny: drop the old avatar's date-added entry asynchronously without blocking the event loop.
+            await removeEntityDateAddedAsync(dateAddedRoot, 'characters', oldAvatarName);
         } catch (metadataError) {
             console.error('Could not remove stale date-added metadata after character rename.', metadataError);
         }
@@ -1521,8 +1650,9 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
             if (chatsRestored) {
                 try {
                     fs.rmSync(newAvatarPath, { force: true });
-                    removeEntityDateAdded(dateAddedRoot, 'characters', newAvatarName, operationTime);
-                    removeEntityLastChat(dateAddedRoot, newAvatarName);
+                    // SillyBunny: roll back destination sidecar entries asynchronously without blocking the event loop when rename fails.
+                    await removeEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
+                    await removeEntityLastChatAsync(dateAddedRoot, newAvatarName);
                 } catch (rollbackError) {
                     console.error('Could not clean up date-added metadata after a failed character rename.', rollbackError);
                 }
@@ -1546,12 +1676,14 @@ router.post('/edit', validateAvatarUrlMiddleware, async function (request, respo
         return;
     }
 
-    // SillyBunny: path.join() throws on a value that is not a string, and it runs outside the try, so the error would leave the route.
-    if (typeof request.body.avatar_url !== 'string' || !request.body.avatar_url) {
+    // SillyBunny: keep avatar edits confined to direct PNG files inside the characters folder.
+    const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+    if (!avatarPath) {
+        if (request.file) {
+            fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
+        }
         return response.sendStatus(400);
     }
-
-    const avatarPath = path.join(request.user.directories.characters, request.body.avatar_url);
 
     if (request.body[CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE] !== 'true') {
         try {
@@ -1623,7 +1755,11 @@ router.post('/edit-avatar', validateAvatarUrlMiddleware, async function (request
         if (!fs.existsSync(uploadPath)) {
             return response.status(400).send('Error: uploaded file does not exist');
         }
-        const characterPath = path.join(request.user.directories.characters, request.body.avatar_url);
+        const characterPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+        if (!characterPath) {
+            fs.rmSync(uploadPath, { force: true });
+            return response.status(400).send('Error: invalid avatar_url');
+        }
         if (!fs.existsSync(characterPath)) {
             return response.status(400).send('Error: character file does not exist');
         }
@@ -1678,7 +1814,10 @@ router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (requ
     }
 
     try {
-        const avatarPath = path.join(request.user.directories.characters, request.body.avatar_url);
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+        if (!avatarPath) {
+            return response.status(400).send('Error: invalid avatar_url.');
+        }
         const charJSON = await readCharacterData(avatarPath);
         if (typeof charJSON !== 'string') throw new Error('Failed to read character file');
 
@@ -1725,7 +1864,7 @@ router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async 
             let targetAvatars;
             if (avatars.length > 0) {
                 for (const avatar of avatars) {
-                    if (typeof avatar !== 'string' || forbiddenAvatarRegExp.test(avatar) || path.extname(avatar).toLowerCase() !== '.png') {
+                    if (!resolveCharacterAvatarPath(request.user.directories.characters, avatar)) {
                         return response.status(400).send({ message: `Invalid avatar filename: ${avatar}` });
                     }
                 }
@@ -1740,7 +1879,11 @@ router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async 
             const failed = [];
 
             const processOne = async (avatar) => {
-                const avatarPath = path.join(request.user.directories.characters, avatar);
+                const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, avatar);
+                if (!avatarPath) {
+                    failed.push(avatar);
+                    return;
+                }
 
                 try {
                     let shouldSkip = () => false;
@@ -1755,11 +1898,12 @@ router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async 
                     } else if (result.skipped) {
                         skipped.push(avatar);
                     } else {
-                        console.warn(`Bulk merge failed for ${avatar}:`, result.error);
+                        // SillyBunny: keep console format strings static so untrusted avatar names cannot inject format specifiers.
+                        console.warn('Bulk merge failed for %s:', avatar, result.error);
                         failed.push(avatar);
                     }
                 } catch (error) {
-                    console.error(`Bulk merge failed for ${avatar}:`, error);
+                    console.error('Bulk merge failed for %s:', avatar, error);
                     failed.push(avatar);
                 }
             };
@@ -1773,7 +1917,10 @@ router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async 
         }
 
         const update = request.body;
-        const avatarPath = path.join(request.user.directories.characters, update.avatar);
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, update.avatar);
+        if (!avatarPath) {
+            return response.status(400).send({ message: 'Invalid avatar filename.' });
+        }
 
         const result = await mergeCharacterUpdate(avatarPath, update.avatar, update, request);
         if (result.ok) {
@@ -1802,7 +1949,7 @@ router.post('/last-chat', getFileNameValidationFunction('avatar'), async functio
             return response.status(400).send({ message: 'Invalid chat name provided.' });
         }
 
-        setEntityLastChat(getEntityDateAddedRoot(request.user.directories), avatar, chatName ?? '');
+        await setEntityLastChatAsync(getEntityDateAddedRoot(request.user.directories), avatar, chatName ?? '');
         return response.sendStatus(200);
     } catch (exception) {
         console.error('Could not save the last opened chat.', exception);
@@ -1837,14 +1984,12 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(400);
     }
 
-    const dir_name = avatar.replace('.png', '');
-    const chatsRoot = path.resolve(request.user.directories.chats);
-    const chatsDirectory = path.resolve(chatsRoot, dir_name);
-
-    if (!dir_name.length || path.dirname(chatsDirectory) !== chatsRoot) {
+    const chatsDirectory = resolveCharacterChatsPath(request.user.directories.chats, avatar);
+    if (!chatsDirectory) {
         console.error('Malicious dirname prevented');
         return response.sendStatus(403);
     }
+    const dir_name = path.basename(chatsDirectory);
 
     /** @type {ReturnType<typeof createCharacterChatTarget>[]} */
     let recoveryTargets = [];
@@ -1891,7 +2036,8 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(500);
     }
     try {
-        removeEntityDateAdded(
+        // SillyBunny: remove deleted character sidecar entries asynchronously so deletes do not stall the event loop.
+        await removeEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             avatar,
@@ -1900,7 +2046,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         console.error('Could not remove date-added metadata after character deletion.', metadataError);
     }
     try {
-        removeEntityLastChat(getEntityDateAddedRoot(request.user.directories), avatar);
+        await removeEntityLastChatAsync(getEntityDateAddedRoot(request.user.directories), avatar);
     } catch (metadataError) {
         console.error('Could not remove last-chat metadata after character deletion.', metadataError);
     }
@@ -1994,7 +2140,8 @@ router.post('/all', async function (request, response) {
                 .catch(error => (error?.code === 'ENOENT' ? new Set() : undefined)),
         ]);
         const dateAddedEntries = statResults.filter(Boolean);
-        const dateAddedByFile = reconcileEntityDateAdded(
+        // SillyBunny: reconcile character date-added metadata asynchronously so concurrent list requests do not block on Atomics.wait.
+        const dateAddedByFile = await reconcileEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             dateAddedEntries,
@@ -2030,7 +2177,11 @@ router.post('/get', validateAvatarUrlMiddleware, async function (request, respon
     try {
         if (!request.body) return response.sendStatus(400);
         const item = request.body.avatar_url;
-        const filePath = path.join(request.user.directories.characters, item);
+        // SillyBunny: refuse dot stems and non-PNG targets before reading card metadata or recording entity timestamps.
+        const filePath = resolveCharacterAvatarPath(request.user.directories.characters, item);
+        if (!filePath) {
+            return response.sendStatus(400);
+        }
 
         if (!fs.existsSync(filePath)) {
             return response.sendStatus(404);
@@ -2046,7 +2197,8 @@ router.post('/get', validateAvatarUrlMiddleware, async function (request, respon
             }
             throw error;
         }
-        const dateAddedByFile = reconcileEntityDateAdded(
+        // SillyBunny: reconcile single-character date-added metadata asynchronously without blocking the event loop.
+        const dateAddedByFile = await reconcileEntityDateAddedAsync(
             getEntityDateAddedRoot(request.user.directories),
             'characters',
             [{ id: item, fallback: getCharacterDateAddedFallback(fileStat) }],
@@ -2069,8 +2221,12 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
     try {
         if (!request.body) return response.sendStatus(400);
 
-        const characterDirectory = (request.body.avatar_url).replace('.png', '');
-        const chatsDirectory = path.join(request.user.directories.chats, characterDirectory);
+        // SillyBunny: confine chat listings to a direct child directory of the user chats folder.
+        const chatsDirectory = resolveCharacterChatsPath(request.user.directories.chats, request.body.avatar_url);
+        if (!chatsDirectory) {
+            return response.sendStatus(400);
+        }
+        const characterDirectory = path.basename(chatsDirectory);
         const requestedFileName = request.body.file_name
             ? sanitize(`${String(request.body.file_name).replace(/\.jsonl$/i, '')}.jsonl`)
             : '';
@@ -2125,7 +2281,7 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
 
         const jsonFilesPromise = jsonFiles.map((file) => {
             const withMetadata = !!request.body.metadata;
-            const pathToFile = path.join(request.user.directories.chats, characterDirectory, file);
+            const pathToFile = path.join(chatsDirectory, file);
             return getChatInfo(pathToFile, {}, withMetadata);
         });
 
@@ -2155,12 +2311,18 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
  * @param {import('../users.js').UserDirectoryList} directories User directories
  * @returns {string} - The name for the uploaded PNG file
  */
-function getPngName(file, directories) {
+export function getPngName(file, directories) {
     // SillyBunny: sanitise on every platform, so that a caller that skips sanitising still gets a single file name.
     file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) || 'character';
-    // SillyBunny: a name that ends in .png is written without a second extension, so drop it before the existence check.
-    while (path.extname(file).toLowerCase() === '.png') {
+    // SillyBunny: drop trailing .png suffixes via endsWith() so bare ".png" and dot stems fall back to "character".
+    while (file.toLowerCase().endsWith('.png')) {
         file = file.slice(0, -'.png'.length);
+    }
+    // SillyBunny: stripping .png can expose dots, spaces, or reserved stems such as .. from ...png, so sanitise again.
+    if (!file || file === '.' || file === '..' || !sanitize(file)) {
+        file = 'character';
+    } else {
+        file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) || 'character';
     }
     let i = 1;
     const baseName = file;
@@ -2180,21 +2342,55 @@ function getPreservedName(request) {
     if (typeof request.body.preserved_name !== 'string' || request.body.preserved_name.length === 0) {
         return undefined;
     }
-    // SillyBunny: preserved names bypass getPngName, so sanitise them for Windows too.
-    return sanitiseFilenameForWindows(path.parse(request.body.preserved_name).name) || undefined;
+    const rawName = request.body.preserved_name;
+    if (rawName.includes('\0')) {
+        return undefined;
+    }
+    const parsedName = path.parse(rawName).name;
+    // SillyBunny: reject dot segments, path separators, and stems that sanitise to nothing on every platform.
+    if (
+        !parsedName
+        || parsedName === '.'
+        || parsedName === '..'
+        || parsedName.includes('/')
+        || parsedName.includes('\\')
+        || !sanitize(parsedName)
+    ) {
+        return undefined;
+    }
+    // SillyBunny: preserved names bypass getPngName, so sanitise for Windows and reject .png-suffixed stems that would alias another card in writeCharacterData.
+    const safePreserved = sanitiseFilenameForWindows(parsedName);
+    if (
+        !safePreserved
+        || safePreserved.toLowerCase().endsWith('.png')
+        || !resolveCharacterAvatarPath(request.user.directories.characters, `${safePreserved}.png`)
+    ) {
+        return undefined;
+    }
+    return safePreserved;
 }
 
 router.post('/import', async function (request, response) {
     if (!request.body || !request.file) return response.sendStatus(400);
 
     const uploadPath = path.join(request.file.destination, request.file.filename);
+    // SillyBunny: reject preserved names containing NUL bytes before recovery or import writes anything.
+    if (typeof request.body.preserved_name === 'string' && request.body.preserved_name.includes('\0')) {
+        fs.rmSync(uploadPath, { force: true });
+        return response.sendStatus(400);
+    }
     const format = request.body.file_type;
     const preservedFileName = getPreservedName(request);
 
     if (preservedFileName) {
+        const preservedAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, `${preservedFileName}.png`);
+        if (!preservedAvatarPath) {
+            fs.rmSync(uploadPath, { force: true });
+            return response.sendStatus(400);
+        }
         // SillyBunny: recovery throws when the card's write-recovery record is damaged, and it runs before the import's try, so the error would leave the route.
         try {
-            recoverFileWriteSync(path.join(request.user.directories.characters, `${preservedFileName}.png`));
+            recoverFileWriteSync(preservedAvatarPath);
         } catch (error) {
             console.error('Could not recover character before import.', error);
             return response.sendStatus(500);
@@ -2243,7 +2439,10 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
             console.debug(request.body);
             return response.sendStatus(400);
         }
-        let filename = path.join(request.user.directories.characters, sanitize(request.body.avatar_url));
+        const filename = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+        if (!filename) {
+            return response.sendStatus(400);
+        }
         if (!fs.existsSync(filename)) {
             console.error('file for dupe not found', filename);
             return response.sendStatus(404);
@@ -2278,7 +2477,8 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
         recoverFileWriteSync(filename);
         fs.copyFileSync(filename, newFilename, fs.constants.COPYFILE_EXCL);
         try {
-            createEntityDateAdded(dateAddedRoot, 'characters', newAvatarName, operationTime);
+            // SillyBunny: record duplicated character creation date asynchronously without blocking the event loop.
+            await createEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
         } catch (metadataError) {
             console.error('Could not record date-added metadata after duplicating a character.', metadataError);
         }
@@ -2296,7 +2496,10 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
             return response.sendStatus(400);
         }
 
-        let filename = path.join(request.user.directories.characters, sanitize(request.body.avatar_url));
+        const filename = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+        if (!filename) {
+            return response.sendStatus(400);
+        }
 
         if (!fs.existsSync(filename)) {
             return response.sendStatus(404);

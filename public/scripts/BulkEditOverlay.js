@@ -86,7 +86,11 @@ class CharacterContextMenu {
      */
     static favorite = async (characterId) => {
         const character = CharacterContextMenu.#getCharacter(characterId);
-        const newFavState = !character.data.extensions.fav;
+        // SillyBunny: bulk selections can include deleted indices or cards without extensions metadata, which would otherwise throw.
+        if (!character) {
+            return;
+        }
+        const newFavState = !character.data?.extensions?.fav;
 
         const data = {
             name: character.name,
@@ -110,8 +114,9 @@ class CharacterContextMenu {
             return;
         }
 
+        // SillyBunny: virtualized and collapsed character rows may not be mounted in the DOM.
         const element = document.getElementById(`CharID${characterId}`);
-        element.classList.toggle('is_fav');
+        element?.classList.toggle('is_fav', newFavState);
     };
 
     /**

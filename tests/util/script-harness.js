@@ -493,6 +493,7 @@ export async function importScriptModule(options = {}) {
             openGroupById: jest.fn(async () => true),
             getGroupMembers: jest.fn(() => []),
             runGroupMemberActionByChid: jest.fn(async () => {}),
+            runGroupMemberCommand: jest.fn(async () => {}),
         },
         'scripts/sillybunny-editor/dialog.js': { openAlert: jest.fn(async () => {}) },
         'scripts/sillybunny-chat-dialogs.js': { openChatHistoryDialog: jest.fn(async () => {}) },
@@ -1026,6 +1027,7 @@ export async function importScriptModule(options = {}) {
             replaceItemizedPromptText: jest.fn(),
             saveItemizedPrompts: jest.fn(async () => {}),
             swapItemizedPrompts: jest.fn(),
+            trimItemizedPrompts: jest.fn(list => list),
         },
         'scripts/system-messages.js': {
             getSystemMessageByType: jest.fn(() => null),

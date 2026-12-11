@@ -67,6 +67,29 @@ class PackageReplacedReceiverTest {
     }
 
     @Test
+    fun replacementReconcilesChannelForStagingAndReleaseDefaultRefs() {
+        CoreTestFixtures.trackCheckout(context, "release")
+        val store = UpdateStore(context, defaultRef = "staging")
+        store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+        PackageReplacedReceiver().handleReplacement(context, "staging")
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, store.channel)
+
+        PackageReplacedReceiver().handleReplacement(context, "release")
+        assertEquals(AppUpdateChannel.STABLE, store.channel)
+    }
+
+    @Test
+    fun aStableBuildOverAStagingCheckoutKeepsTheReleaseCandidateChannel() {
+        CoreTestFixtures.trackCheckout(context, "staging")
+        val store = UpdateStore(context, defaultRef = "release")
+        store.channel = AppUpdateChannel.RELEASE_CANDIDATES
+
+        PackageReplacedReceiver().handleReplacement(context, "release")
+
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, store.channel)
+    }
+
+    @Test
     fun ignoresOtherBroadcasts() {
         PackageReplacedReceiver().onReceive(context, Intent(Intent.ACTION_PACKAGE_REPLACED))
         assertNull(UpdateStore(context).consumeReplacement())

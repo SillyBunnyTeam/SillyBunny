@@ -36,8 +36,9 @@ import {
     DUPLICATE_ORT_WASM_FILES,
     pruneAndroidNodeModules,
 } from '../scripts/prune-android-node-modules.js';
+import { isBunRuntime } from '../src/runtime.js';
 import getWebpackServeMiddleware from '../src/middleware/webpack-serve.js';
-import { getPublicLibCacheInfo } from '../webpack.config.js';
+import { getPublicLibCacheInfo, invalidatePublicLibCacheInfo } from '../webpack.config.js';
 import { canCreateFileSymlinks, createDirectoryLink, nativeTmpDir } from './util/platform-capabilities.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -259,6 +260,25 @@ describe('prebuilt public lib.js manifest, seeding, and reproducible build', () 
         fs.writeFileSync(path.join(rootLf, 'public', 'lib.js'), 'export const a = 2;\n', 'utf8');
         const changedHash = computePublicLibInputsHash({ rootDir: rootLf });
         expect(changedHash).not.toBe(webpackChangedHash);
+    });
+
+    test('getPublicLibCacheInfo derives cacheVersion from computePublicLibInputsHash without checkout-path coupling', () => {
+        global.DATA_ROOT = makeTempDir('sb-cache-version-');
+        invalidatePublicLibCacheInfo();
+        const cacheInfo = getPublicLibCacheInfo({ forceDist: false });
+        const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+        const runtimeKey = isBunRuntime() ? 'bun-premin-vendors-full-libs-v4' : 'default';
+        const expectedVersion = crypto.createHash('shake256', { outputLength: 8 })
+            .update(JSON.stringify([
+                pkg.version,
+                webpack.version,
+                'full-libs-vendor-aliases-v4',
+                runtimeKey,
+                computePublicLibInputsHash({ rootDir: repoRoot }),
+            ]))
+            .digest('hex');
+
+        expect(cacheInfo.cacheVersion).toBe(expectedVersion);
     });
 
     test('trySeedPrebuiltPublicLib seeds verified bundle and rejects missing, mismatched, or corrupted artifacts', () => {
@@ -1515,6 +1535,411 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         expect(Buffer.from(unzipped['a-keep.json']).toString('utf8')).toBe('{"keep":true}');
         expect(Buffer.from(unzipped['c-after.json']).toString('utf8')).toBe('{"after":true}');
         expect(unzipped['b-vanish.tmp']).toBeUndefined();
+    });
+
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback path', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('skips a subdirectory removed or replaced by a file between listing and read in the %s', async (_label, options) => {
+        const handle = `zip-vanish-dir-${options ? 'zip64' : 'stream'}-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'a-keep/keep.json': '{"keep":true}',
+            'b-removed/child.json': '{"gone":true}',
+            'c-replaced/child.json': '{"replaced":true}',
+            'd-after/after.json': '{"after":true}',
+        });
+
+        const realUserRoot = fs.realpathSync(userRoot);
+        const removedDir = path.join(realUserRoot, 'b-removed');
+        const replacedDir = path.join(realUserRoot, 'c-replaced');
+        // In the ZIP64 fallback path, the first root listing only decides ZIP64; mutate during the second walk that streams the archive.
+        const targetRootRead = options ? 2 : 1;
+        let rootReads = 0;
+        let mutated = false;
+        const realReaddir = fs.promises.readdir;
+        const readdirSpy = jest.spyOn(fs.promises, 'readdir').mockImplementation(async (targetPath, ...args) => {
+            const entries = await realReaddir(targetPath, ...args);
+            if (path.resolve(String(targetPath)) === realUserRoot) {
+                rootReads += 1;
+                if (!mutated && rootReads === targetRootRead) {
+                    mutated = true;
+                    fs.rmSync(removedDir, { recursive: true, force: true });
+                    fs.rmSync(replacedDir, { recursive: true, force: true });
+                    fs.writeFileSync(replacedDir, 'now-a-regular-file', 'utf8');
+                }
+            }
+            return entries;
+        });
+
+        let zipBuffer;
+        try {
+            zipBuffer = await backupToBuffer(handle, options);
+        } finally {
+            readdirSpy.mockRestore();
+        }
+
+        expect(mutated).toBe(true);
+        const unzipped = unzipSync(new Uint8Array(zipBuffer));
+        expect(Object.keys(unzipped).sort()).toEqual(['a-keep/keep.json', 'd-after/after.json']);
+        expect(Buffer.from(unzipped['a-keep/keep.json']).toString('utf8')).toBe('{"keep":true}');
+        expect(Buffer.from(unzipped['d-after/after.json']).toString('utf8')).toBe('{"after":true}');
+    });
+
+    test('skips subdirectories replaced by a regular file right before readdir or openBackupFile without failing the backup', async () => {
+        const handle = `zip-enotdir-races-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'a-keep/keep.json': '{"keep":true}',
+            'b-swap-before-readdir/child.json': '{"gone-readdir":true}',
+            'c-swap-before-open/child.json': '{"gone-open":true}',
+            'd-after/after.json': '{"after":true}',
+        });
+
+        const realUserRoot = fs.realpathSync(userRoot);
+        const swapBeforeReaddirDir = path.join(realUserRoot, 'b-swap-before-readdir');
+        const swapBeforeOpenDir = path.join(realUserRoot, 'c-swap-before-open');
+        const swapBeforeOpenChild = path.join(swapBeforeOpenDir, 'child.json');
+
+        // Replace b-swap-before-readdir after its lstat succeeds so walkBackupFiles hits the readdir ENOTDIR catch,
+        // and replace c-swap-before-open after collectBackupFiles finishes so openBackupFile hits its ENOTDIR/ENOENT catch.
+        const realLstat = fs.promises.lstat;
+        let swappedBeforeReaddir = false;
+        const lstatSpy = jest.spyOn(fs.promises, 'lstat').mockImplementation(async (targetPath, ...args) => {
+            const stats = await realLstat(targetPath, ...args);
+            if (!swappedBeforeReaddir && path.resolve(String(targetPath)) === swapBeforeReaddirDir) {
+                swappedBeforeReaddir = true;
+                fs.rmSync(swapBeforeReaddirDir, { recursive: true, force: true });
+                fs.writeFileSync(swapBeforeReaddirDir, 'regular-file-now', 'utf8');
+            }
+            return stats;
+        });
+
+        const realOpen = fs.promises.open;
+        let swappedBeforeOpen = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...args) => {
+            if (!swappedBeforeOpen && path.resolve(String(targetPath)) === path.join(realUserRoot, 'a-keep', 'keep.json')) {
+                swappedBeforeOpen = true;
+                fs.rmSync(swapBeforeOpenDir, { recursive: true, force: true });
+                fs.writeFileSync(swapBeforeOpenDir, 'regular-file-now', 'utf8');
+            }
+            return realOpen(targetPath, ...args);
+        });
+
+        let zipBuffer;
+        try {
+            zipBuffer = await backupToBuffer(handle);
+        } finally {
+            openSpy.mockRestore();
+            lstatSpy.mockRestore();
+        }
+
+        expect(swappedBeforeReaddir).toBe(true);
+        expect(swappedBeforeOpen).toBe(true);
+        expect(fs.existsSync(swapBeforeOpenChild)).toBe(false);
+        const unzipped = unzipSync(new Uint8Array(zipBuffer));
+        expect(Object.keys(unzipped).sort()).toEqual(['a-keep/keep.json', 'd-after/after.json']);
+        expect(Buffer.from(unzipped['a-keep/keep.json']).toString('utf8')).toBe('{"keep":true}');
+        expect(Buffer.from(unzipped['d-after/after.json']).toString('utf8')).toBe('{"after":true}');
+    });
+
+    test('still fails loudly when listing the backup root itself throws ENOENT or ENOTDIR', async () => {
+        const handle = `zip-root-readdir-fail-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, { 'settings.json': '{"ok":true}' });
+        const realUserRoot = fs.realpathSync(userRoot);
+
+        const realReaddir = fs.promises.readdir;
+        const readdirSpy = jest.spyOn(fs.promises, 'readdir').mockImplementation(async (targetPath, ...args) => {
+            if (path.resolve(String(targetPath)) === realUserRoot) {
+                throw Object.assign(new Error('root vanished'), { code: 'ENOENT' });
+            }
+            return realReaddir(targetPath, ...args);
+        });
+
+        const output = new PassThrough();
+        output.resume();
+        try {
+            await expect(createBackupArchive(handle, output)).rejects.toThrow(/root vanished/);
+        } finally {
+            readdirSpy.mockRestore();
+        }
+    });
+
+    test('resolves cleanly without logging a stream error when the client disconnects while opening a file', async () => {
+        const handle = `zip-disconnect-open-clean-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'a-first.json': '{"first":true}',
+            'b-second.json': '{"second":true}',
+        });
+        const realSecondPath = path.join(fs.realpathSync(userRoot), 'b-second.json');
+
+        const output = new PassThrough();
+        output.headersSent = false;
+        const originalWrite = output.write.bind(output);
+        output.write = (...args) => {
+            output.headersSent = true;
+            return originalWrite(...args);
+        };
+        output.resume();
+
+        const realOpen = fs.promises.open;
+        let disconnected = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            if (!disconnected && path.resolve(String(targetPath)) === realSecondPath) {
+                disconnected = true;
+                output.destroy();
+                await new Promise(resolve => setImmediate(resolve));
+            }
+            return realOpen(targetPath, ...rest);
+        });
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            await expect(createBackupArchive(handle, output)).resolves.toBeUndefined();
+            expect(disconnected).toBe(true);
+            expect(output.destroyed).toBe(true);
+            expect(errorSpy).not.toHaveBeenCalled();
+        } finally {
+            errorSpy.mockRestore();
+            openSpy.mockRestore();
+        }
+    });
+
+    test.each([
+        ['deflated entry', 'chats/growing.jsonl', Buffer.alloc(32 * 1024, 0x61), Buffer.alloc(128 * 1024, 0x62)],
+        ['stored entry', 'characters/growing.png', Buffer.alloc(32 * 1024, 0x89), Buffer.alloc(128 * 1024, 0x50)],
+    ])('aborts mid-stream when a %s grows past maxFileBytes after open instead of wrapping ZIP32 sizes', async (_label, relativePath, initialBytes, appendedBytes) => {
+        const handle = `zip-grow-limit-${relativePath.endsWith('.png') ? 'store' : 'deflate'}-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            [relativePath]: initialBytes,
+        });
+        const realVictimPath = path.join(fs.realpathSync(userRoot), ...relativePath.split('/'));
+
+        // Append right after openBackupFile's fstat succeeds so fdStat.size passes the upfront check and growth happens during streaming.
+        const realOpen = fs.promises.open;
+        let appended = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            const fileHandle = await realOpen(targetPath, ...rest);
+            if (!appended && path.resolve(String(targetPath)) === realVictimPath) {
+                const realStat = fileHandle.stat.bind(fileHandle);
+                fileHandle.stat = async (...statArgs) => {
+                    const stats = await realStat(...statArgs);
+                    if (!appended) {
+                        appended = true;
+                        fs.appendFileSync(realVictimPath, appendedBytes);
+                    }
+                    return stats;
+                };
+            }
+            return fileHandle;
+        });
+
+        const output = new PassThrough();
+        output.resume();
+        try {
+            await expect(createBackupArchive(handle, output, {
+                zip64Thresholds: { maxFileBytes: 128 * 1024 },
+            })).rejects.toThrow(/ZIP32 size limit while reading/);
+        } finally {
+            openSpy.mockRestore();
+        }
+        expect(appended).toBe(true);
+    });
+
+    test('aborts an HTTP download cleanly when a stored entry grows past maxFileBytes after headers are sent', async () => {
+        const handle = `zip-grow-http-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'a-first.json': '{"ok":true}',
+            'characters/growing.png': Buffer.alloc(32 * 1024, 0x41),
+        });
+        const realVictimPath = path.join(fs.realpathSync(userRoot), 'characters', 'growing.png');
+
+        const realOpen = fs.promises.open;
+        let appended = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            const fileHandle = await realOpen(targetPath, ...rest);
+            if (!appended && path.resolve(String(targetPath)) === realVictimPath) {
+                const realStat = fileHandle.stat.bind(fileHandle);
+                fileHandle.stat = async (...statArgs) => {
+                    const stats = await realStat(...statArgs);
+                    if (!appended) {
+                        appended = true;
+                        fs.appendFileSync(realVictimPath, Buffer.alloc(128 * 1024, 0x42));
+                    }
+                    return stats;
+                };
+            }
+            return fileHandle;
+        });
+
+        const output = new PassThrough();
+        output.headersSent = false;
+        const originalWrite = output.write.bind(output);
+        output.write = (...args) => {
+            output.headersSent = true;
+            return originalWrite(...args);
+        };
+        output.resume();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            await expect(createBackupArchive(handle, output, {
+                zip64Thresholds: { maxFileBytes: 128 * 1024 },
+            })).resolves.toBeUndefined();
+            expect(appended).toBe(true);
+            expect(output.headersSent).toBe(true);
+            expect(output.destroyed).toBe(true);
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Backup stream failed after headers were sent:',
+                expect.objectContaining({ message: expect.stringMatching(/ZIP32 size limit while reading/) }),
+            );
+        } finally {
+            errorSpy.mockRestore();
+            openSpy.mockRestore();
+        }
+    });
+
+    function deterministicIncompressibleBytes(length, seed = 1) {
+        const out = Buffer.allocUnsafe(length);
+        let offset = 0;
+        let counter = 0;
+        while (offset < length) {
+            const block = crypto.createHash('sha256').update(`${seed}:${counter++}`).digest();
+            const copyLength = Math.min(block.length, length - offset);
+            block.copy(out, offset, 0, copyLength);
+            offset += copyLength;
+        }
+        return out;
+    }
+
+    test('aborts mid-stream when deflate framing pushes compressed output past maxFileBytes while uncompressed size stays below it', async () => {
+        const handle = `zip-deflate-expand-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        // Stay below zlib's 16 KiB output chunk size so both Node.js and Bun flush the expanded entry in one chunk
+        // and hit compressedBytes >= maxFileBytes deterministically before entry.ondata() updates archive offsets.
+        const maxFileBytes = 8 * 1024;
+        writeFiles(userRoot, {
+            'chats/incompressible.bin': deterministicIncompressibleBytes(maxFileBytes - 1, 7),
+        });
+
+        const output = new PassThrough();
+        output.resume();
+        await expect(createBackupArchive(handle, output, {
+            zip64Thresholds: {
+                maxFileBytes,
+                maxTotalBytes: maxFileBytes * 2,
+            },
+        })).rejects.toThrow(/compressed size limit/);
+    });
+
+    test.each([
+        ['stored entry', 'characters/second.png', 11],
+        ['deflated entry', 'chats/second.bin', 12],
+    ])('aborts mid-stream when cumulative archive output crosses the ZIP32 offset limit during a %s', async (_label, secondPath, seed) => {
+        const handle = `zip-grow-offset-${secondPath.endsWith('.png') ? 'store' : 'deflate'}-${seed}-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        const appendedBytes = deterministicIncompressibleBytes(80 * 1024, seed);
+        writeFiles(userRoot, {
+            'characters/first.png': deterministicIncompressibleBytes(96 * 1024, seed + 100),
+            [secondPath]: deterministicIncompressibleBytes(16 * 1024, seed + 200),
+        });
+        const realSecondPath = path.join(fs.realpathSync(userRoot), ...secondPath.split('/'));
+
+        // Grow the second file right after openBackupFile's fstat succeeds so both entries stay below maxFileBytes
+        // while their combined archive output crosses the ZIP32 offset ceiling.
+        const realOpen = fs.promises.open;
+        let appended = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            const fileHandle = await realOpen(targetPath, ...rest);
+            if (!appended && path.resolve(String(targetPath)) === realSecondPath) {
+                const realStat = fileHandle.stat.bind(fileHandle);
+                fileHandle.stat = async (...statArgs) => {
+                    const stats = await realStat(...statArgs);
+                    if (!appended) {
+                        appended = true;
+                        fs.appendFileSync(realSecondPath, appendedBytes);
+                    }
+                    return stats;
+                };
+            }
+            return fileHandle;
+        });
+
+        const output = new PassThrough();
+        output.resume();
+        try {
+            await expect(createBackupArchive(handle, output, {
+                zip64Thresholds: {
+                    maxFileBytes: 128 * 1024,
+                    maxTotalBytes: 140 * 1024,
+                },
+            })).rejects.toThrow(/ZIP32 offset limit/);
+        } finally {
+            openSpy.mockRestore();
+        }
+        expect(appended).toBe(true);
+    });
+
+    test('destroys an HTTP response cleanly when cumulative archive output crosses the ZIP32 offset limit after headers are sent', async () => {
+        const handle = `zip-grow-offset-http-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        const appendedBytes = deterministicIncompressibleBytes(80 * 1024, 31);
+        writeFiles(userRoot, {
+            'characters/first.png': deterministicIncompressibleBytes(96 * 1024, 32),
+            'characters/second.png': deterministicIncompressibleBytes(16 * 1024, 33),
+        });
+        const realSecondPath = path.join(fs.realpathSync(userRoot), 'characters', 'second.png');
+
+        const realOpen = fs.promises.open;
+        let appended = false;
+        const openSpy = jest.spyOn(fs.promises, 'open').mockImplementation(async (targetPath, ...rest) => {
+            const fileHandle = await realOpen(targetPath, ...rest);
+            if (!appended && path.resolve(String(targetPath)) === realSecondPath) {
+                const realStat = fileHandle.stat.bind(fileHandle);
+                fileHandle.stat = async (...statArgs) => {
+                    const stats = await realStat(...statArgs);
+                    if (!appended) {
+                        appended = true;
+                        fs.appendFileSync(realSecondPath, appendedBytes);
+                    }
+                    return stats;
+                };
+            }
+            return fileHandle;
+        });
+
+        const output = new PassThrough();
+        output.headersSent = false;
+        const originalWrite = output.write.bind(output);
+        output.write = (...args) => {
+            output.headersSent = true;
+            return originalWrite(...args);
+        };
+        output.resume();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            await expect(createBackupArchive(handle, output, {
+                zip64Thresholds: {
+                    maxFileBytes: 128 * 1024,
+                    maxTotalBytes: 140 * 1024,
+                },
+            })).resolves.toBeUndefined();
+            expect(appended).toBe(true);
+            expect(output.headersSent).toBe(true);
+            expect(output.destroyed).toBe(true);
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Backup stream failed after headers were sent:',
+                expect.objectContaining({ message: expect.stringMatching(/ZIP32 offset limit/) }),
+            );
+        } finally {
+            errorSpy.mockRestore();
+            openSpy.mockRestore();
+        }
     });
 
     test.each([

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
+import io.github.sillybunnyteam.sillybunny.BuildConfig
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -36,6 +37,7 @@ enum class UpdatePhase {
 
 data class UpdateUiState(
     val enabled: Boolean = true,
+    val channel: AppUpdateChannel = AppUpdateChannel.defaultFor(BuildConfig.DEFAULT_REF),
     val visible: Boolean = false,
     val phase: UpdatePhase = UpdatePhase.IDLE,
     val candidate: UpdateCandidate? = null,
@@ -55,21 +57,27 @@ class AppUpdater internal constructor(
     constructor(application: Application) : this(application, UpdateRepository(application))
 
     private val context: Application = application
-    private val store = UpdateStore(context)
+    private val store = UpdateStore(context, repository.defaultRef)
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { work ->
         Thread(work, "apk-updater").apply { isDaemon = true }
     }
     private val preferences = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        post { refreshInstallResult() }
+        post {
+            applyChannelChange(store.channel)
+            refreshInstallResult()
+        }
     }
     private var observer: FileObserver? = null
     private var pendingAutoCheck: Runnable? = null
     private var launched = false
     private var busy = false
     private var manualCheckRequested = false
+    private var phaseBeforeManualCheck = UpdatePhase.IDLE
     private var dismissalGeneration = 0L
+    private var channelGeneration = 0L
+    private var channelBeforeChangeInTransfer: AppUpdateChannel? = null
     @Volatile
     private var closed = false
     @Volatile
@@ -89,8 +97,19 @@ class AppUpdater internal constructor(
         },
     )
 
-    var state by mutableStateOf(UpdateUiState(enabled = store.enabled))
-        private set
+    private var uiState by mutableStateOf(UpdateUiState(enabled = store.enabled, channel = store.channel))
+
+    var state: UpdateUiState
+        get() = uiState
+        private set(value) {
+            val transferChannel = channelBeforeChangeInTransfer
+            uiState = if (transferChannel != null && value.phase !in installingPhases) {
+                channelBeforeChangeInTransfer = null
+                if (value.channel != transferChannel) afterTransferOfOtherChannel(value) else value
+            } else {
+                value
+            }
+        }
 
     var enabled: Boolean
         get() = state.enabled
@@ -99,6 +118,54 @@ class AppUpdater internal constructor(
             state = state.copy(enabled = value)
             if (!value) cancelPendingAutoCheck()
         }
+
+    var channel: AppUpdateChannel
+        get() = state.channel
+        set(value) {
+            store.channel = value
+            applyChannelChange(value)
+        }
+
+    private fun applyChannelChange(value: AppUpdateChannel) {
+        if (state.channel == value) return
+        channelGeneration++
+        state = when {
+            state.phase in installingPhases -> {
+                // Only the first change counts: it names the channel that the transfer started on.
+                if (channelBeforeChangeInTransfer == null) channelBeforeChangeInTransfer = state.channel
+                state.copy(channel = value)
+            }
+            state.phase == UpdatePhase.CHECKING -> state.copy(
+                channel = value,
+                candidate = null,
+                lastResult = null,
+            )
+            else -> withoutResultOfOtherChannel(state.copy(channel = value))
+        }
+    }
+
+    /**
+     * Ends a transfer that ended on another channel than it started on. The candidate and the check result of the
+     * previous channel go, so that a retry checks the current channel instead of downloading the old candidate again. An error
+     * stays on screen for the user.
+     */
+    private fun afterTransferOfOtherChannel(value: UpdateUiState): UpdateUiState =
+        if (value.phase == UpdatePhase.ERROR) {
+            value.copy(candidate = null, lastResult = null)
+        } else {
+            withoutResultOfOtherChannel(value)
+        }
+
+    private fun withoutResultOfOtherChannel(value: UpdateUiState): UpdateUiState = value.copy(
+        visible = value.visible && (value.phase == UpdatePhase.UPDATED || value.blocked != null),
+        candidate = null,
+        lastResult = null,
+        phase = when {
+            value.phase == UpdatePhase.UPDATED -> UpdatePhase.UPDATED
+            value.blocked != null -> UpdatePhase.REQUIRED
+            else -> UpdatePhase.IDLE
+        },
+    )
 
     val lastResult: UpdateCheckResult?
         get() = state.lastResult
@@ -124,6 +191,7 @@ class AppUpdater internal constructor(
                 if (!closed) observer = statusObserver.also { it.startWatching() }
             }
             if (closed) return@enqueue
+            ApkVerifier.installedVersionCode(context)?.let { store.reconcileInstalledVersion(it) }
             installer.reconcileAfterLaunch()
             // A verified download can outlive its process while the install-source grant is pending.
             val verified = store.verifiedDownload()
@@ -138,6 +206,7 @@ class AppUpdater internal constructor(
             loadBlockedStatus()
             val replacement = store.consumeReplacement()
             post {
+                applyChannelChange(store.channel)
                 state = state.copy(initialized = true)
                 if (replacement != null) {
                     state = state.copy(
@@ -295,12 +364,14 @@ class AppUpdater internal constructor(
         if (closed || state.phase in installingPhases) return
         cancelPendingAutoCheck()
         if (!automatic) {
+            if (state.phase != UpdatePhase.CHECKING) phaseBeforeManualCheck = state.phase
             manualCheckRequested = true
             state = state.copy(visible = true, phase = UpdatePhase.CHECKING)
         }
         if (busy) return
         busy = true
         val startedGeneration = if (automatic) expectedGeneration else dismissalGeneration
+        val startedChannelGeneration = channelGeneration
         val retainedPhase = state.phase.takeIf {
             automatic && state.visible && it in setOf(UpdatePhase.ERROR, UpdatePhase.UPDATED)
         }
@@ -308,8 +379,30 @@ class AppUpdater internal constructor(
             val result = repository.check()
             post {
                 busy = false
+                if (startedChannelGeneration != channelGeneration) {
+                    val restartManual = manualCheckRequested
+                    manualCheckRequested = false
+                    if (restartManual) {
+                        check(automatic = false)
+                    } else if (state.phase == UpdatePhase.CHECKING) {
+                        val preserveUpdated = state.updatedVersionCode != null && state.blocked == null
+                        state = state.copy(
+                            visible = state.visible && (state.blocked != null || preserveUpdated),
+                            candidate = null,
+                            lastResult = null,
+                            phase = when {
+                                state.blocked != null -> UpdatePhase.REQUIRED
+                                preserveUpdated -> UpdatePhase.UPDATED
+                                else -> UpdatePhase.IDLE
+                            },
+                        )
+                    }
+                    return@post
+                }
                 // Nothing to report: the limit lifts by itself, and the next automatic check runs at the next app start.
                 if (automatic && !manualCheckRequested && result == UpdateCheckResult.Failed(UpdateCheckFailure.RATE_LIMITED)) {
+                    // A manual request that the user dismissed while this check ran left the phase at CHECKING.
+                    if (state.phase == UpdatePhase.CHECKING) state = state.copy(phase = phaseAfterDismissedCheck())
                     return@post
                 }
                 val candidate = (result as? UpdateCheckResult.Available)?.candidate
@@ -377,6 +470,14 @@ class AppUpdater internal constructor(
                 }
             }
         }
+    }
+
+    /** [phaseBeforeManualCheck], corrected for a blocked status that changed while the check ran. */
+    private fun phaseAfterDismissedCheck(): UpdatePhase = when {
+        state.blocked != null -> UpdatePhase.REQUIRED
+        phaseBeforeManualCheck != UpdatePhase.REQUIRED -> phaseBeforeManualCheck
+        state.updatedVersionCode != null -> UpdatePhase.UPDATED
+        else -> UpdatePhase.IDLE
     }
 
     private fun loadBlockedStatus() {

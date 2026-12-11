@@ -80,6 +80,7 @@ import {
  * @property {boolean} promptTransformShowNotifications
  * @property {'rewrite'|'append'} promptTransformMode
  * @property {number} promptTransformMaxTokens
+ * @property {number} promptTransformContextMessages - Recent chat messages sent with a rewrite; 0 sends none
  */
 
 /**
@@ -150,7 +151,7 @@ let builtinGroups = [];
 /** @type {AgentGroup[]} */
 let customGroups = [];
 
-export const AGENT_CHAT_SCOPES = Object.freeze({
+const AGENT_CHAT_SCOPES = Object.freeze({
     INDIVIDUAL: 'individual',
     GROUP: 'group',
 });
@@ -289,7 +290,7 @@ export function getAgentChatScopeLabel(scope = getActiveAgentChatScope()) {
     return normalizeAgentChatScope(scope) === AGENT_CHAT_SCOPES.GROUP ? 'Group chats' : 'Individual chats';
 }
 
-export function areAgentTogglesScopedByChatType() {
+function areAgentTogglesScopedByChatType() {
     return Boolean(globalSettings.separateRecentChats);
 }
 
@@ -307,7 +308,7 @@ function isAgentIdEnabledInAnyScope(agentId, scopedEnabledAgentIds = ensureScope
     return AGENT_CHAT_SCOPE_KEYS.some(scope => scopedEnabledAgentIds[scope].includes(normalizedAgentId));
 }
 
-export function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
+function isAgentEnabledForScope(agent, scope = getActiveAgentChatScope()) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -324,7 +325,7 @@ export function isAgentEnabledForCurrentScope(agent) {
     return isAgentEnabledForScope(agent, getActiveAgentChatScope());
 }
 
-export function isAgentEnabledForAnyScope(agent) {
+function isAgentEnabledForAnyScope(agent) {
     if (!areAgentTogglesScopedByChatType() || !globalSettings.scopedEnabledAgentIdsInitialized) {
         return Boolean(agent?.enabled);
     }
@@ -466,10 +467,42 @@ export function restoreScopedEnableState(before, seeded) {
     return true;
 }
 
+/** @type {Set<string>|null} */
+let autoSeededTemplateIds = null;
+
+function normalizeAutoSeededTemplateIds(savedState) {
+    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
+    return new Set(
+        rawIds
+            .map(id => String(id ?? '').trim())
+            .filter(Boolean),
+    );
+}
+
+// Read the saved IDs on first use. A persist that runs before the boot restore would otherwise save an empty list,
+// and the next start would seed the default bundled agents that the user deleted again.
+function ensureAutoSeededTemplateIds() {
+    if (autoSeededTemplateIds === null) {
+        autoSeededTemplateIds = normalizeAutoSeededTemplateIds(extension_settings?.inChatAgents);
+    }
+    return autoSeededTemplateIds;
+}
+
+export function restoreAutoSeededTemplateIds(savedState) {
+    autoSeededTemplateIds = normalizeAutoSeededTemplateIds(savedState);
+    return autoSeededTemplateIds;
+}
+
+export function getAutoSeededTemplateIds() {
+    return ensureAutoSeededTemplateIds();
+}
+
 export function persistAgentGlobalSettings() {
+    const seededIds = ensureAutoSeededTemplateIds();
     extension_settings.inChatAgents = {
         ...(extension_settings.inChatAgents ?? {}),
         globalSettings: structuredClone(globalSettings),
+        autoSeededTemplateIds: [...seededIds],
     };
     delete extension_settings.inChatAgents.groups;
     saveSettingsDebounced();
@@ -535,10 +568,6 @@ function getFallbackConnectionProfile() {
 
 export function getActiveConnectionProfile() {
     return getFallbackConnectionProfile().id;
-}
-
-export function getDefaultConnectionProfile() {
-    return getActiveConnectionProfile();
 }
 
 // A selected profile with unsaved changes no longer describes the live connection. A helper that fell back to it would send
@@ -650,29 +679,10 @@ export function resolveCompanionConnectionProfileForRequest(profileId = '') {
     return applyLiveConnectionNow(chooseConnectionProfile(profileId, true));
 }
 
-/**
- * Checks whether an agent belongs on the given agent-list tab.
- * @param {InChatAgent} agent
- * @param {'all'|'pre'|'post'|'companion'|string} tab
- * @returns {boolean}
- */
-export function agentMatchesListTab(agent, tab) {
-    switch (tab) {
-        case 'pre':
-            return !isCompanionAgent(agent) && ['pre', 'both'].includes(agent?.phase);
-        case 'post':
-            return !isCompanionAgent(agent) && ['post', 'both'].includes(agent?.phase);
-        case 'companion':
-            return isCompanionAgent(agent);
-        default:
-            return true;
-    }
-}
-
 export const LEGACY_AGENT_MAX_TOKENS = 2000;
 export const DEFAULT_AGENT_MAX_TOKENS = 8192;
 export const MAX_AGENT_MAX_TOKENS = 64000;
-export const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
+const PATHFINDER_TEMPLATE_ID = 'tpl-pathfinder';
 
 export function areAgentsGloballyEnabled() {
     return globalSettings.enabled !== false;
@@ -736,7 +746,7 @@ function hasPathfinderToolMetadata(agent) {
     return Array.isArray(agent?.tools) && agent.tools.some(tool => String(tool?.name ?? '').startsWith('Pathfinder_'));
 }
 
-export function isBundledPathfinderAgentSnapshot(agent, templates = []) {
+function isBundledPathfinderAgentSnapshot(agent, templates = []) {
     const sourceTemplateId = String(agent?.sourceTemplateId ?? '').trim();
     if (sourceTemplateId === PATHFINDER_TEMPLATE_ID) {
         return true;
@@ -836,7 +846,7 @@ function cloneSettings(settings = {}) {
     return structuredClone(settings);
 }
 
-export function buildLatestBundledAgentSnapshot(agent, template) {
+function buildLatestBundledAgentSnapshot(agent, template) {
     const latest = normalizeAgent({
         ...createDefaultAgent(),
         ...structuredClone(template ?? {}),
@@ -1029,6 +1039,11 @@ export function normalizePromptTransformMaxTokens(value) {
     }
 
     return Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(value)));
+}
+
+export function normalizePromptTransformContextMessages(value) {
+    const count = Math.trunc(Number(value));
+    return Number.isFinite(count) && count > 0 ? count : 0;
 }
 
 export function normalizePreProcessMaxTokens(value) {
@@ -1245,7 +1260,7 @@ function escapeRegexLiteral(value) {
  * @param {Partial<InChatAgent>} rawAgent
  * @returns {AgentRegexScript|null}
  */
-export function getLegacyRegexScript(rawAgent = {}) {
+function getLegacyRegexScript(rawAgent = {}) {
     const postProcess = rawAgent.postProcess;
 
     if (!postProcess?.enabled || postProcess.type !== 'regex' || !postProcess.regexFind) {
@@ -1366,6 +1381,7 @@ export function createDefaultAgent() {
             promptTransformShowNotifications: true,
             promptTransformMode: 'rewrite',
             promptTransformMaxTokens: DEFAULT_AGENT_MAX_TOKENS,
+            promptTransformContextMessages: 0,
         },
         regexScripts: [],
         enabled: false,
@@ -1389,7 +1405,7 @@ export function createDefaultAgent() {
  * @param {Partial<AgentToolDef>} raw
  * @returns {AgentToolDef}
  */
-export function normalizeToolDef(raw = {}) {
+function normalizeToolDef(raw = {}) {
     return {
         name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '',
         displayName: typeof raw.displayName === 'string' ? raw.displayName : (raw.name ?? ''),
@@ -1493,6 +1509,7 @@ export function normalizeAgent(rawAgent = {}) {
             promptTransformMaxTokens: Number.isFinite(Number(rawPostProcess.promptTransformMaxTokens))
                 ? Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(rawPostProcess.promptTransformMaxTokens)))
                 : defaults.postProcess.promptTransformMaxTokens,
+            promptTransformContextMessages: normalizePromptTransformContextMessages(rawPostProcess.promptTransformContextMessages),
         },
         regexScripts: Array.isArray(rawAgent.regexScripts)
             ? rawAgent.regexScripts.map(script => normalizeRegexScript(script ?? {}))
@@ -1885,10 +1902,6 @@ export async function reorderAgentsIntoOrderSlots(orderedSubsetIds) {
  */
 export async function deleteAgent(id) {
     const deletion = agentSaveChain.then(async () => {
-        agents = agents.filter(agent => agent.id !== id);
-        deleteCachedAgentRegexScripts(id);
-        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
-
         const response = await fetch('/api/in-chat-agents/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -1899,6 +1912,9 @@ export async function deleteAgent(id) {
             throw new Error('Failed to delete agent');
         }
 
+        agents = agents.filter(agent => agent.id !== id);
+        deleteCachedAgentRegexScripts(id);
+        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
         if (scopedStateChanged) {
             persistAgentGlobalSettings();
         }

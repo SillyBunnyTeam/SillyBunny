@@ -939,7 +939,7 @@ export function setCompanionPanelLocked(locked) {
     return panelLocked;
 }
 
-export function toggleCompanionPanel() {
+function toggleCompanionPanel() {
     if (panelOpen) {
         closeCompanionPanel();
     } else {

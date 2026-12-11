@@ -6,7 +6,7 @@
  * every thread. Do not edit these values to follow the client.
  */
 
-export const LEGACY_DEFAULT_PROMPT = `{{// The main system prompt, designed for an output reminiscent of an instant messaging interface.
+const LEGACY_DEFAULT_PROMPT = `{{// The main system prompt, designed for an output reminiscent of an instant messaging interface.
 
 A derivative of this system prompt is currently in use with Discord Pals, made by my friend TheLonelyDevil. Check it out if you want to integrate AI characters with Discord! https://github.com/TheLonelyDevil9/discord-pals
 }}
@@ -55,7 +55,7 @@ Only use what is fitting for {{char}}.
 
 Use the information below as a reference point on how {{char}} should act in the chatroom:`;
 
-export const LEGACY_DEFAULT_GROUNDED_DIALOGUE_RULES = `### Grounded Dialogue Rules
+const LEGACY_DEFAULT_GROUNDED_DIALOGUE_RULES = `### Grounded Dialogue Rules
 
 - Replace any banned phrase, cliché, vague emotion, generic body reaction, or abstract metaphor with one concrete observable detail.
 

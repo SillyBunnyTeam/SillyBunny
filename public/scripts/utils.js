@@ -1960,8 +1960,17 @@ export async function waitUntilCondition(condition, timeout = 1000, interval = 1
  * uuidv4(); // '3e2fd9e1-0a7a-4f6d-9aaf-8a7a4babe7eb'
  */
 export function uuidv4() {
-    if ('randomUUID' in crypto) {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         return crypto.randomUUID();
+    }
+    // SillyBunny: use crypto.getRandomValues before Math.random so non-randomUUID contexts keep CSPRNG UUIDs.
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
         const r = Math.random() * 16 | 0;
@@ -2137,6 +2146,9 @@ export async function extractTextFromOffice(blob) {
     return postProcessText(data, false);
 }
 
+// SillyBunny: block prototype-chain keys in dot-path helpers to prevent prototype pollution.
+const FORBIDDEN_PATH_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
  * Sets a value in an object by a path.
  * @param {object} obj Object to set value in
@@ -2145,7 +2157,15 @@ export async function extractTextFromOffice(blob) {
  * @returns {void}
  */
 export function setValueByPath(obj, path, value) {
-    const keyParts = path.split('.');
+    if (!obj || typeof obj !== 'object') {
+        return;
+    }
+
+    const keyParts = String(path).split('.');
+    if (keyParts.some(part => FORBIDDEN_PATH_KEYS.has(part))) {
+        return;
+    }
+
     let currentObject = obj;
 
     for (let i = 0; i < keyParts.length - 1; i++) {
@@ -2156,6 +2176,10 @@ export function setValueByPath(obj, path, value) {
         }
 
         currentObject = currentObject[part];
+
+        if (!currentObject || typeof currentObject !== 'object') {
+            return;
+        }
     }
 
     currentObject[keyParts[keyParts.length - 1]] = value;
@@ -2168,13 +2192,21 @@ export function setValueByPath(obj, path, value) {
  * @returns {void}
  */
 export function deleteValueByPath(obj, path) {
-    const keyParts = path.split('.');
+    if (!obj || typeof obj !== 'object') {
+        return;
+    }
+
+    const keyParts = String(path).split('.');
+    if (keyParts.some(part => FORBIDDEN_PATH_KEYS.has(part))) {
+        return;
+    }
+
     let currentObject = obj;
 
     for (let i = 0; i < keyParts.length - 1; i++) {
         const part = keyParts[i];
 
-        if (!currentObject || typeof currentObject !== 'object') {
+        if (!currentObject || typeof currentObject !== 'object' || !Object.hasOwn(currentObject, part)) {
             return;
         }
 

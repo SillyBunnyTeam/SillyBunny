@@ -106,6 +106,55 @@ describe('controls that enter message prose after the message is in the page', (
         expect(control.getAttribute('tabindex')).toBe('0');
         expect(control.getAttribute('role')).toBe('button');
     });
+
+    test('keyboard.js and a11y.js stay aligned on drawer toggles, right_menu_button, drawer-icon, swipe, character_select, mes_buttons, and stscript_btn in prose', async () => {
+        const w = installJsdom();
+        const { initKeyboard } = await import('../../public/scripts/keyboard.js');
+        const { initAccessibility } = await import('../../public/scripts/a11y.js');
+        initKeyboard();
+        initAccessibility();
+
+        const text = w.document.querySelector('.mes_text');
+        text.innerHTML = [
+            '<div class="right_menu_button">r</div>',
+            '<div class="drawer-icon">d</div>',
+            '<div class="inline-drawer-toggle">t</div>',
+            '<div class="swipe_left">sl</div>',
+            '<div class="swipe_right">sr</div>',
+            '<div class="character_select">cs</div>',
+            '<div class="mes_buttons"><div class="mes_button">mb</div></div>',
+            '<div class="mes_button" data-bare="1">bare</div>',
+            '<div class="stscript_btn">st</div>',
+        ].join('');
+        await settle();
+
+        for (const selector of [
+            '.right_menu_button',
+            '.drawer-icon',
+            '.inline-drawer-toggle',
+            '.swipe_left',
+            '.swipe_right',
+            '.character_select',
+            '.mes_buttons .mes_button',
+            '.stscript_btn',
+        ]) {
+            expect(text.querySelector(selector).getAttribute('tabindex')).toBe('0');
+        }
+        // Bare .mes_button outside .mes_buttons is not a keyboard interactable selector.
+        expect(text.querySelector('[data-bare="1"]').hasAttribute('tabindex')).toBe(false);
+
+        for (const selector of [
+            '.right_menu_button',
+            '.drawer-icon',
+            '.inline-drawer-toggle',
+            '.swipe_left',
+            '.swipe_right',
+            '.character_select',
+            '.mes_buttons .mes_button',
+        ]) {
+            expect(text.querySelector(selector).getAttribute('role')).toBe('button');
+        }
+    });
 });
 
 describe('prose that holds no control is not scanned', () => {

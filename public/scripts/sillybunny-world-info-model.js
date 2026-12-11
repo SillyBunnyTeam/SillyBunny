@@ -14,10 +14,10 @@ export const WI_POSITION = WORLD_INFO_POSITIONS;
 /** Mirrors `world_info_logic` (world-info.js). */
 export const WI_LOGIC = Object.freeze({ AND_ANY: 0, NOT_ALL: 1, NOT_ANY: 2, AND_ALL: 3 });
 /** Mirrors `extension_prompt_roles` (script.js). */
-export const WI_ROLE = Object.freeze({ SYSTEM: 0, USER: 1, ASSISTANT: 2 });
+const WI_ROLE = Object.freeze({ SYSTEM: 0, USER: 1, ASSISTANT: 2 });
 
 export const MAX_SCAN_DEPTH = 1000;
-export const MAX_GROUP_WEIGHT = 999999;
+const MAX_GROUP_WEIGHT = 999999;
 
 // Labels are the legacy option text; `i18n` is the existing data-i18n key the UI translates with.
 export const POSITION_OPTIONS = Object.freeze([
@@ -46,14 +46,14 @@ export const STRATEGY_OPTIONS = Object.freeze([
     { value: 'vectorized', label: 'Vectorized', i18n: 'Vectorized' },
 ]);
 
-export const TRI_STATE_OPTIONS = Object.freeze([
+const TRI_STATE_OPTIONS = Object.freeze([
     { value: 'null', label: 'Use global', i18n: 'Use global' },
     { value: 'true', label: 'Yes', i18n: 'Yes' },
     { value: 'false', label: 'No', i18n: 'No' },
 ]);
 
 const TRIGGER_LABELS = { normal: 'Normal', continue: 'Continue', impersonate: 'Impersonate', swipe: 'Swipe', regenerate: 'Regenerate', quiet: 'Quiet' };
-export const TRIGGER_OPTIONS = Object.freeze(GENERATION_TYPE_TRIGGERS.map(value => ({ value, label: TRIGGER_LABELS[value] ?? value, i18n: TRIGGER_LABELS[value] ?? value })));
+const TRIGGER_OPTIONS = Object.freeze(GENERATION_TYPE_TRIGGERS.map(value => ({ value, label: TRIGGER_LABELS[value] ?? value, i18n: TRIGGER_LABELS[value] ?? value })));
 
 export const SECTIONS = Object.freeze([
     { id: 'entry', title: null, expander: false },
@@ -75,14 +75,14 @@ export const SECTIONS = Object.freeze([
 const isBlank = value => value === null || value === undefined || String(value).trim() === '';
 
 /** `order`: empty or invalid → 0, no clamping (world-info.js order handler). */
-export function parseOrder(raw) {
+function parseOrder(raw) {
     if (typeof raw === 'number') return Number.isNaN(raw) ? 0 : raw;
     const value = Number(raw);
     return Number.isNaN(value) ? 0 : value;
 }
 
 /** Nullable numbers: empty or invalid → null; optional clamp (legacy `handleOptionalSelect`/numeric helper). */
-export function parseNullableNumber(raw, { min = -Infinity, max = Infinity, clamp = false } = {}) {
+function parseNullableNumber(raw, { min = -Infinity, max = Infinity, clamp = false } = {}) {
     if (isBlank(raw)) return null;
     const value = Number(raw);
     if (Number.isNaN(value)) return null;
@@ -90,29 +90,29 @@ export function parseNullableNumber(raw, { min = -Infinity, max = Infinity, clam
 }
 
 /** `scanDepth`: empty/invalid → null (global), else floored into 0…1000. */
-export function parseScanDepth(raw) {
+function parseScanDepth(raw) {
     const value = parseNullableNumber(raw);
     if (value === null) return null;
     return Math.floor(Math.min(MAX_SCAN_DEPTH, Math.max(0, value)));
 }
 
 /** `probability`: empty/invalid → null, else clamped 0…100 (decimals kept). */
-export function parseProbability(raw) {
+function parseProbability(raw) {
     return parseNullableNumber(raw, { min: 0, max: 100, clamp: true });
 }
 
 /** Tri-state selects: 'null' → null, 'true' → true, anything else → false. */
-export function parseTriState(raw) {
+function parseTriState(raw) {
     if (raw === null || raw === 'null') return null;
     return raw === true || raw === 'true';
 }
 
-export function triStateValue(value) {
+function triStateValue(value) {
     return value === null || value === undefined ? 'null' : String(Boolean(value));
 }
 
 /** `selectiveLogic`: Number, NaN → AND ANY. No enum membership check (legacy). */
-export function parseLogic(raw) {
+function parseLogic(raw) {
     const value = Number(raw);
     return Number.isNaN(value) ? WI_LOGIC.AND_ANY : value;
 }
@@ -134,7 +134,7 @@ export function positionValue(entry) {
 }
 
 /** Recursion level text → stored `delayUntilRecursion` (legacy level handler, verbatim rules). */
-export function parseRecursionLevel(raw, current) {
+function parseRecursionLevel(raw, current) {
     const content = raw === null || raw === undefined ? '' : String(raw);
     if (content === '') return typeof current === 'boolean' ? current : true;
     const level = Number(content);
@@ -142,16 +142,16 @@ export function parseRecursionLevel(raw, current) {
     return Number.isInteger(level) && level > 1 ? level : false;
 }
 
-export function recursionLevelValue(value) {
+function recursionLevelValue(value) {
     return typeof value === 'number' && value > 1 ? String(value) : '';
 }
 
 /** Inclusion groups are one comma-joined string; chips show its parts. */
-export function splitGroups(value) {
+function splitGroups(value) {
     return String(value ?? '').split(/,\s*/).map(part => part.trim()).filter(Boolean);
 }
 
-export function joinGroups(parts) {
+function joinGroups(parts) {
     return (parts ?? []).map(part => String(part).trim()).filter(Boolean).join(', ');
 }
 
@@ -428,7 +428,7 @@ export const EDITABLE_KEYS = Object.freeze([...new Set(FIELDS.flatMap(field => f
  * Legacy character-filter rules: an empty, non-excluding filter is deleted; otherwise the whole
  * `{ isExclude, names, tags }` object is replaced.
  */
-export function writeCharacterFilter(entry, { enabled = true, isExclude = false, names = [], tags = [] } = {}) {
+function writeCharacterFilter(entry, { enabled = true, isExclude = false, names = [], tags = [] } = {}) {
     const filter = { isExclude: Boolean(isExclude), names: arrayOf(names), tags: arrayOf(tags) };
     if (!enabled || (!filter.isExclude && !filter.names.length && !filter.tags.length)) {
         delete entry.characterFilter;

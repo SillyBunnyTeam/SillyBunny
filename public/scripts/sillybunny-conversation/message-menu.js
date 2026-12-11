@@ -32,6 +32,9 @@ export function registerMessageMenuReactions(provider) {
 
 const boundTimelines = new WeakSet();
 let lastHoveredItem = null;
+let expandSettingObserver = null;
+let lastExpandMessageActions = false;
+let metaClearanceFramePending = false;
 
 function isCoarsePointer() {
     return coarseQuery?.matches === true;
@@ -95,13 +98,15 @@ function getTrigger(item) {
     return item.querySelector(`:scope ${selector}`);
 }
 
-export function openConversationMessageMenu(trigger, { point = null, keyboard = false } = {}) {
+function openConversationMessageMenu(trigger, { point = null, keyboard = false } = {}) {
     const item = trigger.closest(MESSAGE_SELECTOR);
     const actionBar = item?.querySelector('.sb-conversation-message-actions');
     // Selection mode turns the per-message actions off; a keyboard route must not bring one back.
     if (!(item instanceof HTMLElement) || !actionBar || item.classList.contains('is-editing') || document.getElementById('sheld')?.dataset.selectionMode === 'true') {
         return;
     }
+    const messageId = item.dataset.messageId || '';
+    syncMetaClearance(item);
     item.classList.add(OPEN_CLASS);
     openActionMenu({
         trigger,
@@ -110,7 +115,22 @@ export function openConversationMessageMenu(trigger, { point = null, keyboard = 
         point,
         keyboard,
         bounds: document.getElementById('sb_conversation_timeline'),
-        onClose: () => item.classList.remove(OPEN_CLASS),
+        onClose: () => {
+            item.classList.remove(OPEN_CLASS);
+            let liveItem = item;
+            if (messageId && (!('isConnected' in item) || !item.isConnected) && typeof document.querySelector === 'function') {
+                const escapedId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                    ? CSS.escape(messageId)
+                    : messageId.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+                const replacement = document.querySelector(`${MESSAGE_SELECTOR}[data-message-id="${escapedId}"]`);
+                if (replacement instanceof HTMLElement) {
+                    replacement.classList.remove(OPEN_CLASS);
+                    liveItem = replacement;
+                }
+            }
+            lastHoveredItem = null;
+            syncMetaClearance(liveItem);
+        },
     });
 }
 
@@ -179,19 +199,62 @@ function syncMetaClearance(target) {
     }
 }
 
-/** Holding Shift widens the toolbar of the message under the pointer or focus, so its clearance is measured again. */
-function syncHoveredMetaClearance(event) {
-    if (event.key !== 'Shift') {
-        return;
-    }
-    const timeline = document.getElementById('sb_conversation_timeline');
-    if (!(timeline instanceof HTMLElement)) {
-        return;
-    }
+function syncVisibleMetaClearances() {
     lastHoveredItem = null;
-    requestAnimationFrame(() => {
-        timeline.querySelectorAll(`${MESSAGE_SELECTOR}:hover, ${MESSAGE_SELECTOR}:focus-within`).forEach(syncMetaClearance);
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+        return;
+    }
+    const flush = () => {
+        metaClearanceFramePending = false;
+        const timeline = document.getElementById('sb_conversation_timeline');
+        if (!(timeline instanceof HTMLElement) || typeof timeline.querySelectorAll !== 'function') {
+            return;
+        }
+        timeline.querySelectorAll(
+            `${MESSAGE_SELECTOR}:hover, ${MESSAGE_SELECTOR}:focus-within, ${MESSAGE_SELECTOR}.${OPEN_CLASS}, ${MESSAGE_SELECTOR}[data-sb-actions-expanded], ${MESSAGE_SELECTOR}[${META_COVERED_ATTRIBUTE}]`,
+        ).forEach(syncMetaClearance);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        if (metaClearanceFramePending) {
+            return;
+        }
+        metaClearanceFramePending = true;
+        requestAnimationFrame(flush);
+    } else {
+        flush();
+    }
+}
+
+/** Holding Shift widens the toolbar and Escape collapses it, so clearance on affected messages is measured again. */
+function syncHoveredMetaClearance(event) {
+    const isShift = event.key === 'Shift' || event.code === 'ShiftLeft' || event.code === 'ShiftRight';
+    if (!isShift && event.key !== 'Escape') {
+        return;
+    }
+    syncVisibleMetaClearances();
+}
+
+function observeExpandMessageActionsSetting() {
+    if (expandSettingObserver || typeof MutationObserver !== 'function' || typeof document === 'undefined' || !document.body) {
+        return;
+    }
+    if (typeof document.body.classList?.contains !== 'function') {
+        return;
+    }
+    // Skip minimal test harnesses where document.body is a plain object rather than a real DOM node.
+    if (typeof Node !== 'undefined' && !(document.body instanceof Node)) {
+        return;
+    }
+    lastExpandMessageActions = document.body.classList.contains('expandMessageActions');
+    expandSettingObserver = new MutationObserver(() => {
+        const nextExpanded = document.body.classList.contains('expandMessageActions');
+        if (nextExpanded === lastExpandMessageActions) {
+            return;
+        }
+        lastExpandMessageActions = nextExpanded;
+        syncVisibleMetaClearances();
     });
+    expandSettingObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 }
 
 function handleClickCapture(event) {
@@ -252,6 +315,12 @@ export function bindConversationMessageMenuTimeline(timeline) {
     }
 
     timeline.addEventListener('pointerover', (event) => {
+        if (event.pointerType === 'touch') {
+            return;
+        }
+        if (lastHoveredItem && 'isConnected' in lastHoveredItem && !lastHoveredItem.isConnected) {
+            lastHoveredItem = null;
+        }
         const item = asElement(event.target)?.closest(MESSAGE_SELECTOR);
         if (!(item instanceof HTMLElement)) {
             lastHoveredItem = null;
@@ -262,12 +331,26 @@ export function bindConversationMessageMenuTimeline(timeline) {
             lastHoveredItem = item;
             syncToolbarQuickRow(item);
             syncMetaClearance(item);
+            // When Shift is already held on entry, sillybunny-message-actions.js expands the toolbar in the same pointerover turn.
+            if (event.shiftKey && typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    if (lastHoveredItem === item && (!('isConnected' in item) || item.isConnected)) {
+                        syncMetaClearance(item);
+                    }
+                });
+            }
         }
     }, { passive: true });
 
     timeline.addEventListener('pointerleave', () => {
         lastHoveredItem = null;
     }, { passive: true });
+
+    timeline.addEventListener('pointercancel', () => {
+        lastHoveredItem = null;
+    }, { passive: true });
+
+    observeExpandMessageActionsSetting();
 
     timeline.addEventListener('focusin', (event) => {
         const item = asElement(event.target)?.closest(MESSAGE_SELECTOR);
@@ -295,4 +378,8 @@ export function initializeConversationMessageMenu() {
     bindConversationMessageMenuTimeline(document.getElementById('sb_conversation_timeline'));
     window.addEventListener('keydown', syncHoveredMetaClearance, { passive: true });
     window.addEventListener('keyup', syncHoveredMetaClearance, { passive: true });
+    window.addEventListener('resize', syncVisibleMetaClearances, { passive: true });
+    window.addEventListener('sb:side-panel-layout', syncVisibleMetaClearances, { passive: true });
+    window.addEventListener('blur', syncVisibleMetaClearances, { passive: true });
+    document.addEventListener('visibilitychange', syncVisibleMetaClearances, { passive: true });
 }

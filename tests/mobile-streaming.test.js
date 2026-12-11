@@ -414,5 +414,37 @@ describe('mobile streaming helpers', () => {
             expect(slowFrame(false)).toBe(false);
             expect(slowFrame(true)).toBe(true);
         });
+
+        test('latches iOS WebKit plain-text preview across decaying fast frames until isFinal or reduced work turns off', () => {
+            expect(shouldUsePlainTextStreamingPreview({
+                isReducedDomWork: true,
+                isIOSWebKit: true,
+                renderDurationMs: 4,
+                alreadyUsingPlainText: true,
+            })).toBe(true);
+
+            expect(shouldUsePlainTextStreamingPreview({
+                isFinal: true,
+                isReducedDomWork: true,
+                isIOSWebKit: true,
+                renderDurationMs: 4,
+                alreadyUsingPlainText: true,
+            })).toBe(false);
+
+            expect(shouldUsePlainTextStreamingPreview({
+                isReducedDomWork: false,
+                isIOSWebKit: true,
+                renderDurationMs: 4,
+                alreadyUsingPlainText: true,
+            })).toBe(false);
+
+            expect(shouldUsePlainTextStreamingPreview({
+                isReducedDomWork: true,
+                isIOSWebKit: false,
+                isAndroidPlatform: false,
+                renderDurationMs: 4,
+                alreadyUsingPlainText: true,
+            })).toBe(false);
+        });
     });
 });

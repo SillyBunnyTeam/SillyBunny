@@ -264,7 +264,7 @@ function filterTrimStrings(rawString, trimStrings, {
  * @param {(value: string, params?: object) => string} [options.substituteParamsFn]
  * @returns {string}
  */
-export function applyRegexScript(script, rawString, {
+function applyRegexScript(script, rawString, {
     characterOverride,
     substituteParamsExtendedFn = value => value,
     substituteParamsFn = value => value,

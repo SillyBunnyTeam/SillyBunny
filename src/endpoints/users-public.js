@@ -168,11 +168,15 @@ router.post('/recover-step2', async (request, response) => {
         }
 
         if (!user) {
+            // SillyBunny: count unknown-handle probes against recoverLimiter so callers cannot enumerate accounts without hitting 429.
+            await recoverLimiter.consume(ip);
             console.error('Recover step 2 failed: User', request.body.handle, 'not found');
             return response.status(404).json({ error: 'User not found' });
         }
 
         if (!user.enabled) {
+            // SillyBunny: count disabled-account probes against recoverLimiter so callers cannot probe account status freely.
+            await recoverLimiter.consume(ip);
             console.warn('Recover step 2 failed: User', user.handle, 'is disabled');
             return response.status(403).json({ error: 'User is disabled' });
         }

@@ -222,11 +222,6 @@
     pointer-events: auto;
 }
 
-body.sb-topbar-dragging {
-    -webkit-user-select: none;
-    user-select: none;
-}
-
 #sb-topbar-stack {
     position: relative;
     /* The stack is the bar's only child and keeps the top edge, so a taller bar (safe-area inset, open search row) does not centre it. */
@@ -3037,6 +3032,10 @@ html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld {
     display: none !important;
 }
 
+/* An extension rule such as `html > body #CustomCSS-block > h4 { display: flex }` outranks `[hidden]`; the class and the attribute outrank that rule. */
+#CustomCSS-block > h4.sb-custom-css-compat-stub[hidden] {
+    display: none;
+}
 
 @media screen and (max-width: 768px) {
     .sb-desktop-setting {
@@ -5865,7 +5864,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 
 /* Legacy collapsible expanders are a separate interaction pattern from the flat category headers;
    keep their row metric and disclosure affordance intact. */
-#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:has(> .flex-container > small) {
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:not([data-sb-detail-header]):has(> .flex-container > small) {
     min-height: var(--sb-density-row-min-height);
     padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
     gap: var(--sb-density-row-gap);
@@ -7128,11 +7127,38 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
    the same way, and upstream's authored h3/h4 steps aside because the detail bar already names the page. */
 .sb-subpage-detail-content > h3,
 .sb-subpage-detail-content > h4,
-.sb-subpage-detail-content > .inline-drawer-toggle,
-.sb-subpage-detail-content > .inline-drawer-header,
-.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-toggle,
-.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-header {
+.sb-subpage-detail-content > .inline-drawer-toggle:not([data-sb-detail-header]),
+.sb-subpage-detail-content > .inline-drawer-header:not([data-sb-detail-header]),
+.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-toggle:not([data-sb-detail-header]),
+.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-header:not([data-sb-detail-header]) {
     display: none !important;
+}
+
+/* A header that holds a third-party extension's controls stays as a non-interactive wrapper, without the title,
+   chevron, pointer cursor or accordion chrome. Clearing border, radius and overflow keeps outer focus rings unclipped
+   and lets the wrapper collapse to zero height if a media query hides its controls. */
+.sb-subpage-detail-content [data-sb-detail-header='controls'] {
+    cursor: default;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+}
+
+@media (hover: hover) {
+    .sb-subpage-detail-content [data-sb-detail-header='controls']:hover {
+        background: transparent;
+        box-shadow: none;
+    }
+}
+
+.sb-subpage-detail-content [data-sb-detail-header='controls'] .inline-drawer-icon,
+.sb-subpage-detail-content [data-sb-detail-header='controls'] [data-sb-detail-title] {
+    display: none;
 }
 
 .sb-subpage-detail-content > .inline-drawer-content {

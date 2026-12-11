@@ -1,6 +1,6 @@
 # Prompt assembly, macros and prompt caching
 
-**Read this when you change:** `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, `public/scripts/world-info.js`, `src/prompt-caching.js`, `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `tests/fixtures/golden-prompts/`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `public/scripts/slash-commands.js`.
+**Read this when you change:** `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, `public/scripts/world-info.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `src/prompt-caching.js`, `src/prompt-converters.js`, `src/endpoints/backends/chat-completions.js`, `tests/fixtures/golden-prompts/`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `public/scripts/slash-commands.js`.
 
 ## Prompt sections that change without an error
 
@@ -43,3 +43,9 @@
 - **Rule:** Build every `SlashCommandParserError` with the message, the whole script text and the index: `new SlashCommandParserError(message, this.text, index)`.
 - **Why:** The error handler of `executeSlashCommandsWithOptions()` reads `.line`, `.column` and `.hint` from the error. Without the text it throws a `TypeError`, and the user sees no parser error.
 - **Guard:** partial: `tests/frontend/StscriptParserFixes.e2e.js` (error type, message and index of the fixed cases; the error toast title is `SlashCommandParserError`; `.hint` reads the text); no test covers every throw site
+
+## Estimated token counts never enter the client cache
+
+- **Rule:** Every server fallback or error reply in `src/endpoints/tokenizers.js` that returns a count must mark it (`estimated: true` for single counts, `estimated` boolean array for batches). Every client path in `public/scripts/tokenizers.js` must check `parseServerTokenCount()` and `isSingleCountEstimated()` or `isBatchEntryEstimated()` before calling `setCachedTokenCount()`.
+- **Why:** Saving a transient fallback guess into memory and IndexedDB keeps serving the wrong count after the real tokenizer recovers.
+- **Guard:** partial: `tests/tokenizer-estimated-cache.test.js`, `tests/perf-hot-apis-and-lazy-routers.test.js` (existing routes and client paths; does not cover new routes/call sites, live `/remote/*` routes, every server catch, or `saveTokenCache()`)

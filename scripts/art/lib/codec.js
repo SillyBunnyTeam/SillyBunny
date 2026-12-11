@@ -13,7 +13,7 @@ const ENCODINGS = Object.freeze({
     'png-card': (image) => image.png({ compressionLevel: 9, adaptiveFiltering: true, palette: false }),
 });
 
-export const ENCODING_NAMES = Object.freeze(Object.keys(ENCODINGS));
+const ENCODING_NAMES = Object.freeze(Object.keys(ENCODINGS));
 
 /** The libraries whose versions decide the bytes of an encoded file. */
 export const ENCODER_LIBRARIES = Object.freeze(['sharp', 'vips', 'webp', 'png', 'zlib-ng']);

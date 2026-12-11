@@ -367,7 +367,8 @@ app.post('/api/cookies/clear', express.json(), (request, response) => {
                     response.cookie(name, '', options);
                     expirationAttempts++;
                 } catch (error) {
-                    console.warn(`Failed to queue cookie expiration for ${name}`, error);
+                    // SillyBunny: use a static format string so cookie names with percent sequences are logged literally.
+                    console.warn('Failed to queue cookie expiration for %s', name, error);
                 }
             }
         }

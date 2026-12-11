@@ -618,7 +618,7 @@ export function compareToBaseline(report, baseline) {
 }
 
 /** Counts in `next` that are higher than in `previous`, and every count of a file `previous` does not hold. */
-export function findIncreases(previous, next) {
+function findIncreases(previous, next) {
     const rises = [];
     for (const [file, counts] of Object.entries(next.files)) {
         for (const [rule, count] of Object.entries(counts)) {
@@ -640,7 +640,7 @@ export function formatComparison({ above, below, missing = [] }) {
     return lines.join('\n');
 }
 
-export function formatIncreases(rises) {
+function formatIncreases(rises) {
     return [
         ...rises.map(rise => `[RISE] ${rise.file} ${rise.rule}: ${rise.before} -> ${rise.after}${rise.newFile ? ' (new file)' : ''}`),
         'The baseline was not written. Fix the stylesheet, or add --allow-increase when the rise is intended.',

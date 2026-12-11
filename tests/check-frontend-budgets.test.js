@@ -38,21 +38,50 @@ describe('frontend static asset and CSS hazard budgets', () => {
         expect(cleaned).toContain('will-change: opacity');
     });
 
-    test('counts fork CSS will-change and backdrop-filter declarations accurately', () => {
+    test('counts only active fork CSS will-change and backdrop-filter declarations while ignoring resets and non-declarations', () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-css-hazards-'));
         try {
             const cssDir = path.join(tempDir, 'css');
             fs.mkdirSync(cssDir, { recursive: true });
             fs.writeFileSync(path.join(cssDir, 'sillybunny-sample.css'), [
                 '/* will-change: transform; backdrop-filter: blur(12px); */',
-                '.a { will-change: transform; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }',
+                '@supports (backdrop-filter: blur(1px)) {',
+                '    .a {',
+                '        --sb-backdrop-filter: blur(8px);',
+                '        content: "; will-change: transform; backdrop-filter: blur(8px);";',
+                '        will-change: transform;',
+                '        will-change: auto;',
+                '        will-change: auto/*comment*/!important;',
+                '        will-change: initial;',
+                '        will-change: unset;',
+                '        will-change: revert;',
+                '        will-change: revert-layer;',
+                '        -webkit-backdrop-filter: blur(4px);',
+                '        backdrop-filter:',
+                '            var(--sb-blur);',
+                '        -webkit-backdrop-filter: none !important;',
+                '        backdrop-filter: none/*comment*/!important;',
+                '        backdrop-filter: initial;',
+                '        backdrop-filter: unset;',
+                '        backdrop-filter: revert;',
+                '        backdrop-filter: revert-layer;',
+                '        backdrop-filter: ;',
+                '    }',
+                '}',
+                '.b[style*="backdrop-filter: blur(2px)"] { backdrop-filter: url("blur.svg#f") }',
+                '.c { content: \'"\'; } .d { will-change: opacity; backdrop-filter: blur(6px); } .e { background: url("x.png"); }',
+                '.f { content: "/*"; will-change: contents; } .g { content: "*/"; }',
+                '.h { content: "foo\\\n; will-change: transform; bar"; }',
+            ].join('\n'));
+            fs.writeFileSync(path.join(cssDir, 'sillybunny-resets-only.css'), [
+                '.reset { will-change: auto; -webkit-backdrop-filter: none; backdrop-filter: none !important; }',
             ].join('\n'));
             fs.writeFileSync(path.join(cssDir, 'upstream-other.css'), '.b { will-change: transform; backdrop-filter: blur(8px); }\n');
 
             const hazards = countForkCssHazards(tempDir);
-            expect(hazards.willChange).toBe(1);
-            expect(hazards.backdropFilter).toBe(2);
-            expect(hazards.files).toEqual([{ file: 'sillybunny-sample.css', willChange: 1, backdropFilter: 2 }]);
+            expect(hazards.willChange).toBe(3);
+            expect(hazards.backdropFilter).toBe(4);
+            expect(hazards.files).toEqual([{ file: 'sillybunny-sample.css', willChange: 3, backdropFilter: 4 }]);
         } finally {
             fs.rmSync(tempDir, { recursive: true, force: true });
         }
@@ -105,11 +134,11 @@ describe('frontend static asset and CSS hazard budgets', () => {
             startupScriptBytes: 4000 * KiB,
             largeExtensionAssets: [{ asset: 'big.js', size: 3000 * KiB }],
             forkCssHazards: {
-                willChange: 4,
-                backdropFilter: 39,
+                willChange: FRONTEND_BUDGETS.forkWillChangeCount + 1,
+                backdropFilter: FRONTEND_BUDGETS.forkBackdropFilterCount + 1,
                 files: [
                     { file: 'sillybunny-a.css', willChange: 1, backdropFilter: 2 },
-                    { file: 'sillybunny-b.css', willChange: 3, backdropFilter: 37 },
+                    { file: 'sillybunny-b.css', willChange: FRONTEND_BUDGETS.forkWillChangeCount, backdropFilter: FRONTEND_BUDGETS.forkBackdropFilterCount - 1 },
                     { file: 'sillybunny-c.css', willChange: 0, backdropFilter: 0 },
                 ],
             },
@@ -154,7 +183,7 @@ describe('frontend static asset and CSS hazard budgets', () => {
                 backdropFilter: FRONTEND_BUDGETS.forkBackdropFilterCount + 1,
                 files: [
                     { file: 'sillybunny-a.css', willChange: 1, backdropFilter: 0 },
-                    { file: 'sillybunny-b.css', willChange: 0, backdropFilter: 39 },
+                    { file: 'sillybunny-b.css', willChange: 0, backdropFilter: FRONTEND_BUDGETS.forkBackdropFilterCount + 1 },
                 ],
             },
         };
@@ -166,9 +195,9 @@ describe('frontend static asset and CSS hazard budgets', () => {
         expect(willChangeFailure).not.toContain('sillybunny-b.css');
         expect(backdropFailure).toContain(`Fork CSS backdrop-filter declarations ${FRONTEND_BUDGETS.forkBackdropFilterCount + 1} exceed budget ${FRONTEND_BUDGETS.forkBackdropFilterCount}`);
         expect(backdropFailure).toContain('-webkit- companion counts as two');
-        expect(backdropFailure).toContain('a `none` reset counts like any other declaration');
-        expect(willChangeFailure).toContain('every declaration counts, including `auto`');
-        expect(backdropFailure).toContain('Found in: sillybunny-b.css (39).');
+        expect(backdropFailure).toContain('resets such as `none` are excluded');
+        expect(willChangeFailure).toContain('only active declarations count (resets such as `auto` are excluded)');
+        expect(backdropFailure).toContain(`Found in: sillybunny-b.css (${FRONTEND_BUDGETS.forkBackdropFilterCount + 1}).`);
         expect(backdropFailure).not.toContain('sillybunny-a.css');
     });
 

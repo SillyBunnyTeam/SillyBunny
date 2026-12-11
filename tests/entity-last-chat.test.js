@@ -10,6 +10,8 @@ import {
     readEntityLastChats,
     removeEntityLastChat,
     setEntityLastChat,
+    setEntityLastChatAsync,
+    withEntityLastChatLockAsync,
 } from '../src/entity-last-chat.js';
 
 const tempDirectories = [];
@@ -102,15 +104,43 @@ describe('entity last chat metadata', () => {
         expect(fs.readdirSync(userRoot).some(file => file.includes('.corrupt-'))).toBe(true);
     });
 
-    test('an import keeps local entries the imported store does not carry', () => {
+    test('an import keeps local entries the imported store does not carry', async () => {
         const userRoot = createUserRoot();
         setEntityLastChat(userRoot, 'Local.png', 'Local - 2026-07-31');
 
-        importEntityLastChat(userRoot, {
+        await importEntityLastChat(userRoot, {
             version: 1,
             characters: { entries: { 'Imported.png': 'Imported - 2026-07-20' } },
         });
 
+        const entries = readEntityLastChats(userRoot);
+        expect(entries.get('Imported.png')).toBe('Imported - 2026-07-20');
+        expect(entries.get('Local.png')).toBe('Local - 2026-07-31');
+    });
+
+    test('an import keeps its entries when an async update of the same user is in flight', async () => {
+        const userRoot = createUserRoot();
+        setEntityLastChat(userRoot, 'Local.png', 'Local - 2026-07-31');
+        let markHeld;
+        const held = new Promise((resolve) => {
+            markHeld = resolve;
+        });
+        let endUpdate;
+        const inFlight = withEntityLastChatLockAsync(userRoot, () => new Promise((resolve) => {
+            endUpdate = resolve;
+            markHeld();
+        }));
+        await held;
+
+        const importing = (async () => importEntityLastChat(userRoot, {
+            version: 1,
+            characters: { entries: { 'Imported.png': 'Imported - 2026-07-20' } },
+        }))();
+        const outcome = importing.then(() => null, error => error);
+        endUpdate();
+        await inFlight;
+
+        expect(await outcome).toBeNull();
         const entries = readEntityLastChats(userRoot);
         expect(entries.get('Imported.png')).toBe('Imported - 2026-07-20');
         expect(entries.get('Local.png')).toBe('Local - 2026-07-31');
@@ -123,5 +153,16 @@ describe('entity last chat metadata', () => {
         expect(() => setEntityLastChat(userRoot, null, 'chat')).toThrow(TypeError);
         expect(() => removeEntityLastChat(userRoot, undefined)).toThrow(TypeError);
         expect(() => prepareEntityLastChatMove(userRoot, 'Alice.png', '')).toThrow(TypeError);
+    });
+
+    test('concurrent A -> B -> A setEntityLastChatAsync writes preserve FIFO order without bypassing the queue', async () => {
+        const userRoot = createUserRoot();
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-A');
+
+        const first = setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-B');
+        const second = setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-A');
+        await Promise.all([first, second]);
+
+        expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('chat-A');
     });
 });

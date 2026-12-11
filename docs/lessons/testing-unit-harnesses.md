@@ -1,6 +1,6 @@
 # Testing: unit harnesses, module mocks and jsdom
 
-**Read this when you change:** `tests/util/script-harness.js`, `tests/util/tabs-harness.js`, `tests/util/*-module-harness.js`, `tests/jest.config.json`, `tests/util/v8-coverage-compact-test-runner.js`, `tests/helpers/font-fixtures.js`, `tests/frontend-assets.test.js`, `tests/perf-esm-importmap-and-slim-lib.test.js`, `tests/sillybunny-conversation-details-pages.test.js`, any test that calls `jest.unstable_mockModule()` or `vm.createContext()`.
+**Read this when you change:** `tests/util/script-harness.js`, `tests/util/tabs-harness.js`, `tests/util/*-module-harness.js`, `tests/jest.config.json`, `tests/util/v8-coverage-compact-test-runner.js`, `tests/helpers/font-fixtures.js`, `tests/frontend-assets.test.js`, `tests/perf-esm-importmap-and-frontend-build.test.js`, `tests/sillybunny-conversation-details-pages.test.js`, any test that calls `jest.unstable_mockModule()` or `vm.createContext()`.
 
 ## Test behaviour through a harness, not the source text
 
@@ -60,7 +60,7 @@
 
 - **Rule:** A test that builds, rewrites or serves the frontend passes its own temporary `distRoot` to `loadFrontendManifest()`, `rewriteFrontendHtml()`, `readRewrittenFrontendHtml()`, `shouldServeFrontendAssets()` and `getFrontendAssetMiddleware()`. It never writes or removes `dist/frontend/` of the checkout.
 - **Why:** A unit run that removes a developer's asset-manifest.json and .inputs-stamp.json makes the server fall back to raw `public/` without a message.
-- **Guard:** partial: `tests/perf-esm-importmap-and-slim-lib.test.js` (case (i) compares the repository's `dist/frontend/` before and after the suite; no other suite has it)
+- **Guard:** partial: `tests/perf-esm-importmap-and-frontend-build.test.js` (case (i) compares the repository's `dist/frontend/` before and after the suite; no other suite has it)
 
 ## Unit tests of a start-up module
 

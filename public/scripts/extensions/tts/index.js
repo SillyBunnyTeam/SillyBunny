@@ -1,6 +1,6 @@
 import { cancelTtsPlay, eventSource, event_types, getCurrentChatId, isStreamingEnabled, name2, saveSettingsDebounced, substituteParams } from '../../../script.js';
 import { ModuleWorkerWrapper, extension_settings, getContext, renderExtensionTemplateAsync } from '../../extensions.js';
-import { delay, escapeRegex, getBase64Async, getStringHash, onlyUnique, regexFromString } from '../../utils.js';
+import { delay, escapeHtml, escapeRegex, getBase64Async, getStringHash, onlyUnique, regexFromString } from '../../utils.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { power_user } from '../../power-user.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
@@ -1903,9 +1903,10 @@ class VoiceMapEntry {
         let defaultOption = this.name === DEFAULT_VOICE_MARKER ?
             `<option>${DISABLED_VOICE_MARKER}</option>` :
             `<option>${DEFAULT_VOICE_MARKER}</option><option>${DISABLED_VOICE_MARKER}</option>`;
+        // SillyBunny: escape the speaker name so character names cannot inject HTML into the voice map.
         let template = `
             <div class='tts_voicemap_block_char flex-container flexGap5'>
-                <span id='tts_voicemap_char_${sanitizedName}'>${this.name}</span>
+                <span id='tts_voicemap_char_${sanitizedName}'>${escapeHtml(this.name)}</span>
                 <select id='tts_voicemap_char_${sanitizedName}_voice'>
                     ${defaultOption}
                 </select>

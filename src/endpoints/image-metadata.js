@@ -422,7 +422,8 @@ export async function getOrGenerateMetadataBatch(userDataRoot, relativePaths, ty
             generated.set(posixPath, metadata);
             results[relativePath] = metadata;
         } catch (error) {
-            console.warn(`[ImageMetadata] Failed to generate metadata for ${relativePath}:`, error.message);
+            // SillyBunny: use a static format string so file paths with percent sequences are logged literally.
+            console.warn('[ImageMetadata] Failed to generate metadata for %s:', relativePath, error.message);
         }
     }
 
@@ -790,6 +791,10 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
         throw new Error(`Folder '${folderId}' not found.`);
     }
     for (const rp of relativePaths) {
+        // SillyBunny: skip non-string path entries before normalizing or indexing metadata.
+        if (typeof rp !== 'string') {
+            continue;
+        }
         const posixPath = rp.replaceAll(path.sep, path.posix.sep);
 
         // Validate: must be a backgrounds/ path, and no path-traversal segments
@@ -807,7 +812,8 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
             continue;
         }
 
-        let meta = index.images[normalized];
+        // SillyBunny: check own properties before reading or updating index.images so prototype keys cannot resolve.
+        let meta = Object.hasOwn(index.images, normalized) ? index.images[normalized] : null;
         if (!meta) {
             // Create a stub entry so folderIds can be stored even before full metadata generation
             meta = { folderIds: [] };
@@ -831,7 +837,10 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
 export async function unassignImagesFromFolder(userDataRoot, folderId, relativePaths) {
     const index = await readMetadataIndex(userDataRoot);
     for (const rp of relativePaths) {
+        // SillyBunny: skip non-string paths and check own properties so prototype keys like __proto__ or constructor are ignored.
+        if (typeof rp !== 'string') continue;
         const posixPath = rp.replaceAll(path.sep, path.posix.sep);
+        if (!Object.hasOwn(index.images, posixPath)) continue;
         const meta = index.images[posixPath];
         if (!meta || !Array.isArray(meta.folderIds)) continue;
         const fi = meta.folderIds.indexOf(folderId);

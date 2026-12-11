@@ -1,6 +1,6 @@
 # Untrusted files, image bytes and URLs on the server
 
-**Read this when you change:** `src/endpoints/characters.js`, `src/endpoints/sprites.js`, `src/external-media-import.js`, `src/provider-image-download.js`, `src/image-file-type.js`, `src/png/extract.js`, `src/character-card-parser.js`, `src/charx.js`, `src/byaf.js`, `src/jimp-safe.js`, `src/transformers-image.js`, `src/endpoints/stable-diffusion.js`.
+**Read this when you change:** `src/endpoints/characters.js`, `src/endpoints/sprites.js`, `src/external-media-import.js`, `src/provider-image-download.js`, `src/provider-url-validation.js`, `src/image-file-type.js`, `src/png/extract.js`, `src/character-card-parser.js`, `src/charx.js`, `src/byaf.js`, `src/jimp-safe.js`, `src/transformers-image.js`, `src/endpoints/stable-diffusion.js`.
 
 ## A file type comes from the bytes
 
@@ -24,7 +24,7 @@
 
 - **Rule:** Pass bytes from a request to jimp only after `decodeRawImage()` has checked the signature, or keep `@jimp/core` at the lock entry `1.6.1` or later (it takes `file-type` `^21.3.3`). Do not downgrade that lock entry.
 - **Why:** A header that the decoder cannot handle can block the event loop, and one request freezes the server.
-- **Guard:** partial: `tests/transformers-image.test.js` (a malformed ASF header gives `null` in under 1 s; `decodeRawImage()` only). `package.json` declares `^1.6.0`, and no test reads the lock file.
+- **Guard:** partial: `tests/transformers-image.test.js` (a malformed ASF header gives `null` in under 1 s; `decodeRawImage()` only). `package.json` declares `^1.7.0`, and no test reads the lock file.
 
 ## A URL named by imported content is fetched through the shared helpers
 
@@ -37,3 +37,9 @@
 - **Rule:** Download an image from a URL that a provider returns only with `downloadProviderImage()` (HTTPS without credentials, at most 3 redirects checked by hand, 25 MiB, 30 seconds, no API key, through `getUntrustedRequestAgent()`). Send the client only the message of `ProviderImageDownloadError`.
 - **Why:** A bare `fetch(url)` follows redirects to any address and reads any size. On Bun `node-fetch` ignores `agent`, so an `https://127.0.0.1` download would open a connection.
 - **Guard:** `tests/provider-image-download.test.js` (agent, manual redirects, no credentials; three redirects; size; time; loopback refused), `tests/nanogpt-image-generation.test.js` (the route sends no API key). It covers the NanoGPT route only.
+
+## Provider URL segments and Bun-safe untrusted fetches
+
+- **Rule:** Validate caller regions, subdomains, and path segments with `src/provider-url-validation.js` before interpolating into provider URLs. Fetch untrusted URLs through `fetchUntrustedUrl()`, which refuses private addresses. Only a host from `whitelistImportDomains`, checked on every hop, passes `allowPrivateAddresses: true`.
+- **Why:** Raw URL interpolation redirects stored API keys or traverses provider paths, and Bun ignores `options.agent` on `node-fetch`.
+- **Guard:** `tests/security-ssrf-and-provider-urls.test.js`, `tests/search-visit.test.js`, `tests/whitelisted-private-host-downloads.test.js`

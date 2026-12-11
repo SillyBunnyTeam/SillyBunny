@@ -4,6 +4,16 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from '../util/script-harness.js';
 
 let loaded = null;
+let realListState = null;
+
+async function ensureRealListState() {
+    if (realListState) return realListState;
+    const runtime = await setupListRuntime({ useRealCharEditor: false, skipEnsureState: true });
+    realListState = await import('../../public/scripts/sillybunny-character-list-state.js');
+    runtime.cleanup();
+    loaded = null;
+    return realListState;
+}
 const OriginalResizeObserver = globalThis.ResizeObserver;
 
 afterEach(() => {
@@ -96,6 +106,7 @@ async function setupListRuntime({
     useRealCharEditor = true,
     bootReady = false,
     extraMocks = {},
+    skipEnsureState = false,
 } = {}) {
     localStorage.clear();
     globalThis.ResizeObserver = class {
@@ -144,9 +155,17 @@ async function setupListRuntime({
         return { ok: true, status: 200, json: async () => ({ ok: true }), text: async () => 'ok' };
     });
 
+    const stateModule = skipEnsureState ? null : await ensureRealListState();
     const backSpy = objectNavigationBack ?? jest.fn(async () => {});
     const keepReal = ['scripts/filters.js', 'scripts/sillybunny-character-editor.js'];
-    const { 'scripts/power-user.js': extraPowerUser, ...restExtraMocks } = extraMocks;
+    if (skipEnsureState) {
+        keepReal.push('scripts/sillybunny-character-list-state.js');
+    }
+    const {
+        'scripts/power-user.js': extraPowerUser,
+        'scripts/sillybunny-character-list-state.js': extraListState,
+        ...restExtraMocks
+    } = extraMocks;
 
     loaded = await importScriptModule({
         dom: buildCharacterEditorDom(),
@@ -156,6 +175,12 @@ async function setupListRuntime({
             info: jest.fn(() => window.jQuery('<div><button id="sb_draft_restore_btn"></button><button id="sb_draft_discard_btn"></button></div>')),
         },
         mocks: {
+            ...(stateModule ? {
+                'scripts/sillybunny-character-list-state.js': {
+                    ...stateModule,
+                    ...(extraListState ?? {}),
+                },
+            } : {}),
             'scripts/sillybunny-folders.js': {
                 getFolderId: (_scope, key) => folderAssignments.get(String(key)) ?? null,
                 getFolders: () => availableFolders,

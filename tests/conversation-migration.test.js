@@ -555,12 +555,12 @@ describe('importLegacyThreads', () => {
         return { user_avatar: PERSONA, power_user: { personas: { [PERSONA]: 'x' } }, extension_settings: { sillybunny_conversation: { version: 2, localStorageMigrated: false, settings: {} } }, _version: 5, ...extra };
     }
 
-    test('writes the threads as conversations, and marks the import done so that it runs once', () => {
+    test('writes the threads as conversations, and marks the import done so that it runs once', async () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(3))], { settings: { enabled: true } }) };
 
-        const first = importLegacyThreads(created.user, { personaId: PERSONA, characters });
-        const second = importLegacyThreads(created.user, { personaId: PERSONA, characters });
+        const first = await importLegacyThreads(created.user, { personaId: PERSONA, characters });
+        const second = await importLegacyThreads(created.user, { personaId: PERSONA, characters });
 
         expect(first).toEqual({ state: 'imported', conversations: 1, chats: 1, messages: 3 });
         expect(second).toEqual({ state: 'already_imported' });
@@ -572,12 +572,12 @@ describe('importLegacyThreads', () => {
         expect(settings._version).toBe(6);
     });
 
-    test('adds the chats to the conversation that the character has already, under new ids', () => {
+    test('adds the chats to the conversation that the character has already, under new ids', async () => {
         const created = createUser({ settings: importSettings() });
         const { conversation } = createConversation(created.user, { kind: 'direct', personaId: PERSONA, characters: ['Nova.png'] });
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
-        importLegacyThreads(created.user, { personaId: PERSONA, characters });
+        await importLegacyThreads(created.user, { personaId: PERSONA, characters });
 
         const after = readConversation(created.user, conversation.id);
         expect(after.chats).toHaveLength(2);
@@ -585,17 +585,17 @@ describe('importLegacyThreads', () => {
         expect(listConversations(created.user).conversations).toHaveLength(1);
     });
 
-    test('leaves out a thread whose character has no card, and still marks the import done', () => {
+    test('leaves out a thread whose character has no card, and still marks the import done', async () => {
         const created = createUser({ settings: importSettings(), characters: [] });
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
-        expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).toEqual({ state: 'imported', conversations: 0, chats: 0, messages: 0 });
+        expect(await importLegacyThreads(created.user, { personaId: PERSONA, characters })).toEqual({ state: 'imported', conversations: 0, chats: 0, messages: 0 });
 
         expect(listConversations(created.user).conversations).toEqual([]);
         expect(JSON.parse(fs.readFileSync(created.settingsPath, 'utf8')).extension_settings.sillybunny_conversation.localStorageMigrated).toBe(true);
     });
 
-    test('removes what it wrote and marks nothing done when settings.json changes during the import', () => {
+    test('removes what it wrote and marks nothing done when settings.json changes during the import', async () => {
         const created = createUser({ settings: importSettings() });
         const text = fs.readFileSync(created.settingsPath, 'utf8');
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
@@ -606,14 +606,14 @@ describe('importLegacyThreads', () => {
             return String(file) === created.settingsPath && ++reads === 2 ? `${data} ` : data;
         });
 
-        expect(() => importLegacyThreads(created.user, { personaId: PERSONA, characters })).toThrow(expect.objectContaining({ code: 'settings_changed' }));
+        await expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).rejects.toThrow(expect.objectContaining({ code: 'settings_changed' }));
 
         jest.restoreAllMocks();
         expect(fs.readFileSync(created.settingsPath, 'utf8')).toBe(text);
         expect(listConversations(created.user).conversations).toEqual([]);
     });
 
-    test('removes appended chats and restores characters.json when settings.json changes during the import', () => {
+    test('removes appended chats and restores characters.json when settings.json changes during the import', async () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
         const { conversation } = createConversation(created.user, { kind: 'direct', personaId: PERSONA, characters: ['Nova.png'] });
         const previousCharacters = JSON.stringify({ version: 1, characters: { 'Orion.png': { statusOverride: 'idle' } } });
@@ -631,7 +631,7 @@ describe('importLegacyThreads', () => {
             return String(file) === created.settingsPath && ++reads === 2 ? `${data} ` : data;
         });
 
-        expect(() => importLegacyThreads(created.user, { personaId: PERSONA, characters })).toThrow(expect.objectContaining({ code: 'settings_changed' }));
+        await expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).rejects.toThrow(expect.objectContaining({ code: 'settings_changed' }));
 
         jest.restoreAllMocks();
         expect(fs.readFileSync(created.settingsPath, 'utf8')).toBe(text);
@@ -641,7 +641,37 @@ describe('importLegacyThreads', () => {
         expect(fs.readFileSync(charactersPath, 'utf8')).toBe(previousCharacters);
     });
 
-    test('removes newly created characters.json when settings.json changes during the import', () => {
+    test('restores characters.json before it waits to delete an appended chat', async () => {
+        const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
+        const { conversation } = createConversation(created.user, { kind: 'direct', personaId: PERSONA, characters: ['Nova.png'] });
+        const previousCharacters = JSON.stringify({ version: 1, characters: { 'Orion.png': { statusOverride: 'idle' } } });
+        const charactersPath = path.join(created.user.directories.conversations, 'characters.json');
+        fs.writeFileSync(charactersPath, previousCharacters);
+        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }) };
+        const original = fs.readFileSync;
+        let settingsReads = 0;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
+            const data = original(file, ...rest);
+            return String(file) === created.settingsPath && ++settingsReads === 2 ? `${data} ` : data;
+        });
+        // The file removal of an appended chat runs after its delete has waited for the chat file lock. Another request can write characters.json during that wait.
+        const chatsDirectory = path.join(created.user.directories.conversations, conversation.id, 'chats');
+        const charactersAtRemoval = [];
+        const originalRmSync = fs.rmSync;
+        jest.spyOn(fs, 'rmSync').mockImplementation((target, ...rest) => {
+            if (path.dirname(String(target)) === chatsDirectory && path.basename(String(target)) !== 'main.jsonl') {
+                charactersAtRemoval.push(original(charactersPath, 'utf8'));
+            }
+            return originalRmSync(target, ...rest);
+        });
+
+        await expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).rejects.toThrow(expect.objectContaining({ code: 'settings_changed' }));
+
+        jest.restoreAllMocks();
+        expect(charactersAtRemoval).toEqual([previousCharacters]);
+    });
+
+    test('removes newly created characters.json when settings.json changes during the import', async () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
         const charactersPath = path.join(created.user.directories.conversations, 'characters.json');
         const characters = {
@@ -654,7 +684,7 @@ describe('importLegacyThreads', () => {
             return String(file) === created.settingsPath && ++reads === 2 ? `${data} ` : data;
         });
 
-        expect(() => importLegacyThreads(created.user, { personaId: PERSONA, characters })).toThrow(expect.objectContaining({ code: 'settings_changed' }));
+        await expect(importLegacyThreads(created.user, { personaId: PERSONA, characters })).rejects.toThrow(expect.objectContaining({ code: 'settings_changed' }));
 
         jest.restoreAllMocks();
         expect(fs.existsSync(charactersPath)).toBe(false);
@@ -665,44 +695,44 @@ describe('importLegacyThreads', () => {
         const markerPathOf = created => path.join(created.user.directories.conversations, DONE_MARKER_FILE_NAME);
         const readMarkerOf = created => JSON.parse(fs.readFileSync(markerPathOf(created), 'utf8'));
 
-        test('records the import in the marker, so that a settings.json without the flag does not let it run twice', () => {
+        test('records the import in the marker, so that a settings.json without the flag does not let it run twice', async () => {
             const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
-            importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
+            await importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
             expect(readMarkerOf(created)).toMatchObject({ version: 1, localStorageImported: true });
             fs.rmSync(created.settingsPath);
             fs.writeFileSync(created.settingsPath, JSON.stringify(importSettings()));
 
-            const second = importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
+            const second = await importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
 
             expect(second).toEqual({ state: 'already_imported' });
             expect(listConversations(created.user).conversations.map(item => item.chats.length)).toEqual([1]);
         });
 
-        test('keeps what the marker says about the migration, and sets only the import', () => {
+        test('keeps what the marker says about the migration, and sets only the import', async () => {
             const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
             fs.writeFileSync(markerPathOf(created), JSON.stringify({ version: 1, migratedAt: 5, backupFile: 'a/b.json', localStorageImported: false }));
 
-            importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
+            await importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
 
             expect(readMarkerOf(created)).toEqual({ version: 1, migratedAt: 5, backupFile: 'a/b.json', localStorageImported: true });
         });
 
-        test('refuses when the marker says imported, whatever settings.json says, and writes nothing', () => {
+        test('refuses when the marker says imported, whatever settings.json says, and writes nothing', async () => {
             const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
             fs.writeFileSync(markerPathOf(created), JSON.stringify({ version: 1, migratedAt: 5, backupFile: '', localStorageImported: true }));
             const tree = snapshotTree(created.user.directories.root);
 
-            expect(importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() })).toEqual({ state: 'already_imported' });
+            expect(await importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() })).toEqual({ state: 'already_imported' });
 
             expect(snapshotTree(created.user.directories.root)).toEqual(tree);
         });
 
-        test('is still marked in settings.json when the marker cannot be written, and the import stands', () => {
+        test('is still marked in settings.json when the marker cannot be written, and the import stands', async () => {
             const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
             jest.spyOn(console, 'error').mockImplementation(() => {});
             fs.mkdirSync(markerPathOf(created));
 
-            const outcome = importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
+            const outcome = await importLegacyThreads(created.user, { personaId: PERSONA, characters: characters() });
 
             expect(outcome.state).toBe('imported');
             expect(JSON.parse(fs.readFileSync(created.settingsPath, 'utf8')).extension_settings.sillybunny_conversation.localStorageMigrated).toBe(true);
@@ -714,10 +744,10 @@ describe('importLegacyThreads', () => {
         ['a persona that is not a file name', { personaId: '../x', characters: {} }],
         ['characters that are not an object', { personaId: PERSONA, characters: [] }],
         ['no persona', { characters: {} }],
-    ])('refuses %s', (_name, body) => {
+    ])('refuses %s', async (_name, body) => {
         const created = createUser({ settings: importSettings() });
 
-        expect(() => importLegacyThreads(created.user, body)).toThrow(ConversationStoreError);
+        await expect(importLegacyThreads(created.user, body)).rejects.toThrow(ConversationStoreError);
     });
 });
 

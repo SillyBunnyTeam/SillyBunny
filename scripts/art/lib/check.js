@@ -15,7 +15,7 @@ const SHIPPED_ART_FOLDER = 'public/img/sillybunny';
  * that holds an output, such as an expression pack.
  * @param {any} manifest
  */
-export function inventoryFolders(manifest) {
+function inventoryFolders(manifest) {
     const folders = new Set([SHIPPED_ART_FOLDER]);
     for (const asset of Object.values(manifest.assets)) {
         for (const { path } of outputsOf(asset)) {

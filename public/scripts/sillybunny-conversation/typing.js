@@ -57,7 +57,7 @@ export async function waitForReplyDelay(messageText, settings, avatar, { chatId 
     await waitForDelay(delay);
 }
 
-export function getTypingParticipantMap(avatar = getCurrentCharAvatar(), { chatId = '', create = false, groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getTypingParticipantMap(avatar = getCurrentCharAvatar(), { chatId = '', create = false, groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const anchorAvatar = avatar || getCurrentCharAvatar();
     if (!anchorAvatar) {
         return null;

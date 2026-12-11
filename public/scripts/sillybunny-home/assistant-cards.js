@@ -9,7 +9,7 @@ const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
 const AVATAR_COLLATOR = new Intl.Collator();
 
 /** The same key in both states of the third slot, so focus finds the card again after the pointer changes. */
-export const OWN_CARD_KEY = 'assistant-own';
+const OWN_CARD_KEY = 'assistant-own';
 
 /**
  * `available` has a card in the library. `missing` and `deleted` have none, and differ in why: the account recorded the

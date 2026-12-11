@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.sillybunnyteam.sillybunny.R
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdatePhase
 
 /** Test tags of every Settings element. With `testTagsAsResourceId`, UiAutomator sees them as resource ids. */
@@ -51,6 +52,11 @@ object SettingsTags {
     const val AUTO_UPDATE_GIT = "settings_auto_update_git"
     const val RESTART_SERVER = "settings_restart_server"
     const val APP_UPDATES = "settings_app_updates"
+    const val UPDATE_CHANNEL = "settings_update_channel"
+    const val UPDATE_CHANNEL_DIALOG = "settings_update_channel_dialog"
+    const val UPDATE_CHANNEL_STABLE = "settings_update_channel_stable"
+    const val UPDATE_CHANNEL_PRERELEASE = "settings_update_channel_prerelease"
+    const val UPDATE_CHANNEL_STAGING_WARNING = "settings_update_channel_staging_warning"
     const val CHECK_NOW = "settings_check_now"
 
     const val RUNTIME = "settings_runtime"
@@ -97,6 +103,7 @@ object SettingsTags {
 object SettingsSemantics {
     /** `STOPPED`, `STARTING`, `RUNNING`, `STOPPING` or `FAILED`. */
     val ServerStatus = SemanticsPropertyKey<String>("SettingsServerStatus")
+    val UpdateChannelShown = SemanticsPropertyKey<AppUpdateChannel>("SettingsUpdateChannel")
     val UpdatePhaseShown = SemanticsPropertyKey<UpdatePhase>("SettingsUpdatePhase")
 
     /** `NONE`, `UP_TO_DATE`, `AVAILABLE` or `FAILED_<UpdateCheckFailure>`. */

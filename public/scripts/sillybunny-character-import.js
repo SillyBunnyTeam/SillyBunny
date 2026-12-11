@@ -9,6 +9,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { confirmActiveEditorLeave } from './sillybunny-editor/navigation.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
+import { loadCodeFace, loadRetryableStyle } from './sillybunny-code-face.js';
 
 const mounted = new WeakMap();
 
@@ -45,45 +46,6 @@ function resultButton(label, glyph, action) {
     icon.setAttribute('aria-hidden', 'true');
     control.append(icon, element('span', 'sb-import-result-action-label', label));
     return control;
-}
-
-// The page prints file names in the code face. A web font loads on first use, and nothing else lays out text in that
-// face before this page does, so without this wait the first open shows a fallback face and then changes height when
-// the real face arrives. The font sheets are deferred and the idle activation may not have run yet, so the page
-// activates them itself before it asks for the face; document.fonts.load() finds no face in a sheet that is not
-// active. The wait is bounded so that a slow font file cannot hold the page back.
-const CODE_FACE_WAIT_MS = 1500;
-const CODE_FACE_STYLESHEETS = Object.freeze([
-    { href: 'webfonts/AdwaitaMono/stylesheet.css?v=20261030a', id: 'deferred-adwaita-mono-css' },
-    { href: 'webfonts/NotoSansMono/stylesheet.css', id: 'deferred-noto-sans-mono-css' },
-]);
-
-/** Loads one deferred sheet and removes its link when the load fails, so that the next opening loads it again. */
-async function loadRetryableStyle(loader, { href, id }) {
-    let link;
-    try {
-        const loading = loader(href, { id });
-        link = document.getElementById(id);
-        await loading;
-    } catch (error) {
-        if (link instanceof HTMLLinkElement && document.getElementById(id) === link) link.remove();
-        throw error;
-    }
-}
-
-function loadCodeFace(loader) {
-    const family = getComputedStyle(document.documentElement).getPropertyValue('--monoFontFamily').trim();
-    if (!family || typeof document.fonts?.load !== 'function') return Promise.resolve();
-    return new Promise(resolve => {
-        const timer = setTimeout(resolve, CODE_FACE_WAIT_MS);
-        Promise.all(CODE_FACE_STYLESHEETS.map(stylesheet => loadRetryableStyle(loader, stylesheet).catch(() => {})))
-            .then(() => document.fonts.load(`1em ${family}`))
-            .catch(() => {})
-            .finally(() => {
-                clearTimeout(timer);
-                resolve();
-            });
-    });
 }
 
 /** Loads retryable deferred styles, and the code face the page uses, before the Import surface is revealed. @param {{href: string, id: string}[]} stylesheets */

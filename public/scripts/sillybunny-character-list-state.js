@@ -298,6 +298,114 @@ export function recordListPage(view, page) {
     }
 }
 
+const DATA_URL_PATTERN = /^data:([a-z]+\/[a-z0-9-+.]+(;[a-z-]+=[a-z0-9-]+)*;?)?(base64)?,([a-z0-9!$&',()*+;=\-_%.~:@/?#]+)?$/i;
+
+function defaultIsDataUrl(value) {
+    return typeof value === 'string' && DATA_URL_PATTERN.test(value);
+}
+
+function defaultTranslate(strings, ...values) {
+    return strings.reduce((out, part, index) => out + part + (values[index] ?? ''), '');
+}
+
+/**
+ * Pre-indexes characters once per render pass so group membership and collage avatars resolve in O(1).
+ * @param {Array<object>} characterList
+ */
+export function buildGroupMemberIndex(characterList) {
+    const list = Array.isArray(characterList) ? characterList : [];
+    const byAvatar = new Map();
+    const avatarOrder = new Map();
+    const nameOrder = new Map();
+    for (let index = 0; index < list.length; index++) {
+        const character = list[index];
+        if (!character || typeof character !== 'object') continue;
+        const avatar = character.avatar;
+        if (typeof avatar === 'string' && avatar && !avatarOrder.has(avatar)) {
+            avatarOrder.set(avatar, index);
+            byAvatar.set(avatar, character);
+        }
+        const name = character.name;
+        if (typeof name === 'string' && name && !nameOrder.has(name)) {
+            nameOrder.set(name, index);
+        }
+    }
+    return {
+        size: list.length,
+        byAvatar,
+        findMember(token) {
+            const byAvIdx = avatarOrder.get(token);
+            const byNmIdx = nameOrder.get(token);
+            if (byAvIdx === undefined && byNmIdx === undefined) return undefined;
+            const winner = byAvIdx === undefined ? byNmIdx : byNmIdx === undefined ? byAvIdx : Math.min(byAvIdx, byNmIdx);
+            return list[winner];
+        },
+        findByAvatar(avatar) {
+            return byAvatar.get(avatar);
+        },
+    };
+}
+
+/**
+ * Shared group row projection used by both the virtualized list and script.js's fallback renderer so both stay in sync.
+ * @param {object} group
+ * @param {ReturnType<typeof buildGroupMemberIndex>|Array<object>} memberIndexOrList
+ * @param {string|null} [selectedGroup]
+ * @param {{ translate?: (strings: TemplateStringsArray, ...values: unknown[]) => string, isDataUrl?: (value: string) => boolean }} [options]
+ * @returns {object}
+ */
+export function resolveGroupRowData(
+    group,
+    memberIndexOrList,
+    selectedGroup = null,
+    { translate = defaultTranslate, isDataUrl = defaultIsDataUrl } = {},
+) {
+    const members = Array.isArray(group?.members) ? group.members : [];
+    const hasIndex = typeof memberIndexOrList?.findMember === 'function' && typeof memberIndexOrList?.findByAvatar === 'function';
+    const characterList = hasIndex ? null : (Array.isArray(memberIndexOrList) ? memberIndexOrList : []);
+    const memberNames = [];
+    const memberAvatars = [];
+    for (const member of members) {
+        const hasMemberKey = typeof member === 'string' && member.length > 0;
+        const matched = hasIndex
+            ? memberIndexOrList.findMember(member)
+            : (hasMemberKey ? characterList.find(character => character && (character.avatar === member || character.name === member)) : undefined);
+        if (matched) memberNames.push(matched.name);
+        if (memberAvatars.length < 4) {
+            const byAvatar = hasIndex
+                ? memberIndexOrList.findByAvatar(member)
+                : (hasMemberKey ? characterList.find(character => character && character.avatar === member) : undefined);
+            if (byAvatar && byAvatar.avatar !== 'none') memberAvatars.push(byAvatar.avatar);
+        }
+    }
+    const memberCount = memberNames.length;
+    const avatarUrl = typeof group?.avatar_url === 'string' ? group.avatar_url : '';
+    const customAvatar = Boolean(avatarUrl && (isDataUrl(avatarUrl) || avatarUrl.startsWith('user') || avatarUrl.startsWith('/user')));
+    const active = group?.active !== undefined || group?.isActive !== undefined
+        ? Boolean(group.active ?? group.isActive)
+        : Boolean(selectedGroup !== null && selectedGroup !== undefined && selectedGroup === group?.id);
+    return {
+        id: group?.id,
+        name: group?.name ?? '',
+        favorite: Boolean(group?.fav ?? group?.favorite),
+        fav: group?.fav,
+        active,
+        isActive: active,
+        memberNames,
+        memberNamesText: memberNames.join(', '),
+        memberCount,
+        memberCountText: `${memberCount} ` + (memberCount !== 1 ? translate`characters` : translate`character`),
+        nameTitle: group?.nameTitle ?? `[Group] ${group?.name ?? ''}`,
+        avatarTitle: group?.avatarTitle ?? `[Group] ${group?.name ?? ''}`,
+        favIconDisplay: 'none',
+        avatarUrl: customAvatar ? avatarUrl : '',
+        avatarInfo: {
+            custom: customAvatar,
+            memberAvatars,
+        },
+    };
+}
+
 /**
  * Resets a view's page after a full data refresh.
  * @param {'characters'|'groups'} view

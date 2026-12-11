@@ -259,7 +259,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
 
       - name: Install dependencies with Bun
         run: bun install --frozen-lockfile --ignore-scripts
@@ -291,7 +291,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bun-runtime-parity-log-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/bun-parity-server.log
+          path: ${{ runner.temp }}/bun-parity-server*.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -335,7 +335,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-runtime-parity-log-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/node-parity-server.log
+          path: ${{ runner.temp }}/node-parity-server*.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -398,7 +398,7 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
 
       - name: Install root dependencies
         if: steps.scope.outputs.run == 'true'

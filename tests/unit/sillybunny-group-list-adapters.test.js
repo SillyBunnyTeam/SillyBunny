@@ -65,7 +65,8 @@ function mountFullGroupEditorDom() {
         <div id="rm_group_chats_block">
             <div id="sb_group_editor_content">
                 <section class="sb-editor-section">
-                    <div class="ds-entity-list">
+                    <button id="groupCurrentMemberPopoutButton" type="button">Pop out</button>
+                    <div id="currentGroupMembers" class="ds-entity-list">
                         <div><input id="rm_group_members_filter" type="search" value=""></div>
                         <span data-sb-group-list-status></span>
                         <div id="rm_group_members" class="rm_group_members"></div>
@@ -84,6 +85,7 @@ function mountFullGroupEditorDom() {
         </div>
     `;
     document.getElementById('rm_group_chats_block').getClientRects = () => [{}];
+    document.body.insertAdjacentHTML('beforeend', '<div id="movingDivs"></div><div id="zoomed_avatar_template"><div class="zoomed_avatar"></div></div>');
 }
 
 function makeStatusPageStub() {
@@ -894,7 +896,7 @@ describe('group-editor opening boundary', () => {
 });
 
 describe('native group stylesheet readiness', () => {
-    test('an errored sheet prevents reveal and reopening retries the actual deferred dependencies', async () => {
+    test('an errored sheet releases the group editor unstyled with a toast and reopening retries the failed dependency', async () => {
         const { groupChats, mocks } = await setupGroupApp({
             selectEditor: false,
             extraOptions: {
@@ -917,7 +919,8 @@ describe('native group stylesheet readiness', () => {
             document.getElementById(ids[3]).dispatchEvent(new Event('load'));
             failed.dispatchEvent(new Event('error'));
             await expect(opening).resolves.toBe(false);
-            expect(root.style.visibility).toBe('hidden');
+            expect(root.style.visibility).toBe('');
+            expect(root.inert).toBe(false);
             expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
 
             const reopening = groupChats.openGroupEditor('group-1');
@@ -1077,5 +1080,78 @@ describe('group list search and pagination controllers', () => {
         expect(createListPagination).toHaveBeenCalledTimes(initialCalls);
         options.onChange();
         expect(pagination.page).toBe(2);
+    });
+});
+
+describe('the member list popout of the group editor', () => {
+    const groups = ['group-1', 'group-2'].map(id => ({
+        id,
+        name: id,
+        chat_id: `chat-${id}`,
+        chats: [`chat-${id}`],
+        members: ['alice.png'],
+        disabled_members: [],
+    }));
+    let observers;
+
+    beforeEach(() => {
+        observers = [];
+        globalThis.IntersectionObserver = class {
+            constructor(callback) {
+                this.callback = callback;
+                this.disconnected = false;
+                observers.push(this);
+            }
+            observe() {}
+            disconnect() { this.disconnected = true; }
+        };
+    });
+
+    afterEach(() => {
+        delete globalThis.IntersectionObserver;
+    });
+
+    async function openPopout() {
+        const app = await setupGroupApp({ groups });
+        app.mocks.groupEditor.attachGroupTagFilterMenus.mockReturnValue({ destroy: jest.fn() });
+        document.getElementById('groupCurrentMemberPopoutButton').click();
+        expect(document.querySelectorAll('#groupMemberListPopout')).toHaveLength(1);
+        return app;
+    }
+
+    test('closes when the editor loads another group, and stays when it reloads the group it already holds', async () => {
+        const { groupChats, mocks } = await openPopout();
+
+        mocks.groupEditor.beginGroupEditorLoad.mockReturnValue('reconciled');
+        groupChats.select_group_chats('group-1', false);
+        expect(document.getElementById('groupMemberListPopout')).not.toBeNull();
+
+        mocks.groupEditor.beginGroupEditorLoad.mockReturnValue('suspended');
+        groupChats.select_group_chats('group-2', false);
+        expect(document.getElementById('groupMemberListPopout')).toBeNull();
+        expect(observers[0].disconnected).toBe(true);
+    });
+
+    test('closes when the editor leaves the screen, and stays while it is on screen', async () => {
+        await openPopout();
+
+        observers[0].callback([{ isIntersecting: false }, { isIntersecting: true }]);
+        expect(document.getElementById('groupMemberListPopout')).not.toBeNull();
+
+        observers[0].callback([{ isIntersecting: true }, { isIntersecting: false }]);
+        expect(document.getElementById('groupMemberListPopout')).toBeNull();
+        expect(observers[0].disconnected).toBe(true);
+    });
+
+    test('can open again after it was closed with the editor', async () => {
+        const { groupChats, mocks } = await openPopout();
+        mocks.groupEditor.beginGroupEditorLoad.mockReturnValue('suspended');
+        groupChats.select_group_chats('group-2', false);
+
+        document.getElementById('groupCurrentMemberPopoutButton').click();
+
+        expect(document.querySelectorAll('#groupMemberListPopout')).toHaveLength(1);
+        expect(observers).toHaveLength(2);
+        expect(observers[1].disconnected).toBe(false);
     });
 });

@@ -1510,11 +1510,15 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             updateServerAdminInteractivity();
 
             const message = result?.message || `Switched to branch "${targetBranch}". Restarting…`;
-            setServerAdminMessage(refs.updateNote, message, 'warn');
+            setServerAdminMessage(refs.updateNote, [message, result?.stashPopWarning].filter(Boolean).join('\n'), 'warn');
             toastr.info(message, 'Branch switch');
 
-            if (result?.stashed && !result?.stashRestored) {
-                toastr.warning('Your changes were stashed but could not be automatically restored. Use "git stash pop" after restart.', 'Stash warning', { timeOut: 10000 });
+            if (result?.stashPopWarning || (result?.stashed && !result?.stashRestored)) {
+                toastr.warning(
+                    result?.stashPopWarning || 'Your changes were stashed but could not be automatically restored. Use "git stash pop" after restart.',
+                    'Stash warning',
+                    { timeOut: 10000 },
+                );
             }
 
             const restarted = await waitForServerReturn();
@@ -1540,8 +1544,12 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
                 return;
             }
 
+            const stashMessage = describeAutoStashState(error?.data);
+            if (stashMessage) {
+                toastr.warning(stashMessage, 'Auto-stash warning', { timeOut: 10000 });
+            }
             const errorMessage = error.message || 'Failed to switch branch.';
-            setServerAdminMessage(refs.updateNote, errorMessage, 'danger');
+            setServerAdminMessage(refs.updateNote, [errorMessage, stashMessage].filter(Boolean).join('\n'), 'danger');
             toastr.error(errorMessage, 'Branch switch');
         }
     }

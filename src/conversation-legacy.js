@@ -16,7 +16,7 @@ import { LEGACY_DEFAULT_SETTINGS } from './conversation-legacy-defaults.js';
 export { LEGACY_DEFAULT_SETTINGS } from './conversation-legacy-defaults.js';
 
 export const LEGACY_STORE_KEY = 'sillybunny_conversation';
-export const LEGACY_DEFAULT_CHAT_ID = 'main';
+const LEGACY_DEFAULT_CHAT_ID = 'main';
 
 /** The keys a group record stores in `conversation_settings`; every other key lives on the group's anchor thread. */
 export const LEGACY_GROUP_SETTINGS_KEYS = Object.freeze([

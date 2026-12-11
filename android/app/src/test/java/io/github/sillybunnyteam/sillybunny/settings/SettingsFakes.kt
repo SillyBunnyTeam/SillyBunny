@@ -12,6 +12,7 @@ import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdateUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,12 @@ class FakeUpdateControls(initial: UpdateUiState = UpdateUiState()) : UpdateContr
             state = state.copy(enabled = value)
         }
 
+    override var channel: AppUpdateChannel
+        get() = state.channel
+        set(value) {
+            state = state.copy(channel = value)
+        }
+
     override fun checkNow() {
         checks++
     }
@@ -142,6 +149,7 @@ fun fakeDependencies(
     notices: NoticesSource = NoticesSource { null },
     versions: RuntimeVersionsSource = RuntimeVersionsSource { emptyList() },
     bunUsable: () -> Boolean = { true },
+    checkoutBranch: () -> String? = { null },
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) = SettingsDependencies(
     serverHost = host,
@@ -152,6 +160,7 @@ fun fakeDependencies(
     notices = notices,
     runtimeVersions = versions,
     bunUsable = bunUsable,
+    checkoutBranch = checkoutBranch,
     ioDispatcher = ioDispatcher,
 )
 

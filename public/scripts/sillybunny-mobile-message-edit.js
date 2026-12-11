@@ -5,7 +5,7 @@
  */
 
 import { BOTTOM_BAR_COMPACT_QUERY } from './sillybunny-editor/breakpoints.js';
-import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { getViewportSnapshot, subscribeViewport } from './viewport-coordinator.js';
 
 export const ROLEPLAY_EDIT_ATTR = 'data-sb-message-editing';
@@ -13,8 +13,8 @@ export const ROLEPLAY_DUAL_EDIT_ATTR = 'data-sb-message-editing-dual';
 export const CONVERSATION_EDIT_ATTR = 'data-sb-conversation-editing';
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
 export const INLINE_EDIT_BACK_DISMISS_SYMBOL = Symbol.for('sillybunny.inlineEditBackDismiss');
-export const MOBILE_EDIT_SETTLE_DELAYS_MS = Object.freeze([140, 320]);
-export const MOBILE_EDIT_SCROLL_PADDING_PX = 8;
+const MOBILE_EDIT_SETTLE_DELAYS_MS = Object.freeze([140, 320]);
+const MOBILE_EDIT_SCROLL_PADDING_PX = 8;
 
 const PROGRAMMATIC_SCROLL_GRACE_MS = 120;
 const TOUCH_MOMENTUM_WINDOW_MS = 250;
@@ -51,7 +51,7 @@ export function isMobileEditViewport(win = globalThis.window, doc = globalThis.d
  * @returns {boolean}
  */
 export function shouldFrameInlineMessageEditor(win = globalThis.window, doc = globalThis.document) {
-    return isMobileEditViewport(win, doc) || avoidsAutoTextFocus(win);
+    return isMobileEditViewport(win, doc) || isCoarseTouchDevice(win);
 }
 
 /**

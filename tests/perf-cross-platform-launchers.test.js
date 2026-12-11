@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -356,10 +357,13 @@ describe('cross-platform launcher static and line-ending contracts', () => {
         const porcelainMatches = selfUpdateShSource.match(/git status --porcelain --untracked-files=normal/g) || [];
         expect(porcelainMatches).toHaveLength(1);
         expect(selfUpdateShSource).toContain('remote.$upstream_remote.tagOpt=--no-tags');
-        expect(selfUpdateShSource).toContain('http.lowSpeedLimit=1000');
+        expect((selfUpdateShSource.match(/http\.lowSpeedLimit=1\b/g) || [])).toHaveLength(2);
+        expect(selfUpdateShSource).not.toContain('http.lowSpeedLimit=1000');
         expect(selfUpdateShSource).toContain('http.lowSpeedTime=$low_speed_time');
         expect(selfUpdateShSource).toContain('fetch --quiet --no-tags -- "$upstream_remote"');
         expect(selfUpdateShSource).toContain('ref: refs/heads/.invalid');
+        expect(selfUpdateJsSource).toContain('http.lowSpeedLimit=1');
+        expect(selfUpdateJsSource).not.toContain('http.lowSpeedLimit=1000');
     });
 });
 
@@ -714,6 +718,71 @@ describe.each(runtimeMatrix)('scripts/self-update.js parity on %s', (_runtimeNam
         expect(result.stdout).toContain(`Updated SillyBunny from ${beforeShort} to ${afterShort}.`);
         expect(fs.readFileSync(path.join(cloneDir, 'README.md'), 'utf8')).toBe('moved on\n');
     });
+
+    test('aborts a stalled HTTP remote promptly under http.lowSpeedLimit=1 and SILLYBUNNY_GIT_LOW_SPEED_TIME=1', async () => {
+        const { cloneDir } = createSelfUpdateFixture();
+        let sawRequest = false;
+        const stalledServer = http.createServer(() => {
+            sawRequest = true;
+        });
+        await new Promise(resolve => stalledServer.listen(0, '127.0.0.1', resolve));
+        const port = stalledServer.address().port;
+        let child = null;
+
+        try {
+            git(cloneDir, 'remote', 'set-url', 'origin', `http://127.0.0.1:${port}/repo.git`);
+            const noProxyEnv = makeGitEnv({
+                SILLYBUNNY_GIT_LOW_SPEED_TIME: '1',
+                SILLYBUNNY_SKIP_RELEASE_ASSETS: '1',
+                NO_PROXY: '127.0.0.1,localhost',
+                no_proxy: '127.0.0.1,localhost',
+            });
+            for (const key of Object.keys(noProxyEnv)) {
+                if (/^(?:http|https|all)_proxy$/i.test(key)) {
+                    delete noProxyEnv[key];
+                }
+            }
+            const startedAt = Date.now();
+            const result = await new Promise((resolve, reject) => {
+                child = spawn(runtimeBin, [selfUpdateJsPath, '--optional', '--repo', cloneDir], {
+                    cwd: cloneDir,
+                    env: noProxyEnv,
+                    windowsHide: true,
+                });
+                let stdout = '';
+                let stderr = '';
+                const killTimer = setTimeout(() => {
+                    if (child && child.exitCode === null && child.signalCode === null) {
+                        child.kill('SIGKILL');
+                    }
+                    reject(new Error('self-update.js stalled past 12000 ms'));
+                }, 12_000);
+                child.stdout.setEncoding('utf8');
+                child.stderr.setEncoding('utf8');
+                child.stdout.on('data', chunk => { stdout += chunk; });
+                child.stderr.on('data', chunk => { stderr += chunk; });
+                child.on('error', (error) => {
+                    clearTimeout(killTimer);
+                    reject(error);
+                });
+                child.on('close', (status) => {
+                    clearTimeout(killTimer);
+                    resolve({ status, stdout, stderr, elapsedMs: Date.now() - startedAt });
+                });
+            });
+
+            expect(sawRequest).toBe(true);
+            expect(result.status).toBe(0);
+            expect(result.stderr).toContain('Skipping self-update: could not fetch from \'origin\'.');
+            expect(result.elapsedMs).toBeLessThan(10_000);
+        } finally {
+            if (child && child.exitCode === null && child.signalCode === null) {
+                child.kill('SIGKILL');
+            }
+            stalledServer.closeAllConnections?.();
+            await new Promise(resolve => stalledServer.close(resolve));
+        }
+    }, 15_000);
 });
 
 describeWin32('Windows batch warm-boot fast-stamp execution', () => {
@@ -1584,4 +1653,79 @@ describeShell('POSIX shell warm-boot fast-stamp and self-update execution', () =
         expect(runStartShIn(appDir, ['--skip-self-update'], env).status).toBe(0);
         expect(takeNpmCalls()).toEqual(['production|install --no-audit --no-fund --omit=dev']);
     });
+
+    test('scripts/self-update.sh aborts a stalled HTTP remote promptly under http.lowSpeedLimit=1 and SILLYBUNNY_GIT_LOW_SPEED_TIME=1', async () => {
+        const { cloneDir } = createSelfUpdateFixture();
+        fs.mkdirSync(path.join(cloneDir, 'scripts'), { recursive: true });
+        fs.copyFileSync(selfUpdateShPath, path.join(cloneDir, 'scripts', 'self-update.sh'));
+        git(cloneDir, 'add', 'scripts/self-update.sh');
+        git(cloneDir, 'commit', '--quiet', '-m', 'add self-update.sh');
+        git(cloneDir, 'push', '--quiet', 'origin', 'release');
+
+        let sawRequest = false;
+        const stalledServer = http.createServer(() => {
+            sawRequest = true;
+        });
+        await new Promise(resolve => stalledServer.listen(0, '127.0.0.1', resolve));
+        const port = stalledServer.address().port;
+        let child = null;
+
+        try {
+            git(cloneDir, 'remote', 'set-url', 'origin', `http://127.0.0.1:${port}/repo.git`);
+            const noProxyEnv = makeGitEnv({
+                SILLYBUNNY_GIT_LOW_SPEED_TIME: '1',
+                SILLYBUNNY_SKIP_RELEASE_ASSETS: '1',
+                NO_PROXY: '127.0.0.1,localhost',
+                no_proxy: '127.0.0.1,localhost',
+            });
+            for (const key of Object.keys(noProxyEnv)) {
+                if (/^(?:http|https|all)_proxy$/i.test(key)) {
+                    delete noProxyEnv[key];
+                }
+            }
+            const startedAt = Date.now();
+            const result = await new Promise((resolve, reject) => {
+                child = spawn(
+                    bashExecutable,
+                    [toPosixShellPath(bashExecutable, path.join(cloneDir, 'scripts', 'self-update.sh')), '--optional'],
+                    {
+                        cwd: cloneDir,
+                        env: noProxyEnv,
+                        windowsHide: true,
+                    },
+                );
+                let stdout = '';
+                let stderr = '';
+                const killTimer = setTimeout(() => {
+                    if (child && child.exitCode === null && child.signalCode === null) {
+                        child.kill('SIGKILL');
+                    }
+                    reject(new Error('self-update.sh stalled past 12000 ms'));
+                }, 12_000);
+                child.stdout.setEncoding('utf8');
+                child.stderr.setEncoding('utf8');
+                child.stdout.on('data', chunk => { stdout += chunk; });
+                child.stderr.on('data', chunk => { stderr += chunk; });
+                child.on('error', (error) => {
+                    clearTimeout(killTimer);
+                    reject(error);
+                });
+                child.on('close', (status) => {
+                    clearTimeout(killTimer);
+                    resolve({ status, stdout, stderr, elapsedMs: Date.now() - startedAt });
+                });
+            });
+
+            expect(sawRequest).toBe(true);
+            expect(result.status).toBe(0);
+            expect(result.stderr).toContain('Skipping self-update: could not fetch from \'origin\'.');
+            expect(result.elapsedMs).toBeLessThan(10_000);
+        } finally {
+            if (child && child.exitCode === null && child.signalCode === null) {
+                child.kill('SIGKILL');
+            }
+            stalledServer.closeAllConnections?.();
+            await new Promise(resolve => stalledServer.close(resolve));
+        }
+    }, 15_000);
 });

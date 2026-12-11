@@ -237,7 +237,7 @@ function readStandardUpstreamFromConfig(commonDir, currentBranch) {
     return upstreamRef;
 }
 
-export function runSelfUpdate({
+function runSelfUpdate({
     optional = false,
     repoDir = DEFAULT_REPO_DIR,
     env = process.env,
@@ -382,10 +382,11 @@ export function runSelfUpdate({
 
     const rawLowSpeedTime = String(env.SILLYBUNNY_GIT_LOW_SPEED_TIME || '10').trim();
     const lowSpeedTime = POSITIVE_INTEGER_PATTERN.test(rawLowSpeedTime) ? rawLowSpeedTime : '10';
+    // 1 B/s aborts truly stalled transfers after lowSpeedTime while keeping slow links and pack progress alive.
     const optionalGitConfigArgs = optional
         ? [
             '-c', `remote.${upstreamRemote}.tagOpt=--no-tags`,
-            '-c', 'http.lowSpeedLimit=1000',
+            '-c', 'http.lowSpeedLimit=1',
             '-c', `http.lowSpeedTime=${lowSpeedTime}`,
         ]
         : [];
@@ -454,10 +455,17 @@ export function runSelfUpdate({
             return;
         }
 
-        // seed-release-assets.js writes this file when the release publishes no tarballs.
+        // Keep stamp format and 21600 s (6 h) TTL in sync with scripts/seed-release-assets.js and scripts/self-update.sh.
         try {
-            if (fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-none'), 'utf8').trim() === releaseTag) {
-                return;
+            const [stampedTag = '', stampedTs = ''] = fs.readFileSync(path.join(repoDir, 'dist', '.release-assets-none'), 'utf8')
+                .split(/\r?\n/)
+                .map(line => line.trim());
+            if (stampedTag === releaseTag && /^[1-9]\d{0,14}$/.test(stampedTs)) {
+                const recordedAtSec = Number.parseInt(stampedTs, 10);
+                const nowSec = Math.floor(Date.now() / 1000);
+                if (nowSec >= recordedAtSec && (nowSec - recordedAtSec) < 21_600) {
+                    return;
+                }
             }
         } catch {
             // No stamp: the seeder decides.
@@ -554,7 +562,7 @@ export function runSelfUpdate({
     return 0;
 }
 
-export function parseSelfUpdateArgs(argv) {
+function parseSelfUpdateArgs(argv) {
     let optional = false;
     let repoDir = DEFAULT_REPO_DIR;
 

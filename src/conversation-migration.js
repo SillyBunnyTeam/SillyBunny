@@ -56,7 +56,7 @@ import { tryWriteFileSync } from './util.js';
 export const MARKER_FILE_NAME = 'migration-in-progress.json';
 export const DONE_MARKER_FILE_NAME = 'migration-done.json';
 export const BACKUP_FOLDER_NAME = '_conversation_migration';
-export const BACKUP_FILE_NAME = 'sillybunny_conversation.json';
+const BACKUP_FILE_NAME = 'sillybunny_conversation.json';
 
 /** A failed migration is tried again on a later request, but not on every request. */
 export const RETRY_AFTER_MS = 60_000;
@@ -715,9 +715,9 @@ function unusedChatId(conversation) {
  * @param {MigrationUser} user
  * @param {{ personaId?: unknown, characters?: unknown }} body `characters` maps an avatar file name to a thread.
  * @param {{ now?: number }} [options]
- * @returns {{ state: 'imported', conversations: number, chats: number, messages: number } | { state: 'already_imported' }}
+ * @returns {Promise<{ state: 'imported', conversations: number, chats: number, messages: number } | { state: 'already_imported' }>}
  */
-export function importLegacyThreads(user, body, { now = Date.now() } = {}) {
+export async function importLegacyThreads(user, body, { now = Date.now() } = {}) {
     if (!isSafeName(body.personaId) || !isObject(body.characters)) {
         throw new ConversationStoreError('invalid_input', 'personaId must be a persona file name, and characters an object of threads.');
     }
@@ -780,13 +780,6 @@ export function importLegacyThreads(user, body, { now = Date.now() } = {}) {
         tryWriteFileSync(settingsPath, JSON.stringify(next, null, 4));
     } catch (error) {
         made.forEach(id => removeConversationFolder(user, id));
-        for (const { conversationId, chatId } of appended) {
-            try {
-                deleteChat(user, conversationId, chatId);
-            } catch (cleanupError) {
-                console.error('The legacy thread import could not remove an appended chat:', cleanupError);
-            }
-        }
         if (charactersChanged) {
             try {
                 if (charactersBefore === null) {
@@ -796,6 +789,14 @@ export function importLegacyThreads(user, body, { now = Date.now() } = {}) {
                 }
             } catch (cleanupError) {
                 console.error('The legacy thread import could not restore characters.json:', cleanupError);
+            }
+        }
+        // The deletes wait for locks and other requests run meanwhile, so everything that restores a snapshot is done before the first await.
+        for (const { conversationId, chatId } of appended) {
+            try {
+                await deleteChat(user, conversationId, chatId);
+            } catch (cleanupError) {
+                console.error('The legacy thread import could not remove an appended chat:', cleanupError);
             }
         }
         throw error;

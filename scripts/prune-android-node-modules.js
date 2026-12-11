@@ -4,7 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-export const NON_RUNTIME_DIR_NAMES = Object.freeze(new Set([
+const NON_RUNTIME_DIR_NAMES = Object.freeze(new Set([
     'docs',
     'test',
     'tests',
@@ -20,7 +20,7 @@ export const DUPLICATE_ORT_WASM_FILES = Object.freeze([
     'ort-wasm-simd-threaded.wasm',
 ]);
 
-export const VERIFIED_UNUSED_PACKAGES = Object.freeze([
+const VERIFIED_UNUSED_PACKAGES = Object.freeze([
     'html2canvas',
     'archiver',
 ]);
@@ -155,7 +155,7 @@ function isLoadedByServer(projectDir, packageName) {
  * @param {string} filename Basename of the file.
  * @returns {boolean} True when the file must be preserved.
  */
-export function isProtectedFileName(filename) {
+function isProtectedFileName(filename) {
     const lower = filename.toLowerCase();
     return lower === 'package.json'
         || lower.startsWith('license')
@@ -167,7 +167,7 @@ export function isProtectedFileName(filename) {
  * @param {string} filename Basename of the file.
  * @returns {boolean} True when the file matches a strippable non-runtime extension.
  */
-export function isStrippableArtifactFile(filename) {
+function isStrippableArtifactFile(filename) {
     return !isProtectedFileName(filename) && STRIP_FILE_RE.test(filename);
 }
 
@@ -177,7 +177,7 @@ export function isStrippableArtifactFile(filename) {
  * @param {string} nodeModulesDir Path to `node_modules`.
  * @returns {boolean} True only when every active WASM file exists as a non-empty regular file.
  */
-export function hasActiveTransformersWasms(nodeModulesDir) {
+function hasActiveTransformersWasms(nodeModulesDir) {
     const activeDistDir = path.join(nodeModulesDir, 'sillytavern-transformers', 'dist');
     if (!isRealDirectory(path.join(nodeModulesDir, 'sillytavern-transformers')) || !isRealDirectory(activeDistDir)) {
         return false;

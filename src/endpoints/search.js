@@ -6,7 +6,8 @@ import { decode } from 'html-entities';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { trimV1 } from '../util.js';
 import { setAdditionalHeaders } from '../additional-headers.js';
-import { getUntrustedRequestAgent } from '../private-request-filter.js';
+// SillyBunny: route /visit through fetchUntrustedUrl so Bun enforces getUntrustedRequestAgent and every redirect hop is validated.
+import { discardUntrustedResponseBody, fetchUntrustedUrl } from '../provider-url-validation.js';
 
 export const router = express.Router();
 
@@ -389,12 +390,43 @@ router.post('/zai', async (request, response) => {
     }
 });
 
+/**
+ * SillyBunny: enforces the /visit HTTP(S), default-port, non-IP, non-localhost boundary on the initial URL and every redirect hop.
+ * @param {URL} urlObj Parsed candidate URL
+ */
+function assertValidVisitUrl(urlObj) {
+    // Reject non-HTTP URLs
+    if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+        throw new Error('Invalid protocol');
+    }
+
+    // Reject URLs with a non-standard port
+    if (urlObj.port !== '') {
+        throw new Error('Invalid port');
+    }
+
+    if (urlObj.username !== '' || urlObj.password !== '') {
+        throw new Error('Invalid credentials');
+    }
+
+    // Reject IP addresses. A bracketed IPv6 literal keeps its brackets in URL.hostname.
+    const bareHostname = urlObj.hostname.toLowerCase().replace(/\.+$/, '').replace(/^\[|\]$/g, '');
+    if (!bareHostname || ipRegex.v4({ exact: true }).test(bareHostname) || ipRegex.v6({ exact: true }).test(bareHostname)) {
+        throw new Error('Invalid hostname');
+    }
+
+    // Reject localhost and .localhost domains to prevent SSRF bypass
+    if (bareHostname === 'localhost' || bareHostname.endsWith('.localhost')) {
+        throw new Error('Invalid hostname');
+    }
+}
+
 router.post('/visit', async (request, response) => {
     try {
         const url = request.body.url;
         const html = Boolean(request.body.html ?? true);
 
-        if (!url) {
+        if (typeof url !== 'string' || !url) {
             console.error('No url provided for /visit');
             return response.sendStatus(400);
         }
@@ -407,26 +439,7 @@ router.post('/visit', async (request, response) => {
                 throw new Error('Invalid URL format');
             }
 
-            // Reject non-HTTP URLs
-            if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
-                throw new Error('Invalid protocol');
-            }
-
-            // Reject URLs with a non-standard port
-            if (urlObj.port !== '') {
-                throw new Error('Invalid port');
-            }
-
-            // Reject IP addresses. A bracketed IPv6 literal keeps its brackets in URL.hostname.
-            const bareHostname = urlObj.hostname.replace(/^\[|\]$/g, '');
-            if (ipRegex.v4({ exact: true }).test(bareHostname) || ipRegex.v6({ exact: true }).test(bareHostname)) {
-                throw new Error('Invalid hostname');
-            }
-
-            // Reject localhost and .localhost domains to prevent SSRF bypass
-            if (urlObj.hostname === 'localhost' || urlObj.hostname.endsWith('.localhost')) {
-                throw new Error('Invalid hostname');
-            }
+            assertValidVisitUrl(urlObj);
         } catch (error) {
             console.error('Invalid url provided for /visit', url);
             return response.sendStatus(400);
@@ -434,12 +447,14 @@ router.post('/visit', async (request, response) => {
 
         console.info('Visiting web URL', url);
 
-        // The URL checks above only guard the literal input. The agent enforces the actual network
-        // boundary: it blocks connections to private addresses after DNS resolution, on every redirect
-        // hop, and pins the connection to the validated IP to prevent DNS rebinding.
-        const result = await fetch(url, { headers: visitHeaders, agent: getUntrustedRequestAgent() });
+        // SillyBunny: fetchUntrustedUrl enforces getUntrustedRequestAgent on both Node and Bun and re-validates every redirect hop.
+        const result = await fetchUntrustedUrl(url, {
+            headers: visitHeaders,
+            validateUrl: assertValidVisitUrl,
+        });
 
         if (!result.ok) {
+            discardUntrustedResponseBody(result);
             console.error(`Visit failed ${result.status} ${result.statusText}`);
             return response.sendStatus(500);
         }
@@ -448,6 +463,7 @@ router.post('/visit', async (request, response) => {
 
         if (html) {
             if (!contentType.includes('text/html')) {
+                discardUntrustedResponseBody(result);
                 console.error(`Visit failed, content-type is ${contentType}, expected text/html`);
                 return response.sendStatus(500);
             }

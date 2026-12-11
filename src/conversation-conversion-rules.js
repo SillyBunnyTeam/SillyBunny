@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { createChatId, isChatId } from './conversation-paths.js';
 import { MAX_NAME_LENGTH } from './conversation-schema.js';
 
-export const DEFAULT_CHAT_NAME = 'Main';
+const DEFAULT_CHAT_NAME = 'Main';
 
 function cleanName(value) {
     return String(value ?? '').replaceAll('\0', '').trim().slice(0, MAX_NAME_LENGTH);

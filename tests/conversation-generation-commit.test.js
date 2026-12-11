@@ -436,7 +436,7 @@ describe('commitGenerationReply for a conversation', () => {
 
         test('a deleted chat gets nothing, and its file does not come back', async () => {
             await seed();
-            deleteChat(user, CONVERSATION, 'main');
+            await deleteChat(user, CONVERSATION, 'main');
 
             const result = await commitGenerationReply(user, plan(), REPLY, CONTEXT);
 

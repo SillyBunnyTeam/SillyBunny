@@ -10,7 +10,8 @@ const buttonSelectors = [
     '.drawer-icon',
     // SillyBunny: a chevron inside its drawer header is decoration of the header, so the header takes the button role instead.
     // SillyBunny: the legacy Prompt Manager's drawer header sits in a group the prompt editor replaces and hides, so it takes no role and no Tab stop.
-    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)',
+    // SillyBunny: a kept extension drawer header holds interactive controls of its own, so it takes no outer button role.
+    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], [data-sb-detail-header="controls"], #sb-openai-prompt-manager .inline-drawer-toggle)',
     '.inline-drawer-icon:not(:is(.inline-drawer-toggle, .inline-drawer-header) *)',
     '.swipe_left',
     '.swipe_right',
@@ -126,7 +127,16 @@ const a11ySelector = a11yRuleEntries.map(([selector]) => selector).join(', ');
 // and at most one `querySelector` for each added node. A tag does not decide it, because a model, a regex script or an
 // extension can put a real control inside any element of message text.
 const PROSE_SELECTOR = '.mes_text, .mes_reasoning';
-const PROSE_BUTTON_SELECTOR = ['.menu_button', '.right_menu_button', '.mes_button', '.drawer-icon', '.swipe_left', '.swipe_right', '.character_select'].join(', ');
+const PROSE_BUTTON_SELECTOR = [
+    '.menu_button',
+    '.right_menu_button',
+    '.mes_button',
+    '.drawer-icon',
+    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], [data-sb-detail-header="controls"], #sb-openai-prompt-manager .inline-drawer-toggle)',
+    '.swipe_left',
+    '.swipe_right',
+    '.character_select',
+].join(', ');
 let accessibilityObserver = null;
 
 /**

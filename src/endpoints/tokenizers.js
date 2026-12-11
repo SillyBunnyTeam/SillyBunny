@@ -1224,6 +1224,11 @@ function getTiktokenChunks(tokenizer, ids) {
  * @returns {string[]} Token chunks
  */
 function getWebTokenizersChunks(tokenizer, ids) {
+    // SillyBunny: reject non-array inputs so Int32Array never allocates from a string or array-like length.
+    if (!Array.isArray(ids)) {
+        return [];
+    }
+
     const chunks = [];
 
     for (let i = 0, lastProcessed = 0; i < ids.length; i++) {
@@ -1495,6 +1500,11 @@ function createSentencepieceDecodingHandler(tokenizer) {
                 return response.sendStatus(400);
             }
 
+            // SillyBunny: validate ids as an integer array before decoding so malformed bodies cannot pass arbitrary values to the tokenizer.
+            if (request.body.ids !== undefined && (!Array.isArray(request.body.ids) || !request.body.ids.every(id => Number.isInteger(id)))) {
+                return response.sendStatus(400);
+            }
+
             const ids = request.body.ids || [];
             const instance = await tokenizer?.get();
             if (!instance) throw new Error('Failed to load the Sentencepiece tokenizer');
@@ -1558,6 +1568,11 @@ function createTiktokenDecodingHandler(modelId) {
                 return response.sendStatus(400);
             }
 
+            // SillyBunny: validate ids as an integer array so Uint32Array cannot allocate attacker-controlled lengths from strings or array-like objects.
+            if (request.body.ids !== undefined && (!Array.isArray(request.body.ids) || !request.body.ids.every(id => Number.isInteger(id)))) {
+                return response.sendStatus(400);
+            }
+
             const ids = request.body.ids || [];
             const { tokenizer } = await getTiktokenTokenizerAsync(modelId);
             const textBytes = tokenizer.decode(new Uint32Array(ids));
@@ -1616,6 +1631,11 @@ function createWebTokenizerDecodingHandler(tokenizer) {
     return async function (request, response) {
         try {
             if (!request.body) {
+                return response.sendStatus(400);
+            }
+
+            // SillyBunny: validate ids as an integer array so Int32Array cannot allocate attacker-controlled lengths from strings or array-like objects.
+            if (request.body.ids !== undefined && (!Array.isArray(request.body.ids) || !request.body.ids.every(id => Number.isInteger(id)))) {
                 return response.sendStatus(400);
             }
 
@@ -2060,7 +2080,8 @@ function createPerMessageAnswer(results) {
 
 router.post('/openai/count', async function (req, res) {
     try {
-        if (!req.body) return res.sendStatus(400);
+        // SillyBunny: require an array body so message iteration and prompt conversion never run on malformed payloads.
+        if (!Array.isArray(req.body)) return res.sendStatus(400);
 
         const queryModel = String(req.query.model || '');
         const model = getTokenizerModel(queryModel);

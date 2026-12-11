@@ -28,8 +28,8 @@ import {
 } from './reaction-model.js';
 
 /** What the toolbar shows of the quick row: it has no room for more, so the menu holds the rest. */
-export const TOOLBAR_QUICK_SLOTS = 2;
-export const MENU_QUICK_SLOTS = 6;
+const TOOLBAR_QUICK_SLOTS = 2;
+const MENU_QUICK_SLOTS = 6;
 const MESSAGE_SELECTOR = '.sb-conversation-message';
 const CHIP_SELECTOR = '.sb-conversation-message-reaction-chip';
 const OPEN_CLASS = 'has-open-menu';
@@ -49,7 +49,7 @@ function getInterfaceLocale() {
 }
 
 /** The name of an emoji for a label: what the recents kept at the pick, or the name of a default emoji in the language of the interface. An empty text for any other, which the emoji itself then labels. */
-export function getReactionName(emoji) {
+function getReactionName(emoji) {
     const key = emojiKey(emoji);
     const recent = readRecentReactions().find(item => emojiKey(item.e) === key);
     if (recent?.n) {
@@ -63,7 +63,7 @@ export function getReactionName(emoji) {
 }
 
 /** The emoji of the quick row, each with its name: the user's recent reactions, topped up from the default six. */
-export function getQuickReactionRow(size) {
+function getQuickReactionRow(size) {
     return getQuickReactions(readRecentReactions(), size).map(item => ({ e: item.e, n: item.n || getReactionName(item.e) }));
 }
 
@@ -83,7 +83,7 @@ function findMessage(messageId) {
 }
 
 /** Whether the user has reacted to the message with the emoji. */
-export function hasUserReaction(messageId, emoji) {
+function hasUserReaction(messageId, emoji) {
     const key = emojiKey(emoji);
     return readReactions(findMessage(messageId)).some(entry => entry.by === USER_REACTOR && emojiKey(entry.emoji) === key);
 }
@@ -127,7 +127,7 @@ function paintQuickButton(button, { e, n }, pressed) {
     button.setAttribute('aria-pressed', String(pressed));
 }
 
-export function getUserReactionKeys(message) {
+function getUserReactionKeys(message) {
     return new Set(readReactions(message).filter(entry => entry.by === USER_REACTOR).map(entry => emojiKey(entry.emoji)));
 }
 
@@ -178,7 +178,7 @@ export function syncToolbarReactions(item) {
 }
 
 /** The reactions that the user has made to the message of a row, read from its chips. */
-export function getPressedKeys(item) {
+function getPressedKeys(item) {
     return new Set([...item.querySelectorAll(`${CHIP_SELECTOR}[aria-pressed="true"]`)].map(chip => emojiKey(chip.dataset.reaction)));
 }
 
@@ -328,7 +328,7 @@ function createReactorList(reactors) {
 }
 
 /** Opens the list of who reacted with the emoji of a chip, at the chip. */
-export function openReactionPeople(chipButton) {
+function openReactionPeople(chipButton) {
     const message = findMessage(chipButton.dataset.messageId);
     const key = emojiKey(chipButton.dataset.reaction || '');
     const chip = groupReactions(readReactions(message)).find(candidate => candidate.key === key);

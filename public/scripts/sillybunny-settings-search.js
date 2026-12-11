@@ -15,11 +15,11 @@
 
 export const SETTINGS_SEARCH_HIGHLIGHT = 'sb-settings-search-text';
 export const ROW_FILTERED_CLASS = 'sb-settings-row--filtered';
-export const TAB_FILTERED_CLASS = 'sb-settings-tab--filtered';
-export const TAB_BY_CONTENT_CLASS = 'sb-settings-tab--by-content';
+const TAB_FILTERED_CLASS = 'sb-settings-tab--filtered';
+const TAB_BY_CONTENT_CLASS = 'sb-settings-tab--by-content';
 export const TAB_BADGE_CLASS = 'sb-settings-tab-badge';
 export const TAB_COUNT_DESCRIPTION_CLASS = 'sb-settings-tab-count-description';
-export const ALIAS_ATTRIBUTE = 'data-sb-search-aliases';
+const ALIAS_ATTRIBUTE = 'data-sb-search-aliases';
 
 const MAX_HIGHLIGHT_RANGES = 600;
 const REVEAL_DELAY_MS = 180;
@@ -193,7 +193,7 @@ function getHeadingText(element) {
  * Whether `element` or one of its ancestors up to `root` is not shown. A row that is not shown is not
  * searched: it belongs to another backend or another device, or waits on a setting that is off.
  */
-export function isHiddenWithin(element, root) {
+function isHiddenWithin(element, root) {
     for (let node = element; node && node !== root; node = node.parentElement) {
         if (node.hidden || node.classList.contains('displayNone')) return true;
         if (getComputedStyle(node).display === 'none') return true;
@@ -339,11 +339,11 @@ export function revealClosedMatches(row, tokens, expand) {
 }
 
 /** Whether this browser can mark text without changing the page. */
-export function supportsTextHighlight() {
+function supportsTextHighlight() {
     return typeof CSS !== 'undefined' && Boolean(CSS.highlights) && typeof globalThis.Highlight === 'function';
 }
 
-export function clearTextHighlights() {
+function clearTextHighlights() {
     if (supportsTextHighlight()) CSS.highlights.delete(SETTINGS_SEARCH_HIGHLIGHT);
 }
 
@@ -558,17 +558,31 @@ export function createSidebarSearch(adapter) {
         const ready = Promise.resolve(adapter.ensureReady());
         // Pages that are already built answer within the same task. Pages that are still loading (the first query)
         // keep the list as it is, so a query that only the pages' contents match does not flash the empty message.
-        const built = await Promise.race([ready.then(() => true), new Promise(resolve => setTimeout(resolve, 0, false))]);
-        if (current !== request || shellKey !== adapter.getShellKey()) return;
+        let built;
+        try {
+            built = await Promise.race([ready.then(() => true), new Promise(resolve => setTimeout(resolve, 0, false))]);
+        } catch (error) {
+            if (current === request) adapter.getTabList()?.removeAttribute('aria-busy');
+            throw error;
+        }
+        if (current !== request) return;
         const list = adapter.getTabList();
+        if (shellKey !== adapter.getShellKey()) {
+            list?.removeAttribute('aria-busy');
+            return;
+        }
         if (built) {
+            list?.removeAttribute('aria-busy');
             renderTabs(visibility);
         } else {
             list?.setAttribute('aria-busy', 'true');
             // Names that match are shown at once; what the pages hold refines them once every page is built.
             if ([...visibility.values()].some(state => state.match)) renderTabs(visibility);
-            await ready;
-            list?.removeAttribute('aria-busy');
+            try {
+                await ready;
+            } finally {
+                if (current === request) list?.removeAttribute('aria-busy');
+            }
             if (current !== request || shellKey !== adapter.getShellKey()) return;
         }
 

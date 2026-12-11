@@ -6,7 +6,8 @@ import { SHORTCUTS_COPY } from '../helpers/copy-about.js';
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
-jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog: jest.fn() }));
+const openDialog = jest.fn();
+jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog }));
 const createRow = jest.fn(({ label }) => ({ row: Object.assign(document.createElement('div'), { textContent: label }) }));
 const createPrefGroup = jest.fn(({ title, subtitle, rows }) => {
     const section = document.createElement('section');
@@ -21,8 +22,9 @@ const createPrefGroup = jest.fn(({ title, subtitle, rows }) => {
     return { section };
 });
 jest.unstable_mockModule('../../public/scripts/sillybunny-editor/rows.js', () => ({ createPrefGroup, createRow }));
-jest.unstable_mockModule('../../public/scripts/sillybunny-window-styles.js', () => ({ ensureWindowStyles: jest.fn() }));
-const { SHORTCUT_SCOPES, fillShortcuts, formatKeyToken, getShortcuts } = await import('../../public/scripts/sillybunny-shortcuts.js');
+const ensureWindowStyles = jest.fn(async () => {});
+jest.unstable_mockModule('../../public/scripts/sillybunny-window-styles.js', () => ({ ensureWindowStyles }));
+const { SHORTCUT_SCOPES, fillShortcuts, formatKeyToken, getShortcuts, openShortcutsWindow } = await import('../../public/scripts/sillybunny-shortcuts.js');
 const { isApplePlatform } = await import('../../public/scripts/sillybunny-platform.js');
 
 const keysOf = scope => getShortcuts().filter(entry => entry.scope === scope).map(entry => entry.keys.join('+'));
@@ -112,6 +114,24 @@ describe('Keyboard Shortcuts window', () => {
         const titles = [...fill().querySelectorAll('section')].map(section => section.dataset.title);
 
         expect(titles).toEqual(['General', 'Editors and Lists', 'List Navigation', 'Chat', 'Formatting']);
+    });
+
+    test('preloads and awaits the code face before opening the dialog', async () => {
+        ensureWindowStyles.mockClear();
+        openDialog.mockClear();
+        openDialog.mockReturnValueOnce({ search: { report: jest.fn() } });
+        let resolveWindowStyles;
+        ensureWindowStyles.mockImplementationOnce(() => new Promise(resolve => { resolveWindowStyles = resolve; }));
+
+        const opening = openShortcutsWindow();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(ensureWindowStyles).toHaveBeenCalledWith({ codeFace: true });
+        expect(openDialog).not.toHaveBeenCalled();
+
+        resolveWindowStyles();
+        await opening;
+        expect(openDialog).toHaveBeenCalledTimes(1);
     });
 });
 

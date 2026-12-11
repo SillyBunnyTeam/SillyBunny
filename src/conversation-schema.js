@@ -11,20 +11,20 @@
 
 import { isChatId, isConversationId } from './conversation-paths.js';
 
-export const CONVERSATION_VERSION = 1;
-export const CHARACTER_STATE_VERSION = 1;
+const CONVERSATION_VERSION = 1;
+const CHARACTER_STATE_VERSION = 1;
 export const DEFAULT_CHAT_ID = 'main';
 
 export const MAX_NAME_LENGTH = 200;
-export const MAX_DESCRIPTION_LENGTH = 8000;
-export const MAX_AVATAR_NAME_LENGTH = 255;
+const MAX_DESCRIPTION_LENGTH = 8000;
+const MAX_AVATAR_NAME_LENGTH = 255;
 export const MAX_GROUP_MEMBERS = 64;
-export const MAX_SETTING_KEYS = 128;
-export const MAX_SETTING_STRING_LENGTH = 65536;
+const MAX_SETTING_KEYS = 128;
+const MAX_SETTING_STRING_LENGTH = 65536;
 export const MAX_REMINDERS = 500;
-export const MAX_REMINDER_TEXT_LENGTH = 4096;
+const MAX_REMINDER_TEXT_LENGTH = 4096;
 export const MAX_ROUTINE_TEXT_LENGTH = 65536;
-export const MAX_MARKERS = 64;
+const MAX_MARKERS = 64;
 export const MAX_AVATAR_IMAGE_BYTES = 5 * 1024 * 1024;
 export const PREVIEW_LENGTH = 160;
 

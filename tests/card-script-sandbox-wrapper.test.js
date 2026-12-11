@@ -53,8 +53,8 @@ describe('card script sandbox wrapper', () => {
 
         expect(srcdoc).not.toContain(rawNonce);
         expect(srcdoc).toContain('nonce\\u003c/script\\u003e\\u003cscript\\u003ewindow.evil = true\\u003c/script\\u003e');
-        expect(srcdoc.match(/<script>/g)).toHaveLength(1);
-        expect(srcdoc.match(/<\/script>/g)).toHaveLength(1);
+        expect(srcdoc.match(/<script>/gi)).toHaveLength(1);
+        expect(srcdoc.match(/<\/script>/gi)).toHaveLength(1);
     });
 
     test('preserves card scripts for the future iframe runtime without adding parent wiring', () => {
@@ -64,7 +64,7 @@ describe('card script sandbox wrapper', () => {
         expect(srcdoc).toContain(sample);
         expect(srcdoc).toContain('/audioselect voice=bell | /audiomode narrator | /audioplay');
         expect(srcdoc.indexOf('window["triggerSlash"] = function triggerSlash(input)')).toBeLessThan(srcdoc.indexOf(sample));
-        expect(srcdoc.match(/<script>/g)).toHaveLength(2);
-        expect(srcdoc.match(/<\/script>/g)).toHaveLength(2);
+        expect(srcdoc.match(/<script>/gi)).toHaveLength(2);
+        expect(srcdoc.match(/<\/script>/gi)).toHaveLength(2);
     });
 });

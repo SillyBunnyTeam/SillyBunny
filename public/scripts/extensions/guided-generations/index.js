@@ -48,7 +48,6 @@ const defaultSettings = {
 };
 
 let qrObserver;
-let qrPollTimer;
 let flushGuideUpdatesStarted = false;
 
 function isLegacySystemPromptPreset(value) {
@@ -616,36 +615,14 @@ function integrateQrBar() {
     return true;
 }
 
-function stopQrPollTimer() {
-    if (qrPollTimer) {
-        window.clearInterval(qrPollTimer);
-        qrPollTimer = null;
-    }
-}
-
 function startQrIntegration() {
-    if (integrateQrBar()) {
-        stopQrPollTimer();
-    } else {
-        stopQrPollTimer();
-        qrPollTimer = window.setInterval(() => {
-            if (integrateQrBar()) {
-                stopQrPollTimer();
-            }
-        }, 1000);
-
-        window.setTimeout(() => {
-            stopQrPollTimer();
-        }, 30000);
-    }
+    integrateQrBar();
 
     qrObserver?.disconnect();
     const sendForm = document.getElementById('send_form');
     if (sendForm && typeof MutationObserver === 'function') {
         qrObserver = new MutationObserver(() => {
-            if (integrateQrBar()) {
-                stopQrPollTimer();
-            }
+            integrateQrBar();
         });
         // Keep the shallow #send_form observer attached so recreated #qr--bar instances re-integrate cleanly.
         qrObserver.observe(sendForm, { childList: true, subtree: false });

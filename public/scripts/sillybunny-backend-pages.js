@@ -247,7 +247,7 @@ const CONTROL_SELECTOR = 'input, select, textarea';
 /** The profile rows of the template groups, which sync with their selects because upstream sets some without a change event. */
 const templateRows = [];
 
-export function syncTemplateRows() {
+function syncTemplateRows() {
     for (const row of templateRows) row.sync();
 }
 

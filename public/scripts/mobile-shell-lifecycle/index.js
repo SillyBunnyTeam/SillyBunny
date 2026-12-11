@@ -630,7 +630,7 @@ function collectScrollCandidates(startElement, boundary) {
  * @param {EventTarget|object|null} target Starting touch target.
  * @returns {object}
  */
-export function resolveMobileDocumentPanTargetContext(target) {
+function resolveMobileDocumentPanTargetContext(target) {
     const backgroundElement = elementMatchesSelector(target, MOBILE_DOCUMENT_PAN_BACKGROUND_SELECTOR);
     const guardedElement = backgroundElement ? null : closestMatchingElement(target, MOBILE_DOCUMENT_PAN_GUARD_SELECTOR);
 

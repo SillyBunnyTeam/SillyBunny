@@ -87,7 +87,7 @@ export function startConversationAutoWorker() {
     conversationState.autoWorkerStarted = true;
 }
 
-export async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     if (!settings.image_gen_enabled || !settings.spontaneous_selfies || getImageCooldownRemainingSeconds(avatar, settings, Date.now(), { chatId, groupId, personaId }) > 0) {
         return;
     }
@@ -117,11 +117,11 @@ export async function maybeGenerateSpontaneousImage(settings, avatar = getCurren
     }
 }
 
-export function getLastAutoMessageTime(avatar, { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function getLastAutoMessageTime(avatar, { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     return parsePositiveInt(getActiveConversationChat(avatar, { chatId, groupId, personaId })?.lastAutoMessageAt, 0, 0);
 }
 
-export function setLastAutoMessageTime(avatar, timestamp = Date.now(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function setLastAutoMessageTime(avatar, timestamp = Date.now(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const address = getConversationAddress(avatar, { chatId, groupId, personaId });
     if (address) {
         conversationData.patchConversation(address.conversationId, { chats: { [address.chatId]: { lastAutoMessageAt: timestamp } } });
@@ -271,7 +271,7 @@ export async function sendAutomaticMessage({ origin, anchorAvatar, speaker, grou
     }
 }
 
-export function buildProactiveDirective(activity, status, now = new Date()) {
+function buildProactiveDirective(activity, status, now = new Date()) {
     const hour = now.getHours();
     let timeOfDay = 'evening';
     if (hour < 5) {
@@ -397,7 +397,7 @@ export async function checkMessagingFirst(item, now, { personaId = getConversati
     return outcome === 'posted' || outcome === 'committed';
 }
 
-export function getRoleplaySourceMessageRevision(message) {
+function getRoleplaySourceMessageRevision(message) {
     return JSON.stringify({
         id: message?.id ?? '',
         is_user: Boolean(message?.is_user),

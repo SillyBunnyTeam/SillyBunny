@@ -34,6 +34,7 @@ if [[ "${SILLYBUNNY_ANDROID_APP:-}" == 1 ]]; then
 fi
 
 OS_NAME="$(uname -s 2>/dev/null || echo unknown)"
+PACKAGE_JSON_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/package.json"
 BUN_INSTALL_DIR="${BUN_INSTALL:-$HOME/.bun}"
 TERMUX_PREFIX_DEFAULT='/data/data/com.termux/files/usr'
 TERMUX_PREFIX="${PREFIX:-$TERMUX_PREFIX_DEFAULT}"
@@ -75,6 +76,18 @@ is_termux() {
 
 have_working_bun() {
     have_command bun && bun --version >/dev/null 2>&1
+}
+
+required_bun_version() {
+    local version
+    version="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"bun@\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)["+-].*/\1/p' "$PACKAGE_JSON_PATH" 2>/dev/null | head -n 1)" || true
+
+    if [[ -z "$version" ]]; then
+        echo "Could not read the Bun version that \"packageManager\" names in $PACKAGE_JSON_PATH." >&2
+        return 1
+    fi
+
+    printf '%s\n' "$version"
 }
 
 have_working_termux_bun() {
@@ -121,6 +134,22 @@ add_to_path() {
     esac
 }
 
+append_to_path() {
+    local candidate="$1"
+
+    if [[ -z "$candidate" || ! -d "$candidate" ]]; then
+        return
+    fi
+
+    case ":$PATH:" in
+        *":$candidate:"*)
+            ;;
+        *)
+            export PATH="${PATH:+$PATH:}$candidate"
+            ;;
+    esac
+}
+
 refresh_known_paths() {
     add_to_path "$BUN_INSTALL_DIR/bin"
     if [[ "$OS_NAME" == Darwin ]]; then
@@ -129,8 +158,10 @@ refresh_known_paths() {
     if is_termux; then
         add_to_path "$TERMUX_PREFIX/bin"
     fi
-    add_to_path /opt/homebrew/bin
-    add_to_path /usr/local/bin
+    # Append fallback system bins so they do not shadow BUN_INSTALL_DIR or caller PATH entries.
+    append_to_path /opt/homebrew/bin
+    append_to_path /usr/local/bin
+    hash -r 2>/dev/null || true
 }
 
 run_with_privilege() {
@@ -290,10 +321,18 @@ install_termux_bun_manager() {
     echo "Termux detected. Installing Bun through bun-termux..."
     ensure_download_tool
 
+    local manager_args=(install --source "$TERMUX_BUN_SOURCE_DIR")
+    # bun-termux replaces the Bun it installed earlier when it gets a version, so only a first install names one.
+    if [[ ! -e "$BUN_INSTALL_DIR/bin/buno" ]]; then
+        local required
+        required="$(required_bun_version)" || exit 1
+        manager_args+=(--bun-version "$required")
+    fi
+
     if have_command curl; then
-        curl -fsSL "$TERMUX_BUN_MANAGER_URL" | BUN_INSTALL="$BUN_INSTALL_DIR" GLIBC_ROOT="$TERMUX_GLIBC_ROOT" bash -s install --source "$TERMUX_BUN_SOURCE_DIR"
+        curl -fsSL "$TERMUX_BUN_MANAGER_URL" | BUN_INSTALL="$BUN_INSTALL_DIR" GLIBC_ROOT="$TERMUX_GLIBC_ROOT" bash -s "${manager_args[@]}"
     else
-        wget -qO- "$TERMUX_BUN_MANAGER_URL" | BUN_INSTALL="$BUN_INSTALL_DIR" GLIBC_ROOT="$TERMUX_GLIBC_ROOT" bash -s install --source "$TERMUX_BUN_SOURCE_DIR"
+        wget -qO- "$TERMUX_BUN_MANAGER_URL" | BUN_INSTALL="$BUN_INSTALL_DIR" GLIBC_ROOT="$TERMUX_GLIBC_ROOT" bash -s "${manager_args[@]}"
     fi
 }
 
@@ -533,7 +572,15 @@ install_bun() {
         echo "Termux Bun installation finished, but a Termux-compatible Bun wrapper is still unavailable in this session." >&2
         echo "SillyBunny uses bun-termux on native Termux so Bun can install packages and run from normal home-directory checkouts." >&2
         echo "If it still fails, rerun with network access or install manually via:" >&2
-        echo "curl -fsSL '$TERMUX_BUN_MANAGER_URL' | bash -s install" >&2
+        local manual_install_cmd="curl -fsSL '$TERMUX_BUN_MANAGER_URL' | bash -s install"
+        if [[ ! -e "$BUN_INSTALL_DIR/bin/buno" ]]; then
+            local manual_required=""
+            manual_required="$(required_bun_version 2>/dev/null)" || true
+            if [[ -n "$manual_required" ]]; then
+                manual_install_cmd+=" --bun-version $manual_required"
+            fi
+        fi
+        echo "$manual_install_cmd" >&2
         exit 1
     fi
 
@@ -542,14 +589,18 @@ install_bun() {
         return
     fi
 
+    local required
+    required="$(required_bun_version)" || exit 1
+
     echo "Bun was not found. Installing it automatically..."
 
     ensure_download_tool
 
+    # The install script takes the git tag of the release as its first argument.
     if have_command curl; then
-        curl -fsSL https://bun.sh/install | bash
+        curl -fsSL https://bun.sh/install | bash -s "bun-v$required"
     else
-        wget -qO- https://bun.sh/install | bash
+        wget -qO- https://bun.sh/install | bash -s "bun-v$required"
     fi
 
     refresh_known_paths

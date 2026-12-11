@@ -9,15 +9,15 @@ const fullActionExtension = {
         requires: [], optional: [], hooks: { clean: 'cleanFixture' },
     },
 };
-const singleActionExtension = {
-    name: 'system-single-action-fixture',
+const noActionExtension = {
+    name: 'system-no-action-fixture',
     type: 'system',
     manifest: {
-        display_name: 'Fixture Single Action', version: '1.0.0', auto_update: true,
+        display_name: 'Fixture No Action', version: '1.0.0',
         requires: [], optional: [],
     },
 };
-const extensionFixtures = [fullActionExtension, singleActionExtension];
+const extensionFixtures = [fullActionExtension, noActionExtension];
 
 async function waitForAnimations(page) {
     await expect.poll(() => page.evaluate(() => document.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length), { timeout: 30000 }).toBe(0);
@@ -42,12 +42,12 @@ async function openExtensionsManager(page, viewport) {
     await page.locator('#extensions_details').click();
     const popup = page.locator('dialog.popup[open]').last();
     const fullRow = popup.locator('.extension_block[data-name="/fixture-full-actions"]');
-    const singleRow = popup.locator('.extension_block[data-name="system-single-action-fixture"]');
+    const noActionRow = popup.locator('.extension_block[data-name="system-no-action-fixture"]');
     await expect(fullRow).toBeVisible({ timeout: 30000 });
-    await expect(singleRow).toBeVisible({ timeout: 30000 });
+    await expect(noActionRow).toBeVisible({ timeout: 30000 });
     await expect(fullRow.locator('.btn_update')).not.toHaveClass(/displayNone/, { timeout: 30000 });
     await waitForAnimations(page);
-    return { popup, fullRow, singleRow };
+    return { popup, fullRow, noActionRow };
 }
 
 for (const viewport of [
@@ -55,7 +55,7 @@ for (const viewport of [
     { name: 'mobile', width: 390, height: 844 },
 ]) {
     test(`extension row actions at ${viewport.width}×${viewport.height}`, async ({ page }) => {
-        const { fullRow, singleRow } = await openExtensionsManager(page, viewport);
+        const { fullRow, noActionRow } = await openExtensionsManager(page, viewport);
         const fullLayout = await fullRow.evaluate(row => {
             // The name wraps inside its text column, so the column (the flex item that holds it) is the title's box.
             const title = row.querySelector('.extension_name').closest('.extension_text_block > *').getBoundingClientRect();
@@ -98,20 +98,14 @@ for (const viewport of [
             expect(JSON.parse(request.postData()).extensionName).toBe('/fixture-full-actions');
         }
 
-        const singleActionButtons = await singleRow.locator('.extension_actions > button:not(.sb-extension-actions-menu)').count();
-        expect(singleActionButtons).toBe(1);
-        if (viewport.width > 450) {
-            await expect(singleRow).not.toHaveClass(/sb-extension-actions-collapsed/);
-        } else {
-            await expect(singleRow).toHaveClass(/sb-extension-actions-collapsed/);
-            await singleRow.locator('.sb-extension-actions-menu').click();
-            await expect(page.getByRole('menu', { name: 'Extension Actions' }).getByRole('menuitem', { name: 'Sync From Upstream' })).toBeVisible();
-        }
+        await expect(noActionRow.locator('.extension_actions > button')).toHaveCount(0);
+        await expect(noActionRow).not.toHaveClass(/sb-extension-actions-collapsed/);
+        await expect(noActionRow.locator('.sb-extension-actions-menu')).toHaveCount(0);
     });
 }
 
 test('extension row actions keep clean labels when tooltips relocate title to data-sttt--title', async ({ page }) => {
-    const { popup, fullRow, singleRow } = await openExtensionsManager(page, { name: 'mobile', width: 390, height: 844 });
+    const { popup, fullRow } = await openExtensionsManager(page, { name: 'mobile', width: 390, height: 844 });
     // Mirror SillyTavern-Tooltips: move every `title` attribute into `data-sttt--title`.
     await popup.evaluate(dialog => {
         for (const element of dialog.querySelectorAll('[title]')) {
@@ -129,7 +123,4 @@ test('extension row actions keep clean labels when tooltips relocate title to da
 
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-
-    await singleRow.locator('.sb-extension-actions-menu').click();
-    await expect(page.getByRole('menu', { name: 'Extension Actions' }).getByRole('menuitem', { name: 'Sync From Upstream' })).toBeVisible();
 });

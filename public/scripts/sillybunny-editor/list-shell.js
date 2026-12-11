@@ -8,16 +8,9 @@ const DEFAULT_COLLAPSE_AT = 720;
 
 export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
-export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' };
-
-/**
- * Loads the editor chrome stylesheet on its own, for the editors that have no list shell.
- * @returns {Promise<unknown>}
- */
-export function loadEditorChromeStyles() {
-    const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
-    return loader ? loader(EDITOR_CHROME_STYLESHEET.href, { id: EDITOR_CHROME_STYLESHEET.id }) : Promise.resolve();
-}
+export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' };
+export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' };
 
 /**
  * Loads the deferred shell stylesheet and the editor chrome it builds on. Consumers await it before revealing the shell.
@@ -30,15 +23,29 @@ export function loadListEditorStyles() {
         : Promise.resolve();
 }
 
+function loadCharacterEditorStyles() {
+    const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
+    return loader
+        ? Promise.all([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ENTITY_LIST_STYLESHEET].map(({ href, id }) => loader(href, { id })))
+        : Promise.resolve();
+}
+
+function loadGroupEditorStyles() {
+    const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
+    return loader
+        ? Promise.all([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ENTITY_LIST_STYLESHEET, GROUP_EDITOR_STYLESHEET].map(({ href, id }) => loader(href, { id })))
+        : Promise.resolve();
+}
+
 const ACTIVE_MENU_CLASS = 'sb-active-right-menu';
 
 // The mobile shell makes an active menu `visibility: visible !important`, which only an important inline value outranks.
 const isHeld = menu => menu.style.getPropertyValue('visibility') === 'hidden' && menu.style.getPropertyPriority('visibility') === 'important';
 
-// The character editor needs only the chrome sheet. The group editor also reads the list shell, so it waits for both.
+// Both static editors use header icon buttons, pickers, and tag-chip classes from the deferred shell and entity-list sheets.
 const GATED_MENUS = Object.freeze([
-    { id: 'rm_ch_create_block', load: loadEditorChromeStyles },
-    { id: 'rm_group_chats_block', load: loadListEditorStyles },
+    { id: 'rm_ch_create_block', load: loadCharacterEditorStyles },
+    { id: 'rm_group_chats_block', load: loadGroupEditorStyles },
 ]);
 
 /**

@@ -1,4 +1,4 @@
-export const DEFAULT_RATE_LIMITS = Object.freeze({
+const DEFAULT_RATE_LIMITS = Object.freeze({
     windowMs: 2000,
     perWindow: 5,
     lifetimeMax: 20,

@@ -17,11 +17,14 @@ import { eventSource, event_types } from './events.js';
 import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunny-motion.js';
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
+import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
+
+export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
@@ -171,88 +174,8 @@ function compactTagsKey(tags) {
     return out;
 }
 
-/**
- * Pre-indexes characters once per render pass so group membership and collage avatars resolve in O(1).
- * @param {Array<object>} characterList
- */
-export function buildGroupMemberIndex(characterList) {
-    const list = Array.isArray(characterList) ? characterList : [];
-    const byAvatar = new Map();
-    const avatarOrder = new Map();
-    const nameOrder = new Map();
-    for (let index = 0; index < list.length; index++) {
-        const character = list[index];
-        if (!character || typeof character !== 'object') continue;
-        const avatar = character.avatar;
-        if (typeof avatar === 'string' && avatar && !avatarOrder.has(avatar)) {
-            avatarOrder.set(avatar, index);
-            byAvatar.set(avatar, character);
-        }
-        const name = character.name;
-        if (typeof name === 'string' && name && !nameOrder.has(name)) {
-            nameOrder.set(name, index);
-        }
-    }
-    return {
-        size: list.length,
-        byAvatar,
-        findMember(token) {
-            const byAvIdx = avatarOrder.get(token);
-            const byNmIdx = nameOrder.get(token);
-            if (byAvIdx === undefined && byNmIdx === undefined) return undefined;
-            const winner = byAvIdx === undefined ? byNmIdx : byNmIdx === undefined ? byAvIdx : Math.min(byAvIdx, byNmIdx);
-            return list[winner];
-        },
-        findByAvatar(avatar) {
-            return byAvatar.get(avatar);
-        },
-    };
-}
-
-function isCustomGroupAvatarUrl(avatarUrl) {
-    if (typeof avatarUrl !== 'string' || !avatarUrl) return false;
-    return avatarUrl.startsWith('data:') || avatarUrl.startsWith('user') || avatarUrl.startsWith('/user');
-}
-
-/** Resolves group row presentation data in O(members) using a pre-indexed character Map. */
 export function resolveGroupRowData(group, memberIndex, selectedGroup = null) {
-    const members = Array.isArray(group?.members) ? group.members : [];
-    const memberNames = [];
-    const memberAvatars = [];
-    for (const member of members) {
-        const matched = memberIndex.findMember(member);
-        if (matched) memberNames.push(matched.name);
-        if (memberAvatars.length < 4) {
-            const byAvatar = memberIndex.findByAvatar(member);
-            if (byAvatar && byAvatar.avatar !== 'none') memberAvatars.push(byAvatar.avatar);
-        }
-    }
-    const memberCount = memberNames.length;
-    const avatarUrl = typeof group?.avatar_url === 'string' ? group.avatar_url : '';
-    const customAvatar = isCustomGroupAvatarUrl(avatarUrl);
-    const active = group?.active !== undefined || group?.isActive !== undefined
-        ? Boolean(group.active ?? group.isActive)
-        : Boolean(selectedGroup !== null && selectedGroup !== undefined && selectedGroup === group?.id);
-    return {
-        id: group?.id,
-        name: group?.name ?? '',
-        favorite: Boolean(group?.fav ?? group?.favorite),
-        fav: group?.fav,
-        active,
-        isActive: active,
-        memberNames,
-        memberNamesText: memberNames.join(', '),
-        memberCount,
-        memberCountText: `${memberCount} ` + (memberCount !== 1 ? t`characters` : t`character`),
-        nameTitle: group?.nameTitle ?? `[Group] ${group?.name ?? ''}`,
-        avatarTitle: group?.avatarTitle ?? `[Group] ${group?.name ?? ''}`,
-        favIconDisplay: 'none',
-        avatarUrl: customAvatar ? avatarUrl : '',
-        avatarInfo: {
-            custom: customAvatar,
-            memberAvatars,
-        },
-    };
+    return resolveSharedGroupRowData(group, memberIndex, selectedGroup, { translate: t });
 }
 
 function buildCharacterSubtitleParts(row, entry) {
@@ -1537,11 +1460,31 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             ? await createHiddenEntry(hidden, dataModules.script)
             : null;
         if (revision !== renderRevision) return;
+        function pruneMeasuredHeights() {
+            if (!measuredHeights.size) return;
+            const entityPrefix = view === 'groups' ? 'group:' : 'character:';
+            const folderPrefix = `folder:${view}:`;
+            const liveFolderKeys = new Set(getFolders(view).map(folder => `${folderPrefix}${folder.id}`));
+            const canPruneEntities = idsByKey.size > 0 || !model.sourceCount;
+            const visibleEntityKeys = canPruneEntities
+                ? new Set(visibleRows.filter(entry => entry.kind === 'entity').map(entry => String(entry.key)))
+                : null;
+            for (const key of measuredHeights.keys()) {
+                if (key === 'status:hidden') {
+                    if (!hiddenEntry) measuredHeights.delete(key);
+                } else if (key.startsWith(folderPrefix)) {
+                    if (!liveFolderKeys.has(key)) measuredHeights.delete(key);
+                } else if (canPruneEntities && key.startsWith(entityPrefix)) {
+                    if (!idsByKey.has(key) && !visibleEntityKeys.has(key)) measuredHeights.delete(key);
+                }
+            }
+        }
         lastGridMode = Boolean(power_user.charListGrid);
         currentPageRows = pageRows;
         heightKeys = pageRows.map(entry => String(entry.key));
         heightsDirty = true;
         currentHiddenEntry = hiddenEntry;
+        pruneMeasuredHeights();
         currentMemberIndex = view === 'groups' ? buildGroupMemberIndex(dataModules.script.characters) : null;
         let scrollTop = model.fullRefresh ? 0 : box.scrollTop;
         if (revealIndex >= 0 && isVirtualized(pageRows.length)) {
@@ -1889,6 +1832,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 box.removeEventListener('scroll', onBoxScroll);
                 box.removeEventListener('keydown', onVirtualKeydown, true);
                 for (const { row } of state.rows.values()) releaseTagChips(row);
+                measuredHeights.clear();
                 unbindKeyboard();
                 resizeObserver?.disconnect();
                 extensionObserver?.disconnect();

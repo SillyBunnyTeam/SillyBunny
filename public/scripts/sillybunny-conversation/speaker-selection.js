@@ -15,7 +15,7 @@ import { getFollowUpChance, getSecondSpeakerChance, getSpeakerWeightFactor } fro
 const BROAD_ADDRESS_PATTERN = /\b(everyone|everybody|anyone|someone|you\s+all|you\s+guys|y['’]?all|yall|both\s+of\s+you|all\s+of\s+you)\b/i;
 
 /** A message to the whole group names nobody, so no member counts as the one that was talked to. */
-export function isBroadGroupAddress(text) {
+function isBroadGroupAddress(text) {
     return BROAD_ADDRESS_PATTERN.test(String(text || ''));
 }
 

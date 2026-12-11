@@ -695,13 +695,28 @@ function getTagsList(key, sort = true) {
     return list;
 }
 
+// SillyBunny: escape CSS attribute values with a fallback for environments without CSS.escape.
+function escapeCssAttributeValue(value) {
+    const str = String(value ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(str);
+    }
+    return str
+        .replace(/\0/g, '\uFFFD')
+        .replace(/["\\]/g, '\\$&')
+        .replace(/\r/g, '\\d ')
+        .replace(/\n/g, '\\a ')
+        .replace(/\f/g, '\\c ');
+}
+
 function getInlineListSelector() {
+    // SillyBunny: escape dynamic group and character IDs before building attribute selectors.
     if (selected_group && menu_type === 'group_edit') {
-        return `.group_select[grid="${selected_group}"] .tags`;
+        return `.group_select[grid="${escapeCssAttributeValue(selected_group)}"] .tags`;
     }
 
     if (this_chid !== undefined && menu_type === 'character_edit') {
-        return `.character_select[chid="${this_chid}"] .tags`;
+        return `.character_select[chid="${escapeCssAttributeValue(this_chid)}"] .tags`;
     }
 
     return null;
@@ -850,7 +865,8 @@ export function addTagsToEntity(tag, entityId, { tagListSelector = null, tagList
     if (tagListSelector) printTagList(tagListSelector, tagListOptions);
     const inlineSelector = getInlineListSelector();
     if (inlineSelector) {
-        printTagList($(inlineSelector), tagListOptions);
+        // SillyBunny: query with document.querySelectorAll so dynamic selectors do not pass through jQuery's HTML parser.
+        printTagList($(document.querySelectorAll(inlineSelector)), tagListOptions);
     }
 
     return result;
@@ -889,16 +905,21 @@ export function removeTagFromEntity(tag, entityId, { tagListSelector = null, tag
     };
 
     // We don't reprint the lists, we can just remove the html elements from them.
+    // SillyBunny: escape tag IDs and query via document.querySelectorAll so dynamic strings do not pass through jQuery's HTML parser.
+    const escapedTagId = escapeCssAttributeValue(tag.id);
     if (tagListSelector) {
         const $selector = (typeof tagListSelector === 'string') ? $(tagListSelector) : tagListSelector;
-        $selector.find(`.tag[id="${tag.id}"]`).each((_, element) => {
+        $selector.find(`.tag[id="${escapedTagId}"]`).each((_, element) => {
             if (element !== animatedElement) removeElement(element);
         });
     }
     if (tagElement) removeElement(animatedElement);
-    $(`${getInlineListSelector()} .tag[id="${tag.id}"]`).each((_, element) => {
-        if (element !== animatedElement) removeElement(element);
-    });
+    const inlineSelector = getInlineListSelector();
+    if (inlineSelector) {
+        $(document.querySelectorAll(`${inlineSelector} .tag[id="${escapedTagId}"]`)).each((_, element) => {
+            if (element !== animatedElement) removeElement(element);
+        });
+    }
 
     return result;
 }
@@ -1376,7 +1397,8 @@ function appendTagToList(listElement, tag, { removable = false, isFilter = false
     if (!listElement) {
         return;
     }
-    if (!skipExistsCheck && $(listElement).find(`.tag[id="${tag.id}"]`).length > 0) {
+    // SillyBunny: escape tag IDs in the existence check so special characters cannot break the attribute selector.
+    if (!skipExistsCheck && $(listElement).find(`.tag[id="${escapeCssAttributeValue(tag.id)}"]`).length > 0) {
         return;
     }
 

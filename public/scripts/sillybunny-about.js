@@ -36,7 +36,7 @@ const PENDING_VALUE = '…';
  * @param {string[]} disabled Names the user turned off.
  * @returns {number}
  */
-export function countEnabledExtensions(installed, disabled) {
+function countEnabledExtensions(installed, disabled) {
     return installed.filter(name => !disabled.includes(name)).length;
 }
 
@@ -332,6 +332,10 @@ function fitToText(block) {
         lastWidth = entry.contentRect.width;
         fit();
     }).observe(block);
+    // Refit once web fonts finish loading so a late Adwaita Mono swap cannot clip wrapped lines.
+    document.fonts?.ready?.then(() => {
+        if (block.isConnected) fit();
+    });
     return fit;
 }
 
@@ -385,7 +389,7 @@ function fillTroubleshooting(body, server) {
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openAboutWindow() {
-    await ensureWindowStyles();
+    await ensureWindowStyles({ codeFace: true });
     const server = requestServerDetails();
     /** @type {ReturnType<typeof openDialog>} */
     let dialog;

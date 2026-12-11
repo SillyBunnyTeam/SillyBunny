@@ -24,11 +24,11 @@
 
 - **Rule:** Put a cache or an integrity check in front of a static route only on the file that `resolveStaticRequest()` names, never on the raw `req.path`. Pass the route's refusals to the cache as `canServe`. Add each new request-path form to the parity list of the test.
 - **Why:** A spelling such as `big-<hash>%2ejs` skips a check on the raw path, and a refused file is served from a warm cache as `immutable`.
-- **Guard:** `tests/perf-caching-compression-markers.test.js` ("answers every request path like express.static", "canServe option"), `tests/perf-esm-importmap-and-slim-lib.test.js` (cases (q) to (y)), `tests/response-compression.test.js` (`resolveStaticRequest`)
+- **Guard:** `tests/perf-caching-compression-markers.test.js` ("answers every request path like express.static", "canServe option"), `tests/perf-esm-importmap-and-frontend-build.test.js` (cases (q) to (y)), `tests/response-compression.test.js` (`resolveStaticRequest`)
 
 ## Cache-clear value of an extension change
 
-- **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, `/sync`, a `global` request).
+- **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, a `global` request).
 - **Why:** A shared bump makes every user's browser clear its caches and reload when one user installs an extension.
 - **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension routes bump the cache-clear value of the acting user only"; it runs `/delete` only, not install, update or switch), `tests/restart-cache-clear.test.js` ("a change to one user's own extensions")
 

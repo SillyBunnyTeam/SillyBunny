@@ -187,6 +187,7 @@ const splashSource = readFileSync(new URL('../../public/scripts/sillybunny-splas
 const ttsSource = readFileSync(new URL('../../public/scripts/extensions/tts/index.js', import.meta.url), 'utf8');
 const quickReplySource = readFileSync(new URL('../../public/scripts/extensions/quick-reply/index.js', import.meta.url), 'utf8');
 const inChatAgentsSource = readFileSync(new URL('../../public/scripts/extensions/in-chat-agents/index.js', import.meta.url), 'utf8');
+const catalogueSource = readFileSync(new URL('../../public/scripts/extensions/in-chat-agents/catalogue.js', import.meta.url), 'utf8');
 
 function extractSliceBetween(source, startMarker, endMarker) {
     const startIndex = source.indexOf(startMarker);
@@ -830,12 +831,13 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
 
     describe('in-chat-agents template loading when a template file fails', () => {
         const readSlices = () => [
-            extractSliceBetween(inChatAgentsSource, 'let templates = [];', 'let autoSeededTemplateIds'),
+            extractSliceBetween(inChatAgentsSource, 'let templates = [];', 'let bundledAgentsReconciled'),
+            extractSliceBetween(inChatAgentsSource, 'function getBundledAgentSyncContext() {', 'function getAgentListEntries() {'),
             extractSliceBetween(inChatAgentsSource, 'let bundledAgentsReconciled = false;', 'let consumedInitialSettingsSnapshot'),
             extractSliceBetween(inChatAgentsSource, 'function warmTemplatesForAgentsUi() {', 'let pathfinderExtensionsMountPromise'),
             extractSliceBetween(inChatAgentsSource, 'function getAgentListEntries() {', 'function currentAgentListEntry('),
             extractSliceBetween(inChatAgentsSource, 'async function loadTemplates() {', '/**\n * Creates a custom group from the user\'s current agents.'),
-            extractSliceBetween(inChatAgentsSource, 'async function reconcileBundledAgentsOnce() {', '(async function () {\n    const bulkEditHtml'),
+            extractSliceBetween(inChatAgentsSource, 'const BUNDLED_AGENT_SYNC_TOASTS = {', '(async function () {\n    const bulkEditHtml'),
         ].join('\n');
 
         /**
@@ -875,7 +877,6 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                     state.renders += 1;
                     if (state.renders < 200) sandbox.getAgentListEntries();
                 },
-                refreshBundledAgentsFromLatestTemplates: async () => ({ updatedCount: 0, removedCount: 0 }),
             };
             for (const name of callNames) {
                 sandbox[name] ??= jest.fn(async () => 0);
@@ -936,23 +937,59 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
             expect(attempts()).toBe(3);
         });
 
+        test('the context that the reconcile gives to syncBundledAgents reads the current templates and regex bundles, and persists with the store writer', async () => {
+            const { sandbox, read } = createTemplateSandbox({ 'index.json': true, 'regex-bundles.json': true, 'groups.json': true });
+            sandbox.persistAgentGlobalSettings = jest.fn();
+            sandbox.ensureDefaultBundledAgents = jest.fn(async () => undefined);
+            sandbox.syncToolAgentRegistrations = jest.fn();
+            let syncContext = null;
+            sandbox.syncBundledAgents = jest.fn(async (context) => { syncContext = context; });
+            await sandbox.loadTemplates();
+            await sandbox.reconcileBundledAgentsOnce();
+
+            expect(sandbox.syncBundledAgents).toHaveBeenCalledTimes(1);
+            expect(syncContext.templates).toBe(read('templates'));
+            expect(syncContext.templates.map(template => template.id)).toEqual(['tpl-a']);
+            expect(syncContext.regexBundles).toBe(read('templateRegexBundles'));
+            expect(syncContext.persistState).toBe(sandbox.persistAgentGlobalSettings);
+
+            // A later load replaces both variables. The context that the sync already holds must show the new ones.
+            const nextBundles = { 'tpl-b': [{ id: 'script-b' }] };
+            sandbox.fetch = jest.fn(async (url) => {
+                const filename = String(url).split('/').pop().split('?')[0];
+                const body = filename === 'index.json' ? [{ id: 'tpl-b' }] : filename === 'regex-bundles.json' ? nextBundles : [];
+                return { ok: true, json: async () => body };
+            });
+            read('templatesLoaded = false');
+            await sandbox.loadTemplates();
+
+            expect(syncContext.templates.map(template => template.id)).toEqual(['tpl-b']);
+            expect(syncContext.templates).toBe(read('templates'));
+            expect(syncContext.regexBundles).toBe(nextBundles);
+        });
+
+        test('the loaded templates are merged with the regex bundles that the same load fetched', async () => {
+            const { sandbox, read } = createTemplateSandbox({ 'index.json': true, 'regex-bundles.json': true, 'groups.json': true });
+            const bundles = { 'tpl-a': [{ id: 'script-a' }] };
+            sandbox.fetch = jest.fn(async (url) => {
+                const filename = String(url).split('/').pop().split('?')[0];
+                return { ok: true, json: async () => (filename === 'index.json' ? [{ id: 'tpl-a' }] : filename === 'regex-bundles.json' ? bundles : []) };
+            });
+            sandbox.mergeCatalogueTemplateDefaults = jest.fn((template, options) => ({ ...template, regexScripts: options.regexBundles[template.id] ?? [] }));
+            // The real wrapper replaces the stub that the other tests use.
+            vm.runInContext(
+                extractSliceBetween(inChatAgentsSource, 'function mergeTemplateDefaults(template) {', 'function getDefaultBundledTemplates() {'),
+                vm.createContext(sandbox),
+            );
+            await sandbox.loadTemplates();
+
+            expect(read('templates').map(template => template.regexScripts)).toEqual([[{ id: 'script-a' }]]);
+        });
+
         describe('after a boot load that failed', () => {
-            const reconcileSteps = [
-                'ensureDefaultBundledAgents',
-                'migrateBundledRegexScriptsToSavedAgents',
-                'migrateCyoaChoiceRegexCleanupToSavedAgents',
-                'migrateBundledTemplateMetadataToSavedAgents',
-                'migrateBundledTrackerPromptPassesToSavedAgents',
-                'migrateBundledRegexPostDefaultsToSavedAgents',
-                'migrateBundledPromptTransformImpersonateToSavedAgents',
-                'migrateLegacyPromptTransformMaxTokens',
-                'purgeRemovedBundledAgents',
-                'removeRedundantBundledAgentDuplicates',
-                'migrateTrackerCompanionsToAutoLoop',
-                'migrateLevelUpStatsContextLinks',
-                'refreshBundledAgentsFromLatestTemplates',
-            ];
-            const writers = ['saveAgent', 'deleteAgent', 'persistExtensionState', 'syncToolAgentRegistrations'];
+            // The migration steps themselves run inside syncBundledAgents (tests/unit/in-chat-agents-bundled-agent-sync.test.js).
+            const reconcileSteps = ['ensureDefaultBundledAgents', 'syncBundledAgents'];
+            const writers = ['saveAgent', 'deleteAgent', 'persistAgentGlobalSettings', 'syncToolAgentRegistrations'];
 
             // The init function loads the templates, then runs the reconcile once, before the Agents surface exists.
             const bootWithFailedLoad = async () => {
@@ -960,13 +997,14 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 const harness = createTemplateSandbox(fileOk);
                 harness.state.surfaceOpen = false;
                 for (const name of reconcileSteps) {
-                    harness.sandbox[name] = jest.fn(async () => (name === 'refreshBundledAgentsFromLatestTemplates' ? { updatedCount: 0, removedCount: 0 } : 0));
+                    harness.sandbox[name] = jest.fn(async () => undefined);
                 }
                 for (const name of writers) {
                     harness.sandbox[name] = jest.fn(async () => undefined);
                 }
                 // A step with templates saves the agents it seeds or rewrites.
                 harness.sandbox.ensureDefaultBundledAgents = jest.fn(async () => { await harness.sandbox.saveAgent({ id: 'seeded' }); });
+                harness.sandbox.syncBundledAgents = jest.fn(async () => { await harness.sandbox.saveAgent({ id: 'rewritten' }); });
                 await harness.sandbox.loadTemplates();
                 await harness.sandbox.reconcileBundledAgentsOnce();
                 await settle();
@@ -982,6 +1020,23 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 for (const [name, calls] of callsOfAll(sandbox, reconcileSteps)) {
                     expect([name, calls]).toEqual([name, 1]);
                 }
+            });
+
+            test('the boot reconcile shows one toast for each step that reports a count, and none for a count of 0', async () => {
+                const { sandbox, read } = await bootWithFailedLoad();
+                const steps = Object.keys(read('BUNDLED_AGENT_SYNC_TOASTS'));
+                sandbox.toastr.success.mockClear();
+                sandbox.syncBundledAgents = jest.fn(async (_context, onStepDone) => {
+                    for (const step of [...steps, 'levelUpLinks']) onStepDone(step, 2);
+                    for (const step of steps) onStepDone(step, 0);
+                });
+                // The reconcile ran at boot, so a second run goes through the same function with a fresh flag.
+                read('bundledAgentsReconciled = false');
+                await sandbox.reconcileBundledAgentsOnce();
+
+                expect(sandbox.syncBundledAgents).toHaveBeenCalledTimes(1);
+                expect(sandbox.toastr.success).toHaveBeenCalledTimes(steps.length);
+                expect(sandbox.toastr.success.mock.calls.every(([message]) => typeof message === 'string' && message.includes('2'))).toBe(true);
             });
 
             test('an Agents render and an Agents tab click load the templates and save or migrate nothing', async () => {
@@ -1005,18 +1060,33 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 expect(sandbox.toastr.success).not.toHaveBeenCalled();
             });
 
+            test('a failed seed of the default agents is logged once and does not skip the sync steps', async () => {
+                const { sandbox } = createTemplateSandbox({ 'index.json': true, 'regex-bundles.json': true, 'groups.json': true });
+                sandbox.persistAgentGlobalSettings = jest.fn();
+                sandbox.syncToolAgentRegistrations = jest.fn();
+                sandbox.ensureDefaultBundledAgents = jest.fn(async () => { throw new Error('seed failed'); });
+                sandbox.syncBundledAgents = jest.fn(async () => undefined);
+                await sandbox.loadTemplates();
+                await sandbox.reconcileBundledAgentsOnce();
+
+                expect(sandbox.syncBundledAgents).toHaveBeenCalledTimes(1);
+                expect(sandbox.syncToolAgentRegistrations).toHaveBeenCalledTimes(1);
+                expect(sandbox.console.warn).toHaveBeenCalledTimes(1);
+                expect(sandbox.console.warn.mock.calls[0].join(' ')).toContain('seed failed');
+            });
+
             test('a step that threw at boot is not rerun by an Agents render or tab click', async () => {
                 const fileOk = { 'index.json': true, 'regex-bundles.json': true, 'groups.json': true };
                 const harness = createTemplateSandbox(fileOk);
                 harness.state.surfaceOpen = false;
                 const { sandbox, state } = harness;
                 for (const name of reconcileSteps) {
-                    sandbox[name] = jest.fn(async () => (name === 'refreshBundledAgentsFromLatestTemplates' ? { updatedCount: 0, removedCount: 0 } : 0));
+                    sandbox[name] = jest.fn(async () => undefined);
                 }
                 for (const name of writers) {
                     sandbox[name] = jest.fn(async () => undefined);
                 }
-                sandbox.migrateBundledRegexScriptsToSavedAgents = jest.fn(async () => { throw new Error('save failed'); });
+                sandbox.syncBundledAgents = jest.fn(async () => { throw new Error('save failed'); });
                 await sandbox.loadTemplates();
                 await sandbox.reconcileBundledAgentsOnce();
                 await settle();
@@ -1403,6 +1473,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         expect(quickReplySource).toContain('__sbGetInitialSettingsSnapshot?.()');
         expect(inChatAgentsSource).toContain('__sbGetInitialSettingsSnapshot?.()');
         expect(inChatAgentsSource).not.toContain('bundledAgentsSchemaVersion');
+        expect(catalogueSource).not.toContain('bundledAgentsSchemaVersion');
         expect(inChatAgentsSource).toContain('reconcileBundledAgentsOnce');
     });
 

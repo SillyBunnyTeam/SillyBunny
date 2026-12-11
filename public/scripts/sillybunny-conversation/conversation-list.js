@@ -25,7 +25,7 @@ import { conversationState } from './state.js';
 import { getConversationSeenAt, getConversationMessages } from './conversation-store.js';
 import { stripPreviewText } from './typing.js';
 
-export function getConversationSettingsForCharacter(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
+function getConversationSettingsForCharacter(character, { groupId = getConversationGroupIdForAvatar(character?.avatar), personaId = getConversationPersonaId() } = {}) {
     return character?.avatar ? getSettings(character.avatar, { groupId, personaId }) : { ...DEFAULT_SETTINGS };
 }
 

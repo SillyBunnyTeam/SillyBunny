@@ -22,7 +22,7 @@ export const TOPBAR_NATIVE_DRAWER_IDS = Object.freeze([
 ]);
 
 /** Tags that are never buttons, so adopting them into the bar would only break layout. */
-export const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
+const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
     'SCRIPT',
     'STYLE',
     'TEMPLATE',
@@ -35,7 +35,7 @@ export const TOPBAR_ADOPTION_EXCLUDED_TAGS = Object.freeze([
  * Panels an extension parked in the top strip rather than a control. These are positioned
  * against the strip and would be mangled by the slot's flex layout.
  */
-export const TOPBAR_ADOPTION_EXCLUDED_CLASSES = Object.freeze([
+const TOPBAR_ADOPTION_EXCLUDED_CLASSES = Object.freeze([
     'drawer-content',
     'popup',
     'popup-holder',

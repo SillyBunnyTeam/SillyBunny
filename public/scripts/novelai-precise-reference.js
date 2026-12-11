@@ -1,7 +1,7 @@
 export const MAX_PRECISE_REFERENCE_BYTES = 25 * 1024 * 1024;
 export const MAX_PRECISE_REFERENCES = 16;
 export const PRECISE_REFERENCE_FILE_PREFIX = 'sb-nai-ref-';
-export const PRECISE_REFERENCE_FILE_PATTERN = /^\/user\/files\/sb-nai-ref-[0-9a-f]{12,64}\.png$/;
+const PRECISE_REFERENCE_FILE_PATTERN = /^\/user\/files\/sb-nai-ref-[0-9a-f]{12,64}\.png$/;
 
 const REFERENCE_TYPES = new Set(['character', 'style', 'character&style']);
 

@@ -524,4 +524,33 @@ describe('sidebar search', () => {
         expect(settled).not.toContain('streaming');
         jest.useRealTimers();
     });
+
+    test('clears aria-busy when a slow search pass is superseded by an already-ready search pass', async () => {
+        jest.useFakeTimers();
+        let resolveSlow;
+        let callCount = 0;
+        const { page, search } = setup({
+            ensureReady: () => {
+                callCount += 1;
+                if (callCount === 1) {
+                    return new Promise(resolve => { resolveSlow = resolve; });
+                }
+                return Promise.resolve();
+            },
+        });
+        const list = page.querySelector('#tabs');
+
+        const first = search.update('fade');
+        await jest.advanceTimersByTimeAsync(1);
+        expect(list.getAttribute('aria-busy')).toBe('true');
+
+        const second = search.update('streaming');
+        await second;
+        expect(list.getAttribute('aria-busy')).toBeNull();
+
+        resolveSlow();
+        await first;
+        expect(list.getAttribute('aria-busy')).toBeNull();
+        jest.useRealTimers();
+    });
 });

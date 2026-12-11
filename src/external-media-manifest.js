@@ -5,7 +5,7 @@ import writeFileAtomic from 'write-file-atomic';
 
 import { read as readCharacterCardText } from './character-card-parser.js';
 
-export const EXTERNAL_MEDIA_MANIFEST_FILE = '.external-media.json';
+const EXTERNAL_MEDIA_MANIFEST_FILE = '.external-media.json';
 
 const LOCAL_URL_PREFIX = '/user/images/';
 // The folder segment is what `encodeFolderForUrl()` writes and the file segment is a stored file name. The look-behind
@@ -22,7 +22,7 @@ const manifestWrites = new Map();
  * @param {string} folder Folder name
  * @returns {string} Path segment
  */
-export function encodeFolderForUrl(folder) {
+function encodeFolderForUrl(folder) {
     return encodeURIComponent(folder).replace(/[!'()*~]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 

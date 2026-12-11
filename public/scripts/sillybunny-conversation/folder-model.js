@@ -11,17 +11,17 @@
  * how a dangling folder id reads as no folder.
  */
 
-export const FOLDER_FILE_VERSION = 1;
+const FOLDER_FILE_VERSION = 1;
 export const MAX_FOLDERS_PER_PERSONA = 50;
 export const FOLDER_LIMIT_MESSAGE = `No more than ${MAX_FOLDERS_PER_PERSONA} folders can be made.`;
 export const MAX_FOLDER_NAME_LENGTH = 100;
-export const MAX_FOLDER_COLOR_LENGTH = 64;
+const MAX_FOLDER_COLOR_LENGTH = 64;
 export const MAX_PERSONAS_IN_FILE = 1000;
-export const MAX_MEMBERS_PER_PERSONA = 10_000;
+const MAX_MEMBERS_PER_PERSONA = 10_000;
 export const MAX_FOLDER_OPS = 32;
 export const MAX_MEMBER_IDS_PER_OP = 256;
 
-export const FOLDER_ID_PATTERN = /^fld_\d{1,16}_[A-Za-z0-9]{8,32}$/;
+const FOLDER_ID_PATTERN = /^fld_\d{1,16}_[A-Za-z0-9]{8,32}$/;
 // The same pattern as `CONVERSATION_ID_PATTERN` in `src/conversation-paths.js`; `tests/conversation-folder-model.test.js` compares them.
 const CONVERSATION_ID_PATTERN = /^conv_\d{1,16}_[A-Za-z0-9]{4,32}$/;
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
@@ -62,7 +62,7 @@ function isPlainObject(value) {
     return prototype === Object.prototype || prototype === null;
 }
 
-export function isFolderId(value) {
+function isFolderId(value) {
     return typeof value === 'string' && FOLDER_ID_PATTERN.test(value);
 }
 
@@ -70,7 +70,7 @@ export function isConversationIdLike(value) {
     return typeof value === 'string' && CONVERSATION_ID_PATTERN.test(value);
 }
 
-export function isFolderColor(value) {
+function isFolderColor(value) {
     return typeof value === 'string' && (value === '' || (value.length <= MAX_FOLDER_COLOR_LENGTH && COLOR_PATTERN.test(value)));
 }
 
@@ -87,7 +87,7 @@ export function emptyFolderRecord() {
 }
 
 /** @param {FolderRecord} record */
-export function isEmptyFolderRecord(record) {
+function isEmptyFolderRecord(record) {
     return record.folders.length === 0 && record.favoritesExpanded !== false;
 }
 

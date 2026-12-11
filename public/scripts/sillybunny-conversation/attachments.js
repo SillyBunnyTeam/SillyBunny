@@ -56,13 +56,13 @@ export function getConversationPendingFiles() {
     return Array.from(fileInput.files);
 }
 
-export function getConversationFileExtension(file) {
+function getConversationFileExtension(file) {
     const name = String(file?.name || '').toLowerCase();
     const dotIndex = name.lastIndexOf('.');
     return dotIndex >= 0 ? name.slice(dotIndex) : '';
 }
 
-export function isConversationAttachmentAllowed(file) {
+function isConversationAttachmentAllowed(file) {
     const mime = String(file?.type || '').toLowerCase();
     if (mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/')) {
         return true;
@@ -71,11 +71,11 @@ export function isConversationAttachmentAllowed(file) {
     return CONVERSATION_ATTACHMENT_ALLOWED_EXTENSIONS.includes(getConversationFileExtension(file));
 }
 
-export function warnConversationAttachment(message) {
+function warnConversationAttachment(message) {
     globalThis.toastr?.warning?.(message, '', SAFE_TOAST_OPTIONS);
 }
 
-export function getValidatedConversationPendingFiles({ notify = false } = {}) {
+function getValidatedConversationPendingFiles({ notify = false } = {}) {
     const files = getConversationPendingFiles();
     if (!files.length) {
         return files;

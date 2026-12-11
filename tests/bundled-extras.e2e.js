@@ -22,31 +22,24 @@ const VIEWPORTS = [
     { name: 'phone 390x844', checksColours: false, options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
 ];
 
-const GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Themes', 'Presets'];
+const GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Presets'];
 /** Every row of the window, in page order, and the folder an extension installs into. */
 const ITEMS = [
     { id: 'alternate-descriptions', label: 'Alternate Descriptions', folder: 'SillyBunny-AlternateDescriptions', url: 'https://github.com/SillyBunnyTeam/SillyBunny-AlternateDescriptions' },
-    { id: 'bot-searcher', label: 'Bot Searcher', folder: 'SillyBunny-BotSearcher', url: 'https://github.com/SillyBunnyTeam/SillyBunny-BotSearcher' },
-    { id: 'css-snippets', label: 'CSS Snippets', folder: 'SillyBunny-CssSnippets', url: 'https://github.com/SillyBunnyTeam/SillyBunny-CssSnippets' },
     { id: 'deep-swipe', label: 'Deep Swipe', folder: 'SillyBunny-Deep-Swipe', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Deep-Swipe' },
+    { id: 'dialogue-colors', label: 'Dialogue Colors', folder: 'SillyBunny-Dialogue-Colours', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Dialogue-Colours' },
     { id: 'macro-enhanced', label: 'Macro Enhanced', folder: 'SillyBunny-MacroEnhanced', url: 'https://github.com/SillyBunnyTeam/SillyBunny-MacroEnhanced' },
-    { id: 'prompt-tags', label: 'Prompt Tags', folder: 'SillyBunny-PromptTags', url: 'https://github.com/SillyBunnyTeam/SillyBunny-PromptTags' },
-    { id: 'prompting-lab', label: 'Prompting Lab', folder: 'SillyBunny-Prompting-Lab', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Prompting-Lab' },
-    { id: 'regex-agent-themes', label: 'Regex Agent Themes', folder: 'SillyBunny-Regex-Agent-Themes', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Regex-Agent-Themes' },
     { id: 'time-machine', label: 'Time Machine', folder: 'SillyBunny-Time-Machine', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Time-Machine' },
-    { id: 'world-info-lab', label: 'World Info Lab', folder: 'SillyBunny-WorldInfo-Lab', url: 'https://github.com/SillyBunnyTeam/SillyBunny-WorldInfo-Lab' },
-    { id: 'dialogue-colors', label: 'Dialogue Colors', folder: 'sillytavern-character-colors', url: 'https://github.com/platberlitz/sillytavern-character-colors' },
     { id: 'summary-sharder', label: 'Summary Sharder', folder: 'summary-sharder', url: 'https://github.com/Promansis/summary-sharder' },
     { id: 'group-chat-overhaul', label: 'Group Chat Overhaul', folder: 'SillyBunnyGCO', url: 'https://github.com/voldomero/SillyBunnyGCO' },
     { id: 'lalib', label: 'LALib', folder: 'SillyTavern-LALib', url: 'https://github.com/LenAnderson/SillyTavern-LALib' },
-    { id: 'moonlit-echoes', label: 'Moonlit Echoes', folder: 'SillyBunny-MoonlitEchoesTheme', url: 'https://github.com/SillyBunnyTeam/SillyBunny-MoonlitEchoesTheme' },
-    { id: 'terminal-ui', label: 'Terminal UI', folder: 'SillyBunny-Terminal-UI', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Terminal-UI' },
     { id: 'geechan-universal-roleplay', label: 'Geechan - Universal Roleplay (v5.2)' },
     { id: 'tld-card-conversion', label: 'TLD Card Conversion Preset' },
 ];
 const item = id => ITEMS.find(candidate => candidate.id === id);
 
 const GEECHAN_PRESET = 'Geechan - Universal Roleplay (Chat Completions) (v5.2)';
+const FIXTURE_THEME_EXTENSION = { id: 'fixture-theme-extension', name: 'Fixture Theme Extension', group: 'themes', kind: 'theme-extension', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Fixture-Theme-Extension' };
 const FIXTURE_THEME = { id: 'fixture-midnight', name: 'Fixture Midnight', group: 'themes', kind: 'theme-css', url: 'https://example.com/fixture-midnight', themeName: 'Fixture Midnight' };
 
 const hosts = page => page.locator('dialog.sb-dialog-host:not([closing])');
@@ -102,7 +95,7 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
             ? route.fulfill({ json: { display_name: folder, loading_order: 100, requires: [], optional: [], version: '1.0.0', author: 'Fixture', ...(world.cleanHooks.has(folder) ? { hooks: { clean: 'onClean' } } : {}) } })
             : route.fulfill({ status: 404, body: 'missing' });
     });
-    // A theme from the server's allowlist needs a description of its own, and the fixture theme is not in the table of the app.
+    // Fixture themes are not in the app description table, so stub descriptions for them here.
     await page.route(assetRouteRegex('/scripts/sillybunny-home/bundled-extras-copy.js'), async (route) => {
         const url = new URL(route.request().url());
         if (url.searchParams.has('sb_orig')) {
@@ -115,7 +108,7 @@ async function boot(page, { installed = {}, missingPresets = [], themeInstall = 
             body: [
                 `import { getBundledExtraDescription as origGetBundledExtraDescription } from ${origSpec};`,
                 'export function getBundledExtraDescription(id) {',
-                `    if (id === ${JSON.stringify(FIXTURE_THEME.id)}) return ${JSON.stringify(FIXTURE_DESCRIPTION)};`,
+                `    if (${JSON.stringify([FIXTURE_THEME.id, FIXTURE_THEME_EXTENSION.id])}.includes(id)) return ${JSON.stringify(FIXTURE_DESCRIPTION)};`,
                 '    return origGetBundledExtraDescription(id);',
                 '}',
             ].join('\n'),
@@ -187,13 +180,13 @@ async function openFromTile(page) {
     return host;
 }
 
-/** Opens the real window with one more item than the static list has, as the list will have when themes are picked. */
-async function openWithFixtureTheme(page) {
-    await page.evaluate(async (fixture) => {
+/** Appends fixture themes because BUNDLED_EXTRAS ships none. */
+async function openWithFixtureTheme(page, fixtures = [FIXTURE_THEME]) {
+    await page.evaluate(async (extra) => {
         const { BUNDLED_EXTRAS } = await import('/scripts/sillybunny-bundled-extras.js');
         const { openBundledExtrasWindow } = await import('/scripts/sillybunny-home/bundled-extras-window.js');
-        await openBundledExtrasWindow({ items: [...BUNDLED_EXTRAS, fixture] });
-    }, FIXTURE_THEME);
+        await openBundledExtrasWindow({ items: [...BUNDLED_EXTRAS, ...extra] });
+    }, fixtures);
     const host = hosts(page);
     await expect(host).toBeVisible();
     return host;
@@ -212,9 +205,9 @@ for (const { name, checksColours, options } of VIEWPORTS) {
             let world;
             test.beforeEach(async ({ page }) => {
                 world = await boot(page, {
-                    installed: { 'SillyBunny-Deep-Swipe': true, 'SillyBunny-BotSearcher': false },
+                    installed: { 'SillyBunny-Deep-Swipe': true, 'SillyBunny-Time-Machine': false },
                     missingPresets: [GEECHAN_PRESET],
-                    cleanHooks: ['SillyBunny-BotSearcher'],
+                    cleanHooks: ['SillyBunny-Time-Machine'],
                 });
             });
 
@@ -222,6 +215,7 @@ for (const { name, checksColours, options } of VIEWPORTS) {
                 const host = await openFromTile(page);
 
                 await expect(host.getByRole('heading', { level: 3 })).toHaveText(GROUPS);
+                await expect(host.getByRole('heading', { name: 'Themes', exact: true })).toHaveCount(0);
                 await expect(host.getByRole('heading', { name: 'Third-Party Themes' })).toHaveCount(0);
                 await expect(host.locator('.ds-row-label')).toHaveText([...ITEMS.map(entry => entry.label), 'UI Themes']);
 
@@ -233,11 +227,9 @@ for (const { name, checksColours, options } of VIEWPORTS) {
 
                 const expected = {
                     'deep-swipe': ['Enabled', ['Disable', 'Remove']],
-                    'bot-searcher': ['Installed', ['Enable', 'Remove']],
+                    'time-machine': ['Installed', ['Enable', 'Remove']],
                     'alternate-descriptions': ['Not installed', ['Install']],
                     'dialogue-colors': ['Not installed', ['Install']],
-                    'moonlit-echoes': ['Not installed', ['Install']],
-                    'terminal-ui': ['Not installed', ['Install']],
                     'geechan-universal-roleplay': ['Not installed', ['Restore']],
                     'tld-card-conversion': ['Installed', []],
                 };
@@ -252,7 +244,7 @@ for (const { name, checksColours, options } of VIEWPORTS) {
                 const host = await openFromTile(page);
                 const chips = {};
 
-                for (const [label, status, tone] of [['Deep Swipe', 'enabled', 'success'], ['Bot Searcher', 'installed', 'success'], ['Alternate Descriptions', 'not-installed', 'neutral']]) {
+                for (const [label, status, tone] of [['Deep Swipe', 'enabled', 'success'], ['Time Machine', 'installed', 'success'], ['Alternate Descriptions', 'not-installed', 'neutral']]) {
                     const row = host.locator('.ds-row', { has: page.locator('.ds-row-label', { hasText: new RegExp(`^${label}$`) }) });
                     const look = await row.evaluate((node) => {
                         const state = node.querySelector('.sbBundledExtraState');
@@ -300,7 +292,7 @@ for (const { name, checksColours, options } of VIEWPORTS) {
                     for (const theme of BUNDLED_THEME_NAMES) {
                         await selectTheme(page, theme);
 
-                        for (const label of ['Deep Swipe', 'Bot Searcher', 'Alternate Descriptions']) {
+                        for (const label of ['Deep Swipe', 'Time Machine', 'Alternate Descriptions']) {
                             readings.push(...await readChipContrast(page, statusOf(rowOf(host, label)), `${theme}, ${label}`));
                         }
                     }
@@ -343,21 +335,22 @@ for (const { name, checksColours, options } of VIEWPORTS) {
                 expect(installs).toEqual([item('lalib').url]);
             });
 
-            sizeFreeTest('Install on a theme that is an extension goes through the same install route', async ({ page }) => {
-                const host = await openFromTile(page);
+            sizeFreeTest('Install on a theme that is an extension, listed in a Themes group of its own, goes through the same install route', async ({ page }) => {
+                const host = await openWithFixtureTheme(page, [FIXTURE_THEME_EXTENSION]);
+                await expect(host.getByRole('heading', { name: 'Themes', exact: true })).toBeVisible();
 
                 const installed = page.waitForRequest('**/api/extensions/install');
-                await buttonsOf(rowOf(host, 'Moonlit Echoes')).getByText('Install').click();
+                await buttonsOf(rowOf(host, FIXTURE_THEME_EXTENSION.name)).getByText('Install').click();
 
-                expect((await installed).postDataJSON().url).toBe(item('moonlit-echoes').url);
-                await expect(statusOf(rowOf(host, 'Moonlit Echoes'))).toHaveText('Enabled');
+                expect((await installed).postDataJSON().url).toBe(FIXTURE_THEME_EXTENSION.url);
+                await expect(statusOf(rowOf(host, FIXTURE_THEME_EXTENSION.name))).toHaveText('Enabled');
             });
 
             sizeFreeTest('Enable takes the extension off the disabled list and saves the settings', async ({ page }) => {
                 const host = await openFromTile(page);
 
-                const saved = page.waitForRequest(request => request.url().endsWith('/api/settings/save') && !readPayload(request).extension_settings.disabledExtensions.includes('third-party/SillyBunny-BotSearcher'));
-                await buttonsOf(rowOf(host, 'Bot Searcher')).getByText('Enable').click();
+                const saved = page.waitForRequest(request => request.url().endsWith('/api/settings/save') && !readPayload(request).extension_settings.disabledExtensions.includes('third-party/SillyBunny-Time-Machine'));
+                await buttonsOf(rowOf(host, 'Time Machine')).getByText('Enable').click();
 
                 expect((await saved).method()).toBe('POST');
             });
@@ -393,7 +386,7 @@ for (const { name, checksColours, options } of VIEWPORTS) {
                 const host = await openFromTile(page);
                 const cleanup = page.locator('dialog.popup[open]').getByLabel('Also clean up extension data');
 
-                await buttonsOf(rowOf(host, 'Bot Searcher')).getByText('Remove').click();
+                await buttonsOf(rowOf(host, 'Time Machine')).getByText('Remove').click();
                 await expect(cleanup).toBeVisible();
                 await expect(cleanup).not.toBeChecked();
                 await popupButton(page, 'cancel').click();
@@ -454,7 +447,7 @@ for (const { name, checksColours, options } of VIEWPORTS) {
 
                 const host = await openWithFixtureTheme(page);
 
-                await expect(host.getByRole('heading', { level: 3 })).toHaveText(['First-Party Extensions', 'Third-Party Extensions', 'Themes', 'Third-Party Themes', 'Presets']);
+                await expect(host.getByRole('heading', { level: 3 })).toHaveText(['First-Party Extensions', 'Third-Party Extensions', 'Third-Party Themes', 'Presets']);
                 await expect(statusOf(rowOf(host, 'Fixture Midnight'))).toHaveText('Not installed');
                 await expect(rowOf(host, 'Fixture Midnight').locator('.ds-row-subtitle')).toHaveText(FIXTURE_DESCRIPTION);
             });

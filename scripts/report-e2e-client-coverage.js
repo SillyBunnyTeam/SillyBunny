@@ -11,9 +11,7 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
 
 export const E2E_COVERAGE_DIR_VARIABLE = 'SILLYBUNNY_E2E_COVERAGE_DIR';
-export const defaultRawDir = path.join(defaultRepoRoot, 'coverage', 'e2e-raw');
-export const defaultJsonOutPath = path.join(defaultRepoRoot, 'coverage', 'e2e-client-coverage.json');
-export const defaultMarkdownOutPath = path.join(defaultRepoRoot, 'coverage', 'e2e-client-coverage.md');
+const defaultRawDir = path.join(defaultRepoRoot, 'coverage', 'e2e-raw');
 
 // Exclude vendored, third-party, and minified bundles so reach metrics cover only first-party client modules.
 const EXCLUDED_CLIENT_PATTERNS = [

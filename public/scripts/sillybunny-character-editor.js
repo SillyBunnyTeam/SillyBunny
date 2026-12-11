@@ -370,7 +370,7 @@ export function getCharacterEditorGroupGreetings(targetAvatar) {
 /**
  * Add a new alternate greeting row and focus its textarea.
  */
-export function addAlternateGreeting() {
+function addAlternateGreeting() {
     if (!session.isOpen()) return;
     const newIndex = draftAlt.length;
     draftAlt.push('');
@@ -384,7 +384,7 @@ export function addAlternateGreeting() {
 /**
  * Add a new group-only greeting row and focus its textarea.
  */
-export function addGroupGreeting() {
+function addGroupGreeting() {
     if (!session.isOpen()) return;
     const newIndex = draftGrp.length;
     draftGrp.push('');

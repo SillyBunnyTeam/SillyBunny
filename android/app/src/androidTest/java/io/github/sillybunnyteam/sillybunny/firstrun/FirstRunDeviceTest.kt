@@ -199,7 +199,7 @@ class FirstRunDeviceTest {
     }
 
     @Test
-    fun theErrorScreenActionsAndTheMoveAsideBeforeARetry() {
+    fun aFailedFreshCloneIsDeletedSoRetryLeavesNoLeftoverFolders() {
         fixture.mode("partial")
         fixture.release()
         val screen = launch()
@@ -207,9 +207,13 @@ class FirstRunDeviceTest {
         assertTrue(FirstRunUi.shown("firstrun_error_install", 15_000))
         assertTrue(FirstRunUi.shown("firstrun_error_lines"))
         assertTrue(FirstRunUi.shown("firstrun_logs_warning"))
-        assertTrue(FirstRunUi.shown("firstrun_repair"))
-        val partial = tree(fixture.paths.checkoutDir)
-        assertEquals(setOf(".git/HEAD", "half.js"), partial.keys)
+        val failed = stage(screen) as FirstRunStage.Failed
+        assertFalse(failed.partialCheckout)
+        assertFalse(failed.hasLeftoverFolders)
+        assertFalse(fixture.paths.checkoutDir.exists())
+        assertTrue(BrokenCheckouts.list(fixture.paths).isEmpty())
+        assertFalse(FirstRunUi.present("firstrun_repair"))
+        assertFalse(FirstRunUi.present("firstrun_leftover_folders"))
 
         // View logs: the last lines and the setup log file; the real system back closes it.
         FirstRunUi.click("firstrun_view_logs")
@@ -219,27 +223,57 @@ class FirstRunDeviceTest {
         val logs = checkNotNull(screen.controller.state.value.logs)
         assertEquals(fixture.setupLogFile.readLines(), logs.setupLog)
         assertTrue(logs.setupLog!!.isNotEmpty())
-        assertEquals((stage(screen) as FirstRunStage.Failed).lines, logs.lastLines)
+        assertEquals(failed.lines, logs.lastLines)
         device.pressBack()
         assertTrue(FirstRunUi.gone("firstrun_logs"))
         assertTrue(FirstRunUi.shown("firstrun_error"))
         assertTrue(stage(screen) is FirstRunStage.Failed)
 
         FirstRunUi.click("firstrun_share_logs")
-        FirstRunUi.click("firstrun_repair")
-        eventually { screen.shares.get() == 1 && screen.repairs.get() == 1 }
+        eventually { screen.shares.get() == 1 }
 
-        // Retry renames the partial checkout aside before install.sh runs again; nothing is deleted.
         fixture.mode("success")
         FirstRunUi.click("firstrun_retry")
         eventually(20_000) { screen.installed.get() == 1 }
-        val broken = BrokenCheckouts.list(fixture.paths).single()
-        assertTrue(BrokenCheckouts.isBrokenCheckoutName(broken.name))
-        assertEquals(partial, tree(broken))
+        assertTrue(BrokenCheckouts.list(fixture.paths).isEmpty())
         assertEquals(listOf("absent", "absent"), fixture.starts())
         assertFalse(File(fixture.paths.checkoutDir, "half.js").exists())
         assertTrue(File(fixture.paths.checkoutDir, "package.json").isFile)
         assertEquals(2, fixture.host.jobs.size)
+    }
+
+    @Test
+    fun theErrorScreenShowsLeftoverFoldersAndMovesAPreExistingPartialCheckoutAside() {
+        val checkout = fixture.paths.checkoutDir
+        File(checkout, ".git").mkdirs()
+        File(checkout, ".git/HEAD").writeText("ref: refs/heads/staging\n")
+        File(checkout, "half.js").writeText("half")
+        val partial = tree(checkout)
+        val preExisting = File(fixture.paths.filesDir, "SillyBunny.broken-20200101T000000Z").apply { mkdirs() }
+
+        fixture.mode("success")
+        fixture.release()
+        val screen = launch()
+        assertTrue(FirstRunUi.shown("firstrun_error_interrupted"))
+        assertTrue(FirstRunUi.shown("firstrun_repair"))
+        assertTrue(FirstRunUi.shown("firstrun_leftover_folders"))
+        val failed = stage(screen) as FirstRunStage.Failed
+        assertTrue(failed.partialCheckout)
+        assertTrue(failed.hasLeftoverFolders)
+
+        FirstRunUi.click("firstrun_repair")
+        FirstRunUi.click("firstrun_leftover_folders")
+        eventually { screen.repairs.get() == 1 && screen.leftovers.get() == 1 }
+
+        FirstRunUi.click("firstrun_retry")
+        eventually(20_000) { screen.installed.get() == 1 }
+        val broken = BrokenCheckouts.list(fixture.paths)
+        assertEquals(2, broken.size)
+        assertEquals(partial, tree(broken.single { it != preExisting }))
+        assertEquals(listOf("absent"), fixture.starts())
+        assertFalse(File(checkout, "half.js").exists())
+        assertTrue(File(checkout, "package.json").isFile)
+        assertEquals(1, fixture.host.jobs.size)
     }
 
     @Test

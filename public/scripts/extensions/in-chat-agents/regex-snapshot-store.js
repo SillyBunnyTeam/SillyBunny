@@ -41,7 +41,7 @@ function getRegexScriptRevisionPayload(script = {}) {
     }, {});
 }
 
-export function getRegexScriptRevision(script = {}) {
+function getRegexScriptRevision(script = {}) {
     return hashString(JSON.stringify(getRegexScriptRevisionPayload(script)));
 }
 
@@ -87,7 +87,7 @@ function buildResolvedLegacyRegexScriptRef(activeAgentIds, legacyScript) {
     return matchingRefs.length === 1 ? matchingRefs[0] : null;
 }
 
-export function migrateLegacyRegexSnapshot(snapshot) {
+function migrateLegacyRegexSnapshot(snapshot) {
     if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot.regexScriptRefs) || !Array.isArray(snapshot.regexScripts)) {
         return { changed: false, snapshot };
     }

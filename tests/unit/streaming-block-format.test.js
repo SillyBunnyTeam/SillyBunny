@@ -230,6 +230,36 @@ describe('the incremental block formatter shows what the whole-message format sh
         }
     });
 
+    test('formats the whole message when markdown_escape_strings contains macros, while keeping static escape strings cached', () => {
+        const originalSubstitute = pipeline.state.substituteParams;
+        let dynamicToken = '###';
+        pipeline.state.substituteParams = text => String(text).replaceAll('{{getvar::esc}}', dynamicToken).replaceAll('<char>', 'Aster');
+        try {
+            pipeline.state.power_user.markdown_escape_strings = '###,~~~';
+            expect(pipeline.getSignature('First.\n\nSecond.')).not.toBeNull();
+
+            pipeline.state.power_user.markdown_escape_strings = '{{getvar::esc}}';
+            expect(pipeline.getSignature('### Heading\n\nSecond paragraph.\n\nThird')).toBeNull();
+
+            pipeline.state.power_user.markdown_escape_strings = '<char>';
+            expect(pipeline.getSignature('Aster **bold**\n\nSecond paragraph.\n\nThird')).toBeNull();
+
+            pipeline.state.power_user.markdown_escape_strings = '{{getvar::esc}}';
+            const formatter = createIncrementalBlockFormatter(
+                (block, hooks) => pipeline.format(block, hooks),
+                { getSignature: pipeline.getSignature },
+            );
+            const firstTick = '### Heading\n\nSecond paragraph.\n\nTail one';
+            expect(pipeline.normalize(formatter.format(firstTick, { isFinal: false }))).toBe(pipeline.normalize(pipeline.format(firstTick)));
+            dynamicToken = 'ZZZ';
+            const secondTick = '### Heading\n\nSecond paragraph.\n\nTail two';
+            expect(pipeline.normalize(formatter.format(secondTick, { isFinal: false }))).toBe(pipeline.normalize(pipeline.format(secondTick)));
+        } finally {
+            pipeline.state.power_user.markdown_escape_strings = '';
+            pipeline.state.substituteParams = originalSubstitute;
+        }
+    });
+
     test('drops formatted blocks when a setting that shapes the output changes during the stream', () => {
         const calls = [];
         const formatter = createIncrementalBlockFormatter(

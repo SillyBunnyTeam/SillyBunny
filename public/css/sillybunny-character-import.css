@@ -47,6 +47,11 @@
     overflow-wrap: anywhere;
 }
 
+/* Keep inline code inside the sources line box so a late web-font swap after the timeout does not shift height. */
+#sb_character_import_panel .sb-import-sources code {
+    line-height: 1;
+}
+
 #sb_character_import_panel .sb-import-summary {
     font-variant-numeric: tabular-nums;
 }

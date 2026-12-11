@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { Buffer } from 'node:buffer';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 import {
+    MAX_CHECKSUMS_BYTES,
     MAX_REDIRECT_HOPS,
+    NO_ASSETS_STAMP_TTL_SECONDS,
     extractSafeTarGz,
     fetchBufferWithLimit,
     parseSha256Sums,
@@ -192,7 +194,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
 
         expect(preamble).toMatch(/^ARG APP_HOME=\/home\/bun\/app$/m);
 
-        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine AS builder$/m);
+        expect(builderStage).toMatch(/^FROM oven\/bun:1\.4\.5-alpine AS builder$/m);
         expect(builderStage).toMatch(/^ARG APP_HOME$/m);
         expect(builderStage).toMatch(/^RUN apk add --no-cache\b[^\n]*\bgcompat\b[^\n]*\bnodejs\b/m);
         expect(builderStage).not.toMatch(/--production\b|--omit(?:=|\s+)dev\b|\bNODE_ENV\s*(?:=|\s)\s*['"]?production\b/);
@@ -211,7 +213,7 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
         expect(builderPostCopy).toContain('node "./scripts/build-frontend-assets.js" --require-terser');
         expect(builderPostCopy).toContain('chown -R bun:bun dist');
 
-        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.4-alpine$/m);
+        expect(runtimeStage).toMatch(/^FROM oven\/bun:1\.4\.5-alpine$/m);
         expect(runtimeStage).toMatch(/^ARG APP_HOME$/m);
         expect(runtimeStage).toContain('ENV NODE_ENV=production');
         expect(runtimeStage).toContain('ENV SILLYBUNNY_DOCKER=1');
@@ -606,7 +608,9 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(first.result).toEqual({ ok: true, seeded: [], skipped: ['no-assets'] });
             expect(first.stderrLines).toEqual([]);
             expect(requestedUrls).toEqual(['/v2.3.0/SHA256SUMS']);
-            expect(fs.readFileSync(noAssetsStamp(repo), 'utf8').trim()).toBe('v2.3.0');
+            const [stampedTag, stampedTs] = fs.readFileSync(noAssetsStamp(repo), 'utf8').trim().split(/\r?\n/);
+            expect(stampedTag).toBe('v2.3.0');
+            expect(stampedTs).toMatch(/^[1-9]\d+$/);
 
             const second = await optionalSeed(repo, baseUrl);
             expect(second.result).toEqual({ ok: true, seeded: [], skipped: ['no-assets'] });
@@ -635,6 +639,55 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(requestedUrls).toHaveLength(3);
         });
 
+        test('an expired, legacy 1-line, or future-dated no-assets stamp retries and seeds late-published assets', async () => {
+            const repo = createReleaseRepo('no-assets-ttl', '2.3.0');
+            const libTar = makeUstarArchive([
+                { name: 'dist/lib/lib.js', content: 'export const late = true;\n' },
+                { name: 'dist/lib/lib.manifest.json', content: JSON.stringify({ schemaVersion: 1 }) },
+            ]);
+            const frontendTar = makeUstarArchive([
+                { name: 'dist/frontend/asset-manifest.json', content: JSON.stringify({ schemaVersion: 2 }) },
+            ]);
+            const sums = `${sha256Hex(libTar)}  sillybunny-prebuilt-lib.tar.gz\n${sha256Hex(frontendTar)}  sillybunny-frontend-assets.tar.gz\n`;
+
+            let published = false;
+            const requestedUrls = [];
+            const baseUrl = await listen((req, res) => {
+                requestedUrls.push(req.url);
+                if (!published) {
+                    res.writeHead(404);
+                    res.end('not found');
+                    return;
+                }
+                const payload = {
+                    '/v2.3.0/SHA256SUMS': sums,
+                    '/v2.3.0/sillybunny-prebuilt-lib.tar.gz': libTar,
+                    '/v2.3.0/sillybunny-frontend-assets.tar.gz': frontendTar,
+                }[req.url];
+                res.writeHead(payload === undefined ? 404 : 200);
+                res.end(payload);
+            });
+
+            fs.mkdirSync(path.join(repo, 'dist'), { recursive: true });
+            fs.writeFileSync(noAssetsStamp(repo), 'v2.3.0\n', 'utf8');
+            const legacyCheck = await optionalSeed(repo, baseUrl, { helpers: NO_HELPER_MODULES });
+            expect(legacyCheck.result).toEqual({ ok: true, seeded: [], skipped: ['no-assets'] });
+            expect(requestedUrls).toEqual(['/v2.3.0/SHA256SUMS']);
+
+            const nowSec = Math.floor(Date.now() / 1000);
+            fs.writeFileSync(noAssetsStamp(repo), `v2.3.0\n${nowSec + 600}\n`, 'utf8');
+            await optionalSeed(repo, baseUrl, { helpers: NO_HELPER_MODULES });
+            expect(requestedUrls).toHaveLength(2);
+
+            published = true;
+            fs.writeFileSync(noAssetsStamp(repo), `v2.3.0\n${nowSec - NO_ASSETS_STAMP_TTL_SECONDS}\n`, 'utf8');
+            const recovered = await optionalSeed(repo, baseUrl, { helpers: NO_HELPER_MODULES });
+            expect(recovered.result).toEqual({ ok: true, seeded: ['prebuiltLib', 'frontendAssets'], skipped: [] });
+            expect(recovered.stderrLines).toEqual([]);
+            expect(fs.existsSync(noAssetsStamp(repo))).toBe(false);
+            expect(fs.readFileSync(path.join(repo, 'dist', 'lib', 'lib.js'), 'utf8')).toBe('export const late = true;\n');
+        });
+
         test('a SHA256SUMS without the tarball lines is remembered too', async () => {
             const repo = createReleaseRepo('no-assets-sums', '2.3.0');
             let requests = 0;
@@ -648,7 +701,9 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(first.result.ok).toBe(true);
             expect(first.result.seeded).toEqual([]);
             expect(first.stderrLines).toEqual([]);
-            expect(fs.readFileSync(noAssetsStamp(repo), 'utf8').trim()).toBe('v2.3.0');
+            const [stampedTag, stampedTs] = fs.readFileSync(noAssetsStamp(repo), 'utf8').trim().split(/\r?\n/);
+            expect(stampedTag).toBe('v2.3.0');
+            expect(stampedTs).toMatch(/^[1-9]\d+$/);
 
             await optionalSeed(repo, baseUrl);
             expect(requests).toBe(1);
@@ -964,17 +1019,19 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
                 expect(body).toHaveLength(128 * 1024);
             });
 
-            test('is refused for SHA256SUMS at its own limit, and nothing is remembered about the release', async () => {
+            test('is refused for SHA256SUMS at its 64 KiB limit, and nothing is remembered about the release', async () => {
                 const stats = { written: 0, clientGone: false };
                 const endless = await startServer((req, res) => streamBody(res, stats));
                 const repo = createReleaseRepo('sums-over-limit', '2.3.0');
 
+                expect(MAX_CHECKSUMS_BYTES).toBe(64 * 1024);
                 const { result, stderrLines } = await seedOptional(repo, endless.url);
 
                 expect(result).toEqual({ ok: true, seeded: [], skipped: ['error'] });
                 expect(stderrLines).toHaveLength(1);
                 expect(stderrLines[0]).toContain('exceeded maximum allowed size');
-                expect(bytesReadFrom(new Error(stderrLines[0]))).toBeLessThanOrEqual(2 * MIB);
+                expect(stderrLines[0]).toContain(`> ${MAX_CHECKSUMS_BYTES})`);
+                expect(bytesReadFrom(new Error(stderrLines[0]))).toBeLessThanOrEqual(MAX_CHECKSUMS_BYTES + MIB);
                 expect(fs.existsSync(path.join(repo, 'dist'))).toBe(false);
                 expect(stats.written).toBeLessThan(40 * MIB);
             });
@@ -1167,11 +1224,263 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(explicitRun.stderrLines[0]).toContain('Failed to seed release assets (v2.6.0)');
         });
 
+        test('incompatible tarballs are not re-downloaded on subsequent optional launches until the checkout or release changes', async () => {
+            const repo = createReleaseRepo('helpers-mismatch-remembered', '2.6.0');
+            const { modules } = makeHelperModules();
+            const incompatibleStampPath = path.join(repo, 'dist', '.release-assets-incompatible.json');
+
+            let activeTarballs = makeTarballs({ libHash: 'f'.repeat(64), frontendHash: 'e'.repeat(64), marker: 'bad' });
+            const requestedUrls = [];
+            const baseUrl = await listen((req, res) => {
+                requestedUrls.push(req.url);
+                const body = {
+                    SHA256SUMS: activeTarballs.sums,
+                    'sillybunny-prebuilt-lib.tar.gz': activeTarballs.libTar,
+                    'sillybunny-frontend-assets.tar.gz': activeTarballs.frontendTar,
+                }[req.url.split('/').pop()];
+                res.writeHead(body === undefined ? 404 : 200);
+                res.end(body);
+            });
+
+            let attestCalls = 0;
+            const verifyAttestation = () => { attestCalls += 1; };
+
+            const first = await seedWith(repo, baseUrl, modules, { verifyAttestation });
+            expect(first.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:mismatch', 'frontendAssets:mismatch'] });
+            expect(first.stderrLines).toHaveLength(2);
+            expect(attestCalls).toBe(2);
+            expect(fs.existsSync(incompatibleStampPath)).toBe(true);
+
+            const requestsAfterFirst = requestedUrls.length;
+            const second = await seedWith(repo, baseUrl, modules, { verifyAttestation });
+            expect(second.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:mismatch', 'frontendAssets:mismatch'] });
+            expect(second.stderrLines).toEqual([]);
+            expect(requestedUrls).toHaveLength(requestsAfterFirst);
+            expect(attestCalls).toBe(2);
+
+            const expiredStamp = JSON.parse(fs.readFileSync(incompatibleStampPath, 'utf8'));
+            const staleSec = Math.floor(Date.now() / 1000) - NO_ASSETS_STAMP_TTL_SECONDS;
+            expiredStamp.targets.prebuiltLib.recordedAtSec = staleSec;
+            expiredStamp.targets.frontendAssets.recordedAtSec = staleSec;
+            fs.writeFileSync(incompatibleStampPath, `${JSON.stringify(expiredStamp, null, 2)}\n`, 'utf8');
+
+            const afterTtlUnchanged = await seedWith(repo, baseUrl, modules, { verifyAttestation });
+            expect(afterTtlUnchanged.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:mismatch', 'frontendAssets:mismatch'] });
+            expect(afterTtlUnchanged.stderrLines).toEqual([]);
+            expect(requestedUrls.slice(requestsAfterFirst)).toEqual(['/v2.6.0/SHA256SUMS']);
+            expect(attestCalls).toBe(2);
+
+            const refreshedStamp = JSON.parse(fs.readFileSync(incompatibleStampPath, 'utf8'));
+            expect(refreshedStamp.targets.prebuiltLib.recordedAtSec).toBeGreaterThan(staleSec);
+            expect(refreshedStamp.targets.frontendAssets.recordedAtSec).toBeGreaterThan(staleSec);
+            const requestsAfterRefresh = requestedUrls.length;
+            const afterRefresh = await seedWith(repo, baseUrl, modules, { verifyAttestation });
+            expect(afterRefresh.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:mismatch', 'frontendAssets:mismatch'] });
+            expect(requestedUrls).toHaveLength(requestsAfterRefresh);
+
+            const matchingLibHash = modules.prebuiltLib.computePublicLibInputsHash({ rootDir: repo });
+            const matchingFrontendHash = modules.frontendAssets.computeFrontendInputsHash({ repoRoot: repo });
+            activeTarballs = makeTarballs({ libHash: matchingLibHash, frontendHash: matchingFrontendHash, marker: 'fixed' });
+            refreshedStamp.targets.prebuiltLib.recordedAtSec = staleSec;
+            refreshedStamp.targets.frontendAssets.recordedAtSec = staleSec;
+            fs.writeFileSync(incompatibleStampPath, `${JSON.stringify(refreshedStamp, null, 2)}\n`, 'utf8');
+
+            const afterReleaseFix = await seedWith(repo, baseUrl, modules, { verifyAttestation });
+            expect(afterReleaseFix.result).toEqual({ ok: true, seeded: ['prebuiltLib', 'frontendAssets'], skipped: [] });
+            expect(afterReleaseFix.stderrLines).toEqual([]);
+            expect(attestCalls).toBe(4);
+            expect(fs.existsSync(incompatibleStampPath)).toBe(false);
+            expect(fs.readFileSync(path.join(repo, 'dist', 'lib', 'lib.js'), 'utf8')).toContain('marker = \'fixed\'');
+        });
+
+        test('a stale mismatch entry is evicted when SHA256SUMS publishes a new SHA that fails transiently, and a published checksum clears no-assets', async () => {
+            const repo = createReleaseRepo('helpers-mismatch-evict-on-new-sha', '2.6.0');
+            const { modules } = makeHelperModules();
+            const incompatibleStampPath = path.join(repo, 'dist', '.release-assets-incompatible.json');
+            const noAssetsPath = path.join(repo, 'dist', '.release-assets-none');
+            const matchingLibHash = modules.prebuiltLib.computePublicLibInputsHash({ rootDir: repo });
+            const matchingFrontendHash = modules.frontendAssets.computeFrontendInputsHash({ repoRoot: repo });
+
+            const badFrontend = makeTarballs({ libHash: matchingLibHash, frontendHash: 'e'.repeat(64), marker: 'bad' });
+            const goodAll = makeTarballs({ libHash: matchingLibHash, frontendHash: matchingFrontendHash, marker: 'good' });
+            let phase = 'phase1';
+            const baseUrl = await listen((req, res) => {
+                const name = req.url.split('/').pop();
+                if (phase === 'phase1') {
+                    if (name === 'SHA256SUMS') {
+                        res.writeHead(200);
+                        res.end(`${sha256Hex(badFrontend.frontendTar)}  sillybunny-frontend-assets.tar.gz\n`);
+                        return;
+                    }
+                    if (name === 'sillybunny-frontend-assets.tar.gz') {
+                        res.writeHead(200);
+                        res.end(badFrontend.frontendTar);
+                        return;
+                    }
+                    res.writeHead(404);
+                    res.end();
+                    return;
+                }
+                if (phase === 'phase2') {
+                    if (name === 'SHA256SUMS') {
+                        res.writeHead(200);
+                        res.end(goodAll.sums);
+                        return;
+                    }
+                    if (name === 'sillybunny-prebuilt-lib.tar.gz') {
+                        res.writeHead(200);
+                        res.end(goodAll.libTar);
+                        return;
+                    }
+                    if (name === 'sillybunny-frontend-assets.tar.gz') {
+                        res.writeHead(503);
+                        res.end('transient error');
+                        return;
+                    }
+                    res.writeHead(404);
+                    res.end();
+                    return;
+                }
+                const body = {
+                    SHA256SUMS: goodAll.sums,
+                    'sillybunny-prebuilt-lib.tar.gz': goodAll.libTar,
+                    'sillybunny-frontend-assets.tar.gz': goodAll.frontendTar,
+                }[name];
+                res.writeHead(body === undefined ? 404 : 200);
+                res.end(body);
+            });
+
+            const run1 = await seedWith(repo, baseUrl, modules);
+            expect(run1.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:missing-checksum', 'frontendAssets:mismatch'] });
+            expect(fs.existsSync(incompatibleStampPath)).toBe(true);
+
+            fs.writeFileSync(noAssetsPath, `v2.6.0\n${Math.floor(Date.now() / 1000)}\n`, 'utf8');
+            phase = 'phase2';
+            const explicitRun2 = await seedWith(repo, baseUrl, modules, { optional: false });
+            expect(explicitRun2.result.ok).toBe(false);
+            expect(fs.existsSync(noAssetsPath)).toBe(false);
+            expect(fs.existsSync(incompatibleStampPath)).toBe(false);
+
+            phase = 'phase1';
+            fs.rmSync(path.join(repo, 'dist', 'lib'), { recursive: true, force: true });
+            const reSeedMismatch = await seedWith(repo, baseUrl, modules);
+            expect(reSeedMismatch.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:missing-checksum', 'frontendAssets:mismatch'] });
+            expect(fs.existsSync(incompatibleStampPath)).toBe(true);
+
+            phase = 'phase2';
+            const run2 = await seedWith(repo, baseUrl, modules);
+            expect(run2.result).toEqual({ ok: true, seeded: ['prebuiltLib'], skipped: ['error'] });
+            expect(fs.existsSync(incompatibleStampPath)).toBe(false);
+
+            phase = 'phase3';
+            const run3 = await seedWith(repo, baseUrl, modules);
+            expect(run3.result).toEqual({ ok: true, seeded: ['frontendAssets'], skipped: [] });
+            expect(fs.readFileSync(path.join(repo, 'dist', 'frontend', 'app-0123456789ab.js'), 'utf8')).toContain('marker = \'good\'');
+        });
+
+        test('a checkout input change retries immediately without waiting for the mismatch TTL', async () => {
+            const repo = createReleaseRepo('helpers-mismatch-input-change', '2.6.0');
+            const { modules } = makeHelperModules();
+            const originalPkg = fs.readFileSync(path.join(repo, 'package.json'), 'utf8');
+            const expectedLibHash = modules.prebuiltLib.computePublicLibInputsHash({ rootDir: repo });
+            const expectedFrontendHash = modules.frontendAssets.computeFrontendInputsHash({ repoRoot: repo });
+            const requestedUrls = [];
+            const baseUrl = await serveTarballs(makeTarballs({ libHash: expectedLibHash, frontendHash: expectedFrontendHash, marker: 'clean' }), requestedUrls);
+
+            fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'sillybunny', version: '2.6.0', localEdit: true }));
+            const mismatchRun = await seedWith(repo, baseUrl, modules);
+            expect(mismatchRun.result).toEqual({ ok: true, seeded: [], skipped: ['prebuiltLib:mismatch', 'frontendAssets:mismatch'] });
+            expect(fs.existsSync(path.join(repo, 'dist', '.release-assets-incompatible.json'))).toBe(true);
+
+            fs.writeFileSync(path.join(repo, 'package.json'), originalPkg);
+            const recoveredRun = await seedWith(repo, baseUrl, modules);
+            expect(recoveredRun.result).toEqual({ ok: true, seeded: ['prebuiltLib', 'frontendAssets'], skipped: [] });
+            expect(recoveredRun.stderrLines).toEqual([]);
+            expect(fs.existsSync(path.join(repo, 'dist', '.release-assets-incompatible.json'))).toBe(false);
+            expect(fs.readFileSync(path.join(repo, 'dist', 'lib', 'lib.js'), 'utf8')).toContain('marker = \'clean\'');
+        });
+
+        test('stale crash-leftover extract temp directories are swept during extraction and already-fresh launches', async () => {
+            const repo = createReleaseRepo('stale-temp-cleanup', '2.6.0');
+            const distDir = path.join(repo, 'dist');
+            const libDir = path.join(distDir, 'lib');
+            const frontendDir = path.join(distDir, 'frontend');
+            fs.mkdirSync(distDir, { recursive: true });
+
+            const deadSeedDir = path.join(distDir, '.lib.seed-99999999-deadbeef.tmp');
+            const deadPrevDir = path.join(distDir, '.lib.prev-99999999-cafebabe.tmp');
+            const agedLiveDir = path.join(distDir, `.lib.prev-${process.pid}-11223344.tmp`);
+            const recentLiveDir = path.join(distDir, `.lib.seed-${process.pid}-55667788.tmp`);
+            const unrelatedFile = path.join(distDir, '.lib.prev-99999999-aabbccdd.tmp');
+            const linkTarget = path.join(repo, 'outside-link-target');
+            const linkedOrphan = path.join(distDir, '.lib.prev-99999999-12345678.tmp');
+            for (const dir of [deadSeedDir, deadPrevDir, agedLiveDir, recentLiveDir, linkTarget]) {
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(path.join(dir, 'stale.txt'), 'leftover\n');
+            }
+            const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+            fs.utimesSync(agedLiveDir, thirtyMinutesAgo, thirtyMinutesAgo);
+            fs.writeFileSync(unrelatedFile, 'not a dir\n');
+            fs.symlinkSync(linkTarget, linkedOrphan, process.platform === 'win32' ? 'junction' : 'dir');
+
+            const libTar = makeUstarArchive([
+                { name: 'dist/lib/lib.js', content: 'export const ok = 1;\n' },
+                { name: 'dist/lib/lib.manifest.json', content: JSON.stringify({ schemaVersion: 1 }) },
+            ]);
+            extractSafeTarGz(libTar, { expectedPrefix: 'dist/lib', destDir: libDir });
+
+            expect(fs.existsSync(deadSeedDir)).toBe(false);
+            expect(fs.existsSync(deadPrevDir)).toBe(false);
+            expect(fs.existsSync(agedLiveDir)).toBe(false);
+            expect(fs.existsSync(recentLiveDir)).toBe(true);
+            expect(fs.existsSync(unrelatedFile)).toBe(true);
+            expect(fs.existsSync(linkedOrphan)).toBe(true);
+            expect(fs.existsSync(path.join(linkTarget, 'stale.txt'))).toBe(true);
+
+            const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+            fs.utimesSync(libDir, twoHoursAgo, twoHoursAgo);
+            let backupMtimeMs = 0;
+            const originalRenameSync = fs.renameSync;
+            const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+                originalRenameSync(from, to);
+                if (from === libDir) {
+                    backupMtimeMs = fs.lstatSync(to).mtimeMs;
+                }
+            });
+            try {
+                extractSafeTarGz(libTar, { expectedPrefix: 'dist/lib', destDir: libDir });
+            } finally {
+                renameSpy.mockRestore();
+            }
+            expect(Date.now() - backupMtimeMs).toBeLessThan(60_000);
+
+            fs.mkdirSync(frontendDir, { recursive: true });
+            fs.writeFileSync(path.join(frontendDir, 'asset-manifest.json'), JSON.stringify({ schemaVersion: 2 }));
+            fs.writeFileSync(path.join(distDir, '.release-assets-head'), `${git(repo, 'rev-parse', 'HEAD')}\n`);
+            const postSwapOrphan = path.join(distDir, '.frontend.prev-99999999-feedface.tmp');
+            fs.mkdirSync(postSwapOrphan, { recursive: true });
+            fs.writeFileSync(path.join(postSwapOrphan, 'old.js'), 'old\n');
+
+            const freshRun = await seedReleaseAssets({
+                repoDir: repo,
+                tag: 'v2.6.0',
+                optional: true,
+                helpers: NO_HELPER_MODULES,
+                verifyAttestation: PASS_TEST_ATTESTATION,
+                env: makeGitEnv(),
+                stdout: () => {},
+                stderr: () => {},
+            });
+            expect(freshRun).toEqual({ ok: true, seeded: [], skipped: ['already-fresh'] });
+            expect(fs.existsSync(postSwapOrphan)).toBe(false);
+        });
+
         test('a tarball that fits is installed even when the other one does not', async () => {
             const repo = createReleaseRepo('helpers-partial', '2.6.0');
             const { modules, stampCalls } = makeHelperModules();
             const libHash = modules.prebuiltLib.computePublicLibInputsHash({ rootDir: repo });
-            const baseUrl = await serveTarballs(makeTarballs({ libHash, frontendHash: 'e'.repeat(64) }), []);
+            const requestedUrls = [];
+            const baseUrl = await serveTarballs(makeTarballs({ libHash, frontendHash: 'e'.repeat(64) }), requestedUrls);
 
             const { result, stderrLines } = await seedWith(repo, baseUrl, modules);
             expect(result).toEqual({ ok: true, seeded: ['prebuiltLib'], skipped: ['frontendAssets:mismatch'] });
@@ -1180,6 +1489,12 @@ describe('release tarball seeder, Dockerfile layer caching, and direct Docker in
             expect(fs.existsSync(path.join(repo, 'dist', 'frontend'))).toBe(false);
             expect(fs.existsSync(path.join(repo, 'dist', '.release-assets-head'))).toBe(false);
             expect(stampCalls).toEqual([]);
+
+            const requestsAfterFirst = requestedUrls.length;
+            const second = await seedWith(repo, baseUrl, modules);
+            expect(second.result).toEqual({ ok: true, seeded: [], skipped: ['frontendAssets:mismatch'] });
+            expect(second.stderrLines).toEqual([]);
+            expect(requestedUrls).toHaveLength(requestsAfterFirst);
         });
 
         test('a helper module that lacks its functions counts as absent', async () => {
@@ -1369,6 +1684,62 @@ export function writeFrontendInputsStamp(hash, { distRoot }) {
             expect(fs.existsSync(marker)).toBe(false);
             expect(requestedUrls).toEqual(['/v2.4.0/SHA256SUMS']);
         });
+
+        test.each(updaterKinds)('self-update.%s re-runs the seeder on legacy 1-line, future-dated, and expired .release-assets-none stamps', async (kind) => {
+            const cloneDir = createReleaseClone(`release-clone-ttl-${kind}`, '2.4.0');
+            const libTar = makeUstarArchive([
+                { name: 'dist/lib/lib.js', content: 'export const late = 1;\n' },
+                { name: 'dist/lib/lib.manifest.json', content: JSON.stringify({ schemaVersion: 1 }) },
+            ]);
+            const frontendTar = makeUstarArchive([
+                { name: 'dist/frontend/asset-manifest.json', content: JSON.stringify({ schemaVersion: 2 }) },
+            ]);
+            const sums = `${sha256Hex(libTar)}  sillybunny-prebuilt-lib.tar.gz\n${sha256Hex(frontendTar)}  sillybunny-frontend-assets.tar.gz\n`;
+
+            let published = false;
+            const requestedUrls = [];
+            const baseUrl = await listen((req, res) => {
+                requestedUrls.push(req.url);
+                if (!published) {
+                    res.writeHead(404);
+                    res.end('not found');
+                    return;
+                }
+                const payload = {
+                    '/v2.4.0/SHA256SUMS': sums,
+                    '/v2.4.0/sillybunny-prebuilt-lib.tar.gz': libTar,
+                    '/v2.4.0/sillybunny-frontend-assets.tar.gz': frontendTar,
+                }[req.url];
+                res.writeHead(payload === undefined ? 404 : 200);
+                res.end(payload);
+            });
+
+            const stampPath = path.join(cloneDir, 'dist', '.release-assets-none');
+            const first = await runUpdater(kind, cloneDir, baseUrl);
+            expect(first.status).toBe(0);
+            expect(first.stderr).toBe('');
+            expect(requestedUrls).toEqual(['/v2.4.0/SHA256SUMS']);
+
+            fs.writeFileSync(stampPath, 'v2.4.0\n', 'utf8');
+            expect((await runUpdater(kind, cloneDir, baseUrl)).status).toBe(0);
+            expect(requestedUrls).toHaveLength(2);
+
+            const nowSec = Math.floor(Date.now() / 1000);
+            fs.writeFileSync(stampPath, `v2.4.0\n${nowSec + 600}\n`, 'utf8');
+            expect((await runUpdater(kind, cloneDir, baseUrl)).status).toBe(0);
+            expect(requestedUrls).toHaveLength(3);
+
+            published = true;
+            const expiredSec = nowSec - NO_ASSETS_STAMP_TTL_SECONDS;
+            fs.writeFileSync(stampPath, `v2.4.0\n${expiredSec}\n`, 'utf8');
+
+            const recovered = await runUpdater(kind, cloneDir, baseUrl);
+            expect(recovered.status).toBe(0);
+            expect(recovered.stderr).toBe('');
+            expect(recovered.stdout).toContain('Seeded release asset sillybunny-prebuilt-lib.tar.gz (v2.4.0).');
+            expect(fs.existsSync(stampPath)).toBe(false);
+            expect(fs.existsSync(path.join(cloneDir, 'dist', 'lib', 'lib.js'))).toBe(true);
+        }, 20_000);
 
         describe.each(updaterKinds)('self-update.%s with helper modules in src/', (kind) => {
             const hashOf = (cloneDir, prefix) => sha256Hex(`${prefix}${fs.readFileSync(path.join(cloneDir, 'package.json'), 'utf8')}`);

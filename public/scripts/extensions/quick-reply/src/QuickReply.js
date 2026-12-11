@@ -1830,16 +1830,18 @@ export class QuickReply {
             this.editorExecuteErrors.classList.add('qr--hasErrors');
             this.editorExecuteProgress.classList.add('qr--error');
             this.editorExecuteProgress.classList.remove('qr--paused');
+            // SillyBunny: build error nodes with textContent so command error text cannot inject HTML.
+            const messageDiv = document.createElement('div');
+            messageDiv.textContent = ex?.message ?? '';
             if (ex instanceof SlashCommandParserError) {
-                this.editorExecuteErrors.innerHTML = `
-                    <div>${ex.message}</div>
-                    <div>Line: ${ex.line} Column: ${ex.column}</div>
-                    <pre style="text-align:left;">${ex.hint}</pre>
-                `;
+                const locationDiv = document.createElement('div');
+                locationDiv.textContent = `Line: ${ex.line} Column: ${ex.column}`;
+                const hintPre = document.createElement('pre');
+                hintPre.style.textAlign = 'left';
+                hintPre.textContent = ex.hint ?? '';
+                this.editorExecuteErrors.replaceChildren(messageDiv, locationDiv, hintPre);
             } else {
-                this.editorExecuteErrors.innerHTML = `
-                    <div>${ex.message}</div>
-                `;
+                this.editorExecuteErrors.replaceChildren(messageDiv);
             }
         }
         if (noSyntax) {
