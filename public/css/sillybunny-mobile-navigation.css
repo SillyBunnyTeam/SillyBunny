@@ -197,6 +197,10 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld :is(#send_b
 
 html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld :is(#options_button, #leftSendForm > div, #rightSendForm > div):not(#sb-specificity) {
     border-radius: var(--sb-composer-button-radius, var(--sb-radius-control)) !important;
+}
+
+/* Not while the button has focus: this rule outranks the ring that `sillybunny-theme.css` gives these buttons, also `!important`. */
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld :is(#options_button, #leftSendForm > div, #rightSendForm > div):not(#sb-specificity, :focus-visible) {
     box-shadow: none !important;
 }
 

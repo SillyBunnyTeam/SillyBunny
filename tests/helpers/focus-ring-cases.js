@@ -59,4 +59,10 @@ export const SEEDED = [
     { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
     // K-11
     { surface: 'dialog.dialog.quick-reply-transfer', checks: [{ selector: '.popup-button-custom', name: 'dialog button', viewports: ['390x844'] }] },
+    // K-11: the composer's buttons keep a ring on a phone, where a reset gives them `box-shadow: none !important`.
+    { surface: 'chat.composer.roleplay', state: 'bottom-bar-hidden', checks: [
+        { selector: '#options_button', name: 'chat actions button', viewports: ['390x844'] },
+        { selector: '#extensionsMenuButton', name: 'extensions button', viewports: ['390x844'] },
+        { selector: '#qig-input-btn', name: 'generate image button', viewports: ['390x844'] },
+    ] },
 ];
