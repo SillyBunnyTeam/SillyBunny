@@ -47,6 +47,57 @@ describe('group chat greetings QoL', () => {
         expect(timeline.indexOf('save')).toBeLessThan(timeline.indexOf('received'));
     });
 
+    test('emits CHARACTER_FIRST_MESSAGE_SELECTED once for the greeting a fresh group chat starts with, and saves the output a listener sets', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].data = { alternate_greetings: ['Alt from Alice.'] };
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, async (args) => {
+            received.push({ keys: Object.keys(args).sort(), input: args.input, output: args.output, avatar: args.character.avatar });
+            await new Promise(resolve => setTimeout(resolve, 0));
+            args.output = 'Greeting from an extension.';
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(received).toEqual([{ keys: ['character', 'input', 'output'], input: 'Hello from Alice.', output: '', avatar: 'alice.png' }]);
+        // The text is also the first swipe, so swiping away from the greeting and back shows it again.
+        expect(sandbox.saves[0].chat[1]).toMatchObject({
+            name: 'Alice',
+            mes: 'Greeting from an extension.',
+            swipe_id: 0,
+            swipes: ['Greeting from an extension.', 'Alt from Alice.'],
+        });
+        expect(sandbox.state.chat[0].mes).toBe('Greeting from an extension.');
+    });
+
+    test('keeps the member greeting when a listener leaves output empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, () => {});
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Alice', mes: 'Hello from Alice.' });
+    });
+
+    test('Add New Greeting emits the event for the picked member and uses the output of a listener', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push({ input: args.input, avatar: args.character.avatar });
+            args.output = 'Group greeting for Bob.';
+        });
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const beforeLength = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(received).toEqual([{ input: 'Hello from Bob.', avatar: 'bob.png' }]);
+        expect(sandbox.state.chat).toHaveLength(beforeLength + 1);
+        expect(sandbox.state.chat.at(-1)).toMatchObject({ name: 'Bob', original_avatar: 'bob.png', mes: 'Group greeting for Bob.' });
+        expect(sandbox.saves.at(-1).chat.at(-1).mes).toBe('Group greeting for Bob.');
+    });
+
     test('starts new group branches with fresh integrity metadata', async () => {
         const sandbox = await createGroupChatsRuntime();
         const callOrder = [];

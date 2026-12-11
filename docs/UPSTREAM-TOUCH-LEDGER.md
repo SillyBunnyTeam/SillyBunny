@@ -833,15 +833,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and member greeting before the first save]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
+| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and member greeting before the first save; `applyFirstMessageSelectedEvent`]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
 | Area | Chat lifecycle and mobile shell. |
 | Divergence reason | The Start new chat menu already flushes saves and clears the chat, so the group branch creator must not run a second navigation-save guard that can abort and repaint the chat. New group branches need fresh integrity metadata, a member greeting before the first save, and a greeting action beside Speak Now. |
 | Target seam | `none yet`: group chat branch creation lives in the upstream-origin chat modules. |
-| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save; first-message events follow the chat-changed event. Add New Greeting stays in the group speaker control row. |
-| Protecting tests | `tests/group-chat-greetings-qol.test.js`; `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
-| Validation | 2026-06-23: `node --check public/scripts/group-chats.js`, the three unit suites, `npm run lint`, `git diff --check`. |
+| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `applyFirstMessageSelectedEvent` emits `CHARACTER_FIRST_MESSAGE_SELECTED` once for it, and a non-empty `output` replaces the text and the first swipe. Add New Greeting stays in the speaker row and emits too. Message events follow the chat-changed event. |
+| Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
+| Validation | 2026-12-11: `tests/group-chat-greetings-qol.test.js`, root and `tests/` lint, unit suite. |
 | Rollback path | Revert the state-based fresh-chat detection, the option plumbing and the `newlyCreated` load hint to restore the earlier `createNewGroupChat(groupId)` path. |
-| Last reviewed | 2026-06-23, group chat greeting initialisation fix. |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/sillybunny-tabs.js` - shell chat controls, menu layout and character drawer (fork seam reference)

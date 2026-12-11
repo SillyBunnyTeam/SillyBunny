@@ -664,12 +664,32 @@ async function emitGroupGreetingMessageEvents(messageId) {
     await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, messageId, 'first_message');
 }
 
-function addFreshGroupGreeting(group) {
+/**
+ * Lets extensions replace the text of a group greeting through CHARACTER_FIRST_MESSAGE_SELECTED, as upstream does for the
+ * first message of a group chat.
+ * SillyBunny: upstream emits it once for every member; a group chat here starts with one greeting, so it is emitted once for
+ * the member whose greeting is used. The text also replaces the first swipe, so swiping back to it shows the same text.
+ * @param {object} message The greeting built by buildGroupGreetingMessage
+ * @param {string} avatarId Avatar of the member that the greeting belongs to
+ */
+async function applyFirstMessageSelectedEvent(message, avatarId) {
+    const eventArgs = { input: message.mes, output: '', character: characters[getCharacterIdByAvatar(avatarId)] };
+    await eventSource.emit(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, eventArgs);
+    if (eventArgs.output) {
+        message.mes = eventArgs.output;
+        if (Array.isArray(message.swipes)) {
+            message.swipes[0] = eventArgs.output;
+        }
+    }
+}
+
+async function addFreshGroupGreeting(group) {
     const greeting = getGroupGreetingMember(group, selectedGroupSpeakerAvatar);
     if (!greeting) {
         return -1;
     }
 
+    await applyFirstMessageSelectedEvent(greeting.message, greeting.avatarId);
     const messageId = chat.length;
     chat.push(greeting.message);
     return messageId;
@@ -695,6 +715,7 @@ async function addSelectedGroupGreeting() {
         return;
     }
 
+    await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
     const messageId = chat.length;
     chat.push(message);
     await saveGroupChat(selected_group, false);
@@ -1167,7 +1188,7 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
     if (group && Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
         chatElement.find('.mes').remove();
-        freshGroupGreetingMessageId = addFreshGroupGreeting(group);
+        freshGroupGreetingMessageId = await addFreshGroupGreeting(group);
         metadata.tainted = true;
         updateChatMetadata(metadata, true);
         const savedFreshGroupChat = await saveGroupChat(groupId, false);
