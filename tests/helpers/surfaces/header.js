@@ -462,6 +462,8 @@ export const surfaces = [
         owner: 'A',
         title: 'Side panel header (Author\'s Note)',
         root: '.sb-side-panel[data-sb-side-panel-id="floatingPrompt"] .sb-side-panel__header',
+        // Opening moves the focus into the panel (its note field), which is beside the header: the keyboard acts on the whole panel.
+        keyboardRoot: '.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]',
         ready: ['.sb-side-panel[data-sb-side-panel-id="floatingPrompt"] .sb-side-panel__title', '.sb-side-panel[data-sb-side-panel-id="floatingPrompt"] .sb-side-panel__close'],
         overlay: true,
         open: page => openSidePanelById(page, { id: 'floatingPrompt', trigger: '#option_toggle_AN' }),

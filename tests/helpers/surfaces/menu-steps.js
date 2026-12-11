@@ -6,6 +6,7 @@
  * is set at once, so `:not([hidden])` never matches a sheet that is on its way out.
  */
 
+import { applyFolderOps, getPersonaFolders, parseFolderOps, withPersonaFolders } from '../../../public/scripts/sillybunny-conversation/folder-model.js';
 import { alternatingMessages, seedConversation } from '../conversation-seed.js';
 import { FIXTURES } from './fixture-data.js';
 import { openPersonaEditorEntry } from './panel-steps.js';
@@ -211,9 +212,9 @@ export const AUDIT_FOLDERS = Object.freeze([
 /**
  * Gives the page of the audit persona two folders and files the audit conversation in the first. The folders are the
  * page's own: the answer of `/folders/get` is replaced for this page, so the account that every surface of a run shares
- * keeps none, and the page reads the file again at once. Run it after `openAuditConversation()`. A surface that goes on to
- * change a folder would send the change to the real route, which does not know these folders. `alsoInFirstFolder` lists the ids of
- * other conversations to file in the first folder.
+ * keeps none, and the page reads the file again at once. Run it after `openAuditConversation()`. A change of a folder is answered by this
+ * file as the server would answer it, so a surface that changes a folder sees the change on the next read. `alsoInFirstFolder` lists the
+ * ids of other conversations to file in the first folder.
  */
 export async function showAuditConversationFolders(page, { alsoInFirstFolder = [] } = {}) {
     const { personaId, conversationId } = await page.evaluate(async (avatar) => {
@@ -228,8 +229,15 @@ export async function showAuditConversationFolders(page, { alsoInFirstFolder = [
         return { personaId, conversationId: conversation.id };
     }, FIXTURES.character.avatar);
     const members = Object.fromEntries([conversationId, ...alsoInFirstFolder].map(id => [id, AUDIT_FOLDERS[0].id]));
-    const file = { version: 1, personas: { [personaId]: { folders: AUDIT_FOLDERS, members } } };
+    let file = { version: 1, personas: { [personaId]: { folders: AUDIT_FOLDERS, members } } };
     await page.route('**/api/sillybunny-conversation/folders/get', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(file) }));
+    // A change of the folders (a row that a key moves into another section) is answered as the server answers it, and the next read has it: with
+    // a fixed read the page would put the row back where it was, and a move could not be seen.
+    await page.route('**/api/sillybunny-conversation/folders/update', async (route) => {
+        const { personaId: persona, ops } = route.request().postDataJSON();
+        file = withPersonaFolders(file, persona, applyFolderOps(getPersonaFolders(file, persona), parseFolderOps(ops)));
+        await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ folders: getPersonaFolders(file, persona) }) });
+    });
     await page.evaluate(async () => {
         const { conversationFolders } = await import('/scripts/sillybunny-conversation/conversation-folders-browser.js');
         await conversationFolders.refresh();

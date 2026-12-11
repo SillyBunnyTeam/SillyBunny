@@ -50,6 +50,8 @@ export function installKeyboardProbe() {
     const FORM_VALUE = 'select, textarea, input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="file"], [type="image"], [type="text"], [type="search"], :not([type])), [role="slider"], [role="spinbutton"], [role="radio"], [contenteditable=""], [contenteditable="true"]';
     const GROUP_ROLES = '[role="tablist"], [role="radiogroup"], [role="menu"], [role="listbox"], [role="toolbar"], [role="grid"], [role="tree"], [role="group"]';
     const SENTINEL = 'data-kbp-sentinel';
+    /** The grips that a pointer drags a row by, inside a sortable list. */
+    const GRIPS = '.ui-sortable-handle, .drag-handle, [class*="drag-handle"], [data-sb-drag-handle], .ui-sortable [class*="grip"], [class*="sortable"] [class*="grip"], .ui-sortable .fa-grip-lines, .ui-sortable .fa-grip-vertical';
     /** Class names that say what state a control is in, which a description of the control must not carry. */
     const STATE_CLASS = /^(?:ui-|jq|select2-hidden|is-|has-|active$|selected$|open$|opened$|closed$|visible$|hidden$|focus|hover|checked$|disabled$|current$|expanded$|collapsed$|loading$|dragging$|pressed$|ready$)/;
 
@@ -132,6 +134,10 @@ export function installKeyboardProbe() {
         }
         const style = getComputedStyle(element);
         if (style.visibility === 'hidden' || style.visibility === 'collapse') {
+            return false;
+        }
+        // A control that sets its own `visibility: visible` inside a page that is hidden (`content-visibility`, a closed shell page) has boxes and is not drawn.
+        if (typeof element.checkVisibility === 'function' && !element.checkVisibility()) {
             return false;
         }
         const box = element.getBoundingClientRect();
@@ -432,16 +438,26 @@ export function installKeyboardProbe() {
             const members = unreachedIds.filter(other => !assigned.has(other) && container.contains(els[other]));
             members.forEach(member => assigned.add(member));
             // A row and the controls inside it are stops of one list, and the arrow keys act on the row, not on a button in it: the three nearest stops are tried.
-            groups.push({ anchor: reg(anchor), anchors: ranked.filter(stop => container.contains(stop)).slice(0, 3).map(stop => reg(stop)), container: reg(container), members, anchorSel: pathOf(anchor) });
+            // The first anchor of the kind of the control (the grip of another row, for a grip): a roving list moves between its own handles, and
+            // the label field of the same row, which is nearer in the tree, does not use the arrow keys for that.
+            const inContainer = ranked.filter(stop => container.contains(stop));
+            const alike = inContainer.filter(stop => sameKind(stop, element)).slice(0, 1);
+            const anchors = [...new Set([...alike, ...inContainer.slice(0, 3)])];
+            groups.push({ anchor: reg(anchor), anchors: anchors.map(stop => reg(stop)), container: reg(container), members, anchorSel: pathOf(anchor) });
         }
         return groups;
     };
     /** The ids of `ids` that sit inside an element of `holderIds` (not the element itself). */
     kb.insideAny = (ids, holderIds) => ids.filter(id => holderIds.some(holder => holder !== id && els[holder]?.contains(els[id])));
-    /** Visually hidden native controls whose row holds a reached stop: the row's visible control stands in for them. */
+    /**
+     * Visually hidden native controls whose row holds a reached stop: the row's visible control stands in for them. The check box of a list in
+     * selection mode is the same: it is a pointer target of the toggle that its row's own control (a cell, a row) answers to Return and Space,
+     * and `tabindex="-1"` keeps it from being a second stop of one toggle. A grip is the pointer target of a move that the row's own keys make
+     * (Alt+Down and Alt+Up); the drag check judges those keys on the row, and a grip with no route is a gap there.
+     */
     kb.proxied = (ids, reachedIds) => ids.filter(id => {
         const element = els[id];
-        if (!hiddenInput(element)) {
+        if (!hiddenInput(element) && !element.matches(`.sb-selection-check, ${GRIPS}`)) {
             return false;
         }
         let node = element.parentElement;
@@ -452,6 +468,25 @@ export function installKeyboardProbe() {
         }
         return false;
     });
+    /**
+     * The item of a transcript that each control is in: pairs of a control id and the id of its item, for the controls that sit inside one. The transcript is one Tab stop; a message's own buttons are reached by Tab once the message has the focus, and by its menu.
+     */
+    kb.transcriptItemsOf = ids => ids.flatMap(id => {
+        // An item is a direct child of the `feed` or `log` that holds the transcript: a message (`article`) or a line between messages (`group`).
+        let item = els[id];
+        while (item?.parentElement && !['feed', 'log'].includes(item.parentElement.getAttribute('role') ?? '')) {
+            item = item.parentElement;
+        }
+        return item?.parentElement && item !== els[id] && kb.root.contains(item) ? [[id, reg(item)]] : [];
+    });
+    /** The id of the control that has the focus when it is inside the item (and is not the item), else null. */
+    kb.focusWithin = itemId => {
+        const active = document.activeElement;
+        return active && active !== els[itemId] && els[itemId]?.contains(active) ? reg(active) : null;
+    };
+    /** The labels of the rows of an open action menu, sheet or popover. */
+    kb.menuLabels = () => [...document.querySelectorAll('.sb-action-menu [role^="menuitem"], .sb-action-popover button, .sb-action-sheet button')]
+        .filter(isVisible).map(item => nameOf(item).toLowerCase()).filter(Boolean);
     /** After one arrow step landed on `landedId`, the members of its group that share the container of the landing spot. */
     kb.rovingPeers = (landedId, members) => {
         const landed = els[landedId];
@@ -533,8 +568,9 @@ export function installKeyboardProbe() {
     const UNSAFE = /\b(delet|remov|reset|clear|restor|import|install|updat|log ?out|sign ?out|send|trash|eras|wip|discard|purg|revok|disconnect|reconnect|save|apply|submit|upload|generat|regenerat|continue|stop|abort|export|download|close|cancel|back|ok|confirm|yes|no|done|create|new|add|duplicat|renam|edit|favorit|star|pin|archiv|mov|swap|convert|bulk|select all|merge|retry|refresh|sync|fetch|test|connect|login|log in|start|run|execut|translat|summar|impersonat|swipe|copy|paste|cut|print|share|exit|quit|logout|shutdown|restart|kill|reload|unlink|detach|forget|replace|overwrite|next|skip|finish|begin|get started|launch|proceed|later|dismiss)/i;
     kb.pickSamples = (menuFamily = false) => {
         const out = { a: null, b: null, c: null };
-        // A group container or a splitter takes the focus to hold its arrow keys, and Return and Space do nothing on it.
-        const NOT_ACTIVATED = '.ui-sortable, [class*="sortable"], [role="list"], [role="listbox"], [role="menu"], [role="group"], [role="grid"], [role="tree"], [role="toolbar"], [role="tablist"], [role="separator"], [role="slider"], [role="scrollbar"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], input[type="range"], input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], textarea, select';
+        // A group container or a splitter takes the focus to hold its arrow keys, and Return and Space do nothing on it. A message of a transcript
+        // is the same: it takes the focus to hold the arrows, and its Return is the shortcut for Edit; the buttons in it are what the audit samples.
+        const NOT_ACTIVATED = '[role="article"], .ui-sortable, [class*="sortable"], [role="list"], [role="listbox"], [role="menu"], [role="group"], [role="grid"], [role="tree"], [role="toolbar"], [role="tablist"], [role="separator"], [role="slider"], [role="scrollbar"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], input[type="range"], input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], textarea, select';
         // A focusable scroll region (a log, a preview) takes the focus so that the arrow keys scroll it, and Return and Space do nothing on it.
         const scrollRegion = element => element.matches('pre, [role="log"]') || (['auto', 'scroll'].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 1);
         const safe = element => {
@@ -673,8 +709,19 @@ export function installKeyboardProbe() {
     /** Whether an open menu holds a move that reorders the row: Move Up, Move Down, Move to Top or Move to Bottom. */
     kb.menuHasMove = () => [...document.querySelectorAll('.sb-action-menu [role^="menuitem"], .sb-action-popover button, .sb-action-sheet button')]
         .some(item => isVisible(item) && /^move (up|down|to top|to bottom)\b/i.test(text(item)));
+    /**
+     * What a row of a list looks like to someone who reads its order: its id, its text, and the values of its fields. A row whose label is an
+     * input value (a Quick Reply, a logit bias entry) has no text, so a move of such rows shows only in the values.
+     */
     kb.orderOf = id => {
-        const parent = els[id]?.parentElement;
-        return parent ? [...parent.children].map(child => `${child.id}|${clip(text(child), 25)}`).join('\n') : '';
+        const row = els[id];
+        // The rows of a list in sections move between the sections, and the list is drawn again when one moves, so the row that was pressed may be a
+        // node that is gone: the order of such a list is that of every section, read from the surface.
+        if (row?.closest('[data-section]')) {
+            return [...kb.root.querySelectorAll('[data-section]')].map(section => `${section.getAttribute('data-section')}>${[...section.children].map(child => clip(text(child), 25)).join('|')}`).join('\n');
+        }
+        const parent = row?.parentElement;
+        const values = child => [...child.querySelectorAll('input, textarea, select')].map(field => (field.type === 'checkbox' || field.type === 'radio' ? String(field.checked) : clip(field.value ?? '', 25))).join(',');
+        return parent ? [...parent.children].map(child => `${child.id}|${clip(text(child), 25)}|${values(child)}`).join('\n') : '';
     };
 }

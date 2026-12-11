@@ -415,6 +415,11 @@ describe('the ready that is shown before the open step', () => {
         await expect(expectNotReadyYet(pageShowing(['.row-openai']), surface({ ready }), { backend: 'kobold' })).resolves.toBeUndefined();
     });
 
+    test('keyboardRoot must be a selector', () => {
+        expect(validateSurfaces([entry({ keyboardRoot: '#panel' })])).toEqual([]);
+        expect(validateSurfaces([entry({ keyboardRoot: '' })])).toEqual(['dialog.example.one: keyboardRoot must be a selector.']);
+    });
+
     test('readyBeforeOpen must be text, and needs a ready to explain', () => {
         expect(validateSurfaces([entry({ ready: '.row', readyBeforeOpen: 'the app boots on Home' })])).toEqual([]);
         expect(validateSurfaces([entry({ ready: '.row', readyBeforeOpen: '' })])).toEqual(['dialog.example.one: readyBeforeOpen must say why the ready elements are shown before the open step runs.']);

@@ -34,6 +34,20 @@ const ARROW_CHAIN = 80;
 /** The stops of one description (the same selector) whose ring is read: the buttons of a long transcript look alike, and three of them show it. */
 const RING_SAMPLES = 3;
 const ESCAPE_PRESSES = 4;
+/** The messages of a transcript whose own Tab loop and menu are walked, and the Tab presses of one loop. */
+const ITEM_SAMPLES = 16;
+const ITEM_LOOP = 25;
+/**
+ * Controls of a message that have no name and are not in its Tab loop, and the row of the message's menu that stands for each: the avatar is
+ * not a Tab stop and the menu's View Avatar opens it (decision K-2a), and the swipe arrows and the swipe counter are out of the loop and the menu
+ * moves between swipes and opens the swipe history.
+ */
+const MENU_STANDS_FOR = Object.freeze([
+    { control: /mesAvatarWrapper > div\.avatar|sb-conversation-message-avatar/, label: /^view avatar/ },
+    { control: /div\.swipe_left/, label: /^previous swipe/ },
+    { control: /div\.swipe_right/, label: /^next swipe/ },
+    { control: /div\.swipes-counter/, label: /^jump to swipe history/ },
+]);
 /** Surfaces whose keyboard use is a type-ahead list driven from a text field (its own test), not a menu or a dialog. */
 /** The surface that is the primary menu, and the viewport that has a key board for F10: F10 is probed once, on the page as it boots, and recorded on this surface. */
 const F10_SURFACE = 'menu.home.main';
@@ -118,8 +132,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     const state = stateId === undefined ? undefined : surface.states?.find(candidate => candidate.id === stateId);
     // A state with a root of its own (a menu or a dialog that the surface opens) is an overlay whatever the surface is.
     let overlay = isOverlaySurface(surface) || state?.root !== undefined;
-    /** The selector of what is open: the state's root when it has one, else the surface's. */
-    const rootSelector = state?.root ?? surface.root;
+    /** The selector of what is open: the state's root when it has one, else what the surface says the keyboard acts on, else its root. */
+    const rootSelector = state?.root ?? surface.keyboardRoot ?? surface.root;
     const ev = (work, argument) => page.evaluate(work, argument);
     /** Runs an action, then waits for what it started. */
     const act = async action => {
@@ -170,9 +184,9 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     let opener = null;
     async function open() {
         await ev(() => { window.__kbActions.length = 0; });
-        const root = await openSurface(page, surface, { viewport, backend, stateId });
+        await openSurface(page, surface, { viewport, backend, stateId });
         await ev(installKeyboardProbe);
-        const handle = await page.locator(root).first().elementHandle();
+        const handle = await page.locator(rootSelector).first().elementHandle();
         await ev(element => window.__kb.setRoot(element), handle);
         await handle.dispose();
         opener = await findOpener();
@@ -314,6 +328,14 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             if (opener?.focusable) {
                 // A click that a step made through the DOM does not focus the control, as a user's click does, so the focus return is judged for a trusted opener.
                 where = opener.trusted ? await focusAfterClose() : 'not-judged';
+                // A state that sits on top of its surface (a submenu, a picker over a dialog) pops one level with Esc, and the focus stays in the
+                // surface below; its next Esc closes that, and the focus goes back to the opener. The opener is judged after the last level.
+                if ((where === 'body' || where === 'elsewhere') && state?.root !== undefined && state.root !== surface.root) {
+                    for (let count = 1; count < ESCAPE_PRESSES && await page.locator(surface.root).first().isVisible(); count++) {
+                        await press('Escape');
+                    }
+                    where = await focusAfterClose();
+                }
                 if (where === 'body') {
                     gap('escape', 'focus-lost', opener);
                 } else if (where === 'elsewhere') {
@@ -480,6 +502,89 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             }
         }
 
+        /** Whether Escape and then Tab (Shift+Tab for `direction` -1) take the focus off a control that keeps Tab for itself, with the surface still open. */
+        async function leavesByEscapeThenTab(id, direction) {
+            if (!await ev(target => window.__kb.focusId(target), id)) {
+                return false;
+            }
+            await press('Escape');
+            if (!await stillOpen()) {
+                return false;
+            }
+            await press(direction > 0 ? 'Tab' : 'Shift+Tab');
+            const after = await ev(() => window.__kb.active());
+            return !(after.kind === 'inside' && after.id === id) && after.kind !== 'body';
+        }
+
+        /**
+         * The controls inside the messages of a transcript, which the transcript makes one Tab stop (`DESIGN.md`, Keyboard in a transcript): a
+         * message's buttons are reached by Tab once the message has the focus (the loop of the focused item), and by the message's own menu
+         * (the Menu key). One message of each kind of unreached control is focused and walked (the first three stops of a kind stand for the
+         * rest in the ring check, and the messages of one kind have one loop); a control is reached when a loop reached a control of its
+         * description, or the menu holds a row that stands for it. In the message that the walk came to, Tab walked the loop, so only its menu counts.
+         * @param {Array<{ id: number, sel: string, name: string }>} unreached
+         * @returns {Promise<Set<number>>} The ids of the controls that are reached through their message.
+         */
+        async function reachedThroughItems(unreached) {
+            const reached = new Set();
+            const pairs = await ev(ids => window.__kb.transcriptItemsOf(ids), unreached.map(candidate => candidate.id));
+            const itemOf = new Map(pairs);
+            if (itemOf.size === 0) {
+                return reached;
+            }
+            // Ids and counters differ from one message to the next; the description and the name are what the messages share.
+            const shapeOf = info => `${info.sel.replace(/#[\w-]+/g, '#*')}|${info.name}`;
+            const covered = new Set();
+            const tried = new Set();
+            const menuLabels = new Set();
+            const sampled = new Set();
+            for (const candidate of unreached) {
+                const itemId = itemOf.get(candidate.id);
+                // A kind of control that one message's loop and menu did not reach is not reached by the next message's either: it is asked once.
+                if (itemId === undefined || ((covered.has(shapeOf(candidate)) || tried.has(shapeOf(candidate))) && !stopSet.has(itemId)) || sampled.has(itemId) || sampled.size >= ITEM_SAMPLES) {
+                    continue;
+                }
+                if (!await stillOpen() || !await ev(id => window.__kb.focusId(id), itemId)) {
+                    break;
+                }
+                sampled.add(itemId);
+                unreached.filter(other => itemOf.get(other.id) === itemId).forEach(other => tried.add(shapeOf(other)));
+                step(`transcript: Tab and the menu inside message ${sampled.size}`);
+                const loop = [];
+                // The message that the walk came to is the current one: Tab walked its loop, and only its menu is asked.
+                for (let count = 0; !stopSet.has(itemId) && count < ITEM_LOOP; count++) {
+                    await press('Tab');
+                    const stop = await ev(id => window.__kb.focusWithin(id), itemId);
+                    if (stop === null || loop.includes(stop)) {
+                        break;
+                    }
+                    loop.push(stop);
+                }
+                for (const info of loop.length ? await ev(ids => window.__kb.stopsInfo(ids), loop) : []) {
+                    covered.add(shapeOf(info));
+                }
+                if (await ev(id => window.__kb.focusId(id), itemId)) {
+                    const before = await ev(() => window.__kb.overlays().map(overlay => overlay.id));
+                    await press('ContextMenu');
+                    if ((await ev(() => window.__kb.overlays())).some(overlay => !before.includes(overlay.id))) {
+                        (await ev(() => window.__kb.menuLabels())).forEach(label => menuLabels.add(label));
+                        await press('Escape');
+                    }
+                }
+            }
+            const inMenu = candidate => {
+                const name = candidate.name.toLowerCase();
+                return [...menuLabels].some(label => (name.length >= 3 && (label.startsWith(name) || name.startsWith(label))))
+                    || MENU_STANDS_FOR.some(({ control, label }) => control.test(candidate.sel) && [...menuLabels].some(row => label.test(row)));
+            };
+            for (const candidate of unreached) {
+                if (itemOf.has(candidate.id) && ((covered.has(shapeOf(candidate)) && !stopSet.has(itemOf.get(candidate.id))) || inMenu(candidate))) {
+                    reached.add(candidate.id);
+                }
+            }
+            return reached;
+        }
+
         let arrowsClosed = false;
         if (TYPE_AHEAD.test(surface.id)) {
             walkStart = 'type-ahead';
@@ -552,7 +657,9 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             if (truncated) {
                 gap('reach', 'too-many-stops', rootDescription);
             }
-            // A trap: Tab stays on one control and controls lie beyond it, in the direction of the key.
+            // A trap: Tab stays on one control and controls lie beyond it, in the direction of the key. It is a gap unless the user has another way
+            // out (Escape, then Tab: a field that takes Tab for its own text, `DESIGN.md` Keyboard), which is tried once the other probes are done.
+            const stuckAt = [];
             // Each direction is judged by the stops it made: what the other direction reaches is the asymmetry, and the trap is the cause.
             // A modal dialog does not move the focus past its first or last control in a headless browser, so a walk that starts on the first control and
             // presses Shift+Tab stays on it; nothing lies before that control, so it is the end of the dialog and no trap. The candidates are in document
@@ -564,7 +671,7 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     const beyond = at < 0 ? candidates : direction > 0 ? candidates.slice(at + 1) : candidates.slice(0, at);
                     if (beyond.some(candidate => !own.has(candidate.id) && candidate.tabIndex >= 0)) {
                         const [info] = await ev(id => window.__kb.stopsInfo([id]), run.stops.at(-1));
-                        gap('reach', 'trap', info);
+                        stuckAt.push({ info, direction });
                         trapped = true;
                     }
                 }
@@ -605,11 +712,13 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                             if (after.some(id => !overlaysBefore.includes(id))) {
                                 await press('Escape');
                             }
-                            if (reachedGroup || chain.closed) {
+                            // A key that reached some of the group is not the end: the other direction reaches the members on its other side (the rows
+                            // above the stop that the list's Tab walk came to). The keys stop when every member is reached or the surface closed.
+                            if (chain.closed || (reachedGroup && group.members.every(id => viaArrows.has(id)))) {
                                 break;
                             }
                         }
-                        if (reachedGroup || !await stillOpen()) {
+                        if ((reachedGroup && group.members.every(id => viaArrows.has(id))) || !await stillOpen()) {
                             break;
                         }
                     }
@@ -633,7 +742,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
                     const proxied = new Set(await ev(([ids, reached]) => window.__kb.proxied(ids, reached), [hidden, [...stopSet]]));
                     // A control inside a row that Tab or an arrow key reaches is reached through the row.
                     const insideRow = new Set(await ev(([ids, holder]) => window.__kb.insideAny(ids, holder), [unreached.filter(candidate => candidate.why === 'tabindex=-1').map(candidate => candidate.id), [...stopSet, ...viaArrows]]));
-                    for (const candidate of unreached.filter(item => !proxied.has(item.id) && !insideRow.has(item.id))) {
+                    const throughItem = await reachedThroughItems(unreached.filter(item => !proxied.has(item.id) && !insideRow.has(item.id)));
+                    for (const candidate of unreached.filter(item => !proxied.has(item.id) && !insideRow.has(item.id) && !throughItem.has(item.id))) {
                         gap('reach', 'unreached', candidate, { controlKind: candidate.kind, why: candidate.why, native: candidate.native, beyondTrap: trapped });
                     }
                     // Shift+Tab must reach what Tab reaches, and the other way round.
@@ -650,6 +760,15 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
             } else if (closedByTab) {
                 // The arrow keys reached what a menu offers; Tab closed it, which is how a popover menu leaves.
                 judged.reach = true;
+            }
+            // ---- trap: a control that keeps Tab for itself must let go with Escape and then Tab -----------------------------------------------
+            for (const { info, direction } of stuckAt) {
+                step(`trap: Escape and Tab from ${info.sel}`);
+                if (await stillOpen() && await leavesByEscapeThenTab(info.id, direction)) {
+                    note(`reach: Tab stays on ${info.sel}, and Escape then ${direction > 0 ? 'Tab' : 'Shift+Tab'} leaves it, so it is no trap`);
+                } else {
+                    gap('reach', 'trap', info);
+                }
             }
             await ev(() => window.__kb.removeSentinels()).catch(() => {});
         }
@@ -704,8 +823,11 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     // ---- drag: Alt+Down or Alt+Up moves the row, or the row's menu holds Move Up or Move Down ---------------------------------------------------
     step('drag');
     // A list in selection mode or filtered by a search has its moves off (DESIGN.md, Reordering).
-    for (const item of /selection|search/.test(stateId ?? '') ? [] : await ev(() => window.__kb.dragTargets())) {
-        if (item.siblings < 2) {
+    // The targets are read again for each row: a list that is drawn again when a row moves leaves the nodes of the other targets behind.
+    const dragCount = /selection|search/.test(stateId ?? '') ? 0 : (await ev(() => window.__kb.dragTargets())).length;
+    for (let index = 0; index < dragCount; index++) {
+        const item = (await ev(() => window.__kb.dragTargets()))[index];
+        if (!item || item.siblings < 2) {
             continue;
         }
         judged.drag = true;

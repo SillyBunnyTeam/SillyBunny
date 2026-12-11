@@ -63,6 +63,9 @@
  * @property {string} [readyBeforeOpen] Why the surface's `ready` is already shown in the booted page, before `open` runs (the app boots on
  * Home, so Home and the top bar are open at boot). The smoke check proves that `ready` differs from the open step, and skips that proof for a
  * surface that names its reason here.
+ * @property {string} [keyboardRoot] The element that the keyboard audit judges, when it is not `root`: the whole panel or search that the
+ * surface is a part of, because what a user's keyboard acts on is that element (the focus goes into the panel, not into its header). The
+ * other audits use `root`.
  */
 
 import fs from 'node:fs';
@@ -73,7 +76,7 @@ import { BACKENDS, DEFAULT_BACKEND, EDITOR_TYPES, FAMILIES, ID_PATTERN, NEEDS, O
 
 export { BACKENDS, DEFAULT_BACKEND, EDITOR_TYPES, FAMILIES, NEEDS, OWNER_CLASSES };
 
-const ALLOWED_KEYS = new Set(['id', 'family', 'owner', 'title', 'root', 'open', 'close', 'states', 'masks', 'viewports', 'needs', 'sources', 'editorType', 'backends', 'primaryFlow', 'overlay', 'upstreamMarkup', 'ready', 'readyBeforeOpen']);
+const ALLOWED_KEYS = new Set(['id', 'family', 'owner', 'title', 'root', 'open', 'close', 'states', 'masks', 'viewports', 'needs', 'sources', 'editorType', 'backends', 'primaryFlow', 'overlay', 'upstreamMarkup', 'ready', 'readyBeforeOpen', 'keyboardRoot']);
 const STATE_KEYS = new Set(['id', 'open', 'root', 'ready', 'viewports']);
 const STATE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -226,6 +229,9 @@ export function validateSurfaces(surfaces = SURFACES) {
         }
         if (surface.readyBeforeOpen !== undefined && surface.ready === undefined) {
             problem('readyBeforeOpen is only for a surface that has a ready.');
+        }
+        if (surface.keyboardRoot !== undefined && !isText(surface.keyboardRoot)) {
+            problem('keyboardRoot must be a selector.');
         }
         if (surface.ready !== undefined && !isReady(surface.ready)) {
             problem('ready must be a selector, a non-empty list of selectors, or a function of the context.');
