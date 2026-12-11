@@ -173,6 +173,35 @@ function isRendered(element) {
     return element.getClientRects().length > 0;
 }
 
+/**
+ * The row that Down, Up, Home or End reaches in a menu: the keys of `role="menu"`, shared by the action menu and by the
+ * menus that `presentMenuAsSheet()` presents. Down and Up wrap; with no row focused, Down takes the first and Up the last.
+ * @param {string} key
+ * @param {HTMLElement[]} rows The rows in order
+ * @param {Element|null} current The focused element
+ * @returns {HTMLElement|null} Null when the key is not one of these or there is no row
+ */
+export function getMenuKeyTarget(key, rows, current) {
+    if (!rows.length) return null;
+    const index = rows.indexOf(/** @type {HTMLElement} */ (current));
+    switch (key) {
+        case 'ArrowDown': return rows[(index + 1) % rows.length];
+        case 'ArrowUp': return rows[index < 0 ? rows.length - 1 : (index - 1 + rows.length) % rows.length];
+        case 'Home': return rows[0];
+        case 'End': return rows[rows.length - 1];
+        default: return null;
+    }
+}
+
+const OWN_ARROWS_INPUT_TYPES = new Set(['checkbox', 'button', 'submit', 'reset', 'image', 'file', 'color']);
+
+/** A field that uses the arrow keys itself (a text field, a select, a slider, a radio group) is not a row of the menu. */
+function usesArrowKeys(element) {
+    if (!(element instanceof HTMLElement)) return false;
+    if (element instanceof HTMLInputElement) return !OWN_ARROWS_INPUT_TYPES.has(element.type);
+    return element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || element.isContentEditable;
+}
+
 function onEscapeKey(event) {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     const top = shownMenus.at(-1);
@@ -285,6 +314,21 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     // outside-click handlers close a menu for any click that is not on a row, which a tap or a swipe on the handle is not.
     function onNodeClick(event) {
         if (event.target === node || event.target === chrome?.handle) event.stopPropagation();
+    }
+
+    // Rows are the outermost focusable controls, so a control inside a row stays the row's own.
+    function getRows() {
+        const rows = [...node.querySelectorAll(ROW_SELECTOR)].filter(row => row !== node && isRendered(row));
+        return rows.filter(row => !rows.some(other => other !== row && other.contains(row)));
+    }
+
+    function onKeydown(event) {
+        if (!open || closing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || usesArrowKeys(event.target)) return;
+        const target = getMenuKeyTarget(event.key, getRows(), document.activeElement);
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.focus();
     }
 
     function onScrimClick(event) {
@@ -426,6 +470,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
     const observer = new MutationObserver(sync);
     observer.observe(node, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
     media.addEventListener('change', onLayoutChange);
+    node.addEventListener('keydown', onKeydown);
     sync();
 
     return {
@@ -439,6 +484,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
         dispose() {
             observer.disconnect();
             media.removeEventListener('change', onLayoutChange);
+            node.removeEventListener('keydown', onKeydown);
             if (open) onHidden();
         },
     };

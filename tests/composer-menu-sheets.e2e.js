@@ -1,6 +1,7 @@
 /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- The phone and the desktop present the same menus differently. */
 import { expect, test } from '@playwright/test';
 import { DESKTOP, PHONE, bootMiscWithChat } from './helpers/dialog-accessibility-surfaces.js';
+import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
 import { inEngines } from './support/engines.js';
 
 /*
@@ -10,8 +11,8 @@ import { inEngines } from './support/engines.js';
  */
 
 const MENUS = [
-    { name: 'Options menu', node: '#options', trigger: '#options_button', row: '#options .options-content a:visible', title: 'Chat Actions', role: 'group', desktopRole: null },
-    { name: 'wand menu', node: '#extensionsMenu', trigger: '#extensionsMenuButton', row: '#extensionsMenu > .extension_container > div:visible, #extensionsMenu > .list-group-item:visible', title: 'Extensions', role: 'list', desktopRole: 'list' },
+    { name: 'Options menu', node: '#options', trigger: '#options_button', row: '#options .options-content a:visible', rows: '.options-content > a', title: 'Chat Actions', role: 'group', desktopRole: null },
+    { name: 'wand menu', node: '#extensionsMenu', trigger: '#extensionsMenuButton', row: '#extensionsMenu > .extension_container > div:visible, #extensionsMenu > .list-group-item:visible', rows: ':scope > .extension_container > div, :scope > .list-group-item', title: 'Extensions', role: 'list', desktopRole: 'list' },
 ];
 
 test.describe.configure({ timeout: 120_000 });
@@ -29,6 +30,20 @@ async function closeMenuWithEscape(page, menu) {
     await page.keyboard.press('Escape');
     await expect(page.locator(menu.node)).toBeHidden();
     await expect(page.locator(menu.trigger)).toBeFocused();
+}
+
+/** The menu opens from the keyboard: Return on its trigger, so that the focus goes to its first row. */
+async function openMenuWithReturn(page, menu) {
+    await page.locator(menu.trigger).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator(menu.node)).toBeVisible();
+}
+
+async function expectArrowKeysAndEscape(page, menu) {
+    await openMenuWithReturn(page, menu);
+    await waitForFocusIn(page, menu);
+    await expectArrowKeysMoveBetweenRows(page, menu);
+    await closeMenuWithEscape(page, menu);
 }
 
 /** What Popper wrote on the node and what the browser resolved from it. */
@@ -112,6 +127,12 @@ inEngines(() => {
                 await openMenu(page, menu);
                 expect((await readPlacement(page, menu)).sheet).toBe(true);
                 await closeMenuWithEscape(page, menu);
+            });
+
+            test(`the arrow keys, Home and End move between the rows of the ${menu.name} sheet`, async ({ page, baseURL }) => {
+                await boot(page, baseURL, PHONE);
+                await expectArrowKeysAndEscape(page, menu);
+                await expect(page.locator(menu.node)).toBeHidden();
             });
 
             test(`a swipe down from the handle closes the ${menu.name}, a press on the handle does not, and a press on the scrim does`, async ({ page, baseURL }) => {
@@ -292,6 +313,12 @@ inEngines(() => {
 
                 await closeMenuWithEscape(page, menu);
             });
+
+            test(`the arrow keys, Home and End move between the rows of the ${menu.name}`, async ({ page, baseURL }) => {
+                await boot(page, baseURL, DESKTOP);
+                await expectArrowKeysAndEscape(page, menu);
+                await expect(page.locator(menu.node)).toBeHidden();
+            });
         }
     });
 
@@ -362,6 +389,22 @@ inEngines(() => {
         await page.locator('#sd_gen').click();
         await expect(page.locator('#sd_dropdown')).toBeVisible();
         await expect.poll(() => page.evaluate(() => getComputedStyle(document.getElementById('sd_dropdown')).opacity)).toBe('1');
+    }
+
+    /** The drop-down opens from the wand menu with Return on the Image Generation row, so that the focus goes to its first row. */
+    async function openDropdownFromWandWithReturn(page) {
+        await openMenuWithReturn(page, MENUS[1]);
+        await waitForFocusIn(page, MENUS[1]);
+        await page.locator('#sd_gen').focus();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#sd_dropdown')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.getElementById('sd_dropdown').contains(document.activeElement))).toBe(true);
+    }
+
+    async function expectDropdownArrowKeys(page) {
+        await openDropdownFromWandWithReturn(page);
+        await expectArrowKeysMoveBetweenRows(page, { node: '#sd_dropdown', rows: '.list-group-item' });
+        await expectDropdownClosesFirst(page);
     }
 
     async function expectDropdownClosesFirst(page) {
@@ -455,6 +498,12 @@ inEngines(() => {
             expect(placement.rowOpacity).toBe('1');
             await expectDropdownClosesFirst(page);
         });
+
+        test('the arrow keys move between the rows of the image-generation drop-down, and Escape closes it before the menu', async ({ page, baseURL }) => {
+            await boot(page, baseURL, DESKTOP);
+            await expectDropdownArrowKeys(page);
+            await expect(page.locator('#extensionsMenu')).toBeHidden();
+        });
     });
 
     test.describe('the image-generation drop-down in a short landscape window', { tag: '@no-firefox' }, () => {
@@ -493,6 +542,12 @@ inEngines(() => {
             }));
             expect(stacking.sd).toBeGreaterThan(stacking.wand);
             await expectDropdownClosesFirst(page);
+        });
+
+        test('the arrow keys move between the rows of the drop-down sheet', async ({ page, baseURL }) => {
+            await boot(page, baseURL, PHONE);
+            await expectDropdownArrowKeys(page);
+            await expect(page.locator('#extensionsMenu')).toBeHidden();
         });
     });
 });

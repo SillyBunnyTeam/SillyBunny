@@ -7,6 +7,7 @@ import {
 } from './helpers/window-dialogs.js';
 import { copiedText, suggestedName, trackClipboard } from './helpers/browser-neutral.js';
 import { expectSharedDialogEntryStyles } from './helpers/dialog-entry-parity.js';
+import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
 import { inEngines } from './support/engines.js';
 
 test.setTimeout(90000);
@@ -286,6 +287,19 @@ inEngines(() => {
             const first = await page.evaluate(() => window.__dataBankFirstDialog);
             expect(first, 'the Window was open in its first frame with the sheet applied').toMatchObject({ sheetApplied: true });
             expect(first.rowClass).toContain('ds-entity-row');
+        });
+
+        test(`the Data Bank Add menu opens from the keyboard, its arrow keys move between its rows, and Escape returns the focus to Add at ${size}`, async ({ page }) => {
+            await bootWindowDialogs(page, viewport);
+            const manager = await openDataBank(page);
+            const add = manager.locator('.globalAttachmentsTitle .openActionModalButton');
+            await add.focus();
+            await page.keyboard.press('Enter');
+            await expect(manager.locator('.actionButtonsModal')).toBeVisible();
+            await expectArrowKeysMoveBetweenRows(page, { node: '.actionButtonsModal', rows: '.actionButton' });
+            await page.keyboard.press('Escape');
+            await expect(manager.locator('.actionButtonsModal')).toBeHidden();
+            await expect(add).toBeFocused();
         });
 
         test(`Data Bank Window reaches last actions, toggles :has() bulk mode and accepts a .popup file drop at ${size}`, async ({ page, browserName }) => {

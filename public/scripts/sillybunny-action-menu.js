@@ -10,7 +10,7 @@ import { MOTION_EASE_OUT_CUBIC, MOTION_FAST, MOTION_POPOVER_CLOSE, animateIn, an
 import { blockUpstreamDrawerClose, createSheetController } from './sillybunny-sheet.js';
 import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sillybunny-editor/overlay-host.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
-import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
+import { bindSheetSwipeClose, createSheetHandle, getMenuKeyTarget } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
 import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
@@ -247,12 +247,8 @@ function handleMenuKeydown(event) {
         case 'ArrowUp': {
             // The reaction row is one stop for vertical movement; Left and Right move inside it.
             const stops = items.filter(item => !item.classList.contains('sb-action-menu-reaction') || !item.previousElementSibling);
-            const stopIndex = stops.indexOf(inReactions ? /** @type {HTMLElement} */ (current.parentElement.firstElementChild) : current);
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            const target = stopIndex < 0
-                ? stops[step > 0 ? 0 : stops.length - 1]
-                : stops[(stopIndex + step + stops.length) % stops.length];
-            next = items.indexOf(target);
+            const stop = inReactions ? /** @type {HTMLElement} */ (current.parentElement.firstElementChild) : current;
+            next = items.indexOf(getMenuKeyTarget(event.key, stops, stop));
             break;
         }
         case 'ArrowLeft':
@@ -266,10 +262,8 @@ function handleMenuKeydown(event) {
             }
             break;
         case 'Home':
-            next = 0;
-            break;
         case 'End':
-            next = items.length - 1;
+            next = items.indexOf(getMenuKeyTarget(event.key, items, current));
             break;
         default:
             return;
@@ -586,6 +580,7 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
         frame.subtitle.hidden = !subtitle;
         frame.body.replaceChildren(menu);
         hostOverlayLayer(frame.backdrop, frame.element);
+        frame.element.addEventListener('keydown', handleFrameKeydown);
         open = { kind: 'sheet', frame, trigger, menu, keyboard, onClose, trackTrigger };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
@@ -753,7 +748,15 @@ function handlePopoverKeydown(event) {
         event.preventDefault();
         return;
     }
-    if (event.target === open?.popover && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    handleFrameKeydown(event);
+}
+
+/**
+ * A menu that a pointer opened keeps the focus on its frame, and the close button of a sheet is outside the menu: the keys that
+ * move between rows enter the menu from there. A key that is pressed inside the menu already reached its own handler.
+ */
+function handleFrameKeydown(event) {
+    if (open?.menu && event.target instanceof Node && !open.menu.contains(event.target)) {
         handleMenuKeydown(event);
     }
 }
