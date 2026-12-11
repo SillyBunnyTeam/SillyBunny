@@ -63,6 +63,14 @@ function scheduleIdleWork(callback) {
 }
 
 let postReadyActivationScheduled = false;
+let fallbackTimer = null;
+
+function clearFallbackTimer() {
+    if (fallbackTimer !== null && typeof window.clearTimeout === 'function') {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+    }
+}
 
 function schedulePostAppReadyActivation() {
     if (postReadyActivationScheduled) {
@@ -70,6 +78,7 @@ function schedulePostAppReadyActivation() {
     }
 
     postReadyActivationScheduled = true;
+    clearFallbackTimer();
     scheduleIdleWork(() => activateDeferredStyles());
 }
 
@@ -79,18 +88,50 @@ function schedulePostAppReadyActivation() {
  * dialog (`sb-welcome-shown`, made where it opens) and the timer below start the activation as well.
  */
 const ACTIVATION_MARKS = Object.freeze(['sb-app-ready', 'sb-welcome-shown']);
-/** How long after `load` the sheets activate when none of the marks has come. */
-const ACTIVATION_FALLBACK_AFTER_LOAD_MS = 3000;
+/** Initial wait after `load` before activating deferred sheets when neither readiness mark has arrived. */
+const ACTIVATION_FALLBACK_AFTER_LOAD_MS = 10_000;
+/** Extra grace wait when `#preloader` is still active at the initial fallback, capped below E2E idle waits. */
+const ACTIVATION_PRELOADER_GRACE_MS = 5_000;
 
 function hasActivationMark() {
     return ACTIVATION_MARKS.some(name => globalThis.performance?.getEntriesByName?.(name)?.length);
 }
 
+function isBootPreloaderStillActive() {
+    if (typeof document.getElementById !== 'function') {
+        return false;
+    }
+    const preloader = document.getElementById('preloader');
+    if (!preloader) {
+        return false;
+    }
+    if (preloader.hidden || preloader.style?.display === 'none') {
+        return false;
+    }
+    return true;
+}
+
 function activateAfterLoadTimeout() {
-    const arm = () => {
-        if (typeof window.setTimeout === 'function') {
-            window.setTimeout(schedulePostAppReadyActivation, ACTIVATION_FALLBACK_AFTER_LOAD_MS);
+    const onInitialFallback = () => {
+        fallbackTimer = null;
+        if (postReadyActivationScheduled) {
+            return;
         }
+        if (isBootPreloaderStillActive() && typeof window.setTimeout === 'function') {
+            fallbackTimer = window.setTimeout(() => {
+                fallbackTimer = null;
+                schedulePostAppReadyActivation();
+            }, ACTIVATION_PRELOADER_GRACE_MS);
+            return;
+        }
+        schedulePostAppReadyActivation();
+    };
+
+    const arm = () => {
+        if (postReadyActivationScheduled || typeof window.setTimeout !== 'function') {
+            return;
+        }
+        fallbackTimer = window.setTimeout(onInitialFallback, ACTIVATION_FALLBACK_AFTER_LOAD_MS);
     };
 
     if (document.readyState === 'complete') {
@@ -100,11 +141,11 @@ function activateAfterLoadTimeout() {
     }
 }
 
-// An activated sheet delays the window `load` event until it has loaded, and script.js waits for `load` at its top
-// level before the app starts. Wait for the earliest of `sb-app-ready`, the Welcome dialog and a timer that starts at
-// `load` (or `window` `load` / `readyState === 'complete'` when mark observation is unavailable) before scheduling idle
-// activation, so slow sheets never stall boot and are never left unloaded when the app does not become ready. A caller
-// that needs a sheet earlier activates it through the two functions below.
+// An activated sheet delays the window `load` event and the service worker registration that follows it. Wait for the
+// earliest of `sb-app-ready`, the Welcome dialog, and a fallback timer that starts at `load` (extending once if
+// `#preloader` is still visible on a slow link) before scheduling idle activation, so slow sheets never compete with
+// startup APIs and are never left unloaded when boot stalls. A caller that needs a sheet earlier activates it through
+// the two functions below.
 function waitForAppReadyThenActivate() {
     if (hasActivationMark()) {
         schedulePostAppReadyActivation();

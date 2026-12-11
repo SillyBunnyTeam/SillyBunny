@@ -404,6 +404,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
                 getChatbarState: () => chatbarState,
                 isChatSidebarOpen: () => chatbarState.sidebarOpen,
                 getChatUiContext: () => ({ chatId: 'current', canBrowseChats: true, hasChat: true }),
+                getChatFilesCacheKey: ctx => (ctx?.group ? `group:${ctx.group.id}` : `character:${ctx?.character?.avatar ?? ''}`),
                 getChatFilesForContext: jest.fn(async () => { calls.push('fetch'); return files; }),
                 normalizeChatInfo: id => ({ fileName: id }),
                 loadChatActionsSearchController: jest.fn(() => { calls.push('load module'); return loadModule(); }),

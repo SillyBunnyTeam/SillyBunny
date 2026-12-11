@@ -54,7 +54,7 @@ const countTopics = sections => sections.reduce((sum, section) => sum + section.
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openHelpWindow({ getSections = getHelpSections, topicId = null } = {}) {
-    await ensureWindowStyles();
+    await ensureWindowStyles({ codeFace: true });
     const sections = getSections();
     validateHelpSections(sections);
     const found = topicId === null ? null : findHelpTopic(sections, topicId);

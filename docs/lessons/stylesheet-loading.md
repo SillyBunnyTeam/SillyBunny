@@ -1,12 +1,12 @@
 # Stylesheet loading
 
-**Read this when you change:** `public/index.html`, `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-tabs.css`, `public/scripts/sillybunny-character-import.js`, `public/scripts/chats.js`.
+**Read this when you change:** `public/index.html`, `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-code-face.js`, `public/scripts/sillybunny-window-styles.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-tabs.css`, `public/scripts/sillybunny-character-import.js`, `public/scripts/chats.js`.
 
 ## Deferred stylesheets and the `load` event
 
-- **Rule:** `script.js` waits for `DOMContentLoaded`, never for `load`. `performance-loader.js` activates deferred sheets from the `sb-app-ready` or `sb-welcome-shown` mark, or from a 3 s timer that starts at `load`. A start-up module must not call `SillyBunnyLoadStylesheet` or `loadStylesheetAsync()` before `load`.
+- **Rule:** `script.js` waits for `DOMContentLoaded`, never for `load`. `performance-loader.js` activates deferred sheets from the `sb-app-ready` or `sb-welcome-shown` mark, or from a fallback timer at `load`: 10 s, or 15 s while `#preloader` shows. A start-up module must not call `SillyBunnyLoadStylesheet` or `loadStylesheetAsync()` before `load`.
 - **Why:** An activated sheet delays `load` and the service worker registration that follows it. A slow sheet then holds the start of the app.
-- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"), `tests/settings-style-guards.e2e.js` (no sheet that the markup does not link is requested before `load`; the banner and the tab that the shells start on wait for it)
+- **Guard:** partial: `tests/unit/sillybunny-performance-loader.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js` ("never listens for window.load"), `tests/settings-style-guards.e2e.js` (no unlinked sheet is requested before `load`; the banner and the shells' first tabs wait for it)
 
 ## Panel sheets belong to their surface
 
@@ -40,6 +40,6 @@
 
 ## Font load before first layout
 
-- **Rule:** A page that prints text in a face that nothing else loads activates the deferred font sheet itself, then waits for `document.fonts.load()`, bounded in time, before it shows. `loadCharacterImportStyles()` in `public/scripts/sillybunny-character-import.js` does this for the code face.
+- **Rule:** A page that prints text in a face that nothing else loads activates the deferred font sheet itself, then waits for `document.fonts.load()`, bounded in time, before it shows. Share `loadCodeFace()` in `public/scripts/sillybunny-code-face.js` (or `ensureWindowStyles({ codeFace: true })`) for the code face.
 - **Why:** A deferred sheet has no face until it is active, so the first layout uses the fallback face and the page changes height when the web font arrives.
-- **Guard:** partial: `tests/unit/character-import-panel.test.js` (`code face`: wait, order of activation and request, failing and pending face) covers that page only.
+- **Guard:** partial: `tests/unit/character-import-panel.test.js` (`code face`), `tests/unit/sillybunny-window-styles.test.js`, `tests/unit/sillybunny-about.test.js`; Help has no unit test.

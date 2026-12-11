@@ -6883,7 +6883,11 @@ export class ChatCompletion {
         const runtimeMessages = new MessageCollection(RUNTIME_AGENTS_IDENTIFIER);
 
         try {
-            // SillyBunny: count detached In-Chat Agent inspection records concurrently in one batch.
+            // SillyBunny: count detached In-Chat Agent inspection records concurrently in one batch,
+            // deduplicating identical {role, content} payloads and using countUntrackedAsync to avoid tokenHandler.counts.undefined pollution.
+            const countMessageTokens = typeof tokenHandler.countUntrackedAsync === 'function'
+                ? message => tokenHandler.countUntrackedAsync(message)
+                : message => tokenHandler.countAsync(message);
             const builtMessages = collectInChatAgentInspectionRecords(this.messages.flatten()).map((record) => {
                 const message = new Message(record.role, record.content, record.identifier);
                 message.displayName = record.name;
@@ -6892,8 +6896,16 @@ export class ChatCompletion {
                 return message;
             });
             this.runtimeAgentMessages = runtimeMessages;
+            const pendingCounts = new Map();
             await Promise.all(builtMessages.map(async (message) => {
-                message.tokens = await tokenHandler.countAsync({ role: message.role, content: message.content });
+                const contentKey = typeof message.content === 'string' ? `s:${message.content}` : `j:${JSON.stringify(message.content)}`;
+                const key = `${message.role}\0${contentKey}`;
+                let countPromise = pendingCounts.get(key);
+                if (!countPromise) {
+                    countPromise = countMessageTokens({ role: message.role, content: message.content });
+                    pendingCounts.set(key, countPromise);
+                }
+                message.tokens = await countPromise;
             }));
         } catch (error) {
             console.warn('[PromptManager] Failed to count detached In-Chat Agent inspection tokens:', error);

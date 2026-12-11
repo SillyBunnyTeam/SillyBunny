@@ -33,18 +33,18 @@ import { adoptTagField, attachTagFilterMenu } from './sillybunny-editor/tag-filt
 import { adoptEditorFields } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { getFolders, subscribe as subscribeFolders } from './sillybunny-folders.js';
-import { LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET } from './sillybunny-editor/list-shell.js';
+import { LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ENTITY_LIST_STYLESHEET, GROUP_EDITOR_STYLESHEET } from './sillybunny-editor/list-shell.js';
 import { loadStylesheetAsync } from './dynamic-styles.js';
 
 const GROUP_EDITOR_STYLESHEETS = [
     LIST_EDITOR_STYLESHEET,
     EDITOR_CHROME_STYLESHEET,
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' },
+    ENTITY_LIST_STYLESHEET,
+    GROUP_EDITOR_STYLESHEET,
 ];
 const groupEditorReveals = new WeakMap();
 
-/** Keeps native group controls inert until all deferred member-list styles are ready. */
+/** Keeps native group controls inert until deferred member-list styles settle, falling back to an unstyled reveal on load failure. */
 export async function prepareGroupEditorReveal(root, isCurrent) {
     if (!root) return false;
     const request = {};
@@ -58,8 +58,17 @@ export async function prepareGroupEditorReveal(root, isCurrent) {
         root.style.removeProperty('visibility');
         root.inert = false;
         return true;
+    } catch (error) {
+        if (groupEditorReveals.get(root) === request && isCurrent()) {
+            root.style.removeProperty('visibility');
+            root.inert = false;
+        }
+        throw error;
     } finally {
-        if (groupEditorReveals.get(root) === request) root.removeAttribute('aria-busy');
+        if (groupEditorReveals.get(root) === request) {
+            root.inert = false;
+            root.removeAttribute('aria-busy');
+        }
     }
 }
 

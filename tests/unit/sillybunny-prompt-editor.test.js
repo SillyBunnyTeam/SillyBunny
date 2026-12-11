@@ -1001,4 +1001,48 @@ describe('Prompt editor draft', () => {
         expect(flushDeferredRender).toHaveBeenCalledTimes(1);
         expect(flushDeferredRender).toHaveBeenCalledWith({ force: true });
     });
+
+    test('activating Character Editor while Prompt Editor is dirty runs the leave guard without premature bounce on duplicate events', async () => {
+        const POPUP_CANCEL = 0;
+        const POPUP_DISCARD = 2;
+        const openTab = jest.fn();
+        window.SillyBunnyShell = { openTab };
+        let resolveLeave;
+        const leaveChoices = [];
+        popupShow.mockImplementation(() => new Promise(resolve => {
+            leaveChoices.push(resolve);
+            resolveLeave = resolve;
+        }));
+
+        const column = await mountEditor();
+        await openPrompt(column, 'first');
+        typeContent(column, 'Unsaved edits');
+        await flush();
+
+        document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'characters', tabId: 'editor' } }));
+        document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'characters', tabId: 'editor' } }));
+        await flush();
+
+        expect(leaveChoices).toHaveLength(1);
+        expect(openTab).not.toHaveBeenCalled();
+
+        resolveLeave(POPUP_CANCEL);
+        await flush();
+        await flush();
+        expect(openTab).toHaveBeenCalledWith('left', 'editor');
+        expect(column.querySelector('.sb-prompt-editor').dataset.open).toBe('true');
+
+        openTab.mockClear();
+        leaveChoices.length = 0;
+        document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'characters', tabId: 'editor' } }));
+        await flush();
+        expect(leaveChoices).toHaveLength(1);
+        resolveLeave(POPUP_DISCARD);
+        await flush();
+        await flush();
+        expect(openTab).not.toHaveBeenCalled();
+        expect(column.querySelector('.sb-prompt-editor').dataset.open).toBe('false');
+
+        delete window.SillyBunnyShell;
+    });
 });

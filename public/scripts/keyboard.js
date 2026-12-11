@@ -41,14 +41,25 @@ if (CSS.supports('selector(:has(*))')) {
 /** Number of built-in selectors; anything pushed after this index came from registerInteractableType. */
 const builtInSelectorCount = interactableSelectors.length;
 
-// SillyBunny: streaming rewrites message prose many times a second. The chrome selectors above are anchored to the
-// app's own markup and do not match inside prose, so prose only needs the generic markers (code-copy buttons carry
-// `.interactable`) plus any selector an extension registered, which may target controls it injects into a message.
-// A node that enters prose is scanned only when it is such a control, or holds one, which one `matches` and one
-// `querySelector` on the added node show. A tag does not decide it, because a model, a regex script or an extension
-// can put a real control inside any element of message text.
+// SillyBunny: streaming rewrites message prose many times a second. The app-chrome selectors above are anchored to the
+// app's own markup and do not match inside prose, so prose matches only generic control selectors aligned with a11y.js
+// (including `.interactable` code-copy buttons) plus any selector an extension registered. A node that enters prose is
+// scanned only when it matches one of those controls or holds one, costing one `matches` and at most one `querySelector`
+// per added node. A tag does not decide it because a model, regex script, or extension can inject a control anywhere.
 const PROSE_SELECTOR = '.mes_text, .mes_reasoning';
-const proseCoreSelectors = ['.interactable', '.custom_interactable', '.menu_button'];
+const proseCoreSelectors = [
+    '.interactable',
+    '.custom_interactable',
+    '.menu_button',
+    '.right_menu_button',
+    '.drawer-icon',
+    '.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)',
+    '.swipe_left',
+    '.swipe_right',
+    '.character_select',
+    '.mes_buttons .mes_button',
+    '.stscript_btn',
+];
 let proseInteractableSelector = null;
 let proseControlSelector = null;
 
@@ -229,14 +240,9 @@ function classChangeAffectsDescendants(oldValue, element) {
     return false;
 }
 
+// SillyBunny: match prose nodes against the shared control selector so candidate filtering stays aligned with proseCoreSelectors.
 function isProseInteractiveCandidate(node) {
-    if (node.classList.contains(INTERACTABLE_CONTROL_CLASS)
-        || node.classList.contains(CUSTOM_INTERACTABLE_CONTROL_CLASS)
-        || node.classList.contains('menu_button')
-        || node.classList.contains('scroll-reset-container')) {
-        return true;
-    }
-    return interactableSelectors.length > builtInSelectorCount && node.matches(getProseInteractableSelector());
+    return node.matches(getProseControlSelector());
 }
 
 /**
@@ -339,9 +345,8 @@ function handleProseNodeChange(node, scanDescendants = true) {
         if (node.classList.contains('scroll-reset-container')) {
             applyScrollResetBehavior(node);
         }
-        if (isProseInteractiveCandidate(node) && !node.classList.contains('scroll-reset-container')) {
-            makeKeyboardInteractable(node);
-        } else if (node.matches(getProseInteractableSelector())) {
+        // SillyBunny: match leaf prose nodes against getProseInteractableSelector() so scroll-reset containers do not get keyboard-interactable wiring unless they also match an interactable selector.
+        if (node.matches(getProseInteractableSelector())) {
             makeKeyboardInteractable(node);
         }
         return;
