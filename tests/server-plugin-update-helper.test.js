@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -205,6 +205,28 @@ describe('server plugin update helper', () => {
         expect(fs.existsSync(fixture.journalPath)).toBe(false);
     });
 
+    test('recovers an interrupted update when native realpath fails with EISDIR', () => {
+        const fixture = createFixture();
+        applyServerPluginRelease(fixture.payload);
+        const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+            throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+        });
+        try {
+            expect(recoverInterruptedServerPluginUpdates(fixture.pluginsRoot)).toEqual([fixture.payload.transactionId]);
+            expect(nativeRealpath).toHaveBeenCalled();
+        } finally {
+            nativeRealpath.mockRestore();
+        }
+        expect(fs.readFileSync(path.join(fixture.pluginPath, 'stale.txt'), 'utf8')).toBe('remove me');
+        expect(fs.existsSync(fixture.journalPath)).toBe(false);
+    });
+
+    test('still reports a missing plugins root as ENOENT', () => {
+        const fixture = createFixture();
+
+        expect(() => recoverInterruptedServerPluginUpdates(path.join(fixture.root, 'missing'))).toThrow(expect.objectContaining({ code: 'ENOENT' }));
+    });
+
     test('recognizes a rollback completed before its final journal record', () => {
         const fixture = createFixture();
         const transaction = applyServerPluginRelease(fixture.payload);
@@ -224,6 +246,45 @@ describe('server plugin update helper', () => {
         expect(fs.readFileSync(path.join(failedPath, 'fresh.txt'), 'utf8')).toBe('new release');
         expect(fs.existsSync(fixture.lockPath)).toBe(false);
         expect(fs.existsSync(fixture.journalPath)).toBe(false);
+    });
+
+    describe('a journal that spells the plugins root differently', () => {
+        // A symlinked parent stands in for the Windows 8.3 short name or letter case that
+        // an older release recorded with the JS realpath.
+        function respellJournal(fixture, aliasRoot) {
+            const respell = value => (typeof value === 'string' && value.startsWith(fixture.root)
+                ? aliasRoot + value.slice(fixture.root.length)
+                : value);
+            const lines = fs.readFileSync(fixture.journalPath, 'utf8').trim().split('\n').map(line => (
+                JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(line)).map(([key, value]) => [key, respell(value)])))
+            ));
+            fs.writeFileSync(fixture.journalPath, `${lines.join('\n')}\n`);
+        }
+
+        test('is accepted when the recorded root is an alias of the current one', () => {
+            const fixture = createFixture();
+            const aliasRoot = `${fixture.root}-alias`;
+            tempDirectories.push(aliasRoot);
+            createDirectoryLink(fixture.root, aliasRoot);
+            applyServerPluginRelease(fixture.payload);
+            respellJournal(fixture, aliasRoot);
+
+            expect(recoverInterruptedServerPluginUpdates(fixture.pluginsRoot)).toEqual([fixture.payload.transactionId]);
+            expect(fs.readFileSync(path.join(fixture.pluginPath, 'stale.txt'), 'utf8')).toBe('remove me');
+            expect(fs.existsSync(fixture.journalPath)).toBe(false);
+        });
+
+        test('is refused when the recorded root is another directory', () => {
+            const fixture = createFixture();
+            const otherRoot = `${fixture.root}-other`;
+            tempDirectories.push(otherRoot);
+            fs.cpSync(fixture.root, otherRoot, { recursive: true });
+            applyServerPluginRelease(fixture.payload);
+            respellJournal(fixture, otherRoot);
+
+            expect(() => recoverInterruptedServerPluginUpdates(fixture.pluginsRoot)).toThrow('Invalid interrupted server plugin update journal');
+            expect(fs.existsSync(fixture.journalPath)).toBe(true);
+        });
     });
 
     test('uses a valid journal to recover a partial lock after a crash', () => {

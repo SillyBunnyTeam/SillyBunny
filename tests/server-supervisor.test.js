@@ -278,6 +278,27 @@ describe('server supervisor', () => {
         }
     });
 
+    test('starts the server when native realpath fails on the plugins directory', async () => {
+        const pluginsRoot = fs.mkdtempSync(path.join(nativeTmpDir(), 'sillybunny-supervisor-eisdir-'));
+        const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+            throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+        });
+        try {
+            const { spawnFn } = createSpawnPlan([[0, null]]);
+            const exitFn = jest.fn();
+
+            await runSupervisor({ argv: ['node', 'server.js'], execArgv: [], spawnFn, exitFn, pluginsRoot });
+
+            expect(nativeRealpath).toHaveBeenCalled();
+            expect(spawnFn).toHaveBeenCalledTimes(1);
+            expect(exitFn).toHaveBeenCalledTimes(1);
+            expect(exitFn).toHaveBeenCalledWith(0);
+        } finally {
+            nativeRealpath.mockRestore();
+            fs.rmSync(pluginsRoot, { recursive: true, force: true });
+        }
+    });
+
     test('survives an asynchronous IPC response failure', async () => {
         const { children, spawnFn } = createSpawnPlan(['manual']);
         const exitFn = jest.fn();

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-import { areSameCanonicalPath } from './server-plugin-manager.js';
+import { areSameCanonicalPath } from './path-containment.js';
 import {
     applyServerPluginRelease,
     discardPreparedServerPluginRelease,
@@ -39,22 +39,6 @@ export const SERVER_PLUGIN_PREPARE_LEASE_MS = 2 * 60_000;
 export const SUPERVISOR_CRASH_RESTART_DELAY_MS = 1000;
 export const SUPERVISOR_CRASH_RESTART_LIMIT = 5;
 export const SUPERVISOR_CRASH_WINDOW_MS = 10 * 60_000;
-
-function samePluginDirectoryPath(reportedPath, expectedPath) {
-    if (areSameCanonicalPath(reportedPath, expectedPath)) {
-        return true;
-    }
-    const trimmedReported = typeof reportedPath === 'string' ? reportedPath.trim() : '';
-    const trimmedExpected = typeof expectedPath === 'string' ? expectedPath.trim() : '';
-    if (!trimmedReported || !trimmedExpected) {
-        return false;
-    }
-    const resolvedReported = path.resolve(trimmedReported);
-    const resolvedExpected = path.resolve(trimmedExpected);
-    return process.platform === 'win32'
-        ? resolvedReported.toLowerCase() === resolvedExpected.toLowerCase()
-        : resolvedReported === resolvedExpected;
-}
 
 function createTimeout(ms, value) {
     let timer;
@@ -476,7 +460,7 @@ export async function runSupervisor({
 
                 const loaded = activation.startup?.plugins.some(plugin => (
                     plugin?.id === activatingPluginUpdate.expectedPluginId
-                    && samePluginDirectoryPath(plugin?.directoryPath, activatingPluginUpdate.pluginPath)
+                    && areSameCanonicalPath(plugin?.directoryPath, activatingPluginUpdate.pluginPath)
                 ));
                 if (!loaded) {
                     const reason = activation.timedOut

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { sync as commandExistsSync } from 'command-exists';
 
 import { findNpmCli, getNpmCommand } from './npm-launcher.js';
-import { isPathInside } from './path-containment.js';
+import { areSameCanonicalPath, isPathInside, realpathSyncWithFallback } from './path-containment.js';
 import { isServerPluginUpdateSupervised } from './server-plugin-update-ipc.js';
 
 const require = createRequire(import.meta.url);
@@ -447,8 +447,8 @@ function assertRealPluginDirectory(pluginsRoot, directoryName) {
         fail(409, 'managed_externally', 'Symlinked or externally managed server plugins cannot be updated automatically.');
     }
 
-    const realRoot = fs.realpathSync.native(rootPath);
-    const realPlugin = fs.realpathSync.native(pluginPath);
+    const realRoot = realpathSyncWithFallback(rootPath);
+    const realPlugin = realpathSyncWithFallback(pluginPath);
     if (!isPathInside(realRoot, realPlugin) || path.dirname(realPlugin) !== realRoot) {
         fail(409, 'managed_externally', 'The server plugin resolves outside the managed plugins directory.');
     }
@@ -514,7 +514,7 @@ function assertSafeReleaseTree(directoryPath, releaseRoot = directoryPath) {
 }
 
 export function getServerPluginReleaseDigest(releaseRoot, { excludePaths = [] } = {}) {
-    const root = fs.realpathSync.native(releaseRoot);
+    const root = realpathSyncWithFallback(releaseRoot);
     const excluded = new Set(excludePaths.map(value => String(value).split(path.sep).join('/')));
     const hash = createHash('sha256');
 
@@ -531,7 +531,7 @@ export function getServerPluginReleaseDigest(releaseRoot, { excludePaths = [] } 
             const stat = fs.lstatSync(entryPath);
             if (stat.isSymbolicLink()) {
                 const linkTarget = fs.readlinkSync(entryPath);
-                const realTarget = fs.realpathSync.native(entryPath);
+                const realTarget = realpathSyncWithFallback(entryPath);
                 if (path.isAbsolute(linkTarget) || !relativePath.startsWith('node_modules/') || !isPathInside(root, realTarget)) {
                     fail(422, 'unsafe_release', `Server plugin release contains an unsafe symbolic link: ${relativePath}.`);
                 }
@@ -567,43 +567,18 @@ function assertManagedDirectory(parentPath, directoryName) {
         fail(409, 'managed_externally', 'The server plugins directory must be a regular directory.');
     }
 
-    const realParent = fs.realpathSync.native(parentPath);
+    const realParent = realpathSyncWithFallback(parentPath);
     const directoryPath = path.join(realParent, directoryName);
     if (!fs.existsSync(directoryPath)) {
         fs.mkdirSync(directoryPath, { mode: 0o700 });
     }
 
     const stat = fs.lstatSync(directoryPath);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync.native(directoryPath) !== directoryPath) {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSyncWithFallback(directoryPath) !== directoryPath) {
         fail(409, 'managed_externally', `${directoryName} must be a regular directory inside the server plugins directory.`);
     }
 
     return { pluginsRoot: realParent, directoryPath };
-}
-
-function canonicalizeExistingPath(targetPath) {
-    const trimmed = typeof targetPath === 'string' ? targetPath.trim() : '';
-    if (!trimmed || !path.isAbsolute(trimmed)) {
-        return null;
-    }
-
-    try {
-        return fs.realpathSync.native(path.resolve(trimmed));
-    } catch {
-        return null;
-    }
-}
-
-export function areSameCanonicalPath(leftPath, rightPath) {
-    const left = canonicalizeExistingPath(leftPath);
-    const right = canonicalizeExistingPath(rightPath);
-    if (!left || !right) {
-        return false;
-    }
-
-    return process.platform === 'win32'
-        ? left.toLowerCase() === right.toLowerCase()
-        : left === right;
 }
 
 async function inspectInstalledPlugin(pluginPath, runCommand, options) {
