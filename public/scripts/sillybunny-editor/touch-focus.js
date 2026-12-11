@@ -240,3 +240,20 @@ export function blurActiveTextEntry(doc = globalThis.document, { onlyWithin = nu
     /** @type {HTMLElement} */ (active).blur();
     return true;
 }
+
+/**
+ * Tells whether a text entry took the focus after the current epoch began, and still holds it. An epoch is a span of
+ * work that ends in a focus move of its own, such as a chat load: the move leaves a field alone that the user chose
+ * during the span, and keeps moving the focus off whatever the work itself left focused.
+ * @param {Document} doc
+ * @param {() => number} getEpoch Returns the number of the epoch that is running.
+ * @returns {() => boolean}
+ */
+export function createFieldFocusWatch(doc, getEpoch) {
+    /** @type {{ field: EventTarget|null, epoch: number }|null} */
+    let latest = null;
+    doc.addEventListener('focusin', event => {
+        latest = isTextEntryElement(event.target) ? { field: event.target, epoch: getEpoch() } : null;
+    }, true);
+    return () => latest !== null && latest.epoch === getEpoch() && doc.activeElement === latest.field;
+}
