@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
-import { jest, describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import { jest, describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
 }));
 
 const { splitUserSettingsContent } = await import('../../public/scripts/sillybunny-settings-content.js');
-const { buildImportGroup, presentDataSecurity } = await import('../../public/scripts/sillybunny-data-security.js');
+const { bindClearCookiesAndCacheButton, buildImportGroup, presentDataSecurity } = await import('../../public/scripts/sillybunny-data-security.js');
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
@@ -221,5 +221,148 @@ describe('Data & Security groups', () => {
         expect(built.report.hidden).toBe(true);
         expect(built.note.matches('.ds-row.sb-server-note.sb-import-note')).toBe(true);
         expect(built.card.querySelector('.ds-row-entry__caption code').textContent).toBe('data');
+    });
+});
+
+describe('bindClearCookiesAndCacheButton', () => {
+    const flush = async (rounds = 8) => {
+        for (let index = 0; index < rounds; index++) await new Promise(resolve => setTimeout(resolve, 0));
+    };
+    let root;
+    let button;
+    let openAlert;
+    let clearFrontendCache;
+    let fetchMock;
+    let reloads;
+    let restore;
+
+    beforeEach(() => {
+        document.body.innerHTML = '<div id="root"><button id="clear_cookies_cache_button" type="button">Clear Cookies &amp; Cache</button></div>';
+        root = document.getElementById('root');
+        button = document.getElementById('clear_cookies_cache_button');
+        openAlert = jest.fn(async () => 'clear');
+        clearFrontendCache = jest.fn(async () => true);
+        fetchMock = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, expirationAttempts: 2 }) }));
+        reloads = [];
+
+        const originalFetch = globalThis.fetch;
+        const originalSetTimeout = window.setTimeout;
+        globalThis.fetch = fetchMock;
+        window.SillyBunnyClearFrontendCache = clearFrontendCache;
+        // The reload waits one second; the test captures it instead of running it.
+        const timeoutSpy = jest.spyOn(window, 'setTimeout').mockImplementation((callback, delay, ...args) => (
+            delay >= 500 ? reloads.push(callback) : originalSetTimeout.call(window, callback, delay, ...args)
+        ));
+        const consoleInfo = jest.spyOn(console, 'info').mockImplementation(() => {});
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        globalThis.toastr = { success: jest.fn(), error: jest.fn() };
+        restore = () => {
+            globalThis.fetch = originalFetch;
+            delete window.SillyBunnyClearFrontendCache;
+            delete globalThis.toastr;
+            timeoutSpy.mockRestore();
+            consoleInfo.mockRestore();
+            consoleError.mockRestore();
+            document.cookie.split(';').map(cookie => cookie.trim().split('=')[0]).filter(Boolean)
+                .forEach(name => { document.cookie = `${name}=; max-age=0; path=/`; });
+        };
+    });
+    afterEach(() => restore());
+
+    const bind = () => bindClearCookiesAndCacheButton(root, {
+        openAlert,
+        getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }),
+    });
+
+    test('marks the button as bound and binds it once', async () => {
+        bind();
+        bind();
+        expect(button.dataset.sbCookiesCacheBound).toBe('true');
+
+        button.click();
+        await flush();
+        expect(openAlert).toHaveBeenCalledTimes(1);
+    });
+
+    test('leaves a root without the button alone', () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        expect(() => bindClearCookiesAndCacheButton(document.getElementById('root'), { openAlert, getRequestHeaders: () => ({}) })).not.toThrow();
+    });
+
+    test('Cancel leaves the button enabled and clears nothing', async () => {
+        openAlert.mockResolvedValueOnce('cancel');
+        bind();
+
+        button.click();
+        await flush();
+
+        expect(openAlert).toHaveBeenCalledWith(expect.objectContaining({
+            heading: 'Clear Cookies & Cache?',
+            responses: [
+                { id: 'cancel', label: 'Cancel' },
+                { id: 'clear', label: 'Clear Cookies & Cache', appearance: 'destructive' },
+            ],
+        }));
+        expect(button.disabled).toBe(false);
+        expect(button.hasAttribute('aria-busy')).toBe(false);
+        expect(clearFrontendCache).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('Clear empties the cache, posts to the server, expires cookies and reloads after a second', async () => {
+        document.cookie = 'session=abc; path=/';
+        document.cookie = 'theme=dark; path=/';
+        bind();
+
+        button.click();
+        await flush();
+
+        expect(clearFrontendCache).toHaveBeenCalledWith({ skipConfirmation: true });
+        expect(fetchMock).toHaveBeenCalledWith('/api/cookies/clear', expect.objectContaining({
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' },
+        }));
+        expect(document.cookie).toBe('');
+        expect(globalThis.toastr.success).toHaveBeenCalled();
+        expect(reloads).toHaveLength(1);
+        expect(button.disabled).toBe(true);
+        expect(button.getAttribute('aria-busy')).toBe('true');
+    });
+
+    test('a failed server call reports the error and enables the button again', async () => {
+        fetchMock.mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' });
+        bind();
+
+        button.click();
+        await flush();
+
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Server cookie clear failed: 500 Server Error', 'Clear failed');
+        expect(button.disabled).toBe(false);
+        expect(button.hasAttribute('aria-busy')).toBe(false);
+        expect(reloads).toHaveLength(0);
+    });
+
+    test('a cache helper that declines enables the button again without a server call', async () => {
+        clearFrontendCache.mockResolvedValueOnce(false);
+        bind();
+
+        button.click();
+        await flush();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(button.disabled).toBe(false);
+        expect(reloads).toHaveLength(0);
+    });
+
+    test('a missing cache helper reports the error and enables the button again', async () => {
+        delete window.SillyBunnyClearFrontendCache;
+        bind();
+
+        button.click();
+        await flush();
+
+        expect(globalThis.toastr.error).toHaveBeenCalledWith(expect.stringContaining('Cache clear helper is not available'), 'Clear failed');
+        expect(button.disabled).toBe(false);
     });
 });
