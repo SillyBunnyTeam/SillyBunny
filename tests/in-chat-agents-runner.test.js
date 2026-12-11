@@ -480,7 +480,6 @@ describe('in-chat agent post-processing runner', () => {
             setSettings: jest.fn(),
             replaceSettings: replacePathfinderSettings,
             deleteTree: jest.fn(),
-            syncTrackerUidsForLorebook: jest.fn(),
             isPathfinderSelfWrite: jest.fn(() => false),
         }));
 

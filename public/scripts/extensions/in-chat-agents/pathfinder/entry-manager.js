@@ -1,6 +1,6 @@
 import { createWorldInfoEntry as createWorldInfoEntryFallback, syncWIOriginalDataEntry, deleteWIOriginalDataValue, reloadEditor } from '../../../world-info.js';
 import { findCardRecordIndex } from '../../../world-info-character-book.js';
-import { getTree, saveTree, deleteTree, renameTree, findNodeById, isEntryEligible, parseEntryUid, syncTrackerUidsForLorebook, beginPathfinderSelfWrite, endPathfinderSelfWrite, isPathfinderSelfWrite } from './tree-store.js';
+import { getTree, saveTree, deleteTree, renameTree, findNodeById, isEntryEligible, parseEntryUid, beginPathfinderSelfWrite, endPathfinderSelfWrite, isPathfinderSelfWrite } from './tree-store.js';
 import { deriveTreeFromMetadata } from './tree-builder.js';
 import { createLayoutNode, readTreeLayout, setEntryPlacement, syncBookLayoutMetadata, writeTreeLayout } from './tree-layout.js';
 import { getSummaryMemoryState, renameSummaryMemoryBook, detachSummaryMemoryBook, syncSummaryMemoryForBook } from './summary-memory-store.js';
@@ -78,7 +78,6 @@ function writeBook(bookName, mutate, { signal, isCurrent } = {}) {
         // A failed refresh must not retry an already committed entry creation.
         deleteTree(committedName);
         if (committedData) saveTree(committedName, deriveTreeFromMetadata(committedName, committedData));
-        syncTrackerUidsForLorebook(committedName, committedData);
         const currentSummary = getSummaryMemoryState();
         if (currentSummary.uid === summary.uid && currentSummary.title === summary.title && currentSummary.content === summary.content) {
             syncSummaryMemoryForBook(committedName, committedData, previousSummaryEntry);
@@ -274,7 +273,6 @@ function findParentOfEntry(tree, uid) {
 export function onPathfinderWorldInfoUpdated(bookName, bookData, { replaced = false } = {}) {
     if (!replaced && isPathfinderSelfWrite(bookName)) return;
     deleteTree(bookName, replaced);
-    syncTrackerUidsForLorebook(bookName, bookData);
     if (replaced) detachSummaryMemoryBook(bookName);
     else syncSummaryMemoryForBook(bookName, bookData);
 }

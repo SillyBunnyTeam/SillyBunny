@@ -1,4 +1,4 @@
-import { addEntryToNode, saveTree, getSettings, getTree, isEntryEligible, syncTrackerUidsForLorebook } from './tree-store.js';
+import { addEntryToNode, saveTree, getSettings, getTree, isEntryEligible } from './tree-store.js';
 import { createLayoutNode, getEntryPlacement, readTreeLayout } from './tree-layout.js';
 
 function getCategory(entry) {
@@ -56,7 +56,6 @@ export function deriveTreeFromMetadata(bookName, bookData, cachedTree = null) {
 export async function buildTreeFromMetadata(bookName, bookData) {
     const tree = deriveTreeFromMetadata(bookName, bookData);
     saveTree(bookName, tree);
-    syncTrackerUidsForLorebook(bookName, bookData);
     return tree;
 }
 
@@ -125,7 +124,6 @@ Respond ONLY with the waypoint structure. Do not add commentary.`;
     }
 
     saveTree(bookName, tree);
-    syncTrackerUidsForLorebook(bookName, bookData);
     return tree;
 }
 

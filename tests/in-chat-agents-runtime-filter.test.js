@@ -179,7 +179,6 @@ beforeEach(async () => {
         replaceSettings: jest.fn(),
         setSettings: jest.fn(),
         deleteTree: jest.fn(),
-        syncTrackerUidsForLorebook: jest.fn(),
         isPathfinderSelfWrite: () => false,
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/prompts/prompt-store.js', () => ({

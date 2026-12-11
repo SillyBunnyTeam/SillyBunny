@@ -119,23 +119,20 @@ export function saveTree(bookName, tree) {
 
 export function deleteTree(bookName, resetIds = false) {
     trees.delete(bookName);
-    trackerUids.delete(bookName);
     if (resetIds) nodeIds.delete(bookName);
 }
 
 export function renameTree(oldName, newName) {
     if (selfWriteBooks.has(oldName)) selfWriteBooks.add(newName);
-    if (oldName === newName || (!trees.has(oldName) && !trackerUids.has(oldName) && !nodeIds.has(oldName))) return;
+    if (oldName === newName || (!trees.has(oldName) && !nodeIds.has(oldName))) return;
     deleteTree(newName, true);
     if (trees.has(oldName)) trees.set(newName, trees.get(oldName));
-    if (trackerUids.has(oldName)) trackerUids.set(newName, trackerUids.get(oldName));
     if (nodeIds.has(oldName)) nodeIds.set(newName, nodeIds.get(oldName));
     deleteTree(oldName, true);
 }
 
 export function clearAllTrees() {
     trees.clear();
-    trackerUids.clear();
 }
 
 export function findNodeById(tree, nodeId) {
@@ -171,37 +168,6 @@ export function parseEntryUid(value) {
     if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
     const uid = Number(value);
     return Number.isSafeInteger(uid) && uid >= 0 ? uid : null;
-}
-
-function isTrackerTitle(title) {
-    return /^\[Tracker\]/i.test(String(title || '').trim());
-}
-
-const trackerUids = new Map();
-
-export function getTrackerUids(bookName) {
-    return trackerUids.get(bookName) ?? new Set();
-}
-
-export function isTrackerUid(bookName, uid) {
-    const uids = trackerUids.get(bookName);
-    return uids ? uids.has(uid) : false;
-}
-
-export function setTrackerUid(bookName, uid) {
-    if (!trackerUids.has(bookName)) trackerUids.set(bookName, new Set());
-    trackerUids.get(bookName).add(uid);
-}
-
-export function syncTrackerUidsForLorebook(bookName, bookData) {
-    if (!bookData || !bookData.entries) return;
-    const trackerSet = new Set();
-    for (const [, entry] of Object.entries(bookData.entries)) {
-        if (isEntryEligible(entry) && isTrackerTitle(entry.comment || entry.key?.[0])) {
-            trackerSet.add(entry.uid);
-        }
-    }
-    trackerUids.set(bookName, trackerSet);
 }
 
 export function isLorebookEnabled(bookName, s = getSettings()) {
