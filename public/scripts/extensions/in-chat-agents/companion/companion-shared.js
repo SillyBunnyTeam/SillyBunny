@@ -209,7 +209,7 @@ const EMPTY_OUTPUT_SENTINELS = new Set([
 ]);
 export const TRACKER_EMPTY_OUTPUT_INSTRUCTION = 'Empty-turn rule: when your own instructions above produce no block for this turn, reply with exactly the single line tracker-none and nothing else. Apply this only when your instructions genuinely yield no content; when they call for output every turn, always produce that output in full.';
 
-export function isEmptyOutputSentinel(content = '') {
+function isEmptyOutputSentinel(content = '') {
     return EMPTY_OUTPUT_SENTINELS.has(String(content ?? '').trim());
 }
 
