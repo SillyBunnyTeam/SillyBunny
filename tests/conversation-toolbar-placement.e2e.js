@@ -164,14 +164,14 @@ inEngines(() => {
             await page.mouse.move(2, 2);
             await scrollIntoPlace(message);
 
-            await page.evaluate((id) => {
-                const buttons = document.querySelector(`#sb_conversation_timeline .sb-conversation-message[data-message-id="${id}"]`).previousElementSibling.querySelectorAll('.sb-conversation-message-actions button');
-                buttons[buttons.length - 1].focus();
-            }, IDS.wide);
-            await page.keyboard.press('Tab');
+            // The transcript is one Tab stop and the message is the stop; its toolbar buttons are stops only while it is the current
+            // message, and the toolbar shows while the message has keyboard focus. A key press first, so that the focus is the keyboard's.
+            await page.keyboard.press('Shift');
+            await message.focus();
 
-            await expect(message.locator('.sb-conversation-message-actions button').first()).toBeFocused();
+            await expect(message).toBeFocused();
             await expect(message.locator('.sb-conversation-message-actions')).toHaveCSS('opacity', '1');
+            await expect(message.locator('.sb-conversation-message-actions button').first()).toHaveJSProperty('tabIndex', 0);
             expectRestingPlace(await measure(message), `${IDS.wide} with focus`);
         });
 
