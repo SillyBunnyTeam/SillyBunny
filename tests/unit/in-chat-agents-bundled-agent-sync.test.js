@@ -1,4 +1,4 @@
-/* global globalThis */
+/* global globalThis, AggregateError */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts of the sync module do not use a browser. */
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -478,41 +478,108 @@ describe('syncing saved agents with the bundled templates', () => {
             ]);
         });
 
-        test('a step that throws ends the run: later steps do not run and their markers stay unwritten', async () => {
-            const templates = [template({ regexScripts: [regexScript('r1')] })];
+        test('a step that throws still lets later steps run and rejects with AggregateError', async () => {
+            const templates = [template({ regexScripts: [regexScript('r1')], author: 'Alice' })];
             failNextSave = true;
-            store.loadAgents([structuredClone(savedAgent())]);
+            store.loadAgents([structuredClone(savedAgent({ author: 'Bob' }))]);
             const reported = [];
+            const context = { templates, regexBundles: {}, persistState: jest.fn() };
 
-            await expect(sync.syncBundledAgents(
-                { templates, regexBundles: {}, persistState: jest.fn() },
-                step => reported.push(step),
-            )).rejects.toThrow('Failed to save agent');
+            let caught = null;
+            try {
+                await sync.syncBundledAgents(context, (step, count) => reported.push([step, count]));
+            } catch (error) {
+                caught = error;
+            }
 
-            expect(reported).toEqual(['latestTemplateUpdates', 'latestTemplateDuplicates']);
-            expect(store.getGlobalSettings().trackerCompanionAutoLoopVersion).toBeUndefined();
-            expect(store.getGlobalSettings().levelUpStatsContextLinksVersion).toBeUndefined();
+            expect(caught).toBeInstanceOf(AggregateError);
+            expect(caught.errors).toHaveLength(1);
+            expect(caught.errors[0].message).toContain('Failed to save agent');
+            expect(Object.fromEntries(reported)).toMatchObject({
+                latestTemplateUpdates: 0,
+                latestTemplateDuplicates: 0,
+                cyoaChoiceRegex: 0,
+                templateCredits: 1,
+                trackerAutoLoop: 0,
+                levelUpLinks: 0,
+            });
+            expect(savedCopy('saved-plain').author).toBe('Alice');
+            expect(savedCopy('saved-plain').regexScripts).toEqual([]);
+            expect(store.getAgentById('saved-plain').regexScripts).toEqual([]);
+            expect(store.getGlobalSettings().trackerCompanionAutoLoopVersion).toBe(4);
+            expect(store.getGlobalSettings().levelUpStatsContextLinksVersion).toBe(2);
+            expect(context.persistState).toHaveBeenCalledTimes(2);
         });
 
-        test('the steps before a step that throws keep their saves and their reports', async () => {
-            const templates = [template({ id: 'tpl-regex', name: 'Regex helper', prompt: 'R', regexScripts: [regexScript('r1')] })];
-            store.loadAgents([structuredClone(savedAgent({ id: 'a-regex', sourceTemplateId: 'tpl-regex', name: 'Regex helper', prompt: 'R' }))]);
+        test('a failed version-gated step leaves its marker unwritten and retries cleanly on the next sync', async () => {
+            const templates = [template({ id: 'tpl-regex', name: 'Regex helper', prompt: 'R', author: 'Alice', regexScripts: [regexScript('r1')] })];
+            const trackerCompanion = savedAgent({
+                id: 'tracker-fail', sourceTemplateId: '', name: 'Tracker', prompt: 'Track', category: 'tracker', execution: 'companion',
+                companion: { trigger: 'manual', displayMode: 'card' },
+            });
+            const levelUp = savedAgent({
+                id: 'level', sourceTemplateId: 'tpl-level-up-companion', name: 'level', prompt: 'level', category: 'companion', execution: 'companion',
+                companion: { trigger: 'auto', displayMode: 'panel' },
+            });
+            store.loadAgents([
+                structuredClone(savedAgent({ id: 'a-regex', sourceTemplateId: 'tpl-regex', name: 'Regex helper', prompt: 'R', author: 'Bob' })),
+                structuredClone(trackerCompanion),
+                structuredClone(levelUp),
+            ]);
+            store.setGlobalSettings({});
             const reported = [];
-            // The regex copy saves first, so the second save, of the credit step, fails.
+            const persistState = jest.fn();
+            // Fail the credit save (save #2) and the tracker auto-loop save (save #3), while regex (save #1) and levelUp (save #4) succeed.
             let saves = 0;
             const okFetch = globalThis.fetch;
             globalThis.fetch = jest.fn(async (url, request) => {
-                if (String(url).endsWith('/save') && ++saves === 2) return { ok: false };
+                if (String(url).endsWith('/save')) {
+                    saves++;
+                    if (saves === 2 || saves === 3) return { ok: false };
+                }
                 return okFetch(url, request);
             });
 
-            await expect(sync.syncBundledAgents(
-                { templates: [{ ...templates[0], author: 'Alice' }], regexBundles: {}, persistState: jest.fn() },
-                (step, count) => reported.push([step, count]),
-            )).rejects.toThrow('Failed to save agent');
+            let caught = null;
+            try {
+                await sync.syncBundledAgents(
+                    { templates, regexBundles: {}, persistState },
+                    (step, count) => reported.push([step, count]),
+                );
+            } catch (error) {
+                caught = error;
+            }
 
-            expect(writes()).toEqual(['save:a-regex']);
-            expect(reported.map(([step]) => step)).toEqual(['latestTemplateUpdates', 'latestTemplateDuplicates', 'cyoaChoiceRegex']);
+            expect(caught).toBeInstanceOf(AggregateError);
+            expect(caught.errors).toHaveLength(2);
+            expect(writes()).toEqual(['save:a-regex', 'save:level']);
+            const reportedSteps = reported.map(([step]) => step);
+            expect(reportedSteps).not.toContain('templateCredits');
+            expect(reportedSteps).not.toContain('trackerAutoLoop');
+            expect(reportedSteps).toContain('cyoaChoiceRegex');
+            expect(reportedSteps).toContain('levelUpLinks');
+            expect(store.getAgentById('a-regex').author).toBe('Bob');
+            expect(store.getAgentById('tracker-fail').companion.trigger).toBe('manual');
+            expect(store.getGlobalSettings().trackerCompanionAutoLoopVersion).toBeUndefined();
+            expect(store.getGlobalSettings().levelUpStatsContextLinksVersion).toBe(2);
+            expect(persistState).toHaveBeenCalledTimes(1);
+
+            globalThis.fetch = okFetch;
+            const retryReported = [];
+            await sync.syncBundledAgents(
+                { templates, regexBundles: {}, persistState },
+                (step, count) => retryReported.push([step, count]),
+            );
+            expect(writes()).toEqual(['save:a-regex', 'save:level', 'save:a-regex', 'save:tracker-fail']);
+            expect(savedCopy('a-regex').author).toBe('Alice');
+            expect(savedCopy('tracker-fail').companion.trigger).toBe('auto');
+            expect(store.getGlobalSettings().trackerCompanionAutoLoopVersion).toBe(4);
+            expect(Object.fromEntries(retryReported)).toMatchObject({
+                templateCredits: 1,
+                trackerAutoLoop: 1,
+                levelUpLinks: 0,
+            });
+            expect(persistState).toHaveBeenCalledTimes(2);
         });
     });
 
