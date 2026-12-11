@@ -29,4 +29,7 @@ export const SEEDED = [
     { surface: 'editor.persona', checks: [ENTRY_ROW_INPUT, SELECT_TRIGGER] },
     { surface: 'editor.worldinfo.entry', checks: [CHIP_FIELD, { selector: '.sb-chip__remove', name: 'chip remove button' }, SELECT_TRIGGER] },
     { surface: 'settings.backend.sampling', state: 'expanded', checks: [{ selector: '#openai_logit_bias_new_preset', name: 'icon button in a select row' }] },
+    // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none.
+    { surface: 'home.home', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }, { selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
+    { surface: 'status.home.offline', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }] },
 ];
