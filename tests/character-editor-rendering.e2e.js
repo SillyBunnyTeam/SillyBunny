@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { OPEN_ACTION_SHEET } from './helpers/action-sheet.js';
 import { protectMaintainerServer, showToasts } from './helpers/maintainer-server.js';
+import { waitForAppReady } from './helpers/app-ready.js';
 import { fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 
@@ -462,6 +463,17 @@ test('desktop fields share one height and Created by aligns with its section', a
     expect(new Set(layout.heights).size).toBe(1);
     expect(layout.createdBy).toBe(layout.notes);
     expect(layout.flat.every(width => width === '0px')).toBe(true);
+});
+
+test('the label rows of the Description and First Message fields keep the upstream ids that extensions anchor to', async ({ page }) => {
+    await page.goto('/');
+    await waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
+    for (const [id, textarea] of [['first_message_div', 'firstmessage_textarea'], ['description_div', 'description_textarea']]) {
+        const anchor = page.locator(`#form_create #${id}`);
+        await expect(anchor).toHaveCount(1);
+        await expect(anchor).toHaveClass(/ds-row-textarea__label-row/);
+        await expect(anchor.locator(`.editor_maximize[data-for="${textarea}"]`)).toHaveCount(1);
+    }
 });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

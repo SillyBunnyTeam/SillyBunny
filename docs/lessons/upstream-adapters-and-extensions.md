@@ -1,6 +1,18 @@
 # Adapters for upstream controls and extensions
 
-**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/in-chat-agents/agent-store.js`.
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/in-chat-agents/agent-store.js`.
+
+## Upstream elements that extensions append to
+
+- **Rule:** When a change removes an upstream element that extensions append to (`#CustomCSS-block > h4`, `#GroupFavDelOkBack`), keep a hidden or box-less element that the same selector finds, and move what extensions append to it, also later, into the new surface.
+- **Why:** An extension that finds no anchor throws or skips at start-up, and what it appends to a retired block is hidden with the block.
+- **Guard:** partial: `tests/custom-css-window.e2e.js` (a button appended to the heading reaches the Window header), `tests/group-editor-member-lists.e2e.js` (a button prepended to the slot is a toolbar button); `#UI-presets-block > h4`, which `presentTheme` retires, has no test.
+
+## Upstream slash commands and the explicit-save editor draft
+
+- **Rule:** An upstream slash command that changes a group (`/member-up`, `/member-remove`) acts on `selected_group`, writes the live group and saves it, as `runGroupMemberCommand` does. It never targets the draft, `openGroupId` or the editor's member actions; an editor that owns the group adopts the saved change.
+- **Why:** The draft changes nothing until the user saves it. `openGroupId` is null after a list click, and after a group switch it names the other group.
+- **Guard:** partial: `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group), `tests/group-editor-member-lists.e2e.js` (a saved reorder); the other group commands have no test.
 
 ## Wrappers that Backend source rules show and hide
 
@@ -40,9 +52,9 @@
 
 ## Adopting an upstream control into a row
 
-- **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps the control in the page with its id, name, classes and listeners. For a change, call upstream's own handler. Read late-bound values (`SillyTavern.getContext()` throws at start-up) when you use them, and catch the error.
-- **Why:** Upstream code and extensions read the original node. A copy goes out of step, and a throw at mount leaves the editor half built.
-- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, name, classes, listeners kept), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler, an untick removes the chip); no test makes `getContext()` throw
+- **Rule:** A row that adopts an upstream control (`adoptEditorFields`, `adoptTagField`) keeps its id, name, classes and listeners, and gives the id of each node it removes (`#first_message_div`) to the replacement. Call upstream's own handler. Read late-bound values when used (`getContext()` throws at start-up).
+- **Why:** Extensions read the original node and anchor to its ids. A copy goes out of step, and a throw at mount leaves the editor half built.
+- **Guard:** partial: `tests/unit/sillybunny-editor-rows.test.js` (id, classes, listeners kept; a removed header's id moves), `tests/unit/sillybunny-tag-filter-menu.test.js` (a tick calls upstream's handler), `tests/character-editor-rendering.e2e.js` (both header ids exist); no test makes `getContext()` throw
 
 ## Fields that upstream keeps as textareas
 

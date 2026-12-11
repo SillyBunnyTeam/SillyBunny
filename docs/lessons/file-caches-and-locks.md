@@ -1,6 +1,6 @@
 # File caches, derived indexes and locks
 
-**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
+**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
 
 ## Caches keyed on a file's stat use a settled stamp
 
@@ -12,7 +12,7 @@
 
 - **Rule:** Take the lock of a stored file through `src/file-lock.js`, which holds the 5 s wait budget, and pass each file's own path. Build a new JSON sidecar store with `createSidecarJsonStore()`.
 - **Why:** `proper-lockfile` keys its registry on that path, not on `lockfilePath`. Two stores on one directory overwrite each other's entry, and the second release throws `ERELEASED`. A shorter wait throws `ELOCKED` while another process holds the lock.
-- **Guard:** partial: `tests/file-lock.test.js` (queue order, the wait budget, two files in one directory), `tests/sidecar-json-store.test.js`, `tests/perf-memory-media-platform.test.js` (a lock held by another process). Nothing finds a new direct call of `proper-lockfile`.
+- **Guard:** partial: `tests/file-lock.test.js` (queue order, wait budget, two files in one folder, `src/` scan for `proper-lockfile`), `tests/sidecar-json-store.test.js`, `tests/perf-memory-media-platform.test.js` (another process's lock). Nothing checks the path that a caller passes.
 
 ## Chat-file locks in synchronous sections
 
