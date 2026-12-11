@@ -161,7 +161,7 @@ export function fillShortcuts(body, shortcuts, apple) {
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openShortcutsWindow() {
-    await ensureWindowStyles();
+    await ensureWindowStyles({ codeFace: true });
     const apple = isApplePlatform();
     let dialog;
     let list;

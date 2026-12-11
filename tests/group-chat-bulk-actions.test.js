@@ -25,7 +25,12 @@ await jest.unstable_mockModule('../public/script.js', () => ({
 }));
 await jest.unstable_mockModule('../public/scripts/group-chats.js', () => ({ groups, getGroupAvatarElement: () => document.createElement('span') }));
 await jest.unstable_mockModule('../public/scripts/tags.js', () => ({}));
-await jest.unstable_mockModule('../public/scripts/sillybunny-character-list-state.js', () => ({ getListPage: () => 1, getListPageSize: () => 10 }));
+await jest.unstable_mockModule('../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: jest.fn(),
+    resolveGroupRowData: jest.fn(),
+    getListPage: () => 1,
+    getListPageSize: () => 10,
+}));
 const { mountCharacterList } = await import('../public/scripts/sillybunny-character-list.js');
 const settle = async () => { for (let index = 0; index < 40; index++) await Promise.resolve(); };
 

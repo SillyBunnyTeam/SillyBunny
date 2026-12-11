@@ -95,6 +95,8 @@ await jest.unstable_mockModule('../../public/scripts/tags.js', () => ({
     getTagBlock: item => template(`<span class="ch_name">${item.name}</span><span class="bogus_folder_counter">3 characters</span>`),
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-character-list-state.js', () => ({
+    buildGroupMemberIndex: jest.fn(),
+    resolveGroupRowData: jest.fn(),
     getCharacterListView: () => model.view,
     registerCharacterListStateRenderer: value => { stateRenderer = value; },
     getListPage: view => pages[view], setListPage,

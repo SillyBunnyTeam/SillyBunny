@@ -311,4 +311,31 @@ describe('a settings search that follows the open page does not reject when that
         await plain.whenSettingsTabReady('editor');
         expect(plain.errors).toHaveLength(0);
     });
+
+    test('filterSettingsSidebarTabs reports search module load failures and returns false instead of rejecting', async () => {
+        const errors = [];
+        const toasts = [];
+        const toastr = { error: (...args) => toasts.push(args) };
+        const names = ['reportLazyModuleFailure', 'loadControllerOrReport', 'filterSettingsSidebarTabs'];
+        const sandbox = {
+            Promise,
+            WeakSet,
+            console: { error: (...args) => errors.push(args) },
+            toastr,
+            globalThis: { toastr },
+            sbReportedLazyFailures: new WeakSet(),
+            sbSettingsSidebarFilterRequest: 0,
+            sbSettingsState: { activeShell: 'left' },
+            settingsSidebarSearch: null,
+            normalizeText: value => String(value ?? '').trim().toLowerCase(),
+            loadSettingsSearchModule: () => Promise.reject(new Error('search chunk offline')),
+            createSettingsSearchAdapter: () => ({}),
+        };
+        const functions = vm.runInNewContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+
+        await expect(functions.filterSettingsSidebarTabs('sampler')).resolves.toBe(false);
+        expect(errors).toHaveLength(1);
+        expect(errors[0][0]).toContain('Settings Search');
+        expect(toasts).toHaveLength(1);
+    });
 });

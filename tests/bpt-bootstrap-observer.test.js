@@ -138,5 +138,37 @@ describe('BunnyPresetTools bootstrap observer', () => {
         extensionSettings.BunnyPresetTools.dividerRegexPattern = 'after the settings event';
         await report('settings_loaded');
         expect(field.value).toBe('after the settings event');
+
+        extensionSettings.BunnyPresetTools.dividerRegexPattern = 'eventless write';
+        extensionSettings.BunnyPresetTools.enablePromptSections = false;
+        await flush();
+        expect(field.value).toBe('eventless write');
+        expect(sectionsToggle.checked).toBe(false);
+        expect(structuredClone(extensionSettings.BunnyPresetTools)).toMatchObject({
+            dividerRegexPattern: 'eventless write',
+            enablePromptSections: false,
+        });
+
+        const list = pageDocument.getElementById('completion_prompt_manager_list');
+        const dividerRow = pageDocument.createElement('li');
+        dividerRow.className = 'completion_prompt_manager_prompt';
+        dividerRow.dataset.pmIdentifier = 'div-1';
+        dividerRow.innerHTML = '<span class="completion_prompt_manager_prompt_name">=== Section One ===</span>';
+        const promptRow = pageDocument.createElement('li');
+        promptRow.className = 'completion_prompt_manager_prompt';
+        promptRow.dataset.pmIdentifier = 'p-1';
+        promptRow.innerHTML = '<span class="completion_prompt_manager_prompt_name">Main Prompt</span>';
+        list.append(dividerRow, promptRow);
+        await flush();
+        expect(list.querySelector('.bpt-section-row')).toBeNull();
+
+        extensionSettings.BunnyPresetTools = {
+            ...extensionSettings.BunnyPresetTools,
+            enablePromptSections: true,
+        };
+        await flush();
+        await new Promise(resolve => setTimeout(resolve, 180));
+        expect(list.querySelector('.bpt-section-row')).not.toBeNull();
+        expect(sectionsToggle.checked).toBe(true);
     });
 });

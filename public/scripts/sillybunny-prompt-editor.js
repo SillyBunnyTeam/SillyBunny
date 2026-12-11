@@ -1851,6 +1851,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         select.dispatchEvent(new Event('change', { bubbles: true }));
         replayingChange = false;
     }, true);
+    let leavingOnTabSwitch = false;
     document.addEventListener('sb:shell-tab-activated', async event => {
         if (event?.detail?.tabId === 'editor' && (!event?.detail?.shellKey || event.detail.shellKey === 'left')) {
             ensureVisibilityObserver();
@@ -1861,11 +1862,17 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         }
         shell.cancelNavigation();
         closeOverlays();
-        if (!dirty()) return;
-        if (!(await allowLeave())) {
-            window.SillyBunnyShell.openTab('left', 'editor');
-            if (mobile.matches) document.querySelector('button[data-sb-settings-tab="editor"]')?.click();
-        } else closeNow();
+        // Ignore re-entrant tab activations while a leave prompt is already open so shell.allowLeave()'s busy guard does not bounce back early.
+        if (leavingOnTabSwitch || !dirty()) return;
+        leavingOnTabSwitch = true;
+        try {
+            if (!(await allowLeave())) {
+                window.SillyBunnyShell?.openTab('left', 'editor');
+                if (mobile.matches) document.querySelector('button[data-sb-settings-tab="editor"]')?.click();
+            } else closeNow();
+        } finally {
+            leavingOnTabSwitch = false;
+        }
     });
     document.addEventListener('sb:settings-content-revealed', () => {
         ensureVisibilityObserver();
