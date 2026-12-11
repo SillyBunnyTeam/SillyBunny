@@ -44,6 +44,7 @@ const defaults = {
         promptTransformShowNotifications: true,
         promptTransformMode: 'rewrite',
         promptTransformMaxTokens: 8192,
+        promptTransformContextMessages: 0,
     },
     companion: {
         trigger: 'auto',
@@ -152,6 +153,8 @@ export function getAgentEditorVisibility(agent) {
     const chatroom = companion && f.sourceTemplateId === 'tpl-chatroom-companion';
     const director = companion && f.sourceTemplateId === 'tpl-directors-commentary-companion';
     const plot = companion && f.sourceTemplateId === 'tpl-plot-compass-companion';
+    const lengthTrimmer = f.sourceTemplateId === 'tpl-length-trimmer';
+    const translator = f.sourceTemplateId === 'tpl-translator';
     const groups = ['general', 'prompt'];
     if (companion) groups.push(
         'companion-output',
@@ -160,7 +163,7 @@ export function getAgentEditorVisibility(agent) {
         'companion-feedback',
         'companion-coordination',
     );
-    if (chatroom || director || plot) groups.push('template-options');
+    if (chatroom || director || plot || lengthTrimmer || translator) groups.push('template-options');
     if (f.category === 'tracker') groups.push('tracker-builder');
     if (before || feedback) groups.push('before');
     if (after) groups.push('after');
@@ -182,6 +185,7 @@ export function getAgentEditorVisibility(agent) {
             'preProcess.patchEndTag': intercept && f.preProcess.applyMode === 'patch',
             'postProcess.promptTransformMode': pass,
             'postProcess.promptTransformMaxTokens': pass,
+            'postProcess.promptTransformContextMessages': pass,
             'postProcess.promptTransformShowNotifications': pass,
             'postProcess.type': utility,
             'postProcess.extractPattern': utility && f.postProcess.type === 'extract',
@@ -203,6 +207,8 @@ export function getAgentEditorVisibility(agent) {
             'settings.directorCommentaryCustomVoiceName': director && f.settings.directorCommentaryVoice === 'custom',
             'settings.directorCommentaryCustomVoices': director && f.settings.directorCommentaryVoice === 'custom',
             'settings.plotCompassObjective': plot,
+            'settings.lengthTarget': lengthTrimmer,
+            'settings.targetLanguage': translator,
         },
         disabled: {
             execution: f.category === 'companion',
