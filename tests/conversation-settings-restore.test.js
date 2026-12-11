@@ -240,11 +240,11 @@ describe('a snapshot of settings.json from before the import of the old browser 
         });
         const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
         const snapshot = await makeSnapshot();
-        importLegacyThreads(user, { personaId: PERSONA, characters });
+        await importLegacyThreads(user, { personaId: PERSONA, characters });
         const [conversation] = listConversations(user).conversations;
         await restoreSnapshot(snapshot);
 
-        const outcome = importLegacyThreads(user, { personaId: PERSONA, characters });
+        const outcome = await importLegacyThreads(user, { personaId: PERSONA, characters });
 
         expect(outcome).toEqual({ state: 'already_imported' });
         expect(readConversation(user, conversation.id).chats).toHaveLength(1);

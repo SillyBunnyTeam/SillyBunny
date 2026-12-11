@@ -21,6 +21,7 @@ const {
     chatInfoCache,
     chatStateCache,
     computeNormalizedBackupHash,
+    computeNormalizedBackupHashFromLines,
     computeSha256,
     extractStatTuple,
     getCanonicalChatCacheKey,
@@ -445,6 +446,22 @@ describe('differential property tests: fast row-level comparison === legacy', ()
         }
         // Rotating only integrity produces the exact same normalized backup hash
         expect(computeNormalizedBackupHash(samples[2])).toBe(computeNormalizedBackupHash(samples[3]));
+
+        const headerA = { chat_metadata: { integrity: 'a', note: 1 } };
+        const headerB = { chat_metadata: { integrity: 'b', note: 1 } };
+        const messageLines = ['{"mes":"hello"}', '{"mes":"world"}'];
+        const joinedA = `${JSON.stringify(headerA)}\n${messageLines.join('\n')}`;
+        const joinedB = `${JSON.stringify(headerB)}\n${messageLines.join('\n')}`;
+        expect(computeNormalizedBackupHashFromLines(headerA, messageLines)).toBe(computeNormalizedBackupHash(joinedA));
+        expect(computeNormalizedBackupHashFromLines(headerA, messageLines)).toBe(computeNormalizedBackupHashFromLines(headerB, messageLines));
+        expect(computeNormalizedBackupHashFromLines(headerB, messageLines)).toBe(computeNormalizedBackupHash(joinedB));
+        expect(computeNormalizedBackupHashFromLines({ user_name: 'legacy' }, ['{"mes":"hello"}'])).toBe(computeNormalizedBackupHash(samples[5]));
+        expect(computeNormalizedBackupHashFromLines(headerA, [])).toBe(computeNormalizedBackupHash(JSON.stringify(headerA)));
+        for (const nonPlainMeta of [null, [], 'raw']) {
+            const nonPlainHeader = { chat_metadata: nonPlainMeta };
+            const joined = `${JSON.stringify(nonPlainHeader)}\n${messageLines.join('\n')}`;
+            expect(computeNormalizedBackupHashFromLines(nonPlainHeader, messageLines)).toBe(computeNormalizedBackupHash(joined));
+        }
     });
 });
 

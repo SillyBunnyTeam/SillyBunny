@@ -502,6 +502,127 @@ describe('third-party extension settings', () => {
         for (const id of ['bpt-settings', 'ChatCompletionTabs-container', 'qig-settings', 'qa-third-party']) expect(isBuiltInExtensionContainer(id)).toBe(false);
     });
 
+    test('opening a row opens the drawer of the extension, also when the container is the drawer and its content starts closed', async () => {
+        const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
+        const extDom = DEFAULT_TABS_DOM.replace(
+            '<div id="extensions_settings"></div>',
+            `<div id="extensions_settings">
+                <div id="qa-drawer-container" class="inline-drawer">
+                    <div class="inline-drawer-toggle inline-drawer-header"><b>QA Drawer Container</b></div>
+                    <div class="inline-drawer-content" style="display:none"><label class="checkbox_label" for="qa_dc_on"><input id="qa_dc_on" type="checkbox"><span>On</span></label></div>
+                </div>
+                <div id="qa-joined-container" class="extension_container">
+                    <div class="inline-drawer">
+                        <button class="inline-drawer-toggle inline-drawer-header"><span class="summary-copy"><strong>QA Joined Title</strong><span class="note">A note</span></span></button>
+                        <div class="inline-drawer-content" style="display:none"><label class="checkbox_label" for="qa_j_on"><input id="qa_j_on" type="checkbox"><span>On</span></label></div>
+                    </div>
+                </div>
+            </div>`,
+        );
+
+        const loaded = await importTabsModule({ dom: extDom });
+        try {
+            loaded.shell.openTab('right', 'extensions');
+            await loaded.flush();
+
+            for (const [rowId, drawerSelector, contentSelector] of [
+                ['qa-drawer-container', '#qa-drawer-container', '#qa-drawer-container > .inline-drawer-content'],
+                ['qa-joined-container', '#qa-joined-container > .inline-drawer', '#qa-joined-container .inline-drawer-content'],
+            ]) {
+                const row = document.querySelector(`[data-sb-subpage-row="${rowId}"]`);
+                expect(row).not.toBeNull();
+                row.click();
+                await loaded.flush();
+
+                expect(document.querySelector(drawerSelector).dataset.sbDetailOpened).toBe('true');
+                expect(document.querySelector(contentSelector).style.display).toBe('block');
+
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+        } finally {
+            loaded.cleanup();
+        }
+    });
+
+    test('opening a row keeps a visible control in a third-party drawer header reachable, strips outer button semantics and hides built-in or hidden-control headers', async () => {
+        const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
+        const header = (title, slug) => `<div class="inline-drawer-toggle inline-drawer-header interactable" role="button" tabindex="0" aria-expanded="false"><div class="flex-container"><b>${title}</b><i id="${slug}-popout" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`;
+        const plainHeader = '<div class="inline-drawer-toggle inline-drawer-header"><b>QA Plain Header</b><a class="notes-link" href="#help"><span>?</span></a><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const hiddenControlHeader = '<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>QA Hidden Control</b><input type="hidden" value="1"><button type="button" style="display:none">Hidden</button></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const summarizeHeader = '<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>Summarize</b><i id="summaryExtensionPopoutButton" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const content = '<div class="inline-drawer-content" style="display:none"><label class="checkbox_label"><input type="checkbox"><span>On</span></label></div>';
+        const extDom = DEFAULT_TABS_DOM.replace(
+            '<div id="extensions_settings"></div>',
+            `<div id="extensions_settings">
+                <div id="qa-wrapped-container" class="extension_container"><div class="inline-drawer">${header('QA Wrapped', 'qa-wrapped')}${content}</div></div>
+                <div id="qa-own-container" class="inline-drawer">${header('QA Own', 'qa-own')}${content}</div>
+                <div id="qa-plain-container" class="extension_container"><div class="inline-drawer">${plainHeader}${content}</div></div>
+                <div id="qa-hidden-control-container" class="extension_container"><div class="inline-drawer">${hiddenControlHeader}${content}</div></div>
+                <div id="summarize_container" class="extension_container"><div id="memory_settings"><div class="inline-drawer">${summarizeHeader}${content}</div></div></div>
+            </div>`,
+        );
+
+        const loaded = await importTabsModule({ dom: extDom });
+        try {
+            loaded.shell.openTab('right', 'extensions');
+            await loaded.flush();
+
+            for (const [rowId, slug] of [['qa-wrapped-container', 'qa-wrapped'], ['qa-own-container', 'qa-own']]) {
+                document.querySelector(`[data-sb-subpage-row="${rowId}"]`).click();
+                await loaded.flush();
+
+                const toggle = document.querySelector(`#${rowId}`).querySelector('.inline-drawer-toggle');
+                const popout = document.getElementById(`${slug}-popout`);
+                expect(toggle.hidden).toBe(false);
+                expect(popout.closest('[hidden]')).toBeNull();
+                expect(toggle.dataset.sbDetailHeader).toBe('controls');
+                expect(toggle.hasAttribute('role')).toBe(false);
+                expect(toggle.hasAttribute('tabindex')).toBe(false);
+                expect(toggle.hasAttribute('aria-expanded')).toBe(false);
+                expect(toggle.classList.contains('interactable')).toBe(false);
+                expect(toggle.querySelector('b').hasAttribute('data-sb-detail-title')).toBe(true);
+                expect(popout.hasAttribute('data-sb-detail-title')).toBe(false);
+
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+
+            document.getElementById('qa-wrapped-popout').remove();
+            document.querySelector('[data-sb-subpage-row="qa-wrapped-container"]').click();
+            await loaded.flush();
+            const wrappedToggle = document.querySelector('#qa-wrapped-container .inline-drawer-toggle');
+            expect(wrappedToggle.hidden).toBe(true);
+            expect(wrappedToggle.hasAttribute('data-sb-detail-header')).toBe(false);
+            expect(wrappedToggle.querySelector('[data-sb-detail-title]')).toBeNull();
+            document.querySelector('.sb-subpage-back')?.click();
+            await loaded.flush();
+
+            for (const rowId of ['qa-plain-container', 'qa-hidden-control-container', 'summarize_container']) {
+                document.querySelector(`[data-sb-subpage-row="${rowId}"]`).click();
+                await loaded.flush();
+                const toggle = document.querySelector(`#${rowId} .inline-drawer-toggle`);
+                expect(toggle.hidden).toBe(true);
+                expect(toggle.hasAttribute('data-sb-detail-header')).toBe(false);
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+
+            const addedButton = document.createElement('button');
+            addedButton.type = 'button';
+            addedButton.id = 'qa-plain-added';
+            addedButton.textContent = 'Act';
+            document.querySelector('#qa-plain-container .inline-drawer-toggle').append(addedButton);
+            document.querySelector('[data-sb-subpage-row="qa-plain-container"]').click();
+            await loaded.flush();
+            const revealedToggle = document.querySelector('#qa-plain-container .inline-drawer-toggle');
+            expect(revealedToggle.hidden).toBe(false);
+            expect(revealedToggle.dataset.sbDetailHeader).toBe('controls');
+        } finally {
+            loaded.cleanup();
+        }
+    });
+
     test('opening a built-in extension detail normalizes its markup while opening a third-party extension leaves its markup untouched', async () => {
         const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
         const extDom = DEFAULT_TABS_DOM.replace(

@@ -1158,10 +1158,12 @@ class ServerManagerTest {
         assertEquals(1, requests.get())
         assertEquals(fresh.nativeLibraryDir.path, script.spec.environment["LD_LIBRARY_PATH"])
         assertEquals("/dev/null", script.spec.environment["GIT_CONFIG_GLOBAL"])
+        assertEquals("/dev/null", script.spec.environment["NPM_CONFIG_USERCONFIG"])
 
         manager.start(context)
         val running = awaitRunning(1)
         assertEquals(paths.nativeLibraryDir.path, servers.single().spec.environment["LD_LIBRARY_PATH"])
+        assertEquals("/dev/null", servers.single().spec.environment["NPM_CONFIG_USERCONFIG"])
         assertEquals(1, requests.get())
         assertTrue(running.session.port > 0)
     }

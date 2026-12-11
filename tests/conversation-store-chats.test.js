@@ -353,7 +353,7 @@ describe('deleteChat', () => {
         const { recoveryTarget } = resolveConversationChatTarget(user.directories, { conversationId, chatId: 'second' }, 25);
         expect(fs.existsSync(getChatRecoveryPaths(recoveryTarget).latestPath)).toBe(true);
 
-        const conversation = deleteChat(user, conversationId, 'second');
+        const conversation = await deleteChat(user, conversationId, 'second');
 
         expect(conversation.chats.map(item => item.id)).toEqual(['main', 'third']);
         expect(readConversation(user, conversationId)).toEqual(conversation);
@@ -368,28 +368,28 @@ describe('deleteChat', () => {
         await saveChat(user, conversationId, 'second', chat(3, { prefix: 's', integrity }));
         const before = listBackups(user);
 
-        deleteChat(user, conversationId, 'second');
+        await deleteChat(user, conversationId, 'second');
 
         expect(before).not.toHaveLength(0);
         expect(listBackups(user)).toEqual(before);
     });
 
-    test('leaves the active chat when another chat is deleted', () => {
-        expect(deleteChat(user, conversationId, 'third').activeChatId).toBe('main');
+    test('leaves the active chat when another chat is deleted', async () => {
+        expect((await deleteChat(user, conversationId, 'third')).activeChatId).toBe('main');
     });
 
-    test('makes the newest remaining chat the active one when the active chat is deleted', () => {
+    test('makes the newest remaining chat the active one when the active chat is deleted', async () => {
         updateConversation(user, conversationId, { activeChatId: 'second' });
 
-        expect(deleteChat(user, conversationId, 'second').activeChatId).toBe('third');
+        expect((await deleteChat(user, conversationId, 'second')).activeChatId).toBe('third');
     });
 
     test('leaves one empty chat when the last chat is deleted', async () => {
         await saveChat(user, conversationId, 'main', chat(2));
-        deleteChat(user, conversationId, 'second');
-        deleteChat(user, conversationId, 'third');
+        await deleteChat(user, conversationId, 'second');
+        await deleteChat(user, conversationId, 'third');
 
-        const conversation = deleteChat(user, conversationId, 'main');
+        const conversation = await deleteChat(user, conversationId, 'main');
 
         expect(conversation.chats).toHaveLength(1);
         const [replacement] = conversation.chats;
@@ -399,19 +399,19 @@ describe('deleteChat', () => {
         expect(fs.readdirSync(path.dirname(chatFile()))).toEqual([`${replacement.id}.jsonl`]);
     });
 
-    test('is not_found for a chat that is not listed, and leaves the conversation alone', () => {
+    test('is not_found for a chat that is not listed, and leaves the conversation alone', async () => {
         const before = readConversation(user, conversationId);
 
-        expect(codeOf(() => deleteChat(user, conversationId, 'ghost'))).toBe('not_found');
-        expect(codeOf(() => deleteChat(user, 'conv_9_abcdef', 'main'))).toBe('not_found');
-        expect(codeOf(() => deleteChat(user, conversationId, '../main'))).toBe('invalid_id');
+        expect(await codeOfAsync(deleteChat(user, conversationId, 'ghost'))).toBe('not_found');
+        expect(await codeOfAsync(deleteChat(user, 'conv_9_abcdef', 'main'))).toBe('not_found');
+        expect(await codeOfAsync(deleteChat(user, conversationId, '../main'))).toBe('invalid_id');
         expect(readConversation(user, conversationId)).toEqual(before);
     });
 
-    test('removes a listed chat whose file is already gone', () => {
+    test('removes a listed chat whose file is already gone', async () => {
         fs.rmSync(chatFile('third'));
 
-        expect(deleteChat(user, conversationId, 'third').chats.map(item => item.id)).toEqual(['main', 'second']);
+        expect((await deleteChat(user, conversationId, 'third')).chats.map(item => item.id)).toEqual(['main', 'second']);
     });
 
     test('writes conversation.json once and still drops index and recovery state when removing the chat file fails', async () => {
@@ -440,7 +440,7 @@ describe('deleteChat', () => {
             return originalRmSync(target, ...rest);
         });
 
-        const updated = deleteChat(user, conversationId, 'second');
+        const updated = await deleteChat(user, conversationId, 'second');
 
         expect(jsonWrites).toBe(1);
         expect(updated.chats.map(item => item.id)).toEqual(['main', 'third']);

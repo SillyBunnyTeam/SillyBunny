@@ -1,6 +1,11 @@
 ####################################
 # Labels based on changed files    #
 ####################################
+📱 Android:
+- changed-files:
+  - any-glob-to-any-file:
+    - "android/**"
+
 🏭 Backend Changes:
 - changed-files:
   - any-glob-to-any-file:
@@ -11,7 +16,16 @@
     - "recover.js"
     - "webpack.config.js"
     - "Start.bat"
+    - "Start-Bun.bat"
+    - "Start-Node.bat"
+    - "Start.command"
+    - "Start-Bun.command"
+    - "Start-Node.command"
     - "start.sh"
+    - "start-bun.sh"
+    - "start-node.sh"
+    - "start-termux-bun.sh"
+    - "start-termux-node.sh"
 
 ⚙️ config.yaml:
 - changed-files:
@@ -27,6 +41,13 @@
     - "Dockerfile"
     - "webpack.config.js"
 
+# Nearly every PR also changes tests, the upstream touch ledger or a lesson, so these two labels
+# mark only PRs in which every changed file matches.
+documentation:
+- changed-files:
+  - any-glob-to-all-files:
+    - "docs/**"
+
 🌐 Language:
 - changed-files:
   - any-glob-to-any-file:
@@ -38,5 +59,15 @@
     - "public/lib/**" # Every frontend lib counts as a dependency as well
     - "package.json"
     - "package-lock.json"
+    - "bun.lock"
     - "tests/package.json"
     - "tests/package-lock.json"
+    - "plugins/package.json"
+    - "scripts/art/package.json"
+    - "scripts/art/package-lock.json"
+    - "android/runtime.lock"
+
+🧪 Tests:
+- changed-files:
+  - any-glob-to-all-files:
+    - "tests/**"

@@ -1,8 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import express from 'express';
 import sanitize from 'sanitize-filename';
@@ -19,7 +17,6 @@ import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // Silly
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
 
 const gitBackend = getConfigValue('git.backend', 'auto');
-const execFileAsync = promisify(execFile);
 const CORE_EXTENSIONS = new Set([
     'translate',
     'connection-manager',
@@ -39,12 +36,6 @@ const CORE_EXTENSIONS = new Set([
 const BUNDLED_THIRD_PARTY_EXTENSIONS = new Set([
     'bunnypresettools',
     'chatcompletiontabs',
-]);
-const MANUAL_SYNC_EXTENSIONS = new Map([
-    ['quick-image-gen', {
-        script: path.resolve('scripts/sync-quick-image-gen.sh'),
-        repo: 'https://github.com/platberlitz/sillytavern-image-gen',
-    }],
 ]);
 
 // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
@@ -705,62 +696,6 @@ router.post('/version', async (request, response) => {
     } catch (error) {
         console.error('Getting extension version failed', error);
         return response.status(500).send('Internal Server Error. Check the server logs for more details.');
-    }
-});
-
-router.post('/sync', async (request, response) => {
-    try {
-        if (typeof request.body.extensionName !== 'string') {
-            return response.status(400).send('Bad Request: A valid extensionName is required in the request body.');
-        }
-
-        const extensionNameSanitized = sanitize(request.body.extensionName);
-        if (!extensionNameSanitized) {
-            return response.status(400).send('Bad Request: A valid extensionName is required in the request body.');
-        }
-
-        if (!request.user.profile.admin) {
-            console.error(`User ${request.user.profile.handle} does not have permission to sync bundled extensions.`);
-            return response.status(403).send('Forbidden: No permission to sync bundled extensions.');
-        }
-
-        const syncConfig = MANUAL_SYNC_EXTENSIONS.get(extensionNameSanitized);
-        if (!syncConfig) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} does not support manual sync.`);
-        }
-
-        const extensionPath = path.join(PUBLIC_DIRECTORIES.extensions, extensionNameSanitized);
-        const manifest = await getManifest(extensionPath);
-        if (manifest.auto_update !== true) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} is not configured for manual sync.`);
-        }
-
-        const repoUrl = getManifestRepoUrl(manifest).replace(/\/$/, '');
-        if (repoUrl !== syncConfig.repo) {
-            return response.status(400).send(`Bad Request: ${extensionNameSanitized} sync source must be ${syncConfig.repo}.`);
-        }
-
-        const metadataPath = path.join(os.tmpdir(), `sillybunny-${extensionNameSanitized}-${Date.now()}.env`);
-        try {
-            const { stdout, stderr } = await execFileAsync('bash', [syncConfig.script, '--metadata-file', metadataPath], {
-                cwd: process.cwd(),
-                timeout: 5 * 60 * 1000,
-                maxBuffer: 1024 * 1024,
-            });
-
-            const metadata = fs.existsSync(metadataPath) ? fs.readFileSync(metadataPath, 'utf8') : '';
-            const version = metadata.match(/^QIG_VERSION=(.*)$/m)?.[1] || '';
-            const shortCommitHash = metadata.match(/^QIG_SHORT_COMMIT=(.*)$/m)?.[1] || '';
-            // SillyBunny: invalidate browser frontend caches after syncing a bundled extension in-process.
-            bumpRestartCacheGeneration();
-            return response.send({ stdout, stderr, version, shortCommitHash });
-        } finally {
-            fs.rmSync(metadataPath, { force: true });
-        }
-    } catch (error) {
-        console.error('Syncing extension failed', error);
-        // SillyBunny: return plain text so process stderr or error text cannot render as HTML.
-        return response.status(500).type('text/plain').send(error.stderr || error.message || 'Internal Server Error. Check the server logs for more details.');
     }
 });
 

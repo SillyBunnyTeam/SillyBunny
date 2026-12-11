@@ -1,3 +1,4 @@
+/* global globalThis */
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -1100,6 +1101,49 @@ describe('compressed static revalidation parity, capture, and warm concurrency c
         } finally {
             mismatchCache.clear();
             await Promise.allSettled(mismatchWarmSpy.mock.results.map(result => result.value));
+        }
+
+        const originalBun = Object.getOwnPropertyDescriptor(globalThis, 'Bun');
+        if (!originalBun) {
+            Object.defineProperty(globalThis, 'Bun', {
+                value: { version: '1.4.5' },
+                configurable: true,
+                writable: true,
+            });
+        }
+        const defaultBunCache = createStaticCompressionCache({ maxBytes: 4 * 1024 * 1024 });
+        const defaultBunWarmSpy = jest.spyOn(defaultBunCache, 'warm');
+        const defaultBunSetSpy = jest.spyOn(defaultBunCache, 'set');
+        const defaultBunFinish = createFinishTracker();
+        const defaultBunApp = express();
+        defaultBunApp.use(defaultBunFinish.middleware);
+        defaultBunApp.use(getResponseCompressionMiddleware({ env: {} }));
+        defaultBunApp.use(createCompressedStaticMiddleware(staticRoot, { cache: defaultBunCache, env: {} }));
+        defaultBunApp.use(express.static(staticRoot));
+
+        try {
+            await withServer(defaultBunApp, async (baseUrl) => {
+                const cold = await sendHttpRequest(`${baseUrl}/br.js`, { headers: PROXIED_BR_HEADERS });
+                await defaultBunFinish.waitForFinish();
+                expect(cold.statusCode).toBe(200);
+                expect(cold.headers['content-encoding']).toBe('br');
+                expect(zlib.brotliDecompressSync(cold.body).toString('utf8')).toBe(STATIC_BODY);
+                expect(defaultBunWarmSpy).not.toHaveBeenCalled();
+                expect(defaultBunSetSpy).toHaveBeenCalledTimes(1);
+                expect(defaultBunSetSpy.mock.calls[0][2]).toBe('br');
+
+                const warm = await sendHttpRequest(`${baseUrl}/br.js`, { headers: PROXIED_BR_HEADERS });
+                await defaultBunFinish.waitForFinish();
+                expect(warm.statusCode).toBe(200);
+                expect(warm.headers['content-encoding']).toBe('br');
+                expect(zlib.brotliDecompressSync(warm.body).toString('utf8')).toBe(STATIC_BODY);
+                expect(defaultBunCache.stats().hits).toBe(1);
+            });
+        } finally {
+            defaultBunCache.clear();
+            if (!originalBun) {
+                delete globalThis.Bun;
+            }
         }
     });
 

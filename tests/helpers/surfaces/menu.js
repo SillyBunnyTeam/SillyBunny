@@ -608,12 +608,21 @@ export const surfaces = [
         viewports: SMALL_VIEWPORTS,
         sources: [`${SCRIPTS}/sillybunny-extension-actions.js`, ACTION_MENU],
         async open(page) {
-            await openPage(page, 'right:extensions');
-            await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'extensions'));
-            await page.locator('#extensions_details').waitFor({ state: 'visible' });
-            // A click of Playwright would scroll the button into view, and with it the page behind the Window.
-            await page.locator('#extensions_details').evaluate(button => button.click());
-            await page.locator('.extensions_info').first().waitFor({ state: 'visible' });
+            if (await page.locator(MENU_ROOT).first().isVisible()) {
+                await closeAndWait(page, MENU_ROOT);
+            }
+            await openExtensionsManager(page);
+            await page.locator('.extensions_info .extension_block .extension_actions').first().waitFor({ state: 'attached' });
+            // The audit server has no third-party extensions, and built-in rows render no action buttons. Seed external row actions so the row collapses them into its overflow menu.
+            await page.evaluate(() => {
+                const actions = document.querySelector('.extensions_info .extension_block .extension_actions');
+                if (!actions || actions.querySelector('button:not(.sb-extension-actions-menu)')) return;
+                actions.insertAdjacentHTML('afterbegin', [
+                    '<button type="button" class="btn_move menu_button" data-name="/audit-extension" title="Move"><i class="fa-solid fa-folder-tree fa-fw"></i></button>',
+                    '<button type="button" class="btn_reinstall menu_button" data-name="/audit-extension" title="Reinstall"><i class="fa-fw fa-solid fa-rotate-right"></i></button>',
+                    '<button type="button" class="btn_delete menu_button" data-name="/audit-extension" title="Delete"><i class="fa-fw fa-solid fa-trash-can"></i></button>',
+                ].join(''));
+            });
             await openFrom(page, '.extensions_info .sb-extension-actions-menu');
         },
     }),

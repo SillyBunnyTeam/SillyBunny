@@ -191,7 +191,6 @@ export const ROUTE_TABLE = [
     post('/api/extensions', '/move', 'source', { fixed: { extensionName: 'seed', destination: 'local' }, reject: [400, 409] }),
     post('/api/extensions', '/move', 'destination', { fixed: { extensionName: 'seed', source: 'local' }, reject: [400, 409] }),
     post('/api/extensions', '/version', 'extensionName', { plain: 'seed', reject: [400, 404] }),
-    post('/api/extensions', '/sync', 'extensionName', { reject: [400] }),
     post('/api/extensions', '/delete', 'extensionName', { plain: 'seed', reject: [400, 404] }),
 
     post('/api/settings', '/load-snapshot', 'name', { plain: 'settings_default-user_seed.json', reject: [400] }),

@@ -113,6 +113,19 @@ export const editorCases = [
         },
         groups: [...companion, 'template-options', ...tail],
     })),
+    ...[
+        ['length', 'tpl-length-trimmer', { lengthTarget: 'QA length' }],
+        ['translator', 'tpl-translator', { targetLanguage: 'QA language' }],
+    ].map(([id, sourceTemplateId, settings]) => ({
+        id,
+        fields: {
+            phase: 'post',
+            sourceTemplateId,
+            settings,
+            postProcess: { promptTransformEnabled: true },
+        },
+        groups: [...common, 'template-options', 'after', ...tail],
+    })),
 ];
 
 export async function chooseAgentTemplate(page, root, { name = null, companion = false } = {}) {

@@ -59,7 +59,7 @@ beforeAll(async () => {
     fs.writeFileSync(configPath, '{}\n');
     const { setConfigFilePath } = await import('../src/util.js');
     setConfigFilePath(configPath);
-    ({ installUpdateDependencies } = await import('../src/endpoints/server-admin.js'));
+    ({ installUpdateDependencies } = await import('../src/server-admin-updater.js'));
 });
 
 afterEach(() => {

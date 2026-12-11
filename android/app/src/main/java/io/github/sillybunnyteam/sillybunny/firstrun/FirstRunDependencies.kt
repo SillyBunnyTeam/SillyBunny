@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.firstrun
 
 import android.content.Context
 import io.github.sillybunnyteam.sillybunny.BuildConfig
+import io.github.sillybunnyteam.sillybunny.checkout.BrokenCheckouts
 import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
 import io.github.sillybunnyteam.sillybunny.settings.AndroidLocalNetworkAccess
@@ -60,6 +61,19 @@ fun interface SetupLogReader {
     fun read(): List<String>
 }
 
+fun interface FailedCheckoutDeleter {
+    /**
+     * Deletes a failed partial or empty `checkoutDir` created by this flow without following symbolic links.
+     * Returns true when `checkoutDir` was removed cleanly; false or an exception leaves it for move-aside. Blocking.
+     */
+    fun delete(): Boolean
+}
+
+fun interface LeftoverFolderCounter {
+    /** Number of moved-aside `SillyBunny.broken-*` folders directly inside `filesDir`. Blocking. */
+    fun count(): Int
+}
+
 /**
  * Every dependency of [FirstRunController]. Only [context], [paths], [serverHost], [installScript] and
  * [layout] have no default; the defaults are the Android adapters in this package.
@@ -86,6 +100,8 @@ class FirstRunDependencies(
     val storage: StorageProbe = StatFsStorageProbe(paths.filesDir),
     val network: NetworkProbe = ConnectivityNetworkProbe(context),
     val checkout: CheckoutInspector = FileCheckoutInspector(paths.checkoutDir),
+    val failedCheckoutDeleter: FailedCheckoutDeleter = NoFollowCheckoutDeleter(paths),
+    val leftoverFolders: LeftoverFolderCounter = LeftoverFolderCounter { BrokenCheckouts.list(paths).size },
     val setupLog: SetupLogReader = SetupLogFileReader(File(paths.logsDir, SETUP_LOG_FILE_NAME)),
     val appSettings: AppSettings = AppSettings(context),
     val clock: Clock = Clock.systemUTC(),

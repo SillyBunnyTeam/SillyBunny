@@ -6,6 +6,8 @@
  * a tap that asks to type (a Search button, a one-field prompt) uses `focusForTyping`.
  */
 
+import { getVisibleViewportRect, isKeyboardOpen } from '../viewport-coordinator.js';
+
 export const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -21,12 +23,27 @@ const NON_TEXT_INPUT_TYPES = new Set([
     'submit',
 ]);
 
+// Android soft keyboards can emit non-empty codes for edit keys inside focused text fields.
+const SOFT_KEYBOARD_EDIT_CODES = new Set([
+    'Enter',
+    'NumpadEnter',
+    'Backspace',
+    'Delete',
+]);
+
+// Hardware media, volume, and browser-navigation keys are not physical typing keyboards.
+const NON_KEYBOARD_HARDWARE_CODE_PATTERN = /^(AudioVolume|Volume(?:Up|Down|Mute)|Media|Browser|Launch|Brightness|Power|Sleep|WakeUp|Eject|GoBack|Zoom)/;
+
+/** @type {WeakMap<object, { physicalKeyboardActive: boolean }>} */
+const windowKeyboardState = new WeakMap();
+
 /**
- * Whether programmatic focus on a text entry should be skipped to avoid opening a virtual keyboard.
+ * Whether the device has a coarse primary pointer or is touch-only, regardless of recent keyboard input.
+ * Use this for touch-hardware affordances; use `avoidsAutoTextFocus` for auto-focus suppression.
  * @param {Window|typeof globalThis|null|undefined} [win]
  * @returns {boolean}
  */
-export function avoidsAutoTextFocus(win = globalThis.window) {
+export function isCoarseTouchDevice(win = globalThis.window) {
     if (!win) return false;
     const match = typeof win.matchMedia === 'function'
         ? query => win.matchMedia(query)?.matches === true
@@ -34,6 +51,82 @@ export function avoidsAutoTextFocus(win = globalThis.window) {
     if (match(COARSE_POINTER_QUERY)) return true;
     const maxTouchPoints = Number(win.navigator?.maxTouchPoints ?? 0);
     return maxTouchPoints > 0 && !match('(hover: hover)') && !match('(pointer: fine)');
+}
+
+// An empty `event.code` marks the iOS on-screen keyboard, but nothing guarantees that every soft keyboard (Gboard,
+// Samsung Keyboard, the Android WebView) leaves `code` empty. A key counts as physical only while no soft keyboard
+// shortens or pans the visible viewport. A pinch-zoomed page shortens it too, which keeps auto-focus locked.
+function isOnScreenKeyboardOpen(win) {
+    return isKeyboardOpen(getVisibleViewportRect({ win, doc: win?.document ?? null }));
+}
+
+function isPhysicalKeyboardKeydown(event, win) {
+    if (!event || event.isTrusted !== true) return false;
+    if (event.isComposing === true || event.key === 'Process' || event.key === 'Unidentified' || event.keyCode === 229) {
+        return false;
+    }
+    if (typeof event.key === 'string' && NON_KEYBOARD_HARDWARE_CODE_PATTERN.test(event.key)) {
+        return false;
+    }
+    const code = typeof event.code === 'string' ? event.code.trim() : '';
+    if (!code || code === 'Unidentified' || NON_KEYBOARD_HARDWARE_CODE_PATTERN.test(code)) {
+        return false;
+    }
+    if (SOFT_KEYBOARD_EDIT_CODES.has(code)) {
+        const target = event.composedPath?.()[0] ?? event.target ?? win?.document?.activeElement;
+        if (isTextEntryElement(target)) {
+            return false;
+        }
+    }
+    return !isOnScreenKeyboardOpen(win);
+}
+
+function isDirectTouchStart(event) {
+    const touches = event?.changedTouches;
+    if (!touches || touches.length === 0) return true;
+    return Array.from(touches).some(touch => touch?.touchType !== 'stylus');
+}
+
+function getOrAttachKeyboardState(win) {
+    if (!win || typeof win !== 'object') return null;
+    const existing = windowKeyboardState.get(win);
+    if (existing) return existing;
+    const state = { physicalKeyboardActive: false };
+    windowKeyboardState.set(win, state);
+    if (typeof win.addEventListener === 'function') {
+        win.addEventListener('keydown', (event) => {
+            if (!state.physicalKeyboardActive && isPhysicalKeyboardKeydown(event, win)) {
+                state.physicalKeyboardActive = true;
+            }
+        }, true);
+        win.addEventListener('pointerdown', (event) => {
+            if (event?.isTrusted === true && event.pointerType === 'touch') {
+                state.physicalKeyboardActive = false;
+            }
+        }, { capture: true, passive: true });
+        win.addEventListener('touchstart', (event) => {
+            if (event?.isTrusted === true && isDirectTouchStart(event)) {
+                state.physicalKeyboardActive = false;
+            }
+        }, { capture: true, passive: true });
+    }
+    return state;
+}
+
+if (typeof globalThis.window === 'object' && globalThis.window) {
+    getOrAttachKeyboardState(globalThis.window);
+}
+
+/**
+ * Whether programmatic focus on a text entry should be skipped to avoid opening a virtual keyboard.
+ * Unlocks after a trusted non-IME physical key press on tablets with keyboards, and reverts on touch.
+ * @param {Window|typeof globalThis|null|undefined} [win]
+ * @returns {boolean}
+ */
+export function avoidsAutoTextFocus(win = globalThis.window) {
+    if (!isCoarseTouchDevice(win)) return false;
+    const state = getOrAttachKeyboardState(win);
+    return state?.physicalKeyboardActive !== true;
 }
 
 /**

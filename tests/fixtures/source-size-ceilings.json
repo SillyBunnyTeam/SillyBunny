@@ -20,6 +20,7 @@
         "public/scripts/sillybunny-server-tools.js": 1989,
         "public/scripts/sillybunny-settings-presentation.js": 2282,
         "public/scripts/sillybunny-tabs.js": 13810,
+        "src/conversation-store.js": 1674,
         "src/middleware/response-compression.js": 2027
     },
     "upstream": {

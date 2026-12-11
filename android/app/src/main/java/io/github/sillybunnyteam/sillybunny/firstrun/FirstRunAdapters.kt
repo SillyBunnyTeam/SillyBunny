@@ -14,6 +14,8 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import io.github.sillybunnyteam.sillybunny.repair.NoFollowTree
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -135,6 +137,24 @@ class FileCheckoutInspector(private val checkoutDir: File) : CheckoutInspector {
             Files.isRegularFile(git.resolve("index"), LinkOption.NOFOLLOW_LINKS) &&
             Files.isRegularFile(path.resolve("package.json"), LinkOption.NOFOLLOW_LINKS)
         return if (installed) CheckoutStatus.INSTALLED else CheckoutStatus.PARTIAL
+    }
+}
+
+/**
+ * Deletes a failed fresh first-run clone at `checkoutDir` without following symbolic links.
+ * Returns true only when `checkoutDir` was removed cleanly so callers can fall back to move-aside otherwise.
+ */
+class NoFollowCheckoutDeleter(private val paths: RuntimePaths) : FailedCheckoutDeleter {
+    override fun delete(): Boolean {
+        if (paths.checkoutDir.parentFile != paths.filesDir) return false
+        val report = try {
+            NoFollowTree().delete(paths.filesDir, paths.checkoutDir.name)
+        } catch (_: IOException) {
+            return false
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return report.remaining == 0
     }
 }
 

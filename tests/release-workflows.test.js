@@ -14,6 +14,7 @@ import { stagedRuntimeProblems } from '../android/release/check-staged-runtime.m
 import { ReleaseToolError, UsageError } from '../android/release/common.mjs';
 import { decideRelease } from '../android/release/release-decision.mjs';
 import { formatSigningCert } from '../android/release/update-manifest.mjs';
+import { isolatedGitEnv } from './util/isolated-git-env.js';
 
 // Step scripts and CLIs run as child processes, which are slow on Windows.
 jest.setTimeout(60_000);
@@ -611,7 +612,7 @@ const ANDROID_SMOKE = './.github/workflows/android-smoke.yml';
 const SIGNING_SECRETS = ['ANDROID_KEYSTORE_B64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'];
 const DECISION_FAILED_ANNOTATION = '::error title=Release decision failed::release-decision.mjs failed. The step log says which rule or request failed.';
 const MIRROR_CHECK_ANNOTATION = '::error title=Input mirror check failed::runtime-mirror.py --check failed. The step log shows why, for example a missing mirror tag.';
-const SIGNING_CERT_ANNOTATION = '::error title=Signing certificate check failed::The APK signing certificate does not match earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.';
+const SIGNING_CERT_ANNOTATION = '::error title=Signing certificate check failed::The APK signing certificate does not match android/signing-cert-sha256 or earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.';
 const JOBS_INCOMPLETE_ANNOTATION = '::error title=Android jobs incomplete::The Android build, smoke, signing and re-attach jobs did not end as the release decision requires, so no draft is created. The step log lists each result.';
 const DECISION_CHANGED_ANNOTATION = '::error title=Android decision changed::The Android decision no longer holds, for example because another release was drafted while this run waited. Re-run the workflow to decide again.';
 const SIGNER = 'a6f296b190227ca0f0f6327ef06f3705f026a81562b10def548addb0f668e0f3';
@@ -645,15 +646,16 @@ describe('Android APK release jobs', () => {
             'release-notes': undefined,
             'build-assets': undefined,
             'android-build': 'needs.decide.outputs.android == \'build\'',
-            'android-smoke': 'needs.decide.outputs.android == \'build\' || needs.decide.outputs.android == \'reattach\'',
-            // A release never signs or re-attaches APKs whose smoke was skipped.
+            'android-smoke': 'needs.decide.outputs.android-smoke == \'true\'',
+            // A release never signs an APK whose smoke did not pass, and re-attaches without smoke only when decide skipped it.
             'android-sign': 'needs.decide.outputs.android == \'build\' && needs.android-smoke.outputs.outcome == \'passed\'',
-            'android-reattach': 'needs.decide.outputs.android == \'reattach\' && needs.android-smoke.outputs.outcome == \'passed\'',
+            'android-reattach': '${{ !cancelled() && needs.decide.result == \'success\' && needs.decide.outputs.android == \'reattach\' && ((needs.decide.outputs.android-smoke == \'true\' && needs.android-smoke.result == \'success\' && needs.android-smoke.outputs.outcome == \'passed\') || (needs.decide.outputs.android-smoke == \'false\' && needs.android-smoke.result == \'skipped\')) }}',
             'draft-release': '${{ !cancelled() && needs.decide.result == \'success\' && needs.build-assets.result == \'success\' }}',
         });
         expect(jobs.decide.outputs).toEqual({
             'prerelease': '${{ steps.tag.outputs.prerelease }}',
             'android': '${{ steps.android.outputs.action }}',
+            'android-smoke': '${{ steps.smoke.outputs.run }}',
             'default-ref': '${{ steps.android.outputs.default-ref }}',
             'inputs-hash': '${{ steps.android.outputs.inputs-hash }}',
             'previous-tag': '${{ steps.android.outputs.previous-tag }}',
@@ -696,7 +698,7 @@ describe('Android APK release jobs', () => {
     test('the smoke is the shared android-smoke.yml, called with the decided default-ref and nothing else', () => {
         expect(jobs['android-smoke']).toEqual({
             'needs': 'decide',
-            'if': 'needs.decide.outputs.android == \'build\' || needs.decide.outputs.android == \'reattach\'',
+            'if': 'needs.decide.outputs.android-smoke == \'true\'',
             'permissions': { contents: 'read' },
             'uses': ANDROID_SMOKE,
             'with': { 'default-ref': '${{ needs.decide.outputs.default-ref }}' },
@@ -705,6 +707,16 @@ describe('Android APK release jobs', () => {
         expect(Object.keys(smoke.on)).toEqual(['workflow_call']);
         expect(Object.keys(smoke.on.workflow_call.inputs)).toEqual(['default-ref', 'staging-sha']);
         expect(Object.keys(smoke.on.workflow_call.outputs)).toEqual(['outcome']);
+    });
+
+    test('decide keeps its re-attach smoke file patterns in sync with bootstrap-smoke.yml', () => {
+        const smokeStep = stepNamed(jobs.decide, 'Decide whether Android smoke is needed');
+        const bootstrapDetect = parse(readWorkflow('bootstrap-smoke.yml')).jobs['android-changes'].steps.find(step => step.id === 'detect');
+        expect(smokeStep.id).toBe('smoke');
+        expect(smokeStep.env.ACTION).toBe('${{ steps.android.outputs.action }}');
+        expect(smokeStep.env.PREVIOUS_TAG).toBe('${{ steps.android.outputs.previous-tag }}');
+        const patterns = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+        expect(patterns(smokeStep.env.ANDROID_FILES)).toEqual(patterns(bootstrapDetect.env.ANDROID_FILES));
     });
 
     test('only the signing job uses the android-signing environment, and only its signing step sees the secrets', () => {
@@ -963,7 +975,7 @@ function manifestFixture({ versionCode = 1, prerelease = false, inputsHash = HAS
 
 const releaseOf = (manifest, extra = {}) => ({ tag: manifest.releaseTag, draft: false, prerelease: manifest.prerelease, publishedAt: '2026-10-01T00:00:00Z', manifest, ...extra });
 const decide = ({ previous = [], ...rest } = {}) => decideRelease({
-    prerelease: false, inputsHash: HASH_B, versionCode: 2, versionName: '1.2.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, previous, ...rest,
+    prerelease: false, inputsHash: HASH_B, versionCode: 2, versionName: '1.2.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, signingCert: SIGNER, previous, ...rest,
 });
 
 /** The JSON details after the given lead of an error message. */
@@ -1478,10 +1490,10 @@ describePosix('release.yml step scripts (POSIX)', () => {
                 PRERELEASE: 'false', TAG: 'v2.3.0', GITHUB_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'team/app', GITHUB_API_URL: API,
             } });
         };
-        const base = { defaultRef: 'release', inputsHash: HASH_B, previous: null, expectedSigningCert: null };
+        const base = { defaultRef: 'release', inputsHash: HASH_B, previous: null, expectedSigningCert: SIGNER };
         const skip = run({ ...base, action: 'skip' });
         expect(skip.code).toBe(0);
-        expect(skip.outputs).toEqual({ 'action': 'skip', 'default-ref': 'release', 'inputs-hash': HASH_B, 'previous-tag': '', 'expected-signing-cert': '' });
+        expect(skip.outputs).toEqual({ 'action': 'skip', 'default-ref': 'release', 'inputs-hash': HASH_B, 'previous-tag': '', 'expected-signing-cert': SIGNER });
         expect(skip.stdout).toContain('::notice title=Android APKs skipped::android/runtime.lock does not pin the Node or npm payload yet, so this release is drafted without APKs.\n');
         expect(skip.summary).toBe('Android APKs skipped\n\n- android: `skip`\n- reason: `unpinned-runtime`\n');
         expect(readFileSync(path.join(dir, 'args'), 'utf8')).toBe(`android/release/release-decision.mjs --prerelease false --commit ${'c'.repeat(40)} --github-repository team/app --github-api-url ${API} --exclude-tag v2.3.0 --skip-unpinned-runtime\n`);
@@ -1489,7 +1501,7 @@ describePosix('release.yml step scripts (POSIX)', () => {
         expect([reattach.code, reattach.outputs.action, reattach.outputs['previous-tag'], reattach.summary]).toEqual([0, 'reattach', 'v2.2.0', '']);
         expect(reattach.outputs['expected-signing-cert']).toBe(SIGNER);
         expect(reattach.stdout).not.toContain('::notice');
-        expect(run({ ...base, action: 'build' }).outputs).toMatchObject({ 'action': 'build', 'expected-signing-cert': '' });
+        expect(run({ ...base, action: 'build' }).outputs).toMatchObject({ 'action': 'build', 'expected-signing-cert': SIGNER });
         const failed = run({}, 1);
         expect([failed.code, failed.outputs]).toEqual([1, {}]);
         expect(failed.stdout).toContain(DECISION_FAILED_ANNOTATION);
@@ -1542,11 +1554,11 @@ describePosix('release.yml step scripts (POSIX)', () => {
         expect(readFileSync(path.join(dir, 'args'), 'utf8')).toBe(`android/release/release-decision.mjs --prerelease false --commit ${'c'.repeat(40)} --github-repository team/app --github-api-url ${API} --exclude-tag v2.3.0 --skip-unpinned-runtime\n`);
         expect(readFileSync(checkArgs, 'utf8')).toBe(`android/release/release-decision.mjs --check-signing-cert ${formatSigningCert(SIGNER)} --expected-signing-cert ${SIGNER}\n`);
         expect(run({ ...build, action: 'reattach', previous: { tag: 'v2.2.0' } }, { ANDROID: 'reattach', PREVIOUS_TAG: 'v2.2.0' }).code).toBe(0);
-        // The first APK release: still no previous release with android-update.json.
-        expect(run({ ...build, expectedSigningCert: null }).code).toBe(0);
+        const missingExpected = run({ ...build, expectedSigningCert: null });
+        expect([missingExpected.code, missingExpected.stdout]).toEqual([1, `${SIGNING_CERT_ANNOTATION}\n`]);
         expect(readFileSync(checkArgs, 'utf8')).toBe(`android/release/release-decision.mjs --check-signing-cert ${formatSigningCert(SIGNER)} --expected-signing-cert \n`);
         // A skip has no android-update.json to compare.
-        expect(run({ ...build, action: 'skip', expectedSigningCert: null }, { ANDROID: 'skip', RUNNER_TEMP: dir }).code).toBe(0);
+        expect(run({ ...build, action: 'skip' }, { ANDROID: 'skip', RUNNER_TEMP: dir }).code).toBe(0);
         expect(existsSync(checkArgs)).toBe(false);
         for (const [decision, status] of [
             [{ ...build, action: 'reattach', previous: { tag: 'v2.3.0-rc.1' } }, 0],
@@ -1579,10 +1591,9 @@ describePosix('release.yml step scripts (POSIX)', () => {
         const other = run(SIGNER, OTHER_SIGNER);
         expect([other.code, other.stdout, other.summary]).toEqual([1, `${SIGNING_CERT_ANNOTATION}\n`, '']);
         expect(JSON.parse(other.stderr.trim().split('\n').at(-1))).toEqual({ code: 'signing-cert-mismatch', expected: SIGNER, actual: OTHER_SIGNER });
-        // The first APK release has nothing to compare with, so its certificate goes to the job summary.
-        const first = run('', SIGNER);
-        expect([first.code, first.stdout, first.summary]).toEqual([0, '', `Signing certificate of the first Android release\n\n- signing-cert-sha256: \`${SIGNER}\`\n`]);
-        // An unusable signing output fails instead of passing as a first release.
+        // An empty expected certificate fails closed because android/signing-cert-sha256 pins the signer.
+        const missingExpected = run('', SIGNER);
+        expect([missingExpected.code, missingExpected.stdout, missingExpected.summary]).toEqual([1, `${SIGNING_CERT_ANNOTATION}\n`, '']);
         for (const certificate of ['', 'null']) {
             for (const expected of [SIGNER, '']) {
                 const broken = run(expected, certificate);
@@ -1601,22 +1612,148 @@ describePosix('release.yml step scripts (POSIX)', () => {
         const other = run(OTHER_SIGNER);
         expect([other.code, other.stdout]).toEqual([1, `${SIGNING_CERT_ANNOTATION}\n`]);
         expect(JSON.parse(other.stderr.trim().split('\n').at(-1))).toEqual({ code: 'signing-cert-mismatch', expected: OTHER_SIGNER, actual: SIGNER });
+        const empty = run('');
+        expect([empty.code, empty.stdout]).toEqual([1, `${SIGNING_CERT_ANNOTATION}\n`]);
+    });
+
+    test('decide runs Android smoke on every build, skips on skip, and checks Android-relevant changes on re-attach', () => {
+        const step = stepNamed(jobs.decide, 'Decide whether Android smoke is needed');
+        const repo = mkdtempSync(path.join(temp, 'smoke-decide-'));
+        const gitEnv = isolatedGitEnv({
+            GIT_AUTHOR_NAME: 'Release',
+            GIT_AUTHOR_EMAIL: 'release@sillybunny.invalid',
+            GIT_COMMITTER_NAME: 'Release',
+            GIT_COMMITTER_EMAIL: 'release@sillybunny.invalid',
+        });
+        const git = (...args) => {
+            const res = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: repo, env: gitEnv, encoding: 'utf8' });
+            expect([args, res.status, res.stderr]).toEqual([args, 0, '']);
+            return res.stdout.trim();
+        };
+        git('init', '--quiet');
+        const pkg = (version, deps = { express: '^5.0.0' }) => `${JSON.stringify({ name: 'sillybunny', version, dependencies: deps }, null, 4)}\n`;
+        const lock = (version, pkgVersion = version, resolved = '1.0.0') => `${JSON.stringify({
+            name: 'sillybunny',
+            version,
+            lockfileVersion: 3,
+            packages: {
+                '': { name: 'sillybunny', version: pkgVersion },
+                'node_modules/example': { version: resolved },
+            },
+        }, null, 4)}\n`;
+        writeFileSync(path.join(repo, 'README.md'), 'base\n');
+        writeFileSync(path.join(repo, 'package.json'), pkg('2.2.0'));
+        writeFileSync(path.join(repo, 'package-lock.json'), lock('2.2.0'));
+        mkdirSync(path.join(repo, 'src', 'endpoints'), { recursive: true });
+        writeFileSync(path.join(repo, 'src', 'endpoints', 'server-admin.js'), 'export {};\n');
+        git('add', '-A');
+        git('commit', '--quiet', '-m', 'base');
+        git('tag', '-a', 'v2.2.0', '-m', 'v2.2.0');
+
+        const commitTree = (label, mutate) => {
+            git('checkout', '--quiet', '-B', label, 'v2.2.0');
+            mutate();
+            git('add', '-A');
+            git('commit', '--quiet', '-m', label);
+            return git('rev-parse', 'HEAD');
+        };
+        const cleanHead = commitTree('clean-hotfix', () => {
+            writeFileSync(path.join(repo, 'README.md'), 'docs hotfix\n');
+            writeFileSync(path.join(repo, 'package.json'), pkg('2.2.1'));
+            writeFileSync(path.join(repo, 'package-lock.json'), lock('2.2.1'));
+        });
+        const pkgDepHead = commitTree('pkg-dep', () => {
+            writeFileSync(path.join(repo, 'package.json'), pkg('2.2.1', { express: '^5.1.0' }));
+            writeFileSync(path.join(repo, 'package-lock.json'), lock('2.2.1'));
+        });
+        const lockDepHead = commitTree('lock-dep', () => {
+            writeFileSync(path.join(repo, 'package.json'), pkg('2.2.1'));
+            writeFileSync(path.join(repo, 'package-lock.json'), lock('2.2.1', '2.2.1', '1.0.1'));
+        });
+        const badJsonHead = commitTree('bad-json', () => {
+            writeFileSync(path.join(repo, 'package.json'), '{not json\n');
+        });
+        const deletedPkgHead = commitTree('deleted-pkg', () => {
+            rmSync(path.join(repo, 'package.json'));
+        });
+        const missingLockRootHead = commitTree('missing-lock-root', () => {
+            writeFileSync(path.join(repo, 'package-lock.json'), `${JSON.stringify({ name: 'sillybunny', version: '2.2.1', lockfileVersion: 3, packages: {} }, null, 4)}\n`);
+        });
+        git('checkout', '--quiet', '-B', 'symlink-pkg', 'v2.2.0');
+        rmSync(path.join(repo, 'package.json'));
+        const linkBlob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo, env: gitEnv, input: 'README.md', encoding: 'utf8' }).stdout.trim();
+        git('update-index', '--add', '--cacheinfo', `120000,${linkBlob},package.json`);
+        git('commit', '--quiet', '-m', 'symlink-pkg');
+        const symlinkPkgHead = git('rev-parse', 'HEAD');
+        const androidHead = commitTree('server-admin', () => {
+            writeFileSync(path.join(repo, 'src', 'endpoints', 'server-admin.js'), 'export const changed = true;\n');
+        });
+        const renamedHead = commitTree('renamed-admin', () => {
+            git('mv', 'src/endpoints/server-admin.js', 'src/endpoints/server-admin-renamed.js');
+        });
+        const wildcardHead = commitTree('script-wildcard', () => {
+            mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+            writeFileSync(path.join(repo, 'scripts', 'helper.sh'), '#!/usr/bin/env bash\n');
+        });
+
+        const run = env => runStep(step.run, {
+            cwd: repo,
+            env: { ANDROID_FILES: step.env.ANDROID_FILES, GITHUB_SHA: cleanHead, ...env },
+        });
+        expect(run({ ACTION: 'build', PREVIOUS_TAG: '' }).outputs).toEqual({ run: 'true' });
+        expect(run({ ACTION: 'skip', PREVIOUS_TAG: '' }).outputs).toEqual({ run: 'false' });
+
+        const skipped = run({ ACTION: 'reattach', PREVIOUS_TAG: 'v2.2.0', GITHUB_SHA: cleanHead });
+        expect([skipped.code, skipped.outputs]).toEqual([0, { run: 'false' }]);
+        expect(skipped.stdout).toContain('::notice title=Android smoke skipped::Re-attaching APKs from v2.2.0 with no Android-relevant file changes since v2.2.0.');
+        expect(skipped.summary).toContain('- reason: `no-android-changes`');
+
+        for (const [label, sha, expectedFile] of [
+            ['pkg-dep', pkgDepHead, 'package.json'],
+            ['lock-dep', lockDepHead, 'package-lock.json'],
+            ['bad-json', badJsonHead, 'package.json'],
+            ['deleted-pkg', deletedPkgHead, 'package.json'],
+            ['missing-lock-root', missingLockRootHead, 'package-lock.json'],
+            ['symlink-pkg', symlinkPkgHead, 'package.json'],
+            ['server-admin', androidHead, 'src/endpoints/server-admin.js'],
+            ['renamed-admin', renamedHead, 'src/endpoints/server-admin.js'],
+            ['script-wildcard', wildcardHead, 'scripts/helper.sh'],
+        ]) {
+            const needed = run({ ACTION: 'reattach', PREVIOUS_TAG: 'v2.2.0', GITHUB_SHA: sha });
+            expect([label, needed.code, needed.outputs]).toEqual([label, 0, { run: 'true' }]);
+            expect(needed.stdout).toContain(`Android-relevant change since v2.2.0: ${expectedFile}`);
+        }
+
+        for (const badTag of ['', 'v9.9.9', '--all', '../bad']) {
+            const fallback = run({ ACTION: 'reattach', PREVIOUS_TAG: badTag, GITHUB_SHA: cleanHead });
+            expect([badTag, fallback.code, fallback.outputs]).toEqual([badTag, 0, { run: 'true' }]);
+        }
+        const emptySha = run({ ACTION: 'reattach', PREVIOUS_TAG: 'v2.2.0', GITHUB_SHA: '' });
+        expect([emptySha.code, emptySha.outputs]).toEqual([0, { run: 'true' }]);
     });
 
     test('the draft job runs only after Android jobs that match the decision', () => {
         const step = stepNamed(jobs['draft-release'], 'Check the Android jobs');
-        const check = (ANDROID, BUILD, SMOKE, SMOKE_OUTCOME, SIGN, REATTACH) => runStep(step.run, { env: { ANDROID, BUILD, SMOKE, SMOKE_OUTCOME, SIGN, REATTACH } });
-        expect(check('skip', 'skipped', 'skipped', '', 'skipped', 'skipped').code).toBe(0);
-        expect(check('build', 'success', 'success', 'passed', 'success', 'skipped').code).toBe(0);
-        expect(check('reattach', 'skipped', 'success', 'passed', 'skipped', 'success').code).toBe(0);
+        const check = (ANDROID, NEEDS_SMOKE, BUILD, SMOKE, SMOKE_OUTCOME, SIGN, REATTACH) => runStep(step.run, {
+            env: { ANDROID, NEEDS_SMOKE, BUILD, SMOKE, SMOKE_OUTCOME, SIGN, REATTACH },
+        });
+        expect(check('skip', 'false', 'skipped', 'skipped', '', 'skipped', 'skipped').code).toBe(0);
+        expect(check('build', 'true', 'success', 'success', 'passed', 'success', 'skipped').code).toBe(0);
+        expect(check('reattach', 'true', 'skipped', 'success', 'passed', 'skipped', 'success').code).toBe(0);
+        expect(check('reattach', 'false', 'skipped', 'skipped', '', 'skipped', 'success').code).toBe(0);
         for (const failing of [
-            ['build', 'success', 'success', 'skipped', 'skipped', 'skipped'],
-            ['build', 'failure', 'success', 'passed', 'skipped', 'skipped'],
-            ['build', 'success', 'failure', '', 'skipped', 'skipped'],
-            ['build', 'success', 'success', 'passed', 'failure', 'skipped'],
-            ['reattach', 'skipped', 'success', 'passed', 'skipped', 'failure'],
-            ['reattach', 'skipped', 'success', 'skipped', 'skipped', 'skipped'],
-            ['skip', 'skipped', 'skipped', '', 'skipped', 'success'],
+            ['build', 'true', 'success', 'success', 'skipped', 'skipped', 'skipped'],
+            ['build', 'false', 'success', 'skipped', '', 'success', 'skipped'],
+            ['build', 'true', 'failure', 'success', 'passed', 'skipped', 'skipped'],
+            ['build', 'true', 'success', 'failure', '', 'skipped', 'skipped'],
+            ['build', 'true', 'success', 'success', 'passed', 'failure', 'skipped'],
+            ['reattach', 'true', 'skipped', 'success', 'passed', 'skipped', 'failure'],
+            ['reattach', 'true', 'skipped', 'success', 'skipped', 'skipped', 'skipped'],
+            ['reattach', 'true', 'skipped', 'skipped', '', 'skipped', 'success'],
+            ['reattach', 'false', 'skipped', 'skipped', '', 'skipped', 'failure'],
+            ['reattach', 'false', 'skipped', 'failure', '', 'skipped', 'success'],
+            ['skip', 'false', 'skipped', 'skipped', '', 'skipped', 'success'],
+            ['skip', 'true', 'skipped', 'skipped', '', 'skipped', 'skipped'],
         ]) {
             const result = check(...failing);
             expect([failing, result.code]).toEqual([failing, 1]);

@@ -800,6 +800,10 @@ describe('saving messages', () => {
         const saveGate = new Promise((resolve) => {
             releaseSave = resolve;
         });
+        let markServerSaved;
+        const serverSaved = new Promise((resolve) => {
+            markServerSaved = resolve;
+        });
         const original = adapter.fetchJson;
         let saveCount = 0;
         adapter.fetchJson = async (path, body, options) => {
@@ -808,6 +812,7 @@ describe('saving messages', () => {
                 if (saveCount === 1) {
                     const snapshot = structuredClone(body);
                     const answer = await original(path, snapshot, options);
+                    markServerSaved();
                     await saveGate;
                     return answer;
                 }
@@ -819,11 +824,11 @@ describe('saving messages', () => {
         data.commitChat(ADDRESS, (draft) => {
             draft.messages.push(message('m-edit', 'v1'));
         });
-        await settle(3);
+        await serverSaved;
         const loaded = data.chat(ADDRESS);
         loaded.messages.find(item => item.id === 'm-edit').mes = 'v2-in-flight';
         releaseSave();
-        await settle(5);
+        await data.flush();
 
         // Another tab edits the same message on disk so a subsequent save hits a conflict.
         const onDisk = loadStoredChat(server.user, 'conv_1_direct01', 'main');

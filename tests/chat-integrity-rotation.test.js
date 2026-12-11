@@ -593,6 +593,10 @@ describe('chat integrity rotation', () => {
         const writeSync = fsSync.writeSync.bind(fsSync);
         let interleaved = false;
         let secondSave;
+        let markSecondStarted;
+        const secondStarted = new Promise(resolve => {
+            markSecondStarted = resolve;
+        });
 
         jest.spyOn(fsSync, 'writeSync').mockImplementation((descriptor, ...args) => {
             const stats = fsSync.fstatSync(descriptor, { bigint: true });
@@ -608,6 +612,7 @@ describe('chat integrity rotation', () => {
                     backupDir,
                     { deferBackup: true, recoveryTarget },
                 );
+                markSecondStarted();
             }
             return writeSync(descriptor, ...args);
         });
@@ -621,6 +626,7 @@ describe('chat integrity rotation', () => {
             backupDir,
             { deferBackup: true, recoveryTarget },
         );
+        await secondStarted;
         expect(secondSave).toBeDefined();
 
         const [firstResult, secondResult] = await Promise.allSettled([firstSave, secondSave]);

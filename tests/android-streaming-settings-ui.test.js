@@ -408,6 +408,7 @@ async function bootRealScriptAndPowerUser({
             waitForQueuedGroupChatSaves: jest.fn(async () => {}), findGroupMemberId: jest.fn(),
             openGroupById: jest.fn(async () => true), getGroupMembers: jest.fn(() => []),
             runGroupMemberActionByChid: jest.fn(async () => {}),
+            runGroupMemberCommand: jest.fn(async () => {}),
         },
         'scripts/sillybunny-editor/dialog.js': { openAlert: jest.fn(async () => {}) },
         'scripts/sillybunny-chat-dialogs.js': { openChatHistoryDialog: jest.fn(async () => {}) },
@@ -784,7 +785,7 @@ async function bootRealScriptAndPowerUser({
             findItemizedPromptSet: jest.fn(() => null), initItemizedPrompts: jest.fn(), itemizedParams: {},
             itemizedPrompts: [], loadItemizedPrompts: jest.fn(async () => {}), markItemizedPromptsDirty: jest.fn(),
             promptItemize: jest.fn(), replaceItemizedPromptText: jest.fn(), saveItemizedPrompts: jest.fn(async () => {}),
-            swapItemizedPrompts: jest.fn(),
+            swapItemizedPrompts: jest.fn(), trimItemizedPrompts: jest.fn(list => list),
         },
         'scripts/system-messages.js': {
             getSystemMessageByType: jest.fn(() => null), initSystemMessages: jest.fn(), SAFETY_CHAT: [],

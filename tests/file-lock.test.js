@@ -5,7 +5,10 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
+import { fileURLToPath } from 'node:url';
+import { hasPendingAsyncLock, isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const lockfile = createRequire(import.meta.url)('proper-lockfile');
 
@@ -233,6 +236,15 @@ describe('lockFileAsync', () => {
         await expect(releaseFirst()).resolves.toBeUndefined();
         await expect(releaseSecond()).resolves.toBeUndefined();
     });
+
+    test('createDirectory: false rejects with ENOENT without recreating a missing parent folder', async () => {
+        const missingDir = path.join(createDirectory(), 'deleted-parent');
+        const options = lockOptionsFor(missingDir, 'chat.jsonl', { createDirectory: false });
+
+        await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(fs.existsSync(missingDir)).toBe(false);
+        expect(isFileLockHeld(options.lockPath)).toBe(false);
+    });
 });
 
 describe('lockFileSync', () => {
@@ -354,6 +366,45 @@ describe('lockFileSync', () => {
         });
     });
 
+    test('gives up immediately with ELOCKED when maxWaitMs is 0 without waiting', () => {
+        const directory = createDirectory();
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+        const holder = holdLockElsewhere(directory, 'store.json');
+
+        try {
+            expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: 0 }))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            holder();
+        }
+    });
+
+    test('caps waits to a positive custom maxWaitMs budget before throwing ELOCKED', () => {
+        const directory = createDirectory();
+        const waits = [];
+        jest.spyOn(Atomics, 'wait').mockImplementation((_array, _index, _value, delayMs) => {
+            waits.push(delayMs);
+            return 'timed-out';
+        });
+        const holder = holdLockElsewhere(directory, 'store.json');
+
+        try {
+            expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: 12 }))).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waits).toEqual([5, 7]);
+        } finally {
+            holder();
+        }
+    });
+
+    test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, null, '10'])('rejects invalid maxWaitMs %p with RangeError without waiting', invalidMaxWaitMs => {
+        const directory = createDirectory();
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+
+        expect(() => lockFileSync(lockOptionsFor(directory, 'store.json', { maxWaitMs: invalidMaxWaitMs }))).toThrow(RangeError);
+        expect(waitSpy).not.toHaveBeenCalled();
+        expect(isFileLockHeld(path.join(directory, 'store.json.lock'))).toBe(false);
+    });
+
     test('two files in one directory hold their locks at once and release without error', () => {
         const directory = createDirectory();
 
@@ -362,6 +413,49 @@ describe('lockFileSync', () => {
 
         expect(releaseFirst).not.toThrow();
         expect(releaseSecond).not.toThrow();
+    });
+
+    test('fails fast with ELOCKED without calling Atomics.wait while an in-process async lock holds or is acquiring the same lockPath', async () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'shared.json');
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+
+        const releaseHeld = await lockFileAsync(options);
+        try {
+            expect(() => lockFileSync(options)).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            await releaseHeld();
+        }
+
+        // Pause after creating the lock directory on disk to cover the mid-acquire window before heldLocks records it.
+        const realLock = lockfile.lock.bind(lockfile);
+        let resumeAcquire;
+        let acquiredOnDisk;
+        const onDiskReady = new Promise(resolve => {
+            acquiredOnDisk = resolve;
+        });
+        const lockSpy = jest.spyOn(lockfile, 'lock').mockImplementationOnce(async (...args) => {
+            const releaseReal = await realLock(...args);
+            acquiredOnDisk();
+            await new Promise(resolve => {
+                resumeAcquire = resolve;
+            });
+            return releaseReal;
+        });
+
+        const pendingAsyncLock = lockFileAsync(options);
+        try {
+            await onDiskReady;
+            expect(isFileLockHeld(options.lockPath)).toBe(false);
+            expect(() => lockFileSync(options)).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            resumeAcquire?.();
+            const releasePending = await pendingAsyncLock.catch(() => null);
+            await releasePending?.();
+            lockSpy.mockRestore();
+        }
     });
 });
 
@@ -381,5 +475,51 @@ describe('isFileLockHeld', () => {
         expect(isFileLockHeld(asyncOptions.lockPath)).toBe(true);
         await releaseAsync();
         expect(isFileLockHeld(asyncOptions.lockPath)).toBe(false);
+    });
+
+    test('hasPendingAsyncLock stays true from synchronous call start through queued waiters until all release', async () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'queued.json');
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(false);
+
+        const firstPending = lockFileAsync(options);
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+        const secondPending = lockFileAsync(options);
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+
+        const releaseFirst = await firstPending;
+        await releaseFirst();
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+
+        const releaseSecond = await secondPending;
+        await releaseSecond();
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(false);
+    });
+});
+
+describe('proper-lockfile centralization', () => {
+    test('only src/file-lock.js loads proper-lockfile in src/', () => {
+        const srcRoot = path.join(repoRoot, 'src');
+        const loaders = [];
+        const walk = directory => {
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+                const entryPath = path.join(directory, entry.name);
+                if (entry.isDirectory()) {
+                    walk(entryPath);
+                    continue;
+                }
+                if (!/\.(?:js|mjs|cjs)$/.test(entry.name)) {
+                    continue;
+                }
+                const source = fs.readFileSync(entryPath, 'utf8')
+                    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+                if (/(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]proper-lockfile['"]/.test(source)) {
+                    loaders.push(path.relative(repoRoot, entryPath).split(path.sep).join('/'));
+                }
+            }
+        };
+
+        walk(srcRoot);
+        expect(loaders).toEqual(['src/file-lock.js']);
     });
 });

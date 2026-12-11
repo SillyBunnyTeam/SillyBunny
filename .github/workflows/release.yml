@@ -4,10 +4,11 @@ name: 🏷️ Draft Release
 # of docs/CHANGELOG.md when the tag has one, followed by GitHub's generated list of merged PRs.
 # The release-notes job extracts that section in a job with read-only access, because decide holds contents: write.
 # Maintainers review the draft and publish; nothing here publishes on its own.
-# The Android APKs: decide re-attaches the previous release's APKs or builds new ones, the
-# shared Android smoke must pass, a new build is signed in the android-signing environment (the only job that
-# receives the signing secrets), and the draft gets the APKs before android-update.json, which goes up only once
-# every APK it lists is attached with its size and SHA-256.
+# The Android APKs: decide re-attaches the previous release's APKs or builds new ones; the shared Android
+# smoke runs on every build and on every re-attach that changes an Android-relevant file since the previous
+# release; a new build is signed in the android-signing environment (the only job that receives the signing
+# secrets), and the draft gets the APKs before android-update.json, which goes up only once every APK it
+# lists is attached with its size and SHA-256.
 
 on:
   push:
@@ -34,6 +35,7 @@ jobs:
     outputs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
       android: ${{ steps.android.outputs.action }}
+      android-smoke: ${{ steps.smoke.outputs.run }}
       default-ref: ${{ steps.android.outputs.default-ref }}
       inputs-hash: ${{ steps.android.outputs.inputs-hash }}
       previous-tag: ${{ steps.android.outputs.previous-tag }}
@@ -132,6 +134,123 @@ jobs:
           if ! python3 -I -B android/runtime/runtime-mirror.py --check; then
             echo '::error title=Input mirror check failed::runtime-mirror.py --check failed. The step log shows why, for example a missing mirror tag.'
             exit 1
+          fi
+
+      # Builds always run Android smoke. Re-attaches skip it only when no Android-relevant file changed since
+      # the previous same-channel release tag, failing closed to running smoke when the tag cannot be diffed.
+      - name: Decide whether Android smoke is needed
+        id: smoke
+        env:
+          ACTION: ${{ steps.android.outputs.action }}
+          PREVIOUS_TAG: ${{ steps.android.outputs.previous-tag }}
+          # Kept in sync with bootstrap-smoke.yml's android-changes job; case-statement globs where * also matches /.
+          ANDROID_FILES: |
+            android/*
+            start.sh
+            server.js
+            plugins.js
+            scripts/*
+            default/config.yaml
+            src/middleware/launchToken.js
+            src/middleware/hostWhitelist.js
+            src/server-main.js
+            src/server-supervisor.js
+            src/android-app-gate.js
+            src/endpoints/server-admin.js
+            src/server-admin-git.js
+            src/server-admin-updater.js
+            src/endpoints/extensions.js
+            src/plugin-loader.js
+            src/git/client.js
+            src/users.js
+            public/sw.js
+            public/scripts/extensions/quick-image-gen/index.js
+            package.json
+            package-lock.json
+            bun.lock
+            .npmrc
+            .github/workflows/android-smoke.yml
+            tests/android-smoke/*
+            tests/frontend/frontent-test-utils.js
+            tests/package.json
+            tests/package-lock.json
+        run: |
+          set -euo pipefail
+          if [ "$ACTION" = build ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$ACTION" != reattach ]; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$PREVIOUS_TAG" ] || [ -z "${GITHUB_SHA:-}" ] || [ -z "$(printf '%s' "$ANDROID_FILES" | tr -d '[:space:]')" ] \
+            || ! git check-ref-format "refs/tags/$PREVIOUS_TAG" > /dev/null 2>&1 \
+            || ! base_commit=$(git rev-parse --verify --quiet "refs/tags/${PREVIOUS_TAG}^{commit}") \
+            || ! head_commit=$(git rev-parse --verify --quiet "${GITHUB_SHA}^{commit}"); then
+            echo "::notice title=Android smoke required::Could not resolve previous release tag ${PREVIOUS_TAG:-<empty>} against ${GITHUB_SHA:-<empty>}, so running Android smoke."
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          diff_file="$RUNNER_TEMP/android-smoke-diff.bin"
+          if ! git diff --no-renames --name-only -z "$base_commit" "$head_commit" > "$diff_file"; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Every release tag bumps package.json and package-lock.json versions, so ignore pure version-only bumps there.
+          is_version_bump_only() {
+            local base="$1" head="$2" target="$3"
+            node -e '
+              const { execFileSync } = require("node:child_process");
+              const { isDeepStrictEqual } = require("node:util");
+              const [base, head, file] = process.argv.slice(1);
+              const isPlain = v => v !== null && typeof v === "object" && !Array.isArray(v);
+              const readBlob = commit => {
+                const entry = execFileSync("git", ["ls-tree", "-z", "--full-tree", commit, "--", file], { encoding: "utf8" })
+                  .split("\0")
+                  .find(line => line.endsWith(`\t${file}`));
+                if (!entry || !/^100(?:644|755) blob /.test(entry)) process.exit(1);
+                return JSON.parse(execFileSync("git", ["cat-file", "blob", `${commit}:${file}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
+              };
+              const normalize = obj => {
+                if (!isPlain(obj) || typeof obj.version !== "string") process.exit(1);
+                obj.version = null;
+                if (file === "package-lock.json") {
+                  if (!isPlain(obj.packages) || !isPlain(obj.packages[""]) || typeof obj.packages[""].version !== "string") process.exit(1);
+                  obj.packages[""].version = null;
+                }
+                return obj;
+              };
+              try {
+                process.exit(isDeepStrictEqual(normalize(readBlob(base)), normalize(readBlob(head))) ? 0 : 1);
+              } catch {
+                process.exit(1);
+              }
+            ' "$base" "$head" "$target"
+          }
+          run=false
+          while IFS= read -r -d '' file; do
+            [ -n "$file" ] || continue
+            while IFS= read -r pattern; do
+              [ -n "$pattern" ] || continue
+              # shellcheck disable=SC2254 # the patterns are globs on purpose
+              case "$file" in
+                $pattern)
+                  if { [ "$file" = "package.json" ] || [ "$file" = "package-lock.json" ]; } \
+                    && is_version_bump_only "$base_commit" "$head_commit" "$file"; then
+                    break
+                  fi
+                  echo "Android-relevant change since $PREVIOUS_TAG: $file"
+                  run=true
+                  break
+                  ;;
+              esac
+            done <<< "$ANDROID_FILES"
+          done < "$diff_file"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = false ]; then
+            echo "::notice title=Android smoke skipped::Re-attaching APKs from $PREVIOUS_TAG with no Android-relevant file changes since $PREVIOUS_TAG."
+            printf 'Android smoke skipped\n\n- android: `reattach`\n- previous-tag: `%s`\n- reason: `no-android-changes`\n' "$PREVIOUS_TAG" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   release-notes:
@@ -347,11 +466,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The smoke tests an x86_64 test build of this commit and must pass before anything is signed or
-  # re-attached. It reports `skipped` only while the Node binaries are unpinned, which never signs anything.
+  # The smoke tests an x86_64 test build of this commit and must pass on every build and every re-attach that
+  # changes an Android-relevant file since the previous release. It is skipped only when decide returns skip
+  # or when a re-attach has no Android-relevant file changes since the previous release tag.
   android-smoke:
     needs: decide
-    if: needs.decide.outputs.android == 'build' || needs.decide.outputs.android == 'reattach'
+    if: needs.decide.outputs.android-smoke == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/android-smoke.yml
@@ -429,13 +549,10 @@ jobs:
           CERTIFICATE: ${{ steps.sign.outputs.certificate }}
         run: |
           set -euo pipefail
-          if ! check=$(node android/release/release-decision.mjs --check-signing-cert "$CERTIFICATE" \
-            --expected-signing-cert "$EXPECTED"); then
-            echo '::error title=Signing certificate check failed::The APK signing certificate does not match earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
+          if ! node android/release/release-decision.mjs --check-signing-cert "$CERTIFICATE" \
+            --expected-signing-cert "$EXPECTED" > /dev/null; then
+            echo '::error title=Signing certificate check failed::The APK signing certificate does not match android/signing-cert-sha256 or earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
             exit 1
-          fi
-          if [ -z "$EXPECTED" ]; then
-            printf 'Signing certificate of the first Android release\n\n- signing-cert-sha256: `%s`\n' "$(jq -r '.signingCert' <<< "$check")" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Write android-update.json
@@ -472,7 +589,8 @@ jobs:
     needs:
       - decide
       - android-smoke
-    if: needs.decide.outputs.android == 'reattach' && needs.android-smoke.outputs.outcome == 'passed'
+    # Uses !cancelled() so GitHub Actions still evaluates this job when android-smoke is skipped on a clean hotfix.
+    if: ${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.android == 'reattach' && ((needs.decide.outputs.android-smoke == 'true' && needs.android-smoke.result == 'success' && needs.android-smoke.outputs.outcome == 'passed') || (needs.decide.outputs.android-smoke == 'false' && needs.android-smoke.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -521,7 +639,7 @@ jobs:
           certificate=$(jq -r '.signingCertSha256' "$RUNNER_TEMP/android-release/android-update.json")
           if ! node android/release/release-decision.mjs --check-signing-cert "$certificate" \
             --expected-signing-cert "$EXPECTED" > /dev/null; then
-            echo '::error title=Signing certificate check failed::The APK signing certificate does not match earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
+            echo '::error title=Signing certificate check failed::The APK signing certificate does not match android/signing-cert-sha256 or earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
             exit 1
           fi
 
@@ -562,6 +680,7 @@ jobs:
       - name: Check the Android jobs
         env:
           ANDROID: ${{ needs.decide.outputs.android }}
+          NEEDS_SMOKE: ${{ needs.decide.outputs.android-smoke }}
           BUILD: ${{ needs.android-build.result }}
           SMOKE: ${{ needs.android-smoke.result }}
           SMOKE_OUTCOME: ${{ needs.android-smoke.outputs.outcome }}
@@ -569,15 +688,16 @@ jobs:
           REATTACH: ${{ needs.android-reattach.result }}
         run: |
           set -euo pipefail
-          case "$ANDROID/$BUILD/$SMOKE/$SMOKE_OUTCOME/$SIGN/$REATTACH" in
-            skip/skipped/skipped//skipped/skipped) ;;
-            build/success/success/passed/success/skipped) ;;
-            reattach/skipped/success/passed/skipped/success) ;;
+          case "$ANDROID/$NEEDS_SMOKE/$BUILD/$SMOKE/$SMOKE_OUTCOME/$SIGN/$REATTACH" in
+            skip/false/skipped/skipped//skipped/skipped) ;;
+            build/true/success/success/passed/success/skipped) ;;
+            reattach/true/skipped/success/passed/skipped/success) ;;
+            reattach/false/skipped/skipped//skipped/success) ;;
             *)
               echo '::error title=Android jobs incomplete::The Android build, smoke, signing and re-attach jobs did not end as the release decision requires, so no draft is created. The step log lists each result.'
               # Job results, the decision and the smoke outcome: plain words, safe to print unescaped.
-              printf '{"code":"android-jobs-incomplete","android":"%s","build":"%s","smoke":"%s","outcome":"%s","sign":"%s","reattach":"%s"}\n' \
-                "$ANDROID" "$BUILD" "$SMOKE" "$SMOKE_OUTCOME" "$SIGN" "$REATTACH" >&2
+              printf '{"code":"android-jobs-incomplete","android":"%s","needsSmoke":"%s","build":"%s","smoke":"%s","outcome":"%s","sign":"%s","reattach":"%s"}\n' \
+                "$ANDROID" "$NEEDS_SMOKE" "$BUILD" "$SMOKE" "$SMOKE_OUTCOME" "$SIGN" "$REATTACH" >&2
               exit 1
               ;;
           esac
@@ -668,7 +788,7 @@ jobs:
             expected=$(jq -r '.expectedSigningCert // empty' "$decision")
             if ! node android/release/release-decision.mjs --check-signing-cert "$certificate" \
               --expected-signing-cert "$expected" > /dev/null; then
-              echo '::error title=Signing certificate check failed::The APK signing certificate does not match earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
+              echo '::error title=Signing certificate check failed::The APK signing certificate does not match android/signing-cert-sha256 or earlier releases, or could not be checked. Android refuses to update an installed app with an APK signed by a different certificate. The step log has the details.'
               exit 1
             fi
           fi

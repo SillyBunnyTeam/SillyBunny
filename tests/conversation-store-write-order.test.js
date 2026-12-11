@@ -51,11 +51,11 @@ describe('the order of the writes of a chat and its listing', () => {
         expect(writesOfConversationJson).toEqual([['main.jsonl', `${chat.id}.jsonl`].sort()]);
     });
 
-    test('a deleted chat is unlisted before its file goes, so that a crash leaves an unlisted file and never a listed chat with no file', () => {
+    test('a deleted chat is unlisted before its file goes, so that a crash leaves an unlisted file and never a listed chat with no file', async () => {
         const { chat } = createChat(sandbox.user, conversationId, { name: 'Trip' });
         writesOfConversationJson.length = 0;
 
-        deleteChat(sandbox.user, conversationId, chat.id);
+        await deleteChat(sandbox.user, conversationId, chat.id);
 
         expect(writesOfConversationJson).toEqual([['main.jsonl', `${chat.id}.jsonl`].sort()]);
         expect(fs.readdirSync(path.join(sandbox.user.directories.conversations, conversationId, 'chats'))).toEqual(['main.jsonl']);

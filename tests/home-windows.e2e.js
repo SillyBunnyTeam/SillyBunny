@@ -76,12 +76,10 @@ const ACKNOWLEDGEMENTS = [
 ];
 const CONTRIBUTORS_URL = 'https://github.com/SillyTavern/SillyTavern/graphs/contributors';
 const LEGAL_GROUPS = ['Fan Work', 'Art Licence', 'Third-Party Software'];
-const EXTRAS_GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Themes', 'Presets'];
+const EXTRAS_GROUPS = ['First-Party Extensions', 'Third-Party Extensions', 'Presets'];
 const EXTRAS_ITEMS = [
-    'Alternate Descriptions', 'Bot Searcher', 'CSS Snippets', 'Deep Swipe', 'Macro Enhanced', 'Prompt Tags', 'Prompting Lab',
-    'Regex Agent Themes', 'Time Machine', 'World Info Lab',
-    'Dialogue Colors', 'Summary Sharder', 'Group Chat Overhaul', 'LALib',
-    'Moonlit Echoes', 'Terminal UI',
+    'Alternate Descriptions', 'Deep Swipe', 'Dialogue Colors', 'Macro Enhanced', 'Time Machine',
+    'Summary Sharder', 'Group Chat Overhaul', 'LALib',
     'Geechan - Universal Roleplay (v5.2)', 'TLD Card Conversion Preset',
 ];
 /** What each Getting Started step opens, as a check that holds however often the target is opened. */
@@ -2371,7 +2369,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(homeTile(page, 'extras')).not.toHaveAttribute('data-sb-stub', /.*/);
             });
 
-            sizeFreeTest('lists every extension, theme and preset, then UI Themes, with no Assistants group', async ({ page }) => {
+            sizeFreeTest('lists every extension and preset, then UI Themes, with no Assistants group', async ({ page }) => {
                 const host = await openFromTile(page, 'extras');
 
                 await expect(host.getByRole('heading', { level: 3 })).toHaveText(EXTRAS_GROUPS);
@@ -2399,7 +2397,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                         raised: !button || getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
                     };
                 }));
-                expect(measured.length).toBeGreaterThan(10);
+                expect(measured).toHaveLength(EXTRAS_ITEMS.length);
                 for (const row of measured) {
                     expect(row.textWidth, JSON.stringify(row)).toBeGreaterThanOrEqual(row.em * 14 - 1);
                     expect(row.raised, 'the buttons of the row have a fill').toBe(true);
@@ -2432,7 +2430,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 expect(portraits).toEqual([]);
             });
 
-            sizeFreeTest('lists no link for an extension, a theme or a preset', async ({ page }) => {
+            sizeFreeTest('lists no link for an extension or a preset', async ({ page }) => {
                 const host = await openFromTile(page, 'extras');
 
                 await expect(host.locator('a')).toHaveCount(0);

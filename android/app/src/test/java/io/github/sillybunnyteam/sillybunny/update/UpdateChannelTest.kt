@@ -2,6 +2,7 @@ package io.github.sillybunnyteam.sillybunny.update
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -166,6 +167,19 @@ class UpdateChannelTest {
         assertEquals("staging", UpdateChannel.trackedBranch(checkout, "staging"))
         write(checkout, "config", config() + "\n[remote \"origin\"]\nfetch = ^refs/heads/private/*\n")
         assertEquals("release", UpdateChannel.trackedBranch(checkout, "staging"))
+    }
+
+    @Test
+    fun trackedBranchOrNullReturnsNullWithoutAValidCheckoutAndChannelDefaultsFromRef() {
+        assertNull(UpdateChannel.trackedBranchOrNull(temporary.newFolder()))
+        val stagingCheckout = checkout(local = "staging", merge = "staging")
+        assertEquals("staging", UpdateChannel.trackedBranchOrNull(stagingCheckout))
+        assertEquals(AppUpdateChannel.STABLE, AppUpdateChannel.defaultFor("release"))
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, AppUpdateChannel.defaultFor("staging"))
+        assertEquals(AppUpdateChannel.STABLE, AppUpdateChannel.fromId("stable"))
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, AppUpdateChannel.fromId("prerelease"))
+        assertNull(AppUpdateChannel.fromId("unknown"))
+        assertNull(AppUpdateChannel.fromId(null))
     }
 
     private fun checkout(

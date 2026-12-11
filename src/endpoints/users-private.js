@@ -360,7 +360,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
 
     if (importedEntityDateAdded !== undefined) {
         try {
-            importEntityDateAdded(targetRoot, importedEntityDateAdded);
+            await importEntityDateAdded(targetRoot, importedEntityDateAdded);
             copiedEntries++;
         } catch (error) {
             console.warn('Could not import date-added metadata. Imported entities will be indexed locally.', error);
@@ -369,7 +369,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead) {
 
     if (importedEntityLastChat !== undefined) {
         try {
-            importEntityLastChat(targetRoot, importedEntityLastChat);
+            await importEntityLastChat(targetRoot, importedEntityLastChat);
             copiedEntries++;
         } catch (error) {
             console.warn('Could not import last-chat metadata. Imported characters will fall back to their card value.', error);
@@ -721,7 +721,8 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
             let importedEntityLastChat;
             let completed = false;
 
-            const finalize = (finalError = null) => {
+            // SillyBunny: async because the two metadata imports wait for the sidecar locks; `completed` is set before the first await, so a second event cannot run the body again.
+            const finalize = async (finalError = null) => {
                 if (completed) {
                     return;
                 }
@@ -736,7 +737,7 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
                 const completionError = finalError;
                 if (!completionError && importedEntityDateAdded !== undefined) {
                     try {
-                        importEntityDateAdded(targetRoot, importedEntityDateAdded);
+                        await importEntityDateAdded(targetRoot, importedEntityDateAdded);
                     } catch (error) {
                         importedFiles--;
                         console.warn('Could not import date-added metadata. Imported entities will be indexed locally.', error);
@@ -745,7 +746,7 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath) {
 
                 if (!completionError && importedEntityLastChat !== undefined) {
                     try {
-                        importEntityLastChat(targetRoot, importedEntityLastChat);
+                        await importEntityLastChat(targetRoot, importedEntityLastChat);
                     } catch (error) {
                         importedFiles--;
                         console.warn('Could not import last-chat metadata. Imported characters will fall back to their card value.', error);

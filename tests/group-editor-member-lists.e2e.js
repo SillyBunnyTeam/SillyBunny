@@ -380,6 +380,58 @@ test('cloned member popout keeps delegated switches and action menus', async ({ 
     await expect(popout).toBeHidden();
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) test.describe(`the member list popout closes with the group editor at ${viewport.width}px`, () => {
+    async function openEditorWithPopout(page) {
+        await page.setViewportSize(viewport);
+        await openCreateGroup(page, viewport.width <= 768);
+        await openFixtureGroup(page, { memberCount: 2 });
+        // mobile-styles.css hides #groupCurrentMemberPopoutButton at narrow viewports, so trigger it from script across both viewports.
+        await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
+        const popout = page.locator('#groupMemberListPopout');
+        await expect(popout).toBeVisible();
+        // The editor sits on screen, so the watch on it must not close the popout it was opened from.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+        await expect(popout).toBeVisible();
+        return popout;
+    }
+
+    test('when its Back button leaves the editor', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        // On a phone the popout covers the header, so the press comes from the script, as the keyboard and Android Back do.
+        await page.locator('#sb_group_editor_back').evaluate(button => button.click());
+        await expect(page.locator('#rm_group_chats_block')).toBeHidden();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('when the Characters panel closes', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.locator('#sb-character-toggle').click();
+        await expect(page.locator('#rm_group_chats_block')).toBeHidden();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('when the editor loads another group', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.evaluate(async () => {
+            const groupChats = await import('/scripts/group-chats.js');
+            const first = groupChats.groups.find(group => group.id === 'member-list-qa-motion-fixture');
+            const second = { ...structuredClone(first), id: 'member-list-qa-second-fixture', name: 'qa-second-group' };
+            groupChats.groups.push(second);
+            window.__sbMemberListFixtures.groups.push(second.id);
+            groupChats.select_group_chats(second.id, false);
+        });
+        await expect(page.locator('#rm_group_chats_block')).toBeVisible();
+        await expect(popout).toHaveCount(0);
+    });
+
+    test('and its own Close control still closes it while the editor stays', async ({ page }) => {
+        const popout = await openEditorWithPopout(page);
+        await page.locator('#groupMemberListPopoutClose').click();
+        await expect(popout).toHaveCount(0);
+        await expect(page.locator('#rm_group_chats_block')).toBeVisible();
+    });
+});
+
 test('candidate row, static tag and Add button each add exactly once', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openCreateGroup(page, false);
@@ -680,6 +732,98 @@ test('off-page /member-disable preserves the visible native pagination page', as
     await pagination.getByRole('button', { name: 'Previous page', exact: true }).click();
     await expect(members.first()).toHaveClass(/disabled/);
 });
+
+test('/member-up changes and saves the group that a list click opened, with its editor never loaded', async ({ page }) => {
+    await page.route('**/api/chats/group/info', route => route.fulfill({ json: {} }));
+    await page.route('**/api/chats/group/get', route => route.fulfill({ json: [{ chat_metadata: { tainted: true } }] }));
+    await page.route('**/api/chats/group/save', route => route.fulfill({ json: { result: 'ok' } }));
+    await bootApp(page, { writes: 'stubbed' });
+    // The page keeps the group in memory only; the route stubs above keep the maintainer server untouched.
+    const fixture = await page.evaluate(async () => {
+        const app = await import('/script.js');
+        const groupChats = await import('/scripts/group-chats.js');
+        if (app.characters.length < 2) return null;
+        const members = app.characters.slice(0, 2).map(character => character.avatar);
+        const group = {
+            id: 'member-command-qa',
+            name: 'qa-member-command-group',
+            members,
+            disabled_members: [],
+            member_models: {},
+            avatar_url: '',
+            chat_id: 'member-command-qa-chat',
+            chats: ['member-command-qa-chat'],
+            activation_strategy: 0,
+            generation_mode: 0,
+            allow_self_responses: false,
+            hideMutedSprites: false,
+        };
+        groupChats.groups.push(group);
+        (window.__sbMemberListFixtures ??= { groups: [], baselines: [], tags: [], tagMaps: [] }).groups.push(group.id);
+        // A click on the group in the list opens it without loading the editor.
+        await groupChats.openGroupById(group.id, { switchMenu: false });
+        return { members, second: app.characters[1].name };
+    });
+    // eslint-disable-next-line playwright/no-skipped-test -- Keep fixtures in memory; never create user character files just to fill a group.
+    test.skip(!fixture, 'Requires two existing test characters');
+
+    await page.evaluate(async (name) => {
+        const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
+        await executeSlashCommandsWithOptions(`/member-up ${name}`);
+    }, fixture.second);
+
+    const reordered = [fixture.members[1], fixture.members[0]];
+    await expect.poll(() => persistenceRequests.get(page).at(-1)?.members).toEqual(reordered);
+    expect(await page.evaluate(async () => (await import('/scripts/group-chats.js')).groups.find(group => group.id === 'member-command-qa').members)).toEqual(reordered);
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test(`a button that an extension prepends to #GroupFavDelOkBack is a toolbar button of the group editor at ${viewport.width}px`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await openCreateGroup(page, viewport.width <= 768);
+        await page.evaluate(() => {
+            const slot = document.querySelector('#sb_group_editor_toolbar > #GroupFavDelOkBack');
+            const icon = document.createElement('div');
+            icon.className = 'menu_button fa-solid fa-user-astronaut interactable qa-extension-icon';
+            icon.title = 'Extension button';
+            slot?.prepend(icon);
+        });
+        const icon = page.locator('#GroupFavDelOkBack > .qa-extension-icon');
+        await expect(icon).toBeVisible();
+        const layout = await page.evaluate(() => {
+            const icon = document.querySelector('.qa-extension-icon').getBoundingClientRect();
+            const toolbar = document.getElementById('sb_group_editor_toolbar').getBoundingClientRect();
+            const style = getComputedStyle(document.querySelector('.qa-extension-icon'));
+            return {
+                inside: icon.left >= toolbar.left && icon.right <= toolbar.right && icon.top >= toolbar.top && icon.bottom <= toolbar.bottom,
+                square: Math.round(icon.width) === Math.round(icon.height),
+                border: style.borderTopWidth,
+                background: style.backgroundColor,
+                slotDisplay: getComputedStyle(document.getElementById('GroupFavDelOkBack')).display,
+            };
+        });
+        expect(layout).toEqual({ inside: true, square: true, border: '0px', background: 'rgba(0, 0, 0, 0)', slotDisplay: 'contents' });
+
+        // Tab and Shift+Tab enter keyboard modality so :focus-visible matches a focused div.
+        await page.evaluate(() => {
+            const el = document.querySelector('.qa-extension-icon');
+            el.setAttribute('tabindex', '0');
+            el.focus();
+        });
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(icon).toBeFocused();
+        await icon.hover();
+        const focusShadow = await icon.evaluate(async el => {
+            await Promise.allSettled(el.getAnimations().map(animation => animation.finished));
+            return getComputedStyle(el).boxShadow;
+        });
+        expect(focusShadow).not.toBe('none');
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(icon).toHaveCSS('transition-duration', '0s');
+    });
+}
 
 test('group row tags are capped at three chips plus the overflow count', async ({ page }) => {
     await openCreateGroup(page, false);

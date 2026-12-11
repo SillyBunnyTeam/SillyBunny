@@ -34,7 +34,7 @@
 
 ## Cache-clear value of an extension change
 
-- **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, `/sync`, a `global` request).
+- **Rule:** A route that changes the extensions of one user calls `invalidateBrowserCaches(request, isGlobal)` in `src/endpoints/extensions.js`, which bumps `bumpRestartCacheGeneration(handle)` for that user. Call the bump with no handle only for a change that every user sees (`/move`, a `global` request).
 - **Why:** A shared bump makes every user's browser clear its caches and reload when one user installs an extension.
 - **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension routes bump the cache-clear value of the acting user only"; `/delete` only), `tests/extensions-cache-bump.test.js` (install, update, switch, move, sync), `tests/restart-cache-clear.test.js` ("a change to one user's own extensions")
 

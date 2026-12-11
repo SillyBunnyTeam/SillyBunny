@@ -1321,7 +1321,7 @@ export class SlashCommandParser {
             if (this.testClosure()) {
                 isList = true;
                 if (value.length > 0) {
-                    this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
+                    this.indexValueMacros(valueStart, value);
                     assignment.value = value;
                     listValues.push(assignment);
                     listQuoted.push(false);
@@ -1382,7 +1382,7 @@ export class SlashCommandParser {
             }
         }
         if (isList && value.length > 0) {
-            this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
+            this.indexValueMacros(valueStart, value);
             assignment.value = value;
             listValues.push(assignment);
             listQuoted.push(false);
@@ -1432,7 +1432,7 @@ export class SlashCommandParser {
             return listValues;
         }
         // SillyBunny: macros and getvar calls are located in the source span of the value, and the trim comes after both, so the positions match the text.
-        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
         }
@@ -1464,7 +1464,7 @@ export class SlashCommandParser {
         // SillyBunny: in lenient mode the value can end at a pipe or a closure end, and that symbol belongs to the command, so only a quote is discarded.
         if (this.testSymbol('"')) this.take(); // discard closing quote
         // SillyBunny: macros and getvar calls are located in the source span of the value, because escapes make the parsed value a different length.
-        this.indexMacros(valueStart, this.text.slice(valueStart, valueEnd));
+        this.indexValueMacros(valueStart, value, valueEnd);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
         }
@@ -1484,7 +1484,7 @@ export class SlashCommandParser {
         let value = this.take(); // take the already tested opening bracket
         while (!this.testListValueEnd()) value += this.take(); // take all chars until closing bracket
         value += this.take(); // take closing bracket
-        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
         }
@@ -1503,13 +1503,17 @@ export class SlashCommandParser {
         const valueStart = this.index;
         let value = this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         while (!this.testValueEnd()) value += this.take(); // take all chars until value end
-        this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
+        this.indexValueMacros(valueStart, value);
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
         }
         return value;
     }
 
+    // SillyBunny: a value is indexed from its source span. A value as long as its span dropped no character, so it is the span and needs no slice, which keeps the parse free of a slice for each value.
+    indexValueMacros(valueStart, value, valueEnd = this.index) {
+        this.indexMacros(valueStart, valueEnd - valueStart === value.length ? value : this.text.slice(valueStart, valueEnd));
+    }
     indexMacros(offset, text) {
         // Index all macros including nested ones
         // We need to track brace depth to properly handle nested macros like {{reverse::Hey {{user}}}}

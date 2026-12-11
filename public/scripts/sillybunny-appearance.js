@@ -324,6 +324,32 @@ function presentCustomCss(container) {
 
     let dialog = null;
     let opening = false;
+
+    // Extensions that anchor to the upstream `#CustomCSS-block > h4` (CSS Snippets) append their buttons to the hidden
+    // stub, and they can do so after this page was built, so the stub is watched. The buttons join the other actions.
+    const stub = block.querySelector(':scope > .sb-custom-css-compat-stub');
+    // Drop actions that an extension detached, moved elsewhere or re-appended to the stub, so closed/reopened windows
+    // never resurrect removed controls, steal relocated ones or duplicate a re-appended button.
+    const isOwnedAction = action => {
+        const parent = action.parentNode;
+        return Boolean(parent && (parent === field.expand.parentNode || parent === dialog?.headerEnd));
+    };
+    const dropRemovedActions = () => actions.splice(0, actions.length, ...actions.filter(isOwnedAction));
+    const adoptStubChildren = () => {
+        const added = [...(stub?.children ?? [])];
+        if (!added.length) return;
+        dropRemovedActions();
+        const last = actions.at(-1);
+        if (last) last.after(...added);
+        else if (dialog?.isOpen) dialog.headerEnd.prepend(...added);
+        else field.expand.before(...added);
+        actions.push(...added);
+    };
+    if (stub) {
+        adoptStubChildren();
+        new MutationObserver(adoptStubChildren).observe(stub, { childList: true });
+    }
+
     const openRow = createButtonRow({
         label: t`Custom CSS`,
         arrow: true,
@@ -345,9 +371,11 @@ function presentCustomCss(container) {
                 responses: null,
             });
             dialog = opened;
+            dropRemovedActions();
             opened.headerEnd.prepend(...actions);
             opened.closed.then(() => {
                 field.expand.hidden = false;
+                dropRemovedActions();
                 field.expand.before(...actions);
                 home.append(field.row);
                 if (dialog === opened) dialog = null;

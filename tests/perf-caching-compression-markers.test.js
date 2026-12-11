@@ -668,7 +668,7 @@ describe('1. Content-fingerprint restartCacheClear & boot ID', () => {
         const usersPrivateSource = fs.readFileSync(path.join(repoRoot, 'src', 'endpoints', 'users-private.js'), 'utf8');
         expect(extensionsSource).toMatch(/import\s*\{[^}]*bumpRestartCacheGeneration[^}]*\}\s*from\s*'\.\.\/server-boot-marker\.js'/);
         expect((extensionsSource.match(/invalidateBrowserCaches\(request, Boolean\(global\)\)/g) ?? []).length).toBe(6);
-        expect((extensionsSource.match(/bumpRestartCacheGeneration\(/g) ?? []).length).toBeGreaterThanOrEqual(3);
+        expect((extensionsSource.match(/bumpRestartCacheGeneration\(/g) ?? []).length).toBeGreaterThanOrEqual(2);
         expect(usersPrivateSource).toMatch(/import\s*\{[^}]*bumpRestartCacheGeneration[^}]*\}\s*from\s*'\.\.\/server-boot-marker\.js'/);
         expect(usersPrivateSource).toMatch(/bumpRestartCacheGeneration\(\)/);
     });

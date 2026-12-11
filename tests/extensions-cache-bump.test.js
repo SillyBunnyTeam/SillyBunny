@@ -16,7 +16,6 @@ import { dropAmbientGitVariables, isolatedGitEnv } from './util/isolated-git-env
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-ext-cache-bump-')));
 const globalDirectory = path.join(serverRoot, 'public', 'scripts', 'extensions', 'third-party');
-const bundledDirectory = path.join(serverRoot, 'public', 'scripts', 'extensions', 'quick-image-gen');
 const remoteDirectory = path.join(serverRoot, 'remote');
 const HANDLES = ['alice', 'bob', 'root'];
 const users = {
@@ -29,10 +28,6 @@ for (const [handle, user] of Object.entries(users)) {
     fs.mkdirSync(user.extensions, { recursive: true });
 }
 fs.mkdirSync(globalDirectory, { recursive: true });
-fs.mkdirSync(bundledDirectory, { recursive: true });
-fs.mkdirSync(path.join(serverRoot, 'scripts'), { recursive: true });
-fs.writeFileSync(path.join(bundledDirectory, 'manifest.json'), JSON.stringify({ display_name: 'Quick Image Gen', auto_update: true, homepage: 'https://github.com/platberlitz/sillytavern-image-gen' }));
-fs.writeFileSync(path.join(serverRoot, 'scripts', 'sync-quick-image-gen.sh'), '#!/bin/bash\nexit 0\n');
 
 // The module reads its paths relative to the working folder when it loads.
 const originalWorkingDirectory = process.cwd();
@@ -174,11 +169,5 @@ describe('extension routes and the cache-clear value of the users', () => {
 
         expect(fs.existsSync(path.join(globalDirectory, 'moved-ext', 'manifest.json'))).toBe(true);
         expect(moved).toEqual(HANDLES);
-    });
-
-    test('sync of a bundled extension changes the value of every user', async () => {
-        const synced = await changedBy('root', '/sync', { extensionName: 'quick-image-gen' }, 200);
-
-        expect(synced).toEqual(HANDLES);
     });
 });

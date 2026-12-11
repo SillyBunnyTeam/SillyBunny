@@ -13,9 +13,9 @@ const sourceRoot = fileURLToPath(new URL('../src', import.meta.url));
 // is about how modules are written. A lock made another way, such as a lock file made with an exclusive open, is not
 // found.
 const LOCK_MODULE = 'file-lock.js';
-// Modules that may use proper-lockfile themselves, with the reason.
-const OWN_LOCK_USE = new Map([
-    ['server-plugin-manager.js', 'locks the folder of the plugin updates, not a stored file, and gives up at once when another process holds it'],
+// Modules that read ELOCKED without a wait loop of their own: the lock call fails at once, and the module answers the caller.
+const OWN_LOCKED_CODE_USE = new Map([
+    ['server-plugin-manager.js', 'takes the lock of the plugin updates with a wait of 0 and answers 409 on ELOCKED'],
 ]);
 // Modules that queue the callers of one key with a chain of promises. Neither locks a file through file-lock.js. A new queue of
 // this kind that guards a stored file belongs in file-lock.js, or is added here with the reason.
@@ -29,6 +29,7 @@ const LOCK_MODULE_USERS = new Map([
     ['chat-file-lock.js', 'locks chat files and the folders of conversations'],
     ['sidecar-json-store.js', 'the store of a JSON file in the user root'],
     [path.join('endpoints', 'image-metadata.js'), 'the metadata index keeps its own async reader and writer, so that a large index does not block the event loop'],
+    ['server-plugin-manager.js', 'locks the folder of the plugin updates, not a stored file, and gives up at once when another process holds it'],
 ]);
 
 function listSourceFiles(directory) {
@@ -81,15 +82,15 @@ function readLockUse(source) {
 const modules = listSourceFiles(sourceRoot).map(file => ({ name: path.relative(sourceRoot, file), use: readLockUse(fs.readFileSync(file, 'utf8')) }));
 
 describe('how a module takes a lock on a file', () => {
-    test('only file-lock.js and the plugin update mutex use proper-lockfile', () => {
+    test('only file-lock.js uses proper-lockfile', () => {
         const direct = modules.filter(({ use }) => use.importsLockfile).map(({ name }) => name).sort();
 
-        expect(direct).toEqual([LOCK_MODULE, ...OWN_LOCK_USE.keys()].sort());
+        expect(direct).toEqual([LOCK_MODULE]);
     });
 
     test('no module has its own wait loop or its own queue of callers', () => {
-        const own = modules.filter(({ name, use }) => name !== LOCK_MODULE && !OWN_LOCK_USE.has(name)
-            && (use.comparesLockedCode || (use.queuesByPromiseChain && !OWN_QUEUE_USE.has(name))));
+        const own = modules.filter(({ name, use }) => name !== LOCK_MODULE
+            && ((use.comparesLockedCode && !OWN_LOCKED_CODE_USE.has(name)) || (use.queuesByPromiseChain && !OWN_QUEUE_USE.has(name))));
 
         expect(own.map(({ name, use }) => `${name}: ${use.comparesLockedCode ? 'tests for ELOCKED' : 'chains promises per key'}`)).toEqual([]);
     });
@@ -103,8 +104,8 @@ describe('how a module takes a lock on a file', () => {
     test('every module that is excused from these rules still has what it is excused for', () => {
         const byName = new Map(modules.map(({ name, use }) => [name, use]));
 
-        for (const name of OWN_LOCK_USE.keys()) {
-            expect({ name, importsLockfile: byName.get(name)?.importsLockfile }).toEqual({ name, importsLockfile: true });
+        for (const name of OWN_LOCKED_CODE_USE.keys()) {
+            expect({ name, comparesLockedCode: byName.get(name)?.comparesLockedCode }).toEqual({ name, comparesLockedCode: true });
         }
         for (const name of LOCK_MODULE_USERS.keys()) {
             expect({ name, importsLockModule: byName.get(name)?.importsLockModule }).toEqual({ name, importsLockModule: true });

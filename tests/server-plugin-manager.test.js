@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -25,6 +26,45 @@ const tempDirectories = [];
 // Staging's platform option only decides how npm is found and run; the release flush follows the host platform.
 const OTHER_PLATFORM = process.platform === 'win32' ? 'linux' : 'win32';
 const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.skip;
+
+// The short spelling of a directory, as a Windows volume with 8.3 names reports it, or null when
+// the directory has none (other platforms, or a volume that has 8.3 names turned off).
+function findShortNamedDirectory(directory) {
+    const longRoot = fs.realpathSync.native(directory);
+    let shortRoot = directory;
+    if (directory.toLowerCase() === longRoot.toLowerCase()) {
+        const shortProbe = spawnSync(
+            'cmd.exe',
+            ['/d', '/c', 'for %I in ("%SB_PROBE_DIR%") do @echo %~sI'],
+            {
+                encoding: 'utf8',
+                windowsVerbatimArguments: true,
+                env: { ...process.env, SB_PROBE_DIR: directory },
+            },
+        );
+        const candidate = shortProbe.stdout.trim();
+        if (shortProbe.status === 0 && candidate && fs.existsSync(candidate)) {
+            shortRoot = candidate;
+        }
+    }
+    return shortRoot.toLowerCase() === longRoot.toLowerCase() ? null : { shortRoot, longRoot };
+}
+
+function hostHasShortNames() {
+    if (process.platform !== 'win32') {
+        return false;
+    }
+    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-short-name-probe-'));
+    try {
+        return findShortNamedDirectory(probeDir) !== null;
+    } finally {
+        fs.rmSync(probeDir, { recursive: true, force: true });
+    }
+}
+
+// Skipped where the host has no 8.3 names to compare: non-Windows hosts, and volumes with 8.3 names turned off.
+const describeWithShortNames = hostHasShortNames() ? describe : describe.skip;
+
 // Each staging test spawns several git processes, which can exceed Jest's 5 s default under parallel Windows runs.
 jest.setTimeout(30_000);
 
@@ -710,5 +750,164 @@ describe('server plugin release manager', () => {
             targetVersion: '1.0.0',
         });
         discardStagedServerPluginRelease(staged);
+    });
+
+    test('accepts a plugin checkout reached through a linked parent folder or alias toplevel path', async () => {
+        const { root, pluginsRoot, pluginPath } = createReleaseRepository();
+        const aliasParent = createTempDirectory();
+        const linkedRoot = path.join(aliasParent, 'linked-root');
+        createDirectoryLink(root, linkedRoot);
+        const linkedPluginsRoot = path.join(linkedRoot, 'plugins');
+        const linkedPluginPath = path.join(linkedPluginsRoot, 'ExamplePlugin');
+
+        const baseDeps = testDependencies();
+        const staged = await stageServerPluginRelease({
+            pluginsRoot: linkedPluginsRoot,
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, {
+            ...baseDeps,
+            runCommand: async (command, args, options) => {
+                if (command === 'git' && args.includes('--show-toplevel')) {
+                    const aliasOutput = process.platform === 'win32'
+                        ? linkedPluginPath.replace(/^[A-Z]:/, drive => drive.toLowerCase()).replaceAll('\\', '/')
+                        : linkedPluginPath;
+                    return { stdout: `${aliasOutput}\n`, stderr: '' };
+                }
+                return await baseDeps.runCommand(command, args, options);
+            },
+        });
+
+        expect(staged).toMatchObject({
+            action: 'updated',
+            pluginsRoot: fs.realpathSync.native(pluginsRoot),
+            pluginPath: fs.realpathSync.native(pluginPath),
+        });
+        discardStagedServerPluginRelease(staged);
+    });
+
+    test('stages a plugin release when native realpath fails with EISDIR', async () => {
+        const { root, pluginsRoot, pluginPath } = createReleaseRepository();
+        const linkedRoot = path.join(createTempDirectory(), 'linked-root');
+        createDirectoryLink(root, linkedRoot);
+        const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+            throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+        });
+
+        const staged = await stageServerPluginRelease({
+            pluginsRoot: path.join(linkedRoot, 'plugins'),
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, testDependencies());
+        nativeRealpath.mockRestore();
+
+        expect(staged).toMatchObject({
+            action: 'updated',
+            pluginsRoot: fs.realpathSync(pluginsRoot),
+            pluginPath: fs.realpathSync(pluginPath),
+        });
+        discardStagedServerPluginRelease(staged);
+    });
+
+    test('still reports a missing plugin as not installed when native realpath fails with EISDIR', async () => {
+        const { pluginsRoot } = createReleaseRepository();
+        const nativeRealpath = jest.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+            throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+        });
+
+        await expect(stageServerPluginRelease({
+            pluginsRoot,
+            directoryName: 'MissingPlugin',
+            targetVersion: '2.0.0',
+        }, testDependencies())).rejects.toMatchObject({ code: 'plugin_missing' });
+        nativeRealpath.mockRestore();
+    });
+
+    describeWithShortNames('when the host has Windows 8.3 short names', () => {
+        test('accepts a Windows 8.3 short plugins root path when the host temp folder uses short names', async () => {
+            const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-short-path-'));
+            tempDirectories.push(probeDir);
+            const { shortRoot, longRoot } = findShortNamedDirectory(probeDir);
+
+            const sourcePath = path.join(longRoot, 'source');
+            const remotePath = path.join(longRoot, 'remote.git');
+            const longPluginsRoot = path.join(longRoot, 'plugins');
+            const shortPluginsRoot = path.join(shortRoot, 'plugins');
+            const pluginPath = path.join(longPluginsRoot, 'ExamplePlugin');
+            fs.mkdirSync(sourcePath);
+            fs.mkdirSync(longPluginsRoot);
+            runGit(sourcePath, 'init', '--initial-branch=main');
+            runGit(sourcePath, 'config', 'user.name', 'SillyBunny Tests');
+            runGit(sourcePath, 'config', 'user.email', 'tests@example.invalid');
+            runGit(longRoot, 'init', '--bare', remotePath);
+
+            const repositoryUrl = pathToFileURL(remotePath).href;
+            writeRelease(sourcePath, repositoryUrl, '1.0.0');
+            writeRelease(sourcePath, repositoryUrl, '2.0.0');
+            runGit(sourcePath, 'remote', 'add', 'origin', repositoryUrl);
+            runGit(sourcePath, 'push', 'origin', 'main', '--tags');
+            runGit(longRoot, 'clone', '--branch', 'v1.0.0', '--single-branch', repositoryUrl, pluginPath);
+
+            const staged = await stageServerPluginRelease({
+                pluginsRoot: shortPluginsRoot,
+                directoryName: 'ExamplePlugin',
+                targetVersion: '2.0.0',
+            }, testDependencies());
+
+            expect(staged).toMatchObject({
+                action: 'updated',
+                pluginsRoot: longPluginsRoot,
+                pluginPath,
+            });
+            expect(recoverInterruptedServerPluginUpdates(shortPluginsRoot)).toEqual([staged.transactionId]);
+            expect(fs.existsSync(staged.stagingRoot)).toBe(false);
+            expect(fs.existsSync(staged.lockPath)).toBe(false);
+            expect(fs.existsSync(staged.journalPath)).toBe(false);
+        });
+    });
+
+    test('refuses a plugin nested inside a parent Git repository or reporting an invalid toplevel', async () => {
+        const { root, pluginsRoot } = createReleaseRepository();
+        const nestedRoot = createTempDirectory();
+        const nestedPluginsRoot = path.join(nestedRoot, 'plugins');
+        const nestedPluginPath = path.join(nestedPluginsRoot, 'NestedPlugin');
+        fs.mkdirSync(nestedPluginPath, { recursive: true });
+        runGit(nestedRoot, 'init', '--initial-branch=main');
+        runGit(nestedRoot, 'config', 'user.name', 'SillyBunny Tests');
+        runGit(nestedRoot, 'config', 'user.email', 'tests@example.invalid');
+        fs.writeFileSync(path.join(nestedPluginPath, 'package.json'), `${JSON.stringify({
+            name: 'nested-plugin',
+            version: '1.0.0',
+            repository: { type: 'git', url: 'https://github.com/example/nested-plugin.git' },
+        }, null, 2)}\n`);
+        runGit(nestedRoot, 'add', '.');
+        runGit(nestedRoot, 'commit', '-m', 'nested plugin');
+
+        await expect(stageServerPluginRelease({
+            pluginsRoot: nestedPluginsRoot,
+            directoryName: 'NestedPlugin',
+            targetVersion: '2.0.0',
+        }, testDependencies())).rejects.toMatchObject({
+            status: 409,
+            code: 'managed_externally',
+        });
+
+        const baseDeps = testDependencies();
+        await expect(stageServerPluginRelease({
+            pluginsRoot,
+            directoryName: 'ExamplePlugin',
+            targetVersion: '2.0.0',
+        }, {
+            ...baseDeps,
+            runCommand: async (command, args, options) => {
+                if (command === 'git' && args.includes('--show-toplevel')) {
+                    return { stdout: path.join(root, 'missing-directory'), stderr: '' };
+                }
+                return await baseDeps.runCommand(command, args, options);
+            },
+        })).rejects.toMatchObject({
+            status: 409,
+            code: 'managed_externally',
+        });
     });
 });

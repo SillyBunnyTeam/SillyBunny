@@ -183,7 +183,7 @@ describe('pull request checks workflow', () => {
         const bunUploadStep = bunJob.steps.find(step => step.name === 'Upload Bun server log on failure');
         expect(bunUploadStep.if).toBe('failure() || cancelled()');
         expect(bunUploadStep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
-        expect(bunUploadStep.with.path).toBe('${{ runner.temp }}/bun-parity-server.log');
+        expect(bunUploadStep.with.path).toBe('${{ runner.temp }}/bun-parity-server*.log');
 
         const nodeJob = workflow.jobs['run-node-checks'];
         expect(nodeJob.name).toBe('✅ Check Node Runtime');
@@ -196,7 +196,7 @@ describe('pull request checks workflow', () => {
         const nodeUploadStep = nodeJob.steps.find(step => step.name === 'Upload Node server log on failure');
         expect(nodeUploadStep.if).toBe('failure() || cancelled()');
         expect(nodeUploadStep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
-        expect(nodeUploadStep.with.path).toBe('${{ runner.temp }}/node-parity-server.log');
+        expect(nodeUploadStep.with.path).toBe('${{ runner.temp }}/node-parity-server*.log');
     });
 
     test('runs the character index tests under Bun after the Bun install', () => {

@@ -75,8 +75,8 @@ import { getMessageTimeStamp, isMobile } from './RossAscends-mods.js';
 import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
-// SillyBunny: member commands use pagination-independent action transport
-import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid } from './group-chats.js';
+// SillyBunny: member commands mutate the selected group directly; view uses pagination-independent action transport
+import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
 import { chat_completion_sources, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
 import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
@@ -4888,11 +4888,16 @@ async function unhideMessageCallback(args, value) {
 
 /**
  * Copium for running group actions when the member is offscreen.
+ * `up`, `down`, `remove`, `enable` and `disable` change the selected group and save it; `view` opens the member's card.
  * @param {number} chid - character ID
  * @param {string} action - one of 'enable', 'disable', 'up', 'down', 'view', 'remove'
  * @returns {Promise<void>}
  */
 function performGroupMemberAction(chid, action) {
+    // SillyBunny: a member command changes the selected group and saves it, as upstream does, instead of the editor draft
+    if (['up', 'down', 'remove', 'enable', 'disable'].includes(action)) {
+        return runGroupMemberCommand(chid, action);
+    }
     // SillyBunny: off-page actions never reconfigure the visible list
     return runGroupMemberActionByChid(chid, action);
 }
