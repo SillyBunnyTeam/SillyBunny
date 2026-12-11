@@ -126,7 +126,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (9): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (8): toast rules, timeouts, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
-- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (14): adopted controls, hover text, extension rows, sprites
+- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (15): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (14): row handlers, keyboard moves, editor headers
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (7): label checker, locale keys, placeholders, button forms
