@@ -25,7 +25,7 @@
     {
         "id": "grp-pura-randomisers",
         "name": "Pura's Randomisers Only",
-        "description": "Just the randomiser agents from Director Preset v12",
+        "description": "Just the randomiser agents from Director Preset v16",
         "builtin": true,
         "agentTemplateIds": [
             "tpl-chaos-mode",

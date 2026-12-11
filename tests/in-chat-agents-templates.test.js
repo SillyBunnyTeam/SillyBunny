@@ -162,7 +162,7 @@ describe('in-chat agent bundled templates', () => {
             ['tpl-item-tracker', '[ITEM|GAINED|Key|Brass]\nnote: found\n[/ITEM]'],
             ['tpl-npc-profiles', '[NPC:REF|Ava|red scarf|wary][/NPC]'],
             ['tpl-parallel-tracker', '[PARALLEL|Background|threat]\n- A\n- B\n- C\n[/PARALLEL]'],
-            ['tpl-relationship-tracker', '[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]'],
+            ['tpl-relationship-tracker', '[METER|Ava|Friendly|STABLE|WARMING]\nroute: Slow Burn\n[/METER]'],
             ['tpl-reputation-tracker', '[REP|Town|Helpful|RISING]\ncause: rescue\n[/REP]'],
             ['tpl-scene-tracker', '[SCENE|Harbor|Dusk|Foggy]\ndetail: bells\n[/SCENE]'],
             ['tpl-secrets-tracker', '[SECRET|Ava|Map|No one]\ncontext: hidden\n[/SECRET]'],
@@ -302,9 +302,14 @@ describe('in-chat agent bundled templates', () => {
     });
 
     test('keeps draft companion template versions at v1', () => {
-        // Memory Shard shipped a full prompt rewrite and Level Up added a -webkit-user-select companion,
-        // so both carry a real version bump to hand installed copies the update pill. Everything else is still a v1 draft.
-        const bumpedCompanionVersions = new Map([['memory-shard-companion.json', 2], ['level-up-companion.json', 2]]);
+        // Memory Shard shipped a full prompt rewrite, Level Up added a -webkit-user-select companion and the
+        // Director's Commentary prompt took a new voice, so each carries a real version bump to hand installed
+        // copies the update pill. Everything else is still a v1 draft.
+        const bumpedCompanionVersions = new Map([
+            ['memory-shard-companion.json', 2],
+            ['level-up-companion.json', 3],
+            ['directors-commentary-companion.json', 2],
+        ]);
         const companionFilenames = sourceFilenames.filter(filename => filename.includes('companion') || filename === 'npc-motivator.json');
 
         for (const filename of companionFilenames) {
@@ -672,6 +677,41 @@ describe('in-chat agent bundled templates', () => {
             .filter(category => !knownCategories.includes(category));
 
         expect(unknownCategories).toEqual([]);
+    });
+
+    test('renders the relationship bond card and keeps the 5-field tracker for old chats', () => {
+        const scripts = readTemplate('regex-bundles.json')['tpl-relationship-tracker'];
+        expect(scripts.map(script => script.scriptName)).toEqual(['Replace Relationship Bond', 'Replace Relationship Tracker']);
+        expect(scripts[1].id).toBe('2ed3a072-ebe8-48aa-a36b-62b7c284ae8a');
+
+        const card = applyRegexScriptList([
+            '[METER|Ava|Friendly|💚 STABLE|🌅 WARMING]',
+            'route: 🌱 Slow Burn',
+            'path: Acquaintance > Friendly > Close',
+            'heart: Laughs easier around {{user}}.',
+            'trust: Would share a map, not a name.',
+            'want: A quiet evening.',
+            'guard: An old betrayal.',
+            'likes: Tea.',
+            'dislikes: Being rushed.',
+            'tell: Taps the table.',
+            'unsaid: Stay.',
+            'memory: The Bridge: sharing an umbrella.',
+            'date: A walk by the harbor.',
+            'turn: The umbrella.',
+            'next: A kept secret.',
+            '[/METER]',
+        ].join('\n'), scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
+
+        expect(card).toContain('ROUTE');
+        expect(card).toContain('NEXT THRESHOLD');
+        expect(card).toContain('A kept secret.');
+        expect(card).not.toContain('[/METER]');
+        expect(card).not.toContain('AFFECTION');
+
+        const oldBlock = applyRegexScriptList('[METER|Ava|5/10|6/10|Friendly|STABLE]\nreason\n[/METER]', scripts, AGENT_REGEX_PLACEMENT.AI_OUTPUT, { isMarkdown: true });
+        expect(oldBlock).toContain('AFFECTION');
+        expect(oldBlock).not.toContain('[/METER]');
     });
 
     test('keeps bundled content metadata such as HTML Toggle after retiring the install browser', async () => {

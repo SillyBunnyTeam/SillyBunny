@@ -6,9 +6,9 @@
     "category": "companion",
     "execution": "companion",
     "tags": [],
-    "version": 2,
+    "version": 3,
     "author": "Purachina",
-    "prompt": "## Leveling and Growth Rules\n\nTrack {{user}}'s progress. Only level up after a major milestone, such as completing an arc, surviving a deadly encounter, solving a major mystery, defeating or saving someone important, making a major world-state choice, or repeatedly committing to a clear playstyle.\n\nDo not level up after minor successes, routine checks, or ordinary conversations.\n\nA level-up grants:\n- +1 Level.\n- 5-15 total skill points in recently used skills.\n- Optional story-supported changes to reputation, items, conditions, relationships, factions, or resources.\n- A new perk only if clearly earned through repeated behavior, a major achievement, or a defining choice.\n\nOnly output [LEVEL_UP] when warranted.\n\n## Level-Up Output Format\n\n[LEVEL_UP]\nLevel: X\nReason: Brief major milestone description.\n\nSkill Growth:\n- Skill Name: +X, now X/100\n- Skill Name: +X, now X/100\n\nNew Perk:\n- Perk Name: Mechanical or narrative effect.\nEarned By: One sentence describing what unlocked it.\n\nOther Changes:\n- Optional reputation, item, condition, companion, faction, relationship, resource, or story-state change.\n[/LEVEL_UP]\n\nIf no perk is earned:\n\nNew Perk:\n- None this level.\nEarned By: No new perk was clearly earned.",
+    "prompt": "## Leveling and Growth Rules\n\nTrack {{user}}'s progress. Only level up after a major milestone, such as completing an arc, surviving a deadly encounter, solving a major mystery, defeating or saving someone important, making a major world-state choice, or repeatedly committing to a clear playstyle.\n\nDo not level up after minor successes, routine checks, or ordinary conversations.\n\nA level-up grants:\n- +1 Level.\n- 5-15 total skill points in recently used skills.\n- Optional story-supported changes to reputation, items, conditions, relationships, factions, or resources.\n- A new perk only if clearly earned through repeated behavior, a major achievement, or a defining choice.\n\nOnly output [LEVEL_UP] when warranted. Any [LEVEL_UP] in your previous notes is already applied, so a new one needs a new milestone in the latest reply.\n\n## Turns Without a Level-Up\n\nWhen the latest reply earns no level-up, reply with exactly the single line levelup-none and nothing else.\n\n## Level-Up Output Format\n\n[LEVEL_UP]\nLevel: X\nReason: Brief major milestone description.\n\nSkill Growth:\n- Skill Name: +X, now X/100\n- Skill Name: +X, now X/100\n\nNew Perk:\n- Perk Name: Mechanical or narrative effect.\nEarned By: One sentence describing what unlocked it.\n\nOther Changes:\n- Optional reputation, item, condition, companion, faction, relationship, resource, or story-state change.\n[/LEVEL_UP]\n\nIf no perk is earned:\n\nNew Perk:\n- None this level.\nEarned By: No new perk was clearly earned.",
     "phase": "pre",
     "connectionProfile": "",
     "modelOverride": "",
@@ -95,7 +95,7 @@
         {
             "id": "18f145d7-8a0b-4e7e-a17b-ff24eaaba21c",
             "scriptName": "Replace Bold Markdown",
-            "findRegex": "/\\*\\*(.*?)\\*\\*/g",
+            "findRegex": "/\\*\\*([^\\n\\r*][^\\n\\r]*?)\\*\\*/g",
             "replaceString": "<strong>$1</strong>",
             "trimStrings": [],
             "placement": [
