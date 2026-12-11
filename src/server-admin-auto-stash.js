@@ -209,27 +209,64 @@ async function removeRestoredFiles(git, sha, dirtyBefore, getRoot) {
 }
 
 /**
+ * @param {import('simple-git').SimpleGit} git
+ * @returns {Promise<{ sha: string, subject: string }[]>} The stash list, newest first.
+ */
+async function listStashEntries(git) {
+    return String(await git.stash(['list', '--format=%H%x09%gs']))
+        .split('\n')
+        .filter(line => line.trim())
+        .map(line => {
+            const [sha, ...subject] = line.split('\t');
+            return { sha: sha.trim(), subject: subject.join('\t') };
+        });
+}
+
+/**
  * Removes this entry from the stash list, once its changes are in the tree.
- * `git stash drop` takes a position, so the position is looked up by SHA, and the SHA that git reports as dropped is checked.
+ * `git stash drop` takes a position, so the position is looked up by SHA and checked again right before the drop, and
+ * the SHA that git reports as dropped is compared with this one. An entry that went by mistake is stored again.
+ * Never throws: the changes are already in the tree, so a failure here is a note and not a failed restore.
  * @param {import('simple-git').SimpleGit} git
  * @param {string} sha
- * @returns {Promise<string | null>} A warning when the entry could not be removed.
+ * @returns {Promise<string | null>} What went wrong, or null when the entry is gone from the list.
  */
 async function dropEntry(git, sha) {
-    const list = String(await git.stash(['list', '--format=%H'])).split('\n').map(line => line.trim()).filter(Boolean);
-    const position = list.indexOf(sha);
-    if (position < 0) {
-        return `its entry ${sha} was not found in git stash, so it was not removed`;
-    }
+    let entries = [];
+    try {
+        let ref = '';
+        for (let attempt = 0; attempt < 2 && !ref; attempt++) {
+            entries = await listStashEntries(git);
+            const position = entries.findIndex(entry => entry.sha === sha);
+            if (position < 0) {
+                return 'it was not found in git stash';
+            }
+            if (await readCommitSha(git, `stash@{${position}}`) === sha) {
+                ref = `stash@{${position}}`;
+            }
+        }
+        if (!ref) {
+            return 'git stash changed while it was being removed, so it was left in place';
+        }
 
-    const output = String(await git.stash(['drop', `stash@{${position}}`]));
-    const dropped = /\(([0-9a-f]{40,64})\)/.exec(output)?.[1];
-    if (dropped && dropped !== sha) {
-        // Another process changed the list between the lookup and the drop. Put the entry that went by mistake back.
-        await git.stash(['store', '-m', 'Put back by SillyBunny after a concurrent stash change', dropped]);
-        return `another git stash entry changed while this one was removed, so ${sha} stays in git stash`;
+        const output = String(await git.stash(['drop', ref]));
+        const dropped = /\(([0-9a-f]{40,64})\)/.exec(output)?.[1];
+        if (!dropped || dropped === sha) {
+            return null;
+        }
+
+        // Another process changed the list after the check. Put the entry that went by mistake back, with its own message.
+        const subject = entries.find(entry => entry.sha === dropped)?.subject
+            || String(await git.raw(['log', '-1', '--format=%s', dropped]).catch(() => '')).trim();
+        try {
+            await git.stash(['store', ...(subject ? ['-m', subject] : []), dropped]);
+        } catch (storeError) {
+            return `git stash entry ${dropped} of another process was removed by mistake and could not be put back (${storeError.message}); recover it with git stash store ${dropped}`;
+        }
+        return 'git stash changed while it was being removed, so it was left in place';
+    } catch (error) {
+        return error.message;
     }
-    return null;
 }
 
 /**
@@ -249,7 +286,7 @@ function describeFiles(files) {
  * @param {import('simple-git').SimpleGit} git
  * @param {string} sha The stash commit to restore.
  * @param {string} reason Names the step, for the log and the warning.
- * @returns {Promise<{ warning: string | null, conflictsRemain: boolean }>}
+ * @returns {Promise<{ warning: string | null, conflictsRemain: boolean, restored: boolean }>}
  */
 async function restoreEntry(git, sha, reason) {
     /**
@@ -265,7 +302,7 @@ async function restoreEntry(git, sha, reason) {
             warning += ` These files remain in the tree: ${describeFiles(remaining)}.`;
         }
         console.warn(warning);
-        return { warning, conflictsRemain };
+        return { warning, conflictsRemain, restored: false };
     };
 
     let rootPromise = null;
@@ -282,14 +319,14 @@ async function restoreEntry(git, sha, reason) {
             .filter(file => !dirtyBefore.has(file));
 
         if (!applyError && !conflictedPaths.length) {
-            const dropWarning = await dropEntry(git, sha);
-            if (dropWarning) {
-                const warning = `Auto-stashed changes were restored ${reason}, but ${dropWarning}.`;
+            const dropProblem = await dropEntry(git, sha);
+            if (dropProblem) {
+                const warning = `Auto-stashed changes were restored ${reason}, but stash entry ${sha} was not removed: ${dropProblem.replace(/[.\s]+$/, '')}.`;
                 console.warn(warning);
-                return { warning, conflictsRemain: false };
+                return { warning, conflictsRemain: false, restored: true };
             }
             console.info(`Auto-stashed changes restored ${reason}.`);
-            return { warning: null, conflictsRemain: false };
+            return { warning: null, conflictsRemain: false, restored: true };
         }
 
         let rollback;
@@ -328,6 +365,7 @@ export function createAutoStash(getGit) {
     let awaitsRestore = false;
     let warning = null;
     let conflictsRemain = false;
+    let restored = false;
 
     return {
         /**
@@ -364,6 +402,10 @@ export function createAutoStash(getGit) {
         getWarning() {
             return warning;
         },
+        /** Whether the entry's changes are back in the tree, also when the entry itself could not be removed from the list. */
+        wasRestored() {
+            return restored;
+        },
         /** Throws when a failed restore left the tree in a state that must not boot, so no caller restarts into it. */
         assertSafeToRestart() {
             if (conflictsRemain) {
@@ -377,7 +419,7 @@ export function createAutoStash(getGit) {
                 return null;
             }
             awaitsRestore = false;
-            ({ warning, conflictsRemain } = await restoreEntry(git, stashSha, reason));
+            ({ warning, conflictsRemain, restored } = await restoreEntry(git, stashSha, reason));
             return warning;
         },
     };

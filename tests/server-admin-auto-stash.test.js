@@ -181,7 +181,7 @@ describe('createAutoStash with real git', () => {
 
         const warning = await autoStash.popOnce('after update');
 
-        expect(warning).toContain(`its entry ${ownSha} was not found in git stash`);
+        expect(warning).toContain(`stash entry ${ownSha} was not removed: it was not found in git stash`);
         expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
         expect(stashShas(checkout.work)).toEqual([otherSha]);
     });
@@ -281,6 +281,33 @@ describe('createAutoStash when the restore conflicts', () => {
                             change();
                         }
                         return result;
+                    };
+                }
+                const value = target[property];
+                return typeof value === 'function' ? value.bind(target) : value;
+            },
+        });
+    }
+
+    /** A git that runs `hook` right after the named raw command, or right before the named stash command. */
+    function withHook(git, { afterRaw, beforeStash }) {
+        return new Proxy(git, {
+            get(target, property) {
+                if (property === 'raw' && afterRaw) {
+                    return async args => {
+                        const result = await target.raw(args);
+                        if (args[0] === afterRaw.command) {
+                            afterRaw.run();
+                        }
+                        return result;
+                    };
+                }
+                if (property === 'stash' && beforeStash) {
+                    return args => {
+                        if (args[0] === beforeStash.command) {
+                            beforeStash.run();
+                        }
+                        return target.stash(args);
                     };
                 }
                 const value = target[property];
@@ -604,6 +631,103 @@ describe('createAutoStash when the restore conflicts', () => {
         // 23 files differ from the entry and stay; the 207 others are removed in chunks of 100.
         expect(warning).toContain('These files remain in the tree: many/f000.txt, many/f010.txt, many/f020.txt, many/f030.txt, many/f040.txt, many/f050.txt, many/f060.txt, many/f070.txt, many/f080.txt, many/f090.txt, and 13 more.');
         expect(fs.readdirSync(path.join(checkout.work, 'many'))).toHaveLength(23);
+    });
+
+    test('puts back an entry that another process pushed between the check and the drop, with its own message', async () => {
+        const checkout = createCheckout({ 'c.txt': 'upstream\n' });
+        write(checkout.work, 'a.txt', 'base\nlocal edit\n');
+        const git = withHook(checkout.git, {
+            beforeStash: {
+                command: 'drop',
+                run: () => {
+                    write(checkout.work, 'b.txt', 'line1\nother process\n');
+                    runGit(checkout.work, 'stash', 'push', '-m', 'second tab', '--', 'b.txt');
+                },
+            },
+        });
+        const autoStash = createAutoStash(() => git);
+        await autoStash.push(git, 'SillyBunny auto-stash before update');
+        const [ownSha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        // The drop hit the other process's entry, which is now stored again; this entry stays, and the tree holds its changes.
+        expect(warning).toContain(`stash entry ${ownSha} was not removed: git stash changed while it was being removed, so it was left in place`);
+        expect(autoStash.wasRestored()).toBe(true);
+        expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
+        expect(stashShas(checkout.work)).toHaveLength(2);
+        expect(stashShas(checkout.work)).toContain(ownSha);
+        expect(runGit(checkout.work, 'stash', 'list', '--format=%gs')).toContain('second tab');
+    });
+
+    test('blocks the restart when a tracked file still differs from HEAD after the rollback', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        const git = withHook(checkout.git, {
+            afterRaw: {
+                command: 'reset',
+                run: () => write(checkout.work, 'src/boot.js', 'export const boot = 99;\n'),
+            },
+        });
+        const autoStash = createAutoStash(() => git);
+        await autoStash.push(git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain('Tracked files still differ from HEAD after the rollback: src/boot.js');
+        expect(warning).toContain(sha);
+        expect(() => autoStash.assertSafeToRestart()).toThrow('Tracked files still differ from HEAD');
+        expect(autoStash.wasRestored()).toBe(false);
+    });
+
+    test('blocks the restart when a conflicted path that HEAD lacks is not a regular file', async () => {
+        const checkout = createCheckout({});
+        const long = ['one', 'two', 'three', 'four', 'five', 'six'].join('\n');
+        runGit(checkout.work, 'pull', '--ff-only', 'origin', 'main');
+        write(checkout.work, 'x.txt', `${long}\n`);
+        runGit(checkout.work, 'add', 'x.txt');
+        runGit(checkout.work, 'commit', '-m', 'add x');
+        runGit(checkout.work, 'push', 'origin', 'main');
+        const other = path.join(path.dirname(checkout.work), 'other');
+        runGit(other, 'pull', 'origin', 'main');
+        runGit(other, 'mv', 'x.txt', 'y.txt');
+        write(other, 'y.txt', `${long}\nUP\n`);
+        runGit(other, 'add', '-A');
+        runGit(other, 'commit', '-m', 'move x to y');
+        runGit(other, 'push', 'origin', 'main');
+        runGit(checkout.work, 'fetch');
+        runGit(checkout.work, 'mv', 'x.txt', 'z.txt');
+        write(checkout.work, 'z.txt', `${long}\nLOCAL\n`);
+        runGit(checkout.work, 'add', '-A');
+        // A folder takes the place of the merged file z.txt as soon as the apply has written it.
+        const replacing = new Proxy(checkout.git, {
+            get(target, property) {
+                if (property === 'stash') {
+                    return async args => {
+                        const result = await target.stash(args);
+                        if (args[0] === 'apply') {
+                            fs.rmSync(path.join(checkout.work, 'z.txt'));
+                            fs.mkdirSync(path.join(checkout.work, 'z.txt'));
+                        }
+                        return result;
+                    };
+                }
+                const value = target[property];
+                return typeof value === 'function' ? value.bind(target) : value;
+            },
+        });
+        const autoStash = createAutoStash(() => replacing);
+        await autoStash.push(replacing, 'SillyBunny auto-stash before update');
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain('z.txt is not a regular file and cannot be removed safely');
+        expect(() => autoStash.assertSafeToRestart()).toThrow('z.txt is not a regular file');
+        expect(fs.statSync(path.join(checkout.work, 'z.txt')).isDirectory()).toBe(true);
     });
 
     test('refuses a restart when the failed pop could not be taken out of the tree', async () => {
