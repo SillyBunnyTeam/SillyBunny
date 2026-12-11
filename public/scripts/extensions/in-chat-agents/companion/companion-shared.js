@@ -326,6 +326,49 @@ export function holdsReadableCompanionResults(message, { allowUserMessage = true
     return Boolean(message && (allowUserMessage || !message.is_user));
 }
 
+/**
+ * The newest finished results of one companion before a message, newest first.
+ *
+ * Sentinel results are skipped instead of counted, so the scan keeps walking back to the last
+ * turn that carried real content. A tracker that reported no change therefore keeps feeding its
+ * previous block forward instead of dropping out of the feedback window.
+ * @param {object[]} chat
+ * @param {(message: object) => object|undefined|null} readResults Reads the stored results of a message, by companion id.
+ * @param {string} agentId
+ * @param {{ beforeMessageIndex?: number, depth?: number, excludeChatHistory?: boolean, normalizeText?: (value: unknown) => string }} [options]
+ * @returns {object[]} Each result with its `messageIndex`.
+ */
+export function collectRecentCompanionResultEntries(chat, readResults, agentId, {
+    beforeMessageIndex = chat.length,
+    depth = 1,
+    excludeChatHistory = false,
+    normalizeText = value => String(value ?? '').trim(),
+} = {}) {
+    const found = [];
+    const maxDepth = Math.max(1, Math.min(10, Number(depth) || 1));
+
+    for (let index = Math.min(beforeMessageIndex - 1, chat.length - 1); index >= 0 && found.length < maxDepth; index--) {
+        const message = chat[index];
+        // Hidden hosts still count: "hide story above this shard" turns every earlier shard's
+        // message into a system note, and dropping those left the shard with no prior shards to
+        // consolidate and trackers with no last known state.
+        if (!holdsReadableCompanionResults(message, { allowUserMessage: false })) {
+            continue;
+        }
+
+        const stored = readResults(message);
+        const result = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored[agentId] : null;
+        if (result?.status === 'done' && normalizeText(result.content) && !isEmptyOutputSentinel(result.content) && !(excludeChatHistory && result.includeInChatHistory === true)) {
+            found.push({
+                messageIndex: index,
+                ...result,
+            });
+        }
+    }
+
+    return found;
+}
+
 export function normalizeCompanionMacroSyntax(content = '') {
     return String(content ?? '')
         .replace(ESCAPED_MACRO_OPEN_RE, '{{')

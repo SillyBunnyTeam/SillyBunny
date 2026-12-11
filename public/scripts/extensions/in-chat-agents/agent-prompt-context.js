@@ -1,4 +1,4 @@
-import { getCompanionReferenceIds, isEmptyOutputSentinel } from './companion/companion-shared.js';
+import { collectRecentCompanionResultEntries, getCompanionReferenceIds } from './companion/companion-shared.js';
 import { getTrackerMetadataKey } from './tracker-state.js';
 
 export const DEFAULT_LENGTH_TARGET = 'About 300 to 450 words';
@@ -13,6 +13,10 @@ const SECRETS_TRACKER_METADATA_KEY = 'agent_secret_data';
 const GLOBAL_PROMPT_ORDER_ID = '100001';
 const CHAR_MACRO = /\{\{\s*char\s*\}\}/gi;
 const USER_MACRO = /\{\{\s*user\s*\}\}/gi;
+const COMMENT_OPEN = /\{\{\s*\/\/(?!\/)/;
+const SCOPED_COMMENT_CLOSE = /\{\{\s*\/\/\/\s*\}\}/;
+const MACRO_DELIMITER = /\{\{|\}\}/g;
+const TRIM_MACRO = /(?:\r?\n)*\{\{\s*trim\s*\}\}(?:\r?\n)*/gi;
 const GROUP_CARD_FIELDS = [['description', 'Description'], ['personality', 'Personality'], ['scenario', 'Scenario']];
 const RECENT_CHAT_INTRO = 'Recent chat before this response, oldest first. Read-only context: do not rewrite, repeat, or return it.';
 
@@ -21,8 +25,10 @@ function trimmed(value) {
 }
 
 /**
- * Replaces {{char}} and {{user}} with a plain regex. Other macros stay as written, so a value that
- * is inserted through a macro is never evaluated a second time by the legacy macro engine.
+ * Replaces {{char}} and {{user}} with a plain regex. Other macros stay as written. The macro engine
+ * (`experimental_macro_engine`, on by default) does not evaluate a value that a macro returns. The
+ * legacy engine runs post-env macros over the whole prompt, so with it off an inserted `{{...}}`
+ * can still run once more.
  */
 function fillNames(value, charName, userName) {
     let filled = value;
@@ -32,15 +38,15 @@ function fillNames(value, charName, userName) {
 }
 
 /**
- * Turns `</tag>` into `<\/tag>` for the given tags, so text inside a block cannot close that
- * block early and carry its own instructions out of it.
+ * Turns `</` followed by a tag-name character into `<\/`, so no inserted value can close a tag
+ * of the template that wraps it and carry its own instructions out of that tag.
  */
-function keepInsideBlock(value, ...tags) {
-    return value.replace(new RegExp(`</(?=(?:${tags.join('|')})(?![\\w-]))`, 'gi'), '<\\/');
+function keepInsideBlock(value) {
+    return value.replace(/<\/(?=[\w:])/g, '<\\/');
 }
 
 function attributeValue(value) {
-    return String(value ?? '').replace(/"/g, '\'').replace(/\s+/g, ' ').trim();
+    return keepInsideBlock(String(value ?? '').replace(/"/g, '\'').replace(/\s+/g, ' ').trim());
 }
 
 function windowEnd(chat, endIndex) {
@@ -70,7 +76,7 @@ export function formatRecentChat(chat, endIndex, count) {
     }
     if (lines.length === 0) return '';
 
-    const body = keepInsideBlock(lines.join('\n\n'), 'recent_chat', 'assistant_response');
+    const body = keepInsideBlock(lines.join('\n\n'));
     return `${RECENT_CHAT_INTRO}\n<recent_chat>\n${body}\n</recent_chat>`;
 }
 
@@ -79,15 +85,15 @@ function buildGroupCards({ groupMembers, userName }) {
 
     return groupMembers
         .map(member => {
-            const name = attributeValue(member?.name);
+            const name = trimmed(member?.name);
             if (!name) return '';
 
             const sections = GROUP_CARD_FIELDS
                 .map(([key, label]) => [label, fillNames(trimmed(member[key]), name, userName)])
                 .filter(([, value]) => value)
                 .map(([label, value]) => `${label}:\n${value}`);
-            const body = keepInsideBlock(sections.join('\n\n'), 'character');
-            return `<character name="${name}"${member.muted ? ' muted="true"' : ''}>\n${body}\n</character>`;
+            const body = keepInsideBlock(sections.join('\n\n'));
+            return `<character name="${attributeValue(name)}"${member.muted ? ' muted="true"' : ''}>\n${body}\n</character>`;
         })
         .filter(Boolean)
         .join('\n\n');
@@ -99,6 +105,7 @@ function buildActiveLore({ activatedLore, charName, userName }) {
     return activatedLore
         .map(entry => fillNames(trimmed(entry), charName, userName))
         .filter(Boolean)
+        .map(keepInsideBlock)
         .join('\n\n');
 }
 
@@ -108,7 +115,7 @@ function trackerBlock(agent, chatMetadata) {
     if (!value) return '';
 
     const name = attributeValue(agent.name) || key;
-    return `<tracker name="${name}">\n${keepInsideBlock(value, 'tracker')}\n</tracker>`;
+    return `<tracker name="${name}">\n${keepInsideBlock(value)}\n</tracker>`;
 }
 
 function isExtractTracker(agent) {
@@ -130,6 +137,47 @@ function buildTrackerState({ agents, chatMetadata }, { secretsOnly = false } = {
         .join('\n\n');
 }
 
+/**
+ * Removes `{{// ...}}` comments, including ones that span lines or hold other macros, and the
+ * scoped form `{{//}}...{{///}}`. A comment that never closes stays as written.
+ */
+function stripComments(text) {
+    let result = '';
+    let rest = text;
+
+    for (;;) {
+        const open = COMMENT_OPEN.exec(rest);
+        if (!open) return result + rest;
+
+        const bodyStart = open.index + open[0].length;
+        const scoped = /^\}\}/.exec(rest.slice(bodyStart));
+        const end = scoped ? scopedCommentEnd(rest, bodyStart + scoped[0].length) : commentEnd(rest, bodyStart);
+        result += rest.slice(0, open.index);
+        if (end < 0) return result + rest.slice(open.index);
+        rest = rest.slice(end);
+    }
+}
+
+function scopedCommentEnd(text, from) {
+    const close = SCOPED_COMMENT_CLOSE.exec(text.slice(from));
+    return close ? from + close.index + close[0].length : from;
+}
+
+function commentEnd(text, from) {
+    let depth = 1;
+    MACRO_DELIMITER.lastIndex = from;
+    for (let match = MACRO_DELIMITER.exec(text); match; match = MACRO_DELIMITER.exec(text)) {
+        depth += match[0] === '{{' ? 1 : -1;
+        if (depth === 0) return MACRO_DELIMITER.lastIndex;
+    }
+    return -1;
+}
+
+/** The author notes of a preset prompt are not rules, so they are removed before the prompt is shown. */
+function stripPresetNotes(content) {
+    return stripComments(content).replace(TRIM_MACRO, '').trim();
+}
+
 function buildPresetPrompts({ chatCompletionSettings, generationType, charName, userName }) {
     const prompts = chatCompletionSettings?.prompts;
     const orders = chatCompletionSettings?.prompt_order;
@@ -143,9 +191,9 @@ function buildPresetPrompts({ chatCompletionSettings, generationType, charName, 
         .map(item => prompts.find(prompt => prompt?.identifier === item.identifier))
         .filter(prompt => prompt && !prompt.marker && allowsGenerationType(prompt, generationType))
         .map(prompt => {
-            const content = fillNames(trimmed(prompt.content), charName, userName);
+            const content = fillNames(stripPresetNotes(trimmed(prompt.content)), charName, userName);
             const name = attributeValue(prompt.name) || attributeValue(prompt.identifier);
-            return content ? `<prompt name="${name}">\n${keepInsideBlock(content, 'prompt')}\n</prompt>` : '';
+            return content ? `<prompt name="${name}">\n${keepInsideBlock(content)}\n</prompt>` : '';
         })
         .filter(Boolean)
         .join('\n\n');
@@ -159,22 +207,12 @@ function allowsGenerationType(prompt, generationType) {
 function buildContinuityNotes({ agents, chat, endIndex, readCompanionResults }) {
     if (!Array.isArray(agents) || !Array.isArray(chat) || typeof readCompanionResults !== 'function') return '';
 
-    const companions = agents.filter(agent => agent?.enabled !== false
-        && getCompanionReferenceIds(agent).includes(CONTINUITY_COMPANION_TEMPLATE_ID));
-    if (companions.length === 0) return '';
+    const newest = agents
+        .filter(agent => agent?.enabled !== false && getCompanionReferenceIds(agent).includes(CONTINUITY_COMPANION_TEMPLATE_ID))
+        .flatMap(companion => collectRecentCompanionResultEntries(chat, readCompanionResults, companion.id, { beforeMessageIndex: windowEnd(chat, endIndex) }))
+        .reduce((best, entry) => (!best || entry.messageIndex > best.messageIndex ? entry : best), null);
 
-    for (let index = windowEnd(chat, endIndex) - 1; index >= 0; index--) {
-        const results = readCompanionResults(chat[index]);
-        if (!results || typeof results !== 'object') continue;
-
-        for (const companion of companions) {
-            const note = Object.hasOwn(results, companion.id) ? results[companion.id] : null;
-            const content = trimmed(note?.content);
-            if (note?.status === 'done' && content && !isEmptyOutputSentinel(content)) return content;
-        }
-    }
-
-    return '';
+    return keepInsideBlock(trimmed(newest?.content));
 }
 
 /**
@@ -205,7 +243,7 @@ export function buildAgentContextMacros(sources = {}) {
     return {
         'group-cards': () => buildGroupCards(input),
         'active-lore': () => buildActiveLore(input),
-        'active-authors-note': () => fillNames(trimmed(input.authorsNote), charName, userName),
+        'active-authors-note': () => keepInsideBlock(fillNames(trimmed(input.authorsNote), charName, userName)),
         'tracker-state': () => buildTrackerState(input),
         'secrets-tracker': () => buildTrackerState(input, { secretsOnly: true }),
         'preset-prompts': () => buildPresetPrompts(input),

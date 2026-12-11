@@ -71,7 +71,8 @@ describe('agent context macros in the default macro engine', () => {
         const literal = '{{random::a::b}} {{setvar::leak::1}}{{getvar::leak}} {{//c}} {{outlet::x}}';
         for (const macro of ['active-lore', 'active-authors-note', 'group-cards', 'tracker-state', 'continuity-notes', 'lengthTarget', 'preset-prompts']) {
             const output = evaluate(`{{${macro}}}`, sources);
-            expect(output).toContain(literal);
+            // A preset prompt loses its {{// ...}} author notes on purpose; every other macro stays as written.
+            expect(output).toContain(macro === 'preset-prompts' ? literal.replace('{{//c}} ', ' ') : literal);
             // No names are given here, so {{user}} stays as written as well.
             expect(output).toContain('{{user}}');
         }
