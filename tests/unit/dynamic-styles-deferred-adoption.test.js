@@ -105,6 +105,20 @@ describe('dynamic-styles loadStylesheetAsync adopts deferred placeholders in pla
         await expect(retried).resolves.toBe(replacement);
     });
 
+    test('keeps a sheet that arrives after the timeout instead of replacing it on the next call', async () => {
+        const placeholder = byCase('raw');
+        const stalled = loadStylesheetAsync('css/raw-panel.css?v=20261101a', { id: 'adopted-late', timeoutMs: 25 });
+        await expect(stalled).rejects.toThrow(/timed out/i);
+        expect(placeholder.dataset.sbStyleState).toBe('error');
+
+        placeholder.dispatchEvent(new Event('load'));
+        expect(placeholder.dataset.sbStyleState).toBe('loaded');
+
+        await expect(loadStylesheetAsync('css/raw-panel.css?v=20261101a', { id: 'adopted-late', timeoutMs: 250 })).resolves.toBe(placeholder);
+        expect(document.getElementById('adopted-late')).toBe(placeholder);
+        expect(placeholder.isConnected).toBe(true);
+    });
+
     test('rejects with the load error event and preserves head order on retry', async () => {
         const placeholder = byCase('preload');
         const firstAttempt = loadStylesheetAsync('css/preload-panel.css?v=20261101a', { id: 'adopted-retry', timeoutMs: 250 });

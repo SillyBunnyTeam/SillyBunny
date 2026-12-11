@@ -81,12 +81,15 @@ function waitForStylesheetLink(link, href = link.href || '', timeoutMs = STYLESH
             link.removeEventListener('load', loaded);
             link.removeEventListener('error', failed);
         };
-        const loaded = () => {
-            if (settled) return;
-            settled = true;
+        const markLoaded = () => {
             // SillyBunny: share settled readiness across deferred activation and late subscribers
             link.dataset.sbStyleState = 'loaded';
             link.dataset.loaded = 'true';
+        };
+        const loaded = () => {
+            if (settled) return;
+            settled = true;
+            markLoaded();
             cleanup();
             resolve(link);
         };
@@ -111,6 +114,8 @@ function waitForStylesheetLink(link, href = link.href || '', timeoutMs = STYLESH
         link.addEventListener('error', failed, { once: true });
         if (Number.isFinite(timeoutMs) && timeoutMs > 0 && typeof globalThis.setTimeout === 'function') {
             timer = globalThis.setTimeout(() => {
+                // SillyBunny: the timed-out link stays in <head> and keeps downloading. A sheet that arrives late must end as 'loaded', or the next call sees 'error' and replaces a sheet that already applies.
+                link.addEventListener('load', markLoaded, { once: true });
                 failed(createStylesheetError(href, `timed out after ${timeoutMs}ms`));
             }, timeoutMs);
         }
