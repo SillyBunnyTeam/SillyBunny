@@ -36,9 +36,11 @@ import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupJob
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdateCheckFailure
 import io.github.sillybunnyteam.sillybunny.update.UpdateCheckResult
 import io.github.sillybunnyteam.sillybunny.update.UpdatePhase
+import io.github.sillybunnyteam.sillybunny.update.UpdateUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -277,6 +279,44 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun updateChannelPickerChangesChannelDisablesWhileBusyAndWarnsOnStagingCheckout() {
+        val updates = FakeUpdateControls(UpdateUiState(channel = AppUpdateChannel.RELEASE_CANDIDATES))
+        var branch: String? = "staging"
+        show(fakeDependencies(context, updates = updates, checkoutBranch = { branch }))
+
+        entry(SettingsTags.UPDATE_CHANNEL)
+            .assertIsEnabled()
+            .has(SettingsSemantics.UpdateChannelShown, AppUpdateChannel.RELEASE_CANDIDATES)
+        node(SettingsTags.UPDATE_CHANNEL_STAGING_WARNING).assertDoesNotExist()
+
+        entry(SettingsTags.UPDATE_CHANNEL).performClick()
+        node(SettingsTags.UPDATE_CHANNEL_DIALOG).assertExists()
+        node(SettingsTags.UPDATE_CHANNEL_STABLE).performClick()
+        node(SettingsTags.UPDATE_CHANNEL_DIALOG).assertDoesNotExist()
+        assertEquals(AppUpdateChannel.STABLE, updates.channel)
+        entry(SettingsTags.UPDATE_CHANNEL).has(SettingsSemantics.UpdateChannelShown, AppUpdateChannel.STABLE)
+        compose.waitUntil(5_000) { exists(SettingsTags.UPDATE_CHANNEL_STAGING_WARNING) }
+        entry(SettingsTags.UPDATE_CHANNEL_STAGING_WARNING).assertHasNoClickAction()
+
+        branch = "release"
+        resumeAgain()
+        compose.waitUntil(5_000) { !exists(SettingsTags.UPDATE_CHANNEL_STAGING_WARNING) }
+
+        entry(SettingsTags.UPDATE_CHANNEL).assertIsEnabled().performClick()
+        node(SettingsTags.UPDATE_CHANNEL_DIALOG).assertExists()
+        updates.state = updates.state.copy(phase = UpdatePhase.CHECKING)
+        node(SettingsTags.UPDATE_CHANNEL_DIALOG).assertDoesNotExist()
+        entry(SettingsTags.UPDATE_CHANNEL).assertIsNotEnabled()
+        updates.state = updates.state.copy(phase = UpdatePhase.IDLE)
+        node(SettingsTags.UPDATE_CHANNEL_DIALOG).assertDoesNotExist()
+        entry(SettingsTags.UPDATE_CHANNEL).assertIsEnabled().performClick()
+        node(SettingsTags.UPDATE_CHANNEL_PRERELEASE).performClick()
+        assertEquals(AppUpdateChannel.RELEASE_CANDIDATES, updates.channel)
+        entry(SettingsTags.UPDATE_CHANNEL)
+            .has(SettingsSemantics.UpdateChannelShown, AppUpdateChannel.RELEASE_CANDIDATES)
+    }
+
+    @Test
     fun batteryStateIsReadAgainOnResumeAndTheShortcutOpens() {
         val battery = FakeBattery(exempt = false)
         show(fakeDependencies(context, battery = battery))
@@ -359,6 +399,7 @@ class SettingsScreenTest {
             SettingsTags.SERVER_STATUS,
             SettingsTags.AUTO_UPDATE_GIT,
             SettingsTags.APP_UPDATES,
+            SettingsTags.UPDATE_CHANNEL,
             SettingsTags.CHECK_NOW,
             SettingsTags.RUNTIME,
             SettingsTags.SHOW_TITLE_BAR,

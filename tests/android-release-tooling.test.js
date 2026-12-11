@@ -17,7 +17,7 @@ import {
     isPureDoc,
 } from '../android/release/inputs-hash.mjs';
 import { MAX_APK_BYTES, parseUpdateJson, validateManifestBytes, validateManifestText } from '../android/release/manifest-rules.mjs';
-import { compareSigningCert, decideRelease, fetchPreviousReleases } from '../android/release/release-decision.mjs';
+import { compareSigningCert, decideRelease, fetchPreviousReleases, parseSigningCertFile, SIGNING_CERT_PATH } from '../android/release/release-decision.mjs';
 import {
     buildManifest,
     checkApkRuntimeManifests,
@@ -140,6 +140,7 @@ const BASE_FILES = {
     'android/runtime.lock': `${JSON.stringify(PINNED_LOCK)}\n`,
     'android/app-version.properties': 'versionCode=1\nversionName=1.0.0\n',
     'android/min-app-version': '1\n',
+    'android/signing-cert-sha256': `${SIGNER}\n`,
     'android/app/build.gradle.kts': 'plugins {\n    id("app")\n}\n',
     'android/app/src/main/AndroidManifest.xml': '<manifest />\n',
     'android/gradlew': '#!/bin/sh\necho gradle\n',
@@ -390,6 +391,7 @@ describe('inputsHash', () => {
             'android/gradlew',
             'android/min-app-version',
             'android/runtime.lock',
+            'android/signing-cert-sha256',
             'scripts/.gitattributes',
             'scripts/bootstrap/.gitattributes',
             'scripts/bootstrap/install.sh',
@@ -460,7 +462,7 @@ describe('inputsHash', () => {
         const repo = makeRepo({ 'android/runtime.lock': null });
         expect(() => hashAt(repo)).toThrow(/^android\/runtime\.lock is not a tracked regular file$/);
         const empty = makeRepo({ 'android/runtime.lock': null, 'android/app-version.properties': null, 'android/min-app-version': null,
-            'android/app/build.gradle.kts': null, 'android/app/src/main/AndroidManifest.xml': null, 'android/gradlew': null });
+            'android/signing-cert-sha256': null, 'android/app/build.gradle.kts': null, 'android/app/src/main/AndroidManifest.xml': null, 'android/gradlew': null });
         expect(() => hashAt(empty)).toThrow(/android\/ is not tracked/);
         expect(() => hashAt(repo, 'f'.repeat(40))).toThrow(/is not a commit/);
         expect(() => hashAt(repo, '--output=x')).toThrow(/invalid commit/);
@@ -536,7 +538,7 @@ function releaseOf(manifest, extra = {}) {
 }
 
 function decide({ previous = [], ...rest } = {}) {
-    return decideRelease({ prerelease: false, inputsHash: HASH_B, versionCode: 2, versionName: '1.2.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, previous, ...rest });
+    return decideRelease({ prerelease: false, inputsHash: HASH_B, versionCode: 2, versionName: '1.2.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, signingCert: SIGNER, previous, ...rest });
 }
 
 describe('release decision', () => {
@@ -745,29 +747,53 @@ describe('release decision', () => {
     });
 });
 
-describe('the signing certificate of the previous releases', () => {
-    test('is null when no previous release has an android-update.json', () => {
-        expect(decide()).toMatchObject({ action: 'build', expectedSigningCert: null });
-        expect(decide({ prerelease: true })).toMatchObject({ action: 'build', expectedSigningCert: null });
-        const unpinned = { schema: 1, node: null, npm: null };
-        expect(decide({ runtimeLock: unpinned, skipUnpinnedRuntime: true })).toMatchObject({ action: 'skip', expectedSigningCert: null });
+describe('the pinned signing certificate and previous releases', () => {
+    test('parses android/signing-cert-sha256 in normalized lowercase hex and validates the repo file', () => {
+        expect(parseSigningCertFile(`${SIGNER}\n`)).toBe(SIGNER);
+        expect(parseSigningCertFile(`  ${formatSigningCert(SIGNER)} \r\n`)).toBe(SIGNER);
+        expect(parseSigningCertFile(Buffer.from(`${SIGNER.toUpperCase()}\n`, 'utf8'))).toBe(SIGNER);
+        for (const bad of ['', '   \n', `${SIGNER}00\n`, `\uFEFF${SIGNER}\n`, 'not-a-cert\n', Buffer.from([0xff, 0xfe])]) {
+            expect(() => parseSigningCertFile(bad)).toThrow(ReleaseToolError);
+        }
+        const committed = readFileSync(path.join(repoRoot, SIGNING_CERT_PATH));
+        expect(parseSigningCertFile(committed)).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    test('is the one certificate that every previous release names, drafts and both channels included', () => {
+    test('always returns the pinned signing certificate from android/signing-cert-sha256 and fails closed if missing or invalid', () => {
+        expect(decide()).toMatchObject({ action: 'build', expectedSigningCert: SIGNER });
+        expect(decide({ prerelease: true, signingCert: formatSigningCert(SIGNER) })).toMatchObject({ action: 'build', expectedSigningCert: SIGNER });
+        const unpinned = { schema: 1, node: null, npm: null };
+        expect(decide({ runtimeLock: unpinned, skipUnpinnedRuntime: true })).toMatchObject({ action: 'skip', expectedSigningCert: SIGNER });
+        for (const bad of [undefined, null, '', 'invalid']) {
+            expect(() => decide({ signingCert: bad })).toThrow(/android\/signing-cert-sha256 must contain a signing certificate SHA-256/);
+            expect(() => decide({ signingCert: bad, runtimeLock: unpinned, skipUnpinnedRuntime: true })).toThrow(/android\/signing-cert-sha256 must contain a signing certificate SHA-256/);
+        }
+    });
+
+    test('accepts previous releases matching the pinned certificate, drafts and both channels included', () => {
         const draft = releaseOf(manifestFixture({ versionCode: 4, prerelease: true, signingCertSha256: OTHER_SIGNER }), { draft: true, publishedAt: null });
         const stable = releaseOf(manifestFixture({ versionCode: 3, signingCertSha256: OTHER_SIGNER }));
         const candidate = releaseOf(manifestFixture({ versionCode: 2, prerelease: true, signingCertSha256: OTHER_SIGNER }));
-        expect(decide({ previous: [draft, stable, candidate], versionCode: 5 })).toMatchObject({ action: 'build', expectedSigningCert: OTHER_SIGNER });
-        expect(decide({ previous: [candidate], versionCode: 5 })).toMatchObject({ action: 'build', previous: null, expectedSigningCert: OTHER_SIGNER });
-        expect(decide({ previous: [draft], versionCode: 5 })).toMatchObject({ action: 'build', previous: null, expectedSigningCert: OTHER_SIGNER });
+        expect(decide({ previous: [draft, stable, candidate], versionCode: 5, signingCert: OTHER_SIGNER })).toMatchObject({ action: 'build', expectedSigningCert: OTHER_SIGNER });
+        expect(decide({ previous: [candidate], versionCode: 5, signingCert: OTHER_SIGNER })).toMatchObject({ action: 'build', previous: null, expectedSigningCert: OTHER_SIGNER });
+        expect(decide({ previous: [draft], versionCode: 5, signingCert: OTHER_SIGNER })).toMatchObject({ action: 'build', previous: null, expectedSigningCert: OTHER_SIGNER });
         const matching = releaseOf(manifestFixture({ versionCode: 2, inputsHash: HASH_B, versionName: '1.2.0', signingCertSha256: formatSigningCert(OTHER_SIGNER) }));
-        expect(decide({ previous: [matching] })).toMatchObject({ action: 'reattach', expectedSigningCert: OTHER_SIGNER });
+        expect(decide({ previous: [matching], signingCert: OTHER_SIGNER })).toMatchObject({ action: 'reattach', expectedSigningCert: OTHER_SIGNER });
     });
 
     test('compares every form android-update.json accepts in one normalized form', () => {
         const forms = [formatSigningCert(SIGNER), formatSigningCert(SIGNER).toLowerCase(), SIGNER.toUpperCase(), SIGNER];
         const previous = forms.map((signingCertSha256, index) => releaseOf(manifestFixture({ versionCode: index + 1, signingCertSha256 })));
-        expect(decide({ previous, versionCode: 5 }).expectedSigningCert).toBe(SIGNER);
+        expect(decide({ previous, versionCode: 5, signingCert: formatSigningCert(SIGNER) }).expectedSigningCert).toBe(SIGNER);
+    });
+
+    test('fails when previous releases disagree with android/signing-cert-sha256', () => {
+        const previous = [
+            releaseOf(manifestFixture({ versionCode: 2, signingCertSha256: OTHER_SIGNER })),
+            releaseOf(manifestFixture({ versionCode: 1, prerelease: true, signingCertSha256: OTHER_SIGNER }), { draft: true }),
+        ];
+        expect(() => decide({ previous, versionCode: 3, signingCert: SIGNER }))
+            .toThrow(`the previous releases (v2.2.0, v2.1.0-rc.1 (a draft)) name signing certificate SHA-256 ${OTHER_SIGNER}, which does not match ${SIGNING_CERT_PATH} (${SIGNER}). Android refuses to update an app with an APK signed by a different certificate, so a maintainer must resolve this by hand before the next release`);
     });
 
     test('fails and names the releases when the previous releases name different certificates', () => {
@@ -804,9 +830,10 @@ describe('comparing a signing certificate with the expected one', () => {
         expect(compareSigningCert({ expected: SIGNER, actual: formatSigningCert(OTHER_SIGNER) })).toEqual({ expected: SIGNER, actual: OTHER_SIGNER, matches: false });
     });
 
-    test('accepts any certificate when nothing is expected', () => {
-        expect(compareSigningCert({ expected: null, actual: formatSigningCert(OTHER_SIGNER) })).toEqual({ expected: null, actual: OTHER_SIGNER, matches: true });
-        expect(compareSigningCert({ actual: SIGNER })).toEqual({ expected: null, actual: SIGNER, matches: true });
+    test('fails closed when expected is missing, null, or empty', () => {
+        for (const expected of [null, undefined, '']) {
+            expect(() => compareSigningCert({ expected, actual: SIGNER })).toThrow(UsageError);
+        }
     });
 
     test('refuses values that are not a certificate SHA-256', () => {
@@ -814,7 +841,7 @@ describe('comparing a signing certificate with the expected one', () => {
         for (const value of ['', SIGNER.slice(2), `${SIGNER}00`, `${colon}:`, colon.replaceAll(':', '-'), colon.replaceAll(':', ' '), ` ${SIGNER}`, `${SIGNER.slice(0, 63)}g`, undefined, null, 42, [SIGNER]]) {
             expect(() => compareSigningCert({ expected: SIGNER, actual: value })).toThrow(UsageError);
         }
-        for (const value of ['', 'null', colon.slice(3), 42]) {
+        for (const value of ['', null, undefined, 'null', colon.slice(3), 42]) {
             expect(() => compareSigningCert({ expected: value, actual: SIGNER })).toThrow(UsageError);
         }
         expect(() => compareSigningCert({ expected: SIGNER, actual: 'xyz' })).toThrow('the checked signing certificate SHA-256 must be 64 hex digits or 32 colon-separated hex pairs, not "xyz"');
@@ -881,7 +908,7 @@ describe('fetching previous releases', () => {
         }
         expect(calls.find(call => call.url === assetUrl(2)).headers.Accept).toBe('application/octet-stream');
         expect(calls.some(call => call.url === assetUrl(3))).toBe(false);
-        expect(decideRelease({ prerelease: false, inputsHash: HASH_B, versionCode: 4, versionName: '1.4.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, previous: entries }))
+        expect(decideRelease({ prerelease: false, inputsHash: HASH_B, versionCode: 4, versionName: '1.4.0', minAppVersion: 1n, runtimeLock: PINNED_LOCK, signingCert: SIGNER, previous: entries }))
             .toMatchObject({ action: 'build', previous: { tag: 'v2.2.0' }, highestPreviousVersionCode: 3 });
     });
 
@@ -1672,8 +1699,8 @@ describe('command-line interfaces', () => {
         expect(result.stdout).toBe(`${hashAt(repo, 'HEAD', 'release')}\n`);
         const listing = runNode('inputs-hash.mjs', ['--repo', repo, '--default-ref', 'release', '--commit', 'HEAD', '--list']);
         expect(listing.stdout.startsWith('sillybunny-android-inputs v2\ndefaultRef release\n')).toBe(true);
-        // The six android/ files of BASE_FILES and scripts/bootstrap/install.sh.
-        expect(listing.stdout.split('\0').filter(Boolean)).toHaveLength(7);
+        // The seven android/ files of BASE_FILES and scripts/bootstrap/install.sh.
+        expect(listing.stdout.split('\0').filter(Boolean)).toHaveLength(8);
         expect(listing.stdout).toContain(' scripts/bootstrap/install.sh\0');
         const usage = runNode('inputs-hash.mjs', ['--repo', repo]);
         expect(usage.status).toBe(2);
@@ -1752,12 +1779,12 @@ describe('command-line interfaces', () => {
         expect(runNode('release-decision.mjs', [...args, '--allow-unpinned-runtime=yes']).status).toBe(2);
     });
 
-    test('release-decision names the certificate of the previous releases and checks a certificate against it', () => {
+    test('release-decision reads the pinned signing certificate, verifies previous releases against it and checks certificates', () => {
         const repo = makeRepo({ 'android/app-version.properties': 'versionCode=3\nversionName=1.3.0\n' });
         const previousFile = path.join(workDir, `previous-${++repoCount}.json`);
         const args = ['--repo', repo, '--prerelease', 'false', '--previous', previousFile];
         writeFileSync(previousFile, '[]\n');
-        expect(JSON.parse(runNode('release-decision.mjs', args).stdout)).toMatchObject({ action: 'build', expectedSigningCert: null });
+        expect(JSON.parse(runNode('release-decision.mjs', args).stdout)).toMatchObject({ action: 'build', expectedSigningCert: SIGNER });
         const candidate = releaseOf(manifestFixture({ versionCode: 1, prerelease: true, signingCertSha256: formatSigningCert(SIGNER) }), { draft: true });
         writeFileSync(previousFile, JSON.stringify([candidate]));
         expect(JSON.parse(runNode('release-decision.mjs', args).stdout)).toMatchObject({ action: 'build', expectedSigningCert: SIGNER });
@@ -1766,11 +1793,23 @@ describe('command-line interfaces', () => {
         expect([conflict.status, conflict.stdout]).toEqual([1, '']);
         expect(conflict.stderr).toMatch(new RegExp(`^release-decision: the previous releases do not share one signing certificate: android-update\\.json names SHA-256 ${OTHER_SIGNER} in v2\\.2\\.0; ${SIGNER} in v2\\.1\\.0-rc\\.1 \\(a draft\\)\\. .*\\n$`));
 
+        writeFileSync(previousFile, JSON.stringify([releaseOf(manifestFixture({ versionCode: 2, signingCertSha256: OTHER_SIGNER }))]));
+        const pinnedMismatch = runNode('release-decision.mjs', args);
+        expect([pinnedMismatch.status, pinnedMismatch.stdout]).toEqual([1, '']);
+        expect(pinnedMismatch.stderr).toMatch(new RegExp(`^release-decision: the previous releases \\(v2\\.2\\.0\\) name signing certificate SHA-256 ${OTHER_SIGNER}, which does not match android/signing-cert-sha256 \\(${SIGNER}\\)\\.`));
+
+        const missingCertRepo = makeRepo({ 'android/signing-cert-sha256': null });
+        writeFileSync(previousFile, '[]\n');
+        const missingCert = runNode('release-decision.mjs', ['--repo', missingCertRepo, '--prerelease', 'false', '--previous', previousFile]);
+        expect([missingCert.status, missingCert.stdout]).toEqual([1, '']);
+        expect(missingCert.stderr).toMatch(/^release-decision: android\/signing-cert-sha256 is not tracked at [0-9a-f]{40}\n$/);
+
         const check = (...checkArgs) => runNode('release-decision.mjs', checkArgs);
         const same = check('--check-signing-cert', SIGNER, '--expected-signing-cert', formatSigningCert(SIGNER));
         expect([same.status, JSON.parse(same.stdout), same.stderr]).toEqual([0, { signingCert: SIGNER, expectedSigningCert: SIGNER }, '']);
-        const first = check('--check-signing-cert', formatSigningCert(OTHER_SIGNER), '--expected-signing-cert', '');
-        expect([first.status, JSON.parse(first.stdout), first.stderr]).toEqual([0, { signingCert: OTHER_SIGNER, expectedSigningCert: null }, '']);
+        const emptyExpected = check('--check-signing-cert', formatSigningCert(OTHER_SIGNER), '--expected-signing-cert', '');
+        expect([emptyExpected.status, emptyExpected.stdout]).toEqual([2, '']);
+        expect(emptyExpected.stderr).toBe('release-decision: the expected signing certificate SHA-256 must be 64 hex digits or 32 colon-separated hex pairs, not ""\n');
         const mismatch = check('--check-signing-cert', formatSigningCert(OTHER_SIGNER).toLowerCase(), '--expected-signing-cert', SIGNER.toUpperCase());
         expect([mismatch.status, mismatch.stdout]).toEqual([1, '']);
         expect(mismatch.stderr).toBe(`${JSON.stringify({ code: 'signing-cert-mismatch', expected: SIGNER, actual: OTHER_SIGNER })}\n`);
@@ -1782,7 +1821,7 @@ describe('command-line interfaces', () => {
         expect(check('--check-signing-cert', '', '--expected-signing-cert', SIGNER).status).toBe(2);
         const unexpected = check('--check-signing-cert', SIGNER);
         expect(unexpected.status).toBe(2);
-        expect(unexpected.stderr).toBe('release-decision: --check-signing-cert needs --expected-signing-cert, empty when no previous release has an android-update.json\n');
+        expect(unexpected.stderr).toBe('release-decision: --check-signing-cert needs --expected-signing-cert\n');
         expect(check('--check-signing-cert', SIGNER, '--expected-signing-cert', SIGNER, '--prerelease', 'false').stderr)
             .toBe('release-decision: --prerelease cannot be used with --check-signing-cert\n');
         expect(runNode('release-decision.mjs', [...args, '--expected-signing-cert', SIGNER]).stderr)

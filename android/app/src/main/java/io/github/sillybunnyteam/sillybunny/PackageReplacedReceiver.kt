@@ -12,6 +12,10 @@ import io.github.sillybunnyteam.sillybunny.update.UpdateStore
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        handleReplacement(context, BuildConfig.DEFAULT_REF)
+    }
+
+    internal fun handleReplacement(context: Context, defaultRef: String) {
         val versionCode = try {
             val installed = if (Build.VERSION.SDK_INT >= 33) {
                 context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
@@ -23,7 +27,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         } catch (_: PackageManager.NameNotFoundException) {
             return
         }
-        UpdateStore(context).recordReplacement(versionCode)
+        UpdateStore(context).recordReplacement(versionCode, defaultRef)
         UpdateNotifications.postReplaced(context)
     }
 }

@@ -33,6 +33,7 @@ class UpdateRepositoryTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("app_updates", Context.MODE_PRIVATE).edit().clear().commit()
         checkout = File(context.filesDir, "SillyBunny")
         updates = File(context.cacheDir, "updates")
         checkout.deleteRecursively()
@@ -164,11 +165,11 @@ class UpdateRepositoryTest {
     }
 
     @Test
-    fun localReleaseTrackingStagingUsesReleasesApiAndMissingCheckoutUsesFallback() {
+    fun appUpdateChannelControlsEndpointRegardlessOfGitTrackedBranch() {
         val git = File(checkout, ".git").apply { mkdirs() }
-        File(git, "HEAD").writeText("ref: refs/heads/release\n")
+        File(git, "HEAD").writeText("ref: refs/heads/staging\n")
         File(git, "config").writeText("""
-            [branch "release"]
+            [branch "staging"]
                 remote = origin
                 merge = refs/heads/staging
             [remote "origin"]
@@ -176,11 +177,20 @@ class UpdateRepositoryTest {
         """.trimIndent())
         server.json("/releases", "[]")
         server.json("/latest/android-update.json", CoreTestFixtures.manifest().toString())
-        assertEquals(UpdateCheckResult.UpToDate, repository(defaultRef = "release").check())
-        assertEquals(listOf("/releases"), server.requests.toList())
-        checkout.deleteRecursively()
+
         assertTrue(repository(defaultRef = "release").check() is UpdateCheckResult.Available)
-        assertEquals(UpdateCheckResult.UpToDate, repository(defaultRef = "staging").check())
+        assertEquals(listOf("/latest/android-update.json"), server.requests.toList())
+
+        UpdateStore(context).channel = AppUpdateChannel.RELEASE_CANDIDATES
+        assertEquals(UpdateCheckResult.UpToDate, repository(defaultRef = "release").check())
+        assertEquals(listOf("/latest/android-update.json", "/releases"), server.requests.toList())
+
+        UpdateStore(context).channel = AppUpdateChannel.STABLE
+        assertTrue(repository(defaultRef = "staging").check() is UpdateCheckResult.Available)
+        assertEquals(
+            listOf("/latest/android-update.json", "/releases", "/latest/android-update.json"),
+            server.requests.toList(),
+        )
     }
 
     @Test

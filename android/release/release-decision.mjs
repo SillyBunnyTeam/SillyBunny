@@ -32,15 +32,15 @@
 //     --exclude-tag        leave this tag (the release being prepared) out of the fetched list
 //     --github-api-url     the REST API root (default https://api.github.com)
 //     --commit             the commit being released (default HEAD); inputsHash, versionCode, versionName,
-//                          min-app-version and the runtime.lock pins are read from it
+//                          min-app-version, signing-cert-sha256 and the runtime.lock pins are read from it
 //     --repo               the repository directory (default: the checkout that contains this script)
 //   Prints the decision as JSON:
 //     { "action": "reattach" | "build" | "skip", "previous": <the most recent same-channel release or null>,
 //       "reasons": [...], "prerelease", "defaultRef", "inputsHash", "versionCode", "versionName",
 //       "minAppVersion", "highestPreviousVersionCode", "unpinnedRuntime", "expectedSigningCert", "commit" }
 //   "unpinnedRuntime" lists node and npm while android/runtime.lock does not pin their payloads ([] once it does).
-//   "expectedSigningCert" is the signing certificate SHA-256 that every previous android-update.json names, as
-//   64 lowercase hex digits, or null when no previous release has one. This release's APKs must carry it.
+//   "expectedSigningCert" is the pinned signing certificate SHA-256 from android/signing-cert-sha256, as
+//   64 lowercase hex digits. Every previous android-update.json and this release's APKs must match it.
 //   "versionCode" and "versionName" are the ones this release carries. "previous" names the release's
 //   "tag" and its "assets" (ABI -> APK asset name). To re-attach, download android-update.json and those
 //   APKs from the release "previous.tag", confirm them with
@@ -52,11 +52,10 @@
 // Check the signing certificate of this release's APKs or of the android-update.json about to be attached:
 //   node android/release/release-decision.mjs --check-signing-cert <sha256> --expected-signing-cert <sha256>
 //     --check-signing-cert     the certificate SHA-256 to check
-//     --expected-signing-cert  the decision's "expectedSigningCert"; empty when it is null, which accepts any
-//                              certificate
+//     --expected-signing-cert  the decision's "expectedSigningCert" (required; empty fails closed)
 //   Both take either form android-update.json accepts: 64 hex digits, or 32 colon-separated hex pairs.
-//   Prints { "signingCert", "expectedSigningCert" } as 64 lowercase hex digits (null for an empty expectation).
-//   Exit 0 when the certificates match or nothing is expected; 1 when they differ, with the line
+//   Prints { "signingCert", "expectedSigningCert" } as 64 lowercase hex digits.
+//   Exit 0 when the certificates match; 1 when they differ, with the line
 //   {"code":"signing-cert-mismatch","expected":"<hex>","actual":"<hex>"} on stderr; 2 on a usage error.
 //
 // Rules:
@@ -73,9 +72,11 @@
 //   - Every previous manifest must pass the app's parser rules (manifest-rules.mjs); a non-prerelease one
 //     must also pass the stable channel's rules, and a release's own prerelease flag must match its
 //     manifest's.
-//   - Every previous manifest, drafts and both channels included, must name the same signing certificate,
-//     because Android refuses to update an installed app with an APK signed by a different certificate. The
-//     decision fails and names the releases when they disagree; a maintainer resolves that by hand.
+//   - android/signing-cert-sha256 pins the release signing certificate SHA-256. Every previous manifest,
+//     drafts and both channels included, must share that signing certificate, because Android refuses to
+//     update an installed app with an APK signed by a different certificate. The decision fails and names
+//     the releases when they disagree with each other or with android/signing-cert-sha256; a maintainer
+//     resolves that by hand.
 //   - Re-attach when inputsHash equals that of the most recent previous non-draft release of the same
 //     channel. "Most recent" means the highest versionCode; ties go to the later publishedAt, then to
 //     the earlier position in the list (newest first, as the GitHub API lists releases). Every build
@@ -121,6 +122,30 @@ import {
 } from './manifest-rules.mjs';
 
 export const MANIFEST_ASSET_NAME = 'android-update.json';
+export const SIGNING_CERT_PATH = 'android/signing-cert-sha256';
+
+/**
+ * Parses android/signing-cert-sha256: optional surrounding ASCII whitespace around 64 hex digits
+ * or 32 colon-separated hex pairs. Returns 64 lowercase hex digits.
+ */
+export function parseSigningCertFile(bytes, source = SIGNING_CERT_PATH) {
+    let text;
+    if (typeof bytes === 'string') {
+        text = bytes;
+    } else {
+        try {
+            text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+        } catch {
+            throw new ReleaseToolError(`${source} is not valid UTF-8`);
+        }
+    }
+    const trimmed = text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+    const hex = normalizeFingerprint(trimmed);
+    if (hex === null) {
+        throw new ReleaseToolError(`${source} must contain a signing certificate SHA-256 (64 hex digits or 32 colon-separated hex pairs), found ${describeText(trimmed)}`);
+    }
+    return hex;
+}
 
 function optionalType(item, key, type, label) {
     const value = item[key];
@@ -186,11 +211,12 @@ function sharedSigningCert(entries) {
 }
 
 /**
- * Compares a certificate SHA-256 with the expected one (the decision's expectedSigningCert; null accepts any).
- * Both take either form android-update.json accepts. Returns { expected, actual, matches } with both in the
- * normalized form, 64 lowercase hex digits. Throws a UsageError for a value that is not a certificate SHA-256.
+ * Compares a certificate SHA-256 with the expected one (the decision's expectedSigningCert).
+ * Both take either form android-update.json accepts and are required. Returns { expected, actual, matches }
+ * with both in the normalized form, 64 lowercase hex digits. Throws a UsageError for a value that is not a
+ * certificate SHA-256.
  */
-export function compareSigningCert({ expected = null, actual } = {}) {
+export function compareSigningCert({ expected, actual } = {}) {
     const normalized = (value, name) => {
         const hex = normalizeFingerprint(value);
         if (hex === null) {
@@ -199,11 +225,11 @@ export function compareSigningCert({ expected = null, actual } = {}) {
         return hex;
     };
     const normalizedActual = normalized(actual, 'checked');
-    const normalizedExpected = expected === null ? null : normalized(expected, 'expected');
+    const normalizedExpected = normalized(expected, 'expected');
     return {
         expected: normalizedExpected,
         actual: normalizedActual,
-        matches: normalizedExpected === null || normalizedExpected === normalizedActual,
+        matches: normalizedExpected === normalizedActual,
     };
 }
 
@@ -279,6 +305,7 @@ export function decideRelease({
     versionName,
     minAppVersion,
     runtimeLock,
+    signingCert,
     allowUnpinnedRuntime = false,
     skipUnpinnedRuntime = false,
     previous = [],
@@ -306,6 +333,10 @@ export function decideRelease({
         throw new ReleaseToolError(`versionName ${describeText(versionName)} must be a non-blank string of at most 128 characters without control characters, as android-update.json requires`);
     }
     const minimum = toMinAppVersion(minAppVersion);
+    const pinnedCert = normalizeFingerprint(signingCert);
+    if (pinnedCert === null) {
+        throw new ReleaseToolError(`${SIGNING_CERT_PATH} must contain a signing certificate SHA-256 (64 hex digits or 32 colon-separated hex pairs), found ${describeText(signingCert)}`);
+    }
     const unpinned = unpinnedRuntimePayloads(runtimeLock);
     const unpinnedNames = unpinned.join(' and ');
     const defaultRef = defaultRefFor(prerelease);
@@ -330,7 +361,7 @@ export function decideRelease({
             minAppVersion: bigintToJson(minimum),
             highestPreviousVersionCode: null,
             unpinnedRuntime: unpinned,
-            expectedSigningCert: null,
+            expectedSigningCert: pinnedCert,
         };
     }
     if (unpinned.length > 0 && !allowUnpinnedRuntime) {
@@ -338,7 +369,12 @@ export function decideRelease({
     }
     const channel = prerelease ? 'prerelease' : 'stable';
     const entries = normalizePreviousReleases(previous);
-    const expectedSigningCert = sharedSigningCert(entries);
+    const previousCert = sharedSigningCert(entries);
+    if (previousCert !== null && previousCert !== pinnedCert) {
+        const named = entries.map(entry => (entry.draft ? `${entry.tag} (a draft)` : entry.tag)).join(', ');
+        throw new ReleaseToolError(`the previous releases (${named}) name signing certificate SHA-256 ${previousCert}, which does not match ${SIGNING_CERT_PATH} (${pinnedCert}). Android refuses to update an app with an APK signed by a different certificate, so a maintainer must resolve this by hand before the next release`);
+    }
+    const expectedSigningCert = pinnedCert;
     const highest = mostRecentRelease(entries);
     const latest = mostRecentRelease(entries.filter(entry => !entry.draft && entry.manifest.prerelease === prerelease));
     const current = BigInt(versionCode);
@@ -554,9 +590,9 @@ function checkSigningCertCli(values) {
     }
     const expected = values['expected-signing-cert'];
     if (expected === undefined) {
-        throw new UsageError('--check-signing-cert needs --expected-signing-cert, empty when no previous release has an android-update.json');
+        throw new UsageError('--check-signing-cert needs --expected-signing-cert');
     }
-    const check = compareSigningCert({ expected: expected === '' ? null : expected, actual: values['check-signing-cert'] });
+    const check = compareSigningCert({ expected, actual: values['check-signing-cert'] });
     if (!check.matches) {
         process.stderr.write(`${JSON.stringify({ code: 'signing-cert-mismatch', expected: check.expected, actual: check.actual })}\n`);
         process.exitCode = 1;
@@ -608,6 +644,11 @@ async function main(argv) {
     if (minimum === null) {
         throw new ReleaseToolError(`android/min-app-version is not tracked at ${commit}`);
     }
+    const signingCertBytes = readCommittedFile(repo, commit, SIGNING_CERT_PATH);
+    if (signingCertBytes === null) {
+        throw new ReleaseToolError(`${SIGNING_CERT_PATH} is not tracked at ${commit}`);
+    }
+    const signingCert = parseSigningCertFile(signingCertBytes);
     // inputsHashAtCommit has already required the lock to be a tracked regular file.
     let runtimeLock;
     try {
@@ -631,6 +672,7 @@ async function main(argv) {
         versionName,
         minAppVersion: parseMinAppVersion(minimum),
         runtimeLock,
+        signingCert,
         allowUnpinnedRuntime: values['allow-unpinned-runtime'] === true,
         skipUnpinnedRuntime: values['skip-unpinned-runtime'] === true,
         previous,

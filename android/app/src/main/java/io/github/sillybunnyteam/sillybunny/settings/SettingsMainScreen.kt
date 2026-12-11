@@ -4,21 +4,31 @@ import android.content.ActivityNotFoundException
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,7 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -36,12 +49,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.server.ServerState
 import io.github.sillybunnyteam.sillybunny.server.SetupState
+import io.github.sillybunnyteam.sillybunny.update.AppUpdateChannel
 import io.github.sillybunnyteam.sillybunny.update.UpdateCheckFailure
 import io.github.sillybunnyteam.sillybunny.update.UpdateCheckResult
 import io.github.sillybunnyteam.sillybunny.update.UpdatePhase
@@ -105,6 +121,13 @@ internal fun SettingsMainScreen(
         if (resumes == 0) return@LaunchedEffect
         dataElsewhere = check != null && withContext(io) { runCatching { check.dataElsewhere() }.getOrNull() } == true
     }
+    // Repair or the web UI's branch switcher can change the checkout's tracked branch while the app runs.
+    var checkoutBranch by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(resumes, dependencies.checkoutBranch) {
+        if (resumes == 0) return@LaunchedEffect
+        val readBranch = dependencies.checkoutBranch
+        checkoutBranch = withContext(io) { runCatching { readBranch() }.getOrNull() }
+    }
     val runtimeVersions by produceState(emptyList<RuntimeVersion>(), dependencies.runtimeVersions) {
         val source = dependencies.runtimeVersions
         value = withContext(io) { runCatching { source.read() }.getOrDefault(emptyList()) }
@@ -153,7 +176,7 @@ internal fun SettingsMainScreen(
                 serverRunning = serverState is ServerState.Running,
                 onRestart = { host.restart(context) },
             )
-            AppUpdateEntries(dependencies.updates)
+            AppUpdateEntries(dependencies.updates, checkoutBranch)
 
             SettingsSectionHeader(stringResource(R.string.settings_section_runtime))
             RuntimeEntries(
@@ -416,15 +439,45 @@ private fun GitAutoUpdateEntries(settings: AppSettings, serverRunning: Boolean, 
 }
 
 @Composable
-private fun AppUpdateEntries(updates: UpdateControls) {
+private fun AppUpdateEntries(updates: UpdateControls, checkoutBranch: String?) {
     val state = updates.state
     val enabled = updates.enabled
+    val channel = updates.channel
+    val busy = state.phase in updaterBusyPhases
+    var showChannelDialog by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) showChannelDialog = false
+    }
     SettingsEntry(
         headline = stringResource(R.string.settings_app_updates),
         tag = SettingsTags.APP_UPDATES,
         modifier = Modifier.toggleable(value = enabled, role = Role.Switch) { updates.enabled = it },
         trailing = { Switch(checked = enabled, onCheckedChange = null) },
     )
+    SettingsEntry(
+        headline = stringResource(R.string.settings_update_channel),
+        tag = SettingsTags.UPDATE_CHANNEL,
+        supporting = stringResource(channel.label()),
+        enabled = !busy,
+        onClick = { showChannelDialog = true },
+        modifier = Modifier.semantics { this[SettingsSemantics.UpdateChannelShown] = channel },
+    )
+    if (channel == AppUpdateChannel.STABLE && checkoutBranch == "staging") {
+        SettingsEntry(
+            headline = stringResource(R.string.settings_update_channel_staging_warning),
+            tag = SettingsTags.UPDATE_CHANNEL_STAGING_WARNING,
+        )
+    }
+    if (showChannelDialog && !busy) {
+        UpdateChannelDialog(
+            selected = channel,
+            onSelect = { chosen ->
+                updates.channel = chosen
+                showChannelDialog = false
+            },
+            onDismiss = { showChannelDialog = false },
+        )
+    }
     val phase = stringResource(state.phase.label())
     val result = when (val last = state.lastResult) {
         null -> null
@@ -438,13 +491,93 @@ private fun AppUpdateEntries(updates: UpdateControls) {
         tag = SettingsTags.CHECK_NOW,
         // Settings only asks; the updater's own dialog shows what it found and installs nothing silently.
         supporting = listOfNotNull(phase, result).joinToString("\n"),
-        enabled = state.phase !in updaterBusyPhases,
+        enabled = !busy,
         onClick = updates::checkNow,
         modifier = Modifier.semantics {
             this[SettingsSemantics.UpdatePhaseShown] = state.phase
             this[SettingsSemantics.UpdateResultShown] = state.lastResult.resultName()
         },
     )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun UpdateChannelDialog(
+    selected: AppUpdateChannel,
+    onSelect: (AppUpdateChannel) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        // A dialog is its own window, so it needs its own resource-ID flag for UiAutomator.
+        modifier = Modifier
+            .semantics { testTagsAsResourceId = BuildConfig.DEBUG }
+            .testTag(SettingsTags.UPDATE_CHANNEL_DIALOG),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_update_channel_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                UpdateChannelOptionRow(
+                    title = R.string.settings_update_channel_stable,
+                    summary = R.string.settings_update_channel_stable_summary,
+                    selected = selected == AppUpdateChannel.STABLE,
+                    tag = SettingsTags.UPDATE_CHANNEL_STABLE,
+                    onClick = { onSelect(AppUpdateChannel.STABLE) },
+                )
+                UpdateChannelOptionRow(
+                    title = R.string.settings_update_channel_prerelease,
+                    summary = R.string.settings_update_channel_prerelease_summary,
+                    selected = selected == AppUpdateChannel.RELEASE_CANDIDATES,
+                    tag = SettingsTags.UPDATE_CHANNEL_PRERELEASE,
+                    onClick = { onSelect(AppUpdateChannel.RELEASE_CANDIDATES) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.settings_share_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun UpdateChannelOptionRow(
+    @StringRes title: Int,
+    @StringRes summary: Int,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = 4.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun AppUpdateChannel.label(): Int = when (this) {
+    AppUpdateChannel.STABLE -> R.string.settings_update_channel_stable
+    AppUpdateChannel.RELEASE_CANDIDATES -> R.string.settings_update_channel_prerelease
 }
 
 private fun ServerState.statusName(): String = when (this) {
