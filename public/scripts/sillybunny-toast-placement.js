@@ -146,13 +146,21 @@ export function composerCovered(composer, {
 const DOCK_TOLERANCE = 4;
 
 /**
- * Whether the composer rests on the bottom of the window. One that floats above it (MovingUI moved it) is not a bar.
+ * Whether the composer rests on the bottom of the window, or on the top of the software keyboard. The Android app keeps
+ * the layout viewport at its full height and moves the composer up by the height of the keyboard, so a composer above the
+ * keyboard rests on the keyboard and is still the bar that a toast sits above. One that floats above both (MovingUI moved
+ * it) is not a bar.
  * @param {{ bottom: number, height: number }|null|undefined} box The composer's box in the layout viewport.
  * @param {number} layoutHeight
+ * @param {number} [keyboard] How much of the bottom of the layout viewport the keyboard covers, in px.
  * @returns {boolean}
  */
-export function composerDocked(box, layoutHeight) {
-    return Boolean(box) && box.height > 0 && layoutHeight > 0 && Math.abs(box.bottom - layoutHeight) <= DOCK_TOLERANCE;
+export function composerDocked(box, layoutHeight, keyboard = 0) {
+    if (!box || !(box.height > 0) || !(layoutHeight > 0)) {
+        return false;
+    }
+    const restsOn = edge => Math.abs(box.bottom - edge) <= DOCK_TOLERANCE;
+    return restsOn(layoutHeight) || (keyboard > 0 && restsOn(layoutHeight - keyboard));
 }
 
 /**
@@ -481,7 +489,7 @@ function readBars() {
     let edge = height;
     if (composer) {
         const box = composer.getBoundingClientRect();
-        if (composerDocked(box, height) && !composerCovered(composer)) {
+        if (composerDocked(box, height, keyboardInset(window.visualViewport, height)) && !composerCovered(composer)) {
             bars.push({ kind: 'composer', top: box.top, bottom: box.bottom, left: box.left, right: box.right });
             edge = box.top;
         }

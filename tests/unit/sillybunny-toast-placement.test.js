@@ -354,6 +354,16 @@ describe('whether the composer is docked', () => {
         expect(composerDocked({ top: 0, bottom: 0, height: 0 }, 900)).toBe(false);
         expect(composerDocked(null, 900)).toBe(false);
     });
+
+    test('is docked when its bottom edge is on the top of the keyboard, which is where the Android app lays it', () => {
+        expect(composerDocked({ top: 156, bottom: 316, height: 160 }, 612, 295)).toBe(true);
+        expect(composerDocked({ top: 452, bottom: 612, height: 160 }, 612, 295)).toBe(true);
+    });
+
+    test('is not docked when it floats above both the bottom of the window and the top of the keyboard', () => {
+        expect(composerDocked({ top: 100, bottom: 260, height: 160 }, 612, 295)).toBe(false);
+        expect(composerDocked({ top: 156, bottom: 316, height: 160 }, 612, 0)).toBe(false);
+    });
 });
 
 describe('the shift of a bar from the middle of the window', () => {
