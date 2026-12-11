@@ -640,10 +640,18 @@ function buildGroupGreetingMessage(avatarId) {
         }));
     }
 
-    return message.mes ? message : null;
+    return message;
 }
 
-function getGroupGreetingMember(group, preferredAvatar = '') {
+/**
+ * The first member, preferred one first, that has a greeting once extensions have had their say.
+ * SillyBunny: upstream gives every member the event and skips a member only when the message is still empty. A group chat
+ * here starts with one greeting, so the members are tried in order and the first one that ends up with text is used.
+ * @param {Group} group
+ * @param {string} [preferredAvatar]
+ * @returns {Promise<{ avatarId: string, message: object }|null>}
+ */
+async function getGroupGreetingMember(group, preferredAvatar = '') {
     const members = getGroupEnabledMembers(group);
     const orderedMembers = members.includes(preferredAvatar)
         ? [preferredAvatar, ...members.filter(avatarId => avatarId !== preferredAvatar)]
@@ -651,7 +659,11 @@ function getGroupGreetingMember(group, preferredAvatar = '') {
 
     for (const avatarId of orderedMembers) {
         const message = buildGroupGreetingMessage(avatarId);
-        if (message) {
+        if (!message) {
+            continue;
+        }
+        await applyFirstMessageSelectedEvent(message, avatarId);
+        if (message.mes) {
             return { avatarId, message };
         }
     }
@@ -667,8 +679,8 @@ async function emitGroupGreetingMessageEvents(messageId) {
 /**
  * Lets extensions replace the text of a group greeting through CHARACTER_FIRST_MESSAGE_SELECTED, as upstream does for the
  * first message of a group chat.
- * SillyBunny: upstream emits it once for every member; a group chat here starts with one greeting, so it is emitted once for
- * the member whose greeting is used. The text also replaces the first swipe, so swiping back to it shows the same text.
+ * SillyBunny: upstream emits it for every member; a group chat here starts with one greeting, so it is emitted for each
+ * member tried until one has text. The text also replaces the first swipe, so swiping back to it shows the same text.
  * @param {object} message The greeting built by buildGroupGreetingMessage
  * @param {string} avatarId Avatar of the member that the greeting belongs to
  */
@@ -684,12 +696,11 @@ async function applyFirstMessageSelectedEvent(message, avatarId) {
 }
 
 async function addFreshGroupGreeting(group) {
-    const greeting = getGroupGreetingMember(group, selectedGroupSpeakerAvatar);
+    const greeting = await getGroupGreetingMember(group, selectedGroupSpeakerAvatar);
     if (!greeting) {
         return -1;
     }
 
-    await applyFirstMessageSelectedEvent(greeting.message, greeting.avatarId);
     const messageId = chat.length;
     chat.push(greeting.message);
     return messageId;
@@ -710,12 +721,14 @@ async function addSelectedGroupGreeting() {
     }
 
     const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
-    if (!message) {
+    if (message) {
+        await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
+    }
+    if (!message?.mes) {
         toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
-    await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
     const messageId = chat.length;
     chat.push(message);
     await saveGroupChat(selected_group, false);

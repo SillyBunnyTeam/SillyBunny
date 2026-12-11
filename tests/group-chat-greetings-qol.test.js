@@ -79,6 +79,53 @@ describe('group chat greetings QoL', () => {
         expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Alice', mes: 'Hello from Alice.' });
     });
 
+    test('a member with an empty first message still gets the event, and is skipped only when output stays empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push({ avatar: args.character.avatar, input: args.input });
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        // Alice has nothing and no listener supplies a greeting, so Bob's greeting is the one used.
+        expect(received).toEqual([{ avatar: 'alice.png', input: '' }, { avatar: 'bob.png', input: 'Hello from Bob.' }]);
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Bob', mes: 'Hello from Bob.' });
+    });
+
+    test('a listener can supply the greeting of a member whose first message is empty', async () => {
+        const sandbox = await createGroupChatsRuntime({ chats: { 'chat-1': [] }, openInitialGroup: false });
+        sandbox.state.characters[0].first_mes = '';
+        const received = [];
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => {
+            received.push(args.character.avatar);
+            if (args.character.avatar === 'alice.png') args.output = 'Greeting that an extension wrote for Alice.';
+        });
+
+        await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+
+        expect(received).toEqual(['alice.png']);
+        expect(sandbox.saves[0].chat[1]).toMatchObject({ name: 'Alice', original_avatar: 'alice.png', mes: 'Greeting that an extension wrote for Alice.' });
+    });
+
+    test('Add New Greeting takes the output of a listener for a member with an empty first message, and warns when there is none', async () => {
+        const sandbox = await createGroupChatsRuntime();
+        sandbox.state.characters[1].first_mes = '';
+        sandbox.groupChats.setSelectedGroupSpeakerAvatar('bob.png');
+        const before = sandbox.state.chat.length;
+
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(sandbox.state.chat).toHaveLength(before);
+        expect(sandbox.mocks.toastr.warning).toHaveBeenCalled();
+
+        sandbox.eventSource.on(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, (args) => { args.output = 'Supplied for Bob.'; });
+        sandbox.$('#group_add_greeting').trigger('click');
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(sandbox.state.chat.at(-1)).toMatchObject({ name: 'Bob', mes: 'Supplied for Bob.' });
+    });
+
     test('Add New Greeting emits the event for the picked member and uses the output of a listener', async () => {
         const sandbox = await createGroupChatsRuntime();
         const received = [];
