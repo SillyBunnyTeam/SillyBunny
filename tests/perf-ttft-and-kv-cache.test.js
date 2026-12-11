@@ -854,6 +854,8 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
             applyRegexScriptList: value => value,
         }));
         await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/companion/companion-shared.js', () => ({
+            COMPANION_RESULTS_EXTRA_KEY: 'inChatAgentCompanionResults',
+            collectRecentCompanionResultEntries: () => [],
             getCompanionReferenceIds: () => [],
         }));
         await jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/tracker-state.js', () => ({

@@ -58,6 +58,13 @@ function savedAgent(overrides = {}) {
     };
 }
 
+// The entry builds its template list from index.json and the bundles with the same merge that Add and Update use.
+function loadTemplatesLikeTheEntry(rawTemplates, regexBundles) {
+    return rawTemplates.map(raw => sync.mergeTemplateDefaults(raw, { regexBundles }));
+}
+
+const readTemplateAsset = name => JSON.parse(readFileSync(new URL(`../../public/scripts/extensions/in-chat-agents/templates/${name}`, import.meta.url), 'utf8'));
+
 async function importModules() {
     jest.resetModules();
     await jest.unstable_mockModule('../../public/script.js', () => ({
@@ -177,16 +184,58 @@ describe('syncing saved agents with the bundled templates', () => {
 
         test('the bundled CYOA agent gets the empty row cleanup script, and a renamed one does not', async () => {
             const cleanup = regexScript('9fa2958c-215f-4fef-9a3e-804c0846f4fb', 'Remove empty choice rows');
-            const templates = [template({ id: 'tpl-cyoa-choices', name: 'CYOA Choices', prompt: 'Offer choices', regexScripts: [regexScript('keep'), cleanup] })];
+            const regexBundles = { 'tpl-cyoa-choices': [regexScript('keep'), cleanup] };
+            const templates = loadTemplatesLikeTheEntry([template({ id: 'tpl-cyoa-choices', name: 'CYOA Choices', prompt: 'Offer choices' })], regexBundles);
             const base = { sourceTemplateId: 'tpl-cyoa-choices', name: 'CYOA Choices', prompt: 'Offer choices', regexScripts: [regexScript('keep')] };
             const result = await runSync({
                 templates,
+                regexBundles,
                 agents: [savedAgent({ ...base, id: 'bundled' }), savedAgent({ ...base, id: 'renamed', name: 'My choices' })],
             });
 
             expect(result.counts.cyoaChoiceRegex).toBe(1);
             expect(savedCopy('bundled').regexScripts.map(script => script.id)).toContain(cleanup.id);
             expect(saveCount('renamed')).toBe(0);
+        });
+
+        test('a version bump of a template whose regex scripts live in the bundle keeps those scripts on an unlocked agent', async () => {
+            const rawTemplates = readTemplateAsset('index.json');
+            const regexBundles = readTemplateAsset('regex-bundles.json');
+            const templates = loadTemplatesLikeTheEntry(rawTemplates, regexBundles);
+            const bundleOnly = rawTemplates.filter(raw => !raw.regexScripts?.length && regexBundles[raw.id]?.length > 0);
+            expect(bundleOnly.length).toBeGreaterThan(0);
+
+            const agents = bundleOnly.map(raw => ({
+                ...sync.buildAgentFromTemplate({ ...raw, version: raw.version - 1 }, { regexBundles }),
+                id: `saved-${raw.id}`,
+            }));
+            const result = await runSync({ templates, regexBundles, agents });
+
+            expect(result.counts.latestTemplateUpdates).toBe(bundleOnly.length);
+            for (const raw of bundleOnly) {
+                const scriptIds = store.getAgentById(`saved-${raw.id}`).regexScripts.map(script => script.id);
+                expect(scriptIds).toEqual(regexBundles[raw.id].map(script => script.id));
+            }
+        });
+
+        test('the CYOA cleanup script comes from the bundle, and a second run reports no change', async () => {
+            const rawTemplates = readTemplateAsset('index.json');
+            const regexBundles = readTemplateAsset('regex-bundles.json');
+            const templates = loadTemplatesLikeTheEntry(rawTemplates, regexBundles);
+            const cyoa = rawTemplates.find(raw => raw.id === 'tpl-cyoa-choices');
+            const cleanupId = '9fa2958c-215f-4fef-9a3e-804c0846f4fb';
+            const withoutCleanup = regexBundles['tpl-cyoa-choices'].filter(script => script.id !== cleanupId);
+            const agent = {
+                ...sync.buildAgentFromTemplate(cyoa, { regexBundles: { 'tpl-cyoa-choices': withoutCleanup } }),
+                id: 'saved-cyoa',
+            };
+
+            const first = await runSync({ templates, regexBundles, agents: [agent] });
+            expect(first.counts.cyoaChoiceRegex).toBe(1);
+            expect(store.getAgentById('saved-cyoa').regexScripts.map(script => script.id)).toContain(cleanupId);
+
+            const second = await runSync({ templates, regexBundles, agents: store.getAgents() });
+            expect(second.counts.cyoaChoiceRegex).toBe(0);
         });
 
         test('the credit of the template replaces a different credit', async () => {

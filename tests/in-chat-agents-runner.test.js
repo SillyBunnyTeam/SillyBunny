@@ -59,6 +59,9 @@ describe('in-chat agent post-processing runner', () => {
     let contextCharacterId;
     let contextGroups;
     let contextGroupId;
+    let contextUserName;
+    let contextCharacterName;
+    let contextChatCompletionSettings;
     let getWorldInfoPrompt;
     let pathfinderRuntimeSettings;
     let replacePathfinderSettings;
@@ -157,6 +160,9 @@ describe('in-chat agent post-processing runner', () => {
         contextCharacterId = undefined;
         contextGroups = [];
         contextGroupId = null;
+        contextUserName = undefined;
+        contextCharacterName = undefined;
+        contextChatCompletionSettings = undefined;
         getWorldInfoPrompt = jest.fn(async () => ({ worldInfoString: '' }));
         pathfinderRuntimeSettings = { pipelinePrompts: {}, pipelines: {} };
         replacePathfinderSettings = jest.fn(settings => {
@@ -285,6 +291,9 @@ describe('in-chat agent post-processing runner', () => {
                 characterId: contextCharacterId,
                 groups: contextGroups,
                 groupId: contextGroupId,
+                name1: contextUserName,
+                name2: contextCharacterName,
+                chatCompletionSettings: contextChatCompletionSettings,
                 getCharacterCardFields: jest.fn(({ chid = contextCharacterId } = {}) => {
                     const character = contextCharacters[Number(chid)] ?? {};
                     return {
@@ -5937,6 +5946,381 @@ describe('in-chat agent post-processing runner', () => {
             beforeText: 'Protected prefix: Original continuation',
             afterText: 'Protected prefix: Rewritten continuation',
         })]);
+    });
+
+    describe('recent chat and order of prompt-transform rewrites', () => {
+        const turn = (name, mes, is_user = false) => ({ name, mes, is_user, is_system: false, extra: {} });
+        const rewriteAgent = (id, { postProcess = {}, ...rest } = {}) => ({
+            id,
+            name: id,
+            phase: 'post',
+            prompt: `Prompt of ${id}.`,
+            injection: { order: 100 },
+            conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            ...rest,
+            postProcess: {
+                enabled: false,
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+                promptTransformMaxTokens: 8192,
+                promptTransformShowNotifications: false,
+                ...postProcess,
+            },
+        });
+
+        test('sends the last N visible messages before the reply, oldest first, ahead of the reply block', async () => {
+            enabledAgents = [rewriteAgent('agent-recent', { postProcess: { promptTransformContextMessages: 2 } })];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(
+                turn('Traveler', 'Oldest line', true),
+                turn('Assistant', 'Old reply'),
+                { ...turn('Ghost', 'Hidden line'), is_system: true },
+                turn('Traveler', 'Newest user line', true),
+                turn('Assistant', 'Needs rewrite'),
+            );
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 4, 'normal');
+            await waitFor(() => saveChat.mock.calls.length === 1);
+
+            const quietPrompt = generateQuietPrompt.mock.calls[0][0].quietPrompt;
+            expect(quietPrompt).toContain('<recent_chat>\nAssistant: Old reply\n\nTraveler: Newest user line\n</recent_chat>');
+            expect(quietPrompt).not.toContain('Oldest line');
+            expect(quietPrompt).not.toContain('Hidden line');
+            expect(quietPrompt.indexOf('<recent_chat>')).toBeLessThan(quietPrompt.indexOf('<assistant_response>'));
+            expect(quietPrompt.match(/Needs rewrite/g)).toHaveLength(1);
+        });
+
+        test('sends no recent chat when the count is 0 or unset', async () => {
+            enabledAgents = [rewriteAgent('agent-none', { postProcess: { promptTransformContextMessages: 0 } }), rewriteAgent('agent-unset')];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Traveler', 'Before', true), turn('Assistant', 'Needs rewrite'));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 1, 'normal');
+            await waitFor(() => generateQuietPrompt.mock.calls.length === 2);
+
+            expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
+            for (const [{ quietPrompt }] of generateQuietPrompt.mock.calls) {
+                expect(quietPrompt).not.toContain('recent_chat');
+            }
+        });
+
+        test('never sends the reply itself or a later message as recent chat', async () => {
+            enabledAgents = [rewriteAgent('agent-window', { postProcess: { promptTransformContextMessages: 10 } })];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Traveler', 'Before', true), turn('Assistant', 'Target reply'), turn('Traveler', 'Later line', true));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 1, 'normal');
+            await waitFor(() => generateQuietPrompt.mock.calls.length === 1);
+
+            const quietPrompt = generateQuietPrompt.mock.calls[0][0].quietPrompt;
+            expect(quietPrompt).toContain('<recent_chat>\nTraveler: Before\n</recent_chat>');
+            expect(quietPrompt).not.toContain('Later line');
+            expect(quietPrompt.match(/Target reply/g)).toHaveLength(1);
+        });
+
+        test('a pass on plain text reads recent chat up to the end of the chat', async () => {
+            const agent = rewriteAgent('agent-text', { postProcess: { promptTransformContextMessages: 5 } });
+            enabledAgents = [agent];
+            generateQuietPrompt.mockResolvedValue('Polished');
+            chat.push(turn('Assistant', 'First'), turn('Traveler', 'Second', true));
+            const { runSingleAgentPostPassesOnText } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+            const result = await runSingleAgentPostPassesOnText(agent, 'Draft', 'impersonate');
+
+            expect(result.text).toBe('Polished');
+            expect(generateQuietPrompt.mock.calls[0][0].quietPrompt)
+                .toContain('<recent_chat>\nAssistant: First\n\nTraveler: Second\n</recent_chat>');
+        });
+
+        test('agents made from the Translator template run after every other rewrite', async () => {
+            enabledAgents = [
+                rewriteAgent('agent-translate', { sourceTemplateId: 'tpl-translator', injection: { order: 1 } }),
+                rewriteAgent('agent-polish', { injection: { order: 2 } }),
+                rewriteAgent('agent-check', { injection: { order: 3 } }),
+            ];
+            generateQuietPrompt
+                .mockResolvedValueOnce('Polished')
+                .mockResolvedValueOnce('Checked')
+                .mockResolvedValueOnce('Translated');
+            const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            chat.push(turn('Assistant', 'Draft'));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            await waitFor(() => saveChat.mock.calls.length === 1);
+
+            const prompts = generateQuietPrompt.mock.calls.map(([{ quietPrompt }]) => quietPrompt);
+            expect(prompts).toHaveLength(3);
+            expect(prompts[0]).toContain('Prompt of agent-polish.');
+            expect(prompts[1]).toContain('Prompt of agent-check.');
+            expect(prompts[2]).toContain('Prompt of agent-translate.');
+            expect(prompts[2]).toContain('<assistant_response>\nChecked\n</assistant_response>');
+            expect(chat[0].mes).toBe('Translated');
+        });
+    });
+
+    describe('context macros of agent prompts', () => {
+        const RUNNER = '../public/scripts/extensions/in-chat-agents/agent-runner.js';
+        const turn = (name, mes, is_user = false, extra = {}) => ({ name, mes, is_user, is_system: false, extra });
+        const prompt = { name: 'Check', prompt: 'x', phase: 'post', postProcess: {}, injection: { order: 1 } };
+
+        async function macros(agent = prompt, message = null) {
+            const { buildPromptDynamicMacros } = await import(RUNNER);
+            return buildPromptDynamicMacros('text', message, agent, 'normal');
+        }
+
+        test('keeps the reply macros and adds every context macro as a function', async () => {
+            const dynamic = await macros();
+
+            expect(dynamic.currentMessage).toBe('text');
+            for (const key of ['group-cards', 'active-lore', 'active-authors-note', 'tracker-state', 'secrets-tracker', 'preset-prompts', 'continuity-notes', 'lengthTarget', 'targetLanguage']) {
+                expect(typeof dynamic[key]).toBe('function');
+            }
+        });
+
+        test('a rewrite expands its prompt with these macros', async () => {
+            enabledAgents = [{ ...prompt, id: 'agent-ctx', prompt: 'Aim for {{lengthTarget}}.', settings: { lengthTarget: 'Two lines' }, postProcess: { promptTransformEnabled: true, promptTransformMode: 'rewrite', promptTransformMaxTokens: 256, promptTransformShowNotifications: false }, conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] } }];
+            generateQuietPrompt.mockResolvedValue('Rewritten');
+            const { substituteParams } = await import('../public/script.js');
+            const { initAgentRunner } = await import(RUNNER);
+            initAgentRunner();
+            chat.push(turn('Assistant', 'Needs rewrite'));
+
+            await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            await waitFor(() => saveChat.mock.calls.length === 1);
+
+            const call = substituteParams.mock.calls.find(([text]) => text === 'Aim for {{lengthTarget}}.');
+            expect(call[1].dynamicMacros.lengthTarget()).toBe('Two lines');
+        });
+
+        test('length target and target language come from the agent settings, with defaults', async () => {
+            expect((await macros()).lengthTarget()).toBe('About 300 to 450 words');
+            expect((await macros()).targetLanguage()).toBe('English');
+            const agent = { ...prompt, settings: { lengthTarget: ' 100 words ', targetLanguage: 'Deutsch' } };
+            expect((await macros(agent)).lengthTarget()).toBe('100 words');
+            expect((await macros(agent)).targetLanguage()).toBe('Deutsch');
+        });
+
+        test('tracker-state and secrets-tracker read the saved values of enabled extract agents', async () => {
+            const extract = (id, variable, extra = {}) => ({ id, name: id, injection: { order: 1 }, postProcess: { enabled: true, type: 'extract', extractVariable: variable }, ...extra });
+            enabledAgents = [extract('scene', 'scene_data'), extract('secrets', 'secret_data'), extract('none', 'never_saved')];
+            chatMetadata.agent_scene_data = '[SCENE|Dusk]';
+            chatMetadata.agent_secret_data = '[SECRET|Ava]';
+
+            const dynamic = await macros();
+
+            expect(dynamic['tracker-state']()).toBe('<tracker name="scene">\n[SCENE|Dusk]\n</tracker>\n\n<tracker name="secrets">\n[SECRET|Ava]\n</tracker>');
+            expect(dynamic['secrets-tracker']()).toBe('<tracker name="secrets">\n[SECRET|Ava]\n</tracker>');
+        });
+
+        test('group-cards lists the members of the open group, and is empty in a solo chat', async () => {
+            contextCharacters = [
+                { avatar: 'a.png', name: 'Ava', description: '{{char}} greets {{user}}.', personality: 'Calm', scenario: '' },
+                { avatar: 'b.png', name: 'Bo', description: 'Bo is loud.', personality: '', scenario: '' },
+                { avatar: 'c.png', name: 'Outsider', description: 'Not a member.' },
+            ];
+            contextUserName = 'Sam';
+
+            expect((await macros())['group-cards']()).toBe('');
+
+            contextGroupId = 'group-1';
+            contextGroups = [{ id: 'group-1', members: ['a.png', 'b.png', 'gone.png'], disabled_members: ['b.png'] }];
+            const text = (await macros())['group-cards']();
+
+            expect(text).toBe([
+                '<character name="Ava">',
+                'Description:',
+                'Ava greets Sam.',
+                '',
+                'Personality:',
+                'Calm',
+                '</character>',
+                '',
+                '<character name="Bo" muted="true">',
+                'Description:',
+                'Bo is loud.',
+                '</character>',
+            ].join('\n'));
+        });
+
+        test('active-authors-note reads the note the reply was generated with, and is empty without one', async () => {
+            chat.push(turn('Traveler', 'Hi', true), turn('Assistant', 'Reply'));
+            itemizedPrompts.push({ mesId: 1, authorsNoteString: 'Keep it tense.' }, { mesId: 0, authorsNoteString: 'Other message' });
+
+            expect((await macros(prompt, chat[1]))['active-authors-note']()).toBe('Keep it tense.');
+            expect((await macros(prompt, chat[0]))['active-authors-note']()).toBe('Other message');
+            expect((await macros(prompt, null))['active-authors-note']()).toBe('');
+            itemizedPrompts.length = 0;
+            expect((await macros(prompt, chat[1]))['active-authors-note']()).toBe('');
+        });
+
+        test('continuity-notes gives the newest finished note of a Continuity Companion before the reply', async () => {
+            const note = content => ({ inChatAgentCompanionResults: { 'cc-1': { status: 'done', content } } });
+            enabledAgents = [{ id: 'cc-1', name: 'Continuity', sourceTemplateId: 'tpl-continuity-companion', injection: { order: 1 } }];
+            chat.push(turn('Assistant', 'one', false, note('Old note')), turn('Traveler', 'u', true), turn('Assistant', 'two', false, note('Newest note')), turn('Assistant', 'target', false, note('Own note')));
+
+            expect((await macros(prompt, chat[3]))['continuity-notes']()).toBe('Newest note');
+            expect((await macros(prompt, chat[2]))['continuity-notes']()).toBe('Old note');
+
+            enabledAgents = [];
+            expect((await macros(prompt, chat[3]))['continuity-notes']()).toBe('');
+        });
+
+        test('preset-prompts reads the Chat Completion preset only when Chat Completion is the main API', async () => {
+            contextChatCompletionSettings = {
+                prompts: [{ identifier: 'main', name: 'Main', content: 'Be good.' }],
+                prompt_order: [{ character_id: 100001, order: [{ identifier: 'main', enabled: true }] }],
+            };
+
+            mainApi = 'kobold';
+            expect((await macros())['preset-prompts']()).toBe('');
+
+            mainApi = 'openai';
+            expect((await macros())['preset-prompts']()).toBe('<prompt name="Main">\nBe good.\n</prompt>');
+        });
+
+        describe('active-lore', () => {
+            const entries = [{ content: ' Lore one ' }, { content: 'Lore two' }, { content: '' }];
+
+            async function startGeneration() {
+                const runner = await import(RUNNER);
+                runner.initAgentRunner();
+                await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                return runner;
+            }
+
+            test('holds the entries the current main generation activated', async () => {
+                const runner = await startGeneration();
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, runner.getAgentGenerationContext());
+
+                expect((await macros())['active-lore']()).toBe('Lore one\n\nLore two');
+            });
+
+            test('ignores an activation without the origin of this generation, or from another run, chat or stop', async () => {
+                const runner = await startGeneration();
+                const origin = runner.getAgentGenerationContext();
+
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries);
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, { ...origin, runId: origin.runId + 1 });
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, { ...origin, chatId: 'chat-other' });
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, { ...origin, cancelRevision: origin.cancelRevision + 1 });
+                expect((await macros())['active-lore']()).toBe('');
+
+                runner.cancelAgentGeneration();
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, origin);
+                expect((await macros())['active-lore']()).toBe('');
+            });
+
+            test('is cleared when the next main generation starts, and is not shown for another chat', async () => {
+                const runner = await startGeneration();
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, runner.getAgentGenerationContext());
+
+                currentChatId = 'chat-b';
+                expect((await macros())['active-lore']()).toBe('');
+                currentChatId = 'chat-a';
+                expect((await macros())['active-lore']()).toBe('Lore one\n\nLore two');
+
+                await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                expect((await macros())['active-lore']()).toBe('');
+            });
+
+            describe('bound to the reply of its generation', () => {
+                const reply = (name, mes) => turn(name, mes);
+
+                async function generate(lore, replyText) {
+                    const runner = await import(RUNNER);
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, lore.map(content => ({ content })), runner.getAgentGenerationContext());
+                    chat.push(reply('Assistant', replyText));
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, chat.length - 1, 'normal');
+                }
+
+                test('a reply keeps the lore of its own generation after the next generation started and activated', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await generate(['Second lore'], 'Second reply');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('First lore');
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('Second lore');
+                });
+
+                test('a reply of a generation without lore gets none, not the lore of the one before', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await generate([], 'Second reply');
+
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('');
+                });
+
+                test('a message that no generation of this session produced gets none, while a newer reply has lore', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    chat.push(reply('Assistant', 'Old reply from the chat file'));
+                    await generate(['Newest lore'], 'Newest reply');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('');
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('Newest lore');
+                });
+
+                test('a regenerated reply takes the lore of the new run', async () => {
+                    const runner = await import(RUNNER);
+                    runner.initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'swipe', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: 'Swipe lore' }], runner.getAgentGenerationContext());
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'swipe');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('Swipe lore');
+                });
+
+                test('a dry run clears nothing', async () => {
+                    const runner = await import(RUNNER);
+                    runner.initAgentRunner();
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: 'Kept lore' }], runner.getAgentGenerationContext());
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, true);
+                    chat.push(reply('Assistant', 'Reply'));
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('Kept lore');
+                });
+
+                test('the lore is not written to the message', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+
+                    expect(JSON.stringify(chat[0])).not.toContain('First lore');
+                });
+            });
+
+            test('{{char}} in the lore is the character on a pass over a user message, such as an impersonation', async () => {
+                const runner = await import(RUNNER);
+                runner.initAgentRunner();
+                contextUserName = 'Sam';
+                contextCharacterName = 'Ava';
+                await eventSource.emit(eventTypes.GENERATION_STARTED, 'impersonate', {}, false);
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: '{{char}} trusts {{user}}.' }], runner.getAgentGenerationContext());
+                const userMessage = turn('Sam', 'Draft', true);
+
+                expect((await macros(prompt, userMessage))['active-lore']()).toBe('Ava trusts Sam.');
+                expect((await macros(prompt, turn('Bo', 'Hi')))['active-lore']()).toBe('Bo trusts Sam.');
+            });
+
+            test('is not recorded after the generation ended', async () => {
+                const runner = await startGeneration();
+                const origin = runner.getAgentGenerationContext();
+
+                await eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, entries, origin);
+
+                expect((await macros())['active-lore']()).toBe('');
+            });
+        });
     });
 
     test('shows the resolved profile model in prompt-transform running toasts', async () => {
