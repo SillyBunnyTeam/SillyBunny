@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `src/server-admin-auto-stash.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -61,6 +61,12 @@
 - **Rule:** Every `simpleGit()` call in `src/` takes `...getAndroidAppGitOptions()` from `src/android-app-gate.js`. Write git long options in full (`--depth`, not `--dep`), and pass only `-c` keys that simple-git accepts (`GIT_OPTIONS` sets `gc.auto` and `maintenance.auto`).
 - **Why:** simple-git 4 removes inherited `GIT_*` variables that `allowEnvironment` does not name, so the app's git loses its exec path and CA bundle without the options. It also sets `GIT_TEST_DISALLOW_ABBREVIATED_OPTIONS` and refuses unsafe `-c` keys such as `core.sshCommand`.
 - **Guard:** partial: `tests/android-app-git-environment.test.js` checks ten fixed call sites in and outside the app; a new `simpleGit()` call is not found, and no test covers the option spelling or the `-c` keys.
+
+## A conflicting stash pop resolves in simple-git
+
+- **Rule:** After a `git.stash(['pop', ...])`, check that the entry is gone before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. Pop the entry you created (`stash@{0}` after a check of its SHA), never the top of the stack unchecked.
+- **Why:** With a conflict git exits 1 and prints only to stdout. simple-git resolves, git keeps the entry and leaves conflict markers and unmerged index entries in the tree.
+- **Guard:** partial: `tests/server-admin-auto-stash.test.js` (real git, this one call site); no test finds another unchecked `git.stash()`.
 
 ## Runtime parity checks
 

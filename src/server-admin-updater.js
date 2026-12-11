@@ -10,6 +10,7 @@ import { ANDROID_APP_UPDATE_REQUIRED, checkAndroidAppGate, getAndroidAppGitOptio
 import { hasOwnGitCheckout } from './install-type.js';
 import { getNpmCommand } from './npm-launcher.js';
 import { isBunRuntime, isNativeTermuxEnvironment } from './runtime.js';
+import { createAutoStash } from './server-admin-auto-stash.js';
 import {
     getBranchDisplayNames,
     getGeneratedInstallChangePaths,
@@ -20,6 +21,7 @@ import {
     NON_GIT_REPOSITORY_MESSAGE,
     resolveRemoteBranchName,
 } from './server-admin-git.js';
+import { parseOptionalBoolean } from './server-admin-input.js';
 import { serverDirectory } from './server-directory.js';
 import { requireAdminMiddleware } from './users.js';
 import { getConfigValue, getVersion } from './util.js';
@@ -45,47 +47,6 @@ function truncateOutput(value, maxLength = 6000) {
     }
 
     return `${text.slice(0, maxLength - 1).trimEnd()}\n…`;
-}
-
-async function restoreAutoStash(git, { reason = 'after update failure' } = {}) {
-    try {
-        await git.stash(['pop']);
-        console.info(`Auto-stashed changes restored ${reason}.`);
-        return null;
-    } catch (error) {
-        const warning = `Auto-stashed changes could not be restored ${reason}: ${error.message}. Your changes remain in git stash.`;
-        console.warn(warning);
-        return warning;
-    }
-}
-
-function createAutoStashPopper(getGit) {
-    let stashed = false;
-    let stashAwaitsPop = false;
-    let stashPopWarning = null;
-
-    return {
-        markStashed() {
-            stashed = true;
-            stashAwaitsPop = true;
-        },
-        wasStashed() {
-            return stashed;
-        },
-        getWarning() {
-            return stashPopWarning;
-        },
-        // A second `git stash pop` applies the entry below this operation's own, which is an older stash of the user.
-        async popOnce(reason) {
-            const git = getGit();
-            if (!git || !stashAwaitsPop) {
-                return null;
-            }
-            stashAwaitsPop = false;
-            stashPopWarning = await restoreAutoStash(git, { reason });
-            return stashPopWarning;
-        },
-    };
 }
 
 async function restoreGeneratedInstallFileChanges(git, gitStatus) {
@@ -387,9 +348,23 @@ function isSafeGitBranchName(branch) {
  * @param {{ scheduleRestart: (response: import('express').Response, options?: { reloadSupervisor?: boolean }) => void }} deps
  */
 export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
-    router.post('/update', requireAdminMiddleware, async (_request, response) => {
+    // Both routes stash and restore the one working tree, so a second run would pop the first run's entry.
+    let gitRunActive = false;
+    const exclusiveGitRun = handler => async (request, response) => {
+        if (gitRunActive) {
+            return response.status(409).json({ error: 'An update or branch switch is already running.' });
+        }
+        gitRunActive = true;
+        try {
+            await handler(request, response);
+        } finally {
+            gitRunActive = false;
+        }
+    };
+
+    router.post('/update', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
         let git = null;
-        const autoStashPopper = createAutoStashPopper(() => git);
+        const autoStashPopper = createAutoStash(() => git);
         try {
             const repository = await getRepositoryStatus();
 
@@ -413,9 +388,9 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     return response.status(409).json({ error: repository.message || 'Local changes are present, so auto-update is blocked.', repository });
                 }
                 try {
-                    await git.stash(['push', '-u', '-m', 'SillyBunny auto-stash before update']);
-                    autoStashPopper.markStashed();
-                    console.info('Local changes, including untracked files, stashed before update.');
+                    if (await autoStashPopper.push(git, 'SillyBunny auto-stash before update')) {
+                        console.info('Local changes, including untracked files, stashed before update.');
+                    }
                 } catch (stashError) {
                     console.error('Failed to stash local changes.', stashError);
                     return response.status(500).json({ error: 'Failed to stash local changes: ' + stashError.message });
@@ -465,6 +440,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             await git.raw(['merge', '--ff-only', androidAppGate.commit ?? repository.trackingBranch]);
 
             await autoStashPopper.popOnce('after update');
+            autoStashPopper.assertSafeToRestart();
 
             const install = await installUpdateDependencies();
 
@@ -497,7 +473,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                 stashPopWarning: autoStashPopper.getWarning(),
             });
         }
-    });
+    }));
 
     router.post('/branches', requireAdminMiddleware, async (_request, response) => {
         try {
@@ -531,9 +507,9 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
         }
     });
 
-    router.post('/switch-branch', requireAdminMiddleware, async (request, response) => {
+    router.post('/switch-branch', requireAdminMiddleware, exclusiveGitRun(async (request, response) => {
         let git = null;
-        const autoStashPopper = createAutoStashPopper(() => git);
+        const autoStashPopper = createAutoStash(() => git);
         try {
             if (request.body !== undefined && (request.body === null || typeof request.body !== 'object' || Array.isArray(request.body))) {
                 return response.status(400).json({ error: 'Request body must be a JSON object.' });
@@ -545,11 +521,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             }
 
             const branch = typeof rawBranch === 'string' ? rawBranch.trim() : '';
-            const rawAutoStash = request.body?.autoStash;
-            if (rawAutoStash !== undefined && rawAutoStash !== null && typeof rawAutoStash !== 'boolean') {
-                return response.status(400).json({ error: 'autoStash must be a boolean.' });
-            }
-            const autoStash = Boolean(rawAutoStash);
+            const autoStash = parseOptionalBoolean(request.body?.autoStash, 'autoStash', false);
 
             if (!branch) {
                 return response.status(400).json({ error: 'Branch name is required.' });
@@ -582,8 +554,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             }
 
             if (hasLocalChanges && autoStash) {
-                await git.stash(['push', '-u', '-m', `Auto-stash before switching to ${branch}`]);
-                autoStashPopper.markStashed();
+                await autoStashPopper.push(git, `Auto-stash before switching to ${branch}`);
             }
 
             let branchSummary = await git.branch(['-r']);
@@ -636,10 +607,23 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     await git.raw(['checkout', '--detach', androidAppGate.commit]);
                 }
             } else {
-                await git.checkout(branch);
+                // Without a branch of this name, `git checkout <name>` can restore a tracked file of that name instead.
+                const branchExists = Boolean(remoteBranch)
+                    || Boolean(await git.revparse(['--verify', '--quiet', `refs/heads/${branch}`]).catch(() => ''));
+                if (!branchExists) {
+                    await autoStashPopper.popOnce('after the branch was not found');
+                    return response.status(404).json({
+                        error: `Branch "${branch}" was not found.`,
+                        branch,
+                        stashed: autoStashPopper.wasStashed(),
+                        stashPopWarning: autoStashPopper.getWarning(),
+                    });
+                }
+                await git.checkout([branch, '--']);
             }
 
             await autoStashPopper.popOnce('after switching branch');
+            autoStashPopper.assertSafeToRestart();
 
             scheduleRestart(response, { reloadSupervisor: true });
 
@@ -657,11 +641,11 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
         } catch (error) {
             await autoStashPopper.popOnce('after switching branch failed');
             console.error('Failed to switch branch.', error);
-            response.status(500).json({
+            response.status(error.status || 500).json({
                 error: error.message || 'Failed to switch branch.',
                 stashed: autoStashPopper.wasStashed(),
                 stashPopWarning: autoStashPopper.getWarning(),
             });
         }
-    });
+    }));
 }
