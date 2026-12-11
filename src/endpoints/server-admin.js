@@ -571,7 +571,12 @@ function scheduleRestart(response, { reloadSupervisor = false } = {}) {
         console.warn(`No launcher or supervisor detected; the process will exit with code ${RESTART_EXIT_CODE} and must be restarted by its service manager.`);
     }
 
-    response.once('finish', () => {
+    let exitRequested = false;
+    const requestRestartExit = () => {
+        if (exitRequested) {
+            return;
+        }
+        exitRequested = true;
         setTimeout(() => {
             const canReloadSupervisor = process.env[RESTART_LAUNCHER_ENV] === '1';
             const exitCode = reloadSupervisor && canReloadSupervisor ? SUPERVISOR_RELOAD_EXIT_CODE : RESTART_EXIT_CODE;
@@ -581,7 +586,17 @@ function scheduleRestart(response, { reloadSupervisor = false } = {}) {
             console.info(`Restart requested; exiting with code ${exitCode} for relaunch.`);
             requestGracefulExit(exitCode);
         }, RESTART_RESPONSE_DELAY_MS);
-    });
+    };
+
+    // A client that drops the connection before the reply ends never gives 'finish', and under Bun the response gets no
+    // 'close' either, so the request socket is watched too. The restart is wanted in every case: whatever asked for it
+    // is already on disk, and a server that stays up would run the old code.
+    response.once('finish', requestRestartExit);
+    response.once('close', requestRestartExit);
+    response.req?.socket?.once?.('close', requestRestartExit);
+    if (response.destroyed) {
+        requestRestartExit();
+    }
 }
 
 export async function scheduleServerPluginUpdate(response, stagedUpdate, {

@@ -344,27 +344,32 @@ function isSafeGitBranchName(branch) {
 }
 
 const GIT_RUN_BUSY_MESSAGE = 'Another update, branch switch or status check is running. Try again in a moment.';
-let gitRunActive = false;
-let restartScheduled = false;
+// The exit follows a scheduled restart after about 200 ms, and `requestGracefulExit()` forces it within 10 s.
+const RESTART_GATE_HOLD_MS = 30_000;
+let taskRunning = false;
+let restartHold = false;
+let restartHoldTimer = null;
 
 /**
  * Runs one git task at a time: an update, a branch switch, a branch list or a status check. Each of them can take
- * `index.lock`, and the first two stash and restore the one working tree. The gate stays closed once a restart is
- * scheduled, because the process exits shortly after the reply and must not start another stash before that.
+ * `index.lock`, and the first two stash and restore the one working tree. The list and the status check hold the gate
+ * across their `git fetch`, so an update that starts during a slow fetch gets 409.
+ * After a restart is scheduled the gate stays closed, because the process exits shortly after the reply and must not
+ * start another stash before that. The hold ends by itself, so a process that does not exit cannot stay closed for good.
  * @template T
  * @param {() => Promise<T>} task
  * @param {() => T} onBusy
  * @returns {Promise<T>}
  */
 export async function runExclusiveGitTask(task, onBusy) {
-    if (gitRunActive) {
+    if (taskRunning || restartHold) {
         return onBusy();
     }
-    gitRunActive = true;
+    taskRunning = true;
     try {
         return await task();
     } finally {
-        gitRunActive = restartScheduled;
+        taskRunning = false;
     }
 }
 
@@ -372,10 +377,20 @@ export function sendGitRunBusy(response) {
     return response.status(409).json({ error: GIT_RUN_BUSY_MESSAGE });
 }
 
-/** Opens the gate again. A process that scheduled a restart exits, so only tests need this. */
+function holdGitGateForRestart() {
+    restartHold = true;
+    clearTimeout(restartHoldTimer);
+    restartHoldTimer = setTimeout(() => {
+        restartHold = false;
+    }, RESTART_GATE_HOLD_MS);
+    restartHoldTimer.unref?.();
+}
+
+/** Opens the gate again at once. Only tests need this; a real process exits or waits out the hold. */
 export function resetGitRunGateForTests() {
-    gitRunActive = false;
-    restartScheduled = false;
+    taskRunning = false;
+    restartHold = false;
+    clearTimeout(restartHoldTimer);
 }
 
 /**
@@ -385,7 +400,7 @@ export function resetGitRunGateForTests() {
 export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
     const exclusiveGitRun = handler => (request, response) => runExclusiveGitTask(() => handler(request, response), () => sendGitRunBusy(response));
     const scheduleGitRestart = (response, options) => {
-        restartScheduled = true;
+        holdGitGateForRestart();
         scheduleRestart(response, options);
     };
 
@@ -666,7 +681,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                 ok: true,
                 branch,
                 stashed,
-                stashRestored: stashed && !stashPopWarning,
+                stashRestored: stashed && autoStashPopper.wasRestored(),
                 stashPopWarning,
                 restarting: true,
                 message: `Switched to branch "${branch}". Restarting SillyBunny now.`,
