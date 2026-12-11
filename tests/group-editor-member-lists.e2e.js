@@ -373,7 +373,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await page.setViewportSize(viewport);
         await openCreateGroup(page, viewport.width <= 768);
         await openFixtureGroup(page, { memberCount: 2 });
-        // The popout button is a hidden transport in the sheet; the clone it makes is what the user sees.
+        // mobile-styles.css hides #groupCurrentMemberPopoutButton at narrow viewports, so trigger it from script across both viewports.
         await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
         const popout = page.locator('#groupMemberListPopout');
         await expect(popout).toBeVisible();
@@ -792,6 +792,25 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             };
         });
         expect(layout).toEqual({ inside: true, square: true, border: '0px', background: 'rgba(0, 0, 0, 0)', slotDisplay: 'contents' });
+
+        // Tab and Shift+Tab enter keyboard modality so :focus-visible matches a focused div.
+        await page.evaluate(() => {
+            const el = document.querySelector('.qa-extension-icon');
+            el.setAttribute('tabindex', '0');
+            el.focus();
+        });
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(icon).toBeFocused();
+        await icon.hover();
+        const focusShadow = await icon.evaluate(async el => {
+            await Promise.allSettled(el.getAnimations().map(animation => animation.finished));
+            return getComputedStyle(el).boxShadow;
+        });
+        expect(focusShadow).not.toBe('none');
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(icon).toHaveCSS('transition-duration', '0s');
     });
 }
 
