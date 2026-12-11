@@ -83,7 +83,7 @@ import io.github.sillybunnyteam.sillybunny.settings.RuntimeEngine
  * own button asks for that permission.
  *
  * [onInstalled] runs once the install succeeded while the activity is started, and again after a recreation in
- * that state, so it must be idempotent. [onRepair] and [onShareLogs] come from the error screen.
+ * that state, so it must be idempotent. [onRepair], [onShareLogs] and [onLeftoverFolders] come from the error screen.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -93,6 +93,7 @@ fun FirstRunScreen(
     onRepair: () -> Unit,
     onShareLogs: () -> Unit,
     modifier: Modifier = Modifier,
+    onLeftoverFolders: (() -> Unit)? = null,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -133,6 +134,7 @@ fun FirstRunScreen(
     val packageName = LocalContext.current.packageName
     val latestOnRepair by rememberUpdatedState(onRepair)
     val latestOnShareLogs by rememberUpdatedState(onShareLogs)
+    val latestOnLeftoverFolders by rememberUpdatedState(onLeftoverFolders)
     val actions = remember(controller, notificationLauncher, batteryLauncher, localNetworkLauncher, packageName) {
         object : FirstRunActions {
             override fun requestNotifications() {
@@ -180,6 +182,10 @@ fun FirstRunScreen(
             override fun shareLogs() = latestOnShareLogs()
 
             override fun repair() = latestOnRepair()
+
+            override fun openLeftoverFolders() {
+                latestOnLeftoverFolders?.invoke()
+            }
         }
     }
 
@@ -193,7 +199,7 @@ fun FirstRunScreen(
     FirstRunTheme {
         // Debug builds expose the test tags as resource IDs, so device tests can find controls with UiAutomator.
         Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = BuildConfig.DEBUG }) {
-            FirstRunContent(state, actions)
+            FirstRunContent(state, actions, canOpenLeftoverFolders = onLeftoverFolders != null)
         }
     }
 }
@@ -229,6 +235,8 @@ interface FirstRunActions {
     fun shareLogs()
 
     fun repair()
+
+    fun openLeftoverFolders()
 }
 
 /** The same colours as `MainActivity`'s theme. */
@@ -267,7 +275,11 @@ internal fun FirstRunTheme(content: @Composable () -> Unit) {
 
 /** Stateless rendering of [state]: one screen, plus the log view or the cancel confirmation on top. */
 @Composable
-internal fun FirstRunContent(state: FirstRunUiState, actions: FirstRunActions) {
+internal fun FirstRunContent(
+    state: FirstRunUiState,
+    actions: FirstRunActions,
+    canOpenLeftoverFolders: Boolean = true,
+) {
     val logs = state.logs
     if (logs != null) {
         LogScreen(logs, actions)
@@ -288,7 +300,7 @@ internal fun FirstRunContent(state: FirstRunUiState, actions: FirstRunActions) {
             FirstRunStage.WaitingForForeground -> ProgressScreen("firstrun_waiting", R.string.firstrun_waiting)
             is FirstRunStage.Installing -> InstallingScreen(stage, actions)
             FirstRunStage.Busy -> BusyScreen(actions)
-            is FirstRunStage.Failed -> FailedScreen(stage, actions)
+            is FirstRunStage.Failed -> FailedScreen(stage, actions, canOpenLeftoverFolders)
             FirstRunStage.Installed -> ProgressScreen("firstrun_installed", R.string.firstrun_installed)
         }
     }
@@ -630,7 +642,11 @@ private fun BusyScreen(actions: FirstRunActions) {
 }
 
 @Composable
-private fun FailedScreen(stage: FirstRunStage.Failed, actions: FirstRunActions) {
+private fun FailedScreen(
+    stage: FirstRunStage.Failed,
+    actions: FirstRunActions,
+    canOpenLeftoverFolders: Boolean,
+) {
     ScreenColumn("firstrun_error") {
         Title(R.string.firstrun_error_title)
         FailureMessage(stage.failure)
@@ -647,6 +663,13 @@ private fun FailedScreen(stage: FirstRunStage.Failed, actions: FirstRunActions) 
         )
         if (stage.partialCheckout) {
             SecondaryButton(R.string.firstrun_repair, "firstrun_repair", actions::repair)
+        }
+        if (stage.hasLeftoverFolders && canOpenLeftoverFolders) {
+            SecondaryButton(
+                R.string.settings_leftover_folders,
+                "firstrun_leftover_folders",
+                actions::openLeftoverFolders,
+            )
         }
     }
 }

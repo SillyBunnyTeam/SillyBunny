@@ -278,6 +278,7 @@ private fun FirstRunHost(
         onInstalled = actions.onFirstRunInstalled,
         onRepair = { coordinator.open(Overlay.REPAIR) },
         onShareLogs = share::request,
+        onLeftoverFolders = { coordinator.open(Overlay.LEFTOVERS) },
     )
 }
 

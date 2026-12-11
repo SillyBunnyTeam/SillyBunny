@@ -54,6 +54,7 @@ class FirstRunEntryTest {
     private var installedCalls = 0
     private var repairCalls = 0
     private var shareCalls = 0
+    private var leftoverCalls = 0
 
     @Before
     fun setUp() {
@@ -74,6 +75,7 @@ class FirstRunEntryTest {
                     onInstalled = { installedCalls++ },
                     onRepair = { repairCalls++ },
                     onShareLogs = { shareCalls++ },
+                    onLeftoverFolders = { leftoverCalls++ },
                 )
             }
         }
@@ -297,13 +299,16 @@ class FirstRunEntryTest {
     }
 
     @Test
-    fun repairAndShareReachTheCaller() {
+    fun repairLeftoversAndShareReachTheCaller() {
         fixture.writePartialCheckout()
+        java.io.File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").mkdirs()
         start()
         compose.onNodeWithTag("firstrun_error_interrupted").assertExists()
         tap("firstrun_repair")
+        tap("firstrun_leftover_folders")
         tap("firstrun_share_logs")
         assertEquals(1, repairCalls)
+        assertEquals(1, leftoverCalls)
         assertEquals(1, shareCalls)
         assertEquals(0, installedCalls)
     }

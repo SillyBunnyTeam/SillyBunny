@@ -54,8 +54,19 @@ class FirstRunScreensTest {
         compose.onNodeWithTag(tag).performScrollTo().performClick()
     }
 
-    private fun failed(failure: FirstRunFailure, partial: Boolean = false, lines: List<String> = emptyList()) =
-        FirstRunUiState(stage = FirstRunStage.Failed(failure, lines, partialCheckout = partial))
+    private fun failed(
+        failure: FirstRunFailure,
+        partial: Boolean = false,
+        leftovers: Boolean = false,
+        lines: List<String> = emptyList(),
+    ) = FirstRunUiState(
+        stage = FirstRunStage.Failed(
+            failure,
+            lines,
+            partialCheckout = partial,
+            hasLeftoverFolders = leftovers,
+        ),
+    )
 
     @Test
     fun waitingStagesShowAProgressScreen() {
@@ -240,22 +251,32 @@ class FirstRunScreensTest {
             exists("firstrun_share_logs")
             exists("firstrun_logs_warning")
             absent("firstrun_repair")
+            absent("firstrun_leftover_folders")
             absent("firstrun_error_lines")
         }
     }
 
     @Test
     fun theErrorScreenActionsAndRepairOnlyForAPartialCheckout() {
-        show(failed(FirstRunFailure.Install(128), partial = true, lines = listOf("fatal: early EOF")))
+        show(
+            failed(
+                FirstRunFailure.Install(128),
+                partial = true,
+                leftovers = true,
+                lines = listOf("fatal: early EOF"),
+            ),
+        )
         exists("firstrun_error_lines")
         tap("firstrun_retry")
         tap("firstrun_view_logs")
         tap("firstrun_share_logs")
         tap("firstrun_repair")
-        assertEquals(listOf("retry", "openLogs", "shareLogs", "repair"), actions.calls)
+        tap("firstrun_leftover_folders")
+        assertEquals(listOf("retry", "openLogs", "shareLogs", "repair", "openLeftoverFolders"), actions.calls)
 
-        update(failed(FirstRunFailure.Install(128), partial = false))
+        update(failed(FirstRunFailure.Install(128), partial = false, leftovers = false))
         absent("firstrun_repair")
+        absent("firstrun_leftover_folders")
     }
 
     @Test
@@ -378,6 +399,10 @@ class FirstRunScreensTest {
 
         override fun repair() {
             calls += "repair"
+        }
+
+        override fun openLeftoverFolders() {
+            calls += "openLeftoverFolders"
         }
     }
 }
