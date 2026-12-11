@@ -41,6 +41,7 @@ import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCapt
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
+import { readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
 
 /**
  * Placeholder description, used where a section has no copy of its own.
@@ -1297,7 +1298,11 @@ function openNamedDrawer(scope, label) {
         return null;
     }
 
-    for (const drawer of scope.querySelectorAll('.inline-drawer')) {
+    // An extension that appends its drawer straight to the settings column makes the section the drawer itself.
+    for (const drawer of [scope, ...scope.querySelectorAll('.inline-drawer')]) {
+        if (!drawer.matches('.inline-drawer')) {
+            continue;
+        }
         const title = readDrawerTitle(drawer);
         if (title !== wanted) {
             continue;
@@ -1412,36 +1417,6 @@ function boxCardBody(body) {
     }
 
     return boxed;
-}
-
-/**
- * The title a drawer's toggle displays, read the way the row builder read it.
- *
- * The two have to agree, because the row's label is what the detail page matches against. A help
- * marker the toggle carries is not part of the name, so the text of a link is left out.
- *
- * @param {HTMLElement} drawer
- * @returns {string}
- */
-function readDrawerTitle(drawer) {
-    const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
-    const title = toggle?.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span') ?? toggle;
-    if (!(title instanceof HTMLElement)) {
-        return '';
-    }
-
-    let text = '';
-    for (const node of title.childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            text += node.nodeValue ?? '';
-            continue;
-        }
-        if (node instanceof HTMLElement && node.closest('a') === null) {
-            text += node.textContent ?? '';
-        }
-    }
-
-    return text.replace(/\s+/g, ' ').trim();
 }
 
 /**

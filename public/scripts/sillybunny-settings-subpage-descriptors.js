@@ -352,11 +352,6 @@ function collectExtensionRows(body) {
 /**
  * Reads the title an extension gave its own container.
  *
- * The title is the text of the drawer's toggle, and specifically of the element the extension used
- * to say its name. The rest of the toggle is icon glyphs and, in some cases, a help marker the
- * extension appends. Falls back to the toggle's own text when the extension used none of the usual
- * elements, and returns an empty string rather than a paragraph when there is no drawer at all.
- *
  * @param {HTMLElement} container
  * @returns {string}
  */
@@ -364,15 +359,35 @@ function readExtensionLabel(container) {
     const drawer = container.classList.contains('inline-drawer')
         ? container
         : container.querySelector('.inline-drawer');
-    const toggle = drawer?.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
+
+    return drawer instanceof HTMLElement ? readDrawerTitle(drawer) : '';
+}
+
+/**
+ * The title a drawer's toggle displays.
+ *
+ * The title is the text of the element the extension used to say its name. The rest of the toggle
+ * is icon glyphs, a note the extension may add beside the name, and in some cases a help marker.
+ * A bold or heading element wins over a wrapper: an extension that groups its name and its note
+ * in one `span` or `div` has the name in the bold element inside it, and the wrapper's text would
+ * join the two. Falls back to the wrapper, then to the toggle's own text, and returns an empty
+ * string rather than a paragraph when there is no toggle at all.
+ *
+ * The row label and the detail page match on this one reader, so they cannot disagree.
+ *
+ * @param {HTMLElement} drawer
+ * @returns {string}
+ */
+export function readDrawerTitle(drawer) {
+    const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
     if (!(toggle instanceof HTMLElement)) {
         return '';
     }
 
-    const title = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
-    const source = title instanceof HTMLElement ? title : toggle;
+    const wrapper = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
+    const named = wrapper?.matches('b, h3, h4') ? wrapper : (wrapper ?? toggle).querySelector('b, strong, h3, h4');
 
-    return readOwnText(source);
+    return readOwnText(named ?? wrapper ?? toggle);
 }
 
 /**

@@ -139,6 +139,30 @@ describe('Extensions list groups', () => {
         expect(host.querySelector('[data-sb-subpage-group="user"]')).toBeNull();
     });
 
+    test('labels a row with the title alone when the toggle also holds a note, whatever element wraps the title', () => {
+        const toggle = inner => `<button class="inline-drawer-toggle inline-drawer-header">${inner}<div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div></button>`;
+        const wrapped = (id, header) => `<div id="${id}" class="extension_container"><div class="inline-drawer">${header}<div class="inline-drawer-content"><input type="checkbox"></div></div></div>`;
+        document.body.innerHTML = `<div id="panel"><div id="rm_extensions_block"><div class="extensions_block"><div id="extensions_settings">
+            ${wrapped('span-strong', toggle('<span class="summary-copy"><strong>Span Strong Title</strong><span class="note">Test and troubleshoot</span></span>'))}
+            ${wrapped('div-b', toggle('<div><b>Div Bold Title</b><small>a short description</small></div>'))}
+            ${wrapped('bare-strong', toggle('<strong>Bare Strong Title</strong>'))}
+            ${wrapped('upstream-b', toggle('<b data-i18n="Upstream Title">Upstream Title</b>'))}
+            ${wrapped('help-link', toggle('<b>Help Title <a href="#help"><i class="fa-solid fa-circle-question"></i>?</a></b>'))}
+            ${wrapped('font-header', toggle('<div class="flex-container flexFlowColumn"><b><span data-i18n="Font Settings">Font Settings</span></b><small data-i18n="Application font styling.">Application font styling.</small></div>'))}
+        </div></div></div></div>`;
+
+        const { rows } = buildExtensionsSubpage(document.getElementById('panel'));
+
+        expect(Object.fromEntries(rows.map(row => [row.id, row.label]))).toEqual({
+            'span-strong': 'Span Strong Title',
+            'div-b': 'Div Bold Title',
+            'bare-strong': 'Bare Strong Title',
+            'upstream-b': 'Upstream Title',
+            'help-link': 'Help Title',
+            'font-header': 'Font Settings',
+        });
+    });
+
     test('hides a group while none of its rows has a section to show', () => {
         const panel = buildPanel();
         const { host, stack } = mountStack(buildExtensionsSubpage(panel).rows);

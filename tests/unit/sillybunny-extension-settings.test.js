@@ -502,6 +502,49 @@ describe('third-party extension settings', () => {
         for (const id of ['bpt-settings', 'ChatCompletionTabs-container', 'qig-settings', 'qa-third-party']) expect(isBuiltInExtensionContainer(id)).toBe(false);
     });
 
+    test('opening a row opens the drawer of the extension, also when the container is the drawer and its content starts closed', async () => {
+        const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
+        const extDom = DEFAULT_TABS_DOM.replace(
+            '<div id="extensions_settings"></div>',
+            `<div id="extensions_settings">
+                <div id="qa-drawer-container" class="inline-drawer">
+                    <div class="inline-drawer-toggle inline-drawer-header"><b>QA Drawer Container</b></div>
+                    <div class="inline-drawer-content" style="display:none"><label class="checkbox_label" for="qa_dc_on"><input id="qa_dc_on" type="checkbox"><span>On</span></label></div>
+                </div>
+                <div id="qa-joined-container" class="extension_container">
+                    <div class="inline-drawer">
+                        <button class="inline-drawer-toggle inline-drawer-header"><span class="summary-copy"><strong>QA Joined Title</strong><span class="note">A note</span></span></button>
+                        <div class="inline-drawer-content" style="display:none"><label class="checkbox_label" for="qa_j_on"><input id="qa_j_on" type="checkbox"><span>On</span></label></div>
+                    </div>
+                </div>
+            </div>`,
+        );
+
+        const loaded = await importTabsModule({ dom: extDom });
+        try {
+            loaded.shell.openTab('right', 'extensions');
+            await loaded.flush();
+
+            for (const [rowId, drawerSelector, contentSelector] of [
+                ['qa-drawer-container', '#qa-drawer-container', '#qa-drawer-container > .inline-drawer-content'],
+                ['qa-joined-container', '#qa-joined-container > .inline-drawer', '#qa-joined-container .inline-drawer-content'],
+            ]) {
+                const row = document.querySelector(`[data-sb-subpage-row="${rowId}"]`);
+                expect(row).not.toBeNull();
+                row.click();
+                await loaded.flush();
+
+                expect(document.querySelector(drawerSelector).dataset.sbDetailOpened).toBe('true');
+                expect(document.querySelector(contentSelector).style.display).toBe('block');
+
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+        } finally {
+            loaded.cleanup();
+        }
+    });
+
     test('opening a built-in extension detail normalizes its markup while opening a third-party extension leaves its markup untouched', async () => {
         const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
         const extDom = DEFAULT_TABS_DOM.replace(
