@@ -422,3 +422,141 @@ describe('classic scrollbars', () => {
         expect(records).toHaveLength(1);
     });
 });
+
+describe('settings rows inventory guard', () => {
+    const allowlist = JSON.parse(
+        readFileSync(path.join(repoRoot, 'tests', 'fixtures', 'settings-rows-allowlist.json'), 'utf8'),
+    );
+    const controlSelector = 'input, select, textarea, button, .menu_button, toolcool-color-picker';
+    let previousCSS;
+
+    beforeAll(() => {
+        previousCSS = globalThis.CSS;
+        globalThis.CSS = { ...previousCSS, escape: value => String(value) };
+    });
+
+    afterAll(() => {
+        globalThis.CSS = previousCSS;
+    });
+
+    function splitWithOriginal() {
+        const page = new DOMParser().parseFromString(indexHtml, 'text/html');
+        const block = document.adoptNode(page.getElementById('user-settings-block'));
+        const originalContent = document.createElement('div');
+        originalContent.append(...block.childNodes);
+        return { originalContent, split: splitUserSettingsContent(originalContent) };
+    }
+
+    function describeControl(element) {
+        const tag = element.tagName.toLowerCase();
+        const id = element.id ? `#${element.id}` : '';
+        const name = element.getAttribute('name') ? `[name="${element.getAttribute('name')}"]` : '';
+        return `${tag}${id}${name}`;
+    }
+
+    function matchesAllowlist(control, root, entries) {
+        for (const entry of entries) {
+            for (const container of root.querySelectorAll(entry.selector)) {
+                if (container === control || container.contains(control)) {
+                    return entry.selector;
+                }
+            }
+        }
+        return null;
+    }
+
+    test.each(['appearance', 'interface', 'messages'])('every control in %s sits in an ordered group or the allow-list, with no stale allow-list entries', (tab) => {
+        const { split } = splitWithOriginal();
+        const root = split[tab];
+        const order = SB_SETTINGS_SECTION_ORDER[tab];
+        const orderedRoots = [];
+        for (const entry of order.entries) {
+            const target = entry.section
+                ? root.querySelector(entry.section)
+                : (entry.id ? root.querySelector(`.sb-settings-category[data-sb-category="${entry.id}"]`) : null);
+            if (target) orderedRoots.push(target);
+        }
+
+        const tabAllowlist = allowlist.tabs[tab] ?? [];
+        const matchedAllowlistSelectors = new Set();
+        const unmapped = [];
+
+        for (const control of root.querySelectorAll(controlSelector)) {
+            if (orderedRoots.some(ordered => ordered.contains(control))) {
+                continue;
+            }
+            const allowedSelector = matchesAllowlist(control, root, tabAllowlist);
+            if (allowedSelector) {
+                matchedAllowlistSelectors.add(allowedSelector);
+            } else {
+                unmapped.push(describeControl(control));
+            }
+        }
+
+        expect(unmapped).toEqual([]);
+        const staleAllowlist = tabAllowlist
+            .map(entry => entry.selector)
+            .filter(selector => !matchedAllowlistSelectors.has(selector));
+        expect(staleAllowlist).toEqual([]);
+    });
+
+    test('leftover controls in #user-settings-block after split match the allow-list with no stale entries', () => {
+        const { originalContent } = splitWithOriginal();
+        const matched = new Set();
+        const unexpected = [];
+
+        for (const control of originalContent.querySelectorAll(controlSelector)) {
+            const allowedSelector = matchesAllowlist(control, originalContent, allowlist.leftoverInUserSettingsBlock);
+            if (allowedSelector) {
+                matched.add(allowedSelector);
+            } else {
+                unexpected.push(describeControl(control));
+            }
+        }
+
+        expect(unexpected).toEqual([]);
+        const stale = allowlist.leftoverInUserSettingsBlock
+            .map(entry => entry.selector)
+            .filter(selector => !matched.has(selector));
+        expect(stale).toEqual([]);
+    });
+
+    test('every rows selector in SB_SETTINGS_SECTION_ORDER resolves statically or is allow-listed as runtime-built', () => {
+        const { split } = splitWithOriginal();
+        const runtimeByKey = new Map(
+            allowlist.runtimeBuiltRows.map(entry => [`${entry.tab}:${entry.entryId}:${entry.selector}`, entry]),
+        );
+        const matchedRuntimeKeys = new Set();
+        const unresolved = [];
+
+        for (const tab of ['appearance', 'interface', 'messages']) {
+            const root = split[tab];
+            for (const entry of SB_SETTINGS_SECTION_ORDER[tab].entries) {
+                if (!Array.isArray(entry.rows)) continue;
+                const categoryRoot = entry.id
+                    ? root.querySelector(`.sb-settings-category[data-sb-category="${entry.id}"]`)
+                    : null;
+                const lookupRoot = categoryRoot ?? root;
+                for (const selector of entry.rows) {
+                    const key = `${tab}:${entry.id}:${selector}`;
+                    const resolved = lookupRoot.querySelector(selector);
+                    if (resolved) {
+                        if (runtimeByKey.has(key)) {
+                            unresolved.push(`stale runtimeBuiltRows entry (now exists in static markup): ${key}`);
+                        }
+                        continue;
+                    }
+                    if (runtimeByKey.has(key)) {
+                        matchedRuntimeKeys.add(key);
+                    } else {
+                        unresolved.push(key);
+                    }
+                }
+            }
+        }
+
+        expect(unresolved).toEqual([]);
+        const staleRuntime = [...runtimeByKey.keys()].filter(key => !matchedRuntimeKeys.has(key));
+        expect(staleRuntime).toEqual([]);
+    });
+});

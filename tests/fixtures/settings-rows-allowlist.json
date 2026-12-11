@@ -1,0 +1,54 @@
+{
+    "tabs": {
+        "appearance": [
+            {
+                "selector": "#UI-presets-block",
+                "reason": "Adopted at runtime by public/scripts/sillybunny-appearance.js into [data-sb-category=\"ui-theme\"] and [data-sb-category=\"custom-accent\"]."
+            },
+            {
+                "selector": "#background-blur-block",
+                "reason": "Moved at runtime by public/scripts/sillybunny-tabs/backend-panels.js into #sb-background-settings-section."
+            },
+            {
+                "selector": "#background-opacity-block",
+                "reason": "Moved at runtime by public/scripts/sillybunny-tabs/backend-panels.js into #sb-background-settings-section."
+            },
+            {
+                "selector": "#CustomCSS-block",
+                "reason": "Moved at runtime by public/scripts/sillybunny-appearance.js into the Custom CSS Window trigger."
+            },
+            {
+                "selector": "#GoogleFont-block",
+                "reason": "Moved at runtime by public/scripts/sillybunny-appearance.js into [data-sb-category=\"font\"]."
+            },
+            {
+                "selector": "#enableZenSliders",
+                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in visual-toggles."
+            },
+            {
+                "selector": "#enableLabMode",
+                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in visual-toggles."
+            },
+            {
+                "selector": "#bogus_folders",
+                "reason": "Intentionally hidden (.displayNone) upstream checkbox."
+            }
+        ],
+        "interface": [],
+        "messages": []
+    },
+    "leftoverInUserSettingsBlock": [
+        {
+            "selector": "#settingsSearch",
+            "reason": "Upstream settings search input replaced by SillyBunny sidebar search (#sb-settings-search-input)."
+        }
+    ],
+    "runtimeBuiltRows": [
+        {
+            "tab": "appearance",
+            "entryId": "visual-toggles",
+            "selector": "#sb-slider-mode",
+            "reason": "Built at runtime in public/scripts/sillybunny-appearance.js to replace #enableZenSliders and #enableLabMode."
+        }
+    ]
+}
