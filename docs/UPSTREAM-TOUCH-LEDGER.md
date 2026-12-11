@@ -837,10 +837,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat lifecycle and mobile shell. |
 | Divergence reason | The Start new chat menu already flushes saves and clears the chat, so the group branch creator must not run a second navigation-save guard that can abort and repaint the chat. New group branches need fresh integrity metadata, a member greeting before the first save, and a greeting action beside Speak Now. |
 | Target seam | `none yet`: group chat branch creation lives in the upstream-origin chat modules. |
-| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `getGroupGreetingMember` emits `CHARACTER_FIRST_MESSAGE_SELECTED` for each member in turn, an empty one too, until one has text; a non-empty `output` goes through the AI-output regex and replaces the text and the first swipe. The greeting is dropped when the group or chat changed during the event. Add New Greeting emits too. |
-| Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
+| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `getGroupGreetingMember` emits `CHARACTER_FIRST_MESSAGE_SELECTED` for each member in turn, an empty one too, until one has text; a non-empty `output` goes through the AI-output regex and replaces the text and the first swipe. When the group or chat changes during the event, the greeting loop and fresh-chat load abort without saving. Add New Greeting emits too. |
+| Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload, stale-load abort and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
 | Validation | 2026-12-11: `tests/group-chat-greetings-qol.test.js`, root and `tests/` lint, unit suite. |
-| Rollback path | Revert the state-based fresh-chat detection, the option plumbing and the `newlyCreated` load hint to restore the earlier `createNewGroupChat(groupId)` path. |
+| Rollback path | Revert the state-based fresh-chat detection, option plumbing, `newlyCreated` hint and `applyFirstMessageSelectedEvent` greeting event path to restore the earlier `createNewGroupChat(groupId)` flow. |
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | Bugfix integrator. |
 
@@ -1021,7 +1021,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
 | Validation | Unit tests for script identity and frontend assets, the status-page and mobile Characters e2e cases, frontend budgets, browser smoke at desktop and mobile widths. No date recorded. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-06, stylesheet cache-key bumps (Paper Texture rules removed). |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams` (stylesheet cache-key bumps). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Custom CSS block heading for extensions
@@ -2498,14 +2498,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/group-chats.js` [`runGroupMemberCommand`; `saveDraft`; `reconcileEditorDraft`; `updateGroupAvatar`]; `public/scripts/slash-commands.js` [`performGroupMemberAction`; the `runGroupMemberCommand` import] |
+| File | `public/scripts/group-chats.js` [`runGroupMemberCommand`; `enqueueGroupEditSave`; `saveDraft`; `reconcileEditorDraft`; `updateGroupAvatar`]; `public/scripts/slash-commands.js` [`performGroupMemberAction`; the `runGroupMemberCommand` import] |
 | Area | The `/member-up`, `/member-down`, `/member-remove`, `/member-enable` and `/member-disable` commands. |
 | Divergence reason | Upstream commands change the selected group and save it. The editor of this fork keeps an explicit-save draft, so a command through the editor changed only the draft, nothing after a list click, and another group's draft after a group switch. Scripts and extensions rely on the saved change. |
 | Target seam | `none yet`: the commands call the member helpers of `group-chats.js`. |
-| Adapter shape | `performGroupMemberAction` sends `up`, `down`, `remove`, `enable` and `disable` to `runGroupMemberCommand`; `view` keeps `runGroupMemberActionByChid`. The command acts on `selected_group`, changes the live group with `moveGroupMember` or `applyMemberAction`, waits for an editor Save in flight, lets an editor that owns the group adopt the change through `reconcileEditorDraft` before it saves with `editGroup(id, true, false)`, updates the list avatar (the preview only when the editor shows the group without a draft) and emits `GROUP_UPDATED`. `reconcileEditorDraft` merges `members` and `disabled_members` as one unit. |
+| Adapter shape | `performGroupMemberAction` sends `up`, `down`, `remove`, `enable` and `disable` to `runGroupMemberCommand`; `view` keeps `runGroupMemberActionByChid`. The command queues behind `enqueueGroupEditSave` alongside `saveDraft`, mutates `selected_group` via `moveGroupMember` or `applyMemberAction`, lets an owning editor adopt via `reconcileEditorDraft`, saves with `editGroup(id, true, false)` (rolling back memory and draft on error), updates the list avatar and emits `GROUP_UPDATED`. `reconcileEditorDraft` merges `members`, `disabled_members` and `member_models` as one unit. |
 | Protecting tests | `tests/group-member-draft-ownership.test.js` (list click, editor-owned group, cross-group, event); `tests/group-editor-member-lists.e2e.js` (a saved reorder after a list click). |
 | Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/group-editor-member-lists.e2e.js`, LALib `/memberpos` in a throwaway server. |
-| Rollback path | Remove `runGroupMemberCommand` and the branch in `performGroupMemberAction`, which then sends every action to `runGroupMemberActionByChid`. Scripts that call these commands then change only the editor draft again. |
+| Rollback path | Remove `runGroupMemberCommand`, `enqueueGroupEditSave`, the `ROSTER_KEYS` roster grouping (`member_models` included) and the branch in `performGroupMemberAction`, which then sends every action to `runGroupMemberActionByChid`. Scripts that call these commands then change only the editor draft again. |
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
@@ -2524,18 +2524,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
-### `public/script.js` - drawer toggle on an extension's Extensions page
+### `public/script.js`, `public/scripts/a11y.js` and `public/scripts/keyboard.js` - drawer toggle on an extension's Extensions page
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`.inline-drawer-toggle` click handler: an early return for a drawer with `data-sb-detail-opened="true"`] |
+| File | `public/script.js` [`.inline-drawer-toggle` click handler: an early return for a drawer with `data-sb-detail-opened="true"`]; `public/scripts/a11y.js` [`buttonSelectors` and `PROSE_BUTTON_SELECTOR`: exclude `[data-sb-detail-header="controls"]`]; `public/scripts/keyboard.js` [`interactableSelectors` and `proseCoreSelectors`: exclude `[data-sb-detail-header="controls"]`] |
 | Area | The drawer of an extension that the Extensions page shows as a page. |
-| Divergence reason | The Extensions page keeps the body of such a drawer open and hides its toggle. An extension can keep a control in the drawer header, and a click on it reaches the upstream delegated handler, which closed the body and left an empty page. |
-| Target seam | `openNamedDrawer` and `hideDrawerHeader` in `public/scripts/sillybunny-settings-presentation.js` set the attribute and keep the header. |
-| Adapter shape | The handler returns before it toggles when the clicked toggle's drawer has `data-sb-detail-opened="true"`. A `SillyBunny:` comment marks the line. The rest of the handler, with its other fork edits, is unchanged. |
-| Protecting tests | `tests/extension-settings-rows.e2e.js` (a click on a header button, and on the bare header, leaves the card open at 1440 and 390 px); `tests/unit/sillybunny-extension-settings.test.js` (the header keeps its control). |
-| Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/extension-settings-rows.e2e.js`, a throwaway server with a header button that does not stop the click. |
-| Rollback path | Remove the early return. A header control that does not stop the click then closes the card on its page again. |
+| Divergence reason | The Extensions page keeps the body of such a drawer open and hides its toggle. A third-party extension can keep a control in the drawer header: clicks must not close the body, and the kept wrapper must not stay a nested `role="button"` or dead Tab stop. |
+| Target seam | `openNamedDrawer` and `hideDrawerHeader` in `public/scripts/sillybunny-settings-presentation.js` set the attributes, strip outer button semantics and keep the header. |
+| Adapter shape | The `script.js` handler returns before toggling when the clicked toggle's drawer has `data-sb-detail-opened="true"`. `a11y.js` and `keyboard.js` exclude `[data-sb-detail-header="controls"]` from `.inline-drawer-toggle` so kept headers do not regain `role="button"` or `tabindex="0"`. Each modified block carries a `SillyBunny:` comment. |
+| Protecting tests | `tests/extension-settings-rows.e2e.js` (header button stays interactive, bare header has no button role or Tab stop, card stays open at 1440 and 390 px); `tests/unit/sillybunny-extension-settings.test.js` (header keeps third-party controls and hides built-in Summarize). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/extension-settings-rows.e2e.js` at 1440x900 and 390x844. |
+| Rollback path | Remove the early return in `script.js` and the `[data-sb-detail-header="controls"]` exclusions in `a11y.js` and `keyboard.js`. Header controls that do not stop clicks then close the card again, and kept headers regain outer button semantics. |
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
@@ -3151,7 +3151,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/picture-overlays.e2e.js`; `tests/audit/picture-overlay-fixtures.e2e.js`; `tests/unit/sillybunny-popup-frame.test.js`; `tests/side-panel-adapters.e2e.js`; `tests/side-panel-engine.e2e.js`; `tests/popup-scroll.e2e.js`. |
 | Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, `frontend-performance.e2e.js`, related e2e specs, audit of `panel.moving.*`, `dialog.own-frame.*` and the summary, group members and Quick Reply popouts. |
 | Rollback path | Restore upstream's two `dragClose` templates and the Close handler in `script.js`. Remove the zoomed avatar, focus reveal and opaque `.draggable` rules in `style.css`, the `popup.css` sheet rules, the Gallery background change, the Expressions wrapper box and the summary restore label rule. |
-| Last reviewed | 2026-11-17, UI polish sweep (task 9.3a). |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams` (group toolbar slot note). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/expressions/index.js` - sprites in the Echo, Whisper and Ripple picture slot
