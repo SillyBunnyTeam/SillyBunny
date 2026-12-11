@@ -193,6 +193,35 @@ describe('group member commands act on the selected group and save it', () => {
         expect(sandbox.mocks.groupEditor.rebaseGroupEditor).not.toHaveBeenCalled();
     });
 
+    // `/member-add` is upstream's own callback: it pushes the member and calls saveGroupChat(selected_group, true), whose group
+    // save is debounced, so the save lands shortly after the call.
+    test.each([
+        ['a group opened from the list', async (sandbox) => {
+            await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+        }],
+        ['a group that the editor owns', async (sandbox) => {
+            sandbox.mocks.groupEditor.isGroupEditorOwner.mockImplementation(id => String(id) === 'group-1');
+            await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
+            sandbox.groupChats.select_group_chats('group-1', false);
+        }],
+        ['the selected group while the editor holds another one', async (sandbox) => {
+            sandbox.mocks.groupEditor.isGroupEditorOwner.mockImplementation(id => String(id) === 'group-1');
+            sandbox.groupChats.select_group_chats('group-1', false);
+            await sandbox.groupChats.openGroupById('group-2', { switchMenu: false });
+        }],
+    ])('a member that /member-add pushes is saved for %s', async (_name, open) => {
+        const sandbox = await setup();
+        await open(sandbox);
+        const group = sandbox.groupChats.groups.find(candidate => candidate.id === sandbox.groupChats.selected_group);
+
+        group.members.push('dave.png');
+        await sandbox.groupChats.saveGroupChat(sandbox.groupChats.selected_group, true);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+
+        expect(editBodies(sandbox).at(-1)).toMatchObject({ id: group.id, members: ['alice.png', 'bob.png', 'carol.png', 'dave.png'] });
+        expect(editBodies(sandbox).every(body => body.id === group.id)).toBe(true);
+    });
+
     test('tells listeners that the group was updated', async () => {
         const sandbox = await setup();
         await sandbox.groupChats.openGroupById('group-1', { switchMenu: false });
