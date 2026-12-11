@@ -77,7 +77,7 @@ async function renderComposer(page, width, { isIOS = false } = {}) {
         let connection_made = false;
         let retry_delay = 500;
         const isIOSFocusSensitiveBrowser = ${JSON.stringify(isIOS)};
-        const avoidsAutoTextFocus = () => false;
+        const isCoarseTouchDevice = () => false;
         const resolveGenerationUiLockState = () => ({ shouldShowStopButton: false, shouldHideSwipeButtons: false, bodyGeneratingValue: null });
         const hideStopButton = () => document.getElementById('send_form').classList.remove('sb-generating-controls');
         const showSwipeButtons = () => {};

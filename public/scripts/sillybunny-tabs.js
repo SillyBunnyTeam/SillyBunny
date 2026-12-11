@@ -39,7 +39,7 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -2152,7 +2152,7 @@ function setPullToReload(enabled, { persist = true } = {}) {
     if (persist) {
         safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbState.pullToReload));
     }
-    if (sbState.pullToReload && !pullToReloadRequested && avoidsAutoTextFocus()) {
+    if (sbState.pullToReload && !pullToReloadRequested && isCoarseTouchDevice()) {
         pullToReloadRequested = true;
         const load = () => import('./sillybunny-pull-to-reload.js').then(({ initPullToReload }) => initPullToReload()).catch(error => {
             pullToReloadRequested = false;

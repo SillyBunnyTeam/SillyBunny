@@ -10,7 +10,7 @@
  *   a layer is open, and Back pops it.
  */
 
-import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 
 export const BACK_SENTINEL_KEY = 'sbBackSentinel';
 
@@ -242,7 +242,7 @@ export function createBrowserBackHost({
     doc = win?.document ?? null,
     requestSync = () => {},
 } = {}) {
-    if (!win || !doc || !avoidsAutoTextFocus(win)) {
+    if (!win || !doc || !isCoarseTouchDevice(win)) {
         return null;
     }
     if (typeof win.CloseWatcher === 'function') {

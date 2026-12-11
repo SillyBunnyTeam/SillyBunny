@@ -8,6 +8,7 @@ import {
     focusAutoTarget,
     focusForTyping,
     focusOnlyTextEntry,
+    isCoarseTouchDevice,
     isTextEntryElement,
     resolveAutoFocusTarget,
     shouldSkipAutoFocus,
@@ -16,13 +17,25 @@ import {
 } from '../../public/scripts/sillybunny-editor/touch-focus.js';
 
 function fakeWindow({ coarse = false, fine = !coarse, hover = !coarse, maxTouchPoints = coarse ? 5 : 0 } = {}) {
+    const listeners = new Map();
     return {
+        document,
         navigator: { maxTouchPoints },
         matchMedia(query) {
             if (query === COARSE_POINTER_QUERY) return { matches: coarse };
             if (query === '(pointer: fine)') return { matches: fine };
             if (query === '(hover: hover)') return { matches: hover };
             return { matches: false };
+        },
+        addEventListener(type, handler) {
+            const list = listeners.get(type) ?? [];
+            list.push(handler);
+            listeners.set(type, list);
+        },
+        emit(type, event) {
+            for (const handler of listeners.get(type) ?? []) {
+                handler(event);
+            }
         },
     };
 }
@@ -52,6 +65,69 @@ describe('avoidsAutoTextFocus', () => {
 
     test('returns false when window is unavailable', () => {
         expect(avoidsAutoTextFocus(null)).toBe(false);
+        expect(isCoarseTouchDevice(null)).toBe(false);
+    });
+
+    test('unlocks auto-focus after a trusted physical key press on a touch device and reverts on touch', () => {
+        const win = fakeWindow({ coarse: true });
+        expect(isCoarseTouchDevice(win)).toBe(true);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        expect(isCoarseTouchDevice(win)).toBe(true);
+
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'mouse' });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'pen' });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('touchstart', { isTrusted: true, changedTouches: [{ touchType: 'stylus' }] });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'touch' });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+        expect(isCoarseTouchDevice(win)).toBe(true);
+
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'Tab', code: 'Tab', keyCode: 9, target: document.body });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('touchstart', { isTrusted: true, changedTouches: [{ touchType: 'direct' }] });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('ignores untrusted, IME, empty-code, hardware media, and soft-keyboard edit keys inside text inputs', () => {
+        const win = fakeWindow({ coarse: true });
+        const input = document.createElement('textarea');
+        document.body.append(input);
+        input.focus();
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        const ignoredEvents = [
+            { isTrusted: false, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body },
+            { isTrusted: true, isComposing: true, key: 'a', code: 'KeyA', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'Process', code: 'KeyA', keyCode: 229, target: input },
+            { isTrusted: true, isComposing: false, key: 'Unidentified', code: '', keyCode: 229, target: input },
+            { isTrusted: true, isComposing: false, key: 'a', code: '', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'a', code: 'Unidentified', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'AudioVolumeUp', code: 'AudioVolumeUp', keyCode: 175, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'AudioVolumeUp', code: 'VolumeUp', keyCode: 175, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'GoBack', code: 'Escape', keyCode: 4, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'Enter', code: 'Enter', keyCode: 13, target: input },
+            { isTrusted: true, isComposing: false, key: 'Backspace', code: 'Backspace', keyCode: 8, target: input },
+            { isTrusted: true, isComposing: false, key: 'Delete', code: 'Delete', keyCode: 46, target: input },
+        ];
+        for (const event of ignoredEvents) {
+            win.emit('keydown', event);
+            expect(avoidsAutoTextFocus(win)).toBe(true);
+        }
+
+        const button = document.createElement('button');
+        document.body.append(button);
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'Enter', code: 'Enter', keyCode: 13, target: button });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+
+        win.emit('pointerdown', { isTrusted: false, pointerType: 'touch' });
+        win.emit('touchstart', { isTrusted: false });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
     });
 });
 

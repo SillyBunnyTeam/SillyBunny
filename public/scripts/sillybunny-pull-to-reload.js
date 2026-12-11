@@ -12,7 +12,7 @@
  */
 
 import { resolveTopmostBackTarget } from './sillybunny-android-bridge.js';
-import { avoidsAutoTextFocus, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
 import { haptic } from './sillybunny-haptics.js';
 import { prefersReducedMotion } from './sillybunny-motion.js';
 
@@ -464,7 +464,7 @@ export function initPullToReload({
     schedule = callback => win.requestAnimationFrame(callback),
     unschedule = handle => win.cancelAnimationFrame(handle),
 } = {}) {
-    if (!win || !doc || !avoidsAutoTextFocus(win)) {
+    if (!win || !doc || !isCoarseTouchDevice(win)) {
         return null;
     }
     if (activeInstance && win === globalThis.window) {

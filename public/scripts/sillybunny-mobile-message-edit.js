@@ -5,7 +5,7 @@
  */
 
 import { BOTTOM_BAR_COMPACT_QUERY } from './sillybunny-editor/breakpoints.js';
-import { avoidsAutoTextFocus } from './sillybunny-editor/touch-focus.js';
+import { isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { getViewportSnapshot, subscribeViewport } from './viewport-coordinator.js';
 
 export const ROLEPLAY_EDIT_ATTR = 'data-sb-message-editing';
@@ -51,7 +51,7 @@ export function isMobileEditViewport(win = globalThis.window, doc = globalThis.d
  * @returns {boolean}
  */
 export function shouldFrameInlineMessageEditor(win = globalThis.window, doc = globalThis.document) {
-    return isMobileEditViewport(win, doc) || avoidsAutoTextFocus(win);
+    return isMobileEditViewport(win, doc) || isCoarseTouchDevice(win);
 }
 
 /**
