@@ -65,7 +65,10 @@ class RuntimePaths(
     fun brokenCheckout(timestamp: String): File = File(filesDir, "SillyBunny.broken-$timestamp")
 
     companion object {
-        /** The checkout path from [filesDir] alone, for callers that have no native library directory (tests have none). */
+        /**
+         * The checkout path from [filesDir] alone. The update store, which the package-replaced receiver also
+         * runs, needs only this path and must not depend on `nativeLibraryDir`.
+         */
         fun checkoutIn(filesDir: File): File = File(filesDir, "SillyBunny")
     }
 }

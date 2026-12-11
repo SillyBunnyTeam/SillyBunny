@@ -29,6 +29,7 @@ import io.github.sillybunnyteam.sillybunny.settings.FakeLocalNetwork
 import io.github.sillybunnyteam.sillybunny.settings.LOCAL_NETWORK_PERMISSION
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkAccess
 import io.github.sillybunnyteam.sillybunny.settings.LocalNetworkStatus
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -314,7 +315,7 @@ class FirstRunEntryTest {
     @Test
     fun repairLeftoversAndShareReachTheCaller() {
         fixture.writePartialCheckout()
-        java.io.File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").mkdirs()
+        File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").mkdirs()
         start()
         compose.onNodeWithTag("firstrun_error_interrupted").assertExists()
         tap("firstrun_repair")
@@ -329,7 +330,7 @@ class FirstRunEntryTest {
     @Test
     fun theLeftoverFoldersButtonGoesWhenTheOverlayDeletedTheLastFolder() {
         fixture.writePartialCheckout()
-        val leftover = java.io.File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").apply { mkdirs() }
+        val leftover = File(fixture.filesDir, "SillyBunny.broken-20261020T000000Z").apply { mkdirs() }
         val overlayOpen = mutableStateOf(false)
         start(overlayOpen = overlayOpen)
         compose.onNodeWithTag("firstrun_leftover_folders").assertExists()

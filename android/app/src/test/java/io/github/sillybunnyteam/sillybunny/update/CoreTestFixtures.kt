@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
-import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.sillybunnyteam.sillybunny.runtime.RuntimePaths
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
