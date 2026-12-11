@@ -1,6 +1,6 @@
 # Cache keys and static serving
 
-**Read this when you change:** `public/index.html`, `public/style.css`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
+**Read this when you change:** `public/index.html`, `public/style.css`, `public/css/**`, `scripts/stamp-css-cache-keys.js`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
 
 ## One URL for one module
 
@@ -10,13 +10,13 @@
 
 ## One key for one stylesheet
 
-- **Rule:** When a stylesheet changes, give it one new `?v=` key at every reference in the same commit: `index.html`, every `loadStylesheetAsync()` literal and every `@import` in `public/style.css`. A new `@import` key in `style.css` also needs a new `style.css?v=` key in `index.html`.
-- **Why:** A sheet under two keys loads twice. A browser that holds the old `style.css` keeps importing the old sheet.
-- **Guard:** partial: `tests/unit/stylesheet-cache-keys.test.js` (one key per sheet; its "new key" check reads a hand-kept list of six sheets, so a new sheet that keeps its key passes)
+- **Rule:** Never write a stylesheet `?v=` key by hand. After you change a sheet or add a reference to one, run `npm run stamp:css` and commit the result. The key comes from the bytes of the sheet, and a sheet that imports others takes their keys into its own.
+- **Why:** The browser and the service worker cache `/css/` by the full URL, so a sheet that keeps its key is served stale.
+- **Guard:** `tests/unit/stylesheet-cache-keys.test.js` (fails on a stale, missing or unresolved reference), `tests/unit/stamp-css-cache-keys.test.js` (the script)
 
 ## A changed file under an unchanged URL
 
-- **Rule:** On a remote host `public/sw.js` serves `/lib/`, `/css/`, `/img/` and `/webfonts/` stale-while-revalidate, keyed by the full URL. Give a changed picture, font file or `@import`ed sheet a new URL or `?v=` key. For a font, change every URL in its `stylesheet.css` and its links in `index.html` and `login.html`. For pixel art, run `node scripts/art/cli.js bump --write`.
+- **Rule:** On a remote host `public/sw.js` serves `/lib/`, `/css/`, `/img/` and `/webfonts/` stale-while-revalidate, keyed by the full URL. Give a changed picture or font file a new URL or `?v=` key. For a font, change every URL in its `stylesheet.css`, then run `npm run stamp:css` for the links to it. For pixel art, run `node scripts/art/cli.js bump --write`.
 - **Why:** The first load after an update shows the old file.
 - **Guard:** partial: `tests/unit/webfonts-format.test.js` (a key is present; it does not check that the key changed), `scripts/art/test/keys.test.js` (art files only)
 
