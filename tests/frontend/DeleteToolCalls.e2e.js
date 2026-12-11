@@ -53,6 +53,7 @@ test.describe('deleting assistant messages with tool calls', () => {
                 .filter(message => new Set([...testMessages, 'Later']).has(message.mes))
                 .map(message => message.mes);
 
+            // SillyBunny: upstream's fourth case clicks Delete messages, a message and the confirmation bar. Delete messages opens the selection mode, so the test below runs that path.
             return { automatic, disabled, range };
         });
 
@@ -64,6 +65,7 @@ test.describe('deleting assistant messages with tool calls', () => {
         expect(result.range).toEqual(['Run a tool']);
     });
 
+    // SillyBunny: Delete messages opens the selection mode in place of upstream's checkbox bar, so a tool call is chosen as a row and deleted behind a confirmation.
     test('the selection mode selects and deletes a tool call with its assistant message', async ({ page }) => {
         await page.evaluate(async () => {
             const { addOneMessage, chat, newAssistantChat } = await import('./script.js');

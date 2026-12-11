@@ -1849,6 +1849,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, Phase 10 preparation. |
 | Owner | Test and release integrator. |
 
+### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/DeleteToolCalls.e2e.js` [the end of the first test, where upstream's fourth case was; the test 'the selection mode selects and deletes a tool call with its assistant message'] |
+| Area | Test of the Delete messages flow for tool calls. |
+| Divergence reason | Upstream's last case clicks Delete messages, a message and the confirmation bar. SillyBunny opens the selection mode there, where a tool call is a row and the message it belongs to is chosen with it. |
+| Target seam | `public/scripts/sillybunny-message-selection.js` (`openMessageSelection`), reached through `openMessageDelete()` of `public/script.js`. |
+| Adapter shape | The first test ends after its range case, with a `SillyBunny:` comment where upstream's fourth case was, and returns `{ automatic, disabled, range }`. A second test, under a `SillyBunny:` comment, opens Delete messages, chooses the tool call, checks the count and the selected rows, and confirms the deletion. |
+| Protecting tests | `tests/frontend/DeleteToolCalls.e2e.js` itself; `tests/message-selection-roleplay.e2e.js`, the selection mode of roleplay. |
+| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
+| Rollback path | Restore upstream's fourth case and delete the second test, once `openMessageDelete()` of `public/script.js` is back to upstream's checkbox bar. No app data changes. |
+| Last reviewed | 2026-12-11, FW-88. |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/ReasoningHiddenBlocks.e2e.js` - no second `initReasoning()` in three edit tests
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/ReasoningHiddenBlocks.e2e.js` [the three tests 'collapses whitespace-only reasoning after confirming message edit with reasoning edit open', 'keeps reasoning expanded after changing whitespace-only reasoning to visible content' and 'collapses reasoning after changing whitespace-only reasoning to different whitespace'] |
+| Area | Test of the reasoning edit flow with hidden blocks. |
+| Divergence reason | The app has set its reasoning handlers at start-up. Upstream's tests call `initReasoning()` again, and in these three the second edit-done handler then saves "undefined", because the first one has removed the textarea. |
+| Target seam | `public/scripts/reasoning.js` (`setReasoningEventHandlers`, the `.mes_reasoning_edit_done` handler), which `initReasoning()` of `public/script.js` starts. |
+| Adapter shape | The three tests omit the import of `reasoning.js` and the `initReasoning()` call, each under a `SillyBunny:` comment. The first of them imports only `script.js`. The other tests of the file stay as upstream has them. |
+| Protecting tests | `tests/frontend/ReasoningHiddenBlocks.e2e.js` itself; its three marked tests fail when the call comes back. |
+| Validation | 2026-12-11: `tests/` lint; the three FW-88 specs of `tests/frontend/` in Chromium; ledger format test. |
+| Rollback path | Put the import and the `initReasoning()` call back in the three tests. They then fail until the edit-done handler is idempotent, so roll back only with that change. No app data changes. |
+| Last reviewed | 2026-12-11, FW-88. |
+| Owner | Test and release integrator. |
+
 ### `src/endpoints/settings.js` and `public/script.js` - settings saves without a change
 
 | Field | Value |
