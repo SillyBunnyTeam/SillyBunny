@@ -10,6 +10,7 @@ import { openPicker } from './helpers/open-picker.js';
 import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 const BOOK = `WI_EDITOR_E2E_${Date.now()}`;
 const TARGET_BOOK = `${BOOK}_TARGET`;
@@ -614,14 +615,17 @@ test.describe('World Info editor on mobile', () => {
         await expect(row(editor, 'Alpha')).toBeVisible();
     });
 
-    test('the properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
-        const editor = await openBook(page);
-        await row(editor, 'Alpha').click();
-        await editor.locator('.sb-wi-entry .sb-wi-property-summary').click();
-        const sheet = page.locator('.sb-dialog.sb-world-info-properties-dialog');
-        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
-        await page.keyboard.press('Tab');
-        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    // Moving a focused node blurs it, and each engine decides where the focus lands next; the sheet must keep it on its heading in WebKit and Firefox too.
+    inEngines(() => {
+        test('the properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
+            const editor = await openBook(page);
+            await row(editor, 'Alpha').click();
+            await editor.locator('.sb-wi-entry .sb-wi-property-summary').click();
+            const sheet = page.locator('.sb-dialog.sb-world-info-properties-dialog');
+            await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+            await page.keyboard.press('Tab');
+            expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+        });
     });
 
     test('properties sheet edits survive Escape, explicit save, and persisted reopen', async ({ page }) => {
