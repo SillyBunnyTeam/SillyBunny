@@ -49,6 +49,8 @@ export const SEEDED = [
         ENTRY_ROW_INPUT,
         SELECT_TRIGGER,
         { selector: 'section.sb-persona-entry > header > button.menu_button_icon', name: 'header button' },
+        // A control on a picture draws the ring outside: an inset shadow would paint under the picture.
+        { selector: '.sb-persona-change-image', name: 'avatar button', form: 'outline' },
     ] },
     { surface: 'editor.worldinfo.entry', checks: [CHIP_FIELD, { selector: '.sb-chip__remove', name: 'chip remove button' }, SELECT_TRIGGER] },
     { surface: 'editor.worldinfo.entry', state: 'properties-open', checks: [{ selector: '.sb-wi-dropdown', name: 'dropdown button', viewports: ['390x844'] }] },

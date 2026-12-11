@@ -29,6 +29,8 @@ const ANCESTOR_DEPTH = 8;
  * @property {string} [drawer] `closest()` selector of the element that draws the ring; the control itself when absent.
  * @property {string} [name] What the check is called in a failure message.
  * @property {string[]} [viewports] The viewports it applies to; both when absent.
+ * @property {'outline'} [form] `outline` when the ring must be an outline outside the control (a control on a picture, DESIGN.md Focus
+ *   Ring): an inset shadow would paint under the picture.
  */
 
 /**
@@ -180,4 +182,7 @@ export async function expectOneRing(page, check, label) {
         : ring.carriers[0];
     expect.soft(expected, `${label}: the drawer ${check.drawer ?? '(itself)'} exists`).not.toBeNull();
     expect.soft(ring.shown.map(entry => entry.split(' ')[0]), `${label}: one ring, on ${expected}; shown: ${JSON.stringify(ring.shown)}`).toEqual([expected]);
+    if (check.form === 'outline') {
+        expect.soft(ring.shown.map(entry => entry.split(' ')[1]), `${label}: the ring is an outline; shown: ${JSON.stringify(ring.shown)}`).toEqual(['outline']);
+    }
 }

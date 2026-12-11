@@ -355,6 +355,14 @@
     overflow: hidden;
 }
 
+/* The button holds a picture, which would hide an inset ring: the ring is an outline outside it, one pixel off the edge (DESIGN.md,
+   Focus Ring). The element in the selector outranks the buttons' ring above (1,3,0). */
+#sb-settings-page .sb-persona-entry button.sb-persona-change-image:focus-visible {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
 .sb-persona-identity-avatar {
     display: block;
     width: 88px;
