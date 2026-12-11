@@ -52,8 +52,8 @@ export function installKeyboardProbe() {
     const SENTINEL = 'data-kbp-sentinel';
     /** The grips that a pointer drags a row by, inside a sortable list. */
     const GRIPS = '.ui-sortable-handle, .drag-handle, [class*="drag-handle"], [data-sb-drag-handle], .ui-sortable [class*="grip"], [class*="sortable"] [class*="grip"], .ui-sortable .fa-grip-lines, .ui-sortable .fa-grip-vertical';
-    /** Class names that say what state a control is in, which a description of the control must not carry. */
-    const STATE_CLASS = /^(?:ui-|jq|select2-hidden|is-|has-|active$|selected$|open$|opened$|closed$|visible$|hidden$|focus|hover|checked$|disabled$|current$|expanded$|collapsed$|loading$|dragging$|pressed$|ready$)/;
+    /** Class names that say what state a control is in, which a description of the control must not carry (the classes that a chat gives its last message and a message that fades in or has reasoning are state too). */
+    const STATE_CLASS = /^(?:ui-|jq|select2-hidden|is-|has-|active$|selected$|open$|opened$|closed$|visible$|hidden$|focus|hover|checked$|disabled$|current$|expanded$|collapsed$|loading$|dragging$|pressed$|ready$|last_mes$|last_swipe$|swipes_visible$|fade$|reasoning$|sb-mes-sized$)/;
 
     const els = [];
     const ids = new WeakMap();
@@ -570,7 +570,8 @@ export function installKeyboardProbe() {
         const out = { a: null, b: null, c: null };
         // A group container or a splitter takes the focus to hold its arrow keys, and Return and Space do nothing on it. A message of a transcript
         // is the same: it takes the focus to hold the arrows, and its Return is the shortcut for Edit; the buttons in it are what the audit samples.
-        const NOT_ACTIVATED = '[role="article"], .ui-sortable, [class*="sortable"], [role="list"], [role="listbox"], [role="menu"], [role="group"], [role="grid"], [role="tree"], [role="toolbar"], [role="tablist"], [role="separator"], [role="slider"], [role="scrollbar"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], input[type="range"], input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], textarea, select';
+        // A grip that takes the focus holds the move keys of its row (Alt+Down, Alt+Up) and activates nothing.
+        const NOT_ACTIVATED = `[role="article"], ${GRIPS}, .ui-sortable, [class*="sortable"], [role="list"], [role="listbox"], [role="menu"], [role="group"], [role="grid"], [role="tree"], [role="toolbar"], [role="tablist"], [role="separator"], [role="slider"], [role="scrollbar"], [role="spinbutton"], [role="textbox"], [role="searchbox"], [role="combobox"], input[type="range"], input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], textarea, select`;
         // A focusable scroll region (a log, a preview) takes the focus so that the arrow keys scroll it, and Return and Space do nothing on it.
         const scrollRegion = element => element.matches('pre, [role="log"]') || (['auto', 'scroll'].includes(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight + 1);
         const safe = element => {
@@ -688,14 +689,16 @@ export function installKeyboardProbe() {
         }
         return rows.slice(0, 4).map(({ row, handle }) => {
             const focusables = [handle, row, ...row.querySelectorAll('*')].filter(element => element && element.tabIndex >= 0 && isVisible(element) && !element.matches(':disabled'));
-            const target = handle && handle.tabIndex >= 0 ? handle : row.tabIndex >= 0 ? row : focusables[0] ?? null;
-            // A row of a roving list has tabindex=-1 and takes the focus by script: the arrow keys reach it.
+            // A row of a roving list has tabindex=-1 and takes the focus by script: the arrow keys reach it, and its keys are on the row, so the row is
+            // pressed before a control inside it (a key on a check box in the row is the check box's).
             const scriptFocus = row.tabIndex === -1 && row.hasAttribute('tabindex') ? row : [...row.querySelectorAll('[tabindex="-1"]')].find(isVisible) ?? null;
+            const target = handle && handle.tabIndex >= 0 ? handle : row.tabIndex >= 0 ? row : row === scriptFocus ? row : focusables[0] ?? null;
             return {
                 row: describe(row),
                 handle: handle ? describe(handle) : null,
                 focusId: target ? reg(target) : scriptFocus ? reg(scriptFocus) : null,
-                siblings: [...row.parentElement.children].filter(isVisible).length,
+                // The rows that it could move past: siblings of its own kind (a list that ends in an "add" row has one movable row if it has one entry).
+                siblings: [...row.parentElement.children].filter(child => isVisible(child) && sameKind(child, row)).length,
             };
         });
     };

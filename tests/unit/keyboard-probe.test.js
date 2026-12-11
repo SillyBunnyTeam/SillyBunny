@@ -56,6 +56,28 @@ describe('orderOf, the fingerprint of a list that the drag check compares before
     });
 });
 
+describe('a list in sections that is drawn again when a row moves', () => {
+    test('orderOf reads every section, so a row that is gone from the page still shows the move', () => {
+        build('<div><section data-section="favorites"><div class="row">Bram</div><div class="row">Aurelia</div></section><section data-section="conversations"><div class="row">Elowen</div></section></div>');
+        const row = document.querySelector('.row');
+        const before = kb.orderOf(kb.reg(row));
+        // The list is built again, and the old node stays behind in a tree that is not on the page.
+        const old = row.closest('section');
+        const detached = old.cloneNode(true);
+        old.replaceWith(detached);
+        detached.querySelector('.row').remove();
+        document.querySelector('[data-section="conversations"]').append(Object.assign(document.createElement('div'), { className: 'row', textContent: 'Bram' }));
+        expect(kb.orderOf(kb.reg(row))).not.toBe(before);
+    });
+});
+
+describe('the description of a control', () => {
+    test('leaves out the classes that a chat gives its last message', () => {
+        build('<div id="chat"><div class="mes last_mes swipes_visible"><div class="swipe_left"></div></div></div>');
+        expect(kb.pathOf(document.querySelector('.swipe_left'))).toBe('div#chat > div.mes > div.swipe_left');
+    });
+});
+
 describe('the messages of a transcript', () => {
     test('says which message a control is in, and nothing for a control outside one', () => {
         build('<section role="feed"><div role="article" aria-posinset="1"><div class="bar"><button id="in">Edit</button></div></div></section><button id="out">Send</button>');
