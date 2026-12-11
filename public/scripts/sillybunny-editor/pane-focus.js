@@ -12,7 +12,8 @@
 
 const PANEL_CONTENT_SELECTOR = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
 
-const isShown = element => element instanceof HTMLElement && element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0;
+// A page that slides away (the conversation list in the one-page layout) is laid out but `visibility: hidden`, and takes no focus.
+const isShown = element => element instanceof HTMLElement && element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
 
 /**
  * The element of a transcript that Tab enters: its current message.

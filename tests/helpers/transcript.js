@@ -16,6 +16,10 @@ export const VIEWPORTS = Object.freeze({
     phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 });
 
+/** How many messages roleplay draws: the last hundred, or at most two hundred when the setting is raised (`normalizeChatRenderWindowSize`). */
+export const ROLEPLAY_WINDOW_DEFAULT = 100;
+export const ROLEPLAY_WINDOW_MAX = 200;
+
 const LONG_TEXT = Array.from({ length: 14 }, (_, index) => `Paragraph ${index + 1}. The lantern swung over the quay while the tide came in, and the old harbour master read out the names of the ships that had not come home, one at a time, in no hurry at all.`).join('\n\n');
 
 /** The messages of the fixture chat, oldest first. Index 2 has reasoning and swipes, 4 is taller than the view, 6 has a link. */
@@ -87,7 +91,7 @@ async function scrollToEnd(page, selector) {
  * @param {import('@playwright/test').Page} page
  * @param {string} baseURL
  * @param {{ theme?: 'Libadwaita Dark'|'Libadwaita Light', messages?: readonly object[], renderAll?: boolean }} [options]
- *   `renderAll` makes the chat draw every message instead of the last hundred.
+ *   `renderAll` makes the chat draw as many messages as it ever does (200) instead of the last hundred.
  */
 export async function openRoleplayTranscript(page, baseURL, { theme = 'Libadwaita Dark', messages = FIXTURE_CHAT, renderAll = false } = {}) {
     await routes(page, baseURL);
@@ -123,7 +127,7 @@ export async function openRoleplayTranscript(page, baseURL, { theme = 'Libadwait
         }
         await context.printMessages();
     }, messages);
-    await expect(page.locator('#chat > .mes[mesid]')).toHaveCount(renderAll ? messages.length : Math.min(messages.length, 100));
+    await expect(page.locator('#chat > .mes[mesid]')).toHaveCount(Math.min(messages.length, renderAll ? ROLEPLAY_WINDOW_MAX : ROLEPLAY_WINDOW_DEFAULT));
     await scrollToEnd(page, '#chat');
     await expect(page.locator('#chat > .mes[tabindex="0"]')).toHaveCount(1);
 }

@@ -16,7 +16,7 @@ async function openTestPanel(page) {
         element.id = 'k4-pane-content';
         element.innerHTML = '<input id="k4-pane-field" aria-label="Pane field">';
         document.body.append(element);
-        window.__k4Panel = registerSidePanel({ id: 'k4-pane', element, title: 'Pane', defaultSide: 'end' });
+        window.__k4Panel = registerSidePanel({ id: 'k4-pane', element, title: 'Pane', defaultSide: 'right' });
         await window.__k4Panel.open();
     });
     await expect(page.locator('#k4-pane-field')).toBeFocused();
