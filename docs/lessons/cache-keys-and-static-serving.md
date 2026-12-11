@@ -12,7 +12,7 @@
 
 - **Rule:** When a stylesheet changes, give it one new `?v=` key at every reference in the same commit: `index.html`, every `loadStylesheetAsync()` literal and every `@import` in `public/style.css`. A new `@import` key in `style.css` also needs a new `style.css?v=` key in `index.html`.
 - **Why:** A sheet under two keys loads twice. A browser that holds the old `style.css` keeps importing the old sheet.
-- **Guard:** partial: `tests/unit/stylesheet-cache-keys.test.js` (one key per sheet; its "new key" check reads a hand-kept list of six sheets, so a new sheet that keeps its key passes)
+- **Guard:** `tests/unit/stylesheet-cache-keys.test.js` (one key per sheet; every keyed sheet is in `tests/fixtures/stylesheet-cache-keys.json` with its last key and hash, so a changed sheet that keeps its key fails, and the failure prints the line to write)
 
 ## A changed file under an unchanged URL
 
