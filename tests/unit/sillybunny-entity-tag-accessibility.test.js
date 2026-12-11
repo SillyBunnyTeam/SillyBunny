@@ -10,7 +10,8 @@ test('legacy accessibility preserves display-only metadata without changing acti
         + '</div></div><div class="tags"><span class="tag">Legacy</span></div>';
     initAccessibility();
     const roles = () => [...document.querySelectorAll('.tag')].map(tag => tag.getAttribute('role'));
-    expect(roles()).toEqual([null, null, 'button', 'button', 'button', 'button']);
+    // A chip with a shown remove control and no action of its own is a label for that control, so it is no button.
+    expect(roles()).toEqual([null, null, 'button', 'button', null, 'button']);
     const added = document.createElement('span');
     added.className = 'tag';
     document.querySelector('.ds-entity-row__tags').append(added);
