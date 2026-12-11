@@ -126,7 +126,7 @@ describe('Folder Manager', () => {
         expect(folders.getFolders('groups')[0].name).toBe('Renamed');
         manager.root.querySelector(`[data-folder-id="${first.id}"] .sb-folder-manager__row-menu`).click();
         const items = menuOptions.sections.flatMap(section => section.items);
-        expect(items.map(item => item.label)).toEqual(['Rename', 'Colour', 'Expanded by Default', 'Move Down', 'Delete']);
+        expect(items.map(item => item.label)).toEqual(['Select', 'Rename', 'Colour', 'Expanded by Default', 'Move Down', 'Delete']);
         expect(items.filter(item => item.data?.sbReorder).map(item => item.data.sbReorder)).toEqual(['down']);
         items.find(item => item.label === 'Expanded by Default').onSelect();
         items.find(item => item.label === 'Move Down').onSelect();

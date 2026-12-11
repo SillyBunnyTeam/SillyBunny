@@ -42,6 +42,8 @@ export class MenuItem {
                 this.root = item;
                 item.classList.add('list-group-item');
                 item.classList.add('ctx-item');
+                item.setAttribute('role', 'menuitem'); // SillyBunny: the role names the row for assistive technology.
+                item.tabIndex = 0; // SillyBunny: the row takes the focus as soon as it is drawn; the keyboard layer adds Enter and Space.
 
                 // if a title/tooltip is set, add it, otherwise use the QR content
                 // same as for the main QR list
@@ -67,6 +69,8 @@ export class MenuItem {
                     // Nested menus are portal-positioned by SubMenu;
                     // defer closing while the pointer crosses into that overlay.
                     item.classList.add('ctx-has-children');
+                    item.setAttribute('aria-haspopup', 'menu'); // SillyBunny: the row opens a submenu.
+                    item.setAttribute('aria-expanded', 'false'); // SillyBunny: SubMenu.show() and hide() keep it.
                     const sub = new SubMenu(this.childList);
                     this.subMenu = sub;
                     const trigger = document.createElement('div'); {

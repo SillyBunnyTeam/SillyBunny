@@ -30,8 +30,8 @@ import { nextShownCount } from './bulk-logic.js';
  * @param {() => string[]} options.getAllKeys The key of every item, including those that Show More has not drawn yet.
  * @param {BulkAction[]} options.actions
  * @param {(row: HTMLElement) => string} [options.rowLabel]
- * @param {boolean} [options.gestures] Whether a secondary click or a long press on a row starts selection. A row that has
- * a menu leaves both to the menu, which holds a Select item instead (DESIGN.md, Selection Mode).
+ * @param {boolean} [options.gestures] Whether a secondary click, the Menu key, Shift+F10 or a long press on a row starts selection.
+ * A row that has a menu of its own leaves all of them to that menu, which holds a Select item instead (DESIGN.md, Selection Mode).
  * @param {string} [options.selectLabel] The accessible name and tooltip of the Select button of the header.
  */
 export function createBulkSelection({ getList, rowSelector, keySourceSelector = '', getKey, getAllKeys, actions, rowLabel, gestures = false, selectLabel = 'Select' }) {

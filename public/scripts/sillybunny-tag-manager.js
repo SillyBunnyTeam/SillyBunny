@@ -332,9 +332,14 @@ export function createTagManager(adapter) {
         sortable?.setDisabled(active || Boolean(search.query));
     }
 
-    function openMenu(trigger, sections, title = t`Tag Management`) {
+    function openMenu(trigger, sections, title = t`Tag Management`, how = {}) {
         if (!canClose()) return;
-        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null });
+        openActionMenu({ trigger, title, sections, bounds: frame?.surface ?? null, ...how });
+    }
+
+    function openRowMenu(row, how) {
+        const tag = getState().tags.find(candidate => candidate.id === row.id);
+        if (tag) openMenu(how.trigger, rowSections(tag, row), tag.name, how);
     }
 
     function move(tag, direction) {
@@ -366,7 +371,8 @@ export function createTagManager(adapter) {
             onError: error => globalThis.toastr?.error(error.message),
             focus: () => row,
         });
-        return [{ items: [
+        const select = selection?.menuItem(row);
+        return [...(select ? [{ items: [select] }] : []), { items: [
             item(t`Background Color`, 'palette', () => showColor(tag, 'color')),
             item(t`Text Color`, 'font', () => showColor(tag, 'color2')),
         ] }, { items: [
@@ -758,6 +764,7 @@ export function createTagManager(adapter) {
                 range: true, iconOnlyAtNarrow: true, headerSlots: slots, actionBar: selectionBar,
                 getAllKeys: () => visibleIds,
                 canEnter: () => !bulkBusy && canClose() && getState().tags.length > 0,
+                openRowMenu,
                 actions: [
                     { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: keys => deleteSelected(keys) },
                 ],

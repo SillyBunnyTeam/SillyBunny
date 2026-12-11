@@ -308,6 +308,7 @@ const {
 } = await import('../public/scripts/sillybunny-background-gallery.js');
 const folderStore = await import('../public/scripts/sillybunny-folders.js');
 const { characterGroupOverlay } = await import('../public/script.js');
+const { openActionMenu } = await import('../public/scripts/sillybunny-action-menu.js');
 
 const settle = async () => {
     for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -1113,9 +1114,16 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             const displayedIds = () => [...document.querySelectorAll('#rm_print_characters_block > .character_select')]
                 .map(row => Number(row.getAttribute('chid')));
 
+            /** Starts selection at a row the way a pointer does: the secondary click opens the row's menu, and its Select item starts it. */
+            const startSelectionAt = row => {
+                openActionMenu.mockClear();
+                row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+                openActionMenu.mock.calls.at(-1)[0].sections.flatMap(section => section.items).find(item => item.label === 'Select').onSelect();
+            };
+
             /** Starts selecting at one row, Shift-clicks another and runs a bulk action; returns the ids the action received. */
             async function shiftSelect(anchorId, targetId = anchorId) {
-                rowOf(anchorId).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+                startSelectionAt(rowOf(anchorId));
                 rowOf(targetId).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
                 document.querySelector('[data-action-id="favorite"]').click();
                 await settle();
@@ -1168,7 +1176,7 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
                 await charRenderer.render(charModel);
                 expect(rowOf(90)).not.toBeNull();
 
-                rowOf(90).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+                startSelectionAt(rowOf(90));
                 box.scrollTop = 1e6;
                 box.dispatchEvent(new Event('scroll'));
                 expect(rowOf(90)).toBeNull();

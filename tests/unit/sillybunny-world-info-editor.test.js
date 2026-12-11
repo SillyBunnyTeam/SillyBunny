@@ -1198,13 +1198,19 @@ describe('World Info selection mode', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
-    test('secondary click enters with its UID and Escape exits without closing the detail or bubbling', async () => {
+    test('secondary click opens the entry menu, whose Select item enters with its UID, and Escape exits without closing the detail or bubbling', async () => {
         await mount({ name: 'Book A', data: book(2) });
         const detail = await open(0);
         const row = container.querySelector('.sb-wi-row[data-uid="7"]');
-        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 34 });
         row.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
+        expect(selected()).toEqual([]);
+        expect(actionMenu.point).toEqual({ x: 12, y: 34 });
+        const items = actionMenu.sections.flatMap(section => section.items);
+        expect(items[0].label).toBe('Select');
+        closeActionMenu();
+        items[0].onSelect();
         expect(selected()).toEqual(['7']);
         const bubble = jest.fn();
         container.addEventListener('keydown', bubble);

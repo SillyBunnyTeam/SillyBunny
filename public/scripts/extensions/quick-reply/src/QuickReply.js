@@ -20,7 +20,7 @@ import { QuickReplySet } from './QuickReplySet.js';
 import { getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
 import { ContextMenu } from './ui/ctx/ContextMenu.js';
 // SillyBunny: adopt the editor controls without changing live-apply or debugger semantics.
-import { adaptQuickReplyEditor } from './sillybunny-editor.js';
+import { adaptQuickReplyEditor, bindContextMenuKeys, bindLeaveFieldKeys } from './sillybunny-editor.js';
 import { adoptQuickReplyRow } from '../../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the settings row of a quick reply is a shared entity row.
 
 // SillyBunny: cache qrEditor.html once per session instead of refetching with cache: 'no-store' on every open.
@@ -143,11 +143,14 @@ export class QuickReply {
                     root.classList.add('qr--hasCtx');
                 }
                 root.title = this.title || this.message;
+                // SillyBunny: the Menu key and Shift+F10 open the same menu, on its first row.
+                const menuKeys = bindContextMenuKeys(root, { canOpen: () => this.hasContext, open: point => new ContextMenu(this).show(point) });
                 root.addEventListener('contextmenu', (evt) => {
                     log('contextmenu', this, this.hasContext);
                     if (this.hasContext) {
                         evt.preventDefault();
                         evt.stopPropagation();
+                        if (menuKeys.isEcho()) return; // SillyBunny: the key press opened the menu already.
                         const menu = new ContextMenu(this);
                         menu.show(evt);
                     }
@@ -707,8 +710,10 @@ export class QuickReply {
                 }
                 return lineStart;
             };
+            // SillyBunny: Tab inserts a tab here, so the keyboard needs a way out of the field (Escape, then Tab; see bindLeaveFieldKeys).
+            const leaveKeys = bindLeaveFieldKeys(message, { isBusy: () => this.isExecuting, isCompletionOpen: () => Boolean(ac?.isActive) });
             message.addEventListener('keydown', async (evt) => {
-                if (this.isExecuting) return;
+                if (this.isExecuting || leaveKeys.claimed(evt)) return; // SillyBunny: the field's leave-by-keyboard keys are answered already.
                 if (evt.key == 'Tab' && !evt.shiftKey && !evt.ctrlKey && !evt.altKey) {
                     // increase indent
                     evt.preventDefault();

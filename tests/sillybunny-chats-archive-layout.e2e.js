@@ -183,6 +183,31 @@ inEngines(() => {
                 await expect(page.locator('.sbca-banner').getByRole('button')).toBeHidden();
             });
 
+            // The archive has the two widths of the keyboard review; the other layouts differ in the list's frame, not in its rows.
+            if (viewport.width === 1440 || viewport.width === 390) {
+                test('the secondary click, the Menu key and Shift+F10 on a chat, which has no menu, start selection with that chat ticked', async ({ page }) => {
+                    await bootArchive(page, viewport, { fixture: bigFixture() });
+                    await openArchive(page);
+                    await showList(page);
+                    const title = page.locator('.sbca-dialog .sb-dialog__selection-title');
+                    const row = rows(page).nth(1);
+                    await row.click({ button: 'right' });
+                    await expect(page.getByRole('menuitem')).toHaveCount(0);
+                    await expect(title).toContainText('1 selected');
+                    await expect(row.locator('.sb-selection-check')).toBeChecked();
+                    await page.keyboard.press('Escape');
+                    await expect(title).toHaveCount(0);
+                    for (const key of ['ContextMenu', 'Shift+F10']) {
+                        await row.focus();
+                        await page.keyboard.press(key);
+                        await expect(title).toContainText('1 selected');
+                        await expect(row.locator('.sb-selection-check')).toBeChecked();
+                        await page.keyboard.press('Escape');
+                        await expect(title).toHaveCount(0);
+                    }
+                });
+            }
+
             test('the last chat row, Show more and the Close button stay reachable', async ({ page }) => {
                 await bootArchive(page, viewport, { fixture: bigFixture() });
                 await openArchive(page);

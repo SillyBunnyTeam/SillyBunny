@@ -384,6 +384,25 @@ inEngines(() => {
             await expect(selectionTitle(page)).toHaveText('4 Selected');
         });
 
+        test('the secondary click, the Menu key and Shift+F10 on a picture, which has no menu, start selection with that picture ticked', async ({ page }) => {
+            await openSharedPage(page, 'media', PICTURE_CHAT);
+            const cell = cellOf(page, 'p-3:media:0');
+            await cell.click({ button: 'right' });
+            await expect(page.getByRole('menuitem')).toHaveCount(0);
+            await expect(selectionTitle(page)).toHaveText('1 Selected');
+            await expect(itemOf(page, 'p-3:media:0').locator('.sb-selection-check')).toBeChecked();
+            await page.keyboard.press('Escape');
+            await expect(selectionHeader(page)).toHaveCount(0);
+            for (const key of ['ContextMenu', 'Shift+F10']) {
+                await cell.focus();
+                await page.keyboard.press(key);
+                await expect(selectionTitle(page)).toHaveText('1 Selected');
+                await expect(itemOf(page, 'p-3:media:0').locator('.sb-selection-check')).toBeChecked();
+                await page.keyboard.press('Escape');
+                await expect(selectionHeader(page)).toHaveCount(0);
+            }
+        });
+
         test('the keyboard chooses a picture with Space, extends a range with Shift+Space, and leaves selection mode with Escape', async ({ page }) => {
             await openSharedPage(page, 'media', PICTURE_CHAT);
             const media = shownPage(page);

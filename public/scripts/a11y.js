@@ -17,6 +17,7 @@ const buttonSelectors = [
     '.character_select',
     '.tags .tag',
     '.jg-menu .jg-button',
+    '.nGY2GThumbnail', // SillyBunny: a thumbnail of the character gallery is a button that opens the image.
     '.bg_example .mobile-only-menu-toggle',
     '.paginationjs-pages li a',
     '#show_more_messages',
@@ -46,7 +47,7 @@ const topBarControlSelectors = [
 // SillyBunny: the login page's #userList and its cards are not listed here, because each card is a button (login.js).
 const listSelectors = [
     '.options-content',
-    '.list-group',
+    '.list-group:not(.ctx-menu)', // SillyBunny: the Quick Reply context menu is a menu, not a list.
     '#rm_print_characters_block',
     '#rm_group_members',
     '#rm_group_add_members',
@@ -59,7 +60,7 @@ const listSelectors = [
 
 const listItemSelectors = [
     '.options-content .list-group-item',
-    '.list-group .list-group-item',
+    '.list-group:not(.ctx-menu) .list-group-item', // SillyBunny: the rows of the Quick Reply context menu are menu items, not list items.
     '#rm_print_characters_block .entity_block',
     '#rm_group_members .group_member',
     '#rm_group_add_members .group_member',

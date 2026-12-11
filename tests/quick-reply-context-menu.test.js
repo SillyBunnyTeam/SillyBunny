@@ -67,8 +67,10 @@ describe('Quick Reply portaled submenu placement', () => {
         const submenu = new SubMenu([]);
         const remove = jest.fn();
         submenu.isActive = true;
+        const parentRow = new Map();
         submenu.parent = {
             isConnected: true,
+            setAttribute: (name, value) => parentRow.set(name, value),
             getBoundingClientRect: () => ({ left: 20, right: 220, top: 600, bottom: 640 }),
         };
         submenu.layer = { isConnected: true };
@@ -85,6 +87,7 @@ describe('Quick Reply portaled submenu placement', () => {
 
         expect(remove).toHaveBeenCalledTimes(1);
         expect(submenu.isActive).toBe(false);
+        expect(parentRow.get('aria-expanded')).toBe('false');
     });
 
     test('cleans listeners when initial placement hides the submenu', () => {
@@ -110,6 +113,7 @@ describe('Quick Reply portaled submenu placement', () => {
         };
         const parent = {
             isConnected: true,
+            setAttribute: jest.fn(),
             closest: selector => closestElements.get(selector),
             getBoundingClientRect: () => ({ left: 20, right: 220, top: 600, bottom: 640 }),
         };
@@ -122,6 +126,7 @@ describe('Quick Reply portaled submenu placement', () => {
         expect(scrollParent.removeEventListener).toHaveBeenCalledTimes(1);
         expect(submenu.viewportResizeHandler).toBeNull();
         expect(submenu.isActive).toBe(false);
+        expect(parent.setAttribute.mock.calls).toEqual([['aria-expanded', 'true'], ['aria-expanded', 'false']]);
     });
 
     test('repositions active descendants after the parent submenu moves', () => {

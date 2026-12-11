@@ -505,15 +505,184 @@ describe('selection mode', () => {
         expect(selection.count).toBe(0);
     });
 
-    test('secondary click enters selection mode with that row and prevents the native menu', () => {
-        const { selection, rows } = makeSelection();
-        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    describe('the row menu', () => {
+        const contextmenu = (target, { pointerType, ...init } = {}) => {
+            const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 31, clientY: 47, ...init });
+            if (pointerType !== undefined) Object.defineProperty(event, 'pointerType', { value: pointerType });
+            target.dispatchEvent(event);
+            return event;
+        };
 
-        rows[1].querySelector('span').dispatchEvent(event);
+        test('a secondary click opens the row menu at the pointer and starts no selection', () => {
+            const openRowMenu = jest.fn();
+            const { selection, rows } = makeSelection({ openRowMenu });
 
-        expect(event.defaultPrevented).toBe(true);
-        expect(selection.isActive).toBe(true);
-        expect(selection.selectedKeys).toEqual(['b']);
+            const event = contextmenu(rows[1].querySelector('span'));
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: { x: 31, y: 47 }, keyboard: false, trigger: rows[1], trackTrigger: false });
+            expect(selection.isActive).toBe(false);
+        });
+
+        test('the Menu key and Shift+F10 open the row menu for the focused row, and the contextmenu event that follows opens nothing', () => {
+            const openRowMenu = jest.fn();
+            const { selection, rows } = makeSelection({ openRowMenu });
+
+            const menuKey = keydown(rows[0], 'ContextMenu');
+            const following = contextmenu(rows[0]);
+            const shiftF10 = keydown(rows[2], 'F10', { shiftKey: true });
+
+            expect(menuKey.defaultPrevented).toBe(true);
+            expect(shiftF10.defaultPrevented).toBe(true);
+            expect(following.defaultPrevented).toBe(true);
+            expect(openRowMenu.mock.calls).toEqual([
+                [rows[0], { point: null, keyboard: true, trigger: rows[0], trackTrigger: false }],
+                [rows[2], { point: null, keyboard: true, trigger: rows[2], trackTrigger: false }],
+            ]);
+            expect(selection.isActive).toBe(false);
+        });
+
+        test('a key from a text field in the row, a modified key and a composing key keep their own meaning', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu });
+            const input = document.createElement('input');
+            rows[0].append(input);
+
+            const fromField = keydown(input, 'ContextMenu');
+            const withCtrl = keydown(rows[0], 'F10', { shiftKey: true, ctrlKey: true });
+            const plainF10 = keydown(rows[0], 'F10');
+            const composing = keydown(rows[0], 'ContextMenu', { isComposing: true });
+
+            expect([fromField, withCtrl, plainF10, composing].map(event => event.defaultPrevented)).toEqual([false, false, false, false]);
+            expect(openRowMenu).not.toHaveBeenCalled();
+        });
+
+        test('the menu opens from the row\'s menu button while it is shown, and marks only a button as expanded', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu, rowMenuSelector: '.more' });
+            const more = document.createElement('button');
+            more.className = 'more';
+            rows[1].append(more);
+            // A hidden button (a list beside an open detail pane) has no box, and the row stands in for it.
+            contextmenu(rows[1]);
+            expect(openRowMenu.mock.calls[0][1].trigger).toBe(rows[1]);
+            expect(openRowMenu.mock.calls[0][1].trackTrigger).toBe(false);
+            jest.spyOn(more, 'getClientRects').mockReturnValue([{}]);
+            contextmenu(rows[1]);
+            expect(openRowMenu.mock.calls[1][1].trigger).toBe(more);
+            expect(openRowMenu.mock.calls[1][1].trackTrigger).toBe(true);
+        });
+
+        test('a button in the row opens the row menu from the keyboard', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu });
+            const button = document.createElement('button');
+            rows[1].append(button);
+
+            keydown(button, 'ContextMenu');
+
+            expect(openRowMenu).toHaveBeenCalledWith(rows[1], { point: null, keyboard: true, trigger: rows[1], trackTrigger: false });
+        });
+
+        test('while selection is active a secondary click and the menu keys open nothing', () => {
+            const openRowMenu = jest.fn();
+            const { selection, rows } = makeSelection({ openRowMenu });
+            selection.enter('a');
+
+            const event = contextmenu(rows[1]);
+            const key = keydown(rows[1], 'ContextMenu');
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(key.defaultPrevented).toBe(false);
+            expect(openRowMenu).not.toHaveBeenCalled();
+            expect(selection.selectedKeys).toEqual(['a']);
+        });
+
+        test('the secondary click that ends a touch long press leaves the selection to the long press', () => {
+            jest.useFakeTimers();
+            const openRowMenu = jest.fn();
+            const { selection, rows } = makeSelection({ openRowMenu });
+
+            pointer(rows[1], 'pointerdown');
+            const event = contextmenu(rows[1]);
+            jest.advanceTimersByTime(500);
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(openRowMenu).not.toHaveBeenCalled();
+            expect(selection.selectedKeys).toEqual(['b']);
+        });
+
+        test('a list without a row menu starts selection with that row on the secondary click, the Menu key and Shift+F10', () => {
+            const { selection, rows } = makeSelection();
+
+            const event = contextmenu(rows[1]);
+            expect(event.defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['b']);
+            selection.exit();
+
+            const menuKey = keydown(rows[2], 'ContextMenu');
+            expect(menuKey.defaultPrevented).toBe(true);
+            expect(selection.selectedKeys).toEqual(['c']);
+            // The contextmenu event that follows the key opens nothing and changes nothing.
+            contextmenu(rows[2]);
+            expect(selection.selectedKeys).toEqual(['c']);
+            selection.exit();
+
+            keydown(rows[0], 'F10', { shiftKey: true });
+            expect(selection.selectedKeys).toEqual(['a']);
+        });
+
+        test('a list without a row menu leaves the browser its menu where the mode cannot start, and in a text field', () => {
+            const { selection, rows } = makeSelection({ canEnter: () => false });
+            const refused = contextmenu(rows[1]);
+            const refusedKey = keydown(rows[1], 'ContextMenu');
+            expect([refused.defaultPrevented, refusedKey.defaultPrevented, selection.isActive]).toEqual([false, false, false]);
+
+            const field = makeSelection();
+            const input = document.createElement('input');
+            field.rows[0].append(input);
+            expect(contextmenu(input).defaultPrevented).toBe(false);
+            expect(keydown(input, 'ContextMenu').defaultPrevented).toBe(false);
+            expect(field.selection.isActive).toBe(false);
+        });
+
+        test('a mouse secondary click right after a touch opens the menu, and the click that ends a touch press does not', () => {
+            const openRowMenu = jest.fn();
+            const { rows } = makeSelection({ openRowMenu });
+            pointer(rows[0], 'pointerdown');
+
+            contextmenu(rows[1], { pointerType: 'mouse' });
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            contextmenu(rows[1], { pointerType: 'touch' });
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+            // An engine that does not name the device is judged by the time since the touch.
+            contextmenu(rows[1]);
+            expect(openRowMenu).toHaveBeenCalledTimes(1);
+        });
+
+        test('menuItem() is the Select item of the row menu: it starts selection with that row and returns the focus to it', () => {
+            const { selection, rows } = makeSelection();
+
+            const item = selection.menuItem(rows[1]);
+            expect(item).toMatchObject({ label: 'Select', icon: 'fa-solid fa-check-double' });
+            item.onSelect();
+
+            expect(selection.selectedKeys).toEqual(['b']);
+            selection.cancelButton.click();
+            expect(document.activeElement).toBe(rows[1]);
+        });
+
+        test('menuItem() is null while the mode cannot start or has started', () => {
+            let allowed = false;
+            const { selection, rows } = makeSelection({ canEnter: () => allowed });
+            expect(selection.menuItem(rows[0])).toBeNull();
+
+            allowed = true;
+            expect(selection.menuItem(rows[0])).not.toBeNull();
+            selection.enter('a');
+            expect(selection.menuItem(rows[0])).toBeNull();
+        });
     });
 
     test('touch long press enters after 500 ms, vibrates and suppresses the following click', () => {
@@ -811,12 +980,9 @@ describe('selection mode consumer contracts', () => {
         jest.useFakeTimers();
         const { selection, rows } = makeSelection({ canEnter: () => false });
         selection.enter('a');
-        const context = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-        rows[0].dispatchEvent(context);
         pointer(rows[0], 'pointerdown');
         jest.advanceTimersByTime(500);
         expect(selection.isActive).toBe(false);
-        expect(context.defaultPrevented).toBe(false);
     });
 
     test('a supplied trigger receives focus back after Cancel', () => {
