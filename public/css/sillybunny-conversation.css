@@ -1660,14 +1660,15 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
     pointer-events: auto;
 }
 
-/* The ring goes round the bubble: the row of a message is wider than its bubble. */
+/* The ring goes round the bubble: the row of a message is wider than its bubble. It is solid Accent, as a roleplay message's is, because
+   the shared focus ring falls under 3:1 on the bubbles of many bundled themes. */
 .sb-conversation-message:focus-visible {
     outline: 2px solid transparent;
     box-shadow: none;
 }
 
 .sb-conversation-message:focus-visible .sb-conversation-message-bubble {
-    box-shadow: var(--sb-focus-ring-inset);
+    box-shadow: inset 0 0 0 2px var(--sb-accent);
 }
 
 /* message-menu.js marks a message whose toolbar would reach its name or time; the row gives way while the toolbar shows. */

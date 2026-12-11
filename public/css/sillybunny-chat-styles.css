@@ -1652,10 +1652,12 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
     transform: translateY(-50%);
 }
 
-/* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). */
+/* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). The ring is solid
+   Accent: the shared focus ring (Accent at about 55%) falls under 3:1 on the message surfaces of 44 of the 56 bundled themes, and
+   solid Accent keeps 3:1 on every one (tests/transcript-focus-ring-contrast.test.js). */
 #chat > .mes:focus-visible {
     outline: 2px solid transparent;
-    box-shadow: var(--sb-focus-ring-inset);
+    box-shadow: inset 0 0 0 2px var(--sb-accent);
 }
 
 #sheld[data-selection-mode='true'] #chat > .mes:focus-visible {
