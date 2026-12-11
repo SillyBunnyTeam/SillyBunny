@@ -240,7 +240,8 @@ beforeAll(async () => {
     const utilModule = await import('../src/util.js');
     ({ invalidateVersionCache } = utilModule);
     utilModule.setConfigFilePath(configPath);
-    ({ router, installUpdateDependencies } = await import('../src/endpoints/server-admin.js'));
+    ({ router } = await import('../src/endpoints/server-admin.js'));
+    ({ installUpdateDependencies } = await import('../src/server-admin-updater.js'));
 });
 
 beforeEach(() => {

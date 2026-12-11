@@ -27,9 +27,9 @@ import { getThumbnailMobileRuntimeSettings, getThumbnailRuntimeSettings, setThum
 import { normalizeCachingDepth, PROMPT_CACHING_DEFAULTS } from '../prompt-caching.js';
 import { requestGracefulExit } from '../shutdown.js';
 import { getServerBootId } from '../server-boot-marker.js';
+import { createHttpError, parseOptionalBoolean } from '../server-admin-input.js';
 import {
     getRepositoryStatus,
-    installUpdateDependencies,
     registerServerAdminUpdaterRoutes,
 } from '../server-admin-updater.js';
 import {
@@ -40,8 +40,6 @@ import {
     SUPERVISOR_RELOAD_EXIT_CODE,
     SUPERVISED_ENV as RESTART_SUPERVISED_ENV,
 } from '../server-supervisor.js';
-
-export { installUpdateDependencies };
 
 const RESTART_RESPONSE_DELAY_MS = 200;
 const CHAT_COMPLETION_CONFIG_DEFAULTS = Object.freeze({
@@ -95,12 +93,6 @@ function getConfigFilePath() {
     return path.resolve(configPath || path.join(serverDirectory, 'config.yaml'));
 }
 
-function createHttpError(status, message) {
-    const error = new Error(message);
-    error.status = status;
-    return error;
-}
-
 function assertRequestObject(value, fieldName = 'Request body') {
     if (value === undefined) {
         return {};
@@ -135,34 +127,20 @@ function parseOptionalFiniteNumber(value, fieldName) {
     throw createHttpError(400, `${fieldName} must be a number.`);
 }
 
+// An absent value skips the stale-file check. null is a client mistake and must not skip it silently.
+function parseExpectedLastModifiedMs(value) {
+    if (value === null) {
+        throw createHttpError(400, 'expectedLastModifiedMs must be a number.');
+    }
+    return parseOptionalFiniteNumber(value, 'expectedLastModifiedMs');
+}
+
 function parseOptionalInteger(value, fieldName, { min = 0, max = Number.MAX_SAFE_INTEGER, fallback = 0 } = {}) {
     const numericValue = parseOptionalFiniteNumber(value, fieldName);
     if (numericValue === undefined) {
         return fallback;
     }
     return Math.min(max, Math.max(min, Math.trunc(numericValue)));
-}
-
-function parseOptionalBoolean(value, fieldName, fallback) {
-    if (value === undefined || value === null) {
-        return fallback;
-    }
-    if (typeof value === 'boolean') {
-        return value;
-    }
-    if (typeof value === 'string') {
-        const normalized = value.trim().toLowerCase();
-        if (normalized === 'true') {
-            return true;
-        }
-        if (normalized === 'false') {
-            return false;
-        }
-    }
-    if (typeof value === 'number' && (value === 0 || value === 1)) {
-        return value === 1;
-    }
-    throw createHttpError(400, `${fieldName} must be a boolean.`);
 }
 
 function parseOptionalString(value, fieldName, fallback = '') {
@@ -198,6 +176,8 @@ function normalizeThumbnailDimensionsPair(value, fallback) {
     ];
 }
 
+// Lenient on purpose: it reads values from a config.yaml that a person may have edited, and falls back instead of failing.
+// parseRequestThumbnailSettingsInput is the strict twin for request bodies.
 function normalizeThumbnailSettingsInput(settings = {}, { mobile = false } = {}) {
     const defaults = mobile ? THUMBNAIL_MOBILE_CONFIG_DEFAULTS : THUMBNAIL_CONFIG_DEFAULTS;
     const format = String(settings?.format ?? defaults.format).toLowerCase().trim() === 'png' ? 'png' : 'jpg';
@@ -709,7 +689,7 @@ router.post('/config/save', requireAdminMiddleware, async (request, response) =>
         }
         const content = body.content;
         const restart = parseOptionalBoolean(body.restart, 'restart', false);
-        const expectedLastModifiedMs = parseOptionalFiniteNumber(body.expectedLastModifiedMs, 'expectedLastModifiedMs');
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
 
         if (!content.trim()) {
             return response.status(400).json({ error: 'Config content cannot be empty.' });
@@ -778,12 +758,9 @@ router.post('/config/chat-completions/save', requireAdminMiddleware, async (requ
     try {
         const body = assertRequestObject(request.body);
         const restart = parseOptionalBoolean(body.restart, 'restart', false);
-        const expectedLastModifiedMs = parseOptionalFiniteNumber(body.expectedLastModifiedMs, 'expectedLastModifiedMs');
-        // Validate request types before reading config.yaml so hostile payloads always receive 400.
-        parseChatCompletionConfigInput(body.settings);
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
         const { configPath, stat, document } = readConfigDocument();
-        const existingSettings = getChatCompletionConfigState(document);
-        const normalizedSettings = parseChatCompletionConfigInput(body.settings, existingSettings);
+        const normalizedSettings = parseChatCompletionConfigInput(body.settings, getChatCompletionConfigState(document));
 
         ensureExpectedConfigMtime(stat, expectedLastModifiedMs);
         applyChatCompletionConfigState(document, normalizedSettings);
@@ -854,7 +831,7 @@ router.post('/config/thumbnail-settings/save', requireAdminMiddleware, async (re
     try {
         const body = assertRequestObject(request.body);
         const clearCache = parseOptionalBoolean(body.clearCache, 'clearCache', false);
-        const expectedLastModifiedMs = parseOptionalFiniteNumber(body.expectedLastModifiedMs, 'expectedLastModifiedMs');
+        const expectedLastModifiedMs = parseExpectedLastModifiedMs(body.expectedLastModifiedMs);
         const normalizedSettings = parseRequestThumbnailSettingsInput(body.settings, 'settings');
         const normalizedMobileSettings = parseRequestThumbnailSettingsInput(body.mobileSettings, 'mobileSettings', { mobile: true });
         const resolvedThumbnailDirs = clearCache ? resolveUserThumbnailDirectories(request.user?.directories) : null;

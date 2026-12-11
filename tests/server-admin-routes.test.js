@@ -316,6 +316,9 @@ describe('server-admin hostile input validation (HTTP 400)', () => {
         ['scalar YAML root in content', { content: '"hello"\n' }],
         ['sequence YAML root in content', { content: '[1, 2]\n' }],
         ['hostile object in restart', { content: 'port: 8000\n', restart: HOSTILE_TO_STRING }],
+        ['string in restart', { content: 'port: 8000\n', restart: 'true' }],
+        ['number in restart', { content: 'port: 8000\n', restart: 1 }],
+        ['null in expectedLastModifiedMs', { content: 'port: 8000\n', expectedLastModifiedMs: null }],
         ['hostile object in expectedLastModifiedMs', { content: 'port: 8000\n', expectedLastModifiedMs: HOSTILE_VALUE_OF }],
         ['NaN string in expectedLastModifiedMs', { content: 'port: 8000\n', expectedLastModifiedMs: 'NaN' }],
         ['Infinity string in expectedLastModifiedMs', { content: 'port: 8000\n', expectedLastModifiedMs: 'Infinity' }],
@@ -331,6 +334,29 @@ describe('server-admin hostile input validation (HTTP 400)', () => {
         expect(fs.readFileSync(configPath, 'utf8')).toBe(initialConfigYaml);
     });
 
+    test('/config/save rejects a comments-only config because it would replace config.yaml with an empty config', async () => {
+        const response = await postJson('/config/save', { content: '# every setting removed\n' });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toBe('Config content must be a YAML mapping.');
+        expect(fs.readFileSync(configPath, 'utf8')).toBe(initialConfigYaml);
+    });
+
+    test.each([
+        ['/config/save', { content: 'port: 8000\n' }],
+        ['/config/chat-completions/save', { settings: {} }],
+        ['/config/thumbnail-settings/save', {}],
+    ])('%s answers 409 for a stale expectedLastModifiedMs and accepts the current one', async (routePath, payload) => {
+        const currentMs = fs.statSync(configPath).mtimeMs;
+
+        const stale = await postJson(routePath, { ...payload, expectedLastModifiedMs: currentMs - 5000 });
+        expect(stale.status).toBe(409);
+        expect(fs.readFileSync(configPath, 'utf8')).toBe(initialConfigYaml);
+
+        const current = await postJson(routePath, { ...payload, expectedLastModifiedMs: currentMs });
+        expect(current.status).toBe(200);
+    });
+
     test.each([
         ['array settings', { settings: [] }],
         ['null settings', { settings: null }],
@@ -340,6 +366,9 @@ describe('server-admin hostile input validation (HTTP 400)', () => {
         ['hostile enableSystemPromptCache', { settings: { claude: { enableSystemPromptCache: HOSTILE_TO_STRING } } }],
         ['hostile gemini apiVersion', { settings: { gemini: { apiVersion: HOSTILE_TO_STRING } } }],
         ['hostile restart', { settings: {}, restart: HOSTILE_TO_STRING }],
+        ['string restart', { settings: {}, restart: 'false' }],
+        ['number enableSystemPromptCache', { settings: { claude: { enableSystemPromptCache: 1 } } }],
+        ['null expectedLastModifiedMs', { settings: {}, expectedLastModifiedMs: null }],
         ['hostile expectedLastModifiedMs', { settings: {}, expectedLastModifiedMs: HOSTILE_VALUE_OF }],
         ['non-object array body', []],
         ['null JSON body', null],
@@ -362,6 +391,9 @@ describe('server-admin hostile input validation (HTTP 400)', () => {
         ['hostile dimension entry', { settings: { dimensions: { bg: [HOSTILE_VALUE_OF, 135] } } }],
         ['invalid mobileSettings type', { mobileSettings: 'invalid' }],
         ['hostile clearCache', { clearCache: HOSTILE_TO_STRING }],
+        ['string clearCache', { clearCache: 'true' }],
+        ['number thumbnail enabled', { settings: { enabled: 1 } }],
+        ['null expectedLastModifiedMs', { expectedLastModifiedMs: null }],
         ['non-object array body', []],
         ['null JSON body', null],
     ])('/config/thumbnail-settings/save rejects %s with 400 and never modifies config.yaml', async (_label, payload) => {
@@ -403,6 +435,7 @@ describe('server-admin hostile input validation (HTTP 400)', () => {
         ['numeric branch', { branch: 123 }],
         ['hostile autoStash object', { branch: 'staging', autoStash: HOSTILE_TO_STRING }],
         ['string autoStash', { branch: 'staging', autoStash: 'true' }],
+        ['number autoStash', { branch: 'staging', autoStash: 1 }],
         ['non-object array body', []],
         ['null JSON body', null],
     ])('/switch-branch rejects %s with 400', async (_label, payload) => {

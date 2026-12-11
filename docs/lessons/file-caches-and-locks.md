@@ -12,7 +12,7 @@
 
 - **Rule:** Take the lock of a stored file through `src/file-lock.js`, which holds the 5 s wait budget, and pass each file's own path. Build a new JSON sidecar store with `createSidecarJsonStore()`.
 - **Why:** `proper-lockfile` keys its registry on that path, not on `lockfilePath`. Two stores on one directory overwrite each other's entry, and the second release throws `ERELEASED`. A shorter wait throws `ELOCKED` while another process holds the lock.
-- **Guard:** `tests/file-lock.test.js` (queue order, wait budget, `maxWaitMs: 0`, two files in one folder, and a `src/` scan for `proper-lockfile`), `tests/sidecar-json-store.test.js`, `tests/perf-memory-media-platform.test.js`.
+- **Guard:** partial: `tests/file-lock.test.js` (queue order, wait budget, two files in one folder, `src/` scan for `proper-lockfile`), `tests/sidecar-json-store.test.js`. Nothing checks the path that a caller passes.
 
 ## Chat-file locks in synchronous sections
 
