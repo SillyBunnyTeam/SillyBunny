@@ -112,6 +112,8 @@ inEngines(() => {
                 writes: 'real',
                 settings: (settings) => {
                     settings.power_user.world_import_dialog = false;
+                    // The stored flag wins over a media preference of "no preference", and the tests of motion need it off.
+                    settings.power_user.reduced_motion = false;
                 },
             });
         });
