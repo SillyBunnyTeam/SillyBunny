@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -52,7 +52,7 @@
 
 ## Child processes that keep the listen port
 
-- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/endpoints/server-admin.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
+- **Rule:** Keep `gc.auto=0` and `maintenance.auto=false` in `GIT_OPTIONS` (`src/server-admin-updater.js`), and keep the listen retry window in `src/server-listen.js`, while installs can still run Bun before 1.4.0: `engines.bun` asks for 1.4.5, but the launchers keep the Bun an install already has.
 - **Why:** On Windows with those Bun versions, a git process that an update started inherits the listen socket and keeps the port bound after the server exits.
 - **Guard:** partial: `tests/server-listen.test.js` (retry window; `hasBunSocketInheritBug()`); no test covers `GIT_OPTIONS`.
 

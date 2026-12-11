@@ -1,6 +1,6 @@
 # Dependencies, lock files and Android packaging
 
-**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `start.sh`, `src/endpoints/server-admin.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/app/src/main/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
+**Read this when you change:** `package.json`, `package-lock.json`, `bun.lock`, `.npmrc`, `Dockerfile`, `start.sh`, `src/endpoints/server-admin.js`, `src/server-admin-updater.js`, `android/runtime.lock`, `android/runtime/**`, `android/release/**`, `android/build-logic/**`, `android/app/src/main/**`, `android/gradle.properties`, `.github/workflows/android-runtime.yml`.
 
 ## Two lock files
 

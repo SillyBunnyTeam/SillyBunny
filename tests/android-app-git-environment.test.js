@@ -101,22 +101,22 @@ const CALL_SITES = [
     {
         name: 'Server Tools status',
         // getVersion() in src/util.js runs git via execFile (not simple-git) and preserves the Android GIT_* variables.
-        sites: ['getRepositoryStatus() in src/endpoints/server-admin.js'],
+        sites: ['getRepositoryStatus() in src/server-admin-updater.js'],
         run: () => invoke(modules.serverAdmin, '/status'),
     },
     {
         name: 'Server Tools update',
-        sites: ['getRepositoryStatus() in src/endpoints/server-admin.js', '/update in src/endpoints/server-admin.js'],
+        sites: ['getRepositoryStatus() in src/server-admin-updater.js', '/update in src/server-admin-updater.js'],
         run: () => invoke(modules.serverAdmin, '/update'),
     },
     {
         name: 'Server Tools branch list',
-        sites: ['/branches in src/endpoints/server-admin.js'],
+        sites: ['/branches in src/server-admin-updater.js'],
         run: () => invoke(modules.serverAdmin, '/branches'),
     },
     {
         name: 'Server Tools branch switch',
-        sites: ['/switch-branch in src/endpoints/server-admin.js'],
+        sites: ['/switch-branch in src/server-admin-updater.js'],
         run: () => invoke(modules.serverAdmin, '/switch-branch', { branch: 'staging' }),
     },
     {

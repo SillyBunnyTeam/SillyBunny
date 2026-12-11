@@ -674,7 +674,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(getMutationRawCalls()).toEqual(apkRawCalls);
         expect(fixture.git.checkout.mock.calls).toEqual(apkCheckoutCalls);
@@ -692,7 +692,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(fixture.git.revparse.mock.calls).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
         expect(getMutationRawCalls()).toEqual([
@@ -913,7 +913,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(202);
-        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, restarting: true });
+        expect(response.body).toMatchObject({ ok: true, branch: 'release', stashed: true, stashRestored: true, stashPopWarning: null, restarting: true });
         const { minimumReadOrder } = expectPinnedMinimumRead('refs/heads/release', LOCAL_BRANCH_COMMIT);
         expect(getMutationRawCalls()).toEqual([
             [['checkout', '-B', 'release', LOCAL_BRANCH_COMMIT]],
@@ -952,9 +952,54 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({ error: 'checkout failed', stashed: true, stashPopWarning: null });
         expectStashRoundTrip();
         expect(fixture.state.stashed).toBe(false);
         expect(fixture.state.dirty).toBe(true);
+    });
+
+    test('/switch-branch returns stashPopWarning on 202 when restoring auto-stash fails', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(202);
+        expect(response.body).toMatchObject({
+            ok: true,
+            branch: 'release',
+            stashed: true,
+            stashRestored: false,
+            stashPopWarning: expect.stringContaining('after switching branch: stash conflict'),
+            restarting: true,
+        });
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(1);
+    });
+
+    test('/switch-branch returns stashPopWarning on 500 when both checkout and stash pop fail', async () => {
+        fixture = createRepository({ dirty: true, required: '1\n' });
+        fixture.state.stashPopError = new Error('stash conflict');
+        const origRaw = fixture.git.raw.getMockImplementation();
+        fixture.git.raw.mockImplementation(async args => {
+            if (args[0] === 'checkout') {
+                throw new Error('checkout failed');
+            }
+            return origRaw(args);
+        });
+
+        const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
+
+        expect(response.statusCode).toBe(500);
+        expect(response.body).toEqual({
+            error: 'checkout failed',
+            stashed: true,
+            stashPopWarning: expect.stringContaining('after switching branch failed: stash conflict'),
+        });
+        expectStashRoundTrip();
+        expect(fixture.state.stashed).toBe(true);
+        expect(response.listenerCount('finish')).toBe(0);
     });
 
     test('/switch-branch restores auto-stash without writing update-blocked.json when promisor git.show fails on an existing file', async () => {
