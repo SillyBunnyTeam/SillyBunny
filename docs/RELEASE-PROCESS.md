@@ -167,7 +167,7 @@ Use a hotfix for a critical fix that cannot wait for the next release. A hotfix 
    ```
 
 4. Replace each `TODO(copy)` with a short list of what the hotfix fixed. Run `npm run release-notes:sync`, and commit both files. `✅ Check What's New` runs on `hotfix/*` branches, and it fails without this section.
-5. Open a PR from the branch into `release`, and wait for the checks. A hotfix that changes no APK input re-attaches the previous APKs.
+5. Open a PR from the branch into `release`, and wait for the checks. A hotfix that changes no APK input re-attaches the previous APKs. It skips the Android smoke test when it also changes no file in `ANDROID_FILES` (see "Android APK Versions").
 6. Merge the PR with a merge commit. We decide each hotfix case by case. A maintainer or code owner may merge a hotfix with less review when speed matters.
 7. Follow steps 7 to 11 of "Preparing a Release": tag, check the draft, publish, merge the back-merge PR and check the Docker image.
 
@@ -228,9 +228,21 @@ The Android APK has its own version in `android/app-version.properties`. It is s
 
 - **`versionCode`** — bump it whenever an APK input changes. `android/release/inputs-hash.mjs` lists the inputs: every file in `android/` except Markdown files outside `android/app/src/`, `scripts/bootstrap/install.sh`, and tracked `.gitattributes` files in the root, `scripts/` and `scripts/bootstrap/`. Android cannot install a lower `versionCode`, so a bad APK is replaced by one with a higher number.
 - **`android/min-app-version`** — never set it above the `versionCode` of the same release. The update check on Android would block users who run the newest APK.
-- **Unchanged inputs** — when no input changed since the previous release of the same channel, the release re-attaches the previous APKs. When an input changed, it builds and signs new APKs.
+- **Unchanged inputs**: when no input changed since the previous release of the same channel, the release re-attaches the previous APKs. When an input changed, it builds and signs new APKs. A build always runs the Android smoke test. A re-attach runs it only when a file that the app runs or installs changed since the previous release tag of the same channel. `ANDROID_FILES` in `.github/workflows/release.yml` lists these files. It must stay the same as the list in `.github/workflows/bootstrap-smoke.yml`, and `tests/release-workflows.test.js` fails when the two lists differ. A change of only the `version` field in `package.json` and `package-lock.json` does not count. When the workflow cannot compare the two tags, it runs the smoke test.
 
 `✅ Check Android APK Version` makes the same decision that the tag would make. It runs on every PR into `release` except a rollback. A missed `versionCode` bump fails the PR, and not the tag.
+
+`android/signing-cert-sha256` holds the SHA-256 fingerprint of the certificate that signs the APKs. Each release compares three values with this file: the certificate of a new signed APK, the certificate of re-attached APKs, and the certificate that the `android-update.json` files of earlier releases name. The release fails when one of them differs, or when the file is missing or malformed. Android installs an update only when the same certificate signed it.
+
+To check the file, compare it with the release keystore:
+
+```
+keytool -list -v -keystore <release keystore> -alias <key alias>
+```
+
+Use the `SHA256:` line without its colons, in lower case. For a signed APK, `apksigner verify --print-certs <APK>` prints the same value.
+
+Change the file only when you replace the signing key. The release workflow cannot rotate a key, so users must uninstall the app before they can install an APK signed with a new key, and an uninstall deletes the app's files.
 
 Bundled Node.js, Bun and Termux packages are pinned in `android/runtime.lock`. After you change the Node.js pin on `staging`, the **Android Node Runtime** workflow builds the Node.js binaries. It opens a PR that records their checksums in `android/runtime.lock` and the hash of that lock in `android/runtime/sources.lock`. Bun is not built in this repository: the lock pins the checksums of Bun's own release archives.
 
