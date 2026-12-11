@@ -21,9 +21,11 @@ export async function expectRowMenuStartsSelection(page, { row, root, focusTarge
         await expect(select).toBeVisible();
         await expect(root).toHaveAttribute('data-selection-mode', 'false');
     };
+    // Escape gives the focus back to the control that opened the menu, which is the row or a button inside it.
     const closeMenu = async () => {
         await page.keyboard.press('Escape');
         await expect(select).toBeHidden();
+        await expect.poll(() => row.evaluate(node => node.contains(document.activeElement)), { message: 'the focus is on the row or in it after Escape' }).toBe(true);
     };
 
     await pointerTarget.click({ button: 'right' });
