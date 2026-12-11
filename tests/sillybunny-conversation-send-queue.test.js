@@ -270,6 +270,14 @@ describe('sillybunny conversation send-queue utils', () => {
             expect(queue).toHaveLength(1);
         });
 
+        test('stops at the first item of another thread and leaves later same-thread items queued', async () => {
+            const timeoutRef = (resolve) => { setTimeout(resolve, 0); return 0; };
+            const queue = [makeItem('other', { avatar: 'charB.png' }), makeItem('same')];
+            const result = await coalesceConversationQueueItems(makeItem('first'), queue, { timeoutRef });
+            expect(result.text).toBe('first');
+            expect(queue.map(item => item.text)).toEqual(['other', 'same']);
+        });
+
         test('does not coalesce queued sends after a persona or branch change', async () => {
             const timeoutRef = resolve => { setTimeout(resolve, 0); return 0; };
             const queue = [
