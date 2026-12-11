@@ -308,6 +308,7 @@ function configureDiscreetLogin() {
     }
     document.getElementById('shadow_popup').style.opacity = '';
     $('#cancelRecovery').on('click', onCancelRecoveryClick);
+    // SillyBunny: the three buttons of the form take a Tab stop and Enter and Space, as the user cards do.
     makeKeyboardButton($('#loginButton, #sendRecovery, #cancelRecovery'));
     $(document).on('keydown', (evt) => {
         if (evt.key === 'Enter' && document.activeElement.tagName === 'INPUT') {
