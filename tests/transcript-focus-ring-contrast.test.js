@@ -34,7 +34,8 @@ function declaredIn(sheet, selector, property) {
     return rules.flatMap(rule => rule.declarations).filter(declaration => declaration.property === property).at(-1)?.value;
 }
 
-const MESSAGE_RING_RULE = '#chat > .mes:focus-visible';
+const MESSAGE_RULE = '#chat > .mes:focus-visible';
+const MESSAGE_RING_RULE = `${MESSAGE_RULE}::after`;
 const BUBBLE_RING_RULE = '.sb-conversation-message:focus-visible .sb-conversation-message-bubble';
 
 /** The pairs of a theme: [name, ratio]. */
@@ -93,7 +94,7 @@ describe('the focus ring of a message on every bundled theme', () => {
         // A roleplay message takes a solid Accent ring, with a transparent outline so that forced colours repaint it.
         expect(declaredIn(chatSheet, MESSAGE_RING_RULE, 'box-shadow')).toBe('var(--sb-transcript-focus-ring)');
         expect(declaredIn(themeSheet, ':root', '--sb-transcript-focus-ring')).toBe('inset 0 0 0 2px var(--sb-accent)');
-        expect(declaredIn(chatSheet, MESSAGE_RING_RULE, 'outline')).toBe('2px solid transparent');
+        expect(declaredIn(chatSheet, MESSAGE_RULE, 'outline')).toBe('2px solid transparent');
         // A Conversation message draws it round the bubble and none round its wider row.
         expect(declaredIn(conversationSheet, BUBBLE_RING_RULE, 'box-shadow')).toBe('var(--sb-transcript-focus-ring)');
         expect(declaredIn(conversationSheet, '.sb-conversation-message:focus-visible', 'box-shadow')).toBe('none');
