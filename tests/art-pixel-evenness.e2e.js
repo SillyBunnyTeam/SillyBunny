@@ -425,7 +425,8 @@ inEngines(() => {
                     await expect.poll(() => header.evaluate(node => node.hasAttribute('data-sb-version-below')), { message: 'the page puts the long version below the title' }).toBe(true);
                     await expect.poll(async () => {
                         const first = JSON.stringify(await readFigures(page, HERO_FIGURES));
-                        await page.waitForTimeout(250);
+                        // Two frames apart, so that a layout that is still moving shows between the reads.
+                        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
                         return first === JSON.stringify(await readFigures(page, HERO_FIGURES));
                     }, { timeout: 10_000 }).toBe(true);
 

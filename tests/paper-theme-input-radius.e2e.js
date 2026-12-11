@@ -38,7 +38,7 @@ async function radiiAt(page, viewport) {
 
 inEngines(() => {
     test.describe('the sheet for phones', () => {
-        test.describe.configure({ timeout: 180_000 });
+        test.describe.configure({ timeout: 120_000 });
 
         test('leaves every input of a settings page with the radius that it has on a wide screen', async ({ page }) => {
             const wide = await radiiAt(page, DESKTOP);
@@ -61,7 +61,6 @@ inEngines(() => {
         });
 
         test('keeps the corners of the inputs of a row in every bundled theme', async ({ page }) => {
-            test.setTimeout(240_000);
             await page.setViewportSize(PHONE);
             await bootApp(page, { writes: 'stubbed' });
             // The row inputs of these pages stay in the document when another page opens, so one read per theme covers them.

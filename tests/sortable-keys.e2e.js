@@ -290,7 +290,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 
         for (const { name, backend, list: selector, key, saved, prepare = async () => {}, asSaved = order => order } of LOCKED_BY_DEFAULT) {
             test(`${name}: locked it has no key route, unlocked Alt+Arrow moves a row, announces it, and the order is there after a reload`, async ({ page, baseURL }) => {
-                test.setTimeout(180000);
+                test.setTimeout(120000);
                 await loadSettings(page, baseURL, { keepSaves: true });
                 await selectBackend(page, backend);
                 await showList(page, selector);

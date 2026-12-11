@@ -48,7 +48,6 @@ const TYPE_AHEAD = /^menu\.(?:autocomplete|select2)\./;
 const NOT_INTERACTIVE = /^menu\.tooltip\./;
 
 export const initScript = initKeyboardRecorder;
-const VERBOSE = process.env.SURFACE_KEYBOARD_VERBOSE === '1';
 
 /**
  * Tracks the requests in flight of a page, so that `quiet()` can wait for them.
@@ -130,12 +129,8 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     };
     const press = key => act(() => page.keyboard.press(key));
     const label = `${surface.id}${stateId ? ` state ${stateId}` : ''}`;
-    const started = Date.now();
     const step = message => {
         progress.step = message;
-        if (VERBOSE) {
-            console.log(`${label}@${viewport} +${Math.round((Date.now() - started) / 1000)}s ${message}`);
-        }
     };
     const note = message => notes.push(`${label} at ${viewport}: ${message}`);
     const gap = (check, kind, control, hints = {}) => {

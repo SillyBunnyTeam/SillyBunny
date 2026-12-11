@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+const STAMPS = fileURLToPath(new URL('../fixtures/stylesheet-cache-keys.json', import.meta.url));
 // Vendored and third-party code keeps its own references.
 const SKIPPED_DIRECTORIES = new Set(['lib', 'third-party', 'quick-image-gen', 'node_modules']);
 
@@ -71,5 +73,30 @@ describe('stylesheet cache keys', () => {
             }
         }
         expect(unchanged).toEqual([]);
+    });
+
+    test('a sheet whose text changed has a new key, whatever sheet it is', () => {
+        // The fixture holds, per sheet, the key and the hash that were last checked together. The hash is taken over the text with
+        // LF line ends, whatever the checkout does to them. Every keyed sheet is in it, so a new sheet is checked from its first key on.
+        const recorded = JSON.parse(fs.readFileSync(STAMPS, 'utf8'));
+        const problems = [];
+        const references = stylesheetReferences();
+        for (const [sheet, uses] of [...references].sort(([a], [b]) => a.localeCompare(b))) {
+            const file = path.join(PUBLIC, sheet);
+            if (!fs.existsSync(file)) continue;
+            const key = uses[0].key;
+            const sha256 = createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+            const line = `"${sheet}": { "key": "${key}", "sha256": "${sha256}" }`;
+            const stamp = recorded[sheet];
+            if (stamp?.sha256 !== sha256 && stamp?.key === key) {
+                problems.push(`public/${sheet} changed and its key is still ${key}. Give it one new ?v= key at every reference, then write ${line} to tests/fixtures/stylesheet-cache-keys.json.`);
+            } else if (stamp?.sha256 !== sha256 || stamp?.key !== key) {
+                problems.push(`The fixture is out of date for public/${sheet}. Write ${line} to tests/fixtures/stylesheet-cache-keys.json.`);
+            }
+        }
+        for (const sheet of Object.keys(recorded)) {
+            if (!references.has(sheet)) problems.push(`tests/fixtures/stylesheet-cache-keys.json lists ${sheet}, which has no keyed reference. Remove it.`);
+        }
+        expect(problems).toEqual([]);
     });
 });
