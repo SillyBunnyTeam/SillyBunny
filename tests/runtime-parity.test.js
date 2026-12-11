@@ -7,6 +7,7 @@ import {
     buildCaptionDecodeProbeSpec,
     buildGzipJsonBody,
     buildMultipartFileBody,
+    buildScenarioLogPath,
     buildServerLaunchSpec,
     createMinimalPngBuffer,
     extractCookieHeader,
@@ -14,6 +15,7 @@ import {
     isPathInsideDirectory,
     mergeCookieHeaders,
     parseSseStreamText,
+    resolveCaptionProbeTimeoutMs,
     resolveParityRuntime,
     runChecksWithLimit,
     startFakeUpstreamServer,
@@ -151,6 +153,21 @@ describe('runtime parity harness helpers', () => {
 
         expect(formatLogTail([])).toBe('(no server output captured)');
         expect(formatLogTail(['a', 'b', 'c'], 2)).toBe('b\nc');
+    });
+
+    test('names the log file of a boot security scenario after the scenario, next to the main server log', () => {
+        const mainLog = path.join('/tmp', 'ci', 'bun-parity-server.log');
+
+        expect(buildScenarioLogPath(mainLog, 'boot-security-basic-auth')).toBe(path.join('/tmp', 'ci', 'bun-parity-server-boot-security-basic-auth.log'));
+        expect(buildScenarioLogPath(path.join('/tmp', 'ci', 'server'), 'boot-security-user-accounts')).toBe(path.join('/tmp', 'ci', 'server-boot-security-user-accounts'));
+        expect(buildScenarioLogPath('', 'boot-security-basic-auth')).toBe('');
+    });
+
+    test('gives the caption decode probe the time left in its check, and skips it when less than 5 s remain', () => {
+        expect(resolveCaptionProbeTimeoutMs(30_000, 1_000)).toBe(27_000);
+        expect(resolveCaptionProbeTimeoutMs(30_000, 23_000)).toBe(5_000);
+        expect(resolveCaptionProbeTimeoutMs(30_000, 23_001)).toBeNull();
+        expect(resolveCaptionProbeTimeoutMs(30_000, 40_000)).toBeNull();
     });
 
     test('builds caption decode probe launch specs for both runtimes and verifies image decoding', async () => {

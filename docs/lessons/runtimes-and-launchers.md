@@ -64,8 +64,8 @@
 
 ## Runtime parity checks
 
-- **Rule:** Add a check to `tests/util/runtime-parity-harness.js` when a server feature can behave differently under Bun and Node.js (request bodies, streaming, cancellation, uploads). Import only `node:*` built-ins there and in `tests/runtime-parity.js`. A Bun-run Jest file imports `@jest/globals`, which Bun maps to its own test API.
-- **Why:** `run-bun-checks` and `run-node-checks` do not install `tests/`, so any other import fails both runtime jobs.
+- **Rule:** Add a check to `tests/util/runtime-parity-harness.js` when a server feature can behave differently under Bun and Node.js (request bodies, streaming, cancellation, uploads). Import only `node:*` built-ins there and in `tests/runtime-parity.js`, with one exception: `verifyCaptionImageDecode()` imports `src/fetch-patch.js` and `src/transformers.js` lazily, inside the function, because the probe must run the server's own image code. Import no package from `tests/node_modules`. A Bun-run Jest file imports `@jest/globals`, which Bun maps to its own test API.
+- **Why:** `run-bun-checks` and `run-node-checks` install the root dependencies only, not `tests/`, so a package that only `tests/` holds fails both runtime jobs.
 - **Guard:** none: no unit test reads the imports of the two parity files, and the two CI jobs fail when one is added.
 
 ## File identity across stat and fstat on Windows

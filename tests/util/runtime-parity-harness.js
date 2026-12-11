@@ -294,6 +294,37 @@ export function formatLogTail(lines, maxLines = LOG_LINES_KEPT) {
     return lines.slice(-maxLines).join('\n');
 }
 
+/**
+ * Puts the log of a boot security scenario beside the main server log, named after the scenario, so that a job which
+ * collects `<main log base>*` keeps one log per scenario.
+ * @param {string} logFilePath Path of the main server log, or an empty string for no log files
+ * @param {string} scenarioId
+ * @returns {string}
+ */
+export function buildScenarioLogPath(logFilePath, scenarioId) {
+    if (!logFilePath) {
+        return '';
+    }
+    const { dir, name, ext } = path.parse(logFilePath);
+    return path.join(dir, `${name}-${scenarioId}${ext}`);
+}
+
+// The caption decode probe starts a second runtime and imports the image stack, which takes seconds to start.
+const CAPTION_PROBE_MIN_TIMEOUT_MS = 5_000;
+const CAPTION_PROBE_RESERVE_MS = 2_000;
+
+/**
+ * Returns the time the caption decode probe may use inside the time limit of its check, or null when it is too short
+ * for a probe to finish.
+ * @param {number} checkTimeoutMs
+ * @param {number} elapsedMs
+ * @returns {number | null}
+ */
+export function resolveCaptionProbeTimeoutMs(checkTimeoutMs, elapsedMs) {
+    const remainingMs = checkTimeoutMs - elapsedMs - CAPTION_PROBE_RESERVE_MS;
+    return remainingMs >= CAPTION_PROBE_MIN_TIMEOUT_MS ? remainingMs : null;
+}
+
 export function isPathInsideDirectory(parentDir, targetPath) {
     const relative = path.relative(path.resolve(parentDir), path.resolve(targetPath));
     return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
@@ -1271,7 +1302,11 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
                 await healthAfterCaption.body?.cancel();
 
                 const elapsedMs = Date.now() - checkStartedAt;
-                const probeTimeoutMs = Math.max(1_000, checkTimeoutMs - elapsedMs - 2_000);
+                const probeTimeoutMs = resolveCaptionProbeTimeoutMs(checkTimeoutMs, elapsedMs);
+                if (probeTimeoutMs === null) {
+                    console.warn(`[runtime-parity] Skipped the caption decode probe: less than ${CAPTION_PROBE_MIN_TIMEOUT_MS} ms of the ${checkTimeoutMs} ms check limit are left for it.`);
+                    return;
+                }
                 await runCaptionDecodeProbe(server.runtime, {
                     repositoryRoot: server.repositoryRoot || REPOSITORY_ROOT,
                     timeoutMs: probeTimeoutMs,
@@ -1317,8 +1352,9 @@ export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHEC
  *   repositoryRoot?: string,
  *   readyTimeoutMs?: number,
  *   checkTimeoutMs?: number,
+ *   logFilePath?: string,
  *   onCheckPass?: ((result: { id: string, title: string, durationMs: number }) => void) | null,
- * }} options
+ * }} options `logFilePath` is the main server log; each scenario logs to a file named after it beside that log.
  * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
  */
 export async function runBootSecurityChecks({
@@ -1326,6 +1362,7 @@ export async function runBootSecurityChecks({
     repositoryRoot = REPOSITORY_ROOT,
     readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
     checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS,
+    logFilePath = '',
     onCheckPass = null,
 }) {
     const basicUser = 'parity-user';
@@ -1335,8 +1372,9 @@ export async function runBootSecurityChecks({
 
     const scenarios = [
         {
-            id: 'boot-security-disable-csrf-and-forwarding-off',
-            title: 'Boot security (--disableCsrf and forwarding off)',
+            id: 'boot-security-csrf-disabled-and-forwarded-header-ignored',
+            title: 'Boot security (--disableCsrf accepts tokenless POST; X-Forwarded-For ignored when forwarding is off)',
+            // The two settings are independent. One boot checks both to save a server start.
             configYaml: 'whitelistMode: true\nenableForwardedWhitelist: false\n',
             extraArgs: ['--disableCsrf'],
             readyHeaders: {},
@@ -1510,6 +1548,7 @@ export async function runBootSecurityChecks({
                 runtime,
                 repositoryRoot,
                 readyTimeoutMs,
+                logFilePath: buildScenarioLogPath(logFilePath, scenario.id),
                 configYaml: scenario.configYaml,
                 extraArgs: scenario.extraArgs,
                 readyHeaders: scenario.readyHeaders,
@@ -1585,6 +1624,7 @@ export async function runRuntimeParitySuite({
     const securityChecks = await runBootSecurityChecks({
         runtime: targetRuntime,
         readyTimeoutMs,
+        logFilePath,
         onCheckPass,
     });
 
