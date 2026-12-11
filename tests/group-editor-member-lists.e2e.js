@@ -368,21 +368,25 @@ test('cloned member popout keeps delegated switches and action menus', async ({ 
     await expect(popout).toBeHidden();
 });
 
-test.describe('the member list popout closes with the group editor', () => {
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) test.describe(`the member list popout closes with the group editor at ${viewport.width}px`, () => {
     async function openEditorWithPopout(page) {
-        await page.setViewportSize({ width: 1440, height: 900 });
-        await openCreateGroup(page, false);
+        await page.setViewportSize(viewport);
+        await openCreateGroup(page, viewport.width <= 768);
         await openFixtureGroup(page, { memberCount: 2 });
         // The popout button is a hidden transport in the sheet; the clone it makes is what the user sees.
         await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
         const popout = page.locator('#groupMemberListPopout');
+        await expect(popout).toBeVisible();
+        // The editor sits on screen, so the watch on it must not close the popout it was opened from.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
         await expect(popout).toBeVisible();
         return popout;
     }
 
     test('when its Back button leaves the editor', async ({ page }) => {
         const popout = await openEditorWithPopout(page);
-        await page.locator('#sb_group_editor_back').click();
+        // On a phone the popout covers the header, so the press comes from the script, as the keyboard and Android Back do.
+        await page.locator('#sb_group_editor_back').evaluate(button => button.click());
         await expect(page.locator('#rm_group_chats_block')).toBeHidden();
         await expect(popout).toHaveCount(0);
     });

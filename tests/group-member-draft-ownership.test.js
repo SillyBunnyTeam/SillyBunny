@@ -216,7 +216,10 @@ describe('group member commands act on the selected group and save it', () => {
 
         group.members.push('dave.png');
         await sandbox.groupChats.saveGroupChat(sandbox.groupChats.selected_group, true);
-        await new Promise(resolve => setTimeout(resolve, 1200));
+        // The group save is debounced, so wait for it to land instead of for a fixed time.
+        for (let attempt = 0; attempt < 400 && !editBodies(sandbox).some(body => body.members.includes('dave.png')); attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 25));
+        }
 
         expect(editBodies(sandbox).at(-1)).toMatchObject({ id: group.id, members: ['alice.png', 'bob.png', 'carol.png', 'dave.png'] });
         expect(editBodies(sandbox).every(body => body.id === group.id)).toBe(true);
