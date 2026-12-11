@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -79,3 +79,9 @@
 - **Rule:** Publish a new file with `publishNewFile()` (`src/sillybunny-publish-file.js`), or fall back to a copy when `fs.linkSync` fails with `EPERM`, `ENOTSUP`, `EXDEV` or `ENOSYS`, as `HARDLINK_FALLBACK_ERROR_CODES` does in `src/chat-io-fastpath.js`.
 - **Why:** exFAT and some Android storage refuse hard links, and a bare `linkSync` then throws and the write fails.
 - **Guard:** partial: `tests/unit/sillybunny-publish-file.test.js` (the helper); `src/durable-file-write.js` links with only an `EEXIST` branch.
+
+## Canonical paths on Windows volumes
+
+- **Rule:** Resolve a path to its canonical spelling with `realpathSyncWithFallback()`, and compare two paths with `areSameCanonicalPath()`, both in `src/path-containment.js`. Do not call `fs.realpathSync.native` bare in start-up or plugin code.
+- **Why:** Native realpath throws `EISDIR` on Windows volumes that the Mount Manager does not know (RAM disks, some encrypted and network mounts). A throw during start-up recovery stops the server from starting.
+- **Guard:** partial: `tests/path-containment.test.js`, `tests/server-plugin-update-helper.test.js`, `tests/server-supervisor.test.js` (native realpath that fails with `EISDIR`); no test finds a new bare call.
