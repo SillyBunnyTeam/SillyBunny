@@ -34,6 +34,8 @@ const readEdges = ({ png, box, colour }) => new Promise((resolve) => {
             return Math.abs(r - colour[0]) <= box.tolerance && Math.abs(g - colour[1]) <= box.tolerance && Math.abs(b - colour[2]) <= box.tolerance;
         };
         const edges = {};
+        // A message of one line is under 50px tall, so the corners that are left out shrink with it.
+        const corner = Math.min(box.corner, Math.floor(Math.min(box.width, box.height) / 4));
         // The message sits on a fraction of a pixel; the ring's two rows are the pixels next to its rounded edge.
         const left = Math.round(box.left);
         const top = Math.round(box.top);
@@ -42,7 +44,7 @@ const readEdges = ({ png, box, colour }) => new Promise((resolve) => {
         for (const [name, along, fixed, horizontal] of [['top', [left, right], top, true], ['bottom', [left, right], bottom, true], ['left', [top, bottom], left, false], ['right', [top, bottom], right, false]]) {
             let hits = 0;
             let total = 0;
-            for (let at = along[0] + box.corner; at <= along[1] - box.corner; at += 3) {
+            for (let at = along[0] + corner; at <= along[1] - corner; at += 3) {
                 total++;
                 for (const depth of [0, 1, 2, 3]) {
                     const inset = name === 'bottom' || name === 'right' ? -depth : depth;
