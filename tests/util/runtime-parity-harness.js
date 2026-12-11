@@ -45,6 +45,7 @@ export function buildServerLaunchSpec(runtime, {
     port,
     dataRoot,
     configPath = path.join(dataRoot, 'config.yaml'),
+    extraArgs = [],
     nodePath = process.versions?.bun ? 'node' : process.execPath,
     bunPath = process.versions?.bun ? process.execPath : 'bun',
 }) {
@@ -55,6 +56,7 @@ export function buildServerLaunchSpec(runtime, {
         '--port', String(port),
         '--dataRoot', dataRoot,
         '--configPath', configPath,
+        ...extraArgs,
     ];
 
     if (normalizedRuntime === 'node') {
@@ -192,6 +194,24 @@ export function extractCookieHeader(response) {
         .map(cookie => String(cookie).split(';')[0].trim())
         .filter(Boolean)
         .join('; ');
+}
+
+export function mergeCookieHeaders(existingCookie, nextCookie) {
+    const jar = new Map();
+    for (const header of [existingCookie, nextCookie]) {
+        for (const pair of String(header || '').split(';')) {
+            const trimmed = pair.trim();
+            if (!trimmed) {
+                continue;
+            }
+            const separator = trimmed.indexOf('=');
+            if (separator <= 0) {
+                continue;
+            }
+            jar.set(trimmed.slice(0, separator).trim(), trimmed.slice(separator + 1).trim());
+        }
+    }
+    return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
 }
 
 /**
@@ -361,11 +381,15 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
  *   repositoryRoot?: string,
  *   readyTimeoutMs?: number,
  *   logFilePath?: string,
+ *   configYaml?: string,
+ *   extraArgs?: string[],
+ *   readyHeaders?: Record<string, string>,
  *   nodePath?: string,
  *   bunPath?: string,
  * }} options Launch options
  * @returns {Promise<{
  *   runtime: 'bun' | 'node',
+ *   repositoryRoot: string,
  *   port: number,
  *   baseUrl: string,
  *   dataRoot: string,
@@ -380,6 +404,9 @@ export async function startParityServer({
     repositoryRoot = REPOSITORY_ROOT,
     readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
     logFilePath = '',
+    configYaml = '',
+    extraArgs = [],
+    readyHeaders = {},
     nodePath = process.versions?.bun ? 'node' : process.execPath,
     bunPath = process.versions?.bun ? process.execPath : 'bun',
 }) {
@@ -389,9 +416,13 @@ export async function startParityServer({
     const { command, args, configPath } = buildServerLaunchSpec(normalizedRuntime, {
         port,
         dataRoot,
+        extraArgs,
         nodePath,
         bunPath,
     });
+    if (configYaml) {
+        fs.writeFileSync(configPath, configYaml, 'utf8');
+    }
     const baseUrl = `http://127.0.0.1:${port}`;
 
     let logStream = null;
@@ -469,8 +500,10 @@ export async function startParityServer({
                     + `${formatLogTail(logLines)}`,
                 );
             }
-            const ready = await fetch(`${baseUrl}/csrf-token`, { signal: AbortSignal.timeout(2_000) })
-                .then(response => response.ok, () => false);
+            const ready = await fetch(`${baseUrl}/csrf-token`, {
+                headers: readyHeaders,
+                signal: AbortSignal.timeout(2_000),
+            }).then(response => response.ok, () => false);
             if (ready) {
                 return {
                     runtime: normalizedRuntime,
@@ -651,8 +684,8 @@ export async function startFakeUpstreamServer() {
     };
 }
 
-async function fetchCsrfSession(baseUrl) {
-    const response = await fetch(`${baseUrl}/csrf-token`);
+async function fetchCsrfSession(baseUrl, extraHeaders = {}) {
+    const response = await fetch(`${baseUrl}/csrf-token`, { headers: extraHeaders });
     assert.equal(response.status, 200, `GET /csrf-token returned ${response.status}`);
     const cookie = extractCookieHeader(response);
     const cacheControl = response.headers.get('cache-control') || '';
@@ -736,6 +769,25 @@ export async function runParityChecks(server, upstream, { onCheckPass = null, ch
                     headers: authHeaders(),
                 });
                 assert.equal(validToken.status, 204, `POST /api/ping with valid CSRF token returned ${validToken.status}`);
+            },
+        },
+        {
+            id: 'forwarded-whitelist',
+            title: 'Forwarded IP whitelist enforcement',
+            run: async () => {
+                const blockedIndex = await fetch(`${server.baseUrl}/`, {
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(blockedIndex.status, 403, `GET / with unlisted X-Forwarded-For returned ${blockedIndex.status}`);
+
+                const blockedApi = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'X-Forwarded-For': '203.0.113.9' }),
+                });
+                assert.equal(blockedApi.status, 403, `POST /api/ping with unlisted X-Forwarded-For returned ${blockedApi.status}`);
+
+                const allowedLoopback = await fetch(`${server.baseUrl}/`);
+                assert.equal(allowedLoopback.status, 200, `GET / from loopback after forwarded block returned ${allowedLoopback.status}`);
             },
         },
         {
@@ -1238,6 +1290,214 @@ export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHEC
 }
 
 /**
+ * Spawns and tears down one isolated loopback server per security configuration so each middleware gate is verified on a real boot.
+ * @param {{
+ *   runtime: 'bun' | 'node',
+ *   repositoryRoot?: string,
+ *   readyTimeoutMs?: number,
+ *   checkTimeoutMs?: number,
+ *   onCheckPass?: ((result: { id: string, title: string, durationMs: number }) => void) | null,
+ * }} options Boot security options
+ * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
+ */
+export async function runBootSecurityChecks({
+    runtime,
+    repositoryRoot = REPOSITORY_ROOT,
+    readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
+    checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS,
+    onCheckPass = null,
+}) {
+    const basicUser = 'parity-user';
+    const basicPassword = 'parity-password';
+    const validBasicAuth = `Basic ${Buffer.from(`${basicUser}:${basicPassword}`, 'utf8').toString('base64')}`;
+    const wrongBasicAuth = `Basic ${Buffer.from(`${basicUser}:wrong-password`, 'utf8').toString('base64')}`;
+
+    const scenarios = [
+        {
+            id: 'boot-security-disable-csrf-and-forwarding-off',
+            title: 'Boot security (--disableCsrf and forwarding off)',
+            configYaml: 'whitelistMode: true\nenableForwardedWhitelist: false\n',
+            extraArgs: ['--disableCsrf'],
+            readyHeaders: {},
+            verify: async server => {
+                const tokenResponse = await fetch(`${server.baseUrl}/csrf-token`);
+                assert.equal(tokenResponse.status, 200, `GET /csrf-token with --disableCsrf returned ${tokenResponse.status}`);
+                const tokenPayload = await tokenResponse.json();
+                assert.equal(tokenPayload.token, 'disabled');
+
+                const tokenlessPost = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
+                assert.equal(tokenlessPost.status, 204, `POST /api/ping without CSRF token under --disableCsrf returned ${tokenlessPost.status}`);
+
+                const indexWithForwarded = await fetch(`${server.baseUrl}/`, {
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(indexWithForwarded.status, 200, `GET / with forwarding off ignored X-Forwarded-For expected 200, got ${indexWithForwarded.status}`);
+
+                const apiWithForwarded = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(apiWithForwarded.status, 204, `POST /api/ping with forwarding off expected 204, got ${apiWithForwarded.status}`);
+            },
+        },
+        {
+            id: 'boot-security-basic-auth',
+            title: 'Boot security (Basic Auth required)',
+            // Bind listenAddress.ipv4 to 127.0.0.1 so basicAuthMode activates without opening a non-loopback socket.
+            configYaml: [
+                'listen: true',
+                'listenAddress:',
+                '  ipv4: 127.0.0.1',
+                'whitelistMode: true',
+                'basicAuthMode: true',
+                'basicAuthUser:',
+                `  username: "${basicUser}"`,
+                `  password: "${basicPassword}"`,
+                'sessionAuth:',
+                '  enabled: false',
+                '',
+            ].join('\n'),
+            extraArgs: [],
+            readyHeaders: { Authorization: validBasicAuth },
+            verify: async server => {
+                const unauthIndex = await fetch(`${server.baseUrl}/`);
+                assert.equal(unauthIndex.status, 401, `Unauthenticated GET / with basicAuthMode returned ${unauthIndex.status}`);
+                assert.ok(String(unauthIndex.headers.get('www-authenticate') || '').includes('Basic'), 'Expected WWW-Authenticate Basic challenge');
+
+                const unauthToken = await fetch(`${server.baseUrl}/csrf-token`);
+                assert.equal(unauthToken.status, 401, `Unauthenticated GET /csrf-token with basicAuthMode returned ${unauthToken.status}`);
+
+                const unauthApi = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
+                assert.equal(unauthApi.status, 401, `Unauthenticated POST /api/ping with basicAuthMode returned ${unauthApi.status}`);
+
+                const wrongCreds = await fetch(`${server.baseUrl}/`, {
+                    headers: { Authorization: wrongBasicAuth },
+                });
+                assert.equal(wrongCreds.status, 401, `Wrong Basic Auth credentials returned ${wrongCreds.status}`);
+
+                const authedIndex = await fetch(`${server.baseUrl}/`, {
+                    headers: { Authorization: validBasicAuth },
+                });
+                assert.equal(authedIndex.status, 200, `Authenticated GET / with Basic Auth returned ${authedIndex.status}`);
+
+                const csrfSession = await fetchCsrfSession(server.baseUrl, { Authorization: validBasicAuth });
+                const authedApi = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: validBasicAuth,
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(authedApi.status, 204, `Authenticated POST /api/ping with Basic Auth returned ${authedApi.status}`);
+            },
+        },
+        {
+            id: 'boot-security-user-accounts',
+            title: 'Boot security (User accounts gate /api/)',
+            configYaml: 'enableUserAccounts: true\n',
+            extraArgs: [],
+            readyHeaders: {},
+            verify: async server => {
+                const unauthRoot = await fetch(`${server.baseUrl}/`, { redirect: 'manual' });
+                assert.equal(unauthRoot.status, 302, `Unauthenticated GET / with accounts enabled returned ${unauthRoot.status}`);
+                assert.equal(unauthRoot.headers.get('location'), '/login');
+
+                const csrfSession = await fetchCsrfSession(server.baseUrl);
+
+                const unauthPing = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(unauthPing.status, 403, `Unauthenticated POST /api/ping with accounts enabled returned ${unauthPing.status}`);
+
+                const unauthMe = await fetch(`${server.baseUrl}/api/users/me`, {
+                    headers: { Cookie: csrfSession.cookie },
+                });
+                assert.equal(unauthMe.status, 403, `Unauthenticated GET /api/users/me returned ${unauthMe.status}`);
+
+                const unauthSettings = await fetch(`${server.baseUrl}/api/settings/get`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({}),
+                });
+                assert.equal(unauthSettings.status, 403, `Unauthenticated POST /api/settings/get returned ${unauthSettings.status}`);
+
+                const loginResponse = await fetch(`${server.baseUrl}/api/users/login`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ handle: 'default-user', password: '' }),
+                });
+                assert.equal(loginResponse.status, 200, `POST /api/users/login for default-user returned ${loginResponse.status}`);
+                const loginPayload = await loginResponse.json();
+                assert.equal(loginPayload.handle, 'default-user');
+
+                const authedCookie = mergeCookieHeaders(csrfSession.cookie, extractCookieHeader(loginResponse));
+                const authedMe = await fetch(`${server.baseUrl}/api/users/me`, {
+                    headers: { Cookie: authedCookie },
+                });
+                assert.equal(authedMe.status, 200, `Authenticated GET /api/users/me returned ${authedMe.status}`);
+                const mePayload = await authedMe.json();
+                assert.equal(mePayload.handle, 'default-user');
+
+                const authedPing = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: authedCookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(authedPing.status, 204, `Authenticated POST /api/ping returned ${authedPing.status}`);
+            },
+        },
+    ];
+
+    const results = [];
+    for (const scenario of scenarios) {
+        let scenarioServer = null;
+        try {
+            scenarioServer = await startParityServer({
+                runtime,
+                repositoryRoot,
+                readyTimeoutMs,
+                configYaml: scenario.configYaml,
+                extraArgs: scenario.extraArgs,
+                readyHeaders: scenario.readyHeaders,
+            });
+            const [result] = await runChecksWithLimit(
+                [{
+                    id: scenario.id,
+                    title: scenario.title,
+                    run: () => scenario.verify(scenarioServer),
+                }],
+                { checkTimeoutMs, onCheckPass },
+            );
+            results.push(result);
+        } catch (error) {
+            if (scenarioServer) {
+                error.serverLogTail = scenarioServer.getLogTail();
+            }
+            throw error;
+        } finally {
+            await scenarioServer?.stop();
+        }
+    }
+
+    return results;
+}
+
+/**
  * Boots the real server under the target runtime, runs every parity check, and cleans up all resources.
  * @param {{
  *   runtime?: string,
@@ -1262,6 +1522,8 @@ export async function runRuntimeParitySuite({
     const totalStart = Date.now();
     const upstream = await startFakeUpstreamServer();
     let server = null;
+    let bootDurationMs = 0;
+    let checks = [];
 
     try {
         server = await startParityServer({
@@ -1269,13 +1531,8 @@ export async function runRuntimeParitySuite({
             readyTimeoutMs,
             logFilePath,
         });
-        const checks = await runParityChecks(server, upstream, { onCheckPass });
-        return {
-            runtime: targetRuntime,
-            bootDurationMs: server.bootDurationMs,
-            totalDurationMs: Date.now() - totalStart,
-            checks,
-        };
+        bootDurationMs = server.bootDurationMs;
+        checks = await runParityChecks(server, upstream, { onCheckPass });
     } catch (error) {
         if (server) {
             error.serverLogTail = server.getLogTail();
@@ -1285,4 +1542,17 @@ export async function runRuntimeParitySuite({
         await server?.stop();
         await upstream.close();
     }
+
+    const securityChecks = await runBootSecurityChecks({
+        runtime: targetRuntime,
+        readyTimeoutMs,
+        onCheckPass,
+    });
+
+    return {
+        runtime: targetRuntime,
+        bootDurationMs,
+        totalDurationMs: Date.now() - totalStart,
+        checks: [...checks, ...securityChecks],
+    };
 }

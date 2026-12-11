@@ -12,6 +12,7 @@ import {
     extractCookieHeader,
     formatLogTail,
     isPathInsideDirectory,
+    mergeCookieHeaders,
     parseSseStreamText,
     resolveParityRuntime,
     runChecksWithLimit,
@@ -44,7 +45,7 @@ describe('runtime parity harness helpers', () => {
             configPath: path.join(dataRoot, 'config.yaml'),
         });
 
-        const bunSpec = buildServerLaunchSpec('bun', { port: 45124, dataRoot, bunPath: '/usr/bin/bun' });
+        const bunSpec = buildServerLaunchSpec('bun', { port: 45124, dataRoot, bunPath: '/usr/bin/bun', extraArgs: ['--disableCsrf'] });
         expect(bunSpec).toEqual({
             command: '/usr/bin/bun',
             args: [
@@ -53,6 +54,7 @@ describe('runtime parity harness helpers', () => {
                 '--port', '45124',
                 '--dataRoot', dataRoot,
                 '--configPath', path.join(dataRoot, 'config.yaml'),
+                '--disableCsrf',
             ],
             configPath: path.join(dataRoot, 'config.yaml'),
         });
@@ -85,6 +87,10 @@ describe('runtime parity harness helpers', () => {
             },
         };
         expect(extractCookieHeader(/** @type {any} */ (response))).toBe('session-abc=payload123; session-abc.sig=sig456');
+        expect(mergeCookieHeaders(
+            'session-abc=old; session-abc.sig=oldsig; keep=1',
+            'session-abc=new; session-abc.sig=newsig',
+        )).toBe('session-abc=new; session-abc.sig=newsig; keep=1');
     });
 
     test('builds multipart payloads containing a valid PNG signature', () => {
