@@ -14,6 +14,12 @@
 - **Why:** `proper-lockfile` keys its registry on that path, not on `lockfilePath`. Two stores on one directory overwrite each other's entry, and the second release throws `ERELEASED`. A shorter wait throws `ELOCKED` while another process holds the lock.
 - **Guard:** partial: `tests/file-lock.test.js`, `tests/file-lock-use.test.js` (no direct `proper-lockfile`, own wait loop or own queue; new locking modules are listed), `tests/sidecar-json-store.test.js`. Other kinds of lock are not found.
 
+## A lock on a file of a user does not make the user's folder
+
+- **Rule:** Give `lockFileAsync()` no `directory` for a file in a user root, and make no root before `lockFileSync()`. Work that outlives its request (a background queue, a timer, a waiting caller) then fails with ENOENT for a purged user and drops its result.
+- **Why:** A lock that makes its directory brings back the empty folder of a purged user, and a check for the root takes it for an account.
+- **Guard:** `tests/image-metadata-purged-user.test.js`, `tests/sidecar-json-store.test.js`, `tests/file-lock.test.js`
+
 ## Chat-file locks in synchronous sections
 
 - **Rule:** Hold `acquireChatFileLock()` only in a section with no `await`. Lock the folder of the conversation, not conversation.json.

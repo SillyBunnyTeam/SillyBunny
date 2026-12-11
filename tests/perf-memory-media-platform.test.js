@@ -1301,6 +1301,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
 
         // Also test async mutex queues on entity-date-added & entity-last-chat.
         const userRoot = path.join(tempRoot, 'user-root');
+        fs.mkdirSync(userRoot);
         await Promise.all([
             reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1000 }], 2000),
             withEntityDateAddedLockAsync(userRoot, async () => {

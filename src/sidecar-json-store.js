@@ -131,8 +131,8 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         }
     }
 
+    // The user root must exist already: a lock that made it would bring back the folder of a user who was purged while the call waited.
     function withLock(userRoot, callback) {
-        fs.mkdirSync(userRoot, { recursive: true });
         const release = lockFileSync({
             filePath: path.join(userRoot, fileName),
             lockPath: path.join(userRoot, lockFileName),
@@ -160,7 +160,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         const release = await lockFileAsync({
             filePath: path.join(userRoot, fileName),
             lockPath,
-            directory: userRoot,
             queueKey: path.resolve(lockPath),
             stale: LOCK_STALE_MS,
             update: LOCK_UPDATE_MS,
