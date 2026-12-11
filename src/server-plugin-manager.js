@@ -8,7 +8,7 @@ import { sync as commandExistsSync } from 'command-exists';
 
 import { lockFileSync } from './file-lock.js';
 import { findNpmCli, getNpmCommand } from './npm-launcher.js';
-import { isPathInside } from './path-containment.js';
+import { areSameCanonicalPath, isPathInside, realpathSyncWithFallback } from './path-containment.js';
 import { isServerPluginUpdateSupervised } from './server-plugin-update-ipc.js';
 
 const SERVER_PLUGIN_UPDATE_API_VERSION = 1;
@@ -445,8 +445,8 @@ function assertRealPluginDirectory(pluginsRoot, directoryName) {
         fail(409, 'managed_externally', 'Symlinked or externally managed server plugins cannot be updated automatically.');
     }
 
-    const realRoot = fs.realpathSync(rootPath);
-    const realPlugin = fs.realpathSync(pluginPath);
+    const realRoot = realpathSyncWithFallback(rootPath);
+    const realPlugin = realpathSyncWithFallback(pluginPath);
     if (!isPathInside(realRoot, realPlugin) || path.dirname(realPlugin) !== realRoot) {
         fail(409, 'managed_externally', 'The server plugin resolves outside the managed plugins directory.');
     }
@@ -512,7 +512,7 @@ function assertSafeReleaseTree(directoryPath, releaseRoot = directoryPath) {
 }
 
 export function getServerPluginReleaseDigest(releaseRoot, { excludePaths = [] } = {}) {
-    const root = fs.realpathSync(releaseRoot);
+    const root = realpathSyncWithFallback(releaseRoot);
     const excluded = new Set(excludePaths.map(value => String(value).split(path.sep).join('/')));
     const hash = createHash('sha256');
 
@@ -529,7 +529,7 @@ export function getServerPluginReleaseDigest(releaseRoot, { excludePaths = [] } 
             const stat = fs.lstatSync(entryPath);
             if (stat.isSymbolicLink()) {
                 const linkTarget = fs.readlinkSync(entryPath);
-                const realTarget = fs.realpathSync(entryPath);
+                const realTarget = realpathSyncWithFallback(entryPath);
                 if (path.isAbsolute(linkTarget) || !relativePath.startsWith('node_modules/') || !isPathInside(root, realTarget)) {
                     fail(422, 'unsafe_release', `Server plugin release contains an unsafe symbolic link: ${relativePath}.`);
                 }
@@ -565,14 +565,14 @@ function assertManagedDirectory(parentPath, directoryName) {
         fail(409, 'managed_externally', 'The server plugins directory must be a regular directory.');
     }
 
-    const realParent = fs.realpathSync(parentPath);
+    const realParent = realpathSyncWithFallback(parentPath);
     const directoryPath = path.join(realParent, directoryName);
     if (!fs.existsSync(directoryPath)) {
         fs.mkdirSync(directoryPath, { mode: 0o700 });
     }
 
     const stat = fs.lstatSync(directoryPath);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync(directoryPath) !== directoryPath) {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSyncWithFallback(directoryPath) !== directoryPath) {
         fail(409, 'managed_externally', `${directoryName} must be a regular directory inside the server plugins directory.`);
     }
 
@@ -588,7 +588,7 @@ async function inspectInstalledPlugin(pluginPath, runCommand, options) {
     }
 
     const repositoryCheck = await runCommand('git', ['-C', pluginPath, 'rev-parse', '--show-toplevel'], { cwd: pluginPath });
-    if (path.resolve(repositoryCheck.stdout) !== pluginPath) {
+    if (!areSameCanonicalPath(repositoryCheck.stdout, pluginPath)) {
         fail(409, 'managed_externally', 'Installed server plugin is not the root of its Git checkout.');
     }
 
