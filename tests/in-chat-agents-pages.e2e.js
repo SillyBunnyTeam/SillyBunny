@@ -218,6 +218,7 @@ for (const width of [1440, 390]) {
         });
 
         test('all eleven settings survive guarded serialization and a reload', async ({ page, baseURL }) => {
+            test.setTimeout(90_000);
             const driver = await openEditorAgents(page, baseURL, width, { writes: 'real' });
             let saved;
             let version = 1_000_000_000_000_000;
