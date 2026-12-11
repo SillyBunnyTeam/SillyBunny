@@ -16,7 +16,7 @@
 
 ## Locale keys of upstream strings
 
-- **Rule:** Never rename an upstream key. For a string that SillyBunny code writes and a locale translates, add the header-case key beside the old one in every locale that holds it, with the same value, and use the new key. Insert the line by text: `public/locales/ru-ru.json` repeats some old keys.
+- **Rule:** Never rename an upstream key. For a string that SillyBunny code writes and a locale translates, add the header-case key beside the old one in every locale that holds it, with the same value, and use the new key.
 - **Why:** An upstream line keeps its sentence-case key, and a repeated key fails the locale test.
 - **Guard:** partial: `tests/locale-validators.test.js` (`repeats no key beyond the baseline`); adding the new key to every locale is not tested
 
