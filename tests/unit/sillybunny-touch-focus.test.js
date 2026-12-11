@@ -5,6 +5,7 @@ import {
     COARSE_POINTER_QUERY,
     avoidsAutoTextFocus,
     blurActiveTextEntry,
+    createFieldFocusWatch,
     focusAutoTarget,
     focusForTyping,
     focusOnlyTextEntry,
@@ -330,5 +331,49 @@ describe('focusOnlyTextEntry', () => {
         const dialog = dialogWith(input);
 
         expect(focusOnlyTextEntry(dialog, input, { win: withActivation(fakeWindow({ coarse: true }), { isActive: false }) })).toBe(false);
+    });
+});
+
+describe('createFieldFocusWatch', () => {
+    function watchWithEpoch() {
+        const state = { epoch: 0 };
+        return { state, focusedDuringEpoch: createFieldFocusWatch(document, () => state.epoch) };
+    }
+
+    test('reports a text entry that took the focus in the running epoch', () => {
+        const { state, focusedDuringEpoch } = watchWithEpoch();
+        const field = document.createElement('textarea');
+        document.body.append(field);
+
+        state.epoch = 1;
+        field.focus();
+
+        expect(focusedDuringEpoch()).toBe(true);
+    });
+
+    test('ignores a field that took the focus before the epoch began', () => {
+        const { state, focusedDuringEpoch } = watchWithEpoch();
+        const field = document.createElement('input');
+        document.body.append(field);
+        field.focus();
+
+        state.epoch = 1;
+
+        expect(focusedDuringEpoch()).toBe(false);
+    });
+
+    test('ignores a field that has lost the focus, and a control that is not a text entry', () => {
+        const { state, focusedDuringEpoch } = watchWithEpoch();
+        const field = document.createElement('input');
+        const button = document.createElement('button');
+        document.body.append(field, button);
+        state.epoch = 1;
+
+        field.focus();
+        field.blur();
+        expect(focusedDuringEpoch()).toBe(false);
+
+        button.focus();
+        expect(focusedDuringEpoch()).toBe(false);
     });
 });

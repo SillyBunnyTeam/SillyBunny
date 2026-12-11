@@ -160,6 +160,44 @@ inEngines(() => {
             await expect(textarea).not.toBeFocused();
         });
 
+        test('a tap on the composer while a chat loads keeps the focus when the load ends', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+            await openPage(page, 'characters:characters');
+            const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
+            await expect(firstCharacter).toBeVisible();
+
+            // The chat request is held, so the tap on the composer lands in the middle of the load, after it has begun.
+            let chatRequested;
+            const chatRequestSeen = new Promise(resolve => { chatRequested = resolve; });
+            let releaseChat;
+            const chatHeld = new Promise(resolve => { releaseChat = resolve; });
+            await page.route('**/api/chats/get', async route => {
+                chatRequested();
+                await chatHeld;
+                await route.fallback();
+            });
+            await page.evaluate(async () => {
+                const { eventSource, event_types } = await import('/scripts/events.js');
+                window.__sbChatLoaded = new Promise(resolve => eventSource.once(event_types.CHAT_LOADED, resolve));
+            });
+
+            await firstCharacter.tap();
+            await chatRequestSeen;
+            const textarea = page.locator('#send_textarea');
+            await textarea.tap();
+            await expect(textarea).toBeFocused();
+
+            releaseChat();
+            await page.evaluate(async () => {
+                await window.__sbChatLoaded;
+                // The load requests its focus frame before it emits CHAT_LOADED, and a frame requested afterwards runs after it.
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            });
+
+            await expect(textarea).toBeFocused();
+        });
+
         test('Send of the Conversation composer leaves the focus in its textarea', async ({ page, baseURL }) => {
             test.setTimeout(120000);
             await bootTouchPage(page, baseURL);

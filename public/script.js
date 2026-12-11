@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -633,6 +633,8 @@ let chatSavePromise = null;
 let chatSaveQueue = Promise.resolve();
 const queuedChatIntegrityByFile = new Map();
 let chatGeneration = 0;
+// SillyBunny: tells whether the user focused a field since the current chat load began; the end of the load leaves it there.
+const userFocusedFieldDuringLoad = createFieldFocusWatch(document, () => chatGeneration);
 let chatSaveActivityCount = 0;
 let importFlashTimeout;
 export let isChatSaving = false;
@@ -13207,7 +13209,8 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
             chat.push(greeting);
         }
         await printMessages();
-        select_selected_character(this_chid, { switchMenu });
+        // SillyBunny: the end of the load keeps a field that the user focused during it.
+        select_selected_character(this_chid, { switchMenu, endOfLoad: true });
         await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
 
         if (chat.length === 1) {
@@ -13252,7 +13255,8 @@ async function getChatResult({ emitCreated = false, switchMenu = true } = {}) {
     }
     await loadItemizedPrompts(getCurrentChatId());
     await printMessages();
-    select_selected_character(this_chid, { switchMenu });
+    // SillyBunny: the end of the load keeps a field that the user focused during it.
+    select_selected_character(this_chid, { switchMenu, endOfLoad: true });
 
     await eventSource.emit(event_types.CHAT_CHANGED, (getCurrentChatId()));
     if (freshChat && emitCreated) await eventSource.emit(event_types.CHAT_CREATED);
@@ -15995,8 +15999,13 @@ export function selectRightMenuWithAnimation(selectedMenuId) {
     });
 }
 
-function focusUiSurface(target) {
+// SillyBunny: `endOfLoad` marks the focus move that ends a chat load, which leaves a field alone that the user focused during the load.
+function focusUiSurface(target, { endOfLoad = false } = {}) {
     if (!(target instanceof HTMLElement)) {
+        return;
+    }
+
+    if (endOfLoad && userFocusedFieldDuringLoad()) {
         return;
     }
 
@@ -16006,6 +16015,9 @@ function focusUiSurface(target) {
     }
 
     window.requestAnimationFrame(() => {
+        if (endOfLoad && userFocusedFieldDuringLoad()) {
+            return;
+        }
         if (document.body.contains(target)) {
             target.focus({ preventScroll: true });
         }
@@ -16277,11 +16289,12 @@ export function select_rm_info(type, charId, previousCharId = null) {
  * @param {string} chid Character array index
  * @param {object} [param1] Options for the switch
  * @param {boolean} [param1.switchMenu=true] Whether to switch the menu
+ * @param {boolean} [param1.endOfLoad=false] SillyBunny: the call ends a chat load, so a field the user focused during the load keeps the focus.
  */
-export function select_selected_character(chid, { switchMenu = true } = {}) {
+export function select_selected_character(chid, { switchMenu = true, endOfLoad = false } = {}) {
     //character select
     //console.log('select_selected_character() -- starting with input of -- ' + chid + ' (name:' + characters[chid].name + ')');
-    select_rm_create({ switchMenu, resetForm: false });
+    select_rm_create({ switchMenu, resetForm: false, endOfLoad });
     switchMenu && setMenuType('character_edit');
     $('#delete_button').css('display', 'flex');
     $('#export_button').css('display', 'flex');
@@ -16375,8 +16388,9 @@ export function select_selected_character(chid, { switchMenu = true } = {}) {
  * @param {object} [options] Options for the switch
  * @param {boolean} [options.switchMenu=true] Whether to switch the menu
  * @param {boolean} [options.resetForm=true] Whether to reset the editor form to create defaults
+ * @param {boolean} [options.endOfLoad=false] SillyBunny: the call ends a chat load, so a field the user focused during the load keeps the focus.
  */
-function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
+function select_rm_create({ switchMenu = true, resetForm = true, endOfLoad = false } = {}) {
     resetForm && switchMenu && setMenuType('create');
 
     //console.log('select_rm_Create() -- selected button: '+selected_button);
@@ -16398,7 +16412,7 @@ function select_rm_create({ switchMenu = true, resetForm = true } = {}) {
     $('#char_connections_button').hide();
 
     if (!resetForm) {
-        focusUiSurface(document.getElementById('right-nav-panel'));
+        focusUiSurface(document.getElementById('right-nav-panel'), { endOfLoad });
         return;
     }
 
