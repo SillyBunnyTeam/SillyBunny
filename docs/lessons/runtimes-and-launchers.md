@@ -1,6 +1,6 @@
 # Runtimes, launchers and Bun differences
 
-**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
+**Read this when you change:** `start.sh`, `Start.bat`, `Start-Node.bat`, `Start-Bun.bat`, `scripts/self-update.sh`, `scripts/self-update.js`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/resumable-generations.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js`, `src/endpoints/server-admin.js`, `tests/util/runtime-parity-harness.js`, `package.json` (`engines`).
 
 ## Launcher twins
 
@@ -82,6 +82,6 @@
 
 ## Canonical paths on Windows volumes
 
-- **Rule:** Resolve a path to its canonical spelling with `realpathSyncWithFallback()`, and compare two paths with `areSameCanonicalPath()`, both in `src/path-containment.js`. Do not call `fs.realpathSync.native` bare in start-up or plugin code.
-- **Why:** Native realpath throws `EISDIR` on Windows volumes that the Mount Manager does not know (RAM disks, some encrypted and network mounts). A throw during start-up recovery stops the server from starting.
+- **Rule:** Where a throw of `fs.realpathSync.native` would stop start-up or its result decides which directory a path is (plugin identity, journal paths), use `realpathSyncWithFallback()` and `areSameCanonicalPath()` from `src/path-containment.js`. A bare call whose caller degrades safely on the error may stay, as in `src/middleware/frontend-assets.js` and `src/node-compile-cache.js`.
+- **Why:** Native realpath throws `EISDIR` on Windows volumes that the Mount Manager does not know (RAM disks, some encrypted mounts), so a bare call stops the server.
 - **Guard:** partial: `tests/path-containment.test.js`, `tests/server-plugin-update-helper.test.js`, `tests/server-supervisor.test.js` (native realpath that fails with `EISDIR`); no test finds a new bare call.

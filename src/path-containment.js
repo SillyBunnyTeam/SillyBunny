@@ -48,7 +48,8 @@ function toComparablePath(targetPath) {
     try {
         return realpathSyncWithFallback(resolved);
     } catch {
-        // A path that does not exist has no canonical form, so it compares by its resolved spelling.
+        // A path that cannot be resolved (missing or unreadable) has no canonical form, so it compares by its resolved spelling.
+        // Every error is caught because the supervisor calls this while it watches a child, where a throw would end the supervisor.
         return resolved;
     }
 }
