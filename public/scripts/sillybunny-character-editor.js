@@ -1041,8 +1041,9 @@ function _mountRoleSegment() {
 
     // Insert the segment immediately before the hidden select
     select.before(_roleSegment);
-    // The select is a transport that nothing shows; the segment's radios are the Tab stop.
-    select.tabIndex = -1;
+    // The select is a transport that nothing shows; the segment's radios are the Tab stop and the one named control for a screen reader.
+    select.inert = true;
+    select.setAttribute('aria-hidden', 'true');
 }
 
 /**
