@@ -35,4 +35,7 @@ export const SEEDED = [
     // K-6: the composer's text box draws its own accent ring, and its form draws none.
     { surface: 'chat.group.transcript', checks: [{ selector: '#send_textarea', name: 'send box' }] },
     { surface: 'chat.roleplay.bubbles', checks: [{ selector: '#send_textarea', name: 'send box' }] },
+    // K-6: a checkbox that is not a switch draws the outline ring alone (DESIGN.md, Focus Ring), without upstream's inset ring.
+    { surface: 'panel.moving.summary-popout', checks: [{ selector: '#memory_frozen', name: 'checkbox' }] },
+    { surface: 'list.regex-scripts', state: 'bulk-edit', checks: [{ selector: '.regex_bulk_checkbox', name: 'bulk checkbox' }] },
 ];

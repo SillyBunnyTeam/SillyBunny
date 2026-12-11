@@ -1000,6 +1000,11 @@ input[type="checkbox"]:is(.sb-switch, .checkbox_label > *):focus-visible {
     box-shadow: none;
 }
 
+/* A checkbox that is not a switch keeps the outline ring that `style.css` gives it; upstream's inset ring would stack on it. */
+input[type="checkbox"]:not(.sb-switch, .checkbox_label > *):focus-visible {
+    box-shadow: none;
+}
+
 .checkbox_label > input[type="checkbox"]:disabled,
 .checkbox_label > input[type="checkbox"].checkbox_disabled,
 input[type="checkbox"].sb-switch:disabled,
