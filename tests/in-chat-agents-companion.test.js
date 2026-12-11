@@ -495,6 +495,12 @@ describe('companion card ui', () => {
         expect(formatCompanionContent('companion-tracker', quietTracker)).toBe('');
         expect(isSuppressedCompanionResult('companion-tracker', emptyResult)).toBe(true);
 
+        // The Level Up and User Stats templates answer with their own sentinel when nothing changed.
+        for (const sentinel of ['levelup-none', 'LEVELUP_NONE', 'stats-none', 'STATS_NONE']) {
+            expect(isSuppressedCompanionResult('companion-tracker', { content: ` ${sentinel}\n` })).toBe(true);
+        }
+        expect(isSuppressedCompanionResult('companion-tracker', { content: 'levelup-none-ish' })).toBe(false);
+
         // Real output, and prose that merely mentions the token, still render.
         expect(isSuppressedCompanionResult('companion-tracker', { content: '[STATUS|Ava|Tired|MILD]\nnote: travel\n[/STATUS]' })).toBe(false);
         expect(isSuppressedCompanionResult('companion-tracker', { content: 'tracker-none was returned earlier' })).toBe(false);

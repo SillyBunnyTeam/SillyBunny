@@ -201,7 +201,12 @@ export function getDirectorCustomVoicesSetting(settings = {}) {
 // SillyBunny: an agent with nothing to report returns one of these instead of prose or an empty
 // string, so "nothing happened" is a deliberate answer rather than a failed run. Tracker companions
 // are taught their sentinel automatically; other custom companions can opt in through their prompt.
-const EMPTY_OUTPUT_SENTINELS = new Set(['phone-none', 'PHONE_NONE', 'tracker-none', 'TRACKER_NONE']);
+const EMPTY_OUTPUT_SENTINELS = new Set([
+    'phone-none', 'PHONE_NONE',
+    'tracker-none', 'TRACKER_NONE',
+    'levelup-none', 'LEVELUP_NONE',
+    'stats-none', 'STATS_NONE',
+]);
 export const TRACKER_EMPTY_OUTPUT_INSTRUCTION = 'Empty-turn rule: when your own instructions above produce no block for this turn, reply with exactly the single line tracker-none and nothing else. Apply this only when your instructions genuinely yield no content; when they call for output every turn, always produce that output in full.';
 
 export function isEmptyOutputSentinel(content = '') {
