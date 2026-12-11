@@ -489,7 +489,8 @@ function readBars() {
     let edge = height;
     if (composer) {
         const box = composer.getBoundingClientRect();
-        if (composerDocked(box, height, keyboardInset(window.visualViewport, height)) && !composerCovered(composer)) {
+        // Only the host keyboard height: it is the case where the composer is lifted to rest on the keyboard.
+        if (composerDocked(box, height, keyboardInset(null, height)) && !composerCovered(composer)) {
             bars.push({ kind: 'composer', top: box.top, bottom: box.bottom, left: box.left, right: box.right });
             edge = box.top;
         }
