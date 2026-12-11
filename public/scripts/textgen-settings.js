@@ -51,6 +51,8 @@ import { refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
 import { ENCODE_TOKENIZERS, TEXTGEN_TOKENIZERS, TOKENIZER_SUPPORTED_KEY, getTextTokens, getTokenizerBestMatch, tokenizers } from './tokenizers.js';
 import { AbortReason } from './util/AbortReason.js';
 import { getSortableDelay, onlyUnique, arraysEqual, isObject } from './utils.js';
+// SillyBunny: the Text Completion settings drawers share their frame with the Chat Completion drawers.
+import { createSettingsDrawer } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 
@@ -2066,51 +2068,7 @@ export function getTextSamplingParameterViewModel(parameterId) {
     };
 }
 
-/**
- * Creates a collapsible inline-drawer element for text gen settings grouping.
- * @param {string} id Drawer element ID
- * @param {string} title Drawer title
- * @param {string} description Short description
- * @returns {JQuery} The drawer element
- */
-function createTextGenSettingsDrawer(id, title, description) {
-    const $drawer = $('<div>', {
-        id,
-        class: 'inline-drawer wide100p flexFlowColumn sb-textgen-settings-drawer',
-    });
-    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
-    const $title = $('<b>').text(title);
-    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
-        .append($title);
-
-    if (id === 'sb-textgen-sampling') {
-        const $helpLink = $('<a>', {
-            class: 'notes-link sb-sampling-docs-link',
-            href: 'https://docs.sillytavern.app/usage/common-settings/',
-            target: '_blank',
-            title: 'Documentation on sampling parameters.',
-            'data-i18n': '[title]Documentation on sampling parameters',
-        }).append($('<span>', {
-            name: 'samplerHelpButton',
-            class: 'note-link-span fa-solid fa-circle-question',
-        }));
-
-        $helpLink.on('click', event => event.stopPropagation());
-        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
-    }
-
-    if (description) {
-        $label.append($('<small>', { class: 'sb-group-meta' }).text(description));
-    }
-
-    $header.append($label);
-    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
-    $drawer.append($header);
-    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-
-    return $drawer;
-}
-
+// SillyBunny: upstream keeps the Text Completion samplers in one flat list; the drawers group the live nodes.
 /**
  * Groups Text Completion settings into collapsible drawers, mirroring
  * the Chat Completions UI pattern from groupSettingsIntoDrawers().
@@ -2133,6 +2091,7 @@ function groupTextGenSettingsIntoDrawers() {
             id: 'sb-textgen-sampling',
             title: 'Sampling',
             description: 'Temperature, top-k, top-p, and probability controls',
+            samplingDocsLink: true,
             selectors: [
                 '[data-tg-samplers="temp"]',
                 '[data-tg-samplers="top_k"]',
@@ -2221,7 +2180,7 @@ function groupTextGenSettingsIntoDrawers() {
     const $drawerContainer = $('<div>', { class: 'sb-textgen-drawers' });
 
     groupConfigs.forEach(group => {
-        const $drawer = createTextGenSettingsDrawer(group.id, group.title, group.description);
+        const $drawer = createSettingsDrawer(group, { drawerClass: 'sb-textgen-settings-drawer' });
         const $content = $drawer.children('.inline-drawer-content');
 
         // Wrap matching sampler items in a flex grid inside the drawer

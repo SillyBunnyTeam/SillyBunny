@@ -2974,6 +2974,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/textgen-settings.js` - Text Completion settings drawers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/textgen-settings.js` [`groupTextGenSettingsIntoDrawers()`, which upstream lacks; import of `createSettingsDrawer`] |
+| Area | Sampling page, Text Completion: grouping of the sampler settings into drawers. |
+| Divergence reason | Upstream shows the Text Completion samplers and blocks as one flat list. SillyBunny groups them into collapsible drawers, as it does for Chat Completion, and keeps the live nodes, so the long list is easier to scan. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`createSettingsDrawer`). |
+| Adapter shape | Upstream has no drawer grouping; the samplers stay fixed markup in `index.html`. `groupTextGenSettingsIntoDrawers()` runs at the end of `loadTextGenSettings()`. It moves the live nodes into the five `sb-textgen-*` drawers that `createSettingsDrawer()` builds with the class `sb-textgen-settings-drawer`, keeps the toolbar first and stores no drawer state. Node identity, ids and stored keys are unchanged. |
+| Protecting tests | `tests/textgen-settings-drawers.test.js` (drawer order, plain headings, no stored state); `tests/unit/sillybunny-settings-drawers.test.js` (drawer builder). |
+| Validation | 2026-12-11: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`. |
+| Rollback path | Delete `groupTextGenSettingsIntoDrawers()`, its call in `loadTextGenSettings()` and the import. The samplers return to the flat list. Delete `tests/textgen-settings-drawers.test.js`. The `.sb-textgen-drawers` selectors in `sillybunny-tabs/backend-panels.js` then match nothing. |
+| Last reviewed | 2026-12-11, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group
 
 | Field | Value |
