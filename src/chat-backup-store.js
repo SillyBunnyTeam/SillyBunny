@@ -137,10 +137,12 @@ export function backupChatPreWrite(directory, name, dataOrGetter, handle, option
         }
         name = options.backupKey;
         const prefix = `${CHAT_PRE_WRITE_BACKUPS_PREFIX}${name}_`;
+        /** @type {string|Buffer|null} */
         let materializedData = typeof dataOrGetter === 'function' ? null : dataOrGetter;
+        /** @returns {string|Buffer} */
         const getData = () => {
             if (materializedData === null) {
-                materializedData = dataOrGetter();
+                materializedData = /** @type {() => string|Buffer} */ (dataOrGetter)();
             }
             return materializedData;
         };

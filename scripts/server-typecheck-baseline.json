@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 540,
+    "totalErrors": 536,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -13,10 +13,6 @@
         },
         "src/charx.js": {
             "TS2345": 2
-        },
-        "src/chat-backup-store.js": {
-            "TS2345": 3,
-            "TS2349": 1
         },
         "src/chat-io-fastpath.js": {
             "TS18049": 10,
