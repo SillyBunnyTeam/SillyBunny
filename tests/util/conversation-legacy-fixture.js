@@ -55,7 +55,7 @@ export function message(role, text, { name = '', extra = {}, id = '', minute = n
     };
 }
 
-export function branch(id, name, messages, overrides = {}) {
+export function legacyChat(id, name, messages, overrides = {}) {
     const last = messages[messages.length - 1];
     return {
         id,
@@ -77,7 +77,7 @@ export function branch(id, name, messages, overrides = {}) {
     };
 }
 
-export function thread(kind, branches, { activeBranchId = 'main', settings = {}, schedule = null, summary = null, avatar = '', groupId = '' } = {}) {
+export function legacyConversation(kind, branches, { activeBranchId = 'main', settings = {}, schedule = null, summary = null, avatar = '', groupId = '' } = {}) {
     const keys = kind === 'group' ? GROUP_THREAD_KEYS : SOLO_THREAD_KEYS;
     const base = Object.fromEntries(keys.map(key => [key, LEGACY_DEFAULT_SETTINGS[key]]));
     return {
@@ -188,13 +188,13 @@ export function buildLegacySettingsFixture() {
     };
 
     // Unscoped key with no scoped twin: moves to the active persona as it is.
-    characters['Nova.png'] = thread('solo', [
-        branch('main', 'Main', lines(8, { prefix: 'nova' }), { unread: 1 }),
-        branch('br_1700000500000_aaa111', 'Weekend', lines(4, { prefix: 'nova-weekend', firstMinute: 500 }), { createdAt: BASE + 500 * MINUTE }),
+    characters['Nova.png'] = legacyConversation('solo', [
+        legacyChat('main', 'Main', lines(8, { prefix: 'nova' }), { unread: 1 }),
+        legacyChat('br_1700000500000_aaa111', 'Weekend', lines(4, { prefix: 'nova-weekend', firstMinute: 500 }), { createdAt: BASE + 500 * MINUTE }),
     ], { settings: { enabled: true }, avatar: 'Nova.png' });
 
     // Unscoped copy that is a message-for-message prefix of the scoped thread: the merge is complete.
-    const orionScoped = thread('solo', [branch('main', 'Main', [...lines(4, { prefix: 'orion-shared' }), message('character', 'only in the scoped copy')])], { settings: { enabled: true }, avatar: 'Orion.png' });
+    const orionScoped = legacyConversation('solo', [legacyChat('main', 'Main', [...lines(4, { prefix: 'orion-shared' }), message('character', 'only in the scoped copy')])], { settings: { enabled: true }, avatar: 'Orion.png' });
     const orionUnscoped = structuredClone(orionScoped);
     orionUnscoped.branches.main.messages = orionUnscoped.branches.main.messages.slice(0, 4);
     characters['Orion.png'] = orionUnscoped;
@@ -202,17 +202,17 @@ export function buildLegacySettingsFixture() {
 
     // Unscoped copy whose message has the scoped message's id but another text: the merge is incomplete.
     const conflictMessageId = '1700000900000-conflict';
-    characters['Lyra.png'] = thread('solo', [branch('main', 'Main', [message('character', 'old text', { id: conflictMessageId }), ...lines(2, { prefix: 'lyra-old' })])], { settings: { enabled: true }, avatar: 'Lyra.png' });
-    characters[keyFor(PERSONA, 'Lyra.png')] = thread('solo', [branch('main', 'Main', [message('character', 'new text', { id: conflictMessageId }), ...lines(2, { prefix: 'lyra-new' })])], { settings: { enabled: true }, avatar: 'Lyra.png' });
+    characters['Lyra.png'] = legacyConversation('solo', [legacyChat('main', 'Main', [message('character', 'old text', { id: conflictMessageId }), ...lines(2, { prefix: 'lyra-old' })])], { settings: { enabled: true }, avatar: 'Lyra.png' });
+    characters[keyFor(PERSONA, 'Lyra.png')] = legacyConversation('solo', [legacyChat('main', 'Main', [message('character', 'new text', { id: conflictMessageId }), ...lines(2, { prefix: 'lyra-new' })])], { settings: { enabled: true }, avatar: 'Lyra.png' });
 
     // Unscoped key assigned to another persona than the active one.
-    characters['Sol.png'] = thread('solo', [branch('main', 'Main', lines(3, { prefix: 'sol-two' }))], { settings: { enabled: true } });
+    characters['Sol.png'] = legacyConversation('solo', [legacyChat('main', 'Main', lines(3, { prefix: 'sol-two' }))], { settings: { enabled: true } });
 
     // Scoped thread with several branches, a summary on the thread and on a branch, an unread count larger than the
     // thread, extras, a schedule, markers and a reply reference.
     const memory = { text: 'Thread-level summary of the chat so far.', count: 12, at: BASE + 900 * MINUTE };
-    characters[keyFor(PERSONA, 'Aria.png')] = thread('solo', [
-        branch('main', 'Main', lines(10, { prefix: 'aria-main' }), {
+    characters[keyFor(PERSONA, 'Aria.png')] = legacyConversation('solo', [
+        legacyChat('main', 'Main', lines(10, { prefix: 'aria-main' }), {
             unread: 25,
             memorySummary: 'A different branch-level summary.',
             memoryMessageCount: 8,
@@ -221,13 +221,13 @@ export function buildLegacySettingsFixture() {
             followupCount: 2,
             lastAutoMessageAt: BASE + 705 * MINUTE,
         }),
-        branch('br_1700000600000_bbb222', 'Trip', [
+        legacyChat('br_1700000600000_bbb222', 'Trip', [
             message('character', 'aria-trip 0'),
             message('partner', 'from vega', { name: 'Vega', extra: { partner_avatar: 'Vega.png', conversation_reply_to: { messageId: 'x', role: 'partner', name: 'Vega', text: 'q', attachmentSummary: '', createdAt: BASE } } }),
             message('system', 'system note'),
             message('character', 'image line', { extra: { image_url: '/user/images/a.png', conversation_mode_image: true } }),
         ], { createdAt: BASE + 600 * MINUTE, sessionMarkers: { memory_copied_from: 'main' }, scheduleTriggers: { 'slot-1': BASE } }),
-        branch('main-merged-Vega.png', 'Merged overflow', lines(2, { prefix: 'aria-merged' }), { createdAt: BASE + 660 * MINUTE }),
+        legacyChat('main-merged-Vega.png', 'Merged overflow', lines(2, { prefix: 'aria-merged' }), { createdAt: BASE + 660 * MINUTE }),
     ], {
         activeBranchId: 'br_1700000600000_bbb222',
         summary: memory,
@@ -237,19 +237,19 @@ export function buildLegacySettingsFixture() {
     });
 
     // Hidden and empty, and hidden with messages.
-    characters[keyFor(PERSONA, 'Cass.png')] = thread('solo', [branch('main', 'Main', [])], { settings: { enabled: false }, avatar: 'Cass.png' });
-    characters[keyFor(PERSONA, 'Vega.png')] = thread('solo', [branch('main', 'Main', lines(3, { prefix: 'vega-hidden' }))], { settings: { enabled: false }, avatar: 'Vega.png' });
+    characters[keyFor(PERSONA, 'Cass.png')] = legacyConversation('solo', [legacyChat('main', 'Main', [])], { settings: { enabled: false }, avatar: 'Cass.png' });
+    characters[keyFor(PERSONA, 'Vega.png')] = legacyConversation('solo', [legacyChat('main', 'Main', lines(3, { prefix: 'vega-hidden' }))], { settings: { enabled: false }, avatar: 'Vega.png' });
 
     // A character with no card, and a persona that was deleted.
-    characters[keyFor(PERSONA, MISSING_CHARACTER)] = thread('solo', [branch('main', 'Main', lines(4, { prefix: 'ghost' }))], { settings: { enabled: true }, avatar: MISSING_CHARACTER });
-    characters[keyFor(PERSONA_GONE, 'Nova.png')] = thread('solo', [branch('main', 'Main', lines(3, { prefix: 'gone-persona' }))], { settings: { enabled: true }, avatar: 'Nova.png' });
+    characters[keyFor(PERSONA, MISSING_CHARACTER)] = legacyConversation('solo', [legacyChat('main', 'Main', lines(4, { prefix: 'ghost' }))], { settings: { enabled: true }, avatar: MISSING_CHARACTER });
+    characters[keyFor(PERSONA_GONE, 'Nova.png')] = legacyConversation('solo', [legacyChat('main', 'Main', lines(3, { prefix: 'gone-persona' }))], { settings: { enabled: true }, avatar: 'Nova.png' });
 
     // Every removed key and every kept key at a non-default value.
-    characters[keyFor(PERSONA_TWO, 'Cass.png')] = thread('solo', [branch('main', 'Main', lines(3, { prefix: 'kitchen' }))], {
+    characters[keyFor(PERSONA_TWO, 'Cass.png')] = legacyConversation('solo', [legacyChat('main', 'Main', lines(3, { prefix: 'kitchen' }))], {
         settings: { ...NON_DEFAULT_REMOVED_SETTINGS, ...NON_DEFAULT_KEPT_SETTINGS, availability: 'offline', quiet_hours_start: '23:00' },
         avatar: 'Cass.png',
     });
-    characters[keyFor(PERSONA_TWO, 'Vega.png')] = thread('solo', [branch('main', 'Main', lines(2, { prefix: 'priority' }))], {
+    characters[keyFor(PERSONA_TWO, 'Vega.png')] = legacyConversation('solo', [legacyChat('main', 'Main', lines(2, { prefix: 'priority' }))], {
         settings: { enabled: true, notification_priority: 'priority', selfie_prompt: 'selfie only {{char}}', image_gen_prompt_template: LEGACY_DEFAULT_SETTINGS.image_gen_prompt_template },
         avatar: 'Vega.png',
     });
@@ -268,15 +268,15 @@ export function buildLegacySettingsFixture() {
         updatedAt: BASE + 2100 * MINUTE,
         is_conversation_group: true,
     });
-    characters[keyFor(PERSONA, 'Nova.png', groupIds.owned)] = thread('group', [branch('main', 'Main', [
+    characters[keyFor(PERSONA, 'Nova.png', groupIds.owned)] = legacyConversation('group', [legacyChat('main', 'Main', [
         message('user', 'hello group'),
         sharedLine,
         message('partner', 'orion here', { name: 'Orion', extra: { partner_avatar: 'Orion.png', conversation_reply_to: { messageId: 'y', role: 'partner', name: 'Orion', text: 'q', attachmentSummary: '', createdAt: BASE } } }),
         message('character', 'nova again'),
         message('assistant', 'a REST-written line'),
     ], { unread: 2, sessionMarkers: { seen_at: BASE + 2050 * MINUTE } })], { settings: { enabled: false, availability: 'offline' }, avatar: 'Nova.png', groupId: groupIds.owned });
-    characters[keyFor(PERSONA, 'Orion.png', groupIds.owned)] = thread('group', [branch('main', 'Main', [sharedLine, message('partner', 'orion alias only', { extra: { partner_avatar: 'Orion.png' } })], { unread: 1 })], { settings: { enabled: false }, avatar: 'Orion.png', groupId: groupIds.owned });
-    characters[keyFor('', 'Lyra.png', groupIds.owned)] = thread('group', [branch('main', 'Main', [message('partner', 'lyra via unscoped alias', { extra: { partner_avatar: 'Lyra.png' } })])], { settings: { enabled: false }, avatar: 'Lyra.png', groupId: groupIds.owned });
+    characters[keyFor(PERSONA, 'Orion.png', groupIds.owned)] = legacyConversation('group', [legacyChat('main', 'Main', [sharedLine, message('partner', 'orion alias only', { extra: { partner_avatar: 'Orion.png' } })], { unread: 1 })], { settings: { enabled: false }, avatar: 'Orion.png', groupId: groupIds.owned });
+    characters[keyFor('', 'Lyra.png', groupIds.owned)] = legacyConversation('group', [legacyChat('main', 'Main', [message('partner', 'lyra via unscoped alias', { extra: { partner_avatar: 'Lyra.png' } })])], { settings: { enabled: false }, avatar: 'Lyra.png', groupId: groupIds.owned });
 
     // A group that falls below two usable members (one disabled, one card missing) but has messages.
     groups.push({
@@ -291,7 +291,7 @@ export function buildLegacySettingsFixture() {
         updatedAt: BASE + 2210 * MINUTE,
         is_conversation_group: true,
     });
-    characters[keyFor(PERSONA, 'Sol.png', groupIds.belowTwo)] = thread('group', [branch('main', 'Main', lines(3, { prefix: 'g2' }))], { settings: { enabled: false }, avatar: 'Sol.png', groupId: groupIds.belowTwo });
+    characters[keyFor(PERSONA, 'Sol.png', groupIds.belowTwo)] = legacyConversation('group', [legacyChat('main', 'Main', lines(3, { prefix: 'g2' }))], { settings: { enabled: false }, avatar: 'Sol.png', groupId: groupIds.belowTwo });
 
     // Groups with no thread store, with an uploaded avatar, and with no persona at all.
     groups.push({
@@ -318,24 +318,24 @@ export function buildLegacySettingsFixture() {
         updatedAt: BASE + 2410 * MINUTE,
         is_conversation_group: true,
     });
-    characters[keyFor(PERSONA_TWO, 'Nova.png', groupIds.uploaded)] = thread('group', [branch('main', 'Main', lines(4, { prefix: 'g4' }))], {
+    characters[keyFor(PERSONA_TWO, 'Nova.png', groupIds.uploaded)] = legacyConversation('group', [legacyChat('main', 'Main', lines(4, { prefix: 'g4' }))], {
         settings: { enabled: false, notification_priority: 'silent', quiet_hours_start: '21:30', quiet_hours_end: '06:30', selfie_prompt: 'g4 selfie', authors_note: 'group note' },
         avatar: 'Nova.png',
         groupId: groupIds.uploaded,
     });
     groups.push({ id: groupIds.noPersona, name: 'Fixture Group Six', members: ['Lyra.png', 'Sol.png'], avatar_url: '', conversation_settings: {}, createdAt: BASE + 2600 * MINUTE, updatedAt: BASE + 2600 * MINUTE });
-    characters[`group:${groupIds.noPersona}:Lyra.png`] = thread('group', [branch('main', 'Main', lines(2, { prefix: 'g6' }))], { settings: { enabled: false }, avatar: 'Lyra.png', groupId: groupIds.noPersona });
+    characters[`group:${groupIds.noPersona}:Lyra.png`] = legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'g6' }))], { settings: { enabled: false }, avatar: 'Lyra.png', groupId: groupIds.noPersona });
 
     // Threads keyed to roleplay group ids: one has a group file in `groups/`, one has not.
     for (const avatar of ['Nova.png', 'Orion.png']) {
-        characters[keyFor(PERSONA, avatar, groupIds.roleplay)] = thread('group', [branch('main', 'Main', lines(3, { prefix: `rp1-${avatar}` }))], { settings: { enabled: false }, avatar, groupId: groupIds.roleplay });
+        characters[keyFor(PERSONA, avatar, groupIds.roleplay)] = legacyConversation('group', [legacyChat('main', 'Main', lines(3, { prefix: `rp1-${avatar}` }))], { settings: { enabled: false }, avatar, groupId: groupIds.roleplay });
     }
-    characters[keyFor(PERSONA, 'Nova.png', groupIds.roleplayMissing)] = thread('group', [branch('main', 'Main', lines(2, { prefix: 'rp-missing' }))], { settings: { enabled: false }, avatar: 'Nova.png', groupId: groupIds.roleplayMissing });
+    characters[keyFor(PERSONA, 'Nova.png', groupIds.roleplayMissing)] = legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'rp-missing' }))], { settings: { enabled: false }, avatar: 'Nova.png', groupId: groupIds.roleplayMissing });
 
     // Messages the normaliser changes: empty text, a non-object, no id, duplicate ids, an unsafe id that a reply
     // reference points to, and a message with only a file.
     const unsafeId = 'has space/and slash';
-    characters[keyFor(PERSONA_TWO, 'Orion.png')] = thread('solo', [branch('main', 'Main', [
+    characters[keyFor(PERSONA_TWO, 'Orion.png')] = legacyConversation('solo', [legacyChat('main', 'Main', [
         message('character', 'kept'),
         message('character', ''),
         'not an object',
@@ -349,7 +349,7 @@ export function buildLegacySettingsFixture() {
     ])], { settings: { enabled: true }, avatar: 'Orion.png' });
 
     // Keys that must never become object properties.
-    characters.constructor = thread('solo', [branch('main', 'Main', lines(1))]);
+    characters.constructor = legacyConversation('solo', [legacyChat('main', 'Main', lines(1))]);
 
     reminders.push(
         reminder({}),

@@ -26,7 +26,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conver
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/schedule.js', () => ({ getScheduleStorageKey: avatar => `sb_conv_schedule_${avatar}` }));
 
-const { buildLegacyThread, importLegacyLocalStorage } = await import('../public/scripts/sillybunny-conversation/legacy-import.js');
+const { buildLegacyConversation, importLegacyLocalStorage } = await import('../public/scripts/sillybunny-conversation/legacy-import.js');
 
 const message = { id: 'm1', role: 'character', name: 'Nova', mes: 'old words', created_at: 5, send_date: new Date(5).toISOString(), extra: {} };
 
@@ -49,7 +49,7 @@ afterEach(() => {
     delete globalThis.localStorage;
 });
 
-describe('buildLegacyThread', () => {
+describe('buildLegacyConversation', () => {
     test('puts what localStorage held for one character into a thread of the old store, with the 250-message cap gone', () => {
         const many = Array.from({ length: 300 }, (_, index) => ({ ...message, id: `m${index}`, created_at: 10 + index }));
         storage.set('sb_conv_thread_nova.png', JSON.stringify(many));
@@ -62,10 +62,10 @@ describe('buildLegacyThread', () => {
         storage.set('sb_conv_schedule_nova.png', '{"days":{}}');
         storage.set('sb_conv_last_preview_nova.png', 'old preview');
 
-        const thread = buildLegacyThread('nova.png');
+        const legacyConversation = buildLegacyConversation('nova.png');
 
-        expect(thread).toMatchObject({ activeBranchId: 'main', schedule: { days: {} }, settings: { availability: 'dnd', parsed: true } });
-        expect(thread.branches.main).toMatchObject({
+        expect(legacyConversation).toMatchObject({ activeBranchId: 'main', schedule: { days: {} }, settings: { availability: 'dnd', parsed: true } });
+        expect(legacyConversation.branches.main).toMatchObject({
             id: 'main',
             name: 'Main',
             preview: 'old preview',
@@ -75,17 +75,17 @@ describe('buildLegacyThread', () => {
             lastAutoMessageAt: 555,
             scheduleTriggers: { slot: 1 },
         });
-        expect(thread.branches.main.messages).toHaveLength(300);
+        expect(legacyConversation.branches.main.messages).toHaveLength(300);
     });
 
     test('is empty but valid for a character that has only some of the keys', () => {
         storage.set('sb_conv_thread_nova.png', '{not json');
 
-        const thread = buildLegacyThread('nova.png');
+        const legacyConversation = buildLegacyConversation('nova.png');
 
-        expect(thread.branches.main.messages).toEqual([]);
-        expect(thread.schedule).toBeNull();
-        expect(thread.branches.main).toMatchObject({ unread: 0, followupCount: 0, preview: 'Conversation ready' });
+        expect(legacyConversation.branches.main.messages).toEqual([]);
+        expect(legacyConversation.schedule).toBeNull();
+        expect(legacyConversation.branches.main).toMatchObject({ unread: 0, followupCount: 0, preview: 'Conversation ready' });
     });
 });
 

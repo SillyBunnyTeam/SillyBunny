@@ -13,13 +13,13 @@ import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './ut
 import { GROUP_AVATAR_BYTES, populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
 import {
     BASE,
-    branch,
+    legacyChat,
     buildLegacySettingsFixture,
     keyFor,
     lines,
     PERSONA,
     PERSONA_TWO,
-    thread,
+    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const sandbox = createInstallSandbox('sillybunny-conversation-migration');
@@ -445,7 +445,7 @@ describe('when there is nothing to migrate', () => {
         const store = {
             version: 1,
             settings: {},
-            characters: { [keyFor(PERSONA, 'Cass.png')]: thread('solo', [branch('main', 'Main', [])], { settings: { enabled: false }, avatar: 'Cass.png' }) },
+            characters: { [keyFor(PERSONA, 'Cass.png')]: legacyConversation('solo', [legacyChat('main', 'Main', [])], { settings: { enabled: false }, avatar: 'Cass.png' }) },
             groups: [],
             reminders: [],
         };
@@ -462,14 +462,14 @@ describe('when there is nothing to migrate', () => {
 
 describe('what counts as an existing persona', () => {
     test('a persona that is a file in User Avatars is enough, whether or not power_user lists it', () => {
-        const store = { version: 1, settings: {}, characters: { [keyFor(PERSONA_TWO, 'Nova.png')]: thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) }, groups: [], reminders: [] };
+        const store = { version: 1, settings: {}, characters: { [keyFor(PERSONA_TWO, 'Nova.png')]: legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) }, groups: [], reminders: [] };
         const created = createUser({ settings: { user_avatar: PERSONA, extension_settings: { sillybunny_conversation: store } }, userAvatars: [PERSONA_TWO] });
 
         expect(runMigration(created.user, { now: BASE }).report.migrated.conversations).toBe(1);
     });
 
     test('a persona that is in neither place leaves the thread in the backup', () => {
-        const store = { version: 1, settings: {}, characters: { [keyFor(PERSONA_TWO, 'Nova.png')]: thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) }, groups: [], reminders: [] };
+        const store = { version: 1, settings: {}, characters: { [keyFor(PERSONA_TWO, 'Nova.png')]: legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) }, groups: [], reminders: [] };
         const created = createUser({ settings: { user_avatar: PERSONA, extension_settings: { sillybunny_conversation: store } } });
 
         expect(runMigration(created.user, { now: BASE }).report.skipped['persona-missing']).toMatchObject({ threads: 1 });
@@ -557,7 +557,7 @@ describe('importLegacyThreads', () => {
 
     test('writes the threads as conversations, and marks the import done so that it runs once', async () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(3))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(3))], { settings: { enabled: true } }) };
 
         const first = await importLegacyThreads(created.user, { personaId: PERSONA, characters });
         const second = await importLegacyThreads(created.user, { personaId: PERSONA, characters });
@@ -575,7 +575,7 @@ describe('importLegacyThreads', () => {
     test('adds the chats to the conversation that the character has already, under new ids', async () => {
         const created = createUser({ settings: importSettings() });
         const { conversation } = createConversation(created.user, { kind: 'direct', personaId: PERSONA, characters: ['Nova.png'] });
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
         await importLegacyThreads(created.user, { personaId: PERSONA, characters });
 
@@ -587,7 +587,7 @@ describe('importLegacyThreads', () => {
 
     test('leaves out a thread whose character has no card, and still marks the import done', async () => {
         const created = createUser({ settings: importSettings(), characters: [] });
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
         expect(await importLegacyThreads(created.user, { personaId: PERSONA, characters })).toEqual({ state: 'imported', conversations: 0, chats: 0, messages: 0 });
 
@@ -598,7 +598,7 @@ describe('importLegacyThreads', () => {
     test('removes what it wrote and marks nothing done when settings.json changes during the import', async () => {
         const created = createUser({ settings: importSettings() });
         const text = fs.readFileSync(created.settingsPath, 'utf8');
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) };
         const original = fs.readFileSync;
         let reads = 0;
         jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
@@ -621,8 +621,8 @@ describe('importLegacyThreads', () => {
         fs.writeFileSync(charactersPath, previousCharacters);
         const text = fs.readFileSync(created.settingsPath, 'utf8');
         const characters = {
-            'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }),
-            'Aria.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }),
+            'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }),
+            'Aria.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }),
         };
         const original = fs.readFileSync;
         let reads = 0;
@@ -647,7 +647,7 @@ describe('importLegacyThreads', () => {
         const previousCharacters = JSON.stringify({ version: 1, characters: { 'Orion.png': { statusOverride: 'idle' } } });
         const charactersPath = path.join(created.user.directories.conversations, 'characters.json');
         fs.writeFileSync(charactersPath, previousCharacters);
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }) };
         const original = fs.readFileSync;
         let settingsReads = 0;
         jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...rest) => {
@@ -675,7 +675,7 @@ describe('importLegacyThreads', () => {
         const created = createUser({ settings: importSettings(), userAvatars: personaFiles });
         const charactersPath = path.join(created.user.directories.conversations, 'characters.json');
         const characters = {
-            'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }),
+            'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true, availability: 'dnd' } }),
         };
         const original = fs.readFileSync;
         let reads = 0;
@@ -691,7 +691,7 @@ describe('importLegacyThreads', () => {
     });
 
     describe('and the marker of the conversations folder', () => {
-        const characters = () => ({ 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) });
+        const characters = () => ({ 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) });
         const markerPathOf = created => path.join(created.user.directories.conversations, DONE_MARKER_FILE_NAME);
         const readMarkerOf = created => JSON.parse(fs.readFileSync(markerPathOf(created), 'utf8'));
 

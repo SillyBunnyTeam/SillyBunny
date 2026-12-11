@@ -67,7 +67,7 @@ function readJson(key) {
  * @param {string} avatar
  * @returns {object} A thread of the old store: what `localStorage` held for one character.
  */
-export function buildLegacyThread(avatar) {
+export function buildLegacyConversation(avatar) {
     const now = Date.now();
     const settingsRaw = localStorage.getItem(`${SETTINGS_KEY_PREFIX}${avatar}`);
     const conversationRaw = localStorage.getItem(`${CONVERSATION_KEY_PREFIX}${avatar}`);
@@ -121,7 +121,7 @@ export async function importLegacyLocalStorage() {
 
     const answer = await conversationData.importLegacy({
         personaId: getConversationPersonaId(),
-        characters: Object.fromEntries(avatars.map(avatar => [avatar, buildLegacyThread(avatar)])),
+        characters: Object.fromEntries(avatars.map(avatar => [avatar, buildLegacyConversation(avatar)])),
     });
     // The legacy keys stay in `localStorage` as a copy of what was moved; the server has set the flag in `settings.json`.
     store.localStorageMigrated = true;
