@@ -364,16 +364,9 @@ function readExtensionLabel(container) {
 }
 
 /**
- * The title a drawer's toggle displays.
- *
- * The title is the text of the element the extension used to say its name. The rest of the toggle
- * is icon glyphs, a note the extension may add beside the name, and in some cases a help marker.
- * A bold or heading element wins over a wrapper: an extension that groups its name and its note
- * in one `span` or `div` has the name in the bold element inside it, and the wrapper's text would
- * join the two. Falls back to the wrapper, then to the toggle's own text, and returns an empty
- * string rather than a paragraph when there is no toggle at all.
- *
- * The row label and the detail page match on this one reader, so they cannot disagree.
+ * The title a drawer's toggle displays, as the row label and the detail page both read it.
+ * They match on this one reader, so they cannot disagree. Returns an empty string rather than a
+ * paragraph when there is no toggle at all.
  *
  * @param {HTMLElement} drawer
  * @returns {string}
@@ -384,10 +377,25 @@ export function readDrawerTitle(drawer) {
         return '';
     }
 
+    return readOwnText(findDrawerTitleElement(toggle));
+}
+
+/**
+ * The element of a drawer toggle that says the extension's name.
+ *
+ * The rest of the toggle is icon glyphs, a note the extension may add beside the name, and in some
+ * cases a help marker. A bold or heading element wins over a wrapper: an extension that groups its
+ * name and its note in one `span` or `div` has the name in the bold element inside it, and the
+ * wrapper's text would join the two. Falls back to the wrapper, then to the toggle itself.
+ *
+ * @param {HTMLElement} toggle
+ * @returns {HTMLElement}
+ */
+export function findDrawerTitleElement(toggle) {
     const wrapper = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
     const named = wrapper?.matches('b, h3, h4') ? wrapper : (wrapper ?? toggle).querySelector('b, strong, h3, h4');
 
-    return readOwnText(named ?? wrapper ?? toggle);
+    return named ?? wrapper ?? toggle;
 }
 
 /**

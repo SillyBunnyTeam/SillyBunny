@@ -41,7 +41,7 @@ import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCapt
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
-import { readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
+import { findDrawerTitleElement, readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
 
 /**
  * Placeholder description, used where a section has no copy of its own.
@@ -1277,6 +1277,30 @@ export function normalizeSettingsPresentation(scope, options = {}) {
     return report;
 }
 
+const DRAWER_HEADER_CONTROLS = 'button, input, select, textarea, [role="button"], .menu_button, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Hides the header of a drawer that a detail page shows, because the page's own bar names it.
+ *
+ * A control that the extension put in the header (Objective's pop-out button) is not part of the name, so
+ * the header stays and only the title and the chevron are hidden, by the rules on `data-sb-detail-header`.
+ * A help link is not a control: it is left out of the page with the rest of the header, as before.
+ *
+ * @param {HTMLElement} toggle the drawer's toggle
+ */
+function hideDrawerHeader(toggle) {
+    const title = findDrawerTitleElement(toggle);
+    const controls = [...toggle.querySelectorAll(DRAWER_HEADER_CONTROLS)]
+        .filter(control => !control.closest('a') && !control.matches('.inline-drawer-icon'));
+    if (controls.length === 0 || title === toggle || controls.some(control => title.contains(control))) {
+        toggle.hidden = true;
+        return;
+    }
+
+    toggle.dataset.sbDetailHeader = 'controls';
+    title.dataset.sbDetailTitle = '';
+}
+
 /**
  * Opens the drawer a detail page names, so the page shows settings rather than a closed card.
  *
@@ -1310,7 +1334,7 @@ function openNamedDrawer(scope, label) {
         const toggle = drawer.querySelector(':scope > .inline-drawer-toggle, :scope > .inline-drawer-header');
         const content = drawer.querySelector(':scope > .inline-drawer-content');
         if (toggle instanceof HTMLElement) {
-            toggle.hidden = true;
+            hideDrawerHeader(toggle);
         }
         // Opened the way a click leaves it, inline style and all: the settings shell styles a card
         // body by matching that inline display, so forcing it from CSS would draw the body without

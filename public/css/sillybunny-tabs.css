@@ -7133,11 +7133,26 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
    the same way, and upstream's authored h3/h4 steps aside because the detail bar already names the page. */
 .sb-subpage-detail-content > h3,
 .sb-subpage-detail-content > h4,
-.sb-subpage-detail-content > .inline-drawer-toggle,
-.sb-subpage-detail-content > .inline-drawer-header,
-.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-toggle,
-.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-header {
+.sb-subpage-detail-content > .inline-drawer-toggle:not([data-sb-detail-header]),
+.sb-subpage-detail-content > .inline-drawer-header:not([data-sb-detail-header]),
+.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-toggle:not([data-sb-detail-header]),
+.sb-subpage-detail-content [data-sb-detail-opened='true'] > .inline-drawer-header:not([data-sb-detail-header]) {
     display: none !important;
+}
+
+/* A header that holds a control of the extension stays, without the title and the chevron that the bar above already
+   shows. A click on the bare header would close the card (the upstream toggle handler), so only its controls take clicks. */
+.sb-subpage-detail-content [data-sb-detail-header='controls'] {
+    pointer-events: none;
+}
+
+.sb-subpage-detail-content [data-sb-detail-header='controls'] :is(button, input, select, textarea, [role='button'], .menu_button, [tabindex]) {
+    pointer-events: auto;
+}
+
+.sb-subpage-detail-content [data-sb-detail-header='controls'] .inline-drawer-icon,
+.sb-subpage-detail-content [data-sb-detail-header='controls'] [data-sb-detail-title] {
+    display: none;
 }
 
 .sb-subpage-detail-content > .inline-drawer-content {

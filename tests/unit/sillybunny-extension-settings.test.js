@@ -545,6 +545,51 @@ describe('third-party extension settings', () => {
         }
     });
 
+    test('opening a row keeps a control in the drawer header reachable and hides only the title and the chevron, whichever element is the drawer', async () => {
+        const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
+        const header = id => `<div class="inline-drawer-toggle inline-drawer-header"><div class="flex-container"><b>${id}</b><i id="${id}-popout" class="fa-solid fa-window-restore menu_button"></i></div><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>`;
+        const plainHeader = '<div class="inline-drawer-toggle inline-drawer-header"><b>QA Plain Header</b><a class="notes-link" href="#help"><span>?</span></a><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>';
+        const content = '<div class="inline-drawer-content" style="display:none"><label class="checkbox_label"><input type="checkbox"><span>On</span></label></div>';
+        const extDom = DEFAULT_TABS_DOM.replace(
+            '<div id="extensions_settings"></div>',
+            `<div id="extensions_settings">
+                <div id="qa-wrapped-container" class="extension_container"><div class="inline-drawer">${header('QA Wrapped')}${content}</div></div>
+                <div id="qa-own-container" class="inline-drawer">${header('QA Own')}${content}</div>
+                <div id="qa-plain-container" class="extension_container"><div class="inline-drawer">${plainHeader}${content}</div></div>
+            </div>`,
+        );
+
+        const loaded = await importTabsModule({ dom: extDom });
+        try {
+            loaded.shell.openTab('right', 'extensions');
+            await loaded.flush();
+
+            for (const [rowId, title] of [['qa-wrapped-container', 'QA Wrapped'], ['qa-own-container', 'QA Own']]) {
+                document.querySelector(`[data-sb-subpage-row="${rowId}"]`).click();
+                await loaded.flush();
+
+                const toggle = document.querySelector(`#${rowId}`).querySelector('.inline-drawer-toggle');
+                const popout = document.getElementById(`${title}-popout`);
+                expect(toggle.hidden).toBe(false);
+                expect(popout.closest('[hidden]')).toBeNull();
+                expect(toggle.dataset.sbDetailHeader).toBe('controls');
+                expect(toggle.querySelector('b').hasAttribute('data-sb-detail-title')).toBe(true);
+                expect(popout.hasAttribute('data-sb-detail-title')).toBe(false);
+
+                document.querySelector('.sb-subpage-back')?.click();
+                await loaded.flush();
+            }
+
+            document.querySelector('[data-sb-subpage-row="qa-plain-container"]').click();
+            await loaded.flush();
+            const plain = document.querySelector('#qa-plain-container .inline-drawer-toggle');
+            expect(plain.hidden).toBe(true);
+            expect(plain.hasAttribute('data-sb-detail-header')).toBe(false);
+        } finally {
+            loaded.cleanup();
+        }
+    });
+
     test('opening a built-in extension detail normalizes its markup while opening a third-party extension leaves its markup untouched', async () => {
         const { importTabsModule, DEFAULT_TABS_DOM } = await import('../util/tabs-harness.js');
         const extDom = DEFAULT_TABS_DOM.replace(
