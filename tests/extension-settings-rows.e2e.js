@@ -258,7 +258,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 document.getElementById('e2e-header-button').addEventListener('click', () => { window.__e2eHeaderClicks++; });
             });
             const panel = await openExtensions(page);
-            const content = await openPage(panel, 'E2E Header Button');
+            const content = await openSubpage(panel, 'E2E Header Button');
             const button = page.locator('#e2e-header-button');
             const control = page.locator('#e2e-header-control');
             await expect(control).toBeVisible();
@@ -283,7 +283,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         test('built-in Summarize keeps its drawer header and popout button hidden', async ({ page }) => {
             await loadApp(page);
             const panel = await openExtensions(page);
-            const content = await openPage(panel, 'Summarize');
+            const content = await openSubpage(panel, 'Summarize');
             await expect(content.locator('#memory_settings > .inline-drawer > .inline-drawer-toggle')).toBeHidden();
             await expect(content.locator('#summaryExtensionPopoutButton')).toBeHidden();
         });
