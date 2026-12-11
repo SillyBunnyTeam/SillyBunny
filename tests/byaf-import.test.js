@@ -1,5 +1,6 @@
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import archiver from 'archiver';
 
@@ -8,7 +9,8 @@ import { getArrayBufferSlice } from '../src/util.js';
 
 // The parser reads the default avatar from a repo-root-relative path
 const originalCwd = process.cwd();
-beforeAll(() => process.chdir(path.resolve(originalCwd, '..')));
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+beforeAll(() => process.chdir(repoRoot));
 afterAll(() => process.chdir(originalCwd));
 
 const pngPixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

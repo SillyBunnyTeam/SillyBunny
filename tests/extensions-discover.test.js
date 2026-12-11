@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 
 // extensions.js reads these config values at module load or per request; the env var
@@ -11,7 +12,8 @@ process.env.SILLYTAVERN_EXTENSIONS_ENABLED = 'true';
 
 // The extensions endpoint resolves the built-in extensions folder relative to the repo root
 const originalCwd = process.cwd();
-beforeAll(() => process.chdir(path.resolve(originalCwd, '..')));
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+beforeAll(() => process.chdir(repoRoot));
 afterAll(() => process.chdir(originalCwd));
 
 describe('extensions discover', () => {

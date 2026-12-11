@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { setConfigFilePath } from '../src/util.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const originalWorkingDirectory = process.cwd();
 process.chdir(repoRoot);
+afterAll(() => process.chdir(originalWorkingDirectory));
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
 
 const { router: imageMetadataRouter } = await import('../src/endpoints/image-metadata.js');

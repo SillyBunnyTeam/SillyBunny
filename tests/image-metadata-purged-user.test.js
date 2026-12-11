@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { afterAll, afterEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { setConfigFilePath } from '../src/util.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const originalWorkingDirectory = process.cwd();
 process.chdir(repoRoot);
+afterAll(() => process.chdir(originalWorkingDirectory));
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
 
 const { getOrGenerateMetadataBatch, queueMetadataGeneration } = await import('../src/endpoints/image-metadata.js');
