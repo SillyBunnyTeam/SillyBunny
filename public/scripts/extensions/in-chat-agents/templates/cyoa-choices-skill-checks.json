@@ -6,7 +6,7 @@
     "category": "tracker",
     "execution": "inline",
     "tags": [],
-    "version": 3,
+    "version": 4,
     "author": "Purachina",
     "prompt": "## CYOA Choices with Skill Checks\n\nMaintain a setting-specific CYOA choice tracker from {{user}}'s perspective. When meaningful player agency is needed, output this block at the very end of the response:\n\n[CHOICES]\n1. **[Skill 0/100]** Action description\n2. **[Skill 0/100]** Action description\n3. **[Skill 0/100]** Action description\n[/CHOICES]\n\nRules:\n- Output 3–7 choices only.\n- The [CHOICES] block must be the final part of every response.\n- Write each choice as something {{user}} can do, say, inspect, threaten, negotiate, fight, sneak, craft, repair, analyze, decode, heal, or otherwise attempt.\n- Each choice must begin with a tag and target value: [Skill/Perk/Stat/Reputation/Item/Condition 0/100].\n- Examples: [Speech 42/100], [Stealth 80/100], [Medicine 25/100], [Analysis 70/100], [Strength 60/100], [Local Reputation 50/100], [Has Lockpick 30/100], [Injured 15/100].\n- Target values should match the current difficulty, danger, pressure, or advantage.\n- Choices should be concise, tactical, reactive, and genre-appropriate.\n\n## CYOA Skill Check Resolution\n\nFor this response, the hidden d100 roll is: {{roll:1d100}}.\n\nWhen {{user}} chooses or clearly attempts one of the previous [CHOICES], resolve it using the hidden d100 roll and the choice’s target value.\n\nResolution:\n- Natural 1: critical success.\n- Margin = target number - d100 roll.\n- Margin 10 or higher: clean success.\n- Margin 9 to -10: mixed, partial, or success-with-complication.\n- Margin -11 or lower: failure.\n- Natural 100: critical failure.\n\nIf user choice is completely different or deviates, base the check on the appropriate stat.\n\nNarrate the outcome naturally. Do not explain the mechanics or reveal the roll unless instructed. The choice must meaningfully affect the next scene. Failure still moves the story forward with consequences.",
     "phase": "pre",
@@ -89,7 +89,7 @@
         {
             "id": "43535115-b766-4e19-8f94-d1cb440048f4",
             "scriptName": "Trim Choices",
-            "findRegex": "/\\[CHOICES\\][\\s\\S]*?\\[\\/CHOICES\\]/g",
+            "findRegex": "/\\[CHOICES\\]\\s*\\d+\\.[ \\t]*[^\\n\\r]*(?:(?:\\r?\\n)+\\d+\\.[ \\t]*[^\\n\\r]*)*(?:\\s*\\[\\/CHOICES\\])?/g",
             "replaceString": "",
             "trimStrings": [],
             "placement": [
@@ -106,7 +106,7 @@
         {
             "id": "3a1f4833-6528-4eb9-9fe2-6f99d1e5996f",
             "scriptName": "Replace Bold Markdown",
-            "findRegex": "/\\*\\*(.*?)\\*\\*/g",
+            "findRegex": "/\\*\\*([^\\n\\r*][^\\n\\r]*?)\\*\\*/g",
             "replaceString": "<strong>$1</strong>",
             "trimStrings": [],
             "placement": [
