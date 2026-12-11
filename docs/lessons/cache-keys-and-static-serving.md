@@ -10,9 +10,9 @@
 
 ## One key for one stylesheet
 
-- **Rule:** Never write a stylesheet `?v=` key by hand. After you change a sheet or add a reference to one, run `npm run stamp:css` and commit the result. The key comes from the bytes of the sheet, and a sheet that imports others takes their keys into its own.
-- **Why:** The browser and the service worker cache `/css/` by the full URL, so a sheet that keeps its key is served stale.
-- **Guard:** `tests/unit/stylesheet-cache-keys.test.js` (fails on a stale, missing or unresolved reference), `tests/unit/stamp-css-cache-keys.test.js` (the script)
+- **Rule:** Never write a stylesheet `?v=` key by hand. After you change a sheet or add a reference, run `npm run stamp:css` and commit the result. It keys only what `public/sw.js` caches (`/lib/`, `/css/`, `/img/`, `/webfonts/`) and removes other keys. Write references as literal strings.
+- **Why:** The service worker caches by the full URL, so a sheet that keeps its key is served stale. Other `.css` is `no-cache`.
+- **Guard:** `tests/unit/stylesheet-cache-keys.test.js` (every key current), `tests/unit/stamp-css-cache-keys.test.js` (the script, and its path list against `public/sw.js`)
 
 ## A changed file under an unchanged URL
 
