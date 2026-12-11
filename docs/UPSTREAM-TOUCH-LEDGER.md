@@ -2524,6 +2524,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
 | Owner | UI overhaul integrator. |
 
+### `public/script.js` - drawer toggle on an extension's Extensions page
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`.inline-drawer-toggle` click handler: an early return for a drawer with `data-sb-detail-opened="true"`] |
+| Area | The drawer of an extension that the Extensions page shows as a page. |
+| Divergence reason | The Extensions page keeps the body of such a drawer open and hides its toggle. An extension can keep a control in the drawer header, and a click on it reaches the upstream delegated handler, which closed the body and left an empty page. |
+| Target seam | `openNamedDrawer` and `hideDrawerHeader` in `public/scripts/sillybunny-settings-presentation.js` set the attribute and keep the header. |
+| Adapter shape | The handler returns before it toggles when the clicked toggle's drawer has `data-sb-detail-opened="true"`. A `SillyBunny:` comment marks the line. The rest of the handler, with its other fork edits, is unchanged. |
+| Protecting tests | `tests/extension-settings-rows.e2e.js` (a click on a header button, and on the bare header, leaves the card open at 1440 and 390 px); `tests/unit/sillybunny-extension-settings.test.js` (the header keeps its control). |
+| Validation | 2026-12-11: root and `tests/` lint, unit suite, `tests/extension-settings-rows.e2e.js`, a throwaway server with a header button that does not stop the click. |
+| Rollback path | Remove the early return. A header control that does not stop the click then closes the card on its page again. |
+| Last reviewed | 2026-12-11, `fix/extension-compat-seams`. |
+| Owner | UI overhaul integrator. |
+
 ### `public/index.html` - settings sidebar search row
 
 | Field | Value |

@@ -7141,15 +7141,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 }
 
 /* A header that holds a control of the extension stays, without the title and the chevron that the bar above already
-   shows. A click on the bare header would close the card (the upstream toggle handler), so only its controls take clicks. */
-.sb-subpage-detail-content [data-sb-detail-header='controls'] {
-    pointer-events: none;
-}
-
-.sb-subpage-detail-content [data-sb-detail-header='controls'] :is(button, input, select, textarea, [role='button'], .menu_button, [tabindex]) {
-    pointer-events: auto;
-}
-
+   shows. A click on it does not close the card: the upstream toggle handler leaves an opened detail drawer alone. */
 .sb-subpage-detail-content [data-sb-detail-header='controls'] .inline-drawer-icon,
 .sb-subpage-detail-content [data-sb-detail-header='controls'] [data-sb-detail-title] {
     display: none;
