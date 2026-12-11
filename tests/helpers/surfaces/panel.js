@@ -574,6 +574,12 @@ export const surfaces = [
         async open(page) {
             if (!await page.locator('#groupMemberListPopout').count()) {
                 await openAuditGroup(page, { switchMenu: true });
+                // The button sits in the group editor, which the shell shows a moment after the group opens. The keyboard audit takes the
+                // opener from a click on a shown control, so the click waits for the button to be shown. A phone hides the button itself.
+                await page.waitForFunction(() => {
+                    const button = document.getElementById('groupCurrentMemberPopoutButton');
+                    return button !== null && (getComputedStyle(button).display === 'none' || button.getClientRects().length > 0);
+                });
                 await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
             }
             await page.locator('#groupMemberListPopout').waitFor({ state: 'visible' });
