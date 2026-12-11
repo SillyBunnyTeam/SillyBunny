@@ -740,7 +740,7 @@
 .sb-editor-icon-button:focus-visible,
 .sb-editor-title-button:focus-visible,
 .sb-editor-title-input:focus,
-#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button):focus-visible,
+#right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button):focus-visible,
 .sb-editor-tokens__warning:focus-visible,
 .ds-row-button:focus-visible,
 #right-nav-panel .sb-editor-sheet .editor_maximize:focus-visible,
@@ -1139,7 +1139,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button),
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button),
     .sb-character-essentials__avatar :is(#avatar_div_div, #group_avatar_div),
     .ds-row-button,
     #right-nav-panel #form_create :is(.sb-greetings-editor__add, #sb_character_add_group_greeting, #sb_creator_notes_maximize, #Extension-GroupGreetings-button > .menu_button),
@@ -1151,7 +1151,7 @@
 }
 
 body.reduced-motion :is(
-    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar) > :is(.menu_button, .chat_lorebook_button),
+    #right-nav-panel :is(#sb_character_editor_toolbar, #sb_group_editor_toolbar, #GroupFavDelOkBack) > :is(.menu_button, .chat_lorebook_button),
     .sb-character-essentials__avatar :is(#avatar_div_div, #group_avatar_div),
     .ds-row-button,
     #right-nav-panel #form_create :is(.sb-greetings-editor__add, #sb_character_add_group_greeting, #sb_creator_notes_maximize, #Extension-GroupGreetings-button > .menu_button),

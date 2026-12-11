@@ -3350,7 +3350,7 @@ select option[disabled]:not(:checked) {
     column-gap: 5px;
 }
 
-/* SillyBunny: #GroupFavDelOkBack rule removed, nothing uses it. */
+/* SillyBunny: the upstream `#GroupFavDelOkBack .menu_button` rule stays removed. The shell toolbar rules in sillybunny-character-editor.css style the buttons of the `#GroupFavDelOkBack` slot of the group editor toolbar. */
 
 #character_sort_order {
     flex: 1;
