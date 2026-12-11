@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import { answerFirstRunWelcome, applyWelcomeSettings } from '../../helpers/welcome-dialog.js';
 import { fetchBodyOrSkip } from '../../helpers/route-fetch.js';
+import { rememberAccount } from './account.js';
 import { cutNetworkAtClose, hasStubbedWrites, stubWrites } from './writes.js';
 
 /*
@@ -83,6 +84,7 @@ async function patchSettingsAnswer(page, plan) {
         if (!fetched) return;
         const { response, body: answer } = fetched;
         try {
+            if (plan.writes === 'real') rememberAccount(page.context(), answer.settings);
             const settings = JSON.parse(answer.settings);
             if (plan.firstRun !== 'show' && plan.writes === 'stubbed') {
                 // A save that is stubbed can never store the end of the first run or the fact that Welcome was seen, so the
@@ -233,7 +235,8 @@ export async function waitUntilReady(page, { timeout = DEFAULT_TIMEOUT } = {}) {
  *   `helpers/maintainer-server.js` shows them again), and gives the pages of its context conversations of their own;
  *   the settings answer then says that the first run is over, because no save can store its end. `'real'` lets writes reach
  *   the account of the worker, and leaves the account's own first-run state. With either, the context goes offline as its
- *   close begins, so a save that falls due after the test reaches no server (see `cutNetworkAtClose()` in `writes.js`).
+ *   close begins, so a save that falls due after the test reaches no server (see `cutNetworkAtClose()` in `writes.js`). With
+ *   `'real'` the settings of the account are then written back as the first answer of the boot held them (see `account.js`).
  * @param {'openai' | 'textgenerationwebui' | 'novel' | 'koboldhorde' | 'kobold'} [options.backend] The `main_api` of the
  *   settings. Prompt rows and sampler pages show only for the backend that owns them.
  * @param {SettingsPatch | SettingsPatch[]} [options.settings] Edits the parsed `settings` of the answer, and the other fields
