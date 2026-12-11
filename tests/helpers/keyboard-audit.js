@@ -276,8 +276,9 @@ export async function auditSurface({ page, baseURL, surface, viewport, pending, 
     }
     const rootDescription = await ev(() => window.__kb.describe(window.__kb.root));
     // A surface that is the content of a frame (a status page in a window) is closed and opened by the frame, which is a surface of its own.
+    // The settings page is a named region and no dialog, but it frames its content in the same way: it has its own surfaces for the Esc and the opener checks.
     if (overlay && await ev(() => {
-        const frame = 'dialog, [role="dialog"], section.sb-dialog, .sb-action-popover, .sb-action-sheet, .sb-custom-popover, .sb-picker, .sb-picker-sheet';
+        const frame = 'dialog, [role="dialog"], #sb-settings-page, section.sb-dialog, .sb-action-popover, .sb-action-sheet, .sb-custom-popover, .sb-picker, .sb-picker-sheet';
         return !window.__kb.root.matches(frame) && Boolean(window.__kb.root.parentElement?.closest(frame));
     })) {
         overlay = false;
