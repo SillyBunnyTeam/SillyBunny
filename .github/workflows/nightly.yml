@@ -117,6 +117,8 @@ jobs:
         if: needs.gate.outputs.mode == 'self'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The upstream-marker unit test diffs against the synced SillyTavern commit, which a shallow clone lacks.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout staging

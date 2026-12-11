@@ -169,7 +169,8 @@ describe('nightly workflow', () => {
 
             // The workflow's own commit: no ref, so a dispatch from a branch runs in that branch's cache scope.
             expect({ name, if: self.if }).toEqual({ name, if: SELF_MODE });
-            expect(self.with).toEqual({ 'persist-credentials': false });
+            // checks runs the unit suite, whose upstream-marker test needs the synced SillyTavern commit in the clone.
+            expect({ name, with: self.with }).toEqual({ name, with: name === 'checks' ? { 'fetch-depth': 0, 'persist-credentials': false } : { 'persist-credentials': false } });
 
             expect({ name, if: staging.if }).toEqual({ name, if: STAGING_MODE });
             expect(staging.with).toEqual({ ref: 'refs/heads/staging', 'fetch-depth': 0, 'persist-credentials': false });
