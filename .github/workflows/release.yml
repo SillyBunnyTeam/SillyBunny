@@ -157,6 +157,8 @@ jobs:
             src/server-supervisor.js
             src/android-app-gate.js
             src/endpoints/server-admin.js
+            src/server-admin-git.js
+            src/server-admin-updater.js
             src/endpoints/extensions.js
             src/plugin-loader.js
             src/git/client.js
