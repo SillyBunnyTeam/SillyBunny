@@ -76,6 +76,7 @@ import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-su
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
 import { COMPANION_RESULTS_EXTRA_KEY, getCompanionReferenceIds } from './companion/companion-shared.js';
+import { createManualRunQueue } from './manual-run-queue.js';
 import { createMessageRefreshScheduler } from './message-refresh-scheduler.js';
 import { buildAgentContextMacros, formatRecentChat, TRANSLATOR_TEMPLATE_ID } from './agent-prompt-context.js';
 import {
@@ -153,11 +154,17 @@ let postGenerationRecoveryObserver = null;
 let postGenerationRecoveryObserverArmed = false;
 const activePromptTransformToasts = new Set();
 const agentGenerationStateListeners = new Set();
-const manualAgentRunQueue = [];
-let manualAgentRunQueueProcessing = false;
-let manualAgentRunCancelRequested = false;
-let activeManualAgentRun = null;
-let parallelManualRunCount = 0;
+const manualRuns = createManualRunQueue({
+    execute: (agentId, target, cancelRevision) => executeManualAgentRun(agentId, target, cancelRevision),
+    waitForIdle: waitForPromptTransformIdle,
+    isBusy: isAgentGenerationActive,
+    readRunSettings: () => ({
+        parallel: getGlobalSettings().appendAgentsExecutionMode !== 'sequential',
+        cancelRevision: agentGenerationCancelRevision,
+    }),
+    onChange: notifyAgentGenerationStateChanged,
+    notice: message => toastr.info(message),
+});
 let agentGenerationCancelRevision = 0;
 const promptTransformIdleResolvers = new Set();
 let pendingPreGenerationInterceptRuns = [];
@@ -296,7 +303,7 @@ function escapeToastHtml(value) {
 }
 
 export function isAgentGenerationActive() {
-    return internalPromptTransformDepth > 0 || manualAgentRunQueueProcessing || manualAgentRunQueue.length > 0 || parallelManualRunCount > 0 || activePathfinderRetrievalAbortControllers.size > 0;
+    return internalPromptTransformDepth > 0 || manualRuns.isActive() || activePathfinderRetrievalAbortControllers.size > 0;
 }
 
 export function onAgentGenerationStateChanged(listener) {
@@ -343,20 +350,9 @@ function waitForPromptTransformIdle() {
     return new Promise(resolve => promptTransformIdleResolvers.add(resolve));
 }
 
-function clearManualAgentRunQueue() {
-    const queuedRuns = manualAgentRunQueue.splice(0);
-
-    for (const queuedRun of queuedRuns) {
-        queuedRun.resolve(null);
-    }
-
-    return queuedRuns.length;
-}
-
 export function cancelAgentGeneration() {
     const wasActive = isAgentGenerationActive();
-    const queuedCount = clearManualAgentRunQueue();
-    manualAgentRunCancelRequested = true;
+    const queuedCount = manualRuns.cancel();
     agentGenerationCancelRevision++;
 
     generationStopRequested = true;
@@ -374,7 +370,7 @@ export function cancelAgentGeneration() {
     abortActivePathfinderRetrieval('Pathfinder retrieval cancelled by user.');
     clearPathfinderExtensionPrompts();
 
-    const stopped = wasActive || activeManualAgentRun ? stopGeneration() : false;
+    const stopped = wasActive || manualRuns.hasActiveRun() ? stopGeneration() : false;
     notifyAgentGenerationStateChanged();
 
     if (stopped || wasActive || queuedCount > 0) {
@@ -463,53 +459,6 @@ function shouldShowPathfinderRetrievalToast(pathfinderAgent) {
     return Boolean(settings.pipelineEnabled || settings.sidecarEnabled);
 }
 
-async function processManualAgentRunQueue() {
-    if (manualAgentRunQueueProcessing) {
-        return;
-    }
-
-    manualAgentRunQueueProcessing = true;
-    notifyAgentGenerationStateChanged();
-
-    try {
-        while (manualAgentRunQueue.length > 0) {
-            if (manualAgentRunCancelRequested) {
-                break;
-            }
-
-            await waitForPromptTransformIdle();
-
-            if (manualAgentRunCancelRequested) {
-                break;
-            }
-
-            const queuedRun = manualAgentRunQueue.shift();
-            if (!queuedRun) {
-                continue;
-            }
-
-            activeManualAgentRun = queuedRun;
-            notifyAgentGenerationStateChanged();
-
-            try {
-                const result = await executeManualAgentRun(queuedRun.agentId, queuedRun.target, queuedRun.cancelRevision);
-                queuedRun.resolve(result);
-            } catch (error) {
-                queuedRun.reject(error);
-            } finally {
-                activeManualAgentRun = null;
-                notifyAgentGenerationStateChanged();
-            }
-        }
-    } finally {
-        clearManualAgentRunQueue();
-        manualAgentRunCancelRequested = false;
-        manualAgentRunQueueProcessing = false;
-        activeManualAgentRun = null;
-        notifyAgentGenerationStateChanged();
-    }
-}
-
 /**
  * Normalizes a manual-run target. Plain numbers/strings keep the historical
  * "run on this chat message" meaning; objects can address the composer text box
@@ -534,49 +483,11 @@ function normalizeManualRunTarget(target) {
 }
 
 function enqueueManualAgentRun(agentId, target) {
-    const wasAlreadyActive = isAgentGenerationActive();
-    manualAgentRunCancelRequested = false;
     if (!isGenerationInProgress) {
         generationStopRequested = false;
     }
 
-    const executionMode = getGlobalSettings().appendAgentsExecutionMode === 'sequential' ? 'sequential' : 'parallel';
-    const cancelRevision = agentGenerationCancelRevision;
-
-    if (executionMode === 'parallel') {
-        if (wasAlreadyActive) {
-            toastr.info('Running agent in parallel');
-        }
-
-        parallelManualRunCount++;
-        notifyAgentGenerationStateChanged();
-
-        return (async () => {
-            try {
-                return await executeManualAgentRun(agentId, target, cancelRevision);
-            } finally {
-                parallelManualRunCount = Math.max(0, parallelManualRunCount - 1);
-                notifyAgentGenerationStateChanged();
-            }
-        })();
-    }
-
-    return new Promise((resolve, reject) => {
-        manualAgentRunQueue.push({
-            agentId,
-            target,
-            cancelRevision,
-            resolve,
-            reject,
-        });
-
-        if (wasAlreadyActive) {
-            toastr.info('Queued agent run');
-        }
-
-        notifyAgentGenerationStateChanged();
-        void processManualAgentRunQueue();
-    });
+    return manualRuns.enqueue(agentId, target);
 }
 
 function isPathfinderToolAgent(agent) {
