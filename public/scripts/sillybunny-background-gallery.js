@@ -28,7 +28,6 @@ import {
 } from './sillybunny-folders.js';
 
 const SCOPE = 'backgrounds';
-const PLACEHOLDER_COPY = 'TODO(copy)';
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_SLOP = 8;
 // A touch long press ends with a `contextmenu` event on some browsers, a moment after the finger lifts.
@@ -768,9 +767,8 @@ async function deleteSelected(keys) {
     if (!keys.length || bulkBusy) return;
     bulkBusy = true;
     try {
-        // HUMAN: replace, the bulk delete confirmation; the count stays explicit.
-        const text = `${PLACEHOLDER_COPY} ${folderCountLabel(keys.length, SCOPE)}`;
-        if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete`, copyPlaceholder: true })) return;
+        const text = keys.length === 1 ? t`Delete this background? This cannot be undone.` : t`Delete ${keys.length} backgrounds? This cannot be undone.`;
+        if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
         const { failed } = await hooks.deleteBackgrounds(keys);
         selection.exit();
         if (failed.length) globalThis.toastr?.error(failed.join(', '), t`Delete failed`);

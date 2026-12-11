@@ -2920,7 +2920,8 @@ function printGroupCandidates({ animate = false } = {}) {
     const memberAvatars = new Set(getEditedGroup()?.members ?? editorDraft?.members ?? []);
     const total = characters.reduce((count, character) => count + Number(!memberAvatars.has(character.avatar)), 0);
     pagination.setTotal(candidates.length);
-    rows.dataset.emptyText = total ? t`No results` : t`No characters available`;
+    // SillyBunny: status page titles use header capitalisation without a final period (DESIGN.md).
+    rows.dataset.emptyText = total ? t`No Results` : t`No Characters Available`;
     const render = () => {
         // SillyBunny: unchanged candidates keep their nodes and focused controls
         reconcileGroupCharacterRows(rows, pagination.slice(candidates));
@@ -2940,8 +2941,9 @@ function printGroupMembers({ animate = false } = {}) {
     const order = getEditedGroup()?.members ?? [];
     pagination.setTotal(members.length);
     const render = () => {
+        // SillyBunny: status page titles use header capitalisation without a final period (DESIGN.md).
+        rows.dataset.emptyText = total ? t`No Results` : t`Empty Group`;
         // SillyBunny: reconcile the main list; HTML-only popouts still mirror its page
-        rows.dataset.emptyText = total ? t`No results` : t`Group is empty.`;
         reconcileGroupCharacterRows(rows, pagination.slice(members), { order, grip: true });
         syncGroupListEmptyPage(rows, total);
         for (const container of getMemberRowsContainers()) {

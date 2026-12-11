@@ -800,11 +800,10 @@ export function createChooserView({
         const page = createStatusPage({
             state: 'error',
             title: 'Emoji Unavailable',
-            description: 'TODO(copy)',
+            description: 'The emoji list could not be loaded.',
             compact: true,
             actions: [{ label: 'Try Again', onActivate: retry }],
         });
-        page.element.querySelector('.sb-status-page__description').dataset.sbCopyPlaceholder = 'true';
         showMessage('error', page.element);
     }
 

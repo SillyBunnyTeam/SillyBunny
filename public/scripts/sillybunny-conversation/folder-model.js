@@ -13,6 +13,7 @@
 
 const FOLDER_FILE_VERSION = 1;
 export const MAX_FOLDERS_PER_PERSONA = 50;
+export const FOLDER_LIMIT_MESSAGE = `No more than ${MAX_FOLDERS_PER_PERSONA} folders can be made.`;
 export const MAX_FOLDER_NAME_LENGTH = 100;
 const MAX_FOLDER_COLOR_LENGTH = 64;
 export const MAX_PERSONAS_IN_FILE = 1000;

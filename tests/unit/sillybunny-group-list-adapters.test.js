@@ -275,7 +275,7 @@ describe('group rows on the shared factory', () => {
         const page = rows.nextElementSibling;
         expect(rows.childElementCount).toBe(0);
         expect(page.matches('.sb-status-page.sb-status-page--compact[data-state="empty"]')).toBe(true);
-        expect(page.querySelector('h3').textContent).toBe('Group is empty.');
+        expect(page.querySelector('h3').textContent).toBe('Empty Group');
 
         mocks.groupEditor.beginGroupEditorLoad.mockReturnValue('reconciled');
         groupChats.select_group_chats('group-1', false);

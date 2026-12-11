@@ -1,0 +1,22 @@
+import { t } from '../../../i18n.js';
+
+/**
+ * The dialog of Delete Agent and Restore Default, which the list row menu and the editor both open.
+ * @param {'delete' | 'restore-default'} actionId
+ * @returns {{ heading: string, text: string, confirmLabel: string }}
+ */
+export function agentDestructiveActionCopy(actionId) {
+    return actionId === 'delete'
+        ? { heading: t`Delete Agent`, text: t`Deleting an agent turns it off everywhere and cannot be undone.`, confirmLabel: t`Delete` }
+        : { heading: t`Restore Default`, text: t`The agent returns to its bundled version and keeps its connection profile and model.`, confirmLabel: t`Restore Default` };
+}
+
+/**
+ * The error line of the agent editor. A refresh failure happens after the agent was saved, so it needs its own words.
+ * @param {'save-failed' | 'refresh-failed'} code
+ */
+export function agentSaveErrorCopy(code) {
+    return code === 'refresh-failed'
+        ? t`The agent was saved, but the list could not be refreshed.`
+        : t`The agent could not be saved.`;
+}

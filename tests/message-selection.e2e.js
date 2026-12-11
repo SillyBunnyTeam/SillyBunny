@@ -257,7 +257,7 @@ test.describe('conversation timeline', () => {
         await deleteButton(page).click();
         const alert = page.locator('dialog[open]');
         await expect(alert).toContainText('Delete 4 Messages?');
-        await expect(alert).toContainText('TODO(copy)');
+        await expect(alert).toContainText('Deleting messages cannot be undone.');
         await alert.getByRole('button', { name: 'Cancel' }).click();
         await expect(title(page)).toHaveText('4 Selected');
         expect(await messageIdsInChat(page)).toHaveLength(MESSAGE_COUNT);

@@ -43,25 +43,18 @@ import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/toolt
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
 import { findDrawerTitleElement, readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
 
-/**
- * Placeholder description, used where a section has no copy of its own.
- *
- * Every one of these needs human-written text. `data-sb-copy-placeholder` marks them so the
- * maintainers can find them, and the return value lists them per tab.
- */
-const SB_PLACEHOLDER_DESCRIPTION = 'lorum ipsum';
-
 const SB_CUSTOMIZE_TABS = new Set(['appearance', 'interface', 'messages', 'data-security', 'logs', 'console-logs']);
 
 /**
+ * A row shows the caption it already has or its tooltip text, and nothing else: a row with neither has no caption.
  * @param {HTMLElement} row
- * @param {{placeholder?: boolean}} [options] `placeholder: false` returns null instead of copy that still needs writing
+ * @param {{adoptTrailingNote?: boolean}} [options] `adoptTrailingNote` also takes the note an extension puts after its title
  * @returns {HTMLElement|null}
  */
-function createRowSubtitle(row, { placeholder = true } = {}) {
+function createRowSubtitle(row, { adoptTrailingNote = false } = {}) {
     let existing = row.querySelector('.ds-row-subtitle, :scope > .toggle-description, label small + small');
     // An extension's label may carry its own note as a trailing `small` inside the title span (Quick Reply's "Inject user input"). A span that holds nothing else is a title, not a note.
-    if (!existing && !placeholder) {
+    if (!existing && adoptTrailingNote) {
         const note = row.querySelector(':scope > span:not(.ds-row-text) > small:last-child');
         if (note && note.parentElement.textContent.trim() !== note.textContent.trim()) existing = note;
     }
@@ -76,21 +69,17 @@ function createRowSubtitle(row, { placeholder = true } = {}) {
         return existing;
     }
 
-    const subtitle = document.createElement('small');
-    subtitle.className = 'ds-row-subtitle';
     // The tooltip extension relocates title attributes before the settings panel opens.
     const tooltipSelector = `:is(${TITLE_SELECTOR}):not(input, select, button, a, .menu_button, [data-cc-toggle], [data-cc-toggle] *)`;
     const source = (row.matches(tooltipSelector) ? row : row.querySelector(tooltipSelector))
         ?? row.querySelector(`select:is(${TITLE_SELECTOR}), textarea:is(${TITLE_SELECTOR})`);
     const sourceText = getTitleAttributeText(source);
-    if (!sourceText && !placeholder) return null;
-    subtitle.textContent = sourceText || SB_PLACEHOLDER_DESCRIPTION;
-    if (subtitle.textContent === SB_PLACEHOLDER_DESCRIPTION) {
-        subtitle.dataset.sbCopyPlaceholder = 'true';
-    } else {
-        const key = source?.getAttribute('data-i18n')?.match(/(?:^|;)\[title\]([^;]+)/)?.[1];
-        if (key) subtitle.dataset.i18n = key;
-    }
+    if (!sourceText) return null;
+    const subtitle = document.createElement('small');
+    subtitle.className = 'ds-row-subtitle';
+    subtitle.textContent = sourceText;
+    const key = source?.getAttribute('data-i18n')?.match(/(?:^|;)\[title\]([^;]+)/)?.[1];
+    if (key) subtitle.dataset.i18n = key;
     formatSettingsMacroExamples(subtitle);
     return subtitle;
 }
@@ -113,7 +102,7 @@ function removePresentClasses(element, ...tokens) {
 }
 
 /**
- * `subtitles` is `false` for none, `true` for the tooltip or a copy placeholder, and `'titled'` for the tooltip only.
+ * `subtitles` is `false` for none, `true` for the tooltip, and `'titled'` for the tooltip or the note an extension puts after its title.
  * @param {HTMLLabelElement} label @param {{subtitles?: boolean|'titled'}} [options]
  */
 function normalizeCustomizeSwitch(label, { subtitles = true } = {}) {
@@ -135,7 +124,7 @@ function normalizeCustomizeSwitch(label, { subtitles = true } = {}) {
         title.id = `sb-setting-${input.id}-label`;
         input.setAttribute('aria-labelledby', title.id);
     }
-    const subtitle = subtitles ? createRowSubtitle(label, { placeholder: subtitles !== 'titled' }) : null;
+    const subtitle = subtitles ? createRowSubtitle(label, { adoptTrailingNote: subtitles === 'titled' }) : null;
     for (const marker of label.querySelectorAll(':is(.fa-circle-info, .fa-info-circle):not(a *)')) marker.remove();
     const suffix = document.createElement('span');
     suffix.className = 'ds-row-suffix';
@@ -174,7 +163,7 @@ function normalizeCustomizeField(row, control, { subtitles = true } = {}) {
     text.className = 'ds-row-text';
     const suffix = document.createElement('div');
     suffix.className = 'ds-row-suffix';
-    const subtitle = subtitles ? createRowSubtitle(row, { placeholder: subtitles !== 'titled' }) : null;
+    const subtitle = subtitles ? createRowSubtitle(row, { adoptTrailingNote: subtitles === 'titled' }) : null;
     // The subtitle shows the tooltip copy, so the tooltip info markers go; actionable help links keep their handlers.
     for (const marker of title.querySelectorAll('.fa-circle-info, .fa-info-circle')) marker.remove();
     addMissingClasses(title, 'ds-row-label');
@@ -654,7 +643,7 @@ function normalizeCustomizeRows(scope, tabName = '') {
         const title = document.createElement('span');
         title.className = 'ds-row-label';
         title.textContent = 'Version';
-        text.append(title, createRowSubtitle(row));
+        text.append(title);
         const suffix = document.createElement('div');
         suffix.className = 'ds-row-suffix';
         version.before(row);
@@ -1081,12 +1070,12 @@ function getDescriptionHost(header, title) {
 }
 
 /**
- * Ensures a section has a description line, adding the placeholder when it has none.
+ * Gives a section a two-line heading and, when the heading carries a tooltip or an old caption,
+ * a description line made from it. A section with no such text has no description.
  *
  * @param {HTMLElement} section the element the header belongs to
  * @param {HTMLElement} heading the section's heading
  * @param {boolean} promoteTooltip
- * @returns {string|null} the title that needs copy, or null when it already has a description
  */
 function ensureDescription(section, heading, promoteTooltip) {
     const modern = section.matches(SB_MODERN_HEADER_SELECTOR)
@@ -1094,7 +1083,7 @@ function ensureDescription(section, heading, promoteTooltip) {
         : section.querySelector(`:scope > ${SB_MODERN_HEADER_SELECTOR}`);
     const header = modern ?? buildHeadingColumn(section, heading);
     if (!(header instanceof HTMLElement)) {
-        return null;
+        return;
     }
 
     // SillyBunny: every settings header uses the Messages category-title typography. Keep the
@@ -1121,29 +1110,19 @@ function ensureDescription(section, heading, promoteTooltip) {
             if (description && !column.contains(description)) column.append(description);
         }
     }
-    if (findDescription(header) !== null) return null;
-
-    // A group built to have no description is not missing copy.
-    if (section.dataset.sbDescription === 'none') return null;
+    if (findDescription(header) !== null) return;
 
     const existingCaption = header.nextElementSibling;
     if (promoteTooltip && existingCaption instanceof HTMLElement && existingCaption.matches('.sb-theme-slider-caption') && existingCaption.textContent.trim()) {
         getDescriptionHost(header, getTitleElement(header)).appendChild(existingCaption);
         existingCaption.className = 'ds-row-subtitle';
-        return null;
+        return;
     }
 
-    // The copy is attributed to the header the description lands in, not to the heading that was
-    // looked up: a section may be found through a wrapper that has a heading of its own.
-    const title = getTitleElement(header);
-    const description = promoteTooltip ? createRowSubtitle(heading) : document.createElement('small');
-    if (!promoteTooltip) {
-        description.textContent = SB_PLACEHOLDER_DESCRIPTION;
-        description.dataset.sbCopyPlaceholder = 'true';
-    }
-    getDescriptionHost(header, title).appendChild(description);
-
-    return description.dataset.sbCopyPlaceholder === 'true' ? getTitleText(title) || null : null;
+    const description = promoteTooltip ? createRowSubtitle(heading) : null;
+    // The description goes into the header it belongs to, not the heading that was looked up: a
+    // section may be found through a wrapper that has a heading of its own.
+    if (description) getDescriptionHost(header, getTitleElement(header)).appendChild(description);
 }
 
 /**
@@ -1187,17 +1166,16 @@ function boxRows(owner, rows) {
  * @param {HTMLElement} section
  * @param {HTMLElement} heading
  * @param {string} tabName
- * @returns {{pills: number, placeholder: string|null}}
+ * @returns {number} how many rows were boxed
  */
 function normalizeSection(section, heading, tabName) {
     const owner = getRowOwner(heading);
     if (!(owner instanceof HTMLElement)) {
-        return { pills: 0, placeholder: null };
+        return 0;
     }
 
-    const title = getTitleText(getTitleElement(heading));
-    if (title === '' || title === SB_PLACEHOLDER_DESCRIPTION) {
-        return { pills: 0, placeholder: null };
+    if (getTitleText(getTitleElement(heading)) === '') {
+        return 0;
     }
 
     // The rows are read before anything is built, because placing the heading column reparents the
@@ -1205,22 +1183,19 @@ function normalizeSection(section, heading, tabName) {
     const anchor = heading.parentElement === owner ? heading : /** @type {HTMLElement} */ (heading.parentElement);
     const rows = collectRows(anchor);
 
-    const missingCopy = ensureDescription(section, heading, SB_CUSTOMIZE_TABS.has(tabName));
-    return {
-        pills: boxRows(owner, rows),
-        placeholder: missingCopy === null ? null : `${tabName} › ${missingCopy}`,
-    };
+    ensureDescription(section, heading, SB_CUSTOMIZE_TABS.has(tabName));
+    return boxRows(owner, rows);
 }
 
 /**
  * Normalizes every section of one settings panel.
  *
  * @param {HTMLElement|null|undefined} scope the tab's panel or container
- * @param {{name?: string}} [options] `name` labels the tab in the placeholder report
- * @returns {{pills: number, placeholders: string[]}} what the pass changed
+ * @param {{name?: string}} [options] `name` is the tab the panel belongs to
+ * @returns {{pills: number}} what the pass changed
  */
 export function normalizeSettingsPresentation(scope, options = {}) {
-    const report = { pills: 0, placeholders: [] };
+    const report = { pills: 0 };
 
     if (!(scope instanceof HTMLElement) || isSkipped(scope)) {
         return report;
@@ -1262,11 +1237,7 @@ export function normalizeSettingsPresentation(scope, options = {}) {
         }
 
         seen.add(section);
-        const { pills, placeholder } = normalizeSection(section, heading, tabName);
-        report.pills += pills;
-        if (placeholder !== null) {
-            report.placeholders.push(placeholder);
-        }
+        report.pills += normalizeSection(section, heading, tabName);
     }
 
     if (SB_CUSTOMIZE_TABS.has(tabName)) {
@@ -1545,9 +1516,9 @@ function hasVisibleRow(container) {
  * Idempotent: the form is found by its lack of a pill, not by a marker.
  *
  * @param {HTMLElement|null|undefined} scope the moved section
- * @param {{name?: string, rowLabel?: string, builtIn?: boolean}} [options] `name` labels the tab in the placeholder
- *   report; `rowLabel` is the row that opened it, which names the card inside; `builtIn` marks extensions SillyBunny ships
- * @returns {{pills: number, placeholders: string[]}} what the pass changed
+ * @param {{name?: string, rowLabel?: string, builtIn?: boolean}} [options] `name` is the tab the page belongs to;
+ *   `rowLabel` is the row that opened it, which names the card inside; `builtIn` marks extensions SillyBunny ships
+ * @returns {{pills: number}} what the pass changed
  */
 export function normalizeSettingsDetail(scope, options = {}) {
     const report = normalizeSettingsPresentation(scope, options);

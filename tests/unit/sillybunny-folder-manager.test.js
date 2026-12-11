@@ -269,18 +269,20 @@ describe('Folder Manager persona scope', () => {
         expect(folders.getFolders('groups')).toEqual([]);
     });
 
-    test('marks the placeholder wording of its empty page and its delete alert', async () => {
+    test('words its empty folder page and its delete alert for personas', async () => {
         const folder = folders.createFolder('personas', 'Casts');
         mount('personas', personaAdapter);
         manager.root.querySelector(`[data-folder-id="${folder.id}"] .sb-folder-manager__row-menu`).click();
         menuOptions.sections.flatMap(section => section.items).find(item => item.label === 'Delete').onSelect();
         const body = document.querySelector('.sb-dialog-host[role="alertdialog"] .sb-dialog__message');
-        expect(body.textContent).toBe('TODO(copy)');
-        expect(body.querySelector('[data-sb-copy-placeholder="true"]')).not.toBeNull();
+        expect(body.textContent).toBe('The personas in this folder stay in your list. They are no longer in a folder.');
+        expect(body.querySelector('[data-sb-copy-placeholder]')).toBeNull();
         document.querySelector('.sb-dialog-host[role="alertdialog"] [data-response="cancel"]').click();
         await settle();
         manager.root.querySelector(`[data-folder-id="${folder.id}"]`).click();
-        expect(manager.root.querySelector('.sb-status-page__description').getAttribute('data-sb-copy-placeholder')).toBe('true');
+        const description = manager.root.querySelector('.sb-status-page__description');
+        expect(description.textContent).toBe('Add personas to this folder to list them under it.');
+        expect(description.hasAttribute('data-sb-copy-placeholder')).toBe(false);
     });
 
     test.each([
@@ -345,13 +347,13 @@ describe('Folder Manager backgrounds scope', () => {
         expect(popoverOptions.content.querySelector('.sb-folder-manager__error').textContent).toBe('refused');
     });
 
-    test('deleting a folder leaves its backgrounds unfiled, and its wording is the marked placeholder', async () => {
+    test('deleting a folder leaves its backgrounds unfiled, and the alert says they stay in the gallery', async () => {
         mount('backgrounds', backgroundAdapter());
         manager.root.querySelector('[data-folder-id="u2"] .sb-folder-manager__row-menu').click();
         menuOptions.sections.flatMap(section => section.items).find(item => item.label === 'Delete').onSelect();
         const body = document.querySelector('.sb-dialog-host[role="alertdialog"] .sb-dialog__message');
-        expect(body.textContent).toBe('TODO(copy)');
-        expect(body.querySelector('[data-sb-copy-placeholder="true"]')).not.toBeNull();
+        expect(body.textContent).toBe('The backgrounds in this folder stay in your gallery. They are no longer in a folder.');
+        expect(body.querySelector('[data-sb-copy-placeholder]')).toBeNull();
         document.querySelector('.sb-dialog-host[role="alertdialog"] [data-response="delete"]').click();
         await settle();
         expect(folders.getFolders('backgrounds').map(folder => folder.id)).toEqual(['u1']);
@@ -399,11 +401,21 @@ describe('Folder Manager selection mode', () => {
         deleteButton().click();
         await settle();
         expect(confirmDestructiveAction).toHaveBeenCalledTimes(1);
-        expect(confirmDestructiveAction.mock.calls[0][0]).toMatchObject({ confirmLabel: 'Delete', copyPlaceholder: true });
-        expect(confirmDestructiveAction.mock.calls[0][0].text).toMatch(/^TODO\(copy\) \(2\) /);
+        expect(confirmDestructiveAction.mock.calls[0][0]).toEqual({ confirmLabel: 'Delete', text: 'Delete 2 folders? The groups in this folder stay in your library. They are no longer in a folder.' });
         expect(folders.getFolders('groups').map(folder => folder.id)).toEqual([third.id]);
         expect(folders.getFolderId('groups', 'g1')).toBeNull();
         expect(manager.root.dataset.selectionMode).toBe('false');
+    });
+
+    test('Delete asks about this folder when one is selected, with the body of the scope under the question', async () => {
+        folders.createFolder('groups', 'First');
+        mount();
+        enter();
+        confirmDestructiveAction.mockClear();
+        checks()[0].click();
+        deleteButton().click();
+        await settle();
+        expect(confirmDestructiveAction.mock.calls[0][0].text).toBe('Delete this folder? The groups in this folder stay in your library. They are no longer in a folder.');
     });
 
     test('declining the confirmation keeps every folder and the selection', async () => {

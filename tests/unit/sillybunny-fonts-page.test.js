@@ -29,6 +29,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/toggle-ro
 global.TextDecoder = TextDecoder;
 
 const fonts = await import('../../public/scripts/sillybunny-fonts.js');
+const { createPrefGroup } = await import('../../public/scripts/sillybunny-editor/rows.js');
 
 const FILE = '/user/files/sb-font-0123456789ab.woff2';
 const entry = (overrides = {}) => ({ id: 'abc', family: 'Test Face', file: FILE, weight: 400, style: 'normal', format: 'woff2', ...overrides });
@@ -246,7 +247,7 @@ describe('importing files', () => {
         const big = fileOf(Buffer.concat([Buffer.from([0, 1, 0, 0]), Buffer.alloc(fonts.MAX_FONT_BYTES)]), 'big.ttf');
         await fonts.importFontFiles([big], host);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error).toHaveBeenCalledWith('TODO(copy)', 'big.ttf');
+        expect(global.toastr.error).toHaveBeenCalledWith('This file cannot be used as a font.', 'big.ttf');
     });
 
     test('a font that the browser refuses is not uploaded', async () => {
@@ -276,7 +277,7 @@ describe('importing files', () => {
         await fonts.importFontFiles([font({ family: 'Nope' }, 'a.ttf')], host);
         expect(host.getFonts()).toEqual([]);
         expect(host.save).not.toHaveBeenCalled();
-        expect(global.toastr.error).toHaveBeenCalledWith('TODO(copy)', 'a.ttf');
+        expect(global.toastr.error).toHaveBeenCalledWith('This file cannot be used as a font.', 'a.ttf');
     });
 
     test('an upload path that is not a font path is discarded and its file deleted', async () => {
@@ -295,7 +296,7 @@ describe('importing files', () => {
         const files = Array.from({ length: 21 }, (_, index) => font({ family: `F${index}` }, `f${index}.ttf`));
         expect(await fonts.importFontFiles(files, host)).toEqual([]);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error).toHaveBeenCalledWith('TODO(copy)');
+        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved.');
     });
 
     test('the limit counts the files that are saved already', async () => {
@@ -303,6 +304,7 @@ describe('importing files', () => {
         const host = makeHost(saved);
         expect(await fonts.importFontFiles([font({ family: 'One More' }, 'a.ttf')], host)).toEqual([]);
         expect(uploads).toHaveLength(0);
+        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved.');
     });
 
     test('the same family, weight and style replaces the older file, which is deleted after the save', async () => {
@@ -323,6 +325,7 @@ describe('importing files', () => {
         await fonts.importFontFiles([font({ omitName: true }, 'Nameless-Bold.ttf')], host);
         expect(openedDialogs).toHaveLength(1);
         expect(openedDialogs[0].subtitle).toBe('Nameless-Bold.ttf');
+        expect(createPrefGroup.mock.calls.at(-1)[0].subtitle).toBe('The file has no readable name, so enter the family, weight and style');
         expect(openedDialogs[0].responses.affirmative.id).toBe('import');
         expect(uploads).toHaveLength(0);
         expect(host.save).not.toHaveBeenCalled();
@@ -353,6 +356,7 @@ describe('deleting', () => {
         host.setChoice('Test Face');
         alertResponse.mockResolvedValueOnce('delete');
         expect(await fonts.removeFontFamily('Test Face', host)).toBe(true);
+        expect(alertResponse.mock.calls[0][0].body).toBe('The font file is deleted.');
         expect(alertResponse.mock.calls[0][0].responses.map(response => response.id)).toEqual(['cancel', 'delete']);
         expect(alertResponse.mock.calls[0][0].responses[1].appearance).toBe('destructive');
         expect(alertResponse.mock.calls[0][0].defaultResponse).toBeUndefined();

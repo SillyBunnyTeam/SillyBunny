@@ -787,6 +787,11 @@ const help = windowEntry({
             open: page => openHelpSection(page, 'Models and Connections'),
         },
         {
+            id: 'section-page-groups',
+            ready: `${OPEN_HOST} .sbHelpPage[data-sb-help-view="section"]:visible .ds-pref-group-heading`,
+            open: page => openHelpSection(page, 'Conversations'),
+        },
+        {
             id: 'topic-page',
             ready: `${OPEN_HOST} .sbHelpPage[data-sb-help-view="topic"]:visible`,
             open: page => openHelpTopic(page, 'Models and Connections', 'Connect to a Model'),
@@ -808,7 +813,13 @@ const help = windowEntry({
             },
         },
     ],
-    sources: [`${SCRIPTS}/sillybunny-help/help-window.js`, `${SCRIPTS}/sillybunny-help/help-views.js`, `${SCRIPTS}/sillybunny-help/topics.js`],
+    sources: [
+        `${SCRIPTS}/sillybunny-help/help-window.js`,
+        `${SCRIPTS}/sillybunny-help/help-views.js`,
+        `${SCRIPTS}/sillybunny-help/help-targets.js`,
+        `${SCRIPTS}/sillybunny-help/help-model.js`,
+        `${SCRIPTS}/sillybunny-help/topics.js`,
+    ],
 });
 
 // About and Troubleshooting.

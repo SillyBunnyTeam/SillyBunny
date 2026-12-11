@@ -6193,7 +6193,7 @@
                                 <div>
                                     <label for="markdown_engine">
                                         <small data-i18n="Markdown Engine">Markdown Engine</small>
-                                        <small class="ds-row-subtitle" data-sb-copy-placeholder="true">TODO(copy)</small>
+                                        <small class="ds-row-subtitle" data-i18n="Changes how Markdown in messages is formatted and reloads the chat">Changes how Markdown in messages is formatted and reloads the chat</small>
                                     </label>
                                     <select id="markdown_engine">
                                         <option value="markdown-it">markdown-it</option>
@@ -6345,8 +6345,8 @@
                                     <div class="sb-settings-subdrawer-toolbar">
                                         <small>Layer your own polish on top of the active SillyBunny palette.</small>
                                         <div class="flex-container flexnowrap alignitemscenter flexGap5">
-                                            <!-- SillyBunny: shows whether Custom CSS matches the current theme, and saves it into the theme. -->
-                                            <div id="custom_css_save_state" class="menu_button menu_button_icon margin0" role="button" tabindex="0" title="lorum ipsum" aria-label="lorum ipsum">
+                                            <!-- SillyBunny: shows whether Custom CSS matches the current theme, and saves it into the theme. power-user.js sets the label, title and aria-label from that state; this markup holds the unsaved form. -->
+                                            <div id="custom_css_save_state" class="menu_button menu_button_icon margin0" role="button" tabindex="0" title="Save Custom CSS to Theme" aria-label="Save Custom CSS to Theme">
                                                 <i class="fa-solid fa-floppy-disk"></i>
                                                 <span class="custom_css_save_state_label"></span>
                                             </div>
@@ -7059,8 +7059,7 @@
                                                 </div>
                                                 <div class="ds-field">
                                                     <label class="ds-field-label" for="character_nickname_pole" data-i18n="Nickname">Nickname</label>
-                                                    <!-- HUMAN: replace the placeholder copy below -->
-                                                    <input id="character_nickname_pole" name="nickname" type="text" class="text_pole" data-sb-editor-field="nickname" maxlength="100" placeholder="What the character's nickname or preferred name is." value="" autocomplete="off">
+                                                    <input id="character_nickname_pole" name="nickname" type="text" class="text_pole" data-sb-editor-field="nickname" maxlength="100" placeholder="The character's nickname or preferred name" value="" autocomplete="off">
                                                 </div>
                                                 <div id="tags_div" class="ds-field">
                                                     <label class="ds-field-label" for="tagInput" data-i18n="Tags">Tags</label>
@@ -7083,7 +7082,7 @@
                                         <div class="ds-row" id="sb_character_spoiler_reveal">
                                             <span class="ds-row-text">
                                                 <span class="ds-row-label" id="sb_character_spoiler_reveal_label" data-i18n="Spoiler Free Mode">Spoiler Free Mode</span>
-                                                <small class="ds-row-subtitle" data-sb-copy-placeholder="true">TODO(copy)</small>
+                                                <small class="ds-row-subtitle" data-i18n="Definitions are hidden until Show Definitions is chosen">Definitions are hidden until Show Definitions is chosen</small>
                                             </span>
                                             <span class="ds-row-suffix">
                                                 <button type="button" id="sb_character_spoiler_reveal_button" class="menu_button" aria-label="Show Definitions" title="Show Definitions" data-i18n="[aria-label]Show Definitions;[title]Show Definitions">Show Definitions</button>
@@ -7302,8 +7301,8 @@
                                                 <div id="character_group_greetings_editor" class="sb-greetings-editor" data-sb-greetings-kind="group">
                                                     <div class="ds-row sb-greetings-editor__header">
                                                         <span class="ds-row-text">
-                                                            <!-- HUMAN: replace -->
-                                                            <small class="ds-row-subtitle">lorum ipsum</small>
+                                                            <!-- SillyBunny: no final period -->
+                                                            <small class="ds-row-subtitle" data-i18n="Greetings used only in group chats">Greetings used only in group chats</small>
                                                         </span>
                                                         <span class="ds-row-suffix">
                                                             <!-- SillyBunny: an icon-only button in a header row; its tooltip and accessible name are its label. -->
@@ -7465,7 +7464,7 @@
                             <section class="sb-editor-section" data-sb-section="essentials" aria-labelledby="sb_group_section_essentials">
                                 <header class="ds-pref-group-header" id="groupControlsToggle">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_essentials" data-i18n="Essentials">Essentials</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_essentials_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: the title says what the section holds, so it has no description. -->
                                 </header>
                                 <div class="ds-pref-group sb-editor-section__body">
                                     <div id="group-metadata-controls" class="sb-character-essentials">
@@ -7503,7 +7502,7 @@
                             <section class="sb-editor-section" data-sb-section="members" aria-labelledby="sb_group_section_members">
                                 <header class="ds-pref-group-header sb-group-members-heading" id="groupCurrentMemberListToggle">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_members" data-i18n="Members">Members</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_members_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: the title says what the section holds, so it has no description. -->
                                     <div class="ds-row-suffix">
                                         <!-- SillyBunny: both heading buttons take the shared flat header-icon style -->
                                         <a href="https://docs.sillytavern.app/usage/core-concepts/groupchats/" class="sb-editor-icon-button sb-header-icon-button" target="_blank" rel="noopener noreferrer" aria-label="Open the Group Chats Documentation" data-i18n="[aria-label]Open the Group Chats Documentation">
@@ -7535,7 +7534,7 @@
                             <section class="sb-editor-section" data-sb-section="add-members" aria-labelledby="sb_group_section_add_members">
                                 <header class="ds-pref-group-header" id="groupAddMemberListToggle">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_add_members" data-i18n="Add Members">Add Members</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_add_members_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: the title says what the section holds, so it has no description. -->
                                 </header>
                                 <div id="unaddedCharList" name="Unadded Char List" class="ds-pref-group sb-editor-section__body ds-entity-list">
                                     <div id="rm_group_add_members_header" class="ds-row">
@@ -7555,7 +7554,8 @@
                             <section class="sb-editor-section" data-sb-section="chat-settings" aria-labelledby="sb_group_section_chat_settings">
                                 <header class="ds-pref-group-header">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_chat_settings" data-i18n="Chat Settings">Chat Settings</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_chat_settings_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: no final period -->
+                                    <p class="ds-pref-group-subtitle" data-i18n="group_chat_settings_subtitle">Reply order and generation handling</p>
                                 </header>
                                 <div class="ds-pref-group sb-editor-section__body">
                                     <!-- SillyBunny: share the settings-row sizing contract so label length
@@ -7586,8 +7586,9 @@
                                                 </select>
                                             </span>
                                         </label>
-                                        <div class="ds-field">
-                                            <div class="ds-inline-controls" id="group_join_templates">
+                                        <!-- SillyBunny: the id is on the field, not on the inline controls, so group-chats.js hides the caption with the Join Prefix and Join Suffix fields it describes. -->
+                                        <div class="ds-field" id="group_join_templates">
+                                            <div class="ds-inline-controls">
                                                 <label class="ds-inline-control" for="rm_group_generation_mode_join_prefix" setting="generation_mode_join_prefix" title="Inserted before each part of the joined fields." data-i18n="[title]Inserted before each part of the joined fields.">
                                                     <span data-i18n="Join Prefix">Join Prefix</span>
                                                     <textarea id="rm_group_generation_mode_join_prefix" class="text_pole textarea_compact m-t-0 autoSetHeight" setting="generation_mode_join_prefix" placeholder="&mdash;" rows="1"></textarea>
@@ -7597,20 +7598,22 @@
                                                     <textarea id="rm_group_generation_mode_join_suffix" class="text_pole textarea_compact m-t-0 autoSetHeight" setting="generation_mode_join_suffix" placeholder="&mdash;" rows="1"></textarea>
                                                 </label>
                                             </div>
-                                            <small class="ds-field-subtitle" data-i18n="group_join_templates_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: no final period -->
+                                            <small class="ds-field-subtitle" data-i18n="group_join_templates_subtitle">Added before and after each part of the joined card fields</small>
                                         </div>
                                     </div>
                                     <label class="ds-row ds-row-switch" for="rm_group_allow_self_responses" id="rm_group_allow_self_responses_row">
                                         <span class="ds-row-text">
                                             <span class="ds-row-label" data-i18n="Allow self responses">Allow self responses</span>
-                                            <small class="ds-row-subtitle" data-i18n="group_allow_self_responses_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: no final period -->
+                                            <small class="ds-row-subtitle" data-i18n="group_allow_self_responses_subtitle">The last speaker can reply again</small>
                                         </span>
                                         <input id="rm_group_allow_self_responses" type="checkbox" class="sb-switch" role="switch" />
                                     </label>
                                     <label class="ds-row ds-row-switch" for="rm_group_hidemutedsprites" id="rm_group_hidemutedsprites_label">
                                         <span class="ds-row-text">
                                             <span class="ds-row-label" data-i18n="Hide Muted Member Sprites">Hide Muted Member Sprites</span>
-                                            <small class="ds-row-subtitle" data-i18n="group_hide_muted_sprites_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: the label says what the switch does, so the row has no subtitle. -->
                                         </span>
                                         <input id="rm_group_hidemutedsprites" type="checkbox" class="sb-switch" role="switch" />
                                     </label>
@@ -7620,14 +7623,16 @@
                             <section class="sb-editor-section" data-sb-section="overrides" aria-labelledby="sb_group_section_overrides">
                                 <header class="ds-pref-group-header">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_overrides" data-i18n="Chat Overrides">Chat Overrides</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_overrides_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: no final period -->
+                                    <p class="ds-pref-group-subtitle" data-i18n="group_overrides_subtitle">Character settings and external media for this chat</p>
                                 </header>
                                 <div class="ds-pref-group sb-editor-section__body">
                                     <button type="button" class="ds-row ds-row-button" id="rm_group_scenario" title="Set group chat character settings overrides" data-i18n="[title]Set group chat character settings overrides">
                                         <span class="ds-row-text">
                                             <!-- SillyBunny: capitalisation by DESIGN.md -->
                                             <span class="ds-row-label" data-i18n="Character Settings">Character Settings</span>
-                                            <small class="ds-row-subtitle" data-i18n="group_scenario_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: no final period -->
+                                            <small class="ds-row-subtitle" data-i18n="group_scenario_subtitle">Replace the scenario, example dialogue or main prompt in this chat</small>
                                         </span>
                                         <span class="ds-row-suffix" aria-hidden="true">
                                             <i class="fa-solid fa-chevron-right"></i>
@@ -7640,7 +7645,8 @@
                                         <span class="ds-row-text">
                                             <!-- SillyBunny: capitalisation by DESIGN.md -->
                                             <span class="ds-row-label" data-i18n="External Media">External Media</span>
-                                            <small class="ds-row-subtitle" data-i18n="group_media_overrides_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: no final period -->
+                                            <small class="ds-row-subtitle" data-i18n="group_media_overrides_subtitle">Allow or forbid media from other domains in this group</small>
                                         </span>
                                         <span class="ds-row-suffix" aria-hidden="true">
                                             <i class="fa-solid fa-chevron-right"></i>
@@ -7652,13 +7658,14 @@
                             <section class="sb-editor-section" data-sb-section="lorebook" aria-labelledby="sb_group_section_lorebook">
                                 <header class="ds-pref-group-header">
                                     <h3 class="ds-pref-group-heading" id="sb_group_section_lorebook" data-i18n="Lorebook">Lorebook</h3>
-                                    <p class="ds-pref-group-subtitle" data-i18n="group_lorebook_subtitle">lorum ipsum</p>
+                                    <!-- SillyBunny: the title says what the section holds, so it has no description. -->
                                 </header>
                                 <div class="ds-pref-group sb-editor-section__body">
                                     <button type="button" class="ds-row ds-row-button chat_lorebook_button" title="Chat Lore&#10;&#10;Click to load&#10;Shift/Alt-click or long-press to open 'Link to Chat Lorebook' popup" data-i18n="[title]chat_lorebook_button_title">
                                         <span class="ds-row-text">
                                             <span class="ds-row-label" data-i18n="Chat Lore">Chat Lore</span>
-                                            <small class="ds-row-subtitle" data-i18n="group_chat_lore_subtitle">lorum ipsum</small>
+                                            <!-- SillyBunny: no final period -->
+                                            <small class="ds-row-subtitle" data-i18n="group_chat_lore_subtitle">Open or link the lorebook of this chat</small>
                                         </span>
                                         <span class="ds-row-suffix" aria-hidden="true">
                                             <i class="fa-solid fa-chevron-right"></i>

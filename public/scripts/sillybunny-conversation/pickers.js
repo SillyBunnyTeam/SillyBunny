@@ -463,7 +463,7 @@ function openStartPicker(key, anchor, options) {
         bounds: document.getElementById('sheld'),
         searchLabel: 'Search Characters…',
         searchPlaceholder: 'Search characters…',
-        emptyText: 'No matching characters found.',
+        emptyText: 'No Matching Characters',
         ...options,
         onClose: () => {
             if (activeStartPicker === state) {

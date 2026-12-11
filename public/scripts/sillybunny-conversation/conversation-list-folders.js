@@ -6,12 +6,14 @@
  */
 
 import { openActionMenu } from '../sillybunny-action-menu.js';
-import { confirmFolderDelete, openFolderColorPopover, openFolderNamePopover, PLACEHOLDER_COPY } from '../sillybunny-editor/folder-popovers.js';
-import { MAX_FOLDERS_PER_PERSONA, MAX_FOLDER_NAME_LENGTH } from './folder-model.js';
+import { confirmFolderDelete, openFolderColorPopover, openFolderNamePopover } from '../sillybunny-editor/folder-popovers.js';
+import { FOLDER_LIMIT_MESSAGE, MAX_FOLDERS_PER_PERSONA, MAX_FOLDER_NAME_LENGTH } from './folder-model.js';
 import { setConversationFolder } from './conversation-list-actions.js';
 import { buildFolderMenuSections, buildMoveToFolderSections } from './conversation-menus.js';
 import { describeFolderChange, folderIdOfSection, folderSectionKey, planFolderChange } from './conversation-list-model.js';
 import { getHeadingControl, getRowControl, highlightMovedRow } from './conversation-list-view.js';
+
+const DELETE_FOLDER_ALERT_BODY = 'The conversations in this folder stay in your list. They are no longer in a folder.';
 
 // About a second of frames for the alert to finish closing and the list to draw before focus is given up on.
 const FOCUS_RETURN_FRAMES = 60;
@@ -35,7 +37,7 @@ export function openNewFolderPopover({ trigger, bounds, folders, personaId, anno
         maxLength: MAX_FOLDER_NAME_LENGTH,
         onSubmit: (name) => {
             if (folders.layout(personaId).folders.length >= MAX_FOLDERS_PER_PERSONA) {
-                throw new Error(PLACEHOLDER_COPY);
+                throw new Error(FOLDER_LIMIT_MESSAGE);
             }
             const folder = folders.createFolder(personaId, name);
             announce(`${folder.name} created`);
@@ -93,7 +95,7 @@ export function createListFolderActions({ list, aside, folders, getPersonaId, ge
             onSubmit: (name) => {
                 commitKeyOpen();
                 if (getLayout().folders.length >= MAX_FOLDERS_PER_PERSONA) {
-                    throw new Error(PLACEHOLDER_COPY);
+                    throw new Error(FOLDER_LIMIT_MESSAGE);
                 }
                 const folder = folders.createFolderWith(getPersonaId(), name, [entry.id]);
                 if (!entry.favorite && !isSectionOpen(folderSectionKey(folder.id))) {
@@ -169,7 +171,7 @@ export function createListFolderActions({ list, aside, folders, getPersonaId, ge
         const buttons = [...list.querySelectorAll('.sb-conversation-list-heading-button')];
         const index = buttons.indexOf(button);
         const neighbourKey = (buttons[index + 1] ?? buttons[index - 1])?.closest('[data-section]')?.dataset.section ?? '';
-        if (!await confirmFolderDelete(PLACEHOLDER_COPY)) {
+        if (!await confirmFolderDelete(DELETE_FOLDER_ALERT_BODY)) {
             return;
         }
         commitKeyOpen();

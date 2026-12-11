@@ -30,8 +30,7 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
     const run = action(t`Run All on Last Message`, 'fa-solid fa-play', () => controller.runAll());
     const panel = action(t`Open Companion Panel`, 'fa-solid fa-table-columns', () => controller.openPanel());
     page.header.append(run, panel);
-    const notice = pageElement('p', 'ica-agents-page-notice', t`lorum ipsum`);
-    notice.dataset.sbCopyPlaceholder = 'true';
+    const notice = pageElement('p', 'ica-agents-page-notice', t`Agents are off, so companions do not run`);
     page.body.append(notice);
     const render = state => {
         const scroll = page.body.scrollTop;
@@ -44,8 +43,7 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
             groups.forEach(group => group.section.remove());
             groups.clear();
             if (!status) {
-                status = createStatusPage({ state: 'unavailable', icon: 'comments', title: t`Companions Unavailable`, description: t`lorum ipsum` });
-                status.element.querySelector('.sb-status-page__description').dataset.sbCopyPlaceholder = 'true';
+                status = createStatusPage({ state: 'unavailable', icon: 'comments', title: t`Companions Unavailable`, description: t`Companions are not available in Conversation mode` });
                 page.body.append(status.element);
             }
             return;
@@ -55,8 +53,7 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
         const present = new Set();
         for (const section of state.sections) {
             if (!groups.has(section.id)) {
-                const group = createPrefGroup({ title: section.id === 'companions' ? t`Companions` : t`Recent Notes`, subtitle: t`lorum ipsum`, field: section.id, rows: [] });
-                group.section.querySelector('.ds-pref-group-subtitle').dataset.sbCopyPlaceholder = 'true';
+                const group = createPrefGroup({ title: section.id === 'companions' ? t`Companions` : t`Recent Notes`, field: section.id, rows: [] });
                 groups.set(section.id, group);
                 page.body.append(group.section);
             }

@@ -70,7 +70,7 @@ export function createMessageSelection({
     async function confirmAndDelete(keys) {
         const count = countMessages(keys);
         const heading = count === 1 ? t`Delete Message?` : t`Delete ${count} Messages?`;
-        const confirmed = await confirmDestructiveAction({ heading, text: 'TODO(copy)', confirmLabel: t`Delete`, copyPlaceholder: true });
+        const confirmed = await confirmDestructiveAction({ heading, text: t`Deleting messages cannot be undone.`, confirmLabel: t`Delete` });
         if (!confirmed || !selection.isActive) {
             return;
         }

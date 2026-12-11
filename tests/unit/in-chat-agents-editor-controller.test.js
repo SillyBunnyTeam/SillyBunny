@@ -324,6 +324,25 @@ describe(
             },
         );
 
+        test(
+            'a failed save and a failed refresh after a saved agent report different error codes',
+            async () => {
+                jest.spyOn(console, 'error').mockImplementation(() => {});
+                const failed = await mount();
+                failed.controller.update('name', 'Unsaved');
+                failed.services.saveAgent.mockRejectedValue(new Error('Failed to save agent'));
+                await failed.controller.save();
+                expect(failed.controller.getState().errors.map(error => error.code)).toEqual(['save-failed']);
+
+                const refreshed = await mount();
+                refreshed.controller.update('name', 'Saved');
+                refreshed.services.refreshList.mockImplementation(() => { throw new Error('list is gone'); });
+                await refreshed.controller.save();
+                expect(refreshed.services.saveAgent).toHaveBeenCalledTimes(1);
+                expect(refreshed.controller.getState().errors.map(error => error.code)).toEqual(['refresh-failed']);
+            },
+        );
+
         test.each(['inline', 'companion'])(
             'ordinary %s creation uses explicit create mode, saves an unchanged prefill once and adopts returned identity',
             async execution => {

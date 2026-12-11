@@ -29,8 +29,8 @@ import {
     planChatDeletion,
 } from './bulk-logic.js';
 
-// TODO(copy): the body of the alerts that ask before chats are deleted or items are removed from a chat is a placeholder.
-const ALERT_BODY = 'TODO(copy)';
+const DELETE_CHATS_ALERT_BODY = 'Deleting chats cannot be undone.';
+const REMOVE_ATTACHMENTS_ALERT_BODY = 'Messages keep their text and any other attachments.';
 /** The browser needs the address of a download for as long as it takes to start it; a revoke right after the click can cancel it. */
 const OBJECT_URL_LIFETIME = 30_000;
 
@@ -125,7 +125,7 @@ export async function deleteChats(conversationId, chatIds) {
         return false;
     }
     const initialPlan = planChatDeletion(initial.chats, initial.activeChatId, chatIds);
-    if (!initialPlan.order.length || !await confirmConversationAction({ title: chatDeletionTitle(initialPlan.order.length), text: ALERT_BODY })) {
+    if (!initialPlan.order.length || !await confirmConversationAction({ title: chatDeletionTitle(initialPlan.order.length), text: DELETE_CHATS_ALERT_BODY })) {
         return false;
     }
     // The conversation can change while the alert is open, so the plan is made again from the chats as they are now.
@@ -229,7 +229,7 @@ export async function removeAttachmentsFromChat(conversationId, keys, noun) {
     }
     const confirmed = await confirmConversationAction({
         title: attachmentRemovalTitle({ removed: plan.removed, noun, emptied: plan.emptied.length }),
-        text: ALERT_BODY,
+        text: REMOVE_ATTACHMENTS_ALERT_BODY,
         confirmLabel: 'Remove',
     });
     if (!confirmed) {

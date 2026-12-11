@@ -2,11 +2,11 @@ import { t } from '../i18n.js';
 import { HELP_DIALOG_CLASS } from './dialog-classes.js';
 import { openDialog } from '../sillybunny-editor/dialog.js';
 import { LAYOUT_MOBILE_QUERY } from '../sillybunny-editor/breakpoints.js';
-import { COPY_PLACEHOLDER, markRowSubtitle } from '../sillybunny-home/copy.js';
 import { createListEditor, isListEditorCollapsed } from '../sillybunny-editor/list-shell.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
 import { ensureWindowStyles } from '../sillybunny-window-styles.js';
 import {
+    createLinkRow,
     createNoMatchPage,
     createRowIcon,
     createView,
@@ -21,6 +21,7 @@ import {
     sectionView,
     topicView,
 } from './help-views.js';
+import { openHelpTarget, rememberHelpReturn, takeHelpReturn } from './help-targets.js';
 import { createMoveRunner } from './move-runner.js';
 import { filterHelpSections, findHelpTopic, getHelpSections, validateHelpSections } from './topics.js';
 
@@ -48,14 +49,18 @@ const countTopics = sections => sections.reduce((sum, section) => sum + section.
  * not in the stack, makes the first pushed page that page, so Back and the trail agree.
  * @param {object} [options]
  * @param {() => import('./topics.js').HelpSection[]} [options.getSections] The model to show, for a window that needs more topics than the shipped ones.
- * @param {string | null} [options.topicId] A topic to open the window at, instead of the front page.
+ * @param {string | null} [options.topicId] A topic to open the window at, instead of the front page. An opening
+ *   without one returns to the topic whose open-page button was used last, once; a topic that the sections do not
+ *   hold is then ignored.
  * @returns {Promise<ReturnType<typeof openDialog>>}
  */
 export async function openHelpWindow({ getSections = getHelpSections, topicId = null } = {}) {
+    // Taken before the first await, so every opening uses the return up, also an opening that fails.
+    const returnTopicId = takeHelpReturn();
     await ensureWindowStyles({ codeFace: true });
     const sections = getSections();
     validateHelpSections(sections);
-    const found = topicId === null ? null : findHelpTopic(sections, topicId);
+    const found = findHelpTopic(sections, topicId ?? returnTopicId ?? '');
     if (topicId !== null && !found) {
         throw new Error(`Unknown Help topic: ${topicId}`);
     }
@@ -98,7 +103,17 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     const isCollapsed = () => isListEditorCollapsed({ viewportMobile: phone.matches, width: pagesNode.clientWidth, collapseAt: COLLAPSE_AT });
 
     /** @param {boolean} heading */
-    const viewContext = heading => ({ sections, heading, navigate, bodies });
+    const viewContext = heading => ({ sections, heading, navigate, openPage, bodies });
+
+    // The target opens only after Help has gone, as Show Me does, so focus and the inert backdrop are settled first.
+    // The return is set once Help is closed, so a close that Help refuses leaves no stale return behind.
+    function openPage(topic) {
+        void dialog.close('open-page');
+        void dialog.closed.then(() => {
+            rememberHelpReturn(topic.id);
+            openHelpTarget(topic.target);
+        });
+    }
 
     function markCurrent() {
         if (!editor) {
@@ -140,14 +155,13 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         }
         return matching.map((section) => {
             const rows = section.topics.map((topic) => {
-                const row = createRow({
+                const row = createLinkRow({
                     label: topic.title,
-                    subtitle: COPY_PLACEHOLDER,
+                    description: topic.description,
+                    slot: topic.descriptionSlot,
                     field: `help-topic-${topic.id}`,
-                    activatable: true,
                     onActivate: () => openFromSidebar(topicView(section, topic)),
                 });
-                markRowSubtitle(row, topic.descriptionSlot);
                 row.row.dataset.sbHelpTopic = topic.id;
                 row.row.classList.add('sbHelpNavRow');
                 return row;

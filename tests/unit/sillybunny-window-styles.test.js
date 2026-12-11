@@ -38,7 +38,7 @@ describe('ensureWindowStyles code face preloading', () => {
         await ensureWindowStyles();
 
         expect(loadListEditorStyles).toHaveBeenCalledTimes(1);
-        expect(loader.mock.calls.map(([href]) => href)).toEqual(['css/sillybunny-windows.css?v=20261204c']);
+        expect(loader.mock.calls.map(([href]) => href)).toEqual(['css/sillybunny-windows.css?v=20261207a']);
         expect(loadFont).not.toHaveBeenCalled();
     });
 
@@ -51,7 +51,7 @@ describe('ensureWindowStyles code face preloading', () => {
         for (let i = 0; i < 6; i++) await Promise.resolve();
 
         expect(loader.mock.calls.map(([href]) => href)).toEqual(expect.arrayContaining([
-            'css/sillybunny-windows.css?v=20261204c',
+            'css/sillybunny-windows.css?v=20261207a',
             'webfonts/AdwaitaMono/stylesheet.css?v=20261030a',
             'webfonts/NotoSansMono/stylesheet.css',
         ]));

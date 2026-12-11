@@ -129,7 +129,7 @@
         "public/css/sillybunny-windows.css": {
             "radius-literal": 2,
             "important": 1,
-            "spacing-off-scale": 27
+            "spacing-off-scale": 24
         },
         "public/css/sillybunny-world-info-editor.css": {
             "important": 13,

@@ -79,7 +79,7 @@ export function buildOrganizeGroup(ctx, state, row, ui) {
             ...collections.filter(collection => !attached.has(collection.id)).map(collection => [collection.id, collection.name]),
         ],
         value: '',
-        emptyText: tr(ctx, 'None yet.'),
+        emptyText: tr(ctx, 'No Options Available'),
         focusKey: focusKey('collection'),
         onChange: value => {
             if (value) {

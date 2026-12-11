@@ -19,6 +19,7 @@ Read each document that matches your task in full before you start. A linked doc
 | An upstream SillyTavern sync | `docs/UPSTREAM-SYNC.md` |
 | Build, cache keys or generated assets | `docs/FRONTEND-BUILD.md` |
 | A user-facing feature, setting or Help topic | `docs/LEXICON.md` |
+| Writing, checking or adding a Help topic | `docs/HELP-GUIDE.md` |
 | Release, hotfix, tag, APK version or CI workflow work | `docs/RELEASE-PROCESS.md` |
 
 ## Hard rules
@@ -87,6 +88,5 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 
 - The user writes the project's prose: documentation, changelogs, release notes, PR titles and bodies, and marketing copy. Ask for it.
 - Where code needs text that the user has not supplied, put `TODO(copy)`; in markup, also add `data-sb-copy-placeholder="true"`.
-- Legacy `lorum ipsum` placeholders remain in older files. Leave them for maintainers, never add new ones, and report any you touch.
 - Comments follow CONTRIBUTING § Code Rules, and hold no drafts of documentation.
 - Every root `*.md` file and every file in `docs/` except the agent-maintained ones below is human-written, including this file. Agents write `docs/LESSONS.md`, `docs/lessons/`, `docs/UPSTREAM-TOUCH-LEDGER.md`, `docs/DIALOGS.md` and `docs/FEATURE-DESIGN-RULES.md`. In the others, make only mechanical edits (paths, command names, links, versions) unless a maintainer authorises or supplies the wording.

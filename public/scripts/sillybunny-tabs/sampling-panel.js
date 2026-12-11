@@ -219,17 +219,19 @@ function getSamplingControlBlock(selector) {
         ?? input.parentElement;
 }
 
-/** Reuses another backend's subtitle (text and i18n key) when this card's native markup has none. */
+/** Gives the card's title row another backend's subtitle (text and i18n key) when this card's native markup has none. */
 function applySamplingSubtitleSource(card, entry, root) {
     if (!entry?.subtitleSource) return;
-    const placeholder = card.querySelector('.ds-row-subtitle[data-sb-copy-placeholder]');
+    const titleRow = card.querySelector('.ds-row-text');
     const source = root.querySelector(entry.subtitleSource);
-    if (!(placeholder instanceof HTMLElement) || !(source instanceof HTMLElement) || source.hasAttribute('data-sb-copy-placeholder')) return;
+    if (!(titleRow instanceof HTMLElement) || !(source instanceof HTMLElement) || card.contains(source) || titleRow.querySelector(':scope > .ds-row-subtitle')) return;
     const text = source.textContent.trim();
     if (!text) return;
-    placeholder.textContent = text;
-    delete placeholder.dataset.sbCopyPlaceholder;
-    if (source.dataset.i18n) placeholder.dataset.i18n = source.dataset.i18n;
+    const subtitle = document.createElement('small');
+    subtitle.className = 'ds-row-subtitle';
+    subtitle.textContent = text;
+    if (source.dataset.i18n) subtitle.dataset.i18n = source.dataset.i18n;
+    titleRow.append(subtitle);
 }
 
 /** Registry position of a sampling card, so placeholder rows sort beside real controls. */
@@ -356,7 +358,7 @@ export function createSamplingPanelController({
             if (row.querySelector('.sb-sampling-help-toggle')) continue;
             const text = row.querySelector(':scope > .ds-row-text');
             const label = text?.querySelector(':scope > .ds-row-label');
-            const subtitle = text?.querySelector(':scope > .ds-row-subtitle:not([data-sb-copy-placeholder])');
+            const subtitle = text?.querySelector(':scope > .ds-row-subtitle');
             // The wire row of a sampler is named by that sampler's slider.
             const isWire = row.classList.contains('sb-sampling-wire');
             const control = (isWire ? card.querySelector(':scope > .ds-row-slider') : row)?.querySelector('input[type="range"][id]');
@@ -405,20 +407,16 @@ export function createSamplingPanelController({
             const heading = controlBlock.querySelector(':scope > h4');
             // A header toggle may already be normalized; its subtitle is not part of the sampler name.
             const headingCopy = heading?.cloneNode(true);
-            headingCopy?.querySelectorAll('.ds-row-subtitle, [data-sb-copy-placeholder]').forEach(node => node.remove());
-            const labelText = headingCopy?.textContent.replace(/\s+/g, ' ').trim() || 'lorum ipsum';
+            headingCopy?.querySelectorAll('.ds-row-subtitle').forEach(node => node.remove());
+            const labelText = headingCopy?.textContent.replace(/\s+/g, ' ').trim() ?? '';
             const tooltip = heading?.matches('[title], [data-sttt--title]') ? heading : heading?.querySelector('[title], [data-sttt--title]');
-            const subtitleText = entry?.description || tooltip?.getAttribute('title') || tooltip?.getAttribute('data-sttt--title') || 'lorum ipsum';
+            const subtitleText = entry?.description || tooltip?.getAttribute('title') || tooltip?.getAttribute('data-sttt--title') || undefined;
             // SillyBunny: move header toggles into the expander body as full-width live preference rows.
             for (const label of controlBlock.querySelectorAll(':scope > h4 .checkbox_label')) controlBlock.prepend(label);
             const expander = createExpanderRow({ label: labelText, subtitle: subtitleText, field: `sampler-${entry.id}`, children: [controlBlock] });
             card = expander.row;
             expander.content.classList.add('sb-sampling-multi-card');
-            const label = card.querySelector('.ds-row-label');
-            const subtitle = card.querySelector('.ds-row-subtitle');
-            if (labelText === 'lorum ipsum') label.dataset.sbCopyPlaceholder = 'true';
-            if (entry?.description) subtitle.dataset.i18n = entry.description;
-            if (subtitleText === 'lorum ipsum') subtitle.dataset.sbCopyPlaceholder = 'true';
+            if (entry?.description) card.querySelector('.ds-row-subtitle').dataset.i18n = entry.description;
         } else {
             card = createElement('div', { className: 'sb-sampling-row' });
             card.appendChild(controlBlock);
@@ -453,7 +451,7 @@ export function createSamplingPanelController({
         const source = root.querySelector(`#sb-sampling-textgenerationwebui [data-sb-sampling-control="${entry.textgenerationwebui}"]`);
         const sourceLabel = source?.querySelector(entry.expander ? ':scope > .ds-row-expander__header .ds-row-label' : '.ds-row-label');
         const labelText = sourceLabel?.textContent.replace(/\s+/g, ' ').trim();
-        if (!labelText || sourceLabel.hasAttribute('data-sb-copy-placeholder')) return null;
+        if (!labelText) return null;
 
         const card = createElement('div', {
             className: 'sb-sampling-control-card sb-sampling-row sb-sampling-placeholder-card',

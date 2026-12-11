@@ -6,11 +6,10 @@
  */
 
 import { eventSource, event_types } from '../../script.js';
-import { PLACEHOLDER_COPY } from '../sillybunny-editor/folder-popovers.js';
 import { getConversationPersonaId } from './context.js';
 import { conversationFolders } from './conversation-folders-browser.js';
 import { getConversationListEntries } from './interface.js';
-import { MAX_FOLDERS_PER_PERSONA, MAX_FOLDER_NAME_LENGTH } from './folder-model.js';
+import { FOLDER_LIMIT_MESSAGE, MAX_FOLDERS_PER_PERSONA, MAX_FOLDER_NAME_LENGTH } from './folder-model.js';
 import { renderConversationParticipantStack } from './media.js';
 
 const SCOPE = 'conversations';
@@ -43,7 +42,7 @@ export function createConversationFolderAdapter({ folders = conversationFolders,
         getFolderMembers: (_scope, folderId) => folders.membersOf(getPersonaId(), folderId),
         createFolder: (_scope, name, { color = '', expanded = true } = {}) => {
             if (folders.layout(getPersonaId()).folders.length >= MAX_FOLDERS_PER_PERSONA) {
-                throw new Error(PLACEHOLDER_COPY);
+                throw new Error(FOLDER_LIMIT_MESSAGE);
             }
             return folders.createFolder(getPersonaId(), clampName(name), { color, expanded });
         },

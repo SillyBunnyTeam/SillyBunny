@@ -63,6 +63,13 @@ function folderOptions() {
     return [{ value: '', label: t`No folder` }, ...getFolders('personas').map(folder => ({ value: folder.id, label: folder.name }))];
 }
 
+function notesScopeCopy(inUse, scopeName) {
+    if (!inUse) return t`Notes apply only while this persona is in use`;
+    return scopeName
+        ? t`Notes switched on apply to ${scopeName}`
+        : t`Notes switched on apply when no character or group is open`;
+}
+
 function copyDraft(draft) {
     return model.personaToDraft({ name: draft.name, descriptor: draft });
 }
@@ -205,9 +212,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     changeImage.append(avatar);
     changeImage.addEventListener('click', () => changePersonaImage(currentId));
     const identityAvatar = createRow({ label: t`Change Persona Image`, field: 'image', prefix: changeImage });
-    // HUMAN: replace — caption of the Persona Title row (P5): the title is the summary shown in the list.
-    const title = createEntryRow({ label: t`Persona Title (optional, display only)`, subtitle: t`TODO(copy)`, field: 'title', value: draft.title, floating: true, onInput: value => writeField('title', value) });
-    title.row.querySelector('.ds-row-subtitle')?.setAttribute('data-sb-copy-placeholder', 'true');
+    const title = createEntryRow({ label: t`Persona Title (optional, display only)`, subtitle: t`Shown in the persona list instead of the first line of the description`, field: 'title', value: draft.title, floating: true, onInput: value => writeField('title', value) });
     const folderSelect = element('select');
     folderSelect.setAttribute('aria-label', t`Folder`);
     // A folder is organisation, not persona content: like the lorebook link it applies at once and stays out of the draft.
@@ -223,7 +228,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         },
     });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
-    // HUMAN: replace — Use this persona (also used by the detail action menu).
     const useLabel = t`Use This Persona`;
     const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
@@ -257,12 +261,10 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
 
     const addNote = createButtonRow({ label: t`Add Scenario Note`, field: 'appendix-add', icon: 'plus', onActivate: () => addAppendix() });
     const importNote = createButtonRow({ label: t`Import Another Persona as a Scenario Note`, field: 'appendix-import', icon: 'file-import', onActivate: () => openImportPicker() });
-    // HUMAN: replace — scenario-note activation scope / inactive-persona explanation.
-    const notesSection = createPrefGroup({ title: t`Scenario Notes`, subtitle: t`lorum ipsum`, field: 'section-notes', rows: [addNote, importNote] });
+    const notesSection = createPrefGroup({ title: t`Scenario Notes`, subtitle: t`Notes apply only while this persona is in use`, field: 'section-notes', rows: [addNote, importNote] });
     notesSection.section.dataset.sbSection = 'notes';
     body.append(notesSection.section);
 
-    // HUMAN: replace — chat lock requires the persona in use.
     const chatLock = createSwitchRow({ label: t`Persona Is Locked to the Current Chat`, subtitle: t`Prevents persona changes in this chat`, field: 'chatLock', onChange: enabled => { void runImmediate(() => setPersonaChatLock(currentId, enabled)); } });
     const characterConnection = createSwitchRow({ label: t`Persona Is Locked to the Current Character`, field: 'characterConnection', onChange: enabled => { void runImmediate(() => setPersonaCharacterConnection(currentId, enabled)); } });
     const connectionList = element('div', 'sb-persona-connections');
@@ -391,8 +393,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     function addAppendix(source) {
-        // HUMAN: replace — initial name for a new scenario note.
-        const noteName = source?.name || t`lorum ipsum`;
+        // The model names an unnamed note the same way, from its position in the list.
+        const noteName = source?.name || t`Scenario Note ${draft.appendices.length + 1}`;
         let id = model.createAppendixId(noteName);
         while (draft.appendices.some(note => note.id === id)) id += '-1';
         draft.appendices.push({ id, name: noteName, description: source?.descriptor?.description ?? '' });
@@ -501,8 +503,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
                     event.stopPropagation();
                     void runImmediate(() => removePersonaConnection(currentId, connection));
                 });
-                // HUMAN: replace — opens this character's chat.
-                const subtitle = connection.type === 'character' ? t`lorum ipsum` : null;
+                const subtitle = connection.type === 'character' ? t`Opens the character and its chat` : null;
                 const view = createEntityRow({
                     key: `${connection.type}:${connection.id}`, label: connectionName(connection), subtitle,
                     avatar, suffix: [remove], activation: 'navigate',
@@ -577,12 +578,10 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         openBook.setVisible(Boolean(bookName));
         openBook.setDisabled(disabled);
         const scope = getPersonaAppendixScope();
-        // HUMAN: replace — activation applies to this scope, or requires the persona in use.
-        const scopeCopy = t`lorum ipsum`;
         const scopeName = scope.kind === 'group'
             ? groups.find(group => String(group.id) === scope.key)?.name
-            : scope.kind === 'character' ? characters.find(character => character.avatar === scope.key)?.name : t`Default`;
-        notesSection.section.querySelector('.ds-pref-group-subtitle').textContent = states.inUse && scopeName ? `${scopeCopy} · ${scopeName}` : scopeCopy;
+            : scope.kind === 'character' ? characters.find(character => character.avatar === scope.key)?.name : '';
+        notesSection.section.querySelector('.ds-pref-group-subtitle').textContent = notesScopeCopy(states.inUse, scopeName);
         const active = new Set(record ? getPersonaActiveAppendixIds(currentId) : []);
         const persisted = new Set(record?.descriptor?.appendices?.map(note => note.id));
         for (const [id, view] of noteViews) {
@@ -814,18 +813,15 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         banner.replaceChildren();
         banner.hidden = !missing && !conflict;
         if (banner.hidden) return;
-        // HUMAN: replace — persona changed externally / persona deleted explanation.
-        banner.append(element('span', 'sb-persona-entry-banner-message', t`lorum ipsum`));
+        banner.append(element('span', 'sb-persona-entry-banner-message', missing ? t`This persona was deleted elsewhere` : t`This persona changed elsewhere`));
         const actions = element('div', 'sb-persona-entry-banner-actions');
         if (missing) {
-            // HUMAN: replace — Save as new persona.
-            const rescue = button(t`lorum ipsum`, 'sb-persona-entry-save-as-new');
+            const rescue = button(t`Save as New Persona`, 'sb-persona-entry-save-as-new');
             rescue.addEventListener('click', () => { void saveAsNew(); });
             actions.append(rescue);
         } else {
             const reload = button(t`Reload`, 'sb-persona-entry-reload');
-            // HUMAN: replace — Keep mine.
-            const keep = button(t`lorum ipsum`, 'sb-persona-entry-keep-mine');
+            const keep = button(t`Keep Edits`, 'sb-persona-entry-keep-mine');
             reload.addEventListener('click', reloadLive);
             keep.addEventListener('click', () => {
                 const record = getPersonaRecord(currentId);
@@ -857,8 +853,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     function showSaveError() {
-        // HUMAN: replace — persona save/action failure.
-        toastr.error(t`lorum ipsum`);
+        toastr.error(t`The persona change could not be saved.`);
     }
 
     function acceptSave(receipt, id, created) {

@@ -153,7 +153,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await page.setViewportSize(viewport);
         await openPersona(page);
         const row = page.locator('.sb-persona-connections [data-sb-editor-field="connection"]');
-        await expect(row.locator('.ds-entity-row__subtitle')).toHaveText('lorum ipsum');
+        await expect(row.locator('.ds-entity-row__subtitle')).toHaveText('Opens the character and its chat');
         await row.focus();
         await row.press('Space');
         await expect(page.locator('#sb_character_editor_header')).toBeVisible();

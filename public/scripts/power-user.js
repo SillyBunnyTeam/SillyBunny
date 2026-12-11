@@ -62,7 +62,7 @@ import { resetTokenCache, tokenizers } from './tokenizers.js';
 import { BIAS_CACHE } from './logit-bias.js';
 import { renderTemplateAsync } from './templates.js';
 
-import { debounce, delay, download, getFileText, getSanitizedFilename, getStringHash, isTrueBoolean, onlyUnique, resetScrollHeight, shuffle, sortMoments, stringToRange, timestampToMoment, uuidv4 } from './utils.js';
+import { debounce, delay, download, escapeHtml, getFileText, getSanitizedFilename, getStringHash, isTrueBoolean, onlyUnique, resetScrollHeight, shuffle, sortMoments, stringToRange, timestampToMoment, uuidv4 } from './utils.js';
 import { FILTER_TYPES } from './filters.js';
 // SillyBunny: the shared sort control delegates Groups persistence to the
 // view-scoped state module
@@ -1745,8 +1745,11 @@ function updateThemeCssSaveState() {
     }
 
     const isDirty = isThemeCssDirty(themes.find(x => x.name == power_user.theme), power_user.custom_css);
-    indicator.toggleClass('custom_css_save_state_dirty', isDirty).attr('aria-disabled', String(!isDirty));
-    indicator.find('.custom_css_save_state_label').text(isDirty ? t`lorum ipsum` : t`lorum ipsum`);
+    // SillyBunny: the title and accessible name follow the state. The visible word "Save" is the start of
+    // the unsaved name, as WCAG 2.5.3 (Label in Name) asks.
+    const name = isDirty ? t`Save Custom CSS to Theme` : t`Custom CSS Saved`;
+    indicator.toggleClass('custom_css_save_state_dirty', isDirty).attr({ 'aria-disabled': String(!isDirty), 'title': name, 'aria-label': name });
+    indicator.find('.custom_css_save_state_label').text(isDirty ? t`Save` : t`Saved`);
 }
 
 /**
@@ -1815,10 +1818,11 @@ async function resolveGeneratedCustomCss({ mode, startCss, generatedCss }) {
         return nextCss;
     }
 
-    const result = await callGenericPopup(t`lorum ipsum`, POPUP_TYPE.CONFIRM, '', {
-        okButton: t`lorum ipsum`,
-        cancelButton: t`lorum ipsum`,
-        customButtons: [{ text: t`lorum ipsum`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
+    // SillyBunny: Append is the default response because it is the only one that drops nothing.
+    const result = await callGenericPopup(t`Replace your edits with the generated CSS?`, POPUP_TYPE.CONFIRM, '', {
+        okButton: t`Append`,
+        cancelButton: t`Keep Current CSS`,
+        customButtons: [{ text: t`Replace`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
         defaultResult: POPUP_RESULT.AFFIRMATIVE,
     });
 
@@ -3521,10 +3525,11 @@ async function saveThemeCss(name) {
  * @returns {Promise<boolean>} Whether the theme change can go ahead
  */
 async function confirmThemeCssReplace(themeName) {
-    const result = await callGenericPopup(t`lorum ipsum`, POPUP_TYPE.CONFIRM, '', {
-        okButton: t`lorum ipsum`,
-        cancelButton: t`lorum ipsum`,
-        customButtons: [{ text: t`lorum ipsum`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
+    // SillyBunny: the popup shows a string as HTML, so the theme name is escaped before it enters the one translated sentence.
+    const result = await callGenericPopup(t`Save Custom CSS to “${escapeHtml(String(themeName ?? ''))}” before switching?`, POPUP_TYPE.CONFIRM, '', {
+        okButton: t`Save and Switch`,
+        cancelButton: t`Cancel`,
+        customButtons: [{ text: t`Switch Without Saving`, result: POPUP_RESULT.CUSTOM1, classes: ['red_button'], appendAtEnd: true }],
         defaultResult: POPUP_RESULT.AFFIRMATIVE,
     });
 

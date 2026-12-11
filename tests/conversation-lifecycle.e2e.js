@@ -149,7 +149,8 @@ test('Delete Chat on the only chat leaves one empty chat, and the user stays in 
     await page.locator(CONVERSATION_MENU).click();
     await page.getByRole('menuitem', { name: /Delete Chat/ }).click();
     const confirm = page.locator('dialog.sb-conversation-dialog[open]');
-    await expect(confirm.locator('[data-sb-copy-placeholder="true"]')).toHaveCount(1);
+    await expect(confirm.getByText('Deleting a chat removes all its messages and cannot be undone.', { exact: true })).toHaveCount(1);
+    await expect(confirm.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
     await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
 
     await expect(page.locator(ALL_MESSAGES)).toHaveCount(0);

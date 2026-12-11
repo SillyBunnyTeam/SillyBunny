@@ -1,7 +1,7 @@
 import { createEntryRow, createRow, createSpinRow, createSwitchRow, releaseRowIds } from '../../../sillybunny-editor/rows.js';
 import { conversationData, readSettings, requireView, writeSetting } from '../access.js';
 import { formatWhen, getPageTitle, listReminders } from '../details-logic.js';
-import { copyPlaceholder, createGroup, createHint, createPage, el, icon, showUndoToast, watchConversation } from '../page-kit.js';
+import { createGroup, createHint, createPage, el, icon, showUndoToast, watchConversation } from '../page-kit.js';
 import { MAX_INACTIVITY_THRESHOLD, MIN_INACTIVITY_THRESHOLD } from '../../constants.js';
 
 const REMINDER_STATE_TEXT = Object.freeze({
@@ -108,16 +108,13 @@ export function buildBehaviour({ conversationId, nav }) {
     const unanswered = settingSpin(conversationId, settings, 'max_followups', 'Max Unanswered', { min: 1, max: 3, step: 1 });
     const dependents = [patience, unanswered];
     const messaging = settingSwitch(conversationId, settings, 'proactive_messaging', 'Messaging First', {
+        subtitle: 'A character can send a message without waiting for one',
         onChange: on => dependents.forEach(row => row.setDisabled(!on)),
     });
     dependents.forEach(row => row.setDisabled(!settings.proactive_messaging));
-    // What the switch does is for the maintainer to say.
-    const description = copyPlaceholder('small', 'ds-row-subtitle');
-    messaging.row.querySelector('.ds-row-text')?.append(description);
-
-    // What the switch does is for the maintainer to say.
-    const charactersReact = settingSwitch(conversationId, settings, 'characters_react', 'Characters React');
-    charactersReact.row.querySelector('.ds-row-text')?.append(copyPlaceholder('small', 'ds-row-subtitle'));
+    const charactersReact = settingSwitch(conversationId, settings, 'characters_react', 'Characters React', {
+        subtitle: 'Characters can react to messages with an emoji',
+    });
 
     const reminders = createReminderRows(conversationId);
     const reminderGroup = createGroup({ title: 'Reminders', field: 'reminders', rows: [] });

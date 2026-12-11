@@ -102,13 +102,10 @@ function mountFailedState(panel, retry) {
     const { element } = createStatusPage({
         state: 'error',
         title: t`Chats Not Loaded`,
-        description: t`TODO(copy)`,
+        description: t`The recent chats could not be loaded.`,
         actions: retry ? [{ label: t`Try Again`, primary: true, onActivate: () => void retry() }] : [],
         compact: true,
     });
-    const description = element.querySelector('.sb-status-page__description');
-    description.dataset.sbCopyPlaceholder = 'true';
-    description.dataset.sbCopySlot = 'HOME-RECENT-FAILED-DESCRIPTION';
     container.append(element);
     container.style.visibility = 'hidden';
     loadListEditorStyles()

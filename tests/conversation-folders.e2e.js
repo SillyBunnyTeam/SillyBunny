@@ -739,7 +739,8 @@ test.describe('the menu of the heading of a folder', () => {
         await chooseMenuItem(page, 'Delete');
         const alert = page.getByRole('alertdialog');
         await expect(alert.getByRole('heading', { name: 'Delete Folder?' })).toBeVisible();
-        await expect(alert.locator('[data-sb-copy-placeholder="true"]')).toHaveText('TODO(copy)');
+        await expect(alert.getByText('The conversations in this folder stay in your list. They are no longer in a folder.', { exact: true })).toHaveCount(1);
+        await expect(alert.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
         await expect(alert.getByRole('button', { name: 'Cancel' })).toBeFocused();
         await alert.getByRole('button', { name: 'Cancel' }).click();
         await expect(alert).toHaveCount(0);
@@ -795,7 +796,7 @@ test.describe('New Folder and Manage Folders', () => {
         await expect.poll(async () => (await readStoredFolders(page, persona)).folders.map(folder => folder.name)).toEqual(['Work', 'Friends']);
     });
 
-    test('refuses the 51st folder in the popover and says so with the placeholder copy', async ({ page, baseURL }) => {
+    test('refuses the 51st folder in the popover and says how many folders can be made', async ({ page, baseURL }) => {
         const persona = await bootConversationPage(page, baseURL);
         await seedConversationList(page);
         const ops = Array.from({ length: 50 }, (_, index) => ({ op: 'createFolder', id: newFolderId(), name: `Folder ${index}` }));
@@ -809,8 +810,8 @@ test.describe('New Folder and Manage Folders', () => {
         await page.locator(NAME_FIELD).fill('Too many');
         await page.keyboard.press('Enter');
 
-        await expect(page.locator('.sb-manager-name-popover__error')).toHaveText('TODO(copy)');
-        await expect(page.locator('.sb-manager-name-popover__error')).toHaveAttribute('data-sb-copy-placeholder', 'true');
+        await expect(page.locator('.sb-manager-name-popover__error')).toHaveText('No more than 50 folders can be made.');
+        await expect(page.locator('.sb-manager-name-popover__error')).not.toHaveAttribute('data-sb-copy-placeholder', /.*/);
         expect((await readStoredFolders(page, persona)).folders).toHaveLength(50);
     });
 

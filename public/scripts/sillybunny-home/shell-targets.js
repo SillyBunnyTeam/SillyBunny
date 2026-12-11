@@ -11,6 +11,16 @@ const TARGET_OPENERS = Object.freeze({
     'mode-menu': shell => shell.openModeMenu(),
     'ui-theme': shell => shell.revealSetting('right', 'appearance', '#themes'),
     customize: shell => shell.openTab('right'),
+    groups: shell => shell.openTab('characters', 'groups'),
+    sampling: shell => shell.openTab('left', 'sampling'),
+    'prompt-editor': shell => shell.openTab('left', 'editor'),
+    formatting: shell => shell.openTab('left', 'context'),
+    'world-info': shell => shell.openTab('characters', 'world-info'),
+    agents: shell => shell.openTab('left', 'agents'),
+    extensions: shell => shell.openTab('right', 'extensions'),
+    appearance: shell => shell.openTab('right', 'appearance'),
+    interface: shell => shell.openTab('right', 'interface'),
+    'data-security': shell => shell.openTab('right', 'data-security'),
 });
 
 const REQUIRED_SHELL_METHODS = Object.freeze({
@@ -21,6 +31,16 @@ const REQUIRED_SHELL_METHODS = Object.freeze({
     'mode-menu': 'openModeMenu',
     'ui-theme': 'revealSetting',
     customize: 'openTab',
+    groups: 'openTab',
+    sampling: 'openTab',
+    'prompt-editor': 'openTab',
+    formatting: 'openTab',
+    'world-info': 'openTab',
+    agents: 'openTab',
+    extensions: 'openTab',
+    appearance: 'openTab',
+    interface: 'openTab',
+    'data-security': 'openTab',
 });
 
 export const SHELL_TARGETS = Object.freeze(Object.keys(TARGET_OPENERS));

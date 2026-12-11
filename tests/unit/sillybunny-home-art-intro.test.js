@@ -6,8 +6,8 @@ import { describe, expect, test } from '@jest/globals';
 import { createArtIntro } from '../../public/scripts/sillybunny-home/art-intro.js';
 
 describe('createArtIntro', () => {
-    test('is a fragment of the art panel and the marked line, so both become children of the window body', () => {
-        const { intro, panel } = createArtIntro({ art: 'help-reisen', slot: 'HELP-INTRO' });
+    test('is a fragment of the art panel and the line, so both become children of the window body', () => {
+        const { intro, panel } = createArtIntro({ art: 'help-reisen', text: 'Hello there.' });
         const body = document.createElement('div');
 
         expect(intro.nodeType).toBe(Node.DOCUMENT_FRAGMENT_NODE);
@@ -17,41 +17,48 @@ describe('createArtIntro', () => {
         expect(body.children[0]).toBe(panel);
         expect(panel.getAttribute('aria-hidden')).toBe('true');
         expect(panel.querySelector('[data-sb-art-placeholder]').dataset.sbArtPlaceholder).toBe('help-reisen');
-        expect(body.children[1].dataset).toMatchObject({ sbCopyPlaceholder: 'true', sbCopySlot: 'HELP-INTRO' });
-        expect(body.children[1].textContent).toBe('TODO(copy)');
+        expect(body.children[1].textContent).toBe('Hello there.');
+    });
+
+    test('needs the text, whether it opens or swaps', () => {
+        expect(() => createArtIntro({ art: 'help-reisen' })).toThrow('needs the text');
+        expect(() => createArtIntro({ art: 'help-reisen', text: '' })).toThrow('needs the text');
+
+        const { show } = createArtIntro({ art: 'gs-reisen', text: 'First.' });
+        expect(() => show({ art: 'gs-reisen-done' })).toThrow('needs the text');
     });
 
     test('swaps the art and the line together, and keeps the order', () => {
-        const { intro, panel, show } = createArtIntro({ art: 'gs-reisen', slot: 'GS-INTRO' });
+        const { intro, panel, show } = createArtIntro({ art: 'gs-reisen', text: 'First.' });
         const body = document.createElement('div');
         body.append(intro);
 
-        show({ art: 'gs-reisen-done', slot: 'GS-INTRO-DONE' });
+        show({ art: 'gs-reisen-done', text: 'Second.' });
 
         expect(body.children).toHaveLength(2);
         expect(body.children[0]).toBe(panel);
         expect(panel.querySelector('[data-sb-art-placeholder]').dataset.sbArtPlaceholder).toBe('gs-reisen-done');
-        expect(body.children[1].dataset.sbCopySlot).toBe('GS-INTRO-DONE');
+        expect(body.children[1].textContent).toBe('Second.');
     });
 
     test('leaves an element alone when the swap names the one it already has', () => {
-        const { intro, panel, show } = createArtIntro({ art: 'gs-reisen', slot: 'GS-INTRO' });
+        const { intro, panel, show } = createArtIntro({ art: 'gs-reisen', text: 'Same.' });
         const body = document.createElement('div');
         body.append(intro);
         const figure = panel.firstElementChild;
         const line = body.children[1];
 
-        show({ art: 'gs-reisen', slot: 'GS-INTRO' });
+        show({ art: 'gs-reisen', text: 'Same.' });
         expect(panel.firstElementChild).toBe(figure);
         expect(body.children[1]).toBe(line);
 
-        show({ art: 'gs-reisen', slot: 'GS-INTRO-DONE' });
+        show({ art: 'gs-reisen', text: 'Other.' });
         expect(panel.firstElementChild).toBe(figure);
         expect(body.children[1]).not.toBe(line);
     });
 });
 
-describe('createArtIntro with a written line', () => {
+describe('createArtIntro line', () => {
     function appendToBody(intro) {
         const body = document.createElement('div');
         body.append(intro);
@@ -90,17 +97,5 @@ describe('createArtIntro with a written line', () => {
         show({ art: 'gs-reisen', text: 'Other.' });
         expect(body.querySelector('p')).not.toBe(line);
         expect(body.querySelector('p').textContent).toBe('Other.');
-    });
-
-    test('replaces a written line with a placeholder, and a placeholder with a written line', () => {
-        const { intro, show } = createArtIntro({ art: 'gs-reisen', text: 'Written.' });
-        const body = appendToBody(intro);
-
-        show({ art: 'gs-reisen', slot: 'GS-INTRO' });
-        expect(body.querySelector('p').dataset.sbCopySlot).toBe('GS-INTRO');
-
-        show({ art: 'gs-reisen', text: 'Written.' });
-        expect(body.querySelector('p').dataset.sbCopySlot).toBeUndefined();
-        expect(body.querySelector('p').textContent).toBe('Written.');
     });
 });

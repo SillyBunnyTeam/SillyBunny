@@ -16,6 +16,7 @@ import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { TOAST_MESSAGE_SELECTOR, TOAST_SELECTOR } from './helpers/toasts.js';
 import { parseReleaseNotes } from '../public/scripts/sillybunny-release-notes.js';
 import { WHATS_NEW } from '../public/scripts/sillybunny-whats-new.js';
+import { HELP_SECTION_DESCRIPTIONS } from '../public/scripts/sillybunny-help/help-copy.generated.js';
 
 // A describe whose tests assert how many Getting Started steps are finished sets this, so the library holds only the cards that ship with SillyBunny.
 const test = base.extend({ bundledCardsOnly: [false, { option: true }] });
@@ -41,25 +42,25 @@ const WINDOWS = [
 ];
 
 const SECTION_TITLES = [
-    'Getting Around', 'Models and Connections', 'Presets and Prompts', 'Characters and Personas', 'World Info', 'Chatting',
-    'Modes', 'Conversations', 'Agents', 'Extensions and Themes', 'Search', 'Data and Importing', 'Troubleshooting',
+    'Getting Around', 'Models and Connections', 'Characters and Personas', 'Chatting', 'Conversations', 'Presets and Prompts',
+    'World Info', 'Agents', 'Appearance', 'Extensions', 'Data and Updates', 'Troubleshooting',
 ];
 const SECTION_IDS = [
-    'getting-around', 'models-and-connections', 'presets-and-prompts', 'characters-and-personas', 'world-info', 'chatting',
-    'modes', 'conversations', 'agents', 'extensions-and-themes', 'search', 'data-and-importing', 'troubleshooting',
+    'getting-around', 'models-and-connections', 'characters-and-personas', 'chatting', 'conversations', 'presets-and-prompts',
+    'world-info', 'agents', 'appearance', 'extensions', 'data-and-updates', 'troubleshooting',
 ];
-const CONVERSATION_TOPIC_IDS = [
-    'start-a-conversation', 'start-a-group', 'manage-the-conversation-list', 'use-conversation-folders', 'use-conversation-details',
-    'open-a-character-profile', 'let-characters-message-first', 'get-replies-after-closing-the-page', 'insert-an-emoji',
-    'react-to-a-message', 'let-characters-react', 'select-and-delete-messages', 'delete-a-chat-or-conversation',
-    'change-conversation-preferences',
+/** The groups of the Conversations page, in the order of the model: the group heading, then its topics. */
+const CONVERSATION_GROUPS = [
+    ['Starting', [['start-a-conversation', 'Start a Conversation'], ['start-a-group', 'Start a Conversation Group']]],
+    ['The List', [['manage-the-conversation-list', 'Manage the Conversation List'], ['use-conversation-folders', 'Use Conversation Folders'], ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation']]],
+    ['Details and Profiles', [['use-conversation-details', 'Use the Details Window'], ['open-a-character-profile', 'Open a Character Profile'], ['change-conversation-preferences', 'Change Conversation Preferences']]],
+    ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['let-characters-react', 'Let Characters React']]],
+    ['Messages', [['insert-an-emoji', 'Insert an Emoji'], ['react-to-a-message', 'React to a Message'], ['select-and-delete-messages', 'Select and Delete Messages']]],
 ];
-const CONVERSATION_TOPIC_TITLES = [
-    'Start a Conversation', 'Start a Group', 'Manage the Conversation List', 'Use Conversation Folders', 'Use the Details Window',
-    'Open a Character Profile', 'Let Characters Message First', 'Get Replies After Closing the Page', 'Insert an Emoji',
-    'React to a Message', 'Let Characters React', 'Select and Delete Messages', 'Delete a Chat or a Conversation',
-    'Change Conversation Preferences',
-];
+const CONVERSATION_TOPIC_IDS = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([id]) => id));
+const CONVERSATION_TOPIC_TITLES = CONVERSATION_GROUPS.flatMap(([, topics]) => topics.map(([, title]) => title));
+const MODELS_TOPIC_IDS = ['connect-to-a-model', 'models-providers-and-api-keys', 'manage-api-keys', 'use-a-local-model', 'save-a-connection-profile'];
+const MODELS_TOPIC_TITLES = ['Connect to a Model', 'Models, Providers and API Keys', 'Manage API Keys', 'Use a Local Model', 'Save a Connection Profile'];
 const FEATURED_IDS = ['connect-to-a-model', 'choose-a-preset', 'add-a-character', 'start-a-chat'];
 const FEATURED_TITLES = ['Connect to a Model', 'Choose a Preset', 'Add a Character', 'Start a Chat'];
 const STEP_TITLES = ['Connect a Model', 'Set Up a Preset', 'Get a Character Card', 'Start Chatting'];
@@ -1019,18 +1020,20 @@ for (const { name, sheet, options } of VIEWPORTS) {
         });
 
         test.describe('Help', () => {
-            test('the front page shows the Reisen art, the intro, the featured topics and all thirteen sections', async ({ page }) => {
+            test('the front page shows the Reisen art, the intro, the featured topics and all twelve sections', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
                 await showIndex(host);
                 const view = helpView(host);
 
                 await expect(view).toHaveAttribute('data-sb-help-view', 'index');
                 await expectIntro(view, 'help-reisen', { text: HOME_COPY.helpIntro });
-                await expectSlots(view, [...FEATURED_IDS.map(id => `HELP-TOPIC-${id}-DESC`), ...SECTION_IDS.map(id => `HELP-SECTION-${id}-DESC`)]);
+                await expectSlots(view, FEATURED_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
                 await expect(view.getByRole('group', { name: 'Featured Topics' }).locator('.ds-row-label')).toHaveText(FEATURED_TITLES);
                 const sections = view.getByRole('group', { name: 'All Sections' });
                 await expect(sections.locator('.ds-row-label')).toHaveText(SECTION_TITLES);
-                await expect(sections.locator('.sbHelpRowIcon')).toHaveCount(13);
+                await expect(sections.locator('.ds-row-subtitle')).toHaveText(SECTION_IDS.map(id => HELP_SECTION_DESCRIPTIONS[id].text));
+                await expect(sections.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
+                await expect(sections.locator('.sbHelpRowIcon')).toHaveCount(12);
                 await expect(view.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
                 await expectNoUnmarkedPlaceholder(host);
             });
@@ -1043,12 +1046,13 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const view = helpView(host);
                 await expect(view).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Models and Connections');
-                await expectSlots(view, ['HELP-SECTION-models-and-connections-DESC', 'HELP-TOPIC-connect-to-a-model-DESC']);
-                await expect(view.getByRole('group', { name: 'Models and Connections' }).locator('.ds-row-label')).toHaveText(['Connect to a Model']);
+                await expectSlots(view, MODELS_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
+                await expect(view.locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS['models-and-connections'].text);
+                await expect(view.getByRole('group', { name: 'Models and Connections' }).locator('.ds-row-label')).toHaveText(MODELS_TOPIC_TITLES);
                 await expectNoUnmarkedPlaceholder(host);
             });
 
-            test('the Conversations section lists its fourteen topics in reading order, each with its placeholder description', async ({ page }) => {
+            test('the Conversations section shows five titled groups with its thirteen topics in model order, each with its placeholder description', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
 
                 await showSection(host, 'Conversations');
@@ -1056,9 +1060,39 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const view = helpView(host);
                 await expect(view).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Conversations');
-                await expectSlots(view, ['HELP-SECTION-conversations-DESC', ...CONVERSATION_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`)]);
-                await expect(view.getByRole('group', { name: 'Conversations' }).locator('.ds-row-label')).toHaveText(CONVERSATION_TOPIC_TITLES);
+                await expectSlots(view, CONVERSATION_TOPIC_IDS.map(id => `HELP-TOPIC-${id}-DESC`));
+                await expect(view.locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS.conversations.text);
+                await expect(view.locator('button.ds-row .ds-row-label')).toHaveText(CONVERSATION_TOPIC_TITLES);
+                for (const [heading, topics] of CONVERSATION_GROUPS) {
+                    const group = view.getByRole('group', { name: heading, exact: true });
+                    await expect(group.locator('.ds-row-label')).toHaveText(topics.map(([, title]) => title));
+                }
+                await expect(view.getByRole('group')).toHaveCount(CONVERSATION_GROUPS.length);
                 await expectNoUnmarkedPlaceholder(host);
+            });
+
+            test('the Troubleshooting section shows its three group headings', async ({ page }) => {
+                const host = await openFromMenu(page, 'Help');
+
+                await showSection(host, 'Troubleshooting');
+                const troubleshooting = helpView(host);
+                await expect(troubleshooting.getByRole('group')).toHaveCount(3);
+                await expect(troubleshooting.getByRole('group', { name: 'The Program', exact: true }).locator('.ds-row-label')).toHaveText([
+                    'SillyBunny Could Not Finish Loading', 'An Update Fails', 'An Extension Breaks the Interface', 'Get More Help',
+                ]);
+                await expect(troubleshooting.getByRole('group', { name: 'Replies', exact: true }).locator('.ds-row-label')).toHaveText([
+                    'Replies Are Empty or Cut Off', 'The Context Is Too Long', 'Replies Repeat', 'The Model Ignores the Character', 'Replies Are Slow',
+                ]);
+            });
+
+            test('a section without groups shows one list with no group heading', async ({ page }) => {
+                const host = await openFromMenu(page, 'Help');
+
+                await showSection(host, 'Chatting');
+                await expect(helpTitle(host)).toHaveText('Chatting');
+                await expect(helpView(host).getByRole('group')).toHaveCount(1);
+                await expect(helpView(host).getByRole('group')).toHaveAccessibleName('Chatting');
+                await expect(helpView(host).locator('.ds-pref-group-heading')).toHaveCount(0);
             });
 
             test('a section row on the front page shows the same section page', async ({ page }) => {
@@ -1069,7 +1103,8 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                 await expect(helpView(host)).toHaveAttribute('data-sb-help-view', 'section');
                 await expect(helpTitle(host)).toHaveText('Troubleshooting');
-                await expectSlots(helpView(host), ['HELP-SECTION-troubleshooting-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
+                await expectSlots(helpView(host), ['HELP-TOPIC-fix-a-connection-problem-DESC']);
+                await expect(helpView(host).locator(':scope > p').first()).toHaveText(HELP_SECTION_DESCRIPTIONS.troubleshooting.text);
             });
 
             test('a featured topic row on the front page shows the topic page', async ({ page }) => {
@@ -1093,19 +1128,98 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(view).toHaveAttribute('data-sb-help-view', 'topic');
                 await expect(helpTitle(host)).toHaveText('Connect to a Model');
                 await expect(view.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button')).toHaveText(['Help', 'Models and Connections']);
-                await expectSlots(view, ['HELP-TOPIC-connect-to-a-model', 'HELP-SECTION-models-and-connections-DESC', 'HELP-TOPIC-choose-a-preset-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
-                await expect(view.getByRole('group', { name: 'More Information' }).locator('.ds-row-label')).toHaveText(['Models and Connections']);
-                await expect(view.getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['Choose a Preset', 'Fix a Connection Problem']);
+                await expectSlots(view, ['HELP-TOPIC-connect-to-a-model', 'HELP-TOPIC-choose-a-preset-DESC', 'HELP-TOPIC-fix-a-connection-problem-DESC']);
+                const moreInfo = view.getByRole('group', { name: 'More Information' });
+                await expect(moreInfo.locator('.ds-row-label')).toHaveText(['Models and Connections']);
+                await expect(moreInfo.locator('.ds-row-subtitle')).toHaveText([HELP_SECTION_DESCRIPTIONS['models-and-connections'].text]);
+                await expect(view.getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['Choose a Preset', 'A Connection Error Appears']);
                 await expectNoUnmarkedPlaceholder(host);
             });
 
-            test('a topic without related topics has no See Also group', async ({ page }) => {
+            test('a topic with a target has one Open button under its first paragraph', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
-                await showSection(host, 'Extensions and Themes');
+                await showSection(host, 'Models and Connections');
 
-                await rowByLabel(helpView(host), 'Install an Extension').click();
+                await rowByLabel(helpView(host), 'Connect to a Model').click();
 
-                await expect(helpTitle(host)).toHaveText('Install an Extension');
+                const view = helpView(host);
+                await expect(view.getByRole('button', { name: /^Open / })).toHaveText(['Open Connections']);
+                await expect(view.locator(':scope > p[data-sb-copy-slot="HELP-TOPIC-connect-to-a-model"] + .sbHelpOpenPage > button')).toHaveText('Open Connections');
+            });
+
+            test('a topic without a target has no Open button', async ({ page }) => {
+                const host = await openFromMenu(page, 'Help');
+                await showSection(host, 'Getting Around');
+
+                await rowByLabel(helpView(host), 'Find Your Way Around').click();
+
+                await expect(helpTitle(host)).toHaveText('Find Your Way Around');
+                await expect(helpView(host).locator('.sbHelpOpenPage')).toHaveCount(0);
+                await expect(helpView(host).getByRole('button', { name: /^Open / })).toHaveCount(0);
+            });
+
+            test('Open Connections closes Help and opens the page, F1 then reopens Help at the topic, and a second F1 opens the front page', async ({ page }) => {
+                const host = await openFromMenu(page, 'Help');
+                await showSection(host, 'Models and Connections');
+                await rowByLabel(helpView(host), 'Connect to a Model').click();
+
+                await helpView(host).getByRole('button', { name: 'Open Connections', exact: true }).click();
+
+                await expectClosed(page);
+                await expect(page.getByRole('tab', { name: 'Connections', selected: true })).toBeVisible();
+
+                await page.keyboard.press('F1');
+                const returned = hosts(page);
+                await expect(returned).toBeVisible();
+                await expect(helpView(returned)).toHaveAttribute('data-sb-help-view', 'topic');
+                await expect(helpTitle(returned)).toHaveText('Connect to a Model');
+                await (await visiblePageClose(returned)).click();
+                await expectClosed(page);
+
+                await page.keyboard.press('F1');
+                const plain = hosts(page);
+                await expect(plain).toBeVisible();
+                await expect(helpSidebar(plain).locator('[data-sb-help-nav]').first()).toBeVisible();
+                await expect(plain.locator('.sbHelpPage[data-sb-help-view="topic"]')).toHaveCount(0);
+            });
+
+            for (const { section, topic, button, title } of [
+                { section: 'Getting Around', topic: 'Keyboard Shortcuts', button: 'Open Keyboard Shortcuts', title: 'Keyboard Shortcuts' },
+                { section: 'Extensions', topic: 'Get Bundled Extras', button: 'Open Bundled Extras', title: 'Bundled Extras' },
+            ]) {
+                sizeFreeTest(`${button} opens the Home window after Help has closed`, async ({ page }) => {
+                    const host = await openFromMenu(page, 'Help');
+                    await showSection(host, section);
+                    await rowByLabel(helpView(host), topic).click();
+
+                    await helpView(host).getByRole('button', { name: button, exact: true }).click();
+
+                    await expect(hosts(page).locator('.sbHelpDialog')).toHaveCount(0);
+                    await expect(hosts(page).locator('.sb-dialog__title')).toHaveText(title);
+                    await (await visiblePageClose(hosts(page))).click();
+                    await expectClosed(page);
+                });
+            }
+
+            test('a topic without related topics has no See Also group', async ({ page }) => {
+                await page.evaluate(async () => {
+                    const { getHelpSections } = await import('/scripts/sillybunny-help/topics.js');
+                    const { openHelpWindow } = await import('/scripts/sillybunny-help/help-window.js');
+                    const getSections = () => {
+                        const sections = getHelpSections();
+                        const [source] = sections.find(section => section.id === 'extensions').topics;
+                        sections.find(section => section.id === 'extensions').topics.push({ ...source, id: 'a-lonely-topic', title: 'A Lonely Topic', seeAlso: [], target: null });
+                        return sections;
+                    };
+                    await openHelpWindow({ getSections });
+                });
+                const host = hosts(page);
+                await expect(host).toBeVisible();
+                await showSection(host, 'Extensions');
+
+                await rowByLabel(helpView(host), 'A Lonely Topic').click();
+
+                await expect(helpTitle(host)).toHaveText('A Lonely Topic');
                 await expect(helpView(host).getByRole('group', { name: 'More Information' })).toBeVisible();
                 await expect(helpView(host).getByRole('group', { name: 'See Also' })).toHaveCount(0);
             });
@@ -1198,20 +1312,20 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const host = await openFromMenu(page, 'Help');
                 const results = helpSidebar(host).locator('[data-sb-help-topic] .ds-row-label');
                 const nav = helpSidebar(host).locator('[data-sb-help-nav]');
-                await expect(nav).toHaveCount(14);
+                await expect(nav).toHaveCount(13);
 
                 await host.locator('.sb-dialog__search-toggle').click();
                 const field = host.getByRole('searchbox');
 
-                await field.fill('preset');
+                await field.fill('choose preset');
                 await expect(results).toHaveText(['Choose a Preset']);
                 await expect(nav).toHaveCount(0);
                 await expect(helpSidebar(host).getByRole('group', { name: 'Presets and Prompts' })).toBeVisible();
 
-                await field.fill('troubleshooting');
-                await expect(results).toHaveText(['Fix a Connection Problem']);
+                await field.fill('connection error');
+                await expect(results).toHaveText(['A Connection Error Appears']);
 
-                await field.fill('preset');
+                await field.fill('choose preset');
                 await results.first().click();
 
                 await expect(helpView(host)).toHaveAttribute('data-sb-help-view', 'topic');
@@ -1233,7 +1347,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(status.locator('.sb-status-page__title[data-sb-copy-placeholder]')).toHaveCount(0);
 
                 await field.fill('');
-                await expect(helpSidebar(host).locator('[data-sb-help-nav]')).toHaveCount(14);
+                await expect(helpSidebar(host).locator('[data-sb-help-nav]')).toHaveCount(13);
                 await expect(status).toBeHidden();
             });
 
@@ -1251,13 +1365,13 @@ for (const { name, sheet, options } of VIEWPORTS) {
             sizeFreeTest('Escape closes an open search first, then the window', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
                 await host.locator('.sb-dialog__search-toggle').click();
-                await host.getByRole('searchbox').fill('preset');
+                await host.getByRole('searchbox').fill('choose preset');
                 await expect(helpSidebar(host).locator('[data-sb-help-topic]')).toHaveCount(1);
 
                 await page.keyboard.press('Escape');
 
                 await expect(host.getByRole('searchbox')).toBeHidden();
-                await expect(helpSidebar(host).locator('[data-sb-help-nav]')).toHaveCount(14);
+                await expect(helpSidebar(host).locator('[data-sb-help-nav]')).toHaveCount(13);
                 await expect(hosts(page)).toHaveCount(1);
 
                 await page.keyboard.press('Escape');
@@ -1267,19 +1381,26 @@ for (const { name, sheet, options } of VIEWPORTS) {
             });
 
             test('a topic that is added to a section shows up everywhere without other changes', async ({ page }) => {
+                await page.route('**/scripts/templates/help/fix-a-slow-reply.html', route => route.fulfill({ contentType: 'text/html', body: '<p data-from-template="slow">Body of the added topic</p>' }));
                 await page.evaluate(async () => {
                     const { getHelpSections } = await import('/scripts/sillybunny-help/topics.js');
                     const { openHelpWindow } = await import('/scripts/sillybunny-help/help-window.js');
                     const getSections = () => {
                         const sections = getHelpSections();
-                        sections.find(section => section.id === 'troubleshooting').topics.push({
+                        const troubleshooting = sections.find(section => section.id === 'troubleshooting');
+                        const added = {
                             id: 'fix-a-slow-reply',
                             title: 'Fix a Slow Reply',
+                            type: 'problem',
+                            target: null,
+                            description: { text: 'TODO(copy)', written: false },
                             descriptionSlot: 'HELP-TOPIC-fix-a-slow-reply-DESC',
                             bodySlot: 'HELP-TOPIC-fix-a-slow-reply',
-                            featured: true,
+                            template: 'help/fix-a-slow-reply',
                             seeAlso: ['fix-a-connection-problem'],
-                        });
+                        };
+                        troubleshooting.topics.push(added);
+                        troubleshooting.groups.at(-1).topics.push(added);
                         return sections;
                     };
                     await openHelpWindow({ getSections });
@@ -1288,25 +1409,34 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(host).toBeVisible();
 
                 await showIndex(host);
-                await expect(helpView(host).getByRole('group', { name: 'Featured Topics' }).locator('.ds-row-label')).toHaveText([...FEATURED_TITLES, 'Fix a Slow Reply']);
+                await expect(helpView(host).getByRole('group', { name: 'Featured Topics' }).locator('.ds-row-label')).toHaveText(FEATURED_TITLES);
 
                 await showSectionFromIndex(host, 'Troubleshooting');
-                await expect(helpView(host).getByRole('group', { name: 'Troubleshooting' }).locator('.ds-row-label')).toHaveText(['Fix a Connection Problem', 'Fix a Slow Reply']);
+                await expect(helpView(host).getByRole('group', { name: 'The Program', exact: true }).locator('.ds-row-label')).toHaveText([
+                    'SillyBunny Could Not Finish Loading', 'An Update Fails', 'An Extension Breaks the Interface', 'Get More Help', 'Fix a Slow Reply',
+                ]);
 
                 await rowByLabel(helpView(host), 'Fix a Slow Reply').click();
                 await expect(helpTitle(host)).toHaveText('Fix a Slow Reply');
-                await expectSlots(helpView(host), ['HELP-TOPIC-fix-a-slow-reply']);
-                await expect(helpView(host).getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['Fix a Connection Problem']);
+                await expect(helpView(host).locator('[data-from-template="slow"]')).toHaveText('Body of the added topic');
+                await expect(helpView(host).getByRole('group', { name: 'See Also' }).locator('.ds-row-label')).toHaveText(['A Connection Error Appears']);
             });
 
             const OUTLINES = {
                 index: sheet ? ['H2 Overview', 'H3 Featured Topics', 'H3 All Sections'] : ['H2 Help', 'H3 Featured Topics', 'H3 All Sections'],
                 section: sheet ? ['H2 Models and Connections'] : ['H2 Help', 'H3 Models and Connections'],
-                topic: sheet ? ['H2 Connect to a Model', 'H3 More Information', 'H3 See Also'] : ['H2 Help', 'H3 Connect to a Model', 'H4 More Information', 'H4 See Also'],
+                topic: bodyHeadings => (sheet
+                    ? ['H2 Connect to a Model', ...bodyHeadings.map(text => `H3 ${text}`), 'H3 More Information', 'H3 See Also']
+                    : ['H2 Help', 'H3 Connect to a Model', ...bodyHeadings.map(text => `H4 ${text}`), 'H4 More Information', 'H4 See Also']),
             };
             const readOutline = host => host.locator('h2, h3, h4, h5, h6').evaluateAll(nodes => nodes
                 .filter(node => node.checkVisibility())
                 .map(node => `${node.tagName} ${node.textContent.trim()}`));
+            // The generated body writes its headings as h4. The page turns them into h3 when it has no heading of its own, so the outline needs no gap.
+            const readBodyHeadings = page => page.evaluate(async () => {
+                const markup = await (await fetch('/scripts/templates/help/connect-to-a-model.html')).text();
+                return [...new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('h4')].map(node => node.textContent.trim());
+            });
 
             test('the headings nest under the title of the window without skipping a level', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
@@ -1317,7 +1447,9 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect.poll(() => readOutline(host)).toEqual(OUTLINES.section);
 
                 await rowByLabel(helpView(host), 'Connect to a Model').click();
-                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic);
+                const bodyHeadings = await readBodyHeadings(page);
+                expect(bodyHeadings.length).toBeGreaterThan(0);
+                await expect.poll(() => readOutline(host)).toEqual(OUTLINES.topic(bodyHeadings));
             });
 
             test('every page is a region named after its title, so a page that takes focus is announced', async ({ page }) => {
@@ -1348,13 +1480,13 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(host.locator(':focus')).toHaveAccessibleName('Overview');
             });
 
-            sizeFreeTest('the search button is named Search Help, and the Search section keeps its name', async ({ page }) => {
+            sizeFreeTest('the search button is named Search Help, and no section is named Search', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
 
                 await expect(host.getByRole('button', { name: 'Search Help', exact: true })).toHaveCount(1);
                 await expect(host.locator('.sb-dialog__search-toggle')).toHaveAttribute('title', 'Search Help');
-                await expect(host.getByRole('button', { name: 'Search', exact: true })).toHaveCount(1);
-                await expect(host.getByRole('button', { name: 'Search', exact: true })).toHaveAttribute('data-sb-help-nav', 'search');
+                await expect(host.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
+                await expect(host.locator('[data-sb-help-nav="search"]')).toHaveCount(0);
 
                 await host.getByRole('button', { name: 'Search Help', exact: true }).click();
                 await expect(host.getByRole('searchbox', { name: 'Search Help' })).toBeVisible();
@@ -1410,7 +1542,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                     const host = await openFromMenu(page, 'Help');
                     await host.locator('.sb-dialog__search-toggle').click();
 
-                    await host.getByRole('searchbox').fill('preset');
+                    await host.getByRole('searchbox').fill('choose preset');
 
                     const description = helpSidebar(host).locator('[data-sb-help-topic] .ds-row-subtitle');
                     await expect(description).toBeVisible();
@@ -1519,7 +1651,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 test('a search result pushes its topic, and Back returns to the results', async ({ page }) => {
                     const host = await openFromMenu(page, 'Help');
                     await host.locator('.sb-dialog__search-toggle').click();
-                    await host.getByRole('searchbox').fill('preset');
+                    await host.getByRole('searchbox').fill('choose preset');
 
                     await helpSidebar(host).locator('[data-sb-help-topic]').click();
                     await expect(helpTitle(host)).toHaveText('Choose a Preset');
@@ -1527,7 +1659,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
 
                     await shownPage(host).getByRole('button', { name: 'Back', exact: true }).click();
                     await expect(helpSidebar(host).locator('[data-sb-help-topic] .ds-row-label')).toHaveText(['Choose a Preset']);
-                    await expect(host.getByRole('searchbox')).toHaveValue('preset');
+                    await expect(host.getByRole('searchbox')).toHaveValue('choose preset');
                 });
 
                 test('Close on a deep page closes the whole window and gives focus back to the Help tile', async ({ page }) => {
@@ -1544,6 +1676,23 @@ for (const { name, sheet, options } of VIEWPORTS) {
                     await expect(helpTile(page)).toBeFocused();
                 });
             } else {
+                test('a second F1 after the open-page button opens Help on the front page with Overview selected', async ({ page }) => {
+                    const host = await openFromMenu(page, 'Help');
+                    await showSection(host, 'Models and Connections');
+                    await rowByLabel(helpView(host), 'Connect to a Model').click();
+                    await helpView(host).getByRole('button', { name: 'Open Connections', exact: true }).click();
+                    await expectClosed(page);
+                    await page.keyboard.press('F1');
+                    await expect(helpTitle(hosts(page))).toHaveText('Connect to a Model');
+                    await page.keyboard.press('Escape');
+                    await expectClosed(page);
+
+                    await page.keyboard.press('F1');
+
+                    await expect(helpView(hosts(page))).toHaveAttribute('data-sb-help-view', 'index');
+                    await expect(helpSidebar(hosts(page)).locator('[aria-current="page"]')).toHaveText(['Overview']);
+                });
+
                 test('the front page that is open keeps its place when the window narrows and widens', async ({ page }) => {
                     const host = await openFromMenu(page, 'Help');
                     await expect(helpView(host)).toHaveAttribute('data-sb-help-view', 'index');
@@ -1578,7 +1727,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                     const host = await openFromMenu(page, 'Help');
                     await host.locator('.sb-dialog__search-toggle').click();
 
-                    await host.getByRole('searchbox').fill('preset');
+                    await host.getByRole('searchbox').fill('choose preset');
 
                     const description = helpSidebar(host).locator('[data-sb-help-topic] .ds-row-subtitle');
                     await expect(description).toBeHidden();
@@ -2615,9 +2764,9 @@ test.describe('Home windows with motion on a phone', () => {
         await expectSurfaceAnimates(host);
         await expect(title).toHaveText('Troubleshooting');
 
-        await rowByLabel(shownPage(host), 'Fix a Connection Problem').click();
+        await rowByLabel(shownPage(host), 'A Connection Error Appears').click();
         await expectSurfaceAnimates(host);
-        await expect(title).toHaveText('Fix a Connection Problem');
+        await expect(title).toHaveText('A Connection Error Appears');
         await expect(host.locator('.sb-dialog__page')).toHaveCount(3);
 
         await shownPage(host).getByRole('button', { name: 'Troubleshooting', exact: true }).click();

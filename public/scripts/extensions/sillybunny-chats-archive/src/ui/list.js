@@ -121,13 +121,22 @@ function syncShowMore(state, ui, rows) {
     ui.listFooter.hidden = ui.showMore.isComplete;
 }
 
-function emptyMessage(ctx, state) {
+function emptyState(ctx, state) {
     if (state.deepRows !== null) {
-        return tr(ctx, 'No chats contain that message content.');
+        return {
+            title: tr(ctx, 'No Matching Chats'),
+            description: tr(ctx, 'Try a different message search'),
+        };
     }
     return allRows(state).length === 0
-        ? tr(ctx, 'No chat files were found.')
-        : tr(ctx, 'No chats match these filters.');
+        ? {
+            title: tr(ctx, 'No Chat Files Found'),
+            description: tr(ctx, 'Start a chat, or refresh the archive to scan again'),
+        }
+        : {
+            title: tr(ctx, 'No Matching Chats'),
+            description: tr(ctx, 'Try a different search or clear your filters'),
+        };
 }
 
 export function renderList(ctx, state, ui) {
@@ -165,8 +174,8 @@ function paintList(ctx, state, ui) {
         setCount(ui, '');
         showStatusPage(ui, {
             state: 'error',
-            // HUMAN: replace — a title that names the error, in header capitalisation and without a full stop.
-            title: tr(ctx, 'The chat list could not be loaded.'),
+            title: tr(ctx, 'Chats Not Loaded'),
+            description: tr(ctx, 'The chat list could not be loaded'),
             actions: [{ label: tr(ctx, 'Try Again'), primary: true, onActivate: () => void loadRows(ctx, state, ui) }],
         });
         return;
@@ -175,11 +184,10 @@ function paintList(ctx, state, ui) {
     const { rows } = ui.data;
     state.matchingRows = rows;
     if (rows.length === 0) {
-        // HUMAN: replace — a title that names the state and a description of what to do next; the sentences with a full stop are not headings.
         showStatusPage(ui, {
             state: state.deepRows === null && allRows(state).length === 0 ? 'empty' : 'no-results',
             icon: 'comments',
-            title: emptyMessage(ctx, state),
+            ...emptyState(ctx, state),
         });
         return;
     }

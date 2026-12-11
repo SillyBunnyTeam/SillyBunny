@@ -269,7 +269,7 @@
 kbd.sbKeys {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--spacing-xs);
     padding: 0;
     border: 0;
     background: none;
@@ -278,17 +278,65 @@ kbd.sbKeys {
     font-family: var(--mainFontFamily);
 }
 
-kbd.sbKeys > kbd {
-    min-width: 1.6em;
-    padding: 4px 8px;
-    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
-    border-radius: var(--sb-radius-control);
+/* The lower edge of a keycap is the shade ink at a fixed strength, as the card shade of libadwaita, whatever the alpha of
+   the theme's shadow colour. */
+:root {
+    --sb-keycap-edge: color-mix(in srgb, var(--SmartThemeShadowColor) 36%, transparent);
+}
+
+:root[data-sb-surface-tone='light'] {
+    --sb-keycap-edge: color-mix(in srgb, var(--SmartThemeShadowColor) 7%, transparent);
+}
+
+@supports (color: rgb(from black r g b / 1)) {
+    :root {
+        --sb-keycap-edge: rgb(from var(--SmartThemeShadowColor) r g b / 36%);
+    }
+
+    :root[data-sb-surface-tone='light'] {
+        --sb-keycap-edge: rgb(from var(--SmartThemeShadowColor) r g b / 7%);
+    }
+}
+
+/* The lower edge of a keycap. A key with no fill (in a note or a table) adds a ring inside its box, where the fill
+   gave it an edge. Under high contrast a key with a fill adds the ring outside its box. */
+:root {
+    --sb-shadow-keycap: inset 0 -2px var(--sb-keycap-edge);
+    --sb-shadow-keycap-boxed: inset 0 0 0 1px var(--sb-shell-border), inset 0 -2px var(--sb-keycap-edge);
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --sb-shadow-keycap: inset 0 -2px var(--sb-keycap-edge), 0 0 0 1px var(--sb-shell-border);
+    }
+}
+
+/* One keycap for every place that names a key: Keyboard Shortcuts and the line of a Help topic. It is the `.keycap` of
+   libadwaita's `AdwShortcutsDialog`. A GTK `min-width` counts the content box (a libadwaita button is 24px plus its
+   padding, 34px), so the 20px minimum makes a key 32px wide at least. A place that sets a key in running text lowers
+   `--sb-keycap-padding-block` and `line-height`, so the key does not raise its line. */
+kbd.sbKeys > kbd,
+.sbHelpPage[data-sb-help-view='topic'] kbd {
+    box-sizing: content-box;
+    min-width: 20px;
+    padding: var(--sb-keycap-padding-block, 6px) var(--spacing-xs);
+    border: 0;
+    border-radius: var(--sb-radius-inner);
     background: var(--sb-raised-bg);
-    box-shadow: none;
+    box-shadow: var(--sb-shadow-keycap);
     color: var(--SmartThemeBodyColor);
-    font-family: var(--monoFontFamily);
-    font-size: calc(var(--mainFontSize) * 0.84);
+    font: inherit;
+    line-height: 1.35;
     text-align: center;
+}
+
+@media (forced-colors: active) {
+    /* Forced colours remove the fill and the shadow, so the outline is the only edge that a key has. */
+    kbd.sbKeys > kbd,
+    .sbHelpPage[data-sb-help-view='topic'] kbd {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
 }
 
 /* A row label breaks at spaces only. When its longest word cannot share the line with the keys, buttons or chips of the
@@ -516,6 +564,206 @@ kbd.sbKeys > kbd {
     .sbHelpNavRow[aria-current='page'] {
         outline: 2px solid Highlight;
         outline-offset: -2px;
+    }
+}
+
+/* ── Help topic body ────────────────────────────────────────────────────── */
+
+/* A topic body is generated markup that sits as direct children of the topic page, next to the trail and the groups
+   that the window builds. Each rule names a child with `>`, because the trail is an `ol` and the groups hold headings,
+   and a rule on every `ol` or `h4` would restyle them. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(p, ol, ul, .sbHelpNote) {
+    max-inline-size: 75ch;
+    line-height: var(--sb-line-body);
+    overflow-wrap: break-word;
+}
+
+/* A sub-heading is a group heading (the Title role). The page gap sits above and below it, so a negative margin draws it
+   toward the text that it names. It is an `h3` on a page that has no title heading of its own, and an `h4` under the title. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(h3, h4):not(.sbHelpPageTitle) {
+    margin: var(--spacing-xs) 0 calc(-1 * var(--spacing-xs));
+    font-size: var(--sb-type-title);
+    font-weight: 700;
+    line-height: 1.18;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul):not(.sbHelpSteps) {
+    margin: 0;
+    padding-inline-start: 1.6em;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ul {
+    list-style: disc;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol:not(.sbHelpSteps) {
+    list-style: decimal;
+}
+
+/* One nested level: its marker changes so that the level reads, and the list sits close under its item. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > :is(ol, ul) {
+    margin: var(--spacing-xs) 0 0;
+    padding-inline-start: 1.6em;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ul li > ul {
+    list-style: circle;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > ol {
+    list-style: lower-alpha;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li + li {
+    margin-block-start: var(--spacing-xs);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > p {
+    margin: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(ol, ul) li > p + p {
+    margin-block-start: var(--spacing-xs);
+}
+
+/* Steps are an outline with a stripe at the start, drawn as the steps of a GNOME Help task page: no fill and no shadow, so
+   the page shows through. The numbers line up in a column, so they take tabular figures. */
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
+    box-sizing: border-box;
+    margin: 0;
+    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-md) calc(var(--spacing-lg) + 1.6em);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent);
+    border-inline-start: 3px solid var(--sb-color-warning);
+    border-radius: var(--sb-radius-inner);
+    list-style: decimal;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps > li::marker {
+    font-variant-numeric: tabular-nums;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps > li + li {
+    margin-block-start: var(--spacing-md);
+}
+
+/* A note is a tinted box with a stripe at the start, as the note of a GNOME Help page: the accent at 10% on the dark tone
+   and 6% on the light tone. The ink stays the body colour, because a lighter ink on the tint is under 4.5:1 in some
+   bundled themes, and the bold label in its first line names it, so the colour is not the only cue. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote {
+    box-sizing: border-box;
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-inline-start: 3px solid var(--sb-accent);
+    border-radius: var(--sb-radius-inner);
+    background: color-mix(in srgb, var(--sb-accent) 10%, transparent);
+}
+
+:root[data-sb-surface-tone='light'] .sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote {
+    background: color-mix(in srgb, var(--sb-accent) 6%, transparent);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote > p {
+    margin: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpNote > p + p {
+    margin-block-start: var(--spacing-xs);
+}
+
+/* A key reads inside a line of text, so its block padding and line height fit inside --sb-line-body without raising the line. */
+.sbHelpPage[data-sb-help-view='topic'] kbd {
+    --sb-keycap-padding-block: 0.08em;
+    display: inline-block;
+    margin-inline: 0.1em;
+    line-height: 1.2;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+/* In a note or a table the key loses its fill: the fill is the body ink at 10%, and over a tint it lowers the contrast of
+   the key's text under 4.5:1 in several bundled themes. The steps have no fill of their own, so a key keeps its fill there. */
+.sbHelpPage[data-sb-help-view='topic'] > :is(.sbHelpNote, .sbHelpTable) kbd {
+    background: transparent;
+    box-shadow: var(--sb-shadow-keycap-boxed);
+}
+
+/* Typed text is the inline code chip of the app. In a paragraph or a list it wraps anywhere, so a long address or key
+   cannot widen the page. In a table it does not, because a table that can break any word squeezes its columns to a letter
+   before its box would scroll. */
+.sbHelpPage[data-sb-help-view='topic'] :is(p, li, td, th) code {
+    font-size: calc(var(--mainFontSize) * 0.84);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > :is(p, ol, ul, .sbHelpNote) :is(code, a) {
+    overflow-wrap: anywhere;
+}
+
+/* The box scrolls and the table keeps the width its columns need, so a wide table never widens the page. A scroll
+   container has no minimum height in a flex column, so without `flex: none` it shrinks to nothing when the page scrolls. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable {
+    box-sizing: border-box;
+    flex: none;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    box-shadow: var(--sb-shadow-card);
+}
+
+/* Safari does not focus a scroll container, so the generated box has `tabindex="0"`. The ring sits inside the box, because
+   its card shadow already marks the edge outside it. The transparent outline is the ring under forced colours. */
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sb-shadow-card), var(--sb-focus-ring-inset);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable > table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    line-height: var(--sb-line-body);
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable :is(th, td) {
+    padding: var(--spacing-xs) var(--spacing-md);
+    border-block-start: 1px solid var(--sb-shell-border);
+    /* The dialog body breaks a word anywhere, which would give every column the width of a letter and leave nothing to scroll. */
+    overflow-wrap: normal;
+    text-align: start;
+    vertical-align: top;
+    word-break: normal;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable th {
+    font-weight: 700;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable tr:first-child > :is(th, td) {
+    border-block-start: 0;
+}
+
+.sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable thead th {
+    border-block-end: 2px solid var(--sb-shell-border);
+}
+
+@media (prefers-contrast: more) {
+    /* The outline of the steps is their only edge, and at 6% it is under the 3:1 of a non-text edge. */
+    .sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
+        border-color: var(--sb-shell-border);
+        border-inline-start-color: var(--sb-color-warning);
+    }
+}
+
+@media (forced-colors: active) {
+    /* Forced colours remove fills and shadows, so the edge of each box is a border. */
+    .sbHelpPage[data-sb-help-view='topic'] > :is(ol.sbHelpSteps, .sbHelpNote, .sbHelpTable) {
+        border: 1px solid CanvasText;
+        border-inline-start-width: 3px;
+    }
+
+    .sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable :is(th, td) {
+        border-color: CanvasText;
     }
 }
 

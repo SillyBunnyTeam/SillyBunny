@@ -173,15 +173,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyCharacterEditorQuickEdit` and `applyCharacterEditorSpoilerFree`, one class each on `#form_create`; the `#spoiler_free_mode` handler writes only `power_user.spoiler_free_mode`; migration from `spoiler_free_mode` into `characterEditorQuickEdit` removed]; `public/index.html` [reveal row `#sb_character_spoiler_reveal` in the character editor] |
+| File | `public/scripts/power-user.js` [`applyCharacterEditorQuickEdit` and `applyCharacterEditorSpoilerFree`, one class each on `#form_create`; the `#spoiler_free_mode` handler writes only `power_user.spoiler_free_mode`; migration from `spoiler_free_mode` into `characterEditorQuickEdit` removed]; `public/index.html` [reveal row `#sb_character_spoiler_reveal` in the character editor, with its written subtitle] |
 | Area | Character editor Quick Edit view and Spoiler Free Mode. |
 | Divergence reason | Quick Edit (the beginner's view) and Spoiler Free Mode (upstream's `spoiler_free_mode` key) are separate settings that each only add a class to the character sheet, so the sets they hide combine. Spoiler Free Mode hides the definitions until the user reveals them for the open character. |
 | Target seam | `public/css/sillybunny-character-editor.css` (hidden sets of the two classes); `createDefinitionsReveal()` in `public/scripts/sillybunny-editor/rows.js`; `public/scripts/sillybunny-character-editor.js` (toolbar toggle, reveal reset). |
-| Adapter shape | Two class toggles and the checkbox handler in `power-user.js`, and one marked reveal row in `index.html`. Upstream's `spoiler_free_mode` key keeps its meaning; no new stored key. |
+| Adapter shape | Two class toggles and the checkbox handler in `power-user.js`, and one marked reveal row in `index.html` with subtitle "Definitions are hidden until Show Definitions is chosen". Upstream's `spoiler_free_mode` key keeps its meaning; no new stored key. |
 | Protecting tests | `tests/character-editor-quick-edit.test.js` (the two classes); `tests/unit/sillybunny-definitions-reveal.test.js` (reveal row); `tests/character-editor-modes.e2e.js` (both modes); `tests/frontend-performance.e2e.js` (startup module count). |
-| Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts, design rules, `tests/character-editor-modes.e2e.js` at 1440x900 and 390x844, `e2e-related --since 50619e454`. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, `tests/character-editor-modes.e2e.js` at 1440x900 and 390x844, and live reveal-row check. |
 | Rollback path | Restore upstream's `switchSpoilerMode()`, `peekSpoilerMode()` and the `#spoiler_free_desc_button` handler from `refs/remotes/upstream/release`. Delete the two `applyCharacterEditor…` functions with their setters, the `characterEditorQuickEdit` default, the reveal row and the hidden sets in `sillybunny-character-editor.css`. `spoiler_free_mode` stays readable. |
-| Last reviewed | 2026-11-17, UI polish sweep (task 5.8). |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - character editor Group-only greetings expander
@@ -192,12 +192,27 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Character editor, the Group-only greetings expander. |
 | Divergence reason | The Group-only greetings expander uses the shared expander row, as the other expanders of the rebuilt character editor do, so toggle, arrow and hidden content behave alike. `adoptExpanderRow` wires it. Upstream release has no such block. |
 | Target seam | `adoptExpanderRow` in `public/scripts/sillybunny-editor/rows.js` (called from `_bindGreetingExpanders` in `public/scripts/sillybunny-character-editor.js`); the `.ds-row-expander*` rules in `public/css/sillybunny-tabs.css`. |
-| Adapter shape | `#sb_character_group_greetings` is the shared expander row markup: a header row with a toggle button and an arrow, and content that is `hidden` while closed. Upstream's character editor has no group-only greetings block, only the Alt. Greetings button (`.open_alternate_greetings`). Its id, the count badge and the greeting list stay. A `SillyBunny:` comment marks it. |
+| Adapter shape | `#sb_character_group_greetings` is the shared expander row markup: a header row with a toggle button, an arrow, and subtitle "Greetings used only in group chats", and content that is `hidden` while closed. Upstream's character editor has no group-only greetings block, only `.open_alternate_greetings`. Its id, count badge and greeting list stay under a `SillyBunny:` comment. |
 | Protecting tests | `tests/unit/sillybunny-editor-rows.test.js` (expander row); `tests/foundation/shared-ui.e2e.js`; `tests/character-editor-rendering.e2e.js`; `tests/helpers/surfaces/editor.js` (group greetings state). |
-| Validation | 2026-11-13: root and `tests/` lint, full unit run, foundation config, e2e specs that name the changed classes. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, and live header-row check. |
 | Rollback path | Delete the marked block in `index.html`, the group expander's `adoptExpanderRow` call in `_bindGreetingExpanders()` and the count badge code in `sillybunny-character-editor.js`. This removes the editor for group-only greetings, which upstream release lacks. Stored `group_only_greetings` data stays. |
-| Last reviewed | 2026-11-13, UI polish sweep (task 2.13). |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | UI overhaul integrator. |
+
+### `public/index.html` - group editor section descriptions and row subtitles
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb_group_editor_content`: section descriptions, join field caption, row subtitles, and `id="group_join_templates"` moved onto the enclosing `.ds-field`] |
+| Area | Group editor section descriptions, join field caption, and row subtitles. |
+| Divergence reason | Upstream's group editor uses checkboxes and icon buttons with tooltips and no section descriptions, field captions or row subtitles. SillyBunny formats group editor sections as settings pages and moves `#group_join_templates` onto the `.ds-field` wrapper so `toggleHiddenControls()` hides the join caption with its fields. |
+| Target seam | `public/scripts/sillybunny-group-editor.js` (editor shell); `toggleHiddenControls()` in `public/scripts/group-chats.js` (join fields visibility). |
+| Adapter shape | Each written line uses `p.ds-pref-group-subtitle`, `small.ds-field-subtitle` or `small.ds-row-subtitle` under a `SillyBunny:` marker with its `group_*_subtitle` `data-i18n` key. Sections whose titles explain their content omit descriptions and leave a `SillyBunny:` comment. `group-chats.js` still toggles `#group_join_templates`. |
+| Protecting tests | `tests/group-editor-member-lists.e2e.js` (join fields follow generation mode through `#group_join_templates`). |
+| Validation | 2026-12-04: desktop and phone captures of all six sections, root and `tests/` lint, full unit run, and `group-editor-member-lists.e2e.js`. |
+| Rollback path | Remove the marked description, caption and subtitle elements in `public/index.html` and move `id="group_join_templates"` back to `.ds-inline-controls`. No saved data changes. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
+| Owner | Feature maintainer. |
 
 ### `public/script.js` - keyboard moves for upstream sortable lists
 
@@ -1002,11 +1017,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat message rendering and settings. |
 | Divergence reason | SillyBunny renders chat Markdown with markdown-it by default and keeps Showdown as a user choice. Showdown 2.1.0 has had no release since April 2022 and renders nested emphasis, `#hashtag`, escaped underscores and unclosed code fences wrongly (issue `#955`). Upstream has only Showdown. |
 | Target seam | `public/scripts/markdown-engine.js` (`createMarkdownItConverter`, `normalizeMarkdownEngine`, `MARKDOWN_ENGINES`); `public/scripts/sillybunny-markdown-engine-row.js` (`presentMarkdownEngineRow`); `public/scripts/sillybunny-settings-content.js` (`#markdown_engine` in `message-display` rows). |
-| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, subtitle unwritten, marked `data-sb-copy-placeholder`. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
+| Adapter shape | `reloadMarkdownProcessor()` starts with a block: for every value except the exact `showdown` id, it sets `converter` to `createMarkdownItConverter({ markdownit, markdownItEmoji, markdownItCjkFriendly }, { getNonMarkdownStrings })` and returns it; Showdown runs the unchanged block. `power-user.js`: default `MARKDOWN_ENGINES.MARKDOWN_IT`; load sets `#markdown_engine` to the normalised value without writing it back and dispatches `input`; `change` stores the normalised value, calls `saveSettingsDebounced()` and `reloadMarkdownProcessor()`, then awaits `reloadCurrentChat()`. `index.html`: the labelled select, markdown-it first, with its written subtitle. `sillybunny-tabs.js` calls `presentMarkdownEngineRow()`, which wraps the hidden select in a toggle row. `lib.js` and `package.json` as in File. The markdown-it converter has the Showdown methods as no-ops that warn once each. |
 | Protecting tests | `tests/markdown-engine.test.js`; `tests/markdown-engine-parity.test.js` (structure against Showdown); `tests/markdown-engine-wiring.test.js` (adapter, `lib.js` exports, setting, select, save-then-reload order); `tests/markdown-engine-converter-api.test.js` (Showdown methods); `tests/unit/sillybunny-markdown-engine-row.test.js`; `tests/script-export-surface.test.js`; `tests/markdown-engine.e2e.js` (choice, save, reload, unknown value). |
-| Validation | 2026-11-21: the seven unit suites, `markdown-engine.e2e.js`, suites that read the changed files as text, lint, `tests/` lint, frontend budgets; `lib.js` built through webpack on Node.js 24.22.1 and Bun 1.4.4. |
+| Validation | 2026-12-04: root and `tests/` lint, full unit run, `markdown-engine-wiring.test.js`, `sillybunny-markdown-engine-row.test.js`, and `markdown-engine.e2e.js`. |
 | Rollback path | Showdown as default: `normalizeMarkdownEngine()` returns markdown-it only for the exact `markdown-it` id; the `markdown_engine` default becomes `MARKDOWN_ENGINES.SHOWDOWN`; Showdown first in the select. Profiles that saved while markdown-it was the default keep `markdown-it`. Remove markdown-it: delete the block in `reloadMarkdownProcessor()`, the `power-user.js` default, load line and handler, the `index.html` select, the `sillybunny-tabs.js` call and import, the `sillybunny-settings-content.js` row, `sillybunny-markdown-engine-row.js`, the `lib.js` entries; remove the packages and regenerate both lockfiles. A saved `markdown_engine` value stays unread. |
-| Last reviewed | 2026-11-21, PR `#991`. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
 | Owner | Feature maintainer. |
 
 ### `public/index.html` - boot assets and settings copy
@@ -2063,16 +2078,16 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [capability icons of the Electron Hub, Chutes and NanoGPT model templates]; `public/scripts/group-chats.js` [`syncGroupListEmptyPage()`] |
+| File | `public/scripts/openai.js` [capability icons of the Electron Hub, Chutes and NanoGPT model templates]; `public/scripts/group-chats.js` [`syncGroupListEmptyPage()`, `printGroupCandidates()`, `printGroupMembers()`] |
 | Area | Connections model pickers; the group editor's member and candidate lists. |
-| Divergence reason | A `title` is a tooltip, not an accessible name, so each capability icon is an image with the same words as its label. A member list search without a match says what to do next, like every other no-result page. |
-| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page. |
-| Adapter shape | Each capability icon is `role="img"` with an `aria-label` equal to its tooltip, because a `title` is not an accessible name. A member list search without a match shows "Try a different search" as the status page's description. |
-| Protecting tests | `tests/unit/select2-model-templates.test.js`; surface audit of the `status` family. |
-| Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of the `status` family and changed surfaces; related e2e specs. |
-| Rollback path | In the Electron Hub, Chutes and NanoGPT templates of `openai.js`, remove `role="img"` and `aria-label` from the capability icons; `title` stays. In `syncGroupListEmptyPage()` in `group-chats.js`, set `description` to an empty string. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6h). |
-| Owner | UI overhaul integrator. |
+| Divergence reason | A `title` is not an accessible name, so capability icons carry `role="img"` and `aria-label`. Empty group member and candidate lists use `docs/DESIGN.md` header-capitalised status-page titles and a no-match next-step description. |
+| Target seam | The select2 result templates' icon markup; the values passed to the member lists' shared status page and `rows.dataset.emptyText`. |
+| Adapter shape | Each capability icon is `role="img"` with an `aria-label` equal to its tooltip. A member list search without a match shows "Try a different search" as the status page's description; `printGroupCandidates()` and `printGroupMembers()` set header-capitalised status-page titles (`No Results`, `No Characters Available`, `Empty Group`). |
+| Protecting tests | `tests/unit/select2-model-templates.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/group-editor-member-lists.e2e.js`; surface audit of the `status` family. |
+| Validation | 2026-12-09: root and `tests/` lint, focused unit tests, frontend build/budgets/design rules, `group-editor-member-lists.e2e.js`, and the `status.group.members-empty` smoke/copy audit. |
+| Rollback path | Remove `role="img"` and `aria-label` from the capability icons in `openai.js`; clear the no-match description in `syncGroupListEmptyPage()` and restore upstream empty-text strings in `group-chats.js`. |
+| Last reviewed | 2026-12-09, v2.0 placeholder replacement. |
+| Owner | SillyBunny maintainers. |
 
 ### Spinners in upstream-origin files, and two unused keyframes
 
@@ -2268,6 +2283,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Delete the `.sb-theme-preset-reset` handler, `resetThemeToDefault()` and the `THEME_RESET_DEFAULTS` import in `power-user.js`, then the reset row in `presentTheme()` of `sillybunny-appearance.js`. `THEME_RESET_DEFAULTS` and its test stay if anything else reads them. |
 | Last reviewed | 2026-11-19, UI polish sweep (task 14.10c). |
 | Owner | UI overhaul integrator. |
+
+### `public/scripts/power-user.js` and `public/index.html` - Custom CSS save state and its two confirm dialogs
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`updateThemeCssSaveState()`, `resolveGeneratedCustomCss()`, `confirmThemeCssReplace()`, `escapeHtml` import]; `public/index.html` [`#custom_css_save_state` static `title` and `aria-label`] |
+| Area | Appearance Custom CSS save button state and AI wand or theme-switch dialogs. |
+| Divergence reason | Upstream applies `custom_css` with no save state, AI wand confirm or theme-switch warning. Because SillyBunny stores Custom CSS inside themes, switching themes can lose unsaved edits, so the button reflects save state and both dialogs confirm first. |
+| Target seam | `public/scripts/sillybunny-theme-css.js`; `public/scripts/sillybunny-appearance.js` (button placement); `public/css/sillybunny-theme.css` (saved dimming and narrow label hiding). |
+| Adapter shape | `updateThemeCssSaveState()` syncs `title`, `aria-label` ("Save Custom CSS to Theme" or "Custom CSS Saved") and visible label ("Save" or "Saved") to satisfy WCAG 2.5.3. Both dialogs pass one translated string to `callGenericPopup` with explicit action buttons; the theme-switch dialog runs the theme name through `escapeHtml()`. Each hunk carries a `SillyBunny:` marker. |
+| Protecting tests | `tests/theme-custom-css-import.test.js`; `tests/sillybunny-theme-css.test.js`; `tests/custom-css-window.e2e.js`. |
+| Validation | 2026-12-04: live button check in both states, root and `tests/` lint, full unit run, and `custom-css-window.e2e.js`. |
+| Rollback path | Restore prior `callGenericPopup` strings, drop `title`, `aria-label` and `escapeHtml` additions in `power-user.js`, and restore static `#custom_css_save_state` attributes in `public/index.html`. No stored key changes. |
+| Last reviewed | 2026-12-04, v2.0 placeholder replacement. |
+| Owner | Feature maintainer. |
 
 ### `public/scripts/power-user.js` - bundled theme text repair
 

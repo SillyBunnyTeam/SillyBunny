@@ -9,7 +9,7 @@ jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
 }));
 const { createGettingStartedState, getGettingStartedSteps } = await import('../../public/scripts/sillybunny-home/getting-started.js');
 const { createStepRow } = await import('../../public/scripts/sillybunny-home/step-rows.js');
-const { findHelpTopic, getHelpSections } = await import('../../public/scripts/sillybunny-help/topics.js');
+const { findHelpTopic, getFeaturedTopics, getHelpSections } = await import('../../public/scripts/sillybunny-help/topics.js');
 
 describe('the Help topic of each Getting Started step', () => {
     test('is the topic that the four featured Help topics name for it', () => {
@@ -19,6 +19,12 @@ describe('the Help topic of each Getting Started step', () => {
             character: 'add-a-character',
             chat: 'start-a-chat',
         });
+    });
+
+    test('is a featured Help topic, in the order of the steps', () => {
+        const featured = getFeaturedTopics(getHelpSections()).map(({ topic }) => topic.id);
+
+        expect(getGettingStartedSteps().map(step => step.helpTopic)).toEqual(featured);
     });
 
     test('exists in the Help model, for every step', () => {

@@ -24,12 +24,10 @@ const STYLESHEETS = [
 
 const MEMBER_KINDS = Object.freeze({ characters: 'character', groups: 'group', personas: 'persona', backgrounds: 'background', conversations: 'conversation' });
 const SCOPES = Object.freeze(Object.keys(MEMBER_KINDS));
-const PLACEHOLDER_COPY = 'TODO(copy)';
 
 let activeManager = null;
 let opening = null;
 
-/** Persona, background and conversation wording is not written yet, so it shows the placeholder and says so in markup. */
 function scopeCopy(scope) {
     if (scope === 'groups') {
         return {
@@ -38,18 +36,32 @@ function scopeCopy(scope) {
             deleteBody: t`The groups in this folder stay in your library. They are no longer in a folder.`,
         };
     }
-    if (scope === 'personas' || scope === 'backgrounds' || scope === 'conversations') return { empty: PLACEHOLDER_COPY, noMembers: PLACEHOLDER_COPY, deleteBody: PLACEHOLDER_COPY };
+    if (scope === 'personas') {
+        return {
+            empty: t`Create a folder to sort personas in the list.`,
+            noMembers: t`Add personas to this folder to list them under it.`,
+            deleteBody: t`The personas in this folder stay in your list. They are no longer in a folder.`,
+        };
+    }
+    if (scope === 'backgrounds') {
+        return {
+            empty: t`Create a folder to sort backgrounds in the gallery.`,
+            noMembers: t`Add backgrounds to this folder to list them under it.`,
+            deleteBody: t`The backgrounds in this folder stay in your gallery. They are no longer in a folder.`,
+        };
+    }
+    if (scope === 'conversations') {
+        return {
+            empty: t`Create a folder to sort conversations in the list.`,
+            noMembers: t`Add conversations to this folder to list them under it.`,
+            deleteBody: t`The conversations in this folder stay in your list. They are no longer in a folder.`,
+        };
+    }
     return {
         empty: t`Create a folder to sort characters in the list.`,
         noMembers: t`Add characters to this folder to list them under it.`,
         deleteBody: t`The characters in this folder stay in your library. They are no longer in a folder.`,
     };
-}
-
-function markCopyPlaceholder(page) {
-    const description = page.querySelector('.sb-status-page__description');
-    if (description?.textContent === PLACEHOLDER_COPY) description.setAttribute('data-sb-copy-placeholder', 'true');
-    return page;
 }
 
 function element(tag, className = '', text = '') {
@@ -382,14 +394,14 @@ export function createFolderManager(scope, adapter) {
         list.hidden = !shown;
         if (!shown) {
             status.hidden = false;
-            status.replaceChildren(markCopyPlaceholder(createStatusPage({
+            status.replaceChildren(createStatusPage({
                 state: query ? 'no-results' : 'empty',
                 icon: 'folder-open',
                 title: query ? t`No Results Found` : t`No Folders`,
                 description: query ? t`Try a different search` : scopeCopy(scope).empty,
                 compact: true,
                 actions: query ? [] : [{ label: t`New Folder`, primary: true, onActivate: () => openCreatePopover(addButton) }],
-            }).element));
+            }).element);
         } else status.hidden = true;
         frame?.search?.report(shown, folders.length);
         selection?.decorate({ prune: true });
@@ -413,9 +425,9 @@ export function createFolderManager(scope, adapter) {
         bulkBusy = true;
         selectionBar.inert = true;
         try {
-            // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
-            const text = `${PLACEHOLDER_COPY} (${ids.length}) ${scopeCopy(scope).deleteBody}`;
-            if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete`, copyPlaceholder: true }) || disposed) return;
+            const question = ids.length === 1 ? t`Delete this folder?` : t`Delete ${ids.length} folders?`;
+            const text = `${question} ${scopeCopy(scope).deleteBody}`;
+            if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` }) || disposed) return;
             // The same removal as one folder's Delete: its members stay and leave the folder.
             for (const id of ids) store.deleteFolder(scope, id);
             selection.exit();
@@ -437,14 +449,14 @@ export function createFolderManager(scope, adapter) {
             rowCount += 1;
         }
         if (!rowCount) {
-            fragment.append(markCopyPlaceholder(createStatusPage({
+            fragment.append(createStatusPage({
                 state: 'empty',
                 icon: 'users',
                 title: t`No Members`,
                 description: scopeCopy(scope).noMembers,
                 compact: true,
                 actions: [{ label: t`Add`, primary: true, onActivate: () => addMember(folder) }],
-            }).element));
+            }).element);
         }
         members.list.replaceChildren(fragment);
     }

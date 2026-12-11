@@ -82,7 +82,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -130,7 +131,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -176,7 +178,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -193,7 +196,7 @@
             ],
             "keysecondary": [],
             "comment": "A4 API key",
-            "content": "An API key is a secret string that identifies the account making requests and is billed for them. Treat it like a password. Paste it in Backend ▸ Connections, in the key box for the chosen source. Pressing Connect with that box empty marks it and shows a \"Missing key\" notice. After Connect is pressed the box hides it (\"For privacy reasons, your API key will be hidden after you click 'Connect'.\"); the key-icon button \"Manage API keys\" manages saved keys. Keys are stored server-side in secrets.json in the user's data folder, and are not returned unless allowKeysExposure is true in config.yaml (default false). Local servers often need no key. OpenRouter offers Authorize (OAuth) instead of pasting a key. Keys do not belong in chat messages or character cards.",
+            "content": "An API key is a secret string that identifies the account making requests and is billed for them. Treat it like a password. Paste it in Backend ▸ Connections, in the key box for the chosen source. Pressing Connect with that box empty marks it and shows a \"Missing key\" notice. After Connect is pressed the box hides it (\"For privacy reasons, your API key will be hidden after you click 'Connect'.\"); the key-icon button \"Manage API keys\" opens the saved keys; with none saved it shows \"No Secrets Saved\" and an \"Add Secret\" button. Keys are stored server-side in secrets.json in the user's data folder, and are not returned unless allowKeysExposure is true in config.yaml (default false). Local servers often need no key. OpenRouter offers Authorize (OAuth) instead of pasting a key. Keys do not belong in chat messages or character cards.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -223,7 +226,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys",
+                    "manage-api-keys"
                 ]
             }
         },
@@ -268,7 +273,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "how-presets-work"
+                ]
+            }
         },
         "6": {
             "uid": 6,
@@ -310,7 +320,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "how-presets-work",
+                    "edit-the-prompt"
+                ]
+            }
         },
         "7": {
             "uid": 7,
@@ -357,7 +373,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "how-presets-work"
                 ]
             }
         },
@@ -406,7 +423,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-a-character"
+                    "add-a-character",
+                    "edit-a-character"
                 ]
             }
         },
@@ -421,7 +439,7 @@
             ],
             "keysecondary": [],
             "comment": "A9 Persona (concept)",
-            "content": "A persona is the user's own identity in the chat: a display name, avatar and optional description, separate from the AI's character card. The description is placed in the prompt according to its Position setting: None, In Story String / Prompt Manager (default), Top or Bottom of Author's Note, or In Chat @ Depth. Personas can be locked to a chat or to a character, or set as the default. Switching persona does not rewrite older messages. Personas are managed in the Persona tab of the Characters menu (tooltip \"Manage User Persona/Personality\").",
+            "content": "A persona is the user's own identity in the chat: a display name, avatar and optional description, separate from the AI's character card. The description is placed in the prompt according to its Position setting: None, In Story String / Prompt Manager (default), Top or Bottom of Author's Note, or In-chat @ Depth. Personas can be locked to a chat or to a character, or set as the default. Switching persona does not rewrite older messages. Personas are managed in the Persona tab of the Characters menu (tooltip \"Manage User Persona/Personality\").",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -448,7 +466,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "set-up-a-persona"
+                ]
+            }
         },
         "10": {
             "uid": 10,
@@ -464,7 +487,7 @@
             ],
             "keysecondary": [],
             "comment": "A10 World Info / lorebook (concept)",
-            "content": "World Info (a lorebook) is a set of entries inserted into the prompt only when their trigger keywords appear in recent chat, or when an entry is marked constant. That saves tokens compared with putting all lore on the card. It guides the model but guarantees nothing about the output. Only an entry's Content is sent to the model; titles and keys are not. Lorebooks can be global, attached to a character (the primary lorebook is exported inside the card), attached to a persona, or attached to a chat. The editor is the World Info tab of the Characters menu. Conversation mode also scans lorebooks, with some limits.",
+            "content": "World Info (a lorebook) is a set of entries inserted into the prompt only when their trigger keywords appear in recent chat, or when an entry is marked constant. That saves tokens compared with putting all lore on the card. It guides the model but guarantees nothing about the output. Only an entry's Content is sent to the model; titles and keys are not. Lorebooks can be global, attached to a character (the primary lorebook is exported inside the card), attached to a persona, or attached to a chat. The editor is the World Info tab of the Characters menu. A chat's lorebook is set with the Chat Lore button (in the character editor's toolbar, or the Chat Lore row of the Lorebook section of the group editor): a click loads the book, and Shift-click, Alt-click or a long press opens the \"Link to Chat Lorebook\" window. Conversation mode also scans lorebooks, with some limits: it scans the speaking character's linked books, the global books, the persona's book and the conversation's lorebook override. \"Use Lorebooks\" (Conversation list ▸ Main Menu ▸ Preferences) turns that scan on or off, and \"Lorebook Override\" is on the Advanced page of the conversation's Details window.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -494,7 +517,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-world-info"
+                    "add-world-info",
+                    "how-world-info-works",
+                    "link-a-lorebook"
                 ]
             }
         },
@@ -578,7 +603,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-context-is-too-long"
+                ]
+            }
         },
         "13": {
             "uid": 13,
@@ -617,7 +647,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "14": {
             "uid": 14,
@@ -664,7 +699,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "15": {
             "uid": 15,
@@ -703,7 +743,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-a-local-model"
+                ]
+            }
         },
         "16": {
             "uid": 16,
@@ -718,7 +763,7 @@
             ],
             "keysecondary": [],
             "comment": "A16 Text Completion",
-            "content": "Text Completion sends the whole prompt as one long text and the model continues it. It appears as Text Completions in the Backend Type toggle. Sources include KoboldCpp, llama.cpp, Ollama, Text Generation WebUI (oobabooga), TabbyAPI, vLLM and Aphrodite, and also hosted ones such as OpenRouter, TogetherAI, Featherless and Mancer (upstream calls this list \"API Type\"). It is not an older or legacy format and is not local-only. It exposes many more samplers. Instruct-tuned models need the matching Instruct Template and Context Template. Tool calling and image inlining are Chat Completion only. KoboldCpp can switch its loaded model from SillyBunny when it runs in admin mode (started with --admin and --admindir). Backend ▸ Connections then shows a \"KoboldCpp Model\" row that lists the model and config files of that folder, plus \"Reload launch model\" and \"Unload model\". Choosing an entry makes KoboldCpp load it, and SillyBunny reconnects when it is ready. The /kcpp-model slash command does the same. An admin password goes in the KoboldCpp API key field.",
+            "content": "Text Completion sends the whole prompt as one long text and the model continues it. It appears as Text Completions in the Backend Type toggle. Sources include KoboldCpp, llama.cpp, Ollama, Text Generation WebUI (oobabooga), TabbyAPI, vLLM and Aphrodite, and also hosted ones such as OpenRouter, TogetherAI, Featherless and Mancer (upstream calls this list \"API Type\"). It is not an older or legacy format and is not local-only. It exposes many more samplers. Instruct-tuned models need the matching Instruct Template and Context Template. Tool calling and image inlining are Chat Completion only. KoboldCpp can switch its loaded model from SillyBunny when it runs in admin mode (started with --admin and --admindir). Backend ▸ Connections then shows a \"KoboldCpp Model\" row (a select) that lists the model and config files of that folder, plus \"Reload launch model\" and \"Unload model\". Choosing an entry makes KoboldCpp load it, and SillyBunny reconnects when it is ready. The /kcpp-model slash command does the same: with no name it opens a picker titled \"Load a KoboldCpp Model\", and with a name or part of one it loads the single file that matches. An admin password goes in the KoboldCpp API key field.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -919,7 +964,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "models-providers-and-api-keys",
+                    "use-a-local-model"
+                ]
+            }
         },
         "21": {
             "uid": 21,
@@ -961,7 +1012,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "connect-to-a-model"
+                    "connect-to-a-model",
+                    "models-providers-and-api-keys"
                 ]
             }
         },
@@ -1011,7 +1063,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-prompt-caching"
+                ]
+            }
         },
         "23": {
             "uid": 23,
@@ -1054,7 +1111,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-empty-or-cut-off"
+                ]
+            }
         },
         "24": {
             "uid": 24,
@@ -1098,7 +1160,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "set-formatting-templates"
+                ]
+            }
         },
         "25": {
             "uid": 25,
@@ -1208,7 +1275,7 @@
             ],
             "keysecondary": [],
             "comment": "A27 The top bar",
-            "content": "The top bar is always visible. Left to right: Backend, Customize, Search (magnifier), Quick Access buttons; the centre title; then extension buttons, Quick Access buttons, the Mode switcher, Home and Characters. Shortcuts: Ctrl/Cmd+U Backend, +I Customize, +F Search, +M Mode, +O Home, +P Characters. Clicking the centre title closes open overlays and returns to the chat without closing it; Home closes the chat. The title defaults to \"SillyBunny\" and is set in Customize ▸ Appearance ▸ \"Top Bar Label\": any of Context Size, Character Name and Custom Text, alone or together, joined with a middle dot (the same on every screen width; a label that does not fit is cut with an ellipsis). The desktop switch \"Icons Only Top Bar\" (Customize ▸ Interface ▸ Desktop) hides the button labels. On a narrow window the bar drops the labels by itself, then hides the title, and Quick Access buttons that still do not fit move into the Quick Access menu (the ⋮ button). Phones show icons only. On Home the Mode button shows the mode new chats will open in.",
+            "content": "The top bar is always visible. Left to right: Backend, Customize, Search (magnifier), Quick Access buttons; the centre title; then extension buttons, Quick Access buttons, the Mode switcher, Home and Characters. Shortcuts: Ctrl/Cmd+U Backend, +I Customize, +F Search, +M Mode, +O Home, +P Characters. Clicking the centre title closes open overlays and returns to the chat without closing it; Home closes the chat. The title defaults to \"SillyBunny\" and is set in Customize ▸ Appearance ▸ \"Top Bar Label\": any of Context Size, Character Name and Custom Text, alone or together, joined with a middle dot (the same on every screen width; a label that does not fit is cut with an ellipsis). The desktop switch \"Icons Only Top Bar\" (Customize ▸ Interface ▸ Desktop) hides the button labels. On a narrow window the bar drops the labels by itself, then hides the title, and Quick Access buttons that still do not fit move into the Quick Access menu (the ⋮ button). Phones show icons only and have no Quick Access buttons. On Home the Mode button shows the mode new chats will open in.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1299,7 +1366,8 @@
             "extensions": {
                 "sb_topic": [
                     "connect-to-a-model",
-                    "fix-a-connection-problem"
+                    "fix-a-connection-problem",
+                    "save-a-connection-profile"
                 ]
             }
         },
@@ -1348,7 +1416,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-sampling"
+                ]
+            }
         },
         "30": {
             "uid": 30,
@@ -1367,7 +1440,7 @@
             ],
             "keysecondary": [],
             "comment": "A30 Backend ▸ Presets",
-            "content": "Backend ▸ Presets (\"Manage presets, templates, and generation settings\") shows groups that depend on the API. Chat Completions: Presets, Generation Settings, Sampling, Character Names Behavior, Continue Postfix, System Messages (formerly Character Names & Prompt Formatting, which the settings search still finds), Reply Prefill, Request Options and the groups after it for the settings that depend on one switch (Enable function calling, Send inline media, Request inline images, Request model reasoning, Auto-append visible reasoning tags), Prompt Caching (the switch Enable Prompt Caching, with Caching at Depth and Extended Cache TTL under it, for every Chat Completion source), then Reasoning Template. Prompt Caching and three rows of Request Options write to config.yaml: they save at once when changed, apply to new requests with no dialog and no restart, and show only for an admin. Adaptive Thinking (Claude and LinkAPI) follows Reasoning Effort, and API Version (AI Studio and LinkAPI) and Thought Signatures (AI Studio, Vertex AI, OpenRouter and LinkAPI) follow Verbosity. Enable Prompt Caching turns on the system prompt cache of both Claude and Gemini; turning it off also sets Caching at Depth to -1. A row whose value an environment variable sets is dimmed. Text Completions: Presets, Generation Settings, System Prompt, Instruct Template, Context Template, Character Names and Reasoning Template; NovelAI adds Phrase Repetition Penalty, Preamble and Banned Tokens before Reasoning Template; its sampler order is on Backend ▸ Sampling. The Reasoning row at the end of Reasoning Template opens Backend ▸ Formatting ▸ Reasoning. The \"Edit prompts\" button jumps to Backend ▸ Editor. Home ▸ Getting Started ▸ \"Set Up a Preset\" (Optional) opens this tab. Bundled Extras ▸ Presets lists \"Geechan - Universal Roleplay (v5.2)\" and \"TLD Card Conversion Preset\".",
+            "content": "Backend ▸ Presets (\"Manage presets, templates, and generation settings\") shows groups that depend on the API. Chat Completions: Presets, Generation Settings, Sampling, Character Names Behavior, Continue Postfix, System Messages (formerly Character Names & Prompt Formatting, which the settings search still finds), Reply Prefill, Request Options and the groups after it for the settings that depend on one switch (Enable function calling, Send inline media, Request inline images, Request model reasoning, Auto-append visible reasoning tags), Prompt Caching (the switch Enable Prompt Caching, with Caching at Depth and Extended Cache TTL under it), then Reasoning Template. Prompt Caching and three rows of Request Options write to config.yaml: they save at once when changed, apply to new requests with no dialog and no restart, and show only for an admin. Adaptive Thinking (Claude and LinkAPI) follows Reasoning Effort, and API Version (AI Studio and LinkAPI) and Thought Signatures (AI Studio, Vertex AI, OpenRouter and LinkAPI) follow Verbosity. Enable Prompt Caching turns on the Claude system-prompt flag and sets Caching at Depth to 0 (or the depth it had before the switch was turned off in this page session); it does not turn on Gemini caching. Turning it off clears the Claude flag, sets Caching at Depth to -1 and clears the Gemini flag. The Gemini flag has no control here: it applies only to Gemini models on OpenRouter and is set in config.yaml (gemini.enableSystemPromptCache). Cache markers are sent only for Claude models directly, for OpenRouter (Claude, other models whose catalog lists a cache-write price, and Gemini when its flag is on), for NanoGPT (Claude) and for Electron Hub (Claude); OpenAI models get none. Caching pays only when the prompt before the chat history stays the same between requests: the random macro, or lorebook entries that are not in-chat injections, change it and cost money on every cache miss. A row whose value an environment variable sets is dimmed. Text Completions: Presets, Generation Settings, System Prompt, Instruct Template, Context Template, Character Names and Reasoning Template; NovelAI adds Phrase Repetition Penalty, Preamble and Banned Tokens before Reasoning Template; its sampler order is on Backend ▸ Sampling. The Reasoning row at the end of Reasoning Template opens Backend ▸ Formatting ▸ Reasoning. The \"Edit Prompts\" button jumps to Backend ▸ Editor. Home ▸ Getting Started ▸ \"Set Up a Preset\" (Optional) opens this tab. Bundled Extras ▸ Presets lists \"Geechan - Universal Roleplay (v5.2)\" and \"TLD Card Conversion Preset\".",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1397,7 +1470,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "how-presets-work",
+                    "use-prompt-caching"
                 ]
             }
         },
@@ -1448,7 +1523,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "edit-the-prompt"
                 ]
             }
         },
@@ -1493,7 +1569,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "adjust-formatting"
+                ]
+            }
         },
         "33": {
             "uid": 33,
@@ -1507,7 +1588,7 @@
             ],
             "keysecondary": [],
             "comment": "A33 Backend ▸ Agents",
-            "content": "Backend ▸ Agents (\"Configure your in-chat agents here. They can be configured for pre-gen, post-gen, or as a side companion.\") is the in-chat agents list. The header has the \"Agents On\" master switch, Stop, Search Agents, \"Add Agent\" (New Agent, New Companion, New Agent From Template…, New Companion From Template…, AI Maker…, Import…) and \"Agents Menu\" (Settings, Companions Overview, Agent Groups, Select, Update All, Fix Trackers, Export All…). Sections: Pinned, Before Reply, Before and After Reply, After Reply and Companions. Each agent has an on/off switch and a menu with Pin to Top, Preview Prompt in Context, Run on Last Message, Duplicate, Export…, Restore Default… and Delete…. The Left Quick Access slot defaults to an Agents button.",
+            "content": "Backend ▸ Agents (\"Configure your in-chat agents here. They can be configured for pre-gen, post-gen, or as a side companion.\") is the in-chat agents list. The header has the \"Agents On\" master switch, Stop, Search Agents, \"Add Agent\" (New Agent, New Companion, New Agent From Template…, New Companion From Template…, AI Maker…, Import…) and \"Agents Menu\" (Settings, Companions Overview, Agent Groups, Select, Update All, Fix Trackers, Convert Trackers to Companions…, Export All…). Select starts selection mode: tick agents, then Turn On, Turn Off, Edit Properties… or Delete…, or use its Selection Menu (Run on Companion Outputs, Role: System, Role: User, Convert to Companion, Save as Group…). Sections: Pinned, Before Reply, Before and After Reply, After Reply and Companions. Each agent has an on/off switch and a menu with Pin to Top, Preview Prompt in Context, Run on Last Message, Duplicate, Export…, Restore Default… and Delete…. The Left Quick Access slot defaults to an Agents button.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1596,7 +1677,8 @@
                     "find-a-setting",
                     "install-an-extension",
                     "import-from-sillytavern",
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "arrange-the-interface"
                 ]
             }
         },
@@ -1614,8 +1696,8 @@
                 "cmd+f"
             ],
             "keysecondary": [],
-            "comment": "A35 Global Search",
-            "content": "Global Search opens from the top-bar Search button, Ctrl/Cmd+F (skipped while a text field is focused) or a Quick Access slot set to Search. It searches every Backend and Customize control plus agents, characters, groups, World Info books (including entry contents) and personas; all query words must match. Results are grouped like \"Backend · Sampling\" and end with \"Jump to setting\"; clicking one opens the right tab and expands the control. ArrowUp/ArrowDown move, Enter opens, Escape clears and closes. No match shows \"No Results Found\" with \"Could not find query. Try a broader term or a different setting name.\" Each settings page also has a sidebar search that filters its tab list; inside a list editor, Ctrl/Cmd+F focuses that list's own search.",
+            "comment": "A35 Search",
+            "content": "Search (called Global Search in earlier versions) opens from the top-bar Search button (tooltip \"Search Settings (Ctrl+F)\"), Ctrl/Cmd+F (skipped while a text field is focused) or a Quick Access slot set to Search. It searches every Backend and Customize control plus agents, characters, groups, World Info books (including entry contents) and personas; all query words must match. Results are grouped like \"Backend · Sampling\" and end with \"Jump to setting\"; clicking one opens the right tab and expands the control. ArrowUp/ArrowDown move, Enter opens, Escape clears and closes. No match shows \"No Results Found\" with \"Could not find query. Try a broader term or a different setting name.\" Each settings page also has a sidebar search that filters its tab list; inside a list editor, Ctrl/Cmd+F focuses that list's own search.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1694,7 +1776,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "arrange-the-interface"
                 ]
             }
         },
@@ -1755,7 +1838,8 @@
                 "sb_topic": [
                     "add-a-character",
                     "import-from-sillytavern",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "edit-a-character"
                 ]
             }
         },
@@ -1810,7 +1894,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-a-character"
+                    "add-a-character",
+                    "set-up-a-persona"
                 ]
             }
         },
@@ -1835,7 +1920,7 @@
             ],
             "keysecondary": [],
             "comment": "A39 The World Info editor",
-            "content": "The World Info tab of the Characters menu (\"Manage Lorebooks and World Information\") is the lorebook editor; World Info is no longer under Backend. It has a book switcher (New, Import World Info), New Entry, Search and a book menu: Global Settings, Select, Rename, Duplicate, Export, Batch Import Embedded Lorebooks and Delete World Info. Global Settings include Scan Depth, Context %, Budget Cap, Min Activations, Recursive Scan and Insertion Strategy. Entry options include position (Before/After Char Defs, at Depth, Outlet and others), logic (AND ANY, AND ALL, NOT ALL, NOT ANY) and strategy (Normal, Constant, Vectorized). A character's primary lorebook is linked with Link to World Info in the character editor (in its Related group, or its More… menu once a lorebook is linked). In the entry editor, when the editor is narrow, the strategy, position and trigger chance collapse into one \"World Info Properties\" row that opens a window of that name. Apply Current Sorting as Order in the book menu asks for a Starting value and a Step, and shows a banner when some entries would be clamped to Order 0. In the Custom view and with no search, Alt+Up and Alt+Down move the focused entry one place, and Alt+Home and Alt+End to the first and last place; the grip is for dragging with a pointer. A search with no match shows \"No Results Found\" with \"Try a different search\". Importing a lorebook also saves the images that its entries link from other sites when \"Save External Media on Import\" is on (Customize ▸ Messages ▸ Character Handling), and an exported lorebook gets the original links back.",
+            "content": "The World Info tab of the Characters menu (\"Manage Lorebooks and World Information\") is the lorebook editor; World Info is no longer under Backend. It has a book switcher (New, Import World Info), New Entry, Search and a book menu: Global Settings, Used By…, Select, Rename World Info, Duplicate World Info, Export World Info, Batch Import Embedded Lorebooks, Fill Empty Memo/Titles With Keywords, Apply Current Sorting as Order, Refresh and Delete World Info. Used By… lists the characters (as primary or additional lorebook) and personas that use the open book, and choosing one opens it. Global Settings include Scan Depth, Context %, Budget Cap, Min Activations, Recursive Scan and Insertion Strategy. Entry options include position (Before/After Char Defs, at Depth, Outlet and others), logic (AND ANY, AND ALL, NOT ALL, NOT ANY) and strategy (Normal, Constant, Vectorized). A character's primary lorebook is linked with Link to World Info in the character editor (in its Related group, or its More… menu once a lorebook is linked). In the entry editor, when the editor is narrow, the strategy, position and trigger chance collapse into one \"World Info Properties\" row that opens a window of that name. Apply Current Sorting as Order in the book menu asks for a Starting value and a Step, and shows a banner when some entries would be clamped to Order 0. In the Custom view and with no search, Alt+Up and Alt+Down move the focused entry one place, and Alt+Home and Alt+End to the first and last place; the grip is for dragging with a pointer. A search with no match shows \"No Results Found\" with \"Try a different search\". Importing a lorebook also saves the images that its entries link from other sites when \"Save External Media on Import\" is on (Customize ▸ Messages ▸ Character Handling), and an exported lorebook gets the original links back.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1865,7 +1950,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "add-world-info"
+                    "add-world-info",
+                    "how-world-info-works"
                 ]
             }
         },
@@ -1923,7 +2009,8 @@
                     "connect-to-a-model",
                     "choose-a-preset",
                     "add-a-character",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "ask-an-assistant"
                 ]
             }
         },
@@ -1952,7 +2039,7 @@
             ],
             "keysecondary": [],
             "comment": "A41 Help, About and Keyboard Shortcuts",
-            "content": "F1 opens Help (also Home ▸ Help tile or Main Menu ▸ Help). Ctrl/Cmd+? or Main Menu ▸ Keyboard Shortcuts opens the Keyboard Shortcuts window, and so does the slash command /help hotkeys. General: Mod+O Home, Mod+U Backend, Mod+I Customize, Mod+P Characters, Mod+F Search, Mod+M Switch Mode (Mod is Ctrl, or ⌘ on Apple). Editors: Mod+S Save, Mod+F Find in List. Chat: Up Edit Last Message, Ctrl+Up Edit Last User Message, Left/Right Swipe, Enter Send, Ctrl+Enter Regenerate, Alt+Enter Continue, Escape Stop Generation, Ctrl+Shift+Up/Down Scroll to Context Line/Bottom. List Navigation (the same keys in every long list): Up and Down Previous Row and Next Row, Home and End First Row and Last Row, Page Up and Page Down Previous Page and Next Page, Left and Right Previous Card and Next Card (only where cards sit side by side, as in the Characters grid), Alt+Up and Alt+Down Move Row Up and Move Row Down, Alt+Home and Alt+End Move to Top and Move to Bottom (only in a list that can be reordered, and not during a search or under another sort). The window groups them under General, Editors and Lists, List Navigation, Chat and Formatting, and has a search (the toggle \"Search Shortcuts\"): a query matches a shortcut's name or its keys as written on this platform, so \"cmd\" or \"ctrl\" works, groups without a match hide, and no match at all shows \"No Results Found\". Formatting keys (Ctrl+B, I, U, K, and Ctrl+Shift+~ for Strikethrough) need \"Markdown Hotkeys\" on (Customize ▸ Interface ▸ Typing) and use Ctrl on every platform. Shell keys do not fire in a text field (Mod+M excepted). The tab list of a Backend, Customize or Characters page is one Tab stop: Up and Down move between the tabs (from the last to the first), Home and End jump to the ends, and Enter or Space opens the tab that has focus. A long list is one Tab stop in the same way: Tab enters at the selected row, or the row that was last visited, reaches that row's own controls (such as Edit and the ⋮ button), and then leaves the list; the arrow keys move between rows, never into a row's controls, and skip hidden and filtered rows. Lists on settings pages keep every row in the Tab order. About SillyBunny (Main Menu) shows version, branch, commit and a debug-info box with Copy and Save, plus What's New, Website, Report an Issue, Troubleshooting, Credits and Legal (Fan Work, Art Licence, Third-Party Software).",
+            "content": "F1 opens Help (also Home ▸ Help tile or Main Menu ▸ Help). Ctrl/Cmd+? or Main Menu ▸ Keyboard Shortcuts opens the Keyboard Shortcuts window, and so does the slash command /help hotkeys. General: Mod+O Home, Mod+U Backend, Mod+I Customize, Mod+P Characters, Mod+F Search, Mod+M Switch Mode (Mod is Ctrl, or ⌘ on Apple). Editors: Mod+S Save, Mod+F Find in List. Chat: Up Edit Last Message, Ctrl+Up Edit Last User Message, Left Swipe Left, Right Swipe Right, Enter Send Message, Ctrl+Enter Regenerate Response, Alt+Enter Continue Response, Escape Stop Generation, Ctrl+Shift+Up and Ctrl+Shift+Down Scroll to Context Line and Scroll to Bottom. List Navigation (the same keys in every long list): Up and Down Previous Row and Next Row, Home and End First Row and Last Row, Page Up and Page Down Previous Page and Next Page, Left and Right Previous Card and Next Card (only where cards sit side by side, as in the Characters grid), Alt+Up and Alt+Down Move Row Up and Move Row Down, Alt+Home and Alt+End Move to Top and Move to Bottom (only in a list that can be reordered, and not during a search or under another sort). The window groups them under General, Editors and Lists, List Navigation, Chat and Formatting, and has a search (the toggle \"Search Shortcuts\"): a query matches a shortcut's name or its keys as written on this platform, so \"cmd\" or \"ctrl\" works, groups without a match hide, and no match at all shows \"No Results Found\". Formatting keys (Ctrl+B, I, U, K, and Ctrl+Shift+~ for Strikethrough) need \"Markdown Hotkeys\" on (Customize ▸ Interface ▸ Typing) and use Ctrl on every platform. Shell keys do not fire in a text field (Mod+M excepted). The tab list of a Backend, Customize or Characters page is one Tab stop: Up and Down move between the tabs (from the last to the first), Home and End jump to the ends, and Enter or Space opens the tab that has focus. A long list is one Tab stop in the same way: Tab enters at the selected row, or the row that was last visited, reaches that row's own controls (such as Edit and the ⋮ button), and then leaves the list; the arrow keys move between rows, never into a row's controls, and skip hidden and filtered rows. Lists on settings pages keep every row in the Tab order. About SillyBunny (Main Menu) shows version, branch, commit and a debug-info box with Copy and Save, plus What's New, Website, Report an Issue, Troubleshooting, Credits and Legal (Fan Work, Art Licence, Third-Party Software).",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -1983,7 +2070,9 @@
             "extensions": {
                 "sb_topic": [
                     "find-your-way-around",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "keyboard-shortcuts",
+                    "get-more-help"
                 ]
             }
         },
@@ -2002,7 +2091,7 @@
             ],
             "keysecondary": [],
             "comment": "A42 Roleplay mode",
-            "content": "Roleplay is the default chat mode (\"Classic character-driven chat mode\"). Chats are ordinary character or group chat files. The ☰ button beside the message box (tooltip and accessible name \"Chat Actions\", also the title of its sheet on a phone) opens the Options menu, which holds the full toolbox: Start new chat, Close chat, Manage chat files, Delete messages, Regenerate, Impersonate, Continue, Save checkpoint, Back to parent chat, Convert to group, Author's Note and more. Swipes, Continue, Impersonate, checkpoints, Temporary Chat, companions and Roleplay group chats exist only in Roleplay. World Info runs its full scan, including timed effects and every position. From Home, choosing Roleplay in the Mode switcher resumes the latest Roleplay chat, or opens the Characters panel if there is none.",
+            "content": "Roleplay is the default chat mode (\"Classic character-driven chat mode\"). Chats are ordinary character or group chat files. The ☰ button beside the message box (tooltip and accessible name \"Chat Actions\", also the title of its sheet on a phone) opens the Chat Actions menu, which holds the full toolbox: Start new chat, Close chat, Manage chat files, Delete messages, Regenerate, Impersonate, Continue, Save checkpoint, Back to parent chat, Convert to group, Author's Note and more. Swipes, Continue, Impersonate, checkpoints, Temporary Chat, companions and Roleplay group chats exist only in Roleplay. World Info runs its full scan, including timed effects and every position. From Home, choosing Roleplay in the Mode switcher resumes the latest Roleplay chat, or opens the Characters panel if there is none.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2033,7 +2122,8 @@
             "extensions": {
                 "sb_topic": [
                     "switch-chat-mode",
-                    "start-a-chat"
+                    "start-a-chat",
+                    "how-chat-modes-differ"
                 ]
             }
         },
@@ -2048,12 +2138,12 @@
                 "conversations folder",
                 "lorebook in conversation",
                 "world info in conversation",
-                "use character lorebooks",
+                "use lorebooks switch",
                 "lorebook override"
             ],
             "keysecondary": [],
             "comment": "A43 Conversation mode",
-            "content": "Conversation (\"Direct conversational AI mode\") is a messenger-style workspace that replaces the chat area. It needs a character card. The conversation list is on the left (a screen of its own on a phone) and the open conversation is beside it. A conversation is direct (one character) or a group (two or more characters). Each persona has its own list, and a direct conversation is unique per persona and character. A conversation holds one or more chats, as a Roleplay character does. Conversations are not Roleplay chat files and are not in Chat History: each one is a folder with one file per chat in the user's conversations folder, which the account's backup ZIP includes. Replies use their own prompt, in plain chat text without narration, and a character can answer in several bubbles. Reply length follows the active connection. A character answers your messages, and writes first only while the conversation's \"Messaging First\" switch is on. No swipes, Continue, Impersonate, checkpoints or Temporary Chat. Lorebooks apply: the speaking character's books, global books, the persona's book and the conversation's \"Lorebook Override\"; the \"Use Character Lorebooks\" switch, when off, means replies use no lorebooks at all, the Lorebook Override included. Example-message and outlet positions are dropped and sticky or cooldown timers do not run. Messages take emoji reactions, an \"Insert Emoji\" button beside the message field opens an emoji chooser, and characters can react to your messages.",
+            "content": "Conversation (\"Direct conversational AI mode\") is a messenger-style workspace that replaces the chat area. It needs a character card. The conversation list is on the left (a screen of its own on a phone) and the open conversation is beside it. A conversation is direct (one character) or a group (two or more characters). Each persona has its own list, and a direct conversation is unique per persona and character. A conversation holds one or more chats, as a Roleplay character does. Conversations are not Roleplay chat files and are not in Chat History: each one is a folder with one file per chat in the user's conversations folder, which the account's backup ZIP includes. Replies use their own prompt, in plain chat text without narration, and a character can answer in several bubbles. Reply length follows the active connection. A character answers your messages, and writes first only while the conversation's \"Messaging First\" switch is on. No swipes, Continue, Impersonate, checkpoints or Temporary Chat. Lorebooks apply: the speaking character's books, global books, the persona's book and the conversation's \"Lorebook Override\"; the \"Use Lorebooks\" switch, when off, means replies use no lorebooks at all, the Lorebook Override included. Example-message and outlet positions are dropped and sticky or cooldown timers do not run. Messages take emoji reactions, an \"Insert Emoji\" button beside the message field opens an emoji chooser, and characters can react to your messages.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2086,7 +2176,8 @@
                     "switch-chat-mode",
                     "start-a-chat",
                     "add-world-info",
-                    "start-a-conversation"
+                    "start-a-conversation",
+                    "how-chat-modes-differ"
                 ]
             }
         },
@@ -2187,7 +2278,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2203,7 +2295,7 @@
             ],
             "keysecondary": [],
             "comment": "A46 Regenerate",
-            "content": "Roleplay: the Options menu item \"Regenerate\", Ctrl+Enter or /regenerate regenerates the last reply (in a group chat, the group reply). It is refused while the newest reply is being edited. Escape stops a generation. Conversation: \"Regenerate Message\" is a per-message action on character messages, shown in the expanded message pill or the message menu. It rebuilds the prompt from the messages before that reply, keeps the same speaker and overwrites the text in place, with no swipe history; the result is discarded if the chat changed meanwhile. \"Force a Reply\" is different: it asks the character to send a new message.",
+            "content": "Roleplay: the Chat Actions menu item \"Regenerate\", Ctrl+Enter or /regenerate regenerates the last reply (in a group chat, the group reply). It is refused while the newest reply is being edited. Escape stops a generation. Conversation: \"Regenerate Message\" is a per-message action on character messages, shown in the expanded message pill or the message menu. It rebuilds the prompt from the messages before that reply, keeps the same speaker and overwrites the text in place, with no swipe history; the result is discarded if the chat changed meanwhile. \"Force a Reply\" is different: it asks the character to send a new message.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2233,7 +2325,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2302,7 +2395,7 @@
             ],
             "keysecondary": [],
             "comment": "A48 Continue",
-            "content": "Continue is Roleplay only. It is in the Options menu (\"Continue the last message\"), on the composer arrow button, on Alt+Enter and as /continue. Settings: \"Continue nudge\", \"Continue prefill\", \"Continue Postfix\" and \"Auto-Continue\" with \"Target length (tokens)\": \"Auto-Continue requests more text when a reply is shorter than this token count. Set to 0 to turn it off.\" Conversation mode has no continue action; new content comes from sending a message, \"Force a Reply\" in the composer's + menu, or \"Messaging First\".",
+            "content": "Continue is Roleplay only. It is in the Chat Actions menu (\"Continue the last message\"), on the composer arrow button, on Alt+Enter and as /continue. Settings: \"Continue nudge\", \"Continue prefill\", \"Continue Postfix\" and \"Auto-Continue\" with \"Target length (tokens)\": \"Auto-Continue requests more text when a reply is shorter than this token count. Set to 0 to turn it off.\" Conversation mode has no continue action; new content comes from sending a message, \"Force a Reply\" in the composer's + menu, or \"Messaging First\".",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2332,7 +2425,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2347,7 +2441,7 @@
             ],
             "keysecondary": [],
             "comment": "A49 Impersonate",
-            "content": "Impersonate is Roleplay only. The Options menu item \"Impersonate\" (tooltip \"Ask AI to write your message for you\"), the composer button and /impersonate make the AI write the user's message. The prompt used is editable as \"Impersonation prompt\". In-chat agents can opt in through the Impersonate generation type. Conversation mode has no impersonate; the user types their own messages. The word \"impersonate\" is also a search alias of the Persona tab, so a search may surface Persona rather than the action.",
+            "content": "Impersonate is Roleplay only. The Chat Actions menu item \"Impersonate\" (tooltip \"Ask AI to write your message for you\"), the composer button and /impersonate make the AI write the user's message. The prompt used is editable as \"Impersonation prompt\". In-chat agents can opt in through the Impersonate generation type. Conversation mode has no impersonate; the user types their own messages. The word \"impersonate\" is also a search alias of the Persona tab, so a search may surface Persona rather than the action.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2377,7 +2471,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "retry-or-change-a-reply"
                 ]
             }
         },
@@ -2401,7 +2496,7 @@
             ],
             "keysecondary": [],
             "comment": "A50 Deleting messages",
-            "content": "Roleplay: Options ▸ \"Delete messages\" starts selection mode on the chat. Any messages can be ticked, Shift+click extends a range, Select All ticks every message, and the header shows the count; \"Select to End\" ticks everything from the first ticked message on, which is the route on a touch screen. A message that owns tool-call messages is selected together with them. Delete is the only action; it asks first, and Escape cancels. /del also works, and a single message has \"Delete\" last in its Message Actions menu, and a trash button when its row is expanded with Shift, with the confirmation \"Are you sure you want to delete this message?\". Conversation: \"Select Message\" in a message's menu, or \"Select Messages\" in the header menu, starts the same selection mode. On a touch screen a long press on a message opens its menu as a sheet, and \"Select Message\" in the sheet starts the selection; a long press on a link, a reaction chip or a message being edited keeps its own meaning. \"Delete Message\" on one message confirms \"Delete this Conversation message?\". There is no clear-history action. \"Delete Chat\" in the header menu removes the open chat, and \"Delete…\" in Details ▸ Chats removes the chat it is on; both confirm first and keep you in the conversation, and deleting its last chat leaves one empty chat. \"Select\" in Details ▸ Chats deletes several chats at once after \"Delete N Chats?\", the open chat last, with the same result; choosing every chat leaves one empty chat. \"Remove From Chat\" in Details ▸ Media or Files takes pictures and files out of their messages and deletes a message that has no text and no attachment left. \"Delete Conversation\" in the header menu, or \"Delete\" in a row's menu in the conversation list, removes a whole conversation, direct or group, with its chats and reminders after a confirmation, cancels any reply in progress for it and returns to the list. The characters are not deleted. A chat's memory summary stays when its messages are deleted, until \"Clear Memory\" (Details ▸ Advanced ▸ Memory) is used.",
+            "content": "Roleplay: Chat Actions ▸ \"Delete messages\" starts selection mode on the chat. Any messages can be ticked, Shift+click extends a range, Select All ticks every message, and the header shows the count; \"Select to End\" ticks everything from the first ticked message on, which is the route on a touch screen. A message that owns tool-call messages is selected together with them. Delete is the only action; it asks first, and Escape cancels. /del also works, and a single message has \"Delete\" last in its Message Actions menu, and a trash button when its row is expanded with Shift, with the confirmation \"Are you sure you want to delete this message?\". Conversation: \"Select Message\" in a message's menu, or \"Select Messages\" in the header menu, starts the same selection mode. On a touch screen a long press on a message opens its menu as a sheet, and \"Select Message\" in the sheet starts the selection; a long press on a link, a reaction chip or a message being edited keeps its own meaning. \"Delete Message\" on one message confirms \"Delete this Conversation message?\". There is no clear-history action. \"Delete Chat\" in the header menu removes the open chat, and \"Delete…\" in Details ▸ Chats removes the chat it is on; both confirm first and keep you in the conversation, and deleting its last chat leaves one empty chat. \"Select\" in Details ▸ Chats deletes several chats at once after \"Delete N Chats?\", the open chat last, with the same result; choosing every chat leaves one empty chat. \"Remove From Chat\" in Details ▸ Media or Files takes pictures and files out of their messages and deletes a message that has no text and no attachment left. \"Delete Conversation\" in the header menu, or \"Delete\" in a row's menu in the conversation list, removes a whole conversation, direct or group, with its chats and reminders after a confirmation, cancels any reply in progress for it and returns to the list. The characters are not deleted. A chat's memory summary stays when its messages are deleted, until \"Clear Memory\" (Details ▸ Advanced ▸ Memory) is used.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2451,7 +2546,7 @@
             ],
             "keysecondary": [],
             "comment": "A51 Branches and checkpoints",
-            "content": "Roleplay has branches and checkpoints. Message buttons: \"Create branch\" and \"Create checkpoint\" (a flag button opens the checkpoint chat; Shift+click replaces it). Options: \"Save checkpoint\", \"Back to parent chat\", \"Convert to group\". A branch is a new chat file with the history up to that message, named \"<chat name> - Branch #N\". Temporary chats hide these controls. Conversation has no checkpoints. \"Branch From Here\" in a message's menu copies the open chat up to that message, with its memory summary, into a new chat of the same conversation and opens it. \"New Chat\" (header menu, or Details ▸ Chats) adds a blank chat with no memory summary and opens it. The other chats stay and are opened from Details ▸ Chats.",
+            "content": "Roleplay has branches and checkpoints. Message buttons: \"Create branch\" and \"Create checkpoint\" (a flag button opens the checkpoint chat; Shift+click replaces it). Chat Actions: \"Save checkpoint\", \"Back to parent chat\", \"Convert to group\". A branch is a new chat file with the history up to that message, named \"<chat name> - Branch #N\". Temporary chats hide these controls. Conversation has no checkpoints. \"Branch From Here\" in a message's menu copies the open chat up to that message, with its memory summary, into a new chat of the same conversation and opens it. \"New Chat\" (header menu, or Details ▸ Chats) adds a blank chat with no memory summary and opens it. The other chats stay and are opened from Details ▸ Chats.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2481,7 +2576,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "branch-a-chat"
                 ]
             }
         },
@@ -2530,7 +2626,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "use-a-temporary-chat"
                 ]
             }
         },
@@ -2554,7 +2651,7 @@
             ],
             "keysecondary": [],
             "comment": "A53 Chat files and Chat History",
-            "content": "Roleplay chats are files. The Options item is \"Manage chat files\" and the chat-bar tooltip \"View chat files\"; both open the dialog titled \"Chat History\" (the slash command /chat-manager does the same). It lists saved chats, with a search field and a New Chat (+) button in its header. Each chat row has one ⋮ menu (titled \"Chat Action\") with Rename chat file, Export JSONL chat file, Download chat as plain text document and, last and in red, Delete chat file. The header's ⋮ \"Menu\" holds Import Chat, Backups, Label Current, Label Dated, Chat Cleanup and Help. A \"Mass Delete Chats\" window deletes chats older than a chosen age and protects the open chat. Also: Start new chat, Close chat, /delchat and /renamechat. Home's Recent Chats rows can be pinned, renamed and deleted. The Chat Archive extension adds a Chat Archive button to the Characters page; its Open Chat button opens the chat and closes the Characters page, as picking a chat from the list does, unless Customize ▸ Interface ▸ Desktop ▸ Keep Characters Open keeps it open (above 768 px wide). Conversation chats are not chat files and are not listed here. A conversation's chats are on its Chats page (Details ▸ Chats): \"New Chat\", and for each chat Open, \"Select\", \"Rename…\", \"Export\" (a JSONL file) and \"Delete…\", with the open chat marked. \"Select\" starts selection mode, which exports the chosen chats as one ZIP of JSONL files or deletes them.",
+            "content": "Roleplay chats are files. The Chat Actions item is \"Manage chat files\" and the chat-bar tooltip \"View chat files\"; both open the dialog titled \"Chat History\" (the slash command /chat-manager does the same). It lists saved chats, with a search field and a New Chat (+) button in its header. Each chat row has one ⋮ menu (titled \"Chat Action\") with Rename chat file, Export JSONL chat file, Download chat as plain text document and, last and in red, Delete chat file. The header's ⋮ \"Menu\" holds Import Chat, Backups, Label Current, Label Dated, Chat Cleanup and Help. A \"Mass Delete Chats\" window deletes chats older than a chosen age and protects the open chat. Also: Start new chat, Close chat, /delchat and /renamechat. Home's Recent Chats rows can be pinned, renamed and deleted. The Chat Archive extension adds a Chat Archive button to the Characters page; its Open Chat button opens the chat and closes the Characters page, as picking a chat from the list does, unless Customize ▸ Interface ▸ Desktop ▸ Keep Characters Open keeps it open (above 768 px wide). Conversation chats are not chat files and are not listed here. A conversation's chats are on its Chats page (Details ▸ Chats): \"New Chat\", and for each chat Open, \"Select\", \"Rename…\", \"Export\" (a JSONL file) and \"Delete…\", with the open chat marked. \"Select\" starts selection mode, which exports the chosen chats as one ZIP of JSONL files or deletes them.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2585,7 +2682,8 @@
             "extensions": {
                 "sb_topic": [
                     "start-a-chat",
-                    "find-your-way-around"
+                    "find-your-way-around",
+                    "manage-your-chats"
                 ]
             }
         },
@@ -2617,7 +2715,7 @@
             ],
             "keysecondary": [],
             "comment": "A54 Group chats",
-            "content": "Roleplay and Conversation have separate group systems. Roleplay groups: Characters ▸ Groups tab (\"Open and Manage Group Conversations\"); the editor has Essentials, Members, Add Members, Chat Settings and Chat Overrides. \"Group reply strategy\": Manual, Natural order, List order, Pooled order. Generation handling: \"Swap character cards\" or \"Join character cards\" (exclude or include muted). Options ▸ \"Convert to group\" turns a solo chat into a group and cannot be reverted. Conversation groups: the conversation list's New (+) menu has \"New Group\", which opens the list of characters (favourites first, then by name, 50 at a time with a \"Show More\" row, with a search field and a \"Tags\" button that keeps the characters carrying every tag chosen); pick at least two, and the list counts \"N selected\", then press \"Create Group\". The group is named after its members until it is renamed. Details ▸ General ▸ \"Edit Details\" sets its name, description and picture; the description appears under the title and is given to the members as context, and a group without a picture shows up to four member pictures. \"Add Member\" (header menu, or Details) opens a page with the same list for the characters that are not in the conversation, where several can be chosen, and an \"Add\" button; the characters added read the existing history, and on a direct conversation they start a new group made of its character and the chosen ones. A member row's Remove button removes the member and offers Undo; removing the second-to-last member asks first and turns the group into a direct conversation with the remaining character, whose chats are added to that conversation, named after the group. Members answer one after another, each seeing the reply before it, and at most two answer one message. \"@Name\" mentions answer first. A character's talkativeness sets how often it joins in; 0 means only when named. Members talk to each other only while the group's \"Messaging First\" switch is on. Lorebooks are scanned per speaker. In a Roleplay group chat a speaker bar above the message box shows each enabled member as an avatar button. Pressing one selects who answers next and pressing it again clears the choice; Shift+click makes that member answer at once. Speak Now makes the selected member answer, with the notice \"Pick a group member first\" when none is selected, and Add New Greeting adds a greeting from the selected member. Hide Bar hides the bar, and \"Show Group Bar\" in the wand menu brings it back. The bar appears only while the open group has an enabled member, and it shows who is typing. The group editor's member menu also has Speak Now.",
+            "content": "Roleplay and Conversation have separate group systems. Roleplay groups: Characters ▸ Groups tab (\"Open and Manage Group Conversations\"); the editor has Essentials, Members, Add Members, Chat Settings and Chat Overrides. \"Group reply strategy\": Manual, Natural order, List order, Pooled order. Generation handling: \"Swap character cards\" or \"Join character cards\" (exclude or include muted). Chat Actions ▸ \"Convert to group\" turns a solo chat into a group and cannot be reverted. Conversation groups: the conversation list's New (+) menu has \"New Group\", which opens the list of characters (favourites first, then by name, 50 at a time with a \"Show More\" row, with a search field and a \"Tags\" button that keeps the characters carrying every tag chosen); pick at least two, and the list counts \"N selected\", then press \"Create Group\". The group is named after its members until it is renamed. Details ▸ General ▸ \"Edit Details\" sets its name, description and picture; the description appears under the title and is given to the members as context, and a group without a picture shows up to four member pictures. \"Add Member\" (header menu, or Details) opens a page with the same list for the characters that are not in the conversation, where several can be chosen, and an \"Add\" button; the characters added read the existing history, and on a direct conversation they start a new group made of its character and the chosen ones. A member row's Remove button removes the member and offers Undo; removing the second-to-last member asks first and turns the group into a direct conversation with the remaining character, whose chats are added to that conversation, named after the group. Members answer one after another, each seeing the reply before it, and at most two answer one message. \"@Name\" mentions answer first. A character's talkativeness sets how often it joins in; 0 means only when named. Members talk to each other only while the group's \"Messaging First\" switch is on. Lorebooks are scanned per speaker. In a Roleplay group chat a speaker bar above the message box shows each enabled member as an avatar button. Pressing one selects who answers next and pressing it again clears the choice; Shift+click makes that member answer at once. Speak Now makes the selected member answer, with the notice \"Pick a group member first\" when none is selected, and Add New Greeting adds a greeting from the selected member. Hide Bar hides the bar, and \"Show Group Bar\" in the wand menu brings it back. The bar appears only while the open group has an enabled member, and it shows who is typing. The group editor's member menu also has Speak Now.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2650,7 +2748,8 @@
                     "add-a-character",
                     "start-a-chat",
                     "start-a-group",
-                    "use-conversation-details"
+                    "use-conversation-details",
+                    "chat-with-a-group"
                 ]
             }
         },
@@ -2673,7 +2772,7 @@
             ],
             "keysecondary": [],
             "comment": "A55 In-chat agents",
-            "content": "In-Chat Agents is a bundled extension managed in Backend ▸ Agents, with the master switch \"Agents On\". An agent is a stored prompt with a phase (before reply, after reply or both) and an execution (inline or companion); categories include Tracker, Randomizer, Content, Companion and Custom. Inline agents add a prompt to the main request or rewrite or append to the finished reply; companions make separate calls and store notes. An agent that rewrites or appends to the finished reply has Prompt Pass on in the After Reply group of its editor, with Mode \"Rewrite\" or \"Append\". \"Recent Messages\" there is the number of latest visible messages before the reply that are sent with it as read-only context; 0 sends none, and the field shows only while Prompt Pass is on. Agents make extra model calls billed on the selected connection profile; Settings has \"Default Connection Profile\" and \"Companion Connection Profile\". \"Fix Trackers\" reruns tracker agents on the last reply. Agents are built for Roleplay chats; companion features are disabled in Conversation.",
+            "content": "In-Chat Agents is a bundled extension managed in Backend ▸ Agents, with the master switch \"Agents On\". An agent is a stored prompt with a phase (before reply, after reply or both) and an execution (inline or companion); there are six categories: Tracker, Randomizer, Content, Tool, Companion and Custom. Inline agents add a prompt to the main request or rewrite or append to the finished reply; companions make separate calls and store notes. An agent that rewrites or appends to the finished reply has Prompt Pass on in the After Reply group of its editor, with Mode \"Rewrite\" or \"Append\". \"Recent Messages\" there is the number of latest visible messages before the reply that are sent with it as read-only context; 0 sends none, and the field shows only while Prompt Pass is on. Agents make extra model calls billed on the selected connection profile; Settings has \"Default Connection Profile\" and \"Companion Connection Profile\". \"Fix Trackers\" reruns tracker agents on the last reply. Agents are built for Roleplay chats; companion features are disabled in Conversation.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2705,7 +2804,9 @@
                 "sb_topic": [
                     "turn-on-an-agent",
                     "connect-to-a-model",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "how-agents-work",
+                    "create-or-edit-an-agent"
                 ]
             }
         },
@@ -2767,7 +2868,10 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "turn-on-an-agent"
+                    "turn-on-an-agent",
+                    "create-or-edit-an-agent",
+                    "use-agent-groups",
+                    "use-pathfinder"
                 ]
             }
         },
@@ -2819,7 +2923,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "turn-on-an-agent"
+                    "turn-on-an-agent",
+                    "how-agents-work",
+                    "use-companions"
                 ]
             }
         },
@@ -2871,7 +2977,10 @@
             "extensions": {
                 "sb_topic": [
                     "install-an-extension",
-                    "find-a-setting"
+                    "find-a-setting",
+                    "update-or-remove-an-extension",
+                    "built-in-extensions",
+                    "an-extension-breaks-the-interface"
                 ]
             }
         },
@@ -2921,7 +3030,9 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "install-an-extension"
+                    "install-an-extension",
+                    "get-bundled-extras",
+                    "built-in-extensions"
                 ]
             }
         },
@@ -2942,7 +3053,7 @@
             ],
             "keysecondary": [],
             "comment": "A60 Expressions (character sprites)",
-            "content": "Character Expressions is a built-in extension (Customize ▸ Extensions) that shows sprites matching the emotions in messages. Its settings page (Customize ▸ Extensions ▸ Character Expressions) has a \"Classifier API\" select ([ None ], Local, Extras, Main API, WebLLM Extension and In-Chat Agent) and \"Sprite Folder Override\". Sprite files go in <user data>/characters/<character name>/ named [expression_label].[image_format]; several per expression need \"Allow Multiple Sprites per Expression\". Buttons include \"Generate Missing Sprites\", \"Upload Character Sheet\", \"Redo Crop/Cleanup\", \"Stop Generation\", \"Upload Sprite Pack (ZIP)\", \"Remove All Sprites\" and \"Remove All Image Overrides\". SillyBunny adds \"Auto-Generate Missing Sprites During Chat\", which uses the In-Chat Agent classifier, the bundled Expressions Agent companion and Quick Image Gen; next to it are \"Share Quick Image Gen LLM Override Profile\", \"Sprite Generation Mode\" (Separate images or Character sheet (auto-split)), \"Sprite Framing\" (Bust portrait or Full body) and \"Remove Background (White/Solid-Color Sheets Only)\". Customize ▸ Interface has \"Visual Novel Mode\". In the Echo, Whisper and Ripple chat styles (Customize ▸ Appearance, \"Chat Style\"), a character's message shows the character's current expression sprite in the large picture slot instead of the profile picture, as long as the character's sprite folder has a sprite for a label of the expression list. The slot takes the current expression, then the fallback expression, then neutral, and keeps the profile picture when none of them has a sprite. The small round avatar beside the name stays the profile picture, and user, system and narrator messages are unchanged. No setting turns it on or off. The sprite code is built on the Roleplay chat surface; Conversation support is not confirmed.",
+            "content": "Character Expressions is a built-in extension (Customize ▸ Extensions) that shows sprites matching the emotions in messages. Its settings page (Customize ▸ Extensions ▸ Character Expressions) has a \"Classifier API\" select ([ None ], Local, Extras, Main API, WebLLM Extension and In-Chat Agent) and \"Sprite Folder Override\". Sprite files go in <user data>/characters/<character name>/ named [expression_label].[image_format]; several per expression need \"Allow Multiple Sprites per Expression\". Buttons include \"Generate Missing Sprites\", \"Upload Character Sheet\", \"Redo Crop/Cleanup\", \"Stop Generation\", \"Upload Sprite Pack (ZIP)\", \"Remove All Sprites\" and \"Remove All Image Overrides\". SillyBunny adds \"Auto-Generate Missing Sprites During Chat\", which uses the In-Chat Agent classifier, the bundled Expressions Agent companion and Quick Image Gen; next to it are \"Share Quick Image Gen LLM Override Profile\", \"Sprite Generation Mode\" (Separate images or Character sheet (auto-split)), \"Sprite Framing\" (Bust portrait or Full body) and \"Remove Background (White/Solid-Color Sheets Only)\". \"Visual Novel Mode\" is a switch in Customize ▸ Appearance ▸ Visual Toggles. In the Echo, Whisper and Ripple chat styles (Customize ▸ Appearance, \"Chat Style\"), a character's message shows the character's current expression sprite in the large picture slot instead of the profile picture, as long as the character's sprite folder has a sprite for a label of the expression list. The slot takes the current expression, then the fallback expression, then neutral, and keeps the profile picture when none of them has a sprite. The small round avatar beside the name stays the profile picture, and user, system and narrator messages are unchanged. No setting turns it on or off. The sprite code is built on the Roleplay chat surface; Conversation support is not confirmed.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -2969,7 +3080,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "built-in-extensions"
+                ]
+            }
         },
         "61": {
             "uid": 61,
@@ -3017,7 +3133,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "built-in-extensions"
+                ]
+            }
         },
         "62": {
             "uid": 62,
@@ -3087,7 +3208,7 @@
             ],
             "keysecondary": [],
             "comment": "A63 Themes and Custom CSS",
-            "content": "UI themes are set in Customize ▸ Appearance with the \"UI Theme\" select and its ⋮ menu to update, save, import, export and delete a theme file. Bundled themes include Libadwaita Dark, Libadwaita Light, Catppuccin, Dracula, Nord and Gruvbox. The UI Theme group also has Accent Colors (buttons such as \"Blue Accent\"; the one that matches the current accent shows as pressed), a \"Custom CSS\" row and a \"Reset Theme to Default Libadwaita Dark\" row, and \"Custom RGB Accent\" is a group of its own with a switch and Primary and Secondary Accent colors. \"Chat Style\" options are Flat, Bubbles, Document and Echo. The \"Font Settings\" group has one \"Preset\" select with Default (none), five bundled presets (Inter, JetBrains Mono, Roboto, Public Sans and Source Serif 4) and any imported fonts. Its ⋮ menu, Font Actions, has Import Font and, in a last section while an imported font is selected, Remove Font. Import Font takes .woff2, .woff, .ttf and .otf files of up to 5 MB each, up to 20 files in all, and stores them on the SillyBunny server. At most 20 font families can be imported: a file for an extra family is skipped and the other files go on. A font collection, an empty file, a file whose contents do not match its extension and a font the browser cannot load are refused. When a file does not name its family, a dialog asks for the Family, the Weight and the Style (Upright or Italic). Remove Font asks first, then deletes every file of that family from the server, and the font returns to Default if it was selected. Presets and imported fonts load from SillyBunny, not from Google. A Google Fonts name saved by an older version stays applied and is listed under \"Google Fonts\" until another font is chosen. The \"Custom CSS\" row opens a Window with a full-height monospace editor that styles the whole interface. The Window's header bar holds the save state, which saves the CSS into the current theme, and the \"Generate CSS With AI\" wand, which uses a chosen connection profile. \"Reset Theme to Default Libadwaita Dark\" asks \"Reset Theme?\" (\"Theme settings and custom CSS will be wiped. This is irreversible!\") with Cancel and Reset. Reset restores the Libadwaita Dark theme that SillyBunny ships (its ten colors, the background and chat field blur and background effects, Blur Strength, Shadow Width and the default font), clears Custom CSS and selects Libadwaita Dark. Layout, Chat Display, the visual switches and backgrounds stay as they are, and imported fonts stay installed. Themes and Custom CSS apply to both modes; Conversation has its own stylesheet.",
+            "content": "UI themes are set in Customize ▸ Appearance with the \"UI Theme\" select and its ⋮ menu to update, save, import, export and delete a theme file. Bundled themes include Libadwaita Dark, Libadwaita Light, Catppuccin, Dracula, Nord and Gruvbox. The UI Theme group also has Accent Colors (buttons such as \"Blue Accent\"; the one that matches the current accent shows as pressed), a \"Custom CSS\" row and a \"Reset Theme to Default Libadwaita Dark\" row, and \"Custom RGB Accent\" is a group of its own with a switch and Primary and Secondary Accent colors. \"Chat Style\" has eight options: Flat, Bubbles, Document, Echo, Whisper, Hush, Ripple and Tide. The \"Font Settings\" group has one \"Preset\" select with Default (none), five bundled presets (Inter, JetBrains Mono, Roboto, Public Sans and Source Serif 4) and any imported fonts. Its ⋮ menu, Font Actions, has Import Font and, in a last section while an imported font is selected, Remove Font. Import Font takes .woff2, .woff, .ttf and .otf files of up to 5 MB each, up to 20 files in all, and stores them on the SillyBunny server. At most 20 font families can be imported: a file for an extra family is skipped and the other files go on. A font collection, an empty file, a file whose contents do not match its extension and a font the browser cannot load are refused. When a file does not name its family, a dialog asks for the Family, the Weight and the Style (Upright or Italic). Remove Font asks first, then deletes every file of that family from the server, and the font returns to Default if it was selected. Presets and imported fonts load from SillyBunny, not from Google. A Google Fonts name saved by an older version stays applied and is listed under \"Google Fonts\" until another font is chosen. The \"Custom CSS\" row opens a Window with a full-height monospace editor that styles the whole interface. The Window's header bar holds the save state, which saves the CSS into the current theme, and the \"Generate CSS With AI\" wand, which uses a chosen connection profile. \"Reset Theme to Default Libadwaita Dark\" asks \"Reset Theme?\" (\"Theme settings and custom CSS will be wiped. This is irreversible!\") with Cancel and Reset. Reset restores the Libadwaita Dark theme that SillyBunny ships (its ten colors, the background and chat field blur and background effects, Blur Strength, Shadow Width and the default font), clears Custom CSS and selects Libadwaita Dark. Layout, Chat Display, the visual switches and backgrounds stay as they are, and imported fonts stay installed. Themes and Custom CSS apply to both modes; Conversation has its own stylesheet.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3117,7 +3238,11 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "find-a-setting"
+                    "find-a-setting",
+                    "change-the-theme",
+                    "change-the-chat-style",
+                    "use-custom-fonts",
+                    "add-custom-css"
                 ]
             }
         },
@@ -3167,7 +3292,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "back-up-and-restore-your-data"
+                ]
+            }
         },
         "65": {
             "uid": 65,
@@ -3269,7 +3399,14 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "manage-api-keys",
+                    "where-your-data-is-kept",
+                    "use-accounts"
+                ]
+            }
         },
         "67": {
             "uid": 67,
@@ -3301,7 +3438,7 @@
             ],
             "keysecondary": [],
             "comment": "A67 Updating SillyBunny",
-            "content": "Supported installs are a git checkout (bootstrap installer or git clone) and Docker; ZIP installs are unsupported from v2.0.0. Git update options: (1) in app, Customize ▸ Data & Security ▸ Updates & Restart, with \"Check for Updates\", \"Update & Restart\", \"Restart Server\" and \"Auto-Stash Local Changes Before Pulling\" (admin only; fast-forward only); (2) the ./start.sh launcher checks on each launch (SILLYBUNNY_AUTO_UPDATE=0 disables it); (3) manually with git pull --ff-only, then bun install if dependencies changed. Back up the data folder first. Local changes or a diverged branch block updates. Docker: pull the new image and recreate the container. A copy not installed with Git shows \"Reinstall with the installer to get updates\". In the Android app, updates work in two layers: the SillyBunny checkout pulls on server start when Settings ▸ Updates ▸ \"Auto-update SillyBunny\" is on (and also updates in Customize ▸ Data & Security ▸ Updates & Restart), while APK updates are checked separately in Settings ▸ Updates ▸ \"Check for app updates\" against GitHub Releases with signing-certificate verification. Settings ▸ Updates ▸ \"App update channel\" chooses between \"Stable\" (stable app releases only) and \"Release candidates\" (includes release candidates and stable releases, and switches back to \"Stable\" when a stable release is installed); this setting covers APK updates only, and shows a notice when set to \"Stable\" while the SillyBunny checkout is still on the staging branch. If a SillyBunny update requires a newer APK, the app prompts to upgrade the APK first. Settings ▸ Maintenance ▸ \"Repair installation…\" sidelines the current checkout, downloads a fresh copy and migrates data, settings, extensions and plugins while keeping the previous copy under \"Leftover folders\" (also reachable from the first-run setup error screen when leftover folders exist).",
+            "content": "Supported installs are a git checkout (bootstrap installer or git clone) and Docker; ZIP installs are unsupported from v2.0.0. Git update options: (1) in app, Customize ▸ Data & Security ▸ Updates & Restart, with \"Check for Updates\", \"Update & Restart\", \"Restart Server\" and \"Auto-Stash Local Changes Before Pulling\" (admin only; fast-forward only); (2) the ./start.sh launcher checks on each launch (SILLYBUNNY_AUTO_UPDATE=0 disables it); (3) manually with git pull --ff-only, then bun install if dependencies changed. Back up the data folder first. Local changes or a diverged branch block updates. Docker: docker/docker-compose.yml names the published image ghcr.io/sillybunnyteam/sillybunny:latest; update by pulling the new image and recreating the container (or build from the checkout with `docker compose --project-directory . -f docker/docker-compose.yml up --build`), with config, data, plugins and extensions mounted from ./docker/ on the host. A copy not installed with Git shows \"Reinstall with the installer to get updates\". In the Android app, updates work in two layers: the SillyBunny checkout pulls on server start when Settings ▸ Updates ▸ \"Auto-update SillyBunny\" is on (and also updates in Customize ▸ Data & Security ▸ Updates & Restart), while APK updates are checked separately in Settings ▸ Updates ▸ \"Check for app updates\" against GitHub Releases with signing-certificate verification. Settings ▸ Updates ▸ \"App update channel\" chooses between \"Stable\" (stable app releases only) and \"Release candidates\" (includes release candidates and stable releases, and switches back to \"Stable\" when a stable release is installed); this setting covers APK updates only, and shows a notice when set to \"Stable\" while the SillyBunny checkout is still on the staging branch. If a SillyBunny update requires a newer APK, the app prompts to upgrade the APK first. Settings ▸ Maintenance ▸ \"Repair installation…\" sidelines the current checkout, downloads a fresh copy and migrates data, settings, extensions and plugins while keeping the previous copy under \"Leftover folders\" (also reachable from the first-run setup error screen when leftover folders exist).",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3328,7 +3465,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "update-sillybunny",
+                    "an-update-fails"
+                ]
+            }
         },
         "68": {
             "uid": 68,
@@ -3377,7 +3520,8 @@
             "extensions": {
                 "sb_topic": [
                     "connect-to-a-model",
-                    "fix-a-connection-problem"
+                    "fix-a-connection-problem",
+                    "a-message-does-not-send"
                 ]
             }
         },
@@ -3486,7 +3630,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-context-is-too-long"
+                ]
+            }
         },
         "71": {
             "uid": 71,
@@ -3536,7 +3685,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-empty-or-cut-off"
+                ]
+            }
         },
         "72": {
             "uid": 72,
@@ -3553,7 +3707,7 @@
             ],
             "keysecondary": [],
             "comment": "A72 Troubleshooting: repetition",
-            "content": "Controls are in Backend ▸ Sampling, group \"Penalties & Repetition\" (\"Control how the AI reuses tokens and repeats phrases\"): Frequency Penalty, Presence Penalty and Repetition Penalty for Chat Completion, plus Repetition Penalty and DRY Repetition Penalty for Text Completion; which show depends on the connected API. General guidance: raise temperature a little, add small frequency or presence penalties, enable DRY where available. In the app: Auto-swipe (Customize ▸ Messages) can reject and regenerate replies by criteria including \"Blacklisted words\"; swipe or regenerate manually; edit repeated lines out of recent messages, since the model copies its own history; long first messages and example dialogue can seed loops.",
+            "content": "Controls are in Backend ▸ Sampling, group \"Penalties & Repetition\" (\"Control how the AI reuses tokens and repeats phrases\"): Frequency Penalty, Presence Penalty and Repetition Penalty for Chat Completion, plus Repetition Penalty for Text Completion; \"DRY Repetition Penalty\" is in the \"Advanced Algorithms\" group, for the Text Completion sources that support it. Which controls show depends on the connected API. General guidance: raise temperature a little, add small frequency or presence penalties, enable DRY where available. In the app: Auto-swipe (Customize ▸ Messages) can reject and regenerate replies by criteria including \"Blacklisted words\"; swipe or regenerate manually; edit repeated lines out of recent messages, since the model copies its own history; long first messages and example dialogue can seed loops.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3583,7 +3737,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "replies-repeat"
                 ]
             }
         },
@@ -3632,7 +3787,8 @@
             "extensions": {
                 "sb_topic": [
                     "add-a-character",
-                    "choose-a-preset"
+                    "choose-a-preset",
+                    "the-model-ignores-the-character"
                 ]
             }
         },
@@ -3653,7 +3809,7 @@
             ],
             "keysecondary": [],
             "comment": "A74 Troubleshooting: slow responses",
-            "content": "First separate provider latency from app slowness; the server console is under Customize ▸ Logs, and the \"Message Timer\" setting shows generation time. Longer Max Response Length and bigger Context Size are slower; streaming options are in Customize ▸ Messages ▸ Streaming. Agents add model calls before and after the main reply, so many agents or a slow agent model means long waits; disable them or give them a faster profile. Reasoning (Request model reasoning, Reasoning Effort) slows thinking models. On phones, Customize ▸ Messages has \"iOS Streaming Stability\" and \"Android Streaming Stability\" toggles. Conversation mode also makes background calls for memory summaries, messages that characters start themselves (\"Messaging First\") and selfies.",
+            "content": "First separate provider latency from app slowness; the server console is under Customize ▸ Logs, and the \"Message Timer\" switch (Customize ▸ Appearance ▸ Visual Toggles) shows generation time. Longer Max Response Length and bigger Context Size are slower; streaming options are in Customize ▸ Messages ▸ Streaming. Agents add model calls before and after the main reply, so many agents or a slow agent model means long waits; disable them or give them a faster profile. Reasoning (Request model reasoning, Reasoning Effort) slows thinking models. On phones, Customize ▸ Messages has \"iOS Streaming Stability\" and \"Android Streaming Stability\" toggles. Conversation mode also makes background calls for memory summaries, messages that characters start themselves (\"Messaging First\") and selfies.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3680,7 +3836,12 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "replies-are-slow"
+                ]
+            }
         },
         "75": {
             "uid": 75,
@@ -3728,7 +3889,13 @@
             "caseSensitive": null,
             "matchWholeWords": true,
             "useGroupScoring": null,
-            "automationId": ""
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "the-page-does-not-load-on-iphone-or-ipad",
+                    "get-more-help"
+                ]
+            }
         },
         "76": {
             "uid": 76,
@@ -3838,7 +4005,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "start-a-chat"
+                    "start-a-chat",
+                    "ask-an-assistant"
                 ]
             }
         },
@@ -3958,7 +4126,7 @@
             ],
             "keysecondary": [],
             "comment": "A80 Backgrounds and background folders",
-            "content": "Backgrounds are picked in Customize ▸ Appearance ▸ Background, in a gallery with a Global tab and a Chat tab. A click or tap on a thumbnail sets it as the background. The Search field filters the gallery and the Sort button beside it changes the order. Under the tabs are Add Background, two zoom buttons that make the thumbnails smaller or larger, and a ⋮ menu with Select, Manage Folders and Auto-Select. In the Global tab a background can be in a folder. Each folder is a section with its name and a count, that opens and closes, and the backgrounds in no folder follow under the heading \"No Folder\". A background is in one folder: \"Move to Folder\" in its menu files it there, and \"No Folder\" takes it out. The menu of a background (Set as Background, Lock, Rename, Move to Folder, Delete) opens from the ⋮ button in the thumbnail's corner when the pointer is over it, with a long press on a touch screen, or with Shift+F10 or the Menu key on a focused thumbnail. Select, in the ⋮ menu, picks several backgrounds to move to a folder or delete; Delete asks first and says how many. Manage Folders creates, renames, recolours, reorders and deletes folders, and deleting a folder keeps its backgrounds. The Chat tab has no folders. While the Bunny Preset Tools extension is enabled, Customize ▸ Appearance also has an \"Animated Backgrounds\" group above the gallery: a \"Video URL\" field (a YouTube or direct video address) with a Use URL button, and the switches \"Enable video and YouTube backgrounds\", Muted, Loop and Autoplay and a Volume slider; the normal Add Background upload takes local MP4 or WebM files.",
+            "content": "Backgrounds are picked in Customize ▸ Appearance ▸ Background, in a gallery with a Global tab and a Chat tab. The same group has \"Background Fitting\" (Classic, Cover, Contain, Stretch or Center), \"Background Blur\" (0 to 10), \"Background Opacity\" (0 to 1) and \"Background Visibility\", which makes the home and chat surfaces more transparent so that the picture shows through. A click or tap on a thumbnail sets it as the background. The Search field filters the gallery and the Sort button beside it changes the order. Under the tabs are Add Background, two zoom buttons that make the thumbnails smaller or larger, and a ⋮ menu with Select, Manage Folders and Auto-Select. In the Global tab a background can be in a folder. Each folder is a section with its name and a count, that opens and closes, and the backgrounds in no folder follow under the heading \"No Folder\". A background is in one folder: \"Move to Folder\" in its menu files it there, and \"No Folder\" takes it out. The menu of a background (Set as Background, Lock, Rename, Move to Folder, Delete) opens from the ⋮ button in the thumbnail's corner when the pointer is over it, with a long press on a touch screen, or with Shift+F10 or the Menu key on a focused thumbnail. Select, in the ⋮ menu, picks several backgrounds to move to a folder or delete; Delete asks first and says how many. Manage Folders creates, renames, recolours, reorders and deletes folders, and deleting a folder keeps its backgrounds. The Chat tab has no folders. While the Bunny Preset Tools extension is enabled, Customize ▸ Appearance also has an \"Animated Backgrounds\" group above the gallery: a \"Video URL\" field (a YouTube or direct video address) with a Use URL button, and the switches \"Enable video and YouTube backgrounds\", Muted, Loop and Autoplay and a Volume slider; the normal Add Background upload takes local MP4 or WebM files.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -3987,7 +4155,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "change-the-background"
+                ]
             }
         },
         "81": {
@@ -4036,7 +4206,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "sort-characters-with-tags-and-folders"
+                ]
             }
         },
         "82": {
@@ -4088,7 +4260,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "sort-characters-with-tags-and-folders"
+                ]
             }
         },
         "83": {
@@ -4143,7 +4317,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "arrange-the-interface"
+                ]
             }
         },
         "84": {
@@ -4399,7 +4575,7 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "get-replies-after-closing-the-page"
+                    "let-characters-message-first"
                 ]
             }
         },
@@ -4423,7 +4599,7 @@
             ],
             "keysecondary": [],
             "comment": "A89 Conversation Preferences",
-            "content": "Preferences apply to every conversation. They open from the conversation list's Main Menu ▸ Preferences. \"Replies\": \"Simulate Reply Delay\" (on by default: a reply waits and shows typing for a time that depends on the character's status and talkativeness; off, replies come at once), \"Connection Profile\" (the profile that Conversation replies use; \"Use current connection\" follows the active connection) and \"Use Character Lorebooks\". \"Prompts\": \"Custom Instructions\" and \"Grounded Dialogue Rules\", a switch with \"Edit Grounded Dialogue Rules\" for the text. \"Emoji\": \"Use Device Emoji\" (off by default). Conversation draws emoji in its messages, conversation list, reactions, details window and emoji chooser with a bundled emoji font, so they look the same on every device; with the switch on it uses the device's own emoji. It also uses the device's emoji where the browser cannot draw the bundled font (Safari 17.0 and 17.1). \"Quiet Hours\": \"Quiet Hours Start\" and \"Quiet Hours End\" as times of day, such as 22:00 and 07:00; between them no conversation makes a sound or shows a popup, and the unread badges still count. \"Your Status\": \"Status\" (Online, Idle, Do Not Disturb or Invisible) and \"Status Message\", which the persona button in the conversation list also sets. Do Not Disturb and Invisible stop characters from writing first. A conversation's own settings, such as its system prompt, are in its Details.",
+            "content": "Preferences apply to every conversation. They open from the conversation list's Main Menu ▸ Preferences. \"Replies\": \"Simulate Reply Delay\" (on by default: a reply waits and shows typing for a time that depends on the character's status and talkativeness; off, replies come at once), \"Connection Profile\" (the profile that Conversation replies use; \"Use current connection\" follows the active connection) and \"Use Lorebooks\". \"Prompts\": \"Custom Instructions\" and \"Grounded Dialogue Rules\", a switch with \"Edit Grounded Dialogue Rules\" for the text. \"Emoji\": \"Use Device Emoji\" (off by default). Conversation draws emoji in its messages, conversation list, reactions, details window and emoji chooser with a bundled emoji font, so they look the same on every device; with the switch on it uses the device's own emoji. It also uses the device's emoji where the browser cannot draw the bundled font (Safari 17.0 and 17.1). \"Quiet Hours\": \"Quiet Hours Start\" and \"Quiet Hours End\" as times of day, such as 22:00 and 07:00; between them no conversation makes a sound or shows a popup, and the unread badges still count. \"Your Status\": \"Status\" (Online, Idle, Do Not Disturb or Invisible) and \"Status Message\", which the persona button in the conversation list also sets. Do Not Disturb and Invisible stop characters from writing first. A conversation's own settings, such as its system prompt, are in its Details.",
             "constant": false,
             "selective": false,
             "selectiveLogic": 0,
@@ -4790,6 +4966,112 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": []
+            }
+        },
+        "97": {
+            "uid": 97,
+            "key": [
+                "on a phone",
+                "on my phone",
+                "phone layout",
+                "mobile layout",
+                "use on mobile",
+                "mobile settings",
+                "small screen",
+                "narrow screen",
+                "bottom chat bar",
+                "chat actions sheet",
+                "mobile button size",
+                "ios streaming stability",
+                "android streaming stability"
+            ],
+            "keysecondary": [],
+            "comment": "A97 Phone use",
+            "content": "SillyBunny uses its phone layout when the window is 768 px wide or narrower, so a narrow desktop window gets it too. Menus and pickers become bottom sheets in that layout, and dialogs and windows do under 450 px wide. The top bar shows icons only and has no Quick Access buttons (the Quick Access Shortcuts group is on the desktop settings page only). Settings pages show their tab list first: a tab opens its page with a Back button (\"Back to Settings Navigation\"), and \"Close Settings\" leaves. In Roleplay the bottom chat bar is one row of chips for the persona, the current chat and a tray of extension buttons; the chat chip opens the Chat Actions sheet, which holds the chat picker and every chat action. \"Show Bottom Chat Bar\" (Customize ▸ Interface ▸ Bottom Bar) turns the bar off. In Conversation the list is a screen of its own. Customize ▸ Interface has \"Mobile Button Size\" in its Mobile group and \"Compact Mode\" in General (less spacing and a shorter composer). Customize ▸ Messages has \"Gestures\" (swipe gestures on the last message trigger a swipe generation; mobile only) and two groups for long streamed replies: \"iOS Streaming Stability\" (iPhone and iPad WebKit) and \"Android Streaming Stability\" (an Android browser), whose switches lower the live update work, so turn them on if streaming stutters or freezes. Desktop-only settings are hidden on a phone: Icons Only Top Bar, Keep Characters Open, Limit Content Width, Desktop Button Size and MovingUI. A page that does not load on an iPhone or iPad is a different problem (the iOS loading failure entry).",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 786,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 97,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": true,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "use-sillybunny-on-a-phone"
+                ]
+            }
+        },
+        "98": {
+            "uid": 98,
+            "key": [
+                "slash commands",
+                "slash command",
+                "stscript",
+                "what are macros",
+                "macros list",
+                "autocomplete settings",
+                "parser flags",
+                "strict_escaping",
+                "replace_getvar",
+                "help slash",
+                "help macros",
+                "macro enhanced",
+                "lalib"
+            ],
+            "keysecondary": [],
+            "comment": "A98 Slash commands, STscript and macros",
+            "content": "Slash commands are typed in the message box of a Roleplay chat and start with a slash; a command runs instead of sending a message (for example /help). STscript is the scripting language behind them, which chains commands into scripts. Macros are text placeholders written in double curly braces that SillyBunny replaces in prompts, cards and messages. All three come from SillyTavern and keep its syntax, so its documentation for slash commands, STscript and macros applies. /help (alias /?) takes a topic: slash lists the commands, macros lists the macros, format shows the chat formatting help and hotkeys opens the Keyboard Shortcuts window; with no topic it shows the general help message. Settings are in Customize ▸ Interface: AutoComplete Settings has Visibility (Don't show, Input length > 1, Always show) for the suggestions of slash commands and macros, and STscript Settings (\"Set how STscript handles escaped characters and variable macros\") has the parser flags STRICT_ESCAPING and REPLACE_GETVAR. Bundled Extras lists Macro Enhanced (first-party, more macros) and LALib (third-party, more STscript commands), and the Quick Reply extension runs commands and scripts from buttons. The Conversation message box handles only /selfie, /remind, /schedule, /summarize and /ooc itself; any other text, including another command, is sent as an ordinary message.",
+            "constant": false,
+            "selective": false,
+            "selectiveLogic": 0,
+            "addMemo": true,
+            "order": 700,
+            "position": 0,
+            "disable": false,
+            "displayIndex": 98,
+            "group": "",
+            "groupOverride": false,
+            "groupWeight": 100,
+            "sticky": 0,
+            "cooldown": 0,
+            "delay": 0,
+            "probability": 100,
+            "depth": 4,
+            "useProbability": true,
+            "role": null,
+            "vectorized": false,
+            "excludeRecursion": true,
+            "preventRecursion": false,
+            "delayUntilRecursion": false,
+            "scanDepth": null,
+            "caseSensitive": null,
+            "matchWholeWords": true,
+            "useGroupScoring": null,
+            "automationId": "",
+            "extensions": {
+                "sb_topic": [
+                    "slash-commands-stscript-and-macros"
+                ]
             }
         }
     }

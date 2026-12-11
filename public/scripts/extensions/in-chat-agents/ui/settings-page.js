@@ -50,9 +50,7 @@ export function mountAgentSettings({ host, services, onClose, preparePopup }) {
             const input = services.controls.get(field.id);
             if (!descriptor || !input) throw new Error(`Missing Agents setting: ${field.id}`);
             originals.push({ input, attributes: [...input.attributes].map(attribute => [attribute.name, attribute.value]) });
-            const staleCaption = field.id === 'ica--appendAgentsExecutionMode';
-            const unwrittenCaption = field.id === 'ica--patchAgentsExecutionMode';
-            const subtitle = staleCaption ? t`lorum ipsum` : unwrittenCaption ? t`TODO(copy)` : translate(descriptor.caption || descriptor.title);
+            const subtitle = translate(descriptor.caption || descriptor.title);
             const options = { label: translate(descriptor.label), subtitle, field: field.key };
             let row;
             let target = input;
@@ -84,13 +82,11 @@ export function mountAgentSettings({ host, services, onClose, preparePopup }) {
             } else {
                 row = createTextAreaField({ ...options, input, rows: 6, expandLabel: t`Expand the Editor` });
             }
-            row.row.title = unwrittenCaption ? '' : translate(descriptor.title);
-            if (staleCaption || unwrittenCaption) row.row.querySelector('.ds-row-subtitle').dataset.sbCopyPlaceholder = 'true';
+            row.row.title = translate(descriptor.title);
             rows.set(field.id, { row, input, target, field });
             return row.row;
         });
-        const section = createPrefGroup({ title: titles[group.id], subtitle: t`lorum ipsum`, field: group.id, rows: contents });
-        section.section.querySelector('.ds-pref-group-subtitle').dataset.sbCopyPlaceholder = 'true';
+        const section = createPrefGroup({ title: titles[group.id], field: group.id, rows: contents });
         page.body.append(section.section);
     }
     const reset = createButtonRow({
