@@ -1,6 +1,6 @@
 # File caches, derived indexes and locks
 
-**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
+**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
 
 ## Caches keyed on a file's stat use a settled stamp
 
