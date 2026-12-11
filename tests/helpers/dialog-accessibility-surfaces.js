@@ -991,6 +991,8 @@ SURFACES.push(
         // The buttons of a tile, card or row are flat on purpose: the label and icon carry them, the card or row bounds them, and
         // the focus ring is checked on every stop.
         flatControls: /^button\.(?:sbHomeCardOpen|sbHomeFootButton|sbHomeRowMenu|welcomeRecentTab|recentChatOpen|pinChat|chatMenu)\[/,
+        // A card and a Recent Chats row each lay one button over themselves, and the card or row draws the focus ring.
+        ringDrawers: { 'button.sbHomeCardOpen': '.sbHomeCard', 'button.recentChatOpen': '.recentChat' },
         rootSelector: HOME_PANEL,
         frameSelector: `${HOME_PANEL} .sbHomeTile`,
         isOpen: page => page.locator(OPEN_DIALOG),

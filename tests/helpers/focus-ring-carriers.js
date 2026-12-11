@@ -145,6 +145,53 @@ export async function readRingOf(page, locator) {
     return { visible, shown, carriers: focused.map(carrier => carrier.path) };
 }
 
+/** The thinnest ring DESIGN.md allows (Focus Ring: `inset 0 0 0 2px`). */
+export const MIN_RING_WIDTH = 2;
+
+const COLOUR_FUNCTION = /(?:rgba?|hsla?|color-mix|oklch|oklab|lab|lch|color)\([^)]*(?:\([^)]*\)[^)]*)*\)/g;
+
+/**
+ * The ring that the drawer of the focused control shows, read where the focus already is: a walk of Tab stops cannot focus
+ * each stop again. `drawers` maps a selector of a control to the selector of the card or row that holds it and draws its ring
+ * (`closest()`); a control that no entry matches gives `null`. The drawer is the ancestor that holds the control, not any
+ * ancestor with a ring, and `width` is 0 when the ring there is transparent or absent.
+ * @param {import('@playwright/test').Page} page
+ * @param {Record<string, string>} drawers
+ * @returns {Promise<{ path: string | null, width: number } | null>}
+ */
+export async function readDrawerRing(page, drawers) {
+    const active = await page.evaluateHandle(() => document.activeElement);
+    try {
+        const steps = await active.evaluate((element, [map, depth]) => {
+            const drawer = Object.entries(map).find(([control]) => element.matches(control))?.[1];
+            if (drawer === undefined) {
+                return null;
+            }
+            let distance = 0;
+            for (let node = element; node && distance <= depth; node = node.parentElement, distance++) {
+                if (node.matches(drawer)) {
+                    return distance;
+                }
+            }
+            return -1;
+        }, [drawers, ANCESTOR_DEPTH]);
+        if (steps === null) {
+            return null;
+        }
+        const carrier = steps < 0 ? undefined : (await active.evaluate(readCarriers, ANCESTOR_DEPTH))[steps];
+        if (!carrier) {
+            return { path: null, width: 0 };
+        }
+        const widths = [
+            ...(carrier.outline.match(/^\S+ ([\d.]+)px/)?.slice(1) ?? []),
+            ...carrier.shadow.split(' | ').filter(Boolean).map(shadow => shadow.replace(COLOUR_FUNCTION, ' ').match(/-?[\d.]+px/g)?.[3]),
+        ].map(width => parseFloat(width));
+        return { path: carrier.path, width: Math.max(0, ...widths.filter(Number.isFinite)) };
+    } finally {
+        await active.dispose();
+    }
+}
+
 /**
  * Opens the surface of a case at a viewport and runs each check: the control takes a keyboard focus (`:focus-visible`), and
  * exactly one carrier shows a ring, the one the check names. Failures are soft, so one run names every control that is wrong.
