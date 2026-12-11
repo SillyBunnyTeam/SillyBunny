@@ -714,6 +714,8 @@ inEngines(() => {
                 await expect(chip).toBeVisible();
                 await expect(chip).not.toHaveAttribute('role', 'button');
                 const remove = chip.locator('.tag_remove');
+                await expect(remove).toHaveJSProperty('tagName', 'BUTTON');
+                await expect(chip.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(1);
                 await frame.locator('.tag_controls .tags_view').focus();
                 await page.keyboard.press('Tab');
                 await expect(remove).toBeFocused();
