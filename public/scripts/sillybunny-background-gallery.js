@@ -305,6 +305,8 @@ function makeCell(file, imageMap) {
         isAnimated: image.isAnimated ?? false,
         mediaType: image.mediaType ?? (hooks.isVideo(file) ? 'video' : 'image'),
     });
+    // A long press on a thumbnail opens its menu (bindTouchPress), so the selection mode does not take the same press.
+    cell.setAttribute('data-sb-own-long-press', '');
     const more = el('button', 'sb-bg-cell-menu');
     more.type = 'button';
     const name = friendlyName(file);
@@ -920,8 +922,7 @@ async function start() {
             selectionShown = false;
             syncFolderRows();
         },
-        // A touch press belongs to the thumbnail's own menu, so selection mode does not start from it.
-        canEnter: () => !touchPress && !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
+        canEnter: () => !bulkBusy && hooks.getImages().length > 0 && isGlobalTab(),
         openRowMenu: (cell, how) => openBackgroundMenu(rowMenuTrigger(cell, '.sb-bg-cell-menu'), cell.getAttribute('bgfile'), how),
         actions: [
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: keys => moveTo(selectionBar.querySelector('[data-action-id="folder"]'), keys, () => selection.exit()) },

@@ -182,6 +182,7 @@ const { worldInfoRowSignature } = await import('../../public/scripts/sillybunny-
 const { entityPresentationSignature, buildGroupMemberIndex, resolveGroupRowData } = await import('../../public/scripts/sillybunny-character-list.js');
 const { createEntityRow, limitTagChips } = await import('../../public/scripts/sillybunny-editor/entity-row.js');
 const { indexBackgroundImages, createBackgroundFolderAdapter, initBackgroundGallery } = await import('../../public/scripts/sillybunny-background-gallery.js');
+const { openActionMenu } = await import('../../public/scripts/sillybunny-action-menu.js');
 const {
     setSearchContextAccessor,
     resetSearchContextAccessor,
@@ -451,6 +452,44 @@ describe('Background gallery Map lookup, lazy adapter avatar, and flat-grid reus
         expect(container.children).toHaveLength(2);
         expect(container.querySelector('[bgfile="alpha.jpg"]')).toBe(initialAlpha);
         expect(createThumbnail).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Background gallery long press', () => {
+    test('a touch long press on a thumbnail opens its menu with the Select item, and starts no selection by itself', async () => {
+        document.body.innerHTML = `
+            <div id="Backgrounds">
+                <div id="bg-header-fixed"><div class="bg-header-row-2"></div></div>
+                <input id="bg-filter" type="search">
+                <select id="bg-sort"><option value="az">A-Z</option></select>
+                <div id="bg_tabs">
+                    <div class="heading-controls"></div>
+                    <div class="bg_tab_panel"><div id="bg_menu_content"></div></div>
+                </div>
+            </div>
+        `;
+        bgImages.length = 0;
+        bgImages.push({ filename: 'alpha.jpg', isAnimated: false, mediaType: 'image' }, { filename: 'beta.jpg', isAnimated: false, mediaType: 'image' });
+        await initBackgroundGallery();
+        const cell = document.querySelector('#bg_menu_content [bgfile="beta.jpg"]');
+        expect(cell.hasAttribute('data-sb-own-long-press')).toBe(true);
+
+        jest.useFakeTimers();
+        openActionMenu.mockClear();
+        const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+        for (const [key, value] of Object.entries({ pointerType: 'touch', pointerId: 7, clientX: 10, clientY: 10 })) Object.defineProperty(down, key, { value });
+        cell.dispatchEvent(down);
+        jest.advanceTimersByTime(600);
+
+        expect(openActionMenu).toHaveBeenCalledTimes(1);
+        const { sections } = openActionMenu.mock.calls[0][0];
+        const labels = sections.flatMap(section => section.items).map(item => item.label);
+        expect(labels[0]).toBe('Select');
+        expect(document.getElementById('Backgrounds').dataset.selectionMode).toBe('false');
+
+        sections[0].items[0].onSelect();
+        expect(document.getElementById('Backgrounds').dataset.selectionMode).toBe('true');
+        expect(cell.querySelector('.sb-selection-check').checked).toBe(true);
     });
 });
 
