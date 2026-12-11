@@ -393,9 +393,32 @@ export function readDrawerTitle(drawer) {
  */
 export function findDrawerTitleElement(toggle) {
     const wrapper = toggle.querySelector(':scope > b, :scope > h3, :scope > h4, :scope > span');
-    const named = wrapper?.matches('b, h3, h4') ? wrapper : (wrapper ?? toggle).querySelector('b, strong, h3, h4');
+    const named = wrapper?.matches('b, h3, h4') ? wrapper : findLeadingNameElement(wrapper ?? toggle);
 
     return named ?? wrapper ?? toggle;
+}
+
+/**
+ * The first bold or heading element of a root, when no text outside a link stands before it and it is not part of a link. A help marker
+ * `<a><b>?</b></a>` and a tag in the middle of a name (`Name <strong>(beta)</strong>`) are not the name.
+ *
+ * @param {HTMLElement} root
+ * @returns {HTMLElement|null}
+ */
+function findLeadingNameElement(root) {
+    const first = [...root.querySelectorAll('b, strong, h3, h4')].find(element => !element.closest('a'));
+    if (!first) {
+        return null;
+    }
+
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node && first.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING; node = texts.nextNode()) {
+        if (node.nodeValue?.trim() && !node.parentElement?.closest('a')) {
+            return null;
+        }
+    }
+
+    return first;
 }
 
 /**

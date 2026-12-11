@@ -148,6 +148,8 @@ describe('Extensions list groups', () => {
             ${wrapped('bare-strong', toggle('<strong>Bare Strong Title</strong>'))}
             ${wrapped('upstream-b', toggle('<b data-i18n="Upstream Title">Upstream Title</b>'))}
             ${wrapped('help-link', toggle('<b>Help Title <a href="#help"><i class="fa-solid fa-circle-question"></i>?</a></b>'))}
+            ${wrapped('link-first', toggle('<span class="summary"><a href="#help"><b>?</b></a><strong>Link First Title</strong><small>a note</small></span>'))}
+            ${wrapped('text-first', toggle('<span class="summary">Text First Title <strong>(beta)</strong></span>'))}
             ${wrapped('font-header', toggle('<div class="flex-container flexFlowColumn"><b><span data-i18n="Font Settings">Font Settings</span></b><small data-i18n="Application font styling.">Application font styling.</small></div>'))}
         </div></div></div></div>`;
 
@@ -159,6 +161,8 @@ describe('Extensions list groups', () => {
             'bare-strong': 'Bare Strong Title',
             'upstream-b': 'Upstream Title',
             'help-link': 'Help Title',
+            'link-first': 'Link First Title',
+            'text-first': 'Text First Title (beta)',
             'font-header': 'Font Settings',
         });
     });
