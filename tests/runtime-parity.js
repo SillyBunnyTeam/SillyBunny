@@ -30,6 +30,20 @@ export function parseParityCliArgs(argv, env = process.env) {
     };
 }
 
+export function formatParityCheckLine(runtime, check) {
+    return check.skipped
+        ? `[runtime-parity:${runtime}] SKIP ${check.title} (${check.skipped})`
+        : `[runtime-parity:${runtime}] PASS ${check.title} (${check.durationMs}ms)`;
+}
+
+export function formatParitySummary(summary) {
+    const skipped = summary.checks.filter(check => check.skipped).length;
+    const counts = skipped > 0
+        ? `${summary.checks.length - skipped} of ${summary.checks.length} parity checks passed, ${skipped} skipped`
+        : `All ${summary.checks.length} parity checks passed`;
+    return `[runtime-parity:${summary.runtime}] ${counts} (boot ${summary.bootDurationMs}ms, total ${summary.totalDurationMs}ms).`;
+}
+
 async function main() {
     const { runtime, logFilePath } = parseParityCliArgs(process.argv.slice(2));
     console.log(`[runtime-parity:${runtime}] Booting real SillyBunny server with isolated temp data root...`);
@@ -38,14 +52,11 @@ async function main() {
         runtime,
         logFilePath,
         onCheckPass: check => {
-            console.log(`[runtime-parity:${runtime}] PASS ${check.title} (${check.durationMs}ms)`);
+            console.log(formatParityCheckLine(runtime, check));
         },
     });
 
-    console.log(
-        `[runtime-parity:${summary.runtime}] All ${summary.checks.length} parity checks passed `
-        + `(boot ${summary.bootDurationMs}ms, total ${summary.totalDurationMs}ms).`,
-    );
+    console.log(formatParitySummary(summary));
 }
 
 function resolveEntryPath(targetPath) {

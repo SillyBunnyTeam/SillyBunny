@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from '@jest/globals';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { parseParityCliArgs } from './runtime-parity.js';
+import { formatParityCheckLine, formatParitySummary, parseParityCliArgs } from './runtime-parity.js';
 import {
     buildCaptionDecodeProbeSpec,
     buildGzipJsonBody,
@@ -318,6 +318,26 @@ describe('runtime parity check time limit', () => {
 
         expect(results.map(result => result.id)).toEqual(['one']);
         expect(passed).toEqual(['one']);
+    });
+
+    test('marks a check that skipped its work as skipped, in the result, the callback, the line and the summary', async () => {
+        const reported = [];
+        const results = await runChecksWithLimit(
+            [
+                { id: 'whole', title: 'Whole', run: async () => {} },
+                { id: 'partial', title: 'Partial', run: async () => ({ skipped: 'probe: no time left' }) },
+            ],
+            { checkTimeoutMs: 1_000, onCheckPass: result => reported.push(result) },
+        );
+
+        expect(results.map(result => result.skipped)).toEqual([undefined, 'probe: no time left']);
+        expect(reported).toEqual(results);
+        expect(formatParityCheckLine('node', results[0])).toMatch(/^\[runtime-parity:node\] PASS Whole \(\d+ms\)$/);
+        expect(formatParityCheckLine('node', results[1])).toBe('[runtime-parity:node] SKIP Partial (probe: no time left)');
+        expect(formatParitySummary({ runtime: 'node', bootDurationMs: 5, totalDurationMs: 9, checks: results }))
+            .toBe('[runtime-parity:node] 1 of 2 parity checks passed, 1 skipped (boot 5ms, total 9ms).');
+        expect(formatParitySummary({ runtime: 'bun', bootDurationMs: 5, totalDurationMs: 9, checks: [results[0]] }))
+            .toBe('[runtime-parity:bun] All 1 parity checks passed (boot 5ms, total 9ms).');
     });
 
     test('keeps the original error of a check that fails inside the limit', async () => {
