@@ -540,8 +540,10 @@ function findActivatableInteractable(element) {
 
 // SillyBunny: a native button, link or summary clicks itself on Enter, so the synthetic click skips them.
 const NATIVE_ENTER_SELECTOR = 'button, summary, a[href], input:is([type="button"], [type="submit"], [type="reset"], [type="image"])';
+// SillyBunny: a field that types: Space gives it a space and Enter a newline or a submit, so the layer leaves both keys to it.
+const FIELD_SELECTOR = 'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]), :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) *';
 // SillyBunny: Space belongs to the browser on every native control and in every field that types: a checkbox toggles, a field gets a space.
-const SPACE_OWN_SELECTOR = `${NATIVE_ENTER_SELECTOR}, input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]), :is([contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]) *`;
+const SPACE_OWN_SELECTOR = `${NATIVE_ENTER_SELECTOR}, ${FIELD_SELECTOR}`;
 
 /** SillyBunny: the interactable whose Space press waits for its release, as a native button clicks on release. */
 let spacePress = null;
@@ -589,7 +591,7 @@ function handleGlobalKeyDown(event) {
             target.click();
             // SillyBunny: the click can move the focus (Select and Bulk Edit start a mode that focuses its Cancel button), and the
             // default action of this Enter would then click the button that took the focus. A form control keeps its own Enter.
-            if (!event.target.matches('input, select, textarea'))
+            if (!event.target.matches(FIELD_SELECTOR))
                 event.preventDefault();
         }
     }
