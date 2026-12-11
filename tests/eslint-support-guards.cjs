@@ -51,11 +51,11 @@ const SUPPORT_MODULE_GUARDS = [
 module.exports = {
     overrides: [
         {
-            // The guards apply to every file of tests/ except the upstream specs, the modules that own the forms, the proof
+            // The guards apply to every file of tests/ except the upstream specs, the modules that own the forms (support/app/), the proof
             // of the modules, the fixture that shows a write skipping the stubs, the server prime, and the Jest files.
             files: ['**/*.js'],
             excludedFiles: [
-                'frontend/**', 'support/**', 'support-modules.e2e.js', 'fixtures/write-escape/**', 'e2e-servers-prime.js',
+                'frontend/**', 'support/app/**', 'support/engines.js', 'support-modules.e2e.js', 'fixtures/write-escape/**', 'e2e-servers-prime.js',
                 'unit/**', 'util/**', '**/*.test.js', 'node_modules/**',
             ],
             rules: {

@@ -292,8 +292,8 @@ describe('runtime parity check time limit', () => {
 
 describe('imports of the parity files', () => {
     // run-bun-checks and run-node-checks do not install tests/, so any import of a package fails both runtime jobs.
-    const PARITY_FILES = ['runtime-parity.js', 'util/runtime-parity-harness.js'];
-    const parityPath = file => fileURLToPath(new URL(`./${file}`, import.meta.url));
+    const PARITY_FILES = ['./runtime-parity.js', './util/runtime-parity-harness.js'];
+    const parityPath = file => fileURLToPath(new URL(file, import.meta.url));
 
     function specifiersOf(file) {
         const source = fs.readFileSync(parityPath(file), 'utf8');
