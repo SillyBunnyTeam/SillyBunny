@@ -14,8 +14,9 @@
  * Every function takes the request's `user` (`{ profile: { handle }, directories }`), checks its ids against fixed
  * patterns before they reach a path, and throws a `ConversationStoreError` that carries a `code`. Metadata files are
  * written atomically under a lock; chat files are written by `trySaveChat()`, so that a save gets the same lock, stale
- * tab check, shrink guard, backups, recovery snapshot and atomic write as a roleplay chat save. All of it is
- * synchronous apart from `saveChat()`, because the locks are held for the length of one call.
+ * tab check, shrink guard, backups, recovery snapshot and atomic write as a roleplay chat save. The metadata
+ * functions are synchronous, because their locks are held for the length of one call. The functions that write or
+ * remove a chat file wait for the chat file lock instead: `saveChat()`, `createChatFromMessages()` and `deleteChat()`.
  *
  * A chat file is written before the metadata that lists it, and a chat is unlisted before its file is removed, so
  * that a crash leaves a stray file and never a listed chat without one.
@@ -893,25 +894,47 @@ export async function deleteChat(user, conversationId, chatId) {
         writeJson(guard(() => getConversationJsonPath(user.directories, conversationId)), unlisted);
         return unlisted;
     });
-    // The folder lock is released before the chat file lock is awaited: a lock that is held across an await blocks every synchronous section that needs it.
+    // The folder lock is released before the chat file lock is awaited: a sync lock held across an await makes every other synchronous section on the same folder fail at once with ELOCKED.
     await removeChatFile(user, conversationId, chatId);
     return next;
 }
 
 async function removeChatFile(user, conversationId, chatId) {
     const filePath = guard(() => getChatFilePath(user.directories, conversationId, chatId));
-    forgetChatRecoveryState(user, conversationId, chatId);
     // The chat is already unlisted, so file removal is best-effort while index and recovery cleanup still run.
+    let listedAgain = false;
     try {
-        await withChatFileLockAsync(filePath, () => fs.rmSync(filePath, { force: true }), { createDirectory: false });
+        await withChatFileLockAsync(filePath, () => {
+            // createChat() takes no chat file lock, so the same id can be listed and written again while this delete waits; that file belongs to the new chat.
+            listedAgain = isChatListed(user, conversationId, chatId);
+            if (!listedAgain) {
+                forgetChatRecoveryState(user, conversationId, chatId);
+                fs.rmSync(filePath, { force: true });
+            }
+        }, { createDirectory: false });
     } catch (error) {
         // A conversation folder that went meanwhile took the file and its lock folder with it.
         if (error?.code !== 'ENOENT') {
             console.error(`Could not remove the file of deleted chat "${chatId}" of conversation ${conversationId}.`, error);
         }
     }
+    if (listedAgain) {
+        return;
+    }
     runBestEffort(() => conversationIndex.delete(filePath), `Could not drop the index row of deleted chat "${chatId}" of conversation ${conversationId}.`);
     clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
+}
+
+/** Whether the conversation lists the chat; a conversation that is gone lists nothing. */
+function isChatListed(user, conversationId, chatId) {
+    try {
+        return readConversation(user, conversationId).chats.some(chat => chat.id === chatId);
+    } catch (error) {
+        if (error instanceof ConversationStoreError && error.code === 'not_found') {
+            return false;
+        }
+        throw error;
+    }
 }
 
 /**

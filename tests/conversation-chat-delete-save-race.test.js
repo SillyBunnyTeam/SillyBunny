@@ -116,6 +116,23 @@ describe('a delete of a chat while a save of it holds the chat file lock', () =>
     });
 });
 
+describe('a delete of a chat while the same chat id is created again', () => {
+    test('keeps the file that the second creation wrote', async () => {
+        // A listed chat whose file is gone leaves the id free for createChat() while the delete waits for the lock.
+        fs.rmSync(chatFile('second'));
+        const release = await realLock.acquireChatFileLockAsync(chatFile('second'));
+        const deleting = outcomeOf(startAsync(() => deleteChat(user, conversationId, 'second')));
+
+        createChat(user, conversationId, { id: 'second', name: 'Again', createdAt: 300 });
+        await release();
+
+        expect(await deleting).toBeNull();
+        expect(fs.existsSync(chatFile('second'))).toBe(true);
+        expect(readConversation(user, conversationId).chats.map(item => item.id)).toEqual(['main', 'second']);
+        expect(loadChat(user, conversationId, 'second')).toHaveLength(1);
+    });
+});
+
 describe('trySaveChat with a check that runs under the lock', () => {
     test('writes nothing when the check throws, and releases the lock', async () => {
         const filePath = chatFile('second');
