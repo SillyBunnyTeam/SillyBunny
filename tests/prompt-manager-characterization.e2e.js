@@ -1298,6 +1298,18 @@ test.describe('Prompt editor mobile interaction', () => {
         await expect(page.locator('.sb-selection-title')).toHaveText('1 selected');
     });
 
+    test('the property sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
+        await installFixture(page);
+        const ui = promptEditorDriver(page);
+        await ui.open();
+        await ui.openEditor('sbFixtureInChat');
+        await page.locator('.sb-prompt-detail').getByRole('button', { name: /^Prompt Properties:/ }).click();
+        const sheet = page.getByRole('dialog', { name: 'Prompt Properties', exact: true });
+        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+        await page.keyboard.press('Tab');
+        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    });
+
     test('property sheet saves role and injection settings and returns to a scrollable list', async ({ page }) => {
         const store = await installFixture(page);
         const ui = promptEditorDriver(page);

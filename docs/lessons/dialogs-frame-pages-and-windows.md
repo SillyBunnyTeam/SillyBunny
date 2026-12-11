@@ -73,3 +73,9 @@
 - **Rule:** A button that is disabled while its action runs hands the focus to the page body, which the dialog then records as its opener. `holdChatButton()` in `sillybunny-tabs.js` focuses the button again when the action ends and nothing else holds the focus.
 - **Why:** The dialog closes with the focus on the body, so a keyboard user starts again from the top of the page.
 - **Guard:** `tests/sillybunny-overlays.e2e.js` (the Mass Delete Chats Window), `tests/shell-lazy-guards.test.js` (the button takes the focus again, and does not take one it did not hold)
+
+## Moving a node that holds the focus
+
+- **Rule:** `replaceWith()`, `remove()` and `append()` into another parent blur a focused node. Code that moves a focused title or button focuses it again afterwards; use `dialog.adoptTitle()` for a title.
+- **Why:** The focus falls to the page, and a keyboard user tabs through the page behind the dialog. The chat actions sheet did it twice.
+- **Guard:** `tests/unit/sillybunny-dialog.test.js` (`adoptTitle …`), `tests/sillybunny-mobile-overlays.e2e.js` (the chat actions sheet), `tests/persona-editor.e2e.js` (the property sheet)

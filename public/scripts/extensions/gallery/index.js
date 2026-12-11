@@ -320,7 +320,7 @@ async function initGallery(items, url) {
  *
  * @returns {Promise<void>} - Promise representing the completion of the gallery display process.
  */
-async function showCharGallery(deleteModeState = false) {
+async function showCharGallery(deleteModeState = false, { focus = false } = {}) {
     // Load necessary files if it's the first time calling the function
     if (firstTime) {
         await loadFileToDocument(
@@ -348,6 +348,8 @@ async function showCharGallery(deleteModeState = false) {
         await makeMovable(url);
         await delay(100);
         await initGallery(items, url);
+        // SillyBunny: opening the gallery by the user's own action moves the focus into it, as a side panel does; a slash command, a sort or a refresh does not.
+        if (focus) globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(document.getElementById('gallery'), { prefer: '.nGY2GThumbnail' });
     } catch (err) {
         console.error(err);
     }
@@ -710,6 +712,9 @@ function makeDragImg(id, url) {
         loadMovingUIState();
         dragElement(elmntName);
 
+        // SillyBunny: opening a picture moves the focus into it, as opening the gallery does.
+        globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(appendedElement);
+
         // Prevent dragging the image
         $(`#${uniqueId} img`).on('dragstart', (e) => {
             console.log('saw drag on avatar!');
@@ -829,7 +834,7 @@ function addGalleryWandButton() {
     showGalleryButton.appendChild(showGalleryIcon);
     showGalleryButton.appendChild(showGalleryText);
     showGalleryButton.addEventListener('click', () => {
-        showCharGallery();
+        showCharGallery(false, { focus: true });
     });
     showGalleryContainer.appendChild(showGalleryButton);
 }
@@ -855,7 +860,7 @@ export async function init() {
     });
     eventSource.on(event_types.CHARACTER_MANAGEMENT_DROPDOWN, (selectedOptionId) => {
         if (selectedOptionId === 'show_char_gallery') {
-            showCharGallery();
+            showCharGallery(false, { focus: true });
         }
     });
 

@@ -7865,3 +7865,12 @@ input::placeholder {
         min-height: 44px;
     }
 }
+
+/* The remove control of a tag chip is a button; this takes the browser's button chrome off it where no surface rule styles it. */
+.tag button.tag_remove {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+}

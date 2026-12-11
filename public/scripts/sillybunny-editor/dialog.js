@@ -546,7 +546,7 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     const header = element('header', 'sb-dialog__header');
     const start = element('div', 'sb-dialog__header-start');
     const titles = element('div', 'sb-dialog__titles');
-    const titleNode = element('h2', 'sb-dialog__title', title);
+    let titleNode = element('h2', 'sb-dialog__title', title);
     titleNode.id = uid('sb-dialog-title');
     const subtitleNode = element('span', 'sb-dialog__subtitle', subtitle);
     subtitleNode.hidden = !subtitle;
@@ -686,9 +686,19 @@ function createPage({ title, subtitle = '', content = null, search = null, menu 
     const unbindHeaderLayout = bindHeaderLayout(header);
 
     return {
-        page, header, titleNode, body, bottomBar, status, buttons, menuButton, closeButton, searchToggle,
+        page, header, body, bottomBar, status, buttons, menuButton, closeButton, searchToggle,
+        get titleNode() { return titleNode; },
         search: searchControl, searchInput,
         setTitle(text) { titleNode.textContent = text; },
+        adoptTitle(node) {
+            // The caller's heading may be what `initialFocus` just focused, and moving a focused node blurs it.
+            const hadFocus = document.activeElement === node;
+            titleNode.replaceWith(node);
+            node.classList.add('sb-dialog__title');
+            node.id ||= uid('sb-dialog-title');
+            titleNode = node;
+            if (hadFocus) node.focus({ preventScroll: true });
+        },
         setSubtitle(text) {
             subtitleNode.textContent = text;
             subtitleNode.hidden = !text;
@@ -1348,6 +1358,12 @@ export function openDialog({
             searchInput: view.searchInput,
             searchToggle: view.searchToggle,
             setTitle: view.setTitle,
+            // The page is named by its adopted heading, and so is the dialog while the page is on top.
+            adoptTitle(node) {
+                view.adoptTitle(node);
+                this.titleNode = node;
+                if (topPage()?.view === view) host.setAttribute('aria-labelledby', node.id);
+            },
             setSubtitle: view.setSubtitle,
             setResponseEnabled: view.setResponseEnabled,
         };

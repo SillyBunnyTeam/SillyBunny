@@ -126,6 +126,8 @@ export class ButtonUi {
                             this.settings.isPopout = true;
                             this.refresh();
                             this.settings.save();
+                            // SillyBunny: opening the popout moves the focus into it, as a side panel does.
+                            globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(document.getElementById('qr--popout'));
                         });
                         root.append(popout);
                     }

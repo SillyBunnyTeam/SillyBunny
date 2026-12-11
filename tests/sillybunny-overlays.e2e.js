@@ -701,6 +701,29 @@ inEngines(() => {
                 await expect(frame).toHaveCount(0);
                 await expect(page.locator('#bulk_tag_popup')).toHaveCount(0);
             });
+
+            test('a tag chip of the bulk editor is no button of its own, and its remove control is a Tab stop that Enter presses', async ({ page }) => {
+                const { settingsSaves } = await prepareCharacterList(page);
+                const list = page.locator('.sb-character-list[data-mounted="true"]');
+                await list.locator('.sb-character-list__header [data-action-id="more"]').click();
+                await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
+                await list.locator('.character_select .ch_name').click();
+                await list.locator('.sb-selection-action[data-action-id="tag"]').click();
+                const frame = page.locator('.sb-dialog-host[data-tier="dialog"]:has(.sb-bulk-tag-dialog)');
+                const chip = frame.locator('#bulkTagList .tag[id="qa-overlay-tag"]');
+                await expect(chip).toBeVisible();
+                await expect(chip).not.toHaveAttribute('role', 'button');
+                const remove = chip.locator('.tag_remove');
+                await expect(remove).toHaveJSProperty('tagName', 'BUTTON');
+                await expect(chip.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(1);
+                await frame.locator('.tag_controls .tags_view').focus();
+                await page.keyboard.press('Tab');
+                await expect(remove).toBeFocused();
+                await page.keyboard.press('Enter');
+                await expect(chip).toHaveCount(0);
+                await expect.poll(() => settingsSaves.some(payload => (payload.tag_map?.['qa-overlay-character.png'] ?? []).length === 0)).toBe(true);
+                await frame.locator('.sb-dialog__close').click();
+            });
         });
     }
 

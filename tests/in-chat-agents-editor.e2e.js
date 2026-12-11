@@ -806,6 +806,16 @@ for (const width of [1440, 768, 390, 360]) {
     );
 }
 
+test('390px the Agent Properties sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page, baseURL }) => {
+    const editor = await setup(page, baseURL, 390);
+    await editor.open('pre');
+    await openAgentProperties(editor.detail);
+    const sheet = page.locator('.sb-dialog.ica-agent-properties-dialog');
+    await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+});
+
 for (const width of [1440, 390]) {
     test(`${width}px open Category menu is the shared action menu with a radio per category and a keyboard path`, async ({ page, baseURL }) => {
         const editor = await setup(page, baseURL, width);

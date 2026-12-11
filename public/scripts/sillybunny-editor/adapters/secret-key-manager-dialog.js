@@ -247,6 +247,10 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
             }
         }
         if (copyIdEl instanceof HTMLElement) {
+            // The keyboard layer gives an `interactable` its Tab stop, Enter and Space. The row menu has the same action, but the ID is the control in the row.
+            copyIdEl.classList.add('interactable');
+            copyIdEl.setAttribute('role', 'button');
+            copyIdEl.setAttribute('aria-label', `${getTooltipText(copyIdEl) || t`Copy ID`}: ${copyIdEl.textContent.trim()}`);
             copyIdEl.addEventListener('click', event => event.stopPropagation());
             subtitleNodes.push(copyIdEl);
         }
