@@ -23,7 +23,7 @@ export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
 ]);

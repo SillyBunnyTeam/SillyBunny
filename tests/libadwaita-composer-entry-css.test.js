@@ -21,8 +21,8 @@ describe('libadwaita composer entry css', () => {
 
     test('uses composer tokens in roleplay send_textarea', () => {
         expect(themeCss).toMatch(/#send_textarea\s*\{[^}]*background:\s*var\(--sb-composer-input-bg\);/);
-        expect(themeCss).toMatch(/#send_form:focus-within #send_textarea\s*\{[^}]*border-color:\s*var\(--sb-composer-focus-border\);/);
-        expect(themeCss).toMatch(/#send_form:focus-within #send_textarea\s*\{[^}]*box-shadow:\s*var\(--sb-composer-focus-ring\);/);
+        expect(themeCss).toMatch(/#send_form #send_textarea:focus\s*\{[^}]*border-color:\s*var\(--sb-composer-focus-border\);/);
+        expect(themeCss).toMatch(/#send_form #send_textarea:focus\s*\{[^}]*box-shadow:\s*var\(--sb-composer-focus-ring\);/);
     });
 
     test('roleplay send_textarea has transparent border at rest', () => {
@@ -54,8 +54,8 @@ describe('libadwaita composer entry css', () => {
 
     test('uses composer tokens in mobile send_textarea', () => {
         expect(mobileCss).toMatch(/#send_textarea\s*\{[^}]*background:\s*var\(--sb-composer-input-bg\)\s*!important;/);
-        expect(mobileCss).toMatch(/#send_form:focus-within #send_textarea\s*\{[^}]*border-color:\s*var\(--sb-composer-focus-border\)\s*!important;/);
-        expect(mobileCss).toMatch(/#send_form:focus-within #send_textarea\s*\{[^}]*box-shadow:\s*var\(--sb-composer-focus-ring\)\s*!important;/);
+        expect(mobileCss).toMatch(/#send_form #send_textarea:focus\s*\{[^}]*border-color:\s*var\(--sb-composer-focus-border\)\s*!important;/);
+        expect(mobileCss).toMatch(/#send_form #send_textarea:focus\s*\{[^}]*box-shadow:\s*var\(--sb-composer-focus-ring\)\s*!important;/);
     });
 
     test('Conversation message edit textarea uses composer tokens', () => {

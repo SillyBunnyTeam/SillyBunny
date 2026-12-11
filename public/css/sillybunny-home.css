@@ -649,6 +649,8 @@
 
 .sbHomeCardOpen:focus-visible {
     outline: 2px solid transparent;
+    /* The card draws the ring (`.sbHomeCard:has(…)` above); a second one on the button laid over it would double it. */
+    box-shadow: none;
 }
 
 .sbHomeCardArt {
@@ -1006,6 +1008,7 @@
 
 .welcomeRecent .recentChatOpen:focus-visible {
     outline: 2px solid transparent;
+    box-shadow: none;
 }
 
 .welcomeRecent .recentChat:has(.recentChatOpen:focus-visible) {

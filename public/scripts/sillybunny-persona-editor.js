@@ -29,8 +29,10 @@ import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
-    { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
+    { href: 'css/sillybunny-persona-detail.css?v=20261211k7b', id: 'deferred-persona-detail-css' },
 ];
+/** Every sheet that the Persona editor loads, in the order it loads them. */
+export const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
 const DEFAULT_BATCH_SIZE = 50;
 const mountedEditors = new WeakMap();
 const itemKey = item => item.kind === 'persona' ? entityKey('persona', item.avatarId) : item.kind;
@@ -107,7 +109,7 @@ function menuItem(label, glyph, action, danger = false, disabled = false) {
  * @param {{ href: string, id: string }[]} [stylesheets]
  * @returns {Promise<void>}
  */
-export async function loadPersonaEditorStyles(stylesheets = [LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]) {
+export async function loadPersonaEditorStyles(stylesheets = PERSONA_EDITOR_STYLESHEETS) {
     const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
     if (!loader) return;
     await Promise.all(stylesheets.map(async ({ href, id }) => {

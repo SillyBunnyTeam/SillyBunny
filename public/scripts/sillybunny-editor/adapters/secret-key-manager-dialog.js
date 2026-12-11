@@ -10,7 +10,7 @@ import { getTooltipText } from '../tooltip-text.js';
 
 const DEFERRED_SHEETS = Object.freeze([
     { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-secrets-manager.css?v=20261201a', id: 'sillybunny-secrets-manager-css' },
 ]);
 

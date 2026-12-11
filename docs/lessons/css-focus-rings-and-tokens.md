@@ -26,6 +26,12 @@
 - **Why:** A bare input takes the shell's focus border and ring, so a second ring appears inside the wrapper's.
 - **Guard:** partial: `tests/sillybunny-settings-consistency.e2e.js` (`an entry row on a settings page draws one ring round the row, none on its text, and no fill`), `tests/settings-style-guards.e2e.js` (the sidebar search entry)
 
+## A ring on a control and on the wrapper that holds it
+
+- **Rule:** One ring per stop. A reset with `box-shadow: none` under an id (`#sb-settings-page .sb-persona-entry .menu_button`) beats the focus rule: repeat the focus rule with that id. A wrapper that rings (`:has(...:focus-visible)`) names the one control that sets it off, and that control draws none.
+- **Why:** The reset hides a button's ring, and a wrapper that rings for any focused child draws a second one.
+- **Guard:** partial: `tests/focus-ring-composer.e2e.js`, `tests/focus-ring-one-per-stop.e2e.js`, `tests/audit/focus-ring-one-per-stop.e2e.js` (the listed controls only; the audit spec runs with the audit config, not in CI, and holds the editors and lists)
+
 ## Focus rule beside a reset with a long `:not()` chain
 
 - **Rule:** A `:focus-visible` rule for a control whose reset has a long `:not()` chain carries the same chain. `.sb-header-icon-button` in `sillybunny-editor-shell.css` does this.

@@ -48,7 +48,7 @@
             };
         }
     </script>
-    <link rel="preload" as="style" href="style.css?v=20261206a">
+    <link rel="preload" as="style" href="style.css?v=20261211k7">
     <!-- SillyBunny: preload lib.js alongside script.js so the vendor bundle fetches in wave 0 instead of waiting on script.js parse. -->
     <link rel="modulepreload" href="lib.js">
     <link rel="modulepreload" href="script.js">
@@ -78,7 +78,7 @@
     <link rel="apple-touch-icon" sizes="114x114" href="img/apple-icon-114x114.png" />
     <link rel="apple-touch-icon" sizes="144x144" href="img/apple-icon-144x144.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="img/apple-icon-180x180.png" />
-    <link rel="stylesheet" type="text/css" href="style.css?v=20261206a">
+    <link rel="stylesheet" type="text/css" href="style.css?v=20261211k7">
     <!-- SillyBunny: the key tracks fork edits to this sheet, which the service worker caches by the full URL. -->
     <link rel="stylesheet" type="text/css" href="css/st-tailwind.css?v=20261120a">
     <link rel="stylesheet" type="text/css" href="css/toggle-dependent.css?v=20261118zu">
@@ -86,18 +86,18 @@
     <!-- SillyBunny: this cache key tracks fork edits to the mobile stylesheet. -->
     <link rel="stylesheet" type="text/css" href="css/mobile-styles.css?v=20261118zze" media="(max-width: 768px)">
     <!-- SillyBunny: shell stylesheet cache keys track fork CSS changes without changing upstream asset URLs. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=20261211b">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=20261211m">
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=20261206a" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=20261208a">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=20261211k7">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-entity-list.css?v=20261118zza" data-sb-media="all">
     <!-- SillyBunny: the Characters/Groups list activates this deferred stylesheet on first mount. Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=20261206a" data-sb-media="all">
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261130c" media="(max-width: 768px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261211k7" media="(max-width: 768px)">
     <!-- SillyBunny: gate mobile bottom-bar navigation styles to BOTTOM_BAR_COMPACT_QUERY so desktop skips blocking download while landscape phones stay styled. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=20261201a" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=20261211k7" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
     <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=20261201a">
     <!-- SillyBunny: the editor chrome sheet is deferred, so it stays out of the blocking-CSS budget. The editors, the lists and the windows that use it load it through loadListEditorStyles() and wait for it before they show; the character and group editors are held hidden until it applies (holdEditorsUntilStyled() in sillybunny-editor/list-shell.js). Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-editor.css?v=20261206a" data-sb-media="all">
