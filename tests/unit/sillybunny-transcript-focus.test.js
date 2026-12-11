@@ -215,6 +215,24 @@ describe('bindTranscriptFocus', () => {
         expect(document.activeElement).toBe(field);
     });
 
+    test('Escape is left to the zoomed avatar while it is open: it takes no focus, and it closes on that key', () => {
+        const container = build(2, { withLink: 1 });
+        bind(container);
+        const message = messages(container)[1];
+        const link = message.querySelector('a');
+        link.focus();
+        document.body.insertAdjacentHTML('beforeend', '<div class="zoomed_avatar" forChar="Seraphina"></div>');
+
+        const open = press(link, 'Escape');
+        expect(open.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(link);
+
+        document.querySelector('.zoomed_avatar').remove();
+        const closed = press(link, 'Escape');
+        expect(closed.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(message);
+    });
+
     test('opens and closes the reasoning on Right and Left, and keeps those keys from the swipe handler', () => {
         const container = build(2);
         const first = messages(container)[0];

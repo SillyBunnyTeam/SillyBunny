@@ -442,6 +442,7 @@ export function transcriptCurrent(container) {
 }
 
 const isShown = element => element.isConnected && isRendered(element);
+const hasOpenAvatarWindow = () => Array.from(document.querySelectorAll('.zoomed_avatar[forChar]')).some(isShown);
 /** A key that makes text: a character other than Space, or the start of an input method's composition (keyCode 229). */
 const isTypingKey = event => event.keyCode === 229 || (event.key.length === 1 && event.key !== ' ');
 const typesText = element => element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea, input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), select'));
@@ -792,8 +793,9 @@ export function bindTranscriptFocus(container, {
         if (!item) return;
 
         if (target !== item) {
-            // Up one level: from a control inside a message to the message.
-            if (event.key === 'Escape' && !typesText(target) && !event.altKey && !event.ctrlKey && !isEditing(item)) {
+            // Up one level: from a control inside a message to the message. A window that was opened from the message takes no
+            // focus, so Escape is its close key first: the zoomed avatar opened from the message's own avatar.
+            if (event.key === 'Escape' && !typesText(target) && !event.altKey && !event.ctrlKey && !isEditing(item) && !hasOpenAvatarWindow()) {
                 event.preventDefault();
                 item.focus({ preventScroll: true });
             }
