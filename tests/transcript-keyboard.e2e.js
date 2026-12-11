@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FIXTURE_CHAT, FORMS, VIEWPORTS, focusTranscriptFromComposer, focusedPlace, walkTabStops } from './helpers/transcript.js';
 import { inEngines } from './support/engines.js';
@@ -24,6 +25,28 @@ const AVATARS = { roleplay: '.avatar', conversation: '.sb-conversation-message-a
 const AVATAR_ITEMS_FOR_USER = { roleplay: 1, conversation: 0 };
 
 const placeOf = page => focusedPlace(page);
+
+/** Whether the focus is on a control inside a message of the form, not on the message itself. */
+const onControlInMessage = (page, form) => page.evaluate(selector => Boolean(document.activeElement?.closest(selector)) && document.activeElement.getAttribute('role') !== 'article', form.item);
+
+/**
+ * Puts the focus on a control of the current message, as a click on it does, and does not press Escape, so that a surface that is
+ * open stays open. A phone's side panel is a sheet that Shift+Tab walks into first, so the keyboard cannot reach the message there.
+ * @returns {Promise<string>} The place of the message that holds the control, as `aria-posinset` has it
+ */
+async function focusControlInMessage(page, form) {
+    const held = await page.evaluate((selector) => {
+        const item = document.querySelector(`${selector}[tabindex="0"]`);
+        // The first control that takes the focus: some are drawn and still refuse it, such as the swipe arrows of a message with one swipe.
+        const taken = [...item.querySelectorAll('a[href], button, summary, [tabindex="0"]')].some((node) => {
+            node.focus();
+            return document.activeElement === node;
+        });
+        return taken ? item.getAttribute('aria-posinset') : null;
+    }, form.item);
+    expect(held, 'the focus is on a control inside the current message').not.toBeNull();
+    return held;
+}
 
 inEngines(() => {
     for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
@@ -290,6 +313,32 @@ inEngines(() => {
                     expect(await placeOf(page)).toBe(7);
                 });
 
+                test('Escape closes the Quick Reply popout that is open while focus is on a control in a message, and focus stays there', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    // The popout that a saved setting opens takes no focus, which is the case the transcript must leave to Escape.
+                    await page.evaluate(async () => {
+                        const api = window.quickReplyApi;
+                        api.settings.isEnabled = true;
+                        await api.createSet('Escape set');
+                        api.createQuickReply('Escape set', 'First reply', { message: 'one' });
+                        api.addGlobalSet('Escape set');
+                        api.settings.isPopout = true;
+                        api.settings.save();
+                    });
+                    const popout = page.locator('#qr--popout');
+                    await expect(popout).toBeVisible();
+
+                    const held = await focusControlInMessage(page, form);
+                    await page.keyboard.press('Escape');
+                    await expect(popout).toHaveCount(0);
+                    expect(await onControlInMessage(page, form), 'the focus is still on the control in the message').toBe(true);
+                    expect(await placeOf(page)).toBe(0);
+
+                    await page.keyboard.press('Escape');
+                    expect(String(await placeOf(page))).toBe(held);
+                });
+
                 test('a capital letter and a question mark start the message as a small letter does', async ({ page, baseURL }) => {
                     test.setTimeout(120_000);
                     await form.open(page, baseURL);
@@ -304,6 +353,29 @@ inEngines(() => {
             });
         }
 
+        // Author's Note opens from the options menu of the roleplay composer; Conversation mode has no button for it.
+        test.describe(`roleplay side panel at ${viewportName} width`, () => {
+            test.use(viewport);
+
+            test('Escape closes a docked side panel that is open while focus is on a control in a message, and focus stays there', async ({ page, baseURL }) => {
+                test.setTimeout(120_000);
+                await FORMS.roleplay.open(page, baseURL);
+                await page.locator('#options_button').click();
+                await page.locator('#option_toggle_AN').click();
+                const panel = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
+                await expect(panel).toBeVisible();
+
+                const held = await focusControlInMessage(page, FORMS.roleplay);
+                await page.keyboard.press('Escape');
+                await expect(panel).toBeHidden();
+                expect(await onControlInMessage(page, FORMS.roleplay), 'the focus is still on the control in the message').toBe(true);
+                expect(await placeOf(page)).toBe(0);
+
+                await page.keyboard.press('Escape');
+                expect(String(await placeOf(page))).toBe(held);
+            });
+        });
+
         test.describe(`roleplay avatars at ${viewportName} width`, () => {
             test.use(viewport);
 
@@ -317,4 +389,69 @@ inEngines(() => {
             });
         });
     }
+
+    test.describe('roleplay with the Visual Novel stage on screen', () => {
+        // Visual Novel is a display mode of a group chat on a window wide enough for sprites; a phone never shows it.
+        test.use(VIEWPORTS.desktop);
+
+        test('the stage is no surface that Escape closes, so Escape on a control in a message goes up to the message', async ({ page, baseURL }) => {
+            test.setTimeout(120_000);
+            const form = FORMS.roleplay;
+            await form.open(page, baseURL);
+            const chatLines = [{ chat_metadata: { tainted: true } }, ...FIXTURE_CHAT.map((item, index) => ({
+                name: item.who === 'user' ? 'Tester' : 'Seraphina',
+                original_avatar: item.who === 'user' ? undefined : 'default_Seraphina.png',
+                is_user: item.who === 'user',
+                is_system: false,
+                send_date: new Date(Date.UTC(2026, 8, 30, 12, index)).toISOString(),
+                mes: item.mes,
+                extra: {},
+            }))];
+            await page.route('**/api/chats/group/info', route => route.fulfill({ json: {} }));
+            await page.route('**/api/chats/group/get', route => route.fulfill({ json: chatLines }));
+            await page.route('**/api/chats/group/save', route => route.fulfill({ json: {} }));
+            await page.route(/\/api\/sprites\/get(?:\?.*)?$/, route => route.fulfill({ json: [{ label: 'caring', path: '/escape-vn-sprite.png' }] }));
+            await page.route('**/escape-vn-sprite.png', route => route.fulfill({ contentType: 'image/png', body: readFileSync(new URL('../default/content/Seraphina/caring.png', import.meta.url)) }));
+
+            const speaker = await page.evaluate(async () => {
+                const context = window.SillyTavern.getContext();
+                const character = context.characters[context.characterId];
+                context.extensionSettings.expressions.api = 'none';
+                context.extensionSettings.expressions.fallback_expression = 'caring';
+                const groupChats = await import('/scripts/group-chats.js');
+                const group = {
+                    id: 'escape-vn-group',
+                    name: 'Escape Visual Novel group',
+                    members: [character.avatar],
+                    disabled_members: [],
+                    member_models: {},
+                    avatar_url: '',
+                    chat_id: 'escape-vn-chat',
+                    chats: ['escape-vn-chat'],
+                    activation_strategy: 0,
+                    generation_mode: 0,
+                    allow_self_responses: false,
+                    hideMutedSprites: false,
+                };
+                groupChats.groups.push(group);
+                const toggle = document.getElementById('waifuMode');
+                toggle.checked = true;
+                toggle.dispatchEvent(new Event('change', { bubbles: true }));
+                if (!await groupChats.openGroupById(group.id, { switchMenu: false })) throw new Error('The Visual Novel group could not be opened.');
+                return character.name;
+            });
+            await expect(page.locator('body')).toHaveClass(/waifuMode/);
+            await page.evaluate(async name => (await import('/scripts/extensions/expressions/index.js')).sendExpressionCall(name, 'caring'), speaker);
+            const sprite = page.locator('#visual-novel-wrapper .expression-holder:not(.hidden)');
+            await expect(sprite).toBeVisible();
+            await expect(page.locator(`${form.item}[tabindex="0"]`)).toHaveCount(1);
+
+            const held = await focusControlInMessage(page, form);
+            // The stage has no close control and nothing hides it on a key, so it must not hold the key back from the message.
+            expect(await page.evaluate(() => window.SillyBunnySidePanels.hasEscapeSurface()), 'the stage is no Escape surface').toBe(false);
+            await page.keyboard.press('Escape');
+            expect(String(await placeOf(page))).toBe(held);
+            await expect(sprite).toBeVisible();
+        });
+    });
 });
