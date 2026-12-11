@@ -1235,6 +1235,32 @@ inEngines(() => {
         await expect(page.getByRole('group', { name: 'Saved Views' }).getByRole('menuitemradio')).toHaveText(['Current View', 'Mine']);
     });
 
+    for (const [name, viewport] of [['a desktop', WIDE], ['a phone', PHONE]]) {
+        test(`on ${name} the arrow keys move between the name field and Create of the Save Current View popover`, async ({ page }) => {
+            await bootArchive(page, viewport, { fixture: small(['view-chat'], { organization: emptyOrganization() }) });
+            await openArchive(page);
+            await showList(page);
+            await openMenu(page);
+            await page.getByRole('menuitem', { name: 'Save Current View…' }).click();
+            const field = page.getByRole('textbox', { name: 'View Name' });
+            const create = page.getByRole('button', { name: 'Create' });
+            await expect(field).toBeVisible();
+            await field.focus();
+
+            // A one-line field keeps Home and End for its caret and leaves Up and Down.
+            await page.keyboard.press('ArrowDown');
+            await expect(create).toBeFocused();
+            await page.keyboard.press('ArrowDown');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('ArrowUp');
+            await expect(create).toBeFocused();
+            await page.keyboard.press('Home');
+            await expect(field).toBeFocused();
+            await page.keyboard.press('End');
+            await expect(field).toBeFocused();
+        });
+    }
+
     test('the sidebar and the list follow the arrow, Home, End and Enter keys', async ({ page }) => {
         await bootArchive(page, WIDE, { fixture: bigFixture() });
         await openArchive(page);
