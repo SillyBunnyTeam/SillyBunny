@@ -595,6 +595,8 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
         ],
         [
             { action: 'copy-message', icon: 'fa-copy', label: 'Copy Message' },
+            // The avatar zooms where it is a button (`zoom-avatar` above); the menu is its keyboard route that does not add a stop.
+            message.role !== 'user' && messageAvatar && { action: 'view-avatar', icon: 'fa-image-portrait', label: 'View Avatar', secondary: true, menuOnly: true, avatarFile: messageAvatar },
             { action: 'select-message', icon: 'fa-square-check', label: 'Select Message', secondary: true, menuOnly: true },
             { action: 'toggle-message-pin', icon: 'fa-thumbtack', label: isPinned(message) ? 'Unpin Message' : 'Pin Message', secondary: true },
             { action: 'branch-from-message', icon: 'fa-code-branch', label: 'Branch From Here', secondary: true },
@@ -637,6 +639,9 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
             }
             if (messageAction.menuOnly) {
                 actionButton.dataset.sbMenuOnly = '';
+            }
+            if (messageAction.avatarFile) {
+                actionButton.dataset.avatarFile = messageAction.avatarFile;
             }
             actionBar.appendChild(actionButton);
         }

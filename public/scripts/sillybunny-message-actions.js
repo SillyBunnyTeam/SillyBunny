@@ -53,6 +53,8 @@ const ROW_SECTIONS = [
     ['mes_delete'],
 ];
 const OTHER_SECTION = 4;
+/** The section of Copy and Screenshot. */
+const AVATAR_SECTION = 1;
 /** The expanded row ends with Copy, Edit, and the menu button after a divider. */
 const TRAILING_SECTION = ROW_SECTIONS.length;
 const TRAILING_CLASSES = ['mes_copy', 'mes_edit', 'extraMesButtonsHint'];
@@ -211,6 +213,21 @@ function buildRowSections(mes) {
     return sections.map(items => ({ items }));
 }
 
+/**
+ * View Avatar goes with Copy and Screenshot, the items that take something out of the message to look at or keep. The avatar is
+ * not a Tab stop (a long chat would hold one per message), so this item is the keyboard route to the zoomed picture that a
+ * click on the avatar opens; it presses that avatar, so both routes run the same handler.
+ */
+function addAvatarItem(mes, sections) {
+    const avatar = mes.querySelector(':scope .avatar');
+    const items = sections[AVATAR_SECTION]?.items;
+    if (!items || !(avatar instanceof HTMLElement) || !avatar.querySelector('img[src]') || avatar.getClientRects().length === 0) {
+        return;
+    }
+    const label = translate('View Avatar');
+    items.push({ label, icon: 'fa-solid fa-image-portrait', title: label, danger: false, disabled: false, onSelect: () => avatar.click() });
+}
+
 function buildEditSections(mes) {
     const extra = mes.querySelector(':scope .mes_edit_buttons > .sb-mes-edit-extra');
     if (!extra) {
@@ -236,6 +253,9 @@ function openMessageMenu(trigger, { point = null, keyboard = false } = {}) {
     mes.classList.add('sb-message-actions-open');
     // The row's buttons are not Tab stops of a message, so the menu that a key opens lists every action, Edit and the swipes included.
     const sections = editing ? buildEditSections(mes) : buildRowSections(mes);
+    if (!editing) {
+        addAvatarItem(mes, sections);
+    }
     if (keyboard && !editing) {
         sections.unshift(...buildKeyboardOnlySections(mes));
     }

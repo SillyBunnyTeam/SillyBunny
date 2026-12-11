@@ -541,6 +541,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
     }
     switch (action) {
         case 'zoom-avatar':
+        case 'view-avatar':
             event?.preventDefault?.();
             event?.stopPropagation?.();
             void showZoomedAvatar(data.avatarFile);
