@@ -76,6 +76,7 @@ import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-su
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
 import { COMPANION_RESULTS_EXTRA_KEY, getCompanionReferenceIds } from './companion/companion-shared.js';
+import { createMessageRefreshScheduler } from './message-refresh-scheduler.js';
 import { buildAgentContextMacros, formatRecentChat, TRANSLATOR_TEMPLATE_ID } from './agent-prompt-context.js';
 import {
     getTrackerMetadataKey,
@@ -96,7 +97,10 @@ const PRE_GENERATION_INTERCEPT_HISTORY_KEY = 'inChatAgentPreGenerationInterceptH
 const MAX_TRANSFORM_HISTORY = 10;
 const MAX_PATHFINDER_RETRIEVAL_CACHE = 6;
 const PATHFINDER_RETRIEVAL_CONTEXT_MESSAGE_LIMIT = 10;
-const pendingRefreshTimeouts = new Map();
+const messageRefresh = createMessageRefreshScheduler({
+    getMessage: messageIndex => chat[messageIndex],
+    refresh: refreshMessageAfterMutation,
+});
 const pendingRegexSnapshotSaves = new WeakSet();
 const migratedLegacyRegexSnapshotChatIds = new Set();
 const GREETING_GENERATION_TYPE = 'first_message';
@@ -2225,7 +2229,7 @@ function ensureMessageRegexSnapshot(messageIndex, generationType, activationSnap
     }
 
     if (refresh) {
-        scheduleMessageRefresh(numericMessageIndex, message, { deferBackup: shouldDeferAgentRegularBackup(), skipReloadFallback: true });
+        messageRefresh.schedule(numericMessageIndex, message, { deferBackup: shouldDeferAgentRegularBackup(), skipReloadFallback: true });
     }
 
     return true;
@@ -2313,7 +2317,7 @@ function refreshRegexSnapshotForAgentOnMessage(agentId, messageIndex, options = 
     }
 
     if (refresh) {
-        scheduleMessageRefresh(numericMessageIndex, message, { deferBackup: shouldDeferAgentRegularBackup(), skipReloadFallback: true });
+        messageRefresh.schedule(numericMessageIndex, message, { deferBackup: shouldDeferAgentRegularBackup(), skipReloadFallback: true });
     }
 
     return true;
@@ -3815,37 +3819,8 @@ async function refreshMessageAfterMutation(messageIndex, message, { deferBackup 
     }
 }
 
-function scheduleMessageRefresh(messageIndex, expectedMessage, { deferBackup = false, skipReloadFallback = false } = {}) {
-    const existingRefresh = pendingRefreshTimeouts.get(messageIndex);
-    if (existingRefresh) {
-        clearTimeout(existingRefresh.timeoutId);
-    }
-
-    // When a pending refresh for the same message is replaced, a full-fallback request must never be
-    // downgraded to a bookkeeping-only one, or a genuine text mutation could miss its refresh.
-    const mergedSkipReloadFallback = existingRefresh
-        ? (existingRefresh.skipReloadFallback && skipReloadFallback)
-        : skipReloadFallback;
-
-    const timeoutId = setTimeout(async () => {
-        pendingRefreshTimeouts.delete(messageIndex);
-
-        const liveMessage = chat[messageIndex];
-        if (!liveMessage || liveMessage !== expectedMessage) {
-            return;
-        }
-
-        await refreshMessageAfterMutation(messageIndex, liveMessage, { deferBackup, skipReloadFallback: mergedSkipReloadFallback });
-    }, 0);
-
-    pendingRefreshTimeouts.set(messageIndex, { timeoutId, skipReloadFallback: mergedSkipReloadFallback });
-}
-
 export function resetAgentRunnerTimersForTests() {
-    for (const { timeoutId } of pendingRefreshTimeouts.values()) {
-        clearTimeout(timeoutId);
-    }
-    pendingRefreshTimeouts.clear();
+    messageRefresh.cancelAll();
     clearLastStreamRegexSnapshot();
     clearDeferredPostProcessing();
     clearLatestAssistantPostProcessingFallback();
@@ -4394,7 +4369,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         }
 
         if (messageDisplayChanged) {
-            scheduleMessageRefresh(messageIndex, message, { deferBackup: true });
+            messageRefresh.schedule(messageIndex, message, { deferBackup: true });
         }
 
         if (concurrentCompanionStage) {
@@ -4528,7 +4503,7 @@ async function onCharacterMessageRendered(messageIndex, generationType) {
     if (isGreetingGenerationType(generationType)) {
         swipeNavigationPending = false;
         if (shouldRefreshTransformHistoryUi(numericMessageIndex, message)) {
-            scheduleMessageRefresh(numericMessageIndex, message);
+            messageRefresh.schedule(numericMessageIndex, message);
         }
         return;
     }
@@ -4536,13 +4511,13 @@ async function onCharacterMessageRendered(messageIndex, generationType) {
     if (swipeNavigationPending) {
         swipeNavigationPending = false;
         if (shouldRefreshTransformHistoryUi(numericMessageIndex, message)) {
-            scheduleMessageRefresh(numericMessageIndex, message);
+            messageRefresh.schedule(numericMessageIndex, message);
         }
         return;
     }
 
     if (shouldRefreshTransformHistoryUi(numericMessageIndex, message)) {
-        scheduleMessageRefresh(numericMessageIndex, message);
+        messageRefresh.schedule(numericMessageIndex, message);
     }
 
     await onMessageReceived(messageIndex, generationType);
@@ -5667,7 +5642,7 @@ export async function undoPromptTransform(messageIndex) {
     message.mes = lastEntry.beforeText;
     await syncPromptTransformMessageStateAsync(message, messageIndex);
     saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
+    messageRefresh.schedule(messageIndex, message);
     return true;
 }
 
@@ -5687,7 +5662,7 @@ export async function redoPromptTransform(messageIndex) {
     message.mes = lastEntry.afterText;
     await syncPromptTransformMessageStateAsync(message, messageIndex);
     saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
+    messageRefresh.schedule(messageIndex, message);
     return true;
 }
 
@@ -5946,7 +5921,7 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
     }
 
     if (result.changed || regexSnapshotChanged) {
-        scheduleMessageRefresh(messageIndex, message);
+        messageRefresh.schedule(messageIndex, message);
     }
 
     return result;
@@ -6181,7 +6156,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
             saveChatDebouncedForAgent({ deferBackup: false });
         }
         if (messageDisplayChanged) {
-            scheduleMessageRefresh(messageIndex, message, { deferBackup: true });
+            messageRefresh.schedule(messageIndex, message, { deferBackup: true });
         }
         return;
     }
@@ -6266,7 +6241,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     if (messageDisplayChanged) {
-        scheduleMessageRefresh(messageIndex, message, { deferBackup: true });
+        messageRefresh.schedule(messageIndex, message, { deferBackup: true });
     }
 
     const changedRuns = promptRuns.filter(r => r.changed);
