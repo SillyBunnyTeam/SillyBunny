@@ -1,13 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 
 test.describe('Core browser parity', () => {
-    // Applying a preset awaits a settings save. When another test on the same server saved a change after this page
-    // loaded its settings, the server refuses that save, and the chain waits for the conflict prompt to be answered.
+    // Applying a preset awaits a settings save, which the stubbed writes answer, so no conflict prompt waits for an answer.
     test.beforeEach(async ({ page }) => {
-        let settingsVersion = Date.now();
-        await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++settingsVersion } }));
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'stubbed' });
     });
 
     test('formats through all extension stages before sanitizing the result', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { testSetup } from './frontent-test-utils.js';
+import { bootApp } from '../support/app/boot.js';
 import { BASELINE_SETTINGS, CROSS_CHECK_CASES, compareOutcomes, getSteps } from '../util/world-info-cases.js';
 
 const BOOK = 'Rules Book';
@@ -62,9 +62,7 @@ test.describe('World Info activation in the browser', () => {
     test.use({ serviceWorkers: 'block' });
     test.beforeEach(async ({ page }) => {
         // Settings writes stay in this page, so the fixture book and its settings never reach the server.
-        let settingsVersion = Date.now();
-        await page.route('**/api/settings/save', route => route.fulfill({ status: 200, json: { version: ++settingsVersion } }));
-        await testSetup.awaitST({ page });
+        await bootApp(page, { writes: 'stubbed' });
     });
 
     for (const testCase of CROSS_CHECK_CASES) {
