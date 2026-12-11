@@ -1060,6 +1060,21 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 expect(sandbox.toastr.success).not.toHaveBeenCalled();
             });
 
+            test('a failed seed of the default agents is logged once and does not skip the sync steps', async () => {
+                const { sandbox } = createTemplateSandbox({ 'index.json': true, 'regex-bundles.json': true, 'groups.json': true });
+                sandbox.persistAgentGlobalSettings = jest.fn();
+                sandbox.syncToolAgentRegistrations = jest.fn();
+                sandbox.ensureDefaultBundledAgents = jest.fn(async () => { throw new Error('seed failed'); });
+                sandbox.syncBundledAgents = jest.fn(async () => undefined);
+                await sandbox.loadTemplates();
+                await sandbox.reconcileBundledAgentsOnce();
+
+                expect(sandbox.syncBundledAgents).toHaveBeenCalledTimes(1);
+                expect(sandbox.syncToolAgentRegistrations).toHaveBeenCalledTimes(1);
+                expect(sandbox.console.warn).toHaveBeenCalledTimes(1);
+                expect(sandbox.console.warn.mock.calls[0].join(' ')).toContain('seed failed');
+            });
+
             test('a step that threw at boot is not rerun by an Agents render or tab click', async () => {
                 const fileOk = { 'index.json': true, 'regex-bundles.json': true, 'groups.json': true };
                 const harness = createTemplateSandbox(fileOk);

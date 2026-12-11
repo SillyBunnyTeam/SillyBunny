@@ -2970,7 +2970,12 @@ async function reconcileBundledAgentsOnce() {
         await loadTemplates();
 
         try {
-            await ensureDefaultBundledAgents();
+            // Seeding the defaults is not one of the sync steps, so its failure would skip every one of them.
+            try {
+                await ensureDefaultBundledAgents();
+            } catch (error) {
+                console.warn('[InChatAgents] Failed to seed the default bundled agents:', error);
+            }
             await syncBundledAgents(getBundledAgentSyncContext(), announceBundledAgentSync);
             bundledAgentsReconciled = true;
         } finally {

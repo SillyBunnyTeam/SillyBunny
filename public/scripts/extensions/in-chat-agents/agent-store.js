@@ -479,7 +479,8 @@ function normalizeAutoSeededTemplateIds(savedState) {
     );
 }
 
-// Lazy-hydrate from extension_settings so early callers or tests that write before boot restore keep existing IDs.
+// Read the saved IDs on first use. A persist that runs before the boot restore would otherwise save an empty list,
+// and the next start would seed the default bundled agents that the user deleted again.
 function ensureAutoSeededTemplateIds() {
     if (autoSeededTemplateIds === null) {
         autoSeededTemplateIds = normalizeAutoSeededTemplateIds(extension_settings?.inChatAgents);

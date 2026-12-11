@@ -9,7 +9,6 @@ import {
     findTemplateForAgentSnapshot,
     getAgentRegexScripts,
     getAgents,
-    getAutoSeededTemplateIds,
     getBundledAgentLatestTemplatePlan,
     getCompanionConfig,
     getGlobalSettings,
@@ -20,7 +19,6 @@ import {
     isPathfinderSubmoduleEnabled,
     LEGACY_AGENT_MAX_TOKENS,
     normalizeAgentCategory,
-    persistAgentGlobalSettings,
     saveAgent,
     setGlobalSettings,
 } from './agent-store.js';
@@ -237,8 +235,7 @@ export function isPathfinderAgent(agent) {
 }
 
 export async function ensureDefaultBundledAgents(context) {
-    const autoSeededTemplateIds = context.autoSeededTemplateIds ?? getAutoSeededTemplateIds();
-    const persistState = context.persistState ?? persistAgentGlobalSettings;
+    const { autoSeededTemplateIds, persistState } = context;
     let touchedSeedState = false;
     for (const template of getDefaultBundledTemplates(context.templates)) {
         const templateId = String(template?.id ?? '').trim();
@@ -338,8 +335,7 @@ export async function restoreDefault(agentId, context) {
 }
 
 export async function resetBundledAgents(context) {
-    const autoSeededTemplateIds = context.autoSeededTemplateIds ?? getAutoSeededTemplateIds();
-    const persistState = context.persistState ?? persistAgentGlobalSettings;
+    const { autoSeededTemplateIds, persistState } = context;
     const agents = context.getAgents().filter(agent => !isPathfinderAgent(agent));
     const missingDefaults = getDefaultBundledTemplates(context.templates)
         .filter(template => !HIDDEN_TEMPLATE_BROWSER_IDS.has(template.id))
@@ -1004,9 +1000,9 @@ async function purgeRemovedBundledAgents() {
 /**
  * Runs every step in order. `onStepDone(step, count)` runs after each step that succeeds and reports
  * (all steps below except the regex copy step), with the number of agents the step changed (0 when none).
- * Each step runs in its own try/catch so one failure does not block later steps; failed version-gated
- * steps leave their markers unwritten for a future retry, and the call rejects with an `AggregateError`
- * containing every step error once all steps finish.
+ * Each step runs in its own try/catch so one failure does not block later steps. A failed version-gated
+ * step leaves its marker unwritten, and the next start retries it because the reconcile runs once per session.
+ * The call rejects with an `AggregateError` containing every step error once all steps finish.
  * The steps: `latestTemplateUpdates`, `latestTemplateDuplicates`, `cyoaChoiceRegex`, `templateCredits`,
  * `trackerPromptPass`, `regexPostDefaults`, `pathfinderTools` (only with the Pathfinder submodule on),
  * `promptTransformImpersonate`, `promptTransformTokens`, `removedBundledAgents`, `redundantDuplicates`,
