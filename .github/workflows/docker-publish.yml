@@ -1,5 +1,6 @@
 name: 🐋 Publish Docker Image
 
+# SillyBunny: this workflow replaces upstream's single build job. It publishes to the SillyBunny registry path, drops the nightly schedule and builds on staging.
 # Stable and RC releases publish semver tags once a maintainer publishes the GitHub release.
 # Pushes to staging refresh the :staging tag.
 
@@ -26,6 +27,7 @@ on:
 permissions:
   contents: read
 
+# SillyBunny: a new push cancels an older run of the same ref.
 concurrency:
   group: docker-publish-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -35,6 +37,7 @@ env:
   IMAGE: ghcr.io/sillybunnyteam/sillybunny
 
 jobs:
+  # SillyBunny: fork job that smoke-tests the image on each platform before a publish job runs.
   smoke:
     name: 🐋 Smoke test Docker image (${{ matrix.platform }})
     if: github.event_name == 'release' || github.event_name == 'push'
@@ -85,6 +88,7 @@ jobs:
       - name: Run Docker smoke check
         run: node scripts/docker-smoke.js sillybunny:smoke
 
+  # SillyBunny: fork job that publishes the semver tags of a release.
   publish-release:
     name: 🐋 Publish release image
     needs: [smoke]
@@ -152,6 +156,7 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+  # SillyBunny: fork job that refreshes the :staging tag on a push to staging.
   publish-staging:
     name: 🐋 Publish staging image
     needs: [smoke]

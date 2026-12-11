@@ -656,6 +656,7 @@ const ANIMATION_SCAN_CONCURRENCY = 32;
  * @param {string} relativePath - The relative path to remove
  */
 export async function removeMetadata(userDataRoot, relativePath) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const posixPath = relativePath.replaceAll(path.sep, path.posix.sep);
         const index = await readMetadataIndex(userDataRoot);
@@ -685,6 +686,7 @@ export async function removeMetadata(userDataRoot, relativePath) {
  * @returns {Promise<ImageMetadata|null>} The updated metadata
  */
 export async function renameMetadata(userDataRoot, oldRelativePath, newRelativePath) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const posixOldPath = oldRelativePath.replaceAll(path.sep, path.posix.sep);
         const posixNewPath = newRelativePath.replaceAll(path.sep, path.posix.sep);
@@ -722,6 +724,7 @@ export async function renameMetadata(userDataRoot, oldRelativePath, newRelativeP
  * @returns {Promise<string[]>} Array of removed paths
  */
 export async function cleanupOrphanedMetadata(userDataRoot) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         const orphanedPaths = [];
@@ -760,6 +763,7 @@ export async function cleanupOrphanedMetadata(userDataRoot) {
  * @returns {Promise<{id: string, name: string, thumbnailFile: string}>}
  */
 export async function createFolder(userDataRoot, name) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         const id = uuidv4();
@@ -778,6 +782,7 @@ export async function createFolder(userDataRoot, name) {
  * @returns {Promise<void>}
  */
 export async function setFolderThumbnailsBatch(userDataRoot, updates) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         for (const { id, thumbnailFile } of updates) {
@@ -798,6 +803,7 @@ export async function setFolderThumbnailsBatch(userDataRoot, updates) {
  * @returns {Promise<{id: string, name: string, thumbnailFile: string}>}
  */
 export async function updateFolder(userDataRoot, folderId, updates) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         const folder = index.folders.find(f => f.id === folderId);
@@ -816,6 +822,7 @@ export async function updateFolder(userDataRoot, folderId, updates) {
  * @returns {Promise<void>}
  */
 export async function deleteFolder(userDataRoot, folderId) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         const idx = index.folders.findIndex(f => f.id === folderId);
@@ -840,6 +847,7 @@ export async function deleteFolder(userDataRoot, folderId) {
  * @returns {Promise<void>}
  */
 export async function assignImagesToFolder(userDataRoot, folderId, relativePaths) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         if (!index.folders.some(f => f.id === folderId)) {
@@ -891,6 +899,7 @@ export async function assignImagesToFolder(userDataRoot, folderId, relativePaths
  * @returns {Promise<void>}
  */
 export async function unassignImagesFromFolder(userDataRoot, folderId, relativePaths) {
+    // SillyBunny: the read, change and write of the index run under its lock.
     return withMetadataIndexLock(userDataRoot, async () => {
         const index = await readMetadataIndex(userDataRoot);
         for (const rp of relativePaths) {

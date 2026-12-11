@@ -1431,6 +1431,7 @@ export class SlashCommandParser {
             }
             return listValues;
         }
+        // SillyBunny: macros and getvar calls are located in the source span of the value, and the trim comes after both, so the positions match the text.
         this.indexMacros(valueStart, this.text.slice(valueStart, this.index));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
@@ -1455,12 +1456,14 @@ export class SlashCommandParser {
     }
     parseQuotedValue() {
         this.take(); // discard opening quote
+        // SillyBunny: the source span of the value ends before the closing quote, so macro positions are counted from valueStart to valueEnd.
         const valueStart = this.index;
         let value = '';
         while (!this.testQuotedValueEnd()) value += this.take(); // take all chars until closing quote
         const valueEnd = this.index;
         // SillyBunny: in lenient mode the value can end at a pipe or a closure end, and that symbol belongs to the command, so only a quote is discarded.
         if (this.testSymbol('"')) this.take(); // discard closing quote
+        // SillyBunny: macros and getvar calls are located in the source span of the value, because escapes make the parsed value a different length.
         this.indexMacros(valueStart, this.text.slice(valueStart, valueEnd));
         if (this.flags[PARSER_FLAG.REPLACE_GETVAR]) {
             value = this.replaceGetvar(value, valueStart);
@@ -1476,6 +1479,7 @@ export class SlashCommandParser {
         return this.testSymbol(']');
     }
     parseListValue() {
+        // SillyBunny: macros and getvar calls are located in the source span of the value, from where it starts.
         const valueStart = this.index;
         let value = this.take(); // take the already tested opening bracket
         while (!this.testListValueEnd()) value += this.take(); // take all chars until closing bracket
@@ -1495,6 +1499,7 @@ export class SlashCommandParser {
         return this.testCommandEnd();
     }
     parseValue() {
+        // SillyBunny: macros and getvar calls are located in the source span of the value, from where it starts.
         const valueStart = this.index;
         let value = this.jumpedEscapeSequence ? this.take() : ''; // take the first, already tested, char if it is an escaped one
         while (!this.testValueEnd()) value += this.take(); // take all chars until value end

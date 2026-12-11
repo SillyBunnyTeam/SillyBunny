@@ -8134,6 +8134,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
             }
         }
         if (responseLengthCustomized) {
+            // SillyBunny: save the response length that the Horde workers accept, so the request does not exceed their cap.
             responseLengthOverride = TempResponseLength.save(api, adjustedHordeMaxLength ?? responseLength);
         }
         /** @type {object|any[]} */
@@ -19244,6 +19245,7 @@ jQuery(async function () {
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
             $('#dialogue_popup').removeClass('wide_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
             restoreDialogueFocus();
         }, animation_duration);
 
@@ -19270,6 +19272,7 @@ jQuery(async function () {
             if (dialogueCloseStop) return;
             $('#shadow_popup').css('display', 'none');
             $('#dialogue_popup').removeClass('large_dialogue_popup');
+            // SillyBunny: give the focus back to the opener after the close animation hides the popup.
             restoreDialogueFocus();
         }, animation_duration);
 
