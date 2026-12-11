@@ -172,6 +172,16 @@ test.describe('Close controls of the moving windows', () => {
         await expect(gallery).toHaveCount(0);
     });
 
+    test('the gallery opens with the focus on its first picture', async ({ page }) => {
+        await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png', 'picture-overlays-2.png'] }));
+        await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));
+        await boot(page, { width: 390, height: 844 });
+        await page.evaluate(() => document.getElementById('show_gallery_wand_button').click());
+        const first = page.locator('#gallery .nGY2GThumbnail').first();
+        await first.waitFor({ state: 'visible' });
+        await expect(first).toBeFocused();
+    });
+
     test('the gallery Close keeps the target floor', async ({ page }) => {
         await page.route('**/api/images/list', route => route.fulfill({ json: ['picture-overlays-1.png'] }));
         await page.route('**/user/images/**', route => route.fulfill({ contentType: 'image/png', body: AVATAR_IMAGE }));

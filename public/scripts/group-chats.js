@@ -4521,6 +4521,8 @@ function doCurMemberListPopout() {
         loadMovingUIState();
         $('#groupMemberListPopout').fadeIn(animation_duration);
         dragElement(newElement);
+        // SillyBunny: opening the popout moves the focus into it, as a side panel does.
+        globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(newElement[0], { prefer: '.group_member' });
         $('#groupMemberListPopoutClose').off('click').on('click', function () {
             // SillyBunny: release the popout's search scope when closing
             newElement.fadeOut(animation_duration, removePopout);

@@ -6,7 +6,7 @@ import { LAYOUT_MOBILE_QUERY } from './breakpoints.js';
 import { bindHeaderLayout } from './dialog.js';
 import { returnFocusTo } from './page-chain.js';
 import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, isTextEntryElement, shouldSkipAutoFocus } from './touch-focus.js';
 
 export const SIDE_PANEL_STYLESHEET = {
     href: 'css/sillybunny-side-panel.css?v=20261122h',
@@ -415,6 +415,27 @@ export function returnFocusAfterFloatingClose(panel) {
     // The panel fades out while it still holds the focus, and `returnFocusTo()` leaves a focus that is not lost alone.
     if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
     returnFocusTo(opener, { fallback: document.getElementById('send_textarea'), container: opener?.parentElement ?? null });
+}
+
+/**
+ * Moves the focus into a floating panel (a moving-UI window) that the user has just opened, as `openSidePanel()` does for a side
+ * panel. The first shown control of its body takes it, `prefer` first, and Close when the body has none. A text field comes last, because
+ * Escape closes a panel and a field takes that key first. A panel that opens on its own,
+ * such as one that a saved setting opens at load, is not given the focus: do not call this for it.
+ * @param {Element|null} panel
+ * @param {{ prefer?: string }} [options] A selector for the control that the user is expected to use first.
+ */
+export function focusFloatingPanel(panel, { prefer = '' } = {}) {
+    if (!(panel instanceof HTMLElement)) return;
+    // The keyboard layer gives the controls their Tab stop after the panel is added, and an element that has just been shown has no box yet.
+    requestAnimationFrame(() => {
+        if (!panel.isConnected || panel.contains(document.activeElement)) return;
+        const usable = element => element instanceof HTMLElement && element.getClientRects().length > 0 && !element.closest('[hidden], [inert]') && !shouldSkipAutoFocus(element);
+        const controls = [...panel.querySelectorAll(PANEL_FOCUSABLE_SELECTOR)].filter(usable);
+        const body = controls.filter(control => !control.closest('.panelControlBar, .dragClose'));
+        const target = (prefer ? body.find(control => control.matches(prefer)) : null) ?? body.find(control => !isTextEntryElement(control)) ?? body[0] ?? controls[0];
+        target?.focus({ preventScroll: true });
+    });
 }
 
 function requireFiniteNumber(value, name, { allowZero = true } = {}) {
@@ -1402,5 +1423,6 @@ globalThis.SillyBunnySidePanels = {
     isSidePanelElement,
     closeTopmostSidePanelOnEscape,
     returnFocusAfterFloatingClose,
+    focusFloatingPanel,
     refreshSidePanelLayout,
 };

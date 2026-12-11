@@ -348,6 +348,8 @@ async function showCharGallery(deleteModeState = false) {
         await makeMovable(url);
         await delay(100);
         await initGallery(items, url);
+        // SillyBunny: opening the gallery moves the focus into it, as a side panel does.
+        globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(document.getElementById('gallery'), { prefer: '.nGY2GThumbnail' });
     } catch (err) {
         console.error(err);
     }

@@ -327,6 +327,19 @@ test('candidate and cloned member tag menus use their live upstream filters', as
     await expect(popout).toHaveCount(0);
 });
 
+test('the member popout opens with the focus inside it, on a control that is no text field, and its Close button closes it by key', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openCreateGroup(page, false);
+    await openFixtureGroup(page, { tagged: false, active: true });
+    await page.locator('#groupCurrentMemberPopoutButton').click();
+    const popout = page.locator('#groupMemberListPopout');
+    await expect(popout).toBeVisible();
+    await expect.poll(() => popout.evaluate(node => node.contains(document.activeElement) && !document.activeElement.matches('input, textarea'))).toBe(true);
+    await popout.locator('#groupMemberListPopoutClose').focus();
+    await page.keyboard.press('Enter');
+    await expect(popout).toHaveCount(0);
+});
+
 test('cloned member popout keeps delegated switches and action menus', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openCreateGroup(page, false);
