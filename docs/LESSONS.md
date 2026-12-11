@@ -102,7 +102,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Server routes: input, paths, errors, limits and scans](lessons/route-input-errors-and-scans.md) (16): request fields, paths, response types, route errors, limits, Data Maid scans
 - [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (7): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
-- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (9): stat stamps, file locks, derived indexes, thumbnails
+- [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (10): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets

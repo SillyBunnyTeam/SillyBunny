@@ -1,6 +1,6 @@
 # File caches, derived indexes and locks
 
-**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`.
+**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`, `src/conversation-store.js`, `src/endpoints/chats.js`.
 
 ## Caches keyed on a file's stat use a settled stamp
 
@@ -25,6 +25,12 @@
 - **Rule:** Send HTTP responses only after `withChatFileLockAsync()` or `withChatFileLocksAsync()` resolves, pass `createDirectory: false` when the parent folder must already exist, and keep retry timers referenced.
 - **Why:** Early sends flush before `.lock` removal, recursive `mkdir` resurrects deleted folders while awaiting the mutex, and unrefed timers exit standalone processes early.
 - **Guard:** partial: `tests/hostile-file-names-chats.test.js` (`/rename` release before send), `tests/file-lock.test.js` (`createDirectory: false`), `tests/chat-save-interprocess-lock.test.js` (child retries). Nothing checks new routes for early sends or missing `createDirectory: false`.
+
+## A check made before awaiting a lock is stale once the lock is held
+
+- **Rule:** Check again, once the lock is held, what a route checked before its `await`: pass `beforeSave` to `trySaveChat()`, or check in the lock callback. A delete unlists first, then awaits the same lock, and never gives up on `ELOCKED`.
+- **Why:** Other requests run while a route waits. A save that checked the list first writes back the file of a deleted chat.
+- **Guard:** partial: `tests/conversation-chat-delete-save-race.test.js`, `tests/groups-edit-delete-race.test.js`. Nothing finds a new route with a check before its await.
 
 ## Order of two locks
 
