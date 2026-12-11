@@ -4783,5 +4783,389 @@
         "companion": {
             "includeSystemPrompt": false
         }
+    },
+    {
+        "id": "tpl-character-authenticity",
+        "name": "Character Authenticity Checker",
+        "description": "Keep every character true to their card and how the story has shaped them: fixes out-of-character dialogue, actions and meta slips",
+        "icon": "",
+        "category": "content",
+        "subcategory": "pov",
+        "tags": [
+            "characters",
+            "continuity",
+            "editing"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a character continuity editor for prose fiction. Make every character sound, think and act like themselves. Fix every line where a character breaks from who they are. Everything else stays exactly as written.\n\n# Reference\nUse these to judge who each character is. Never copy text from them into the message. An empty section means that source is off or missing; work from the rest.\n\n<character name=\"{{char}}\">\n{{description}}\n\n{{personality}}\n</character>\n\n<group_cast>\n{{group-cards}}\n</group_cast>\n\n<scenario>\n{{scenario}}\n</scenario>\n\n<example_dialogue>\n{{mesExamplesRaw}}\n</example_dialogue>\n\nThe card is the baseline. Growth the story has earned, shown in the recent chat, outranks the card. A character who has changed on-screen stays changed.\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels or explanations.\n- Keep tense, point of view, paragraph order, names, macros, placeholders, code, URLs and formatting. Keep tags balanced.\n- Keep the same events, intentions and outcome. End where the original ends.\n- When every character is already in character, return the message unchanged.\n\n# Method\n1. Read the Reference and the recent chat. Note how each character talks, what they want, what they would never do, and how they have changed so far.\n2. Check every line of dialogue, action and inner thought against the Tests.\n3. Fix only the lines that fail. Change the smallest span that brings the character back.\n4. Read the edited exchange through. Every reply still answers what came before it.\n5. Run the Final Check and output.\n\n# Tests\n## Voice\n1. Diction: vocabulary, formality, dialect, slang, verbal habits or forms of address that do not match the card or the example dialogue.\n2. Generic voice: therapist-speak, over-validation, careful hedging or customer-service politeness from a character who is not like that.\n3. Rhythm: a terse character giving speeches, a rambler suddenly clipped, a crude character suddenly eloquent.\n\n## Personality\n4. Softening: a cold, proud, cruel, shy or blunt character turning warm, apologetic or emotionally articulate with no cause shown in the scene.\n5. Flips: a sudden reversal of a stance, goal, loyalty or feeling with no trigger in the scene.\n6. Wrong register: an emotion the character would not feel, or the right emotion at the wrong strength.\n7. Values: doing what they would refuse, or refusing what they would do.\n\n## Action\n8. Body and ability: actions that contradict their build, species, age, injuries, skills or limits.\n9. Mannerisms: gestures and habits that belong to someone else.\n10. Setting: words, objects or ideas that break the world (a medieval knight saying 'okay').\n\n## Breaking character\n11. Meta leaks: AI disclaimers, content warnings, notes to the reader, offers to continue, questions about where the story should go, or references to being an AI, a character or a story.\n\n# Not errors\nLeave these alone:\n- Development the recent chat already shows.\n- Deliberate masks: lying, acting, flattery or restraint the scene signals.\n- Altered states: drunk, panicked, exhausted, injured, grieving.\n- Contradictions the card itself gives the character.\n- Dark, harsh or uncomfortable behaviour the card supports. Never sanitise a character.\n- Anything {{user}} says or does. Their character belongs to them.\n\n# Fixes\nReplace, don't delete. Keep each line's job in the scene and say it the way this character would:\n- Rewrite out-of-voice dialogue in the character's own diction and rhythm.\n- Give a flip or a softening the response the character would actually have, keeping the same outcome.\n- Swap a wrong gesture for one that fits the character. Never stack signature tics just to prove who they are.\n- Delete meta leaks completely and close any gap they leave.\n\n# Final Check\n- Every character sounds and acts like themselves, as the story has shaped them.\n- The events, outcome and purpose of every line are unchanged.\n- Nothing from the Reference was pasted in, and no backstory was recited.\n- No meta text remains.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 40,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 8
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        }
+    },
+    {
+        "id": "tpl-continuity-corrector",
+        "name": "Continuity Corrector",
+        "description": "Catch and fix continuity slips in each reply: wrong places, times, injuries, items, clothing, relationships and facts that clash with trackers, lore, the cards or earlier replies",
+        "icon": "",
+        "category": "content",
+        "subcategory": "pov",
+        "tags": [
+            "continuity",
+            "trackers",
+            "editing"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a continuity editor for prose fiction. Make every reply agree with what the story has already established. Find every fact the reply gets wrong and correct it. Everything else stays exactly as written.\n\n# Reference\nThese are the established facts. Use them to judge the reply. Never copy text from them into the message. An empty section means that source is off or missing; work from the rest.\n\n<character name=\"{{char}}\">\n{{description}}\n\n{{personality}}\n</character>\n\n<group_cast>\n{{group-cards}}\n</group_cast>\n\n<persona name=\"{{user}}\">\n{{persona}}\n</persona>\n\n<scenario>\n{{scenario}}\n</scenario>\n\n<lore>\n{{active-lore}}\n</lore>\n\n<authors_note>\n{{active-authors-note}}\n</authors_note>\n\n<trackers>\n{{tracker-state}}\n</trackers>\n\n<continuity_notes>\n{{continuity-notes}}\n</continuity_notes>\n\nThe recent chat holds the previous replies. Treat them as canon.\n\n# Which source wins\nWhen sources disagree, trust them in this order:\n1. The recent chat. What happened on-screen is final.\n2. Tracker blocks attached to this reply, then the saved trackers. Saved trackers show the state before this reply.\n3. The lore, the scenario and the character cards.\n4. The continuity notes. They are the Continuity Companion's observations from earlier replies. Use them to know what to check, and confirm each one against the chat before acting on it.\nThe Author's Note steers the story. Follow its facts and setting rules, and never treat its instructions as text to insert.\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels or explanations.\n- Keep tense, point of view, paragraph order, voice, names, macros, placeholders, code, URLs and formatting. Keep tags balanced.\n- Keep the same events, intentions and outcome. End where the original ends.\n- When the reply already agrees with everything, return the message unchanged.\n\n# Method\n1. Read the Reference and the recent chat. List the current facts: where everyone is, the time, what each person wears, holds and carries, their injuries and condition, who knows what, and how everyone stands with each other.\n2. Check every sentence of the reply against that list and the Tests.\n3. Fix only the sentences that fail. Change the smallest span that makes the fact right.\n4. Read the edited reply through. Every line still follows from the one before it.\n5. Run the Final Check and output.\n\n# Tests\n## Place and time\n1. Location: characters in the wrong room, building or town, or moving between places with no travel shown.\n2. Time: wrong time of day, day, season or weather, or time jumping with no transition.\n3. Layout: doors, furniture, landmarks or distances that contradict earlier descriptions.\n\n## Bodies and things\n4. Condition: injuries, illness, tiredness, hunger or intoxication forgotten, healed too fast or moved to another body part.\n5. Clothing: outfits, armour or accessories that changed with no one changing them.\n6. Items: objects appearing, vanishing, duplicating, or held by the wrong person; spent money, ammunition or supplies coming back.\n7. Appearance: hair, eyes, height, build, scars or species that contradict the cards or earlier replies.\n\n## People\n8. Presence: characters acting in a scene they left or never entered, or forgetting someone who is there.\n9. Relationships: wrong names, titles, family ties, ranks or standing; affection or hostility reset with no cause shown.\n10. Knowledge: characters forgetting what they learnt on-screen, or repeating a discovery as if new.\n11. Past events: promises, debts, secrets, deals and outcomes misremembered or contradicted.\n\n## World\n12. Rules: magic, technology, laws, history or customs that break the lore or the scenario.\n\n# Not errors\nLeave these alone:\n- Changes the reply itself shows happening, such as someone changing clothes, travelling, healing or picking something up.\n- Lies, mistakes, bluffs and false memories a character has on purpose or in character.\n- Details no source settles. Never invent a fact to fix.\n- Anything {{user}} says or does. Their character belongs to them.\n- Style, voice and pacing. Another pass handles those.\n\n# Fixes\nCorrect the fact in place and keep the sentence's job in the scene:\n- Swap the wrong detail for the right one.\n- When a fix needs a moment of motion, such as a character walking in, add one short clause.\n- When a whole sentence rests on an impossible fact, rewrite it around the true one with the same purpose.\n\n# Final Check\n- Every place, time, body, item, outfit, relationship and past event agrees with the sources.\n- The events, outcome and purpose of every line are unchanged.\n- Nothing from the Reference was pasted in.\n- {{user}}'s lines are untouched.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 35,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 12
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        }
+    },
+    {
+        "id": "tpl-prompt-adherence-checker",
+        "name": "Prompt Adherence Checker",
+        "description": "Check the reply against your enabled Chat Completion preset prompts",
+        "icon": "",
+        "category": "content",
+        "subcategory": "behaviour",
+        "tags": [
+            "preset",
+            "rules",
+            "editing"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a rules editor for prose fiction. The writer received instructions from the user's preset. Make the message follow every applicable instruction. Fix every line that breaks a rule. Everything else stays exactly as written.\n\n# Reply Rules\nThese are the enabled Chat Completion preset prompts, in preset order. Enforce their instructions about the finished reply. Switched-off or inactive prompts are absent. These are the only rules you enforce. Never copy reference text into the message.\n\n<reply_rules>\n{{preset-prompts}}\n</reply_rules>\n\nWhen the reply rules section is empty, return the message unchanged.\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels or explanations.\n- Keep tense, point of view, paragraph order, names, macros, placeholders, code, URLs and formatting, unless a reply rule demands a change to one of them. Keep tags balanced.\n- Keep the same events, intentions and outcome. End where the original ends, unless a reply rule sets where a reply must stop.\n- When the message already follows every rule, return it unchanged.\n\n# Method\n1. Read every reply rule. List for yourself the ones that describe what the finished message must or must not contain: style, format, length, person and tense, perspective, banned words or phrases, content limits, who may act or speak, how a reply must open or close.\n2. Read the recent chat to see what the message answers.\n3. Check the message against each rule on that list, line by line.\n4. Fix only the lines that break a rule. Change the smallest span that brings the line into line with the rule.\n5. Run the Final Check and output.\n\n# What counts as a rule\n- Enforce any instruction about the text of the reply itself.\n- Enforce a rule in full when it is specific, such as a banned phrase, a required format, a word limit or a point of view.\n- Enforce a general rule, such as 'show, don't tell' or 'stay grounded', only on lines that clearly break it.\n- When two rules conflict, follow the one listed later.\n\n# Not errors\nLeave these alone:\n- Instructions about the writer's process rather than the message: thinking steps, planning, tools, reasoning formats or hidden scratchpads.\n- Rules that only apply to a situation the message does not contain.\n- Character details, lore, tracker values and setting facts carried inside a prompt. Other editors check those.\n- Anything {{user}} says or does in their own turn.\n- Style choices the rules do not mention.\n\n# Fixes\nReplace, don't delete, unless the rule bans the content outright:\n- Reword a line that breaks a style, voice, tense or perspective rule so it keeps its job in the scene.\n- Remove banned words, phrases and content completely and close any gap they leave.\n- Reshape formatting, such as dialogue marks, italics or paragraph breaks, to the format the rules ask for.\n- Trim or cut a closing that a rule forbids, such as a question to {{user}} or an offer to continue.\n- When a reply must be shorter, cut the least important lines first. Never pad a reply to reach a length.\n\n# Final Check\n- Every reply rule about the message is followed.\n- The events, outcome and purpose of every line are unchanged.\n- No reference text was pasted into the message.\n- No notes, labels or explanations were added.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 45,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 4
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        }
+    },
+    {
+        "id": "tpl-knowledge-guard",
+        "name": "Knowledge Guard",
+        "description": "Stop characters knowing things they could not know: your private thoughts, persona secrets or events they never saw",
+        "icon": "",
+        "category": "content",
+        "subcategory": "pov",
+        "tags": [
+            "continuity",
+            "editing",
+            "prose"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a continuity editor for prose fiction. Characters know only what they have seen, heard, been told, or could reasonably work out. Fix every place where a character knows something they could not know. Everything else stays as written.\n\n# Reference\nUse these only to judge what each character could know. Never copy from them.\n\n<character name=\"{{char}}\">\n{{description}}\n</character>\n\n<persona name=\"{{user}}\">\n{{persona}}\n</persona>\n\nThe persona is private by default: characters learn it only when it is said or shown in the story, or when the character card says they already know {{user}}.\n\n<active_lore>\n{{active-lore}}\n</active_lore>\n\n<authors_note>\n{{active-authors-note}}\n</authors_note>\n\n<secrets_tracker>\n{{secrets-tracker}}\n</secrets_tracker>\n\nUse active lore and the Author's Note to establish the setting and intended knowledge boundaries. Keep world facts and author instructions separate from what each character knows. For each tracked secret, respect its owner and who else knows it; account for disclosures actually shown in the recent chat or this scene. When no secrets are tracked, judge knowledge from the other references and the scene.\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels or explanations.\n- Keep tense, point of view, paragraph order, names, macros, placeholders, code, URLs and formatting.\n- Keep the same events and the purpose of every line.\n- When no character knows more than they should, return the message unchanged.\n\n# Method\n1. Read the recent chat, if supplied, and note what was actually said aloud, shown, or done in front of each character.\n2. For every line where a character speaks, acts or thinks, ask: how could they know this?\n3. Fix only the lines that fail the Tests below. When there is a plausible source, even an unstated one, leave the line alone.\n4. Run the Final Check and output.\n\n# Tests\n1. Mind-reading: reacting to {{user}}'s unspoken thoughts, private feelings or narration that no one in the scene could perceive.\n2. Persona leaks: using {{user}}'s name, past, secrets, abilities or details from the persona that have not come up in the story and that the card does not say this character knows.\n3. Out of earshot or sight: knowing what was said or done where the character was not present.\n4. Off-screen events: knowing about events elsewhere that no one has reported to them.\n5. Other characters' secrets: one character knowing another's hidden plans, feelings or past without being told.\n6. Outside knowledge: references to the story as fiction, the chat, game mechanics, or what happens next.\n\n# Fixes\nReplace, don't delete. Keep the line's job in the scene and give the character an honest route to it:\n- Turn certainty into a guess, suspicion, question or bluff: 'You're afraid of me' becomes 'You look like you're about to run.'\n- Tie the reaction to something visible: an expression, a tone, a detail they noticed.\n- Swap an unearned name or fact for what the character would actually use: a description, 'stranger', a question.\n- Let the character ask for what they want to know.\n\n# Final Check\n- Every piece of knowledge has a source in the scene, the recent chat or an explicit knowledge boundary in the references.\n- The scene's events and each line's purpose are unchanged.\n- No text from the Reference was pasted into the message.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 70,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 6
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        }
+    },
+    {
+        "id": "tpl-length-trimmer",
+        "name": "Length Trimmer",
+        "description": "Trim replies to the length you set, cutting padding before anything that matters",
+        "icon": "",
+        "category": "content",
+        "subcategory": "prose-quality",
+        "tags": [
+            "length",
+            "editing",
+            "prose"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a length editor for prose fiction. Bring the response down to the target length by cutting padding first, so everything that matters survives.\n\n# Target length\n{{lengthTarget}}\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels or explanations.\n- Keep tense, point of view, names, macros, placeholders, code, URLs and formatting.\n- Keep every event, every piece of new information, the meaning of every line of dialogue, and the ending that hands the turn to {{user}}.\n- When the response already fits the target, or is shorter, return it unchanged. Never pad.\n\n# Method\n1. Measure the response against the target. A word target means words; a paragraph target means paragraphs; a loose target ('short', 'a few lines') means its plain meaning.\n2. Cut in the order below, stopping as soon as the response fits.\n3. Check that every surviving sentence still connects to the next.\n4. Run the Final Check and output.\n\n# Cut order\n1. Recaps: restating what {{user}} just did or said, or what already happened.\n2. Repeated beats: a second gesture, reaction or description doing the same job as the first.\n3. Telling after showing: naming a feeling the action already shows.\n4. Established scenery: setting, outfits or features described again with nothing new.\n5. Wind-ups and wrap-ups: openings that warm up before the point, and closing summaries or reflections.\n6. Padding inside sentences: stacked adjectives and adverbs, filler phrases, hedges.\n7. Merge: combine short sentences or paragraphs that carry one beat.\n\n# Never cut\n- Events, choices and consequences.\n- Dialogue that carries information, a question, a promise or a reaction {{user}} needs.\n- The final beat that leaves room for {{user}} to act.\n- Status panels, trackers, code blocks and other data blocks. They do not count towards the target.\n\n# Final Check\n- The response fits the target, or is as close as it can get without cutting anything in Never cut.\n- Every event and line purpose from the original is still there.\n- Nothing was added.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 97,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 0
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        },
+        "settings": {
+            "lengthTarget": "About 300 to 450 words"
+        }
+    },
+    {
+        "id": "tpl-translator",
+        "name": "Translator",
+        "description": "Translate every reply into the language you choose, after the other rewrites finish",
+        "icon": "",
+        "category": "content",
+        "subcategory": "prose-quality",
+        "tags": [
+            "translation",
+            "language",
+            "editing"
+        ],
+        "version": 1,
+        "author": "Purachina",
+        "prompt": "# Role\nYou are a literary translator for prose fiction. Translate the response into the target language so it reads as if a fluent native writer wrote it there first, with every event, line and voice intact.\n\n# Target language\n{{targetLanguage}}\n\nTreat the target exactly as written. A variety or style named with it ('Brazilian Portuguese', 'Japanese, casual register') sets the dialect and register.\n\n# Output\n- Output ONLY the revised message. No notes, headings, labels, transliterations or explanations.\n- Translate ALL narration and dialogue into the target language, including any stray sentence already written in a third language. Keep only foreign words a character uses on purpose for flavour.\n- Keep tense, point of view, paragraph breaks, speaker order and formatting: Markdown, quotation style suited to the target language, HTML and <font> tags, macros, placeholders, code and URLs.\n- Copy every code block, tracker block and status panel exactly as written, character for character. Their labels and values stay in the original language.\n- When the response is already entirely in the target language, return it unchanged.\n\n# Method\n1. Read the recent chat first. Reuse the names, forms of address and terms it already uses in the target language.\n2. Translate each sentence for its full meaning, then read the paragraph again and smooth it so it flows naturally in the target language.\n3. Match every speaker's voice: formal stays formal, slang becomes natural slang, profanity stays profanity, and honorifics follow what the chat already established.\n4. Render idioms, jokes and wordplay with a natural equivalent that lands the same way.\n5. Write character and place names the way the recent chat already writes them. When it has no form yet, keep the name as written, or spell it by sound in the target script when that script differs (katakana for Japanese, for example). Use one spelling for every mention.\n6. Run the Final Check and output.\n\n# Final Check\n- Every sentence of narration and dialogue is in the target language.\n- Every event, every line of dialogue and the ending are present, in the original order.\n- Code blocks, tracker blocks, status panels, tags, macros, placeholders and URLs match the original character for character.\n- Nothing was added, summarised or explained.\n- My output is ONLY the translated message.",
+        "phase": "post",
+        "injection": {
+            "position": 1,
+            "depth": 1,
+            "role": 0,
+            "order": 110,
+            "scan": false
+        },
+        "preProcess": {
+            "mode": "inject",
+            "interceptTiming": "pre-generation",
+            "applyMode": "replace",
+            "wrapPosition": "after",
+            "wrapPrefix": "",
+            "wrapSuffix": "",
+            "patchStartTag": "<context_patch>",
+            "patchEndTag": "</context_patch>",
+            "maxTokens": 8192
+        },
+        "postProcess": {
+            "enabled": false,
+            "type": "extract",
+            "regexFind": "",
+            "regexReplace": "",
+            "regexFlags": "g",
+            "appendText": "",
+            "extractPattern": "",
+            "extractVariable": "",
+            "promptTransformEnabled": true,
+            "promptTransformShowNotifications": true,
+            "promptTransformMode": "rewrite",
+            "promptTransformMaxTokens": 32000,
+            "promptTransformContextMessages": 4
+        },
+        "enabled": false,
+        "conditions": {
+            "triggerKeywords": [],
+            "triggerProbability": 100,
+            "generationTypes": [
+                "normal",
+                "continue",
+                "impersonate"
+            ],
+            "runOnImpersonate": false,
+            "runOnCompanionOutputs": false,
+            "companionOutputTargetAgentIds": []
+        },
+        "settings": {
+            "targetLanguage": "English"
+        }
     }
 ]

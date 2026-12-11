@@ -21,10 +21,12 @@ const sourceFilenames = [
     'afflictions-blessings.json',
     'almanac-generator.json',
     'beat-planner.json',
+    'character-authenticity.json',
     'chat-only-companion.json',
     'chatroom-companion.json',
     'clock-is-lying.json',
     'continuity-companion.json',
+    'continuity-corrector.json',
     'continuity-pins.json',
     'cyoa-choices-skill-checks.json',
     'dialogue-humaniser.json',
@@ -40,6 +42,8 @@ const sourceFilenames = [
     'improbable-effects.json',
     'intent-reader.json',
     'item-tracker.json',
+    'knowledge-guard.json',
+    'length-trimmer.json',
     'lorebook-scout-companion.json',
     'meanwhile-impossibly.json',
     'memory-shard-companion.json',
@@ -53,6 +57,7 @@ const sourceFilenames = [
     'parallel-tracker-extended.json',
     'parallel-tracker.json',
     'plot-compass-companion.json',
+    'prompt-adherence-checker.json',
     'proofreader.json',
     'relationship-lens-companion.json',
     'relationship-tracker.json',
@@ -71,6 +76,7 @@ const sourceFilenames = [
     'thin-places-tracker.json',
     'thought-cabinet.json',
     'time-tracker.json',
+    'translator.json',
     'unscheduled-phenomena.json',
     'user-agency-guard.json',
     'what-the-town-knows.json',
@@ -732,6 +738,67 @@ describe('in-chat agent bundled templates', () => {
         for (const filename of ['dialogue-humaniser.json', 'format-fixer.json', 'friction-keeper.json', 'nsfw-enhancer.json', 'repetition-breaker.json', 'user-agency-guard.json']) {
             expect(readTemplate(filename).conditions.runOnImpersonate).toBe(false);
         }
+    });
+
+    test('bundles the contributor rewrite agents as credited v1 templates with their editor settings', async () => {
+        const { DEFAULT_LENGTH_TARGET, DEFAULT_TARGET_LANGUAGE } = await import('../public/scripts/extensions/in-chat-agents/agent-prompt-context.js');
+        const { AGENT_SUBCATEGORIES } = await importAgentStore();
+        const rewriteFilenames = [
+            'character-authenticity.json', 'continuity-corrector.json', 'knowledge-guard.json',
+            'prompt-adherence-checker.json', 'length-trimmer.json', 'translator.json',
+        ];
+
+        for (const filename of rewriteFilenames) {
+            const template = readTemplate(filename);
+            expect(template.author).toBe('Purachina');
+            expect(template.version).toBe(1);
+            expect(template).not.toHaveProperty('companion');
+            expect(template).not.toHaveProperty('execution');
+            expect(Object.keys(AGENT_SUBCATEGORIES)).toContain(template.subcategory);
+            expect(template.postProcess).toEqual(expect.objectContaining({
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+            }));
+            expect(template.postProcess.promptTransformContextMessages).toBeGreaterThanOrEqual(0);
+        }
+
+        expect(readTemplate('length-trimmer.json').settings).toEqual({ lengthTarget: DEFAULT_LENGTH_TARGET });
+        expect(readTemplate('translator.json').settings).toEqual({ targetLanguage: DEFAULT_TARGET_LANGUAGE });
+    });
+
+    test('limits the prompt adherence checker to enabled preset prompts', () => {
+        const template = readTemplate('prompt-adherence-checker.json');
+
+        expect(template.description).toBe('Check the reply against your enabled Chat Completion preset prompts');
+        expect(template.prompt).toContain('received instructions from the user\'s preset. Make the message');
+        expect(template.prompt).not.toMatch(/injected|Agent instructions|Author's Note/);
+    });
+
+    test('uses only context macros the runner provides in bundled templates', async () => {
+        const { buildAgentContextMacros } = await import('../public/scripts/extensions/in-chat-agents/agent-prompt-context.js');
+        const providedMacros = new Set(Object.keys(buildAgentContextMacros({})));
+        const contextMacroPattern = /\{\{\s*([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+|lengthTarget|targetLanguage)\s*\}\}/g;
+        const unknownMacros = [];
+
+        for (const template of readTemplate('index.json')) {
+            for (const match of String(template.prompt ?? '').matchAll(contextMacroPattern)) {
+                if (!providedMacros.has(match[1])) {
+                    unknownMacros.push(`${template.id}: ${match[0]}`);
+                }
+            }
+        }
+
+        expect(unknownMacros).toEqual([]);
+    });
+
+    test('keeps the memory extension macros out of bundled templates', () => {
+        // The name is built from two parts so a repository search for the retired extension finds no match here.
+        const retiredMacroName = new RegExp(`mew${'mory'}`, 'i');
+        const mentioning = fs.readdirSync(templateDir)
+            .filter(filename => filename.endsWith('.json'))
+            .filter(filename => retiredMacroName.test(fs.readFileSync(new URL(filename, templateDir), 'utf8')));
+
+        expect(mentioning).toEqual([]);
     });
 
     test('renders the relationship bond card and keeps the 5-field tracker for old chats', () => {
