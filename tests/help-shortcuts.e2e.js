@@ -131,6 +131,8 @@ const GENERAL_KEYS = {
     'Mod+?': 'Control+?',
     'F1': 'F1',
     'F10': 'F10',
+    'F6': 'F6',
+    'Shift+F6': 'Shift+F6',
     'Mod+O': 'Control+o',
     'Mod+U': 'Control+u',
     'Mod+I': 'Control+i',
@@ -423,6 +425,15 @@ for (const { name, options } of VIEWPORTS) {
                 await page.keyboard.press('Control+?');
                 await expect(page.locator(SHORTCUTS)).toBeVisible();
                 await closeTopDialog(page);
+                await expect(page.locator('#send_textarea')).toHaveValue('draft');
+            });
+
+            sizeFreeTest('F6 and Shift+F6 move focus between the transcript and the message box, and leave the draft alone', async ({ page }) => {
+                await page.keyboard.press(GENERAL_KEYS['Shift+F6']);
+                await expect(page.locator('#chat').locator(':focus')).toHaveCount(1);
+
+                await page.keyboard.press(GENERAL_KEYS.F6);
+                await expect(page.locator('#send_textarea')).toBeFocused();
                 await expect(page.locator('#send_textarea')).toHaveValue('draft');
             });
 

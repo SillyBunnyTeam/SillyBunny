@@ -367,7 +367,7 @@ function createSheet() {
         sheet: element,
         backdrop,
         getInitialFocus: () => resolveAutoFocusTarget(open?.initialFocus?.(), null) ?? (open?.keyboard ? getItems()[0] : null) ?? element,
-        getReturnFocus: () => (open?.trigger?.isConnected ? open.trigger : null),
+        getReturnFocus: () => (open?.returnFocusTo?.isConnected ? open.returnFocusTo : open?.trigger?.isConnected ? open.trigger : null),
         canAnimateClose: () => isMobileLayout(),
         onClose: () => finishClose(),
         onHidden: () => {
@@ -559,8 +559,10 @@ function releaseSheetIds({ frame, menu }) {
  * @param {() => void} [options.onClose]
  * @param {boolean} [options.trackTrigger=true] - False leaves `aria-expanded` and `aria-controls` of the trigger alone, for a trigger
  * whose own `aria-expanded` says something else, such as the heading of a section that opens and closes.
+ * @param {HTMLElement|null} [options.returnFocusTo] - Where focus goes when the menu closes, when that is not the trigger. A menu that the
+ * Menu key opened on a message returns to the message, whose own buttons are not Tab stops.
  */
-export function openActionMenu({ trigger, sections, title = translate('Message Actions'), subtitle = '', point = null, keyboard = false, bounds = null, forcePopover = false, alignment = 'auto', onClose = null, trackTrigger = true }) {
+export function openActionMenu({ trigger, sections, title = translate('Message Actions'), subtitle = '', point = null, keyboard = false, bounds = null, forcePopover = false, alignment = 'auto', onClose = null, trackTrigger = true, returnFocusTo = null }) {
     initialize();
     if (open?.trigger === trigger && !point) {
         closeActionMenu({ restoreFocus: true });
@@ -581,7 +583,7 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
         frame.body.replaceChildren(menu);
         hostOverlayLayer(frame.backdrop, frame.element);
         frame.element.addEventListener('keydown', handleFrameKeydown);
-        open = { kind: 'sheet', frame, trigger, menu, keyboard, onClose, trackTrigger };
+        open = { kind: 'sheet', frame, trigger, menu, keyboard, onClose, trackTrigger, returnFocusTo };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
@@ -600,7 +602,7 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
     hostOverlayLayer(popover);
     fitReactionRows(menu);
     const origin = positionPopover(popover, trigger, point, bounds, alignment);
-    open = { kind: 'popover', trigger, menu, popover, keyboard, onClose, point, bounds, alignment, trackTrigger };
+    open = { kind: 'popover', trigger, menu, popover, keyboard, onClose, point, bounds, alignment, trackTrigger, returnFocusTo };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -707,7 +709,8 @@ export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {
         state.frame.controller.close({ animate, restoreFocus });
         return;
     }
-    const { popover, trigger } = state;
+    const { popover } = state;
+    const trigger = state.returnFocusTo?.isConnected ? state.returnFocusTo : state.trigger;
     const hadFocus = popover.contains(document.activeElement);
     finishClose();
     stopMotion(popover);
@@ -854,7 +857,7 @@ function handleEscapeFromOutside(event) {
     if (event.target instanceof Node && (root.contains(event.target) || isChildLayerOfOpen(event.target))) {
         return;
     }
-    const trigger = open.trigger;
+    const trigger = open.returnFocusTo?.isConnected ? open.returnFocusTo : open.trigger;
     event.preventDefault();
     event.stopPropagation();
     closeActionMenu({ restoreFocus: true });

@@ -1,0 +1,209 @@
+import { expect, test } from '@playwright/test';
+import { FIXTURE_CHAT, FORMS, VIEWPORTS, focusTranscriptFromComposer, focusedPlace, walkTabStops } from './helpers/transcript.js';
+import { inEngines } from './support/engines.js';
+
+/*
+ * The keys of the chat transcript, in roleplay and in Conversation mode, with a hardware keyboard on a desktop and on a phone
+ * (DESIGN.md, Chat Transcript): the transcript is one Tab stop, arrow keys move between messages, the Menu key opens the
+ * message menu, and focus comes back to the message. The fixture chat has 12 messages; the one at place 5 is taller than the view.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+const LAST = FIXTURE_CHAT.length;
+const TALL = 5;
+
+const EDITORS = {
+    roleplay: { open: '#curEditTextarea', cancel: '.mes:has(#curEditTextarea) .mes_edit_cancel', menuEdit: 'Edit' },
+    conversation: { open: '.sb-conversation-message-edit-textarea', cancel: '.sb-conversation-message.is-editing .sb-conversation-message-edit-cancel', menuEdit: 'Edit Conversation Message' },
+};
+
+const placeOf = page => focusedPlace(page);
+
+inEngines(() => {
+    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
+        for (const form of Object.values(FORMS)) {
+            test.describe(`${form.name} transcript at ${viewportName} width`, () => {
+                test.use(viewport);
+
+                test('is one Tab stop, and names its messages', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+
+                    const roles = await page.evaluate(({ container, item }) => ({
+                        container: document.querySelector(container).getAttribute('role'),
+                        label: document.querySelector(container).getAttribute('aria-label'),
+                        items: [...document.querySelectorAll(item)].map(element => [element.getAttribute('role'), element.getAttribute('aria-posinset'), element.getAttribute('aria-setsize'), Boolean(element.getAttribute('aria-labelledby')), Boolean(element.getAttribute('aria-describedby'))]),
+                    }), { container: form.container, item: form.item });
+                    expect(roles.container).toBe(form.name === 'roleplay' ? 'feed' : 'log');
+                    expect(roles.label).toBeTruthy();
+                    expect(roles.items).toEqual(FIXTURE_CHAT.map((_, index) => ['article', String(index + 1), String(LAST), true, true]));
+
+                    // The message that Tab enters is the newest one on screen; every other message, and every control in it, is out of the Tab order.
+                    await expect(page.locator(`${form.item}[tabindex="0"]`)).toHaveAttribute('aria-posinset', String(LAST));
+                    const stray = await page.evaluate(({ item }) => [...document.querySelectorAll(item)]
+                        .filter(element => element.getAttribute('tabindex') !== '0')
+                        .flatMap(element => [element, ...element.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')])
+                        .filter(element => element.tabIndex >= 0 && !element.closest('[inert], [hidden]'))
+                        .map(element => element.className || element.tagName), { item: form.item });
+                    expect(stray).toEqual([]);
+
+                    const walk = await walkTabStops(page, form);
+                    const places = new Set(walk.inTranscript.map(stop => stop.split('|')[0]));
+                    expect([...places]).toEqual([String(LAST)]);
+                    expect(walk.inTranscript[0]).toMatch(/^12\|article/);
+                    // The message, then its own buttons: a handful of stops, where the chat held 38 before.
+                    expect(walk.inTranscript.length).toBeGreaterThanOrEqual(2);
+                    expect(walk.inTranscript.length).toBeLessThanOrEqual(8);
+                });
+
+                test('Tab enters on the message that last had focus, and Shift+Tab leads back to it', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+
+                    await focusTranscriptFromComposer(page, form);
+                    expect(await placeOf(page)).toBe(LAST);
+                    await page.keyboard.press('ArrowUp');
+                    await page.keyboard.press('ArrowUp');
+                    expect(await placeOf(page)).toBe(LAST - 2);
+
+                    await page.locator(form.composer).focus();
+                    await focusTranscriptFromComposer(page, form);
+                    expect(await placeOf(page)).toBe(LAST - 2);
+
+                    // Tab walks that message's own controls and leaves the transcript.
+                    await page.keyboard.press('Tab');
+                    for (let step = 0; step < 8 && await page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), form.container); step++) {
+                        await page.keyboard.press('Tab');
+                    }
+                    expect(await page.evaluate(selector => Boolean(document.activeElement?.closest(selector)), form.container)).toBe(false);
+                });
+
+                test('moves between messages with the arrow keys, Home, End and the page keys', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+
+                    await page.keyboard.press('Home');
+                    await expect.poll(() => placeOf(page)).toBe(1);
+                    await page.keyboard.press('ArrowUp');
+                    expect(await placeOf(page)).toBe(1);
+                    await page.keyboard.press('ArrowDown');
+                    await expect.poll(() => placeOf(page)).toBe(2);
+                    await page.keyboard.press('End');
+                    await expect.poll(() => placeOf(page)).toBe(LAST);
+                    await page.keyboard.press('ArrowDown');
+                    expect(await placeOf(page)).toBe(LAST);
+
+                    await page.keyboard.press('PageUp');
+                    await expect.poll(() => placeOf(page)).toBeLessThan(LAST);
+                    const afterPage = await placeOf(page);
+                    expect(afterPage).toBeGreaterThan(0);
+                    await page.keyboard.press('PageDown');
+                    await expect.poll(() => placeOf(page)).toBeGreaterThan(afterPage);
+                    // Keys with a modifier are not the transcript's.
+                    await page.keyboard.press('End');
+                    await page.keyboard.press('Shift+ArrowUp');
+                    expect(await placeOf(page)).toBe(LAST);
+                });
+
+                test('scrolls a message that is taller than the view before focus moves on', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    await page.keyboard.press('Home');
+                    for (let index = 1; index < TALL; index++) await page.keyboard.press('ArrowDown');
+                    await expect.poll(() => placeOf(page)).toBe(TALL);
+
+                    const read = () => page.evaluate((container) => {
+                        let node = document.querySelector(container);
+                        while (node && !(node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement;
+                        return (node ?? document.scrollingElement).scrollTop;
+                    }, form.container);
+                    const before = await read();
+                    let presses = 0;
+                    while (await placeOf(page) === TALL && presses < 60) {
+                        await page.keyboard.press('ArrowDown');
+                        presses++;
+                    }
+                    expect(presses, 'the tall message takes several presses').toBeGreaterThan(2);
+                    expect(await placeOf(page)).toBe(TALL + 1);
+                    expect(await read()).toBeGreaterThan(before);
+                });
+
+                test('opens the message menu with the Menu key and returns focus to the message', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    await page.keyboard.press('ArrowUp');
+                    const place = await placeOf(page);
+
+                    for (const key of ['ContextMenu', 'Shift+F10']) {
+                        await page.keyboard.press(key);
+                        const menu = page.getByRole('menu', { name: 'Message Actions' });
+                        await expect(menu).toBeVisible();
+                        // The row's buttons are not Tab stops, so the menu lists every action, Edit first among the message's own.
+                        await expect(menu.getByRole('menuitem', { name: EDITORS[form.name].menuEdit, exact: true })).toBeVisible();
+                        await expect(page.locator('[role="menu"] [role^="menuitem"]:focus')).toHaveCount(1);
+                        await page.keyboard.press('Escape');
+                        await expect(menu).toBeHidden();
+                        await expect(page.locator(`${form.item}[tabindex="0"]`)).toBeFocused();
+                        expect(await placeOf(page)).toBe(place);
+                    }
+                });
+
+                test('Enter edits the message and the end of the edit returns focus to it', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    await page.keyboard.press('ArrowUp');
+                    const place = await placeOf(page);
+
+                    await page.keyboard.press('Enter');
+                    const editor = page.locator(EDITORS[form.name].open);
+                    await expect(editor).toBeVisible();
+                    // An editor is a small form: the controls of the message are Tab stops again while it is open.
+                    const stops = await page.evaluate(() => [...document.querySelectorAll('.mes:has(#curEditTextarea) :is(.mes_edit_done, .mes_edit_cancel), .sb-conversation-message.is-editing button')].filter(element => element.tabIndex >= 0).length);
+                    expect(stops).toBeGreaterThan(0);
+
+                    // A phone keeps the edit buttons behind the menu button, so the press is the control's own click.
+                    await page.evaluate(selector => document.querySelector(selector).click(), EDITORS[form.name].cancel);
+                    await expect(editor).toHaveCount(0);
+                    await expect(page.locator(`${form.item}[tabindex="0"]`)).toBeFocused();
+                    expect(await placeOf(page)).toBe(place);
+                });
+
+                test('a printable key starts the next message, and Escape goes up from a link to its message', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+
+                    // The link is in the message at place 7.
+                    for (let step = LAST; step > 7; step--) await page.keyboard.press('ArrowUp');
+                    await expect.poll(() => placeOf(page)).toBe(7);
+                    let guard = 0;
+                    while (await page.evaluate(() => document.activeElement?.tagName !== 'A') && guard++ < 10) await page.keyboard.press('Tab');
+                    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('A');
+                    await page.keyboard.press('Escape');
+                    expect(await placeOf(page)).toBe(7);
+
+                    await page.keyboard.press('h');
+                    await expect(page.locator(form.composer)).toBeFocused();
+                    await expect(page.locator(form.composer)).toHaveValue('h');
+                });
+
+                test('a capital letter and a question mark start the message as a small letter does', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    for (const [key, typed] of [['Shift+H', 'H'], ['Shift+Slash', '?'], ['Shift+Digit1', '!']]) {
+                        await page.locator(form.composer).fill('');
+                        await focusTranscriptFromComposer(page, form);
+                        await page.keyboard.press(key);
+                        await expect(page.locator(form.composer)).toBeFocused();
+                        await expect(page.locator(form.composer)).toHaveValue(typed);
+                    }
+                });
+            });
+        }
+    }
+});
