@@ -94,14 +94,7 @@ function initSamplerOrderLock(sortableSelector) {
 
     setLocked(true);
     button.addEventListener('click', () => setLocked(!button.classList.contains('is-locked')));
-    button.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') {
-            return;
-        }
-
-        event.preventDefault();
-        button.click();
-    });
+    // SillyBunny: keyboard.js clicks a `.menu_button` on Enter and Space, so a keydown handler here would click twice on Enter.
 }
 
 const {

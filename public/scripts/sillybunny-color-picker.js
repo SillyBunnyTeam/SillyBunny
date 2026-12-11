@@ -15,6 +15,9 @@ const COLOR_PICKER_STYLESHEET = Object.freeze({
 });
 const MARGIN = 12;
 const GAP = 8;
+/** Steps of the plane's keys, in percent: an arrow moves one, Shift with an arrow and Page Up and Page Down move ten. */
+const PLANE_STEP = 1;
+const PLANE_PAGE = 10;
 let initialization;
 let active = null;
 
@@ -159,6 +162,10 @@ function render(state) {
     state.hue.value = String(hsv.h);
     state.alpha.value = String(rgb.a);
     state.alpha.setAttribute('aria-valuetext', `${Math.round(rgb.a * 100)}%`);
+    // Either axis moves both values, so each reads both: a key that changes the other axis still changes what is read.
+    const planeValue = `${state.saturation.getAttribute('aria-label')} ${Math.round(hsv.s * 100)}%, ${state.brightness.getAttribute('aria-label')} ${Math.round(hsv.v * 100)}%`;
+    state.saturation.setAttribute('aria-valuetext', planeValue);
+    state.brightness.setAttribute('aria-valuetext', planeValue);
     state.value.textContent = state.picker.rgba;
     const values = { hex: state.picker.hex, r: rgb.r, g: rgb.g, b: rgb.b, a: rgb.a };
     for (const [key, input] of Object.entries(state.inputs)) {
@@ -184,11 +191,38 @@ function commitHsv(state, patch) {
     commit(state, `hsva(${hsv.h}, ${hsv.s * 100}%, ${hsv.v * 100}%, ${hsv.a})`, hsv);
 }
 
+/**
+ * The plane shows one point, so its keys move that point in both directions from either axis input, as GtkColorPlane
+ * does: Left and Right set the saturation and Up and Down the brightness. Shift is the larger step because the HIG keeps
+ * Alt for access keys; Page Up and Page Down move the brightness by a page, and Home and End take the saturation to its ends.
+ * A touch screen reader still adjusts each input on its own, which does not send these keys.
+ */
+function bindPlaneKeys(state) {
+    state.plane.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+        const step = event.shiftKey ? PLANE_PAGE : PLANE_STEP;
+        const target = {
+            ArrowLeft: ['saturation', -step], ArrowRight: ['saturation', step],
+            ArrowDown: ['brightness', -step], ArrowUp: ['brightness', step],
+            PageDown: ['brightness', -PLANE_PAGE], PageUp: ['brightness', PLANE_PAGE],
+            Home: ['saturation', -100], End: ['saturation', 100],
+        }[event.key];
+        if (!target) return;
+        event.preventDefault();
+        const [axis, delta] = target;
+        const value = clamp(Number(state[axis].value) + delta, 0, 100);
+        if (value !== Number(state[axis].value)) {
+            commitHsv(state, axis === 'saturation' ? { s: value / 100 } : { v: value / 100 });
+        }
+    });
+}
+
 function bindControls(state) {
     state.hue.addEventListener('input', () => commitHsv(state, { h: Number(state.hue.value) }));
     state.alpha.addEventListener('input', () => commitHsv(state, { a: Number(state.alpha.value) }));
     state.saturation.addEventListener('input', () => commitHsv(state, { s: Number(state.saturation.value) / 100 }));
     state.brightness.addEventListener('input', () => commitHsv(state, { v: Number(state.brightness.value) / 100 }));
+    bindPlaneKeys(state);
     for (const [key, input] of Object.entries(state.inputs)) {
         if (key === 'hex') {
             input.addEventListener('focus', () => { state.hexAlpha = state.picker.color.toRgb().a; });

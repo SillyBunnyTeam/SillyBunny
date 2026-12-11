@@ -334,9 +334,18 @@ export function attachSortableKeys(list, { name = null, movable = null, key = nu
         if (records.some(record => record.target === list || record.target.parentNode === list)) refresh();
     });
 
+    // A list that was built inside a page nobody has opened has only hidden rows, so nothing was made focusable, and showing the page changes
+    // no row, so the observer above never fires. The list comes into view when its page opens: that is the moment to look at the rows again.
+    const visibility = typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver((entries) => {
+            if (decorated.size === 0 && entries.some(entry => entry.isIntersecting)) refresh();
+        })
+        : null;
+
     list.addEventListener('keydown', onKeydown);
     list.addEventListener('focusin', onFocusIn);
     observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    visibility?.observe(list);
 
     const attachment = {
         refresh,
@@ -344,6 +353,7 @@ export function attachSortableKeys(list, { name = null, movable = null, key = nu
             list.removeEventListener('keydown', onKeydown);
             list.removeEventListener('focusin', onFocusIn);
             observer.disconnect();
+            visibility?.disconnect();
             for (const target of [...decorated.keys()]) undecorate(target);
             attached.delete(list);
         },

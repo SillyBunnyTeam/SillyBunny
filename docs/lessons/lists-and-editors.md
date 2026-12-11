@@ -32,6 +32,12 @@
 - **Why:** The helper wraps the widget's `_create`, so a list made earlier gets no Alt+Arrow moves.
 - **Guard:** `tests/unit/sillybunny-sortable-keys.test.js` (`attaches the helper to a listed list when its sortable is created…`; `script.js adopts the upstream sortables right after the handle classes are batched…`)
 
+## A list attached while its page is hidden
+
+- **Rule:** A helper that decides by what is visible (`isHidden()` in `reorder-menu.js`) looks again when the list comes into view: `attachSortableKeys()` watches the list with an `IntersectionObserver`. A new helper of that kind does the same.
+- **Why:** Showing a page changes no row and fires no mutation. A list built while hidden (logit bias, regex scripts) had no focusable row until a row changed.
+- **Guard:** `tests/sortable-keys.e2e.js` (`a logit bias list built before its page was shown…`), `tests/unit/sillybunny-sortable-keys.test.js` (`a list whose page is shown after the list was attached`)
+
 ## Moves to the ends of a list
 
 - **Rule:** `bindListKeyboard()` calls `onMove(row, direction)` with `-1`, `1`, `-Infinity` or `Infinity`. Insert the row at the clamped place; do not swap neighbours. The ends mean the whole list, past loaded batches. After the save, find the row by its key and focus it. A move that changes nothing is not announced.
