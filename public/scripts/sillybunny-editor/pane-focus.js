@@ -10,20 +10,23 @@
  * at startup is one more request.
  */
 
+import { transcriptCurrent } from './list-focus.js';
+import { hasModalSurface } from './side-panel.js';
+
 const PANEL_CONTENT_SELECTOR = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
 
 // A page that slides away (the conversation list in the one-page layout) is laid out but `visibility: hidden`, and takes no focus.
 const isShown = element => element instanceof HTMLElement && element.isConnected && !element.closest('[hidden], [inert]') && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
 
 /**
- * The element of a transcript that Tab enters: its current message.
+ * The message of a transcript that Tab enters, which is the one being edited while an edit is open.
  * @param {HTMLElement|null} container
  * @returns {HTMLElement|null}
  */
 function currentMessageOf(container) {
     if (!isShown(container)) return null;
-    const current = [...container.children].find(child => child.getAttribute('tabindex') === '0' && isShown(child));
-    return current ?? [...container.children].find(child => child.hasAttribute('tabindex') && isShown(child)) ?? null;
+    const message = transcriptCurrent(container);
+    return isShown(message) ? message : null;
 }
 
 function paneOf(root, target) {
@@ -55,9 +58,11 @@ function getPanes() {
 
 /**
  * @param {{ backwards?: boolean }} [options]
- * @returns {boolean} Whether focus moved.
+ * @returns {boolean} Whether focus moved. It does not while a modal surface is shown.
  */
 export function cyclePanes({ backwards = false } = {}) {
+    // The window behind a dialog, a sheet that is modal or the settings page is not a place that focus may go to.
+    if (hasModalSurface()) return false;
     const panes = getPanes();
     if (panes.length === 0) return false;
     const here = panes.findIndex(pane => pane.root.contains(document.activeElement));
@@ -65,7 +70,7 @@ export function cyclePanes({ backwards = false } = {}) {
         const index = here < 0 ? (backwards ? panes.length - step : step - 1) : (here + (backwards ? -step : step) + panes.length * 2) % panes.length;
         const target = panes[index].target();
         if (isShown(target)) {
-            target.focus();
+            target.focus({ preventScroll: true });
             return true;
         }
     }

@@ -425,8 +425,25 @@ const TRANSCRIPT_PAGE_FRACTION = 0.9;
 const TRANSCRIPT_MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
 const SHOW_MORE_QUIET_MS = 150;
 const SHOW_MORE_WAIT_MS = 5000;
+const TRANSCRIPT_ID_PREFIX = 'sb-transcript-';
+
+/** The binder of each transcript, so that the pane keys ask it for the current message. */
+const transcriptBinders = new WeakMap();
+/** Ids come from a counter, so that a message that is deleted or added never takes the id of another. */
+let transcriptIdSeq = 0;
+
+/**
+ * The message that Tab enters in a transcript: the one being edited, else the current one.
+ * @param {HTMLElement|null} container
+ * @returns {HTMLElement|null}
+ */
+export function transcriptCurrent(container) {
+    return container ? (transcriptBinders.get(container)?.current() ?? null) : null;
+}
 
 const isShown = element => element.isConnected && isRendered(element);
+/** A key that makes text: a character other than Space, or the start of an input method's composition (keyCode 229). */
+const isTypingKey = event => event.keyCode === 229 || (event.key.length === 1 && event.key !== ' ');
 const typesText = element => element instanceof HTMLElement && (element.isContentEditable || element.matches('textarea, input:not([type="radio"], [type="checkbox"], [type="button"], [type="submit"]), select'));
 
 /** The nearest ancestor that scrolls vertically, else the document. */
@@ -458,8 +475,8 @@ function scrollerOfTranscript(container) {
  * @param {(item: HTMLElement) => HTMLElement|null} [options.reasoning] The `details` of the message's reasoning.
  * @param {(item: HTMLElement) => HTMLElement|null} options.nameOf The element that names the message.
  * @param {(item: HTMLElement) => HTMLElement|null} options.textOf The element that holds the message text.
- * @param {(item: HTMLElement, index: number) => number} options.position The 1-based place of a message in the whole chat.
- * @param {() => number} options.total The number of messages in the whole chat, or 0 when unknown.
+ * @param {(item: HTMLElement, index: number) => number} options.position The 1-based place of a message in the whole chat; `index` counts the messages of the list, not the lines between them.
+ * @param {() => number} options.total The number of messages in the whole chat, or 0 when the list holds them all.
  * @param {() => HTMLElement|null} options.composer The field that a printable key goes to.
  * @param {string} options.label The accessible name of the transcript.
  * @param {string} [options.role] The role of the container; a container that has a role keeps it when this is left out.
@@ -494,6 +511,12 @@ export function bindTranscriptFocus(container, {
     let showMorePress = null;
     let labelFrame = 0;
     let viewportFrame = 0;
+    let resettle = false;
+    // Whether the last input was a key: a script that moves focus back to a message shows its ring after a key and not after a tap.
+    let keyMode = false;
+    let editByKey = false;
+    // Whether focus is inside the transcript, so that a message that goes away hands focus on only when it held it.
+    let focusInside = false;
 
     /* ---------- Tab order ---------- */
 
@@ -588,33 +611,41 @@ export function bindTranscriptFocus(container, {
         labelFrame = 0;
         if (inSelectionMode()) return;
         const all = allItems();
-        const size = total() || all.length;
+        const names = all.map(nameOf);
+        const size = total() || names.filter(Boolean).length;
         if (role && container.getAttribute('role') !== role) container.setAttribute('role', role);
         if (!container.hasAttribute('aria-label')) container.setAttribute('aria-label', label);
         // Firefox makes a box that scrolls a Tab stop of its own, which would stand before the current message.
         if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+        let messageIndex = 0;
         all.forEach((item, index) => {
-            const place = position(item, index);
-            const name = nameOf(item);
+            const name = names[index];
             const text = textOf(item);
-            // A line between messages ("You pinned a message.") has no sender: it is a group named by its own text, not a message.
+            // A line between messages ("You pinned a message.") has no sender: it is a group named by its own text, not a message, and it has no place.
             const isMessage = Boolean(name);
-            const values = isMessage ? { role: 'article', 'aria-posinset': String(place), 'aria-setsize': String(size) } : { role: 'group' };
+            const values = isMessage ? { role: 'article', 'aria-posinset': String(position(item, messageIndex++)), 'aria-setsize': String(size) } : { role: 'group' };
             for (const [attribute, value] of Object.entries(values)) {
                 if (item.getAttribute(attribute) !== value) item.setAttribute(attribute, value);
             }
             const namer = name ?? text;
             if (namer) {
-                namer.id ||= `sb-transcript-name-${place}`;
+                ensureId(namer, 'name');
                 if (item.getAttribute('aria-labelledby') !== namer.id) item.setAttribute('aria-labelledby', namer.id);
             }
             if (isMessage && text) {
-                text.id ||= `sb-transcript-text-${place}`;
+                ensureId(text, 'text');
                 if (item.getAttribute('aria-describedby') !== text.id) item.setAttribute('aria-describedby', text.id);
             }
-            if (!item.hasAttribute('tabindex')) settleItem(item);
+            if (resettle || !item.hasAttribute('tabindex')) settleItem(item);
         });
+        resettle = false;
         if (!current || !current.isConnected || !all.includes(current)) setCurrent(chooseCurrent());
+    }
+
+    /** An element that has no id, or that shares one of ours with a copy of itself, gets a new one. */
+    function ensureId(element, kind) {
+        if (element.id && !(element.id.startsWith(TRANSCRIPT_ID_PREFIX) && document.getElementById(element.id) !== element)) return;
+        element.id = `${TRANSCRIPT_ID_PREFIX}${kind}-${++transcriptIdSeq}`;
     }
 
     const scheduleLabel = () => {
@@ -768,48 +799,73 @@ export function bindTranscriptFocus(container, {
             }
             return;
         }
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        // Shift belongs to the move keys and to Enter, where it means something else; a capital letter or a "?" is a printable key.
+        if (event.altKey || event.ctrlKey || event.metaKey || event.getModifierState?.('AltGraph')) return;
 
-        if (TRANSCRIPT_MOVE_KEYS.includes(event.key)) {
+        if (!event.shiftKey && TRANSCRIPT_MOVE_KEYS.includes(event.key)) {
             event.preventDefault();
             moveFrom(item, event.key);
-        } else if (event.key === 'Enter') {
+        } else if (!event.shiftKey && event.key === 'Enter') {
             const edit = editControl(item);
             if (edit) {
                 event.preventDefault();
                 edit.click();
             }
-        } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        } else if (!event.shiftKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
             // Upstream swipes the last message on these keys when no field has focus, and a swipe past the last one generates a
             // reply. With a message focused they open and close its reasoning, so the swipe handler must not also run.
             event.stopPropagation();
             const details = reasoning(item);
             if (details && isShown(details)) {
                 event.preventDefault();
-                details.open = event.key === 'ArrowRight';
+                // Right opens in left-to-right text and closes in right-to-left text, where it points back.
+                const rightToLeft = getComputedStyle(item).direction === 'rtl';
+                details.open = (event.key === 'ArrowRight') !== rightToLeft;
             }
-        } else if (event.key.length === 1 && event.key !== ' ') {
+        } else if (isTypingKey(event)) {
             const field = composer();
             if (field && isShown(field)) field.focus();
         }
     }
 
     function onFocusin(event) {
+        focusInside = true;
         const item = itemOf(event.target);
         if (!item || inSelectionMode()) return;
         setCurrent(item);
         lastFocused = item;
         lastIndex = allItems().indexOf(item);
-        if (isEditing(item)) editingItem = item;
+        if (isEditing(item)) {
+            if (editingItem !== item) editByKey = keyMode;
+            editingItem = item;
+            settleItem(item);
+        }
     }
 
-    /** A message that is removed while it holds the focus hands it to the message that takes its place. */
-    function recoverFocus(removed) {
+    function onFocusout(event) {
+        const to = event.relatedTarget;
+        if (to instanceof Node) {
+            if (!container.contains(to)) focusInside = false;
+            return;
+        }
+        // Nothing takes the focus: a blur, a click on the page, or the focused message leaving. A message that left is not connected a moment later.
+        const from = event.target;
+        setTimeout(() => {
+            if (from instanceof Node && from.isConnected && !container.contains(document.activeElement)) focusInside = false;
+        });
+    }
+
+    /** A message that is removed while it holds the focus hands it to the message that takes its place, and a message that is only moved gets it back. */
+    function recoverFocus(removed, index, heldFocus) {
         requestAnimationFrame(() => {
             const active = document.activeElement;
-            if (inSelectionMode() || (active && active !== document.body) || removed !== lastFocused) return;
+            if (!heldFocus || inSelectionMode() || (active && active !== document.body)) return;
+            if (removed.isConnected) {
+                if (owns(removed)) removed.focus({ preventScroll: true });
+                return;
+            }
             const all = allItems();
-            if (all.length) focusItem(shownAround(all, Math.min(Math.max(lastIndex, 0), all.length - 1), -1) ?? all[0], 1);
+            if (all.length) focusItem(shownAround(all, Math.min(Math.max(index, 0), all.length - 1), -1) ?? all[0], 1);
         });
     }
 
@@ -817,9 +873,12 @@ export function bindTranscriptFocus(container, {
     function checkEdit() {
         if (!editingItem || isEditing(editingItem)) return;
         const done = editingItem;
+        const byKey = editByKey;
         editingItem = null;
         if (!done.isConnected) return;
         settleItem(done);
+        // After a tap the page keeps the focus where the tap left it: a script that focuses the message shows the ring in Safari.
+        if (!byKey) return;
         requestAnimationFrame(() => requestAnimationFrame(() => {
             const active = document.activeElement;
             if (done.isConnected && (!active || active === document.body)) {
@@ -843,7 +902,10 @@ export function bindTranscriptFocus(container, {
             }
             if (record.target === container) structural = true;
             for (const node of record.removedNodes) {
-                if (record.target === container && node === lastFocused) recoverFocus(node);
+                if (record.target === container && node === lastFocused) {
+                    const place = allItems().indexOf(node);
+                    recoverFocus(node, place >= 0 ? place : lastIndex, focusInside);
+                }
             }
             for (const node of record.addedNodes) {
                 if (!(node instanceof Element)) continue;
@@ -877,11 +939,20 @@ export function bindTranscriptFocus(container, {
     window.addEventListener('resize', scheduleViewportSync, { passive: true });
     container.addEventListener('keydown', onKeydown);
     container.addEventListener('focusin', onFocusin);
+    container.addEventListener('focusout', onFocusout);
+    const onKeyInput = () => { keyMode = true; };
+    const onPointerInput = () => { keyMode = false; };
+    document.addEventListener('keydown', onKeyInput, { capture: true, passive: true });
+    document.addEventListener('pointerdown', onPointerInput, { capture: true, passive: true });
 
     // Selection mode binds the rows itself while it is on (message-selection.js) and gives them back when it ends.
     const sheld = document.getElementById('sheld');
     const selectionObserver = sheld ? new MutationObserver(() => {
-        if (!inSelectionMode()) scheduleLabel();
+        // The mode leaves its own tabindex on the rows, so every message takes its Tab stops again.
+        if (!inSelectionMode()) {
+            resettle = true;
+            scheduleLabel();
+        }
     }) : null;
     selectionObserver?.observe(sheld, { attributes: true, attributeFilter: ['data-selection-mode'] });
 
@@ -894,11 +965,17 @@ export function bindTranscriptFocus(container, {
         window.removeEventListener('resize', scheduleViewportSync);
         container.removeEventListener('keydown', onKeydown);
         container.removeEventListener('focusin', onFocusin);
+        container.removeEventListener('focusout', onFocusout);
+        document.removeEventListener('keydown', onKeyInput, { capture: true });
+        document.removeEventListener('pointerdown', onPointerInput, { capture: true });
+        transcriptBinders.delete(container);
         for (const item of allItems()) {
             for (const control of item.querySelectorAll(CONTROL_SELECTOR)) restoreTab(control);
             item.removeAttribute('tabindex');
         }
     }
 
-    return { sync: scheduleLabel, current: () => current, destroy };
+    const binder = { sync: scheduleLabel, current: () => (editingItem?.isConnected ? editingItem : current), destroy };
+    transcriptBinders.set(container, binder);
+    return binder;
 }

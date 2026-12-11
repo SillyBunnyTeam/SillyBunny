@@ -1204,7 +1204,7 @@ export function closeTopmostSidePanelOnEscape(event) {
     return true;
 }
 
-function hasModalSurface() {
+export function hasModalSurface() {
     return Boolean(document.querySelector('dialog[open]')) || Boolean(findShownModalSurface());
 }
 

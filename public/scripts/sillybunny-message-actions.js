@@ -839,20 +839,21 @@ function handleMenuKey(event) {
 }
 
 /**
- * F6 and Shift+F6 cycle the panes of the chat (`pane-focus.js`, loaded on the first press). A dialog or a menu that is open keeps the key,
- * and a key with another modifier is the browser's.
+ * F6 and Shift+F6 cycle the panes of the chat (`pane-focus.js`, loaded on the first press, which keeps the key from a window that
+ * is modal). The key is taken in every case, so that the browser does not move focus to its address bar. A key with another
+ * modifier is the browser's, and a menu that is open keeps it.
  */
 function handlePaneKey(event) {
     if (event.key !== 'F6' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
         return;
     }
-    if (document.querySelector('dialog[open]') || isActionMenuOpen()) {
+    event.preventDefault();
+    if (event.repeat || isActionMenuOpen()) {
         return;
     }
-    event.preventDefault();
-    if (!event.repeat) {
-        void import('./sillybunny-editor/pane-focus.js').then(({ cyclePanes }) => cyclePanes({ backwards: event.shiftKey }));
-    }
+    import('./sillybunny-editor/pane-focus.js')
+        .then(({ cyclePanes }) => cyclePanes({ backwards: event.shiftKey }))
+        .catch(error => console.warn('The pane keys could not load.', error));
 }
 
 function handleLayoutChange() {

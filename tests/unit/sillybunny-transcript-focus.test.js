@@ -244,6 +244,37 @@ describe('bindTranscriptFocus', () => {
         expect(document.activeElement).toBe(document.getElementById('field'));
     });
 
+    test.each([
+        ['a capital letter', { key: 'H', shiftKey: true }],
+        ['a question mark', { key: '?', shiftKey: true }],
+        ['the start of an input method\'s composition', { key: 'Process', keyCode: 229 }],
+    ])('%s moves focus to the composer too', (_, init) => {
+        const container = build(2);
+        bind(container);
+        const message = messages(container)[1];
+        message.focus();
+
+        press(message, init.key, init);
+
+        expect(document.activeElement).toBe(document.getElementById('field'));
+    });
+
+    test('a key with Alt, Ctrl, Meta or AltGraph is not typing, and Shift keeps the move keys and Enter from acting', () => {
+        const container = build(3);
+        bind(container);
+        const all = messages(container);
+        const clicks = jest.fn();
+        all[2].querySelector('.mes_edit').addEventListener('click', clicks);
+        all[2].focus();
+
+        for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { modifierAltGraph: true }]) press(all[2], 'h', init);
+        press(all[2], 'ArrowUp', { shiftKey: true });
+        press(all[2], 'Enter', { shiftKey: true });
+
+        expect(document.activeElement).toBe(all[2]);
+        expect(clicks).not.toHaveBeenCalled();
+    });
+
     test('a message that is removed while it has focus gives focus to the one that takes its place', async () => {
         const container = build(4);
         bind(container);
@@ -309,6 +340,142 @@ describe('bindTranscriptFocus', () => {
         expect(released).toHaveBeenCalledTimes(1);
         press(older, 'ArrowDown');
         expect(document.activeElement).toBe(first);
+    });
+
+    test('numbers the messages and not the lines between them', () => {
+        const container = build(4);
+        const line = document.createElement('div');
+        line.className = 'mes line';
+        line.innerHTML = '<span class="line-text">You pinned a message.</span>';
+        container.insertBefore(line, container.children[2]);
+        bind(container, { total: () => 0, position: (mes, index) => index + 1, textOf: mes => mes.querySelector('.mes_text, .line-text') });
+
+        const articles = messages(container).filter(message => message.getAttribute('role') === 'article');
+        expect(articles.map(message => [message.getAttribute('aria-posinset'), message.getAttribute('aria-setsize')])).toEqual([['1', '4'], ['2', '4'], ['3', '4'], ['4', '4']]);
+        expect(line.getAttribute('role')).toBe('group');
+        expect(line.hasAttribute('aria-posinset')).toBe(false);
+    });
+
+    test('ids stay unique when a message is deleted, one is added and a copy of a message arrives, and each message is named by its own name', async () => {
+        const container = build(4);
+        bind(container);
+        const all = messages(container);
+        all[1].remove();
+        const copy = all[3].cloneNode(true);
+        copy.setAttribute('mesid', '9');
+        copy.querySelector('.name_text').textContent = 'Copy';
+        container.append(copy);
+        await Promise.resolve();
+        stepFrames();
+
+        const ids = [...container.querySelectorAll('[id]')].map(element => element.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const message of messages(container)) {
+            expect(message.contains(document.getElementById(message.getAttribute('aria-labelledby')))).toBe(true);
+            expect(message.contains(document.getElementById(message.getAttribute('aria-describedby')))).toBe(true);
+        }
+        expect(document.getElementById(copy.getAttribute('aria-labelledby')).textContent).toBe('Copy');
+    });
+
+    test('every message takes its Tab stops again when selection mode ends, and only the current one holds a stop', async () => {
+        const container = build(4);
+        bind(container);
+        const all = messages(container);
+        const sheld = document.getElementById('sheld');
+        sheld.dataset.selectionMode = 'true';
+        await Promise.resolve();
+        // The mode binds its own rows and leaves its own tabindex behind.
+        all.forEach(message => message.setAttribute('tabindex', '0'));
+
+        sheld.dataset.selectionMode = 'false';
+        await Promise.resolve();
+        stepFrames();
+
+        expect(messages(container).filter(message => message.getAttribute('tabindex') === '0')).toEqual([all[3]]);
+        expect(tabbable(container).filter(element => element.classList.contains('mes'))).toEqual([all[3]]);
+    });
+
+    test('opens reasoning with Left in right-to-left text', () => {
+        const container = build(2);
+        const first = messages(container)[0];
+        first.insertAdjacentHTML('beforeend', '<details><summary>Thought</summary>x</details>');
+        first.style.direction = 'rtl';
+        bind(container);
+        first.focus();
+
+        press(first, 'ArrowLeft');
+        expect(first.querySelector('details').open).toBe(true);
+        press(first, 'ArrowRight');
+        expect(first.querySelector('details').open).toBe(false);
+    });
+
+    describe('when a message goes away', () => {
+        test('focus that was elsewhere stays there, and so does focus that was released to the page', async () => {
+            const container = build(4);
+            bind(container);
+            const all = messages(container);
+            all[2].focus();
+            const outside = document.getElementById('field');
+            outside.focus();
+            all[2].remove();
+            await Promise.resolve();
+            stepFrames();
+            expect(document.activeElement).toBe(outside);
+
+            all[3].focus();
+            outside.focus();
+            outside.blur();
+            all[3].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+            all[3].remove();
+            await Promise.resolve();
+            stepFrames();
+            expect(document.activeElement).toBe(document.body);
+        });
+
+        test('a message that is moved and not removed gets its focus back', async () => {
+            const container = build(4);
+            bind(container);
+            const all = messages(container);
+            all[2].focus();
+
+            // `insertBefore` of a node that is already in the list: the browser takes focus away from it.
+            container.insertBefore(all[2], all[0]);
+            all[2].blur();
+            await Promise.resolve();
+            stepFrames();
+
+            expect(document.activeElement).toBe(all[2]);
+        });
+    });
+
+    describe('after an edit', () => {
+        function startEdit(message) {
+            const field = document.createElement('textarea');
+            field.className = 'editor';
+            message.append(field);
+            field.focus();
+            return field;
+        }
+
+        test('focus goes back to the message when a key started the edit, and stays put when a tap did', async () => {
+            for (const [start, expected] of [[() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })), 'message'], [() => document.dispatchEvent(new Event('pointerdown')), 'body']]) {
+                const container = build(3);
+                bind(container);
+                const message = messages(container)[1];
+                start();
+                const field = startEdit(message);
+                await Promise.resolve();
+
+                field.remove();
+                await Promise.resolve();
+                stepFrames();
+
+                expect(document.activeElement).toBe(expected === 'message' ? message : document.body);
+                handle.destroy();
+                handle = null;
+            }
+        });
     });
 
     test('destroy gives every control its own tabindex back', () => {
