@@ -191,6 +191,18 @@ inEngines(() => {
                     await expect(page.locator(form.composer)).toBeFocused();
                     await expect(page.locator(form.composer)).toHaveValue('h');
                 });
+
+                test('a capital letter and a question mark start the message as a small letter does', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    for (const [key, typed] of [['Shift+H', 'H'], ['Shift+Slash', '?'], ['Shift+Digit1', '!']]) {
+                        await page.locator(form.composer).fill('');
+                        await focusTranscriptFromComposer(page, form);
+                        await page.keyboard.press(key);
+                        await expect(page.locator(form.composer)).toBeFocused();
+                        await expect(page.locator(form.composer)).toHaveValue(typed);
+                    }
+                });
             });
         }
     }

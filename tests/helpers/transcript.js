@@ -136,9 +136,10 @@ export async function openRoleplayTranscript(page, baseURL, { theme = 'Libadwait
  * Opens a Conversation with `messages` (their text; the speaker alternates), scrolled to its end.
  * @param {import('@playwright/test').Page} page
  * @param {string} baseURL
- * @param {{ theme?: 'Libadwaita Dark'|'Libadwaita Light', messages?: readonly { mes: string }[] }} [options]
+ * @param {{ theme?: 'Libadwaita Dark'|'Libadwaita Light', messages?: readonly { mes: string }[], pins?: readonly number[] }} [options]
+ *   `pins` lists the places (0-based) of messages that are pinned, each with the line "You pinned a message." after it.
  */
-export async function openConversationTranscript(page, baseURL, { theme = 'Libadwaita Dark', messages = FIXTURE_CHAT } = {}) {
+export async function openConversationTranscript(page, baseURL, { theme = 'Libadwaita Dark', messages = FIXTURE_CHAT, pins = [] } = {}) {
     const persona = uniquePersona();
     await routes(page, baseURL);
     await bootApp(page, {
@@ -162,7 +163,11 @@ export async function openConversationTranscript(page, baseURL, { theme = 'Libad
     await seedConversation(page, {
         avatar,
         replace: true,
-        chats: [{ messages: alternatingMessages(messages.map(item => item.mes), { character: 'Seraphina', user: 'Tester' }) }],
+        chats: [{
+            messages: alternatingMessages(messages.map(item => item.mes), { character: 'Seraphina', user: 'Tester' }).map((message, index) => (
+                pins.includes(index) ? { ...message, extra: { conversation_pinned: true, conversation_pinned_at: message.created_at + 30_000 } } : message
+            )),
+        }],
     });
     await page.evaluate(async () => {
         const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
@@ -176,6 +181,7 @@ export async function openConversationTranscript(page, baseURL, { theme = 'Libad
         renderConversationTimeline();
     });
     await expect(page.locator('#sb_conversation_timeline > .sb-conversation-message')).toHaveCount(messages.length);
+    await expect(page.locator('#sb_conversation_timeline > .sb-conversation-event')).toHaveCount(pins.length);
     await scrollToEnd(page, '#sb_conversation_timeline');
     await expect(page.locator('#sb_conversation_timeline > .sb-conversation-message[tabindex="0"]')).toHaveCount(1);
 }
