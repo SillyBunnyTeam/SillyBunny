@@ -1,6 +1,8 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { variantContextOptions } from '../helpers/surface-matrix.js';
 import { RING_VIEWPORTS, casesAt, expectOneRingPerStop } from '../helpers/focus-ring-carriers.js';
+import { bootSurfaceApp, openSurface } from '../helpers/surfaces/boot.js';
+import { surfaceById } from '../helpers/surfaces/index.js';
 import { SEEDED } from '../helpers/focus-ring-cases.js';
 
 /**
@@ -17,5 +19,23 @@ for (const viewport of RING_VIEWPORTS) {
                 await expectOneRingPerStop({ page, baseURL }, ringCase, viewport);
             });
         }
+    });
+}
+
+// K-11: the Role select of the character editor is a hidden transport (opacity 0, one pixel) beside a segmented control. A
+// Tab stop on it shows no ring, because nothing visible takes the focus, so Tab skips it and the segmented control is the stop.
+for (const viewport of RING_VIEWPORTS) {
+    test.describe(`hidden transport controls at ${viewport}`, () => {
+        test.use(variantContextOptions({ viewport }));
+
+        test('the Role select of the character editor is not a Tab stop', async ({ page, baseURL }) => {
+            const surface = surfaceById('editor.character');
+            await bootSurfaceApp(page, baseURL, { variant: { viewport }, needs: surface.needs });
+            await openSurface(page, surface, { viewport });
+            const select = page.locator('select#depth_prompt_role');
+            await expect(select).toHaveCSS('opacity', '0');
+            expect(await select.evaluate(element => element.tabIndex)).toBe(-1);
+            await expect(page.locator('.sb-boolean-radio-group[aria-label="Role"] input[type="radio"]').first()).toBeAttached();
+        });
     });
 }
