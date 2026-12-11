@@ -6,6 +6,8 @@ import { agentFixture, freezeFixture, readPath, regexFixture, toolFixture, write
 const CHATROOM = 'tpl-chatroom-companion';
 const DIRECTOR = 'tpl-directors-commentary-companion';
 const PLOT = 'tpl-plot-compass-companion';
+const LENGTH_TRIMMER = 'tpl-length-trimmer';
+const TRANSLATOR = 'tpl-translator';
 const loadModel = () => import('../../public/scripts/extensions/in-chat-agents/ui/agent-editor-model.js');
 
 const variants = [
@@ -150,6 +152,7 @@ const fieldEdits = [
     ['postProcess.promptTransformShowNotifications', false, false],
     ['postProcess.promptTransformMode', 'append', 'append'],
     ['postProcess.promptTransformMaxTokens', '23456', 23456],
+    ['postProcess.promptTransformContextMessages', '12', 12],
     ['companion.trigger', 'manual', 'manual'],
     ['companion.displayMode', 'hidden', 'hidden'],
     ['companion.format', 'html', 'html'],
@@ -263,6 +266,7 @@ describe(
                     postProcess: {
                         type: 'regex',
                         promptTransformMaxTokens: 8192,
+                        promptTransformContextMessages: 0,
                         promptTransformShowNotifications: true,
                     },
                     companion: {
@@ -399,12 +403,14 @@ describe(
                 },
             ],
             [PLOT, { plotCompassObjective: 'Reach the hidden tower' }],
+            [LENGTH_TRIMMER, { lengthTarget: 'Under 200 words' }],
+            [TRANSLATOR, { targetLanguage: 'Deutsch' }],
         ])(
             '%s template edits use the original settings keys and keep unrelated settings',
             async (sourceTemplateId, edits) => {
                 const model = await loadModel();
                 const original = agentFixture({
-                    execution: 'companion',
+                    execution: [LENGTH_TRIMMER, TRANSLATOR].includes(sourceTemplateId) ? 'inline' : 'companion',
                     sourceTemplateId,
                     settings: { extension: { keep: true } },
                 });
@@ -642,6 +648,41 @@ describe(
                 expect(on.disabled['companion.chatHistoryDepth']).toBe(true);
                 agent.companion.includeAllChatHistory = false;
                 expect(model.getAgentEditorVisibility(agent).disabled['companion.chatHistoryDepth']).toBe(false);
+            },
+        );
+
+        test(
+            'the recent-message count shows with the prompt pass, and keeps its value when hidden',
+            async () => {
+                const model = await loadModel();
+                const key = 'postProcess.promptTransformContextMessages';
+                const agent = agentFixture({ phase: 'post', postProcess: { promptTransformEnabled: true, promptTransformContextMessages: 6 } });
+                expect(model.getAgentEditorVisibility(agent).fields[key]).toBe(true);
+                agent.postProcess.promptTransformEnabled = false;
+                expect(model.getAgentEditorVisibility(agent).fields[key]).toBe(false);
+                agent.postProcess.promptTransformEnabled = true;
+                agent.phase = 'pre';
+                expect(model.getAgentEditorVisibility(agent).fields[key]).toBe(false);
+                expect(model.createAgentEditorState(agent).fields.postProcess.promptTransformContextMessages).toBe(6);
+            },
+        );
+
+        test.each([
+            [LENGTH_TRIMMER, 'settings.lengthTarget', 'settings.targetLanguage'],
+            [TRANSLATOR, 'settings.targetLanguage', 'settings.lengthTarget'],
+        ])(
+            '%s shows its own template option and no other',
+            async (sourceTemplateId, shown, hidden) => {
+                const model = await loadModel();
+                const agent = agentFixture({ sourceTemplateId });
+                const visibility = model.getAgentEditorVisibility(agent);
+                expect(visibility.groups).toContain('template-options');
+                expect(visibility.fields[shown]).toBe(true);
+                expect(visibility.fields[hidden]).toBe(false);
+                agent.sourceTemplateId = 'tpl-other';
+                const other = model.getAgentEditorVisibility(agent);
+                expect(other.groups).not.toContain('template-options');
+                expect(other.fields[shown]).toBe(false);
             },
         );
 

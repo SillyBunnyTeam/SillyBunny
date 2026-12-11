@@ -74,6 +74,12 @@ import {
 } from './regex-scripts.js';
 import { initPathfinder, teardownPathfinder } from './pathfinder-init.js';
 import { openPathfinderSettings, closePathfinderSettings, canClosePathfinderSettings, cancelPathfinderSummary, refreshPathfinderSettings, isPathfinderAgent } from './pathfinder-settings-ui.js';
+import {
+    DEFAULT_LENGTH_TARGET,
+    DEFAULT_TARGET_LANGUAGE,
+    LENGTH_TRIMMER_TEMPLATE_ID,
+    TRANSLATOR_TEMPLATE_ID,
+} from './agent-prompt-context.js';
 import { buildFallbackPromptText, extractProfileResponseText } from './llm-utils.js';
 import { appendHelperPrefillMessages } from '../helper-prefill.js';
 import {
@@ -274,6 +280,10 @@ function agentEditorTemplateSettings(agent) {
         delete settings.directorCommentaryCustomVoice;
     } else if (agent.sourceTemplateId === PLOT_COMPASS_TEMPLATE_ID) {
         settings.plotCompassObjective = String(settings.plotCompassObjective ?? '').trim();
+    } else if (agent.sourceTemplateId === LENGTH_TRIMMER_TEMPLATE_ID) {
+        settings.lengthTarget = String(settings.lengthTarget ?? '').trim() || DEFAULT_LENGTH_TARGET;
+    } else if (agent.sourceTemplateId === TRANSLATOR_TEMPLATE_ID) {
+        settings.targetLanguage = String(settings.targetLanguage ?? '').trim() || DEFAULT_TARGET_LANGUAGE;
     }
     return settings;
 }

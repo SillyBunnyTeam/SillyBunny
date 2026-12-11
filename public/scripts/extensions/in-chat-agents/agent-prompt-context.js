@@ -3,6 +3,8 @@ import { getTrackerMetadataKey } from './tracker-state.js';
 
 export const DEFAULT_LENGTH_TARGET = 'About 300 to 450 words';
 export const DEFAULT_TARGET_LANGUAGE = 'English';
+export const LENGTH_TRIMMER_TEMPLATE_ID = 'tpl-length-trimmer';
+export const TRANSLATOR_TEMPLATE_ID = 'tpl-translator';
 
 const CONTINUITY_COMPANION_TEMPLATE_ID = 'tpl-continuity-companion';
 const SECRETS_TRACKER_TEMPLATE_ID = 'tpl-secrets-tracker';

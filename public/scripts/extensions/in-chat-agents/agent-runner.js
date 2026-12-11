@@ -76,7 +76,7 @@ import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-su
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
 import { COMPANION_RESULTS_EXTRA_KEY, getCompanionReferenceIds } from './companion/companion-shared.js';
-import { buildAgentContextMacros, formatRecentChat } from './agent-prompt-context.js';
+import { buildAgentContextMacros, formatRecentChat, TRANSLATOR_TEMPLATE_ID } from './agent-prompt-context.js';
 import {
     getTrackerMetadataKey,
     getTrackerRepairPayload,
@@ -111,7 +111,7 @@ const IMPERSONATE_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
 ]);
 // A translation must be the last rewrite, or a later rewrite would edit the reply in another language.
 const FINAL_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
-    'tpl-translator',
+    TRANSLATOR_TEMPLATE_ID,
 ]);
 const PREPEND_PROMPT_TRANSFORM_TAG_RE = /\[(?:SCENE|TIME)\|/;
 const ASSISTANT_RESPONSE_WRAPPER_RE = /^\s*<assistant_response>\s*([\s\S]*?)\s*<\/assistant_response>\s*$/i;
