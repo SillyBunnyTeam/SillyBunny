@@ -237,13 +237,12 @@ function buildContinuityNotes({ agents, chat, endIndex, readCompanionResults }) 
  */
 export function buildAgentContextMacros(sources = {}) {
     const input = sources ?? {};
-    const { charName, userName } = input;
     const setting = (key, fallback) => () => trimmed(input.agent?.settings?.[key]) || fallback;
 
     return {
         'group-cards': () => buildGroupCards(input),
         'active-lore': () => buildActiveLore(input),
-        'active-authors-note': () => keepInsideBlock(fillNames(trimmed(input.authorsNote), charName, userName)),
+        'active-authors-note': () => keepInsideBlock(fillNames(trimmed(input.authorsNote), input.charName, input.userName)),
         'tracker-state': () => buildTrackerState(input),
         'secrets-tracker': () => buildTrackerState(input, { secretsOnly: true }),
         'preset-prompts': () => buildPresetPrompts(input),

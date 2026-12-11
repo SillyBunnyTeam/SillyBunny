@@ -6230,6 +6230,87 @@ describe('in-chat agent post-processing runner', () => {
                 expect((await macros())['active-lore']()).toBe('');
             });
 
+            describe('bound to the reply of its generation', () => {
+                const reply = (name, mes) => turn(name, mes);
+
+                async function generate(lore, replyText) {
+                    const runner = await import(RUNNER);
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, lore.map(content => ({ content })), runner.getAgentGenerationContext());
+                    chat.push(reply('Assistant', replyText));
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, chat.length - 1, 'normal');
+                }
+
+                test('a reply keeps the lore of its own generation after the next generation started and activated', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await generate(['Second lore'], 'Second reply');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('First lore');
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('Second lore');
+                });
+
+                test('a reply of a generation without lore gets none, not the lore of the one before', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await generate([], 'Second reply');
+
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('');
+                });
+
+                test('a message that no generation of this session produced gets none, while a newer reply has lore', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    chat.push(reply('Assistant', 'Old reply from the chat file'));
+                    await generate(['Newest lore'], 'Newest reply');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('');
+                    expect((await macros(prompt, chat[1]))['active-lore']()).toBe('Newest lore');
+                });
+
+                test('a regenerated reply takes the lore of the new run', async () => {
+                    const runner = await import(RUNNER);
+                    runner.initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'swipe', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: 'Swipe lore' }], runner.getAgentGenerationContext());
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'swipe');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('Swipe lore');
+                });
+
+                test('a dry run clears nothing', async () => {
+                    const runner = await import(RUNNER);
+                    runner.initAgentRunner();
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+                    await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: 'Kept lore' }], runner.getAgentGenerationContext());
+                    await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, true);
+                    chat.push(reply('Assistant', 'Reply'));
+                    await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+
+                    expect((await macros(prompt, chat[0]))['active-lore']()).toBe('Kept lore');
+                });
+
+                test('the lore is not written to the message', async () => {
+                    (await import(RUNNER)).initAgentRunner();
+                    await generate(['First lore'], 'First reply');
+
+                    expect(JSON.stringify(chat[0])).not.toContain('First lore');
+                });
+            });
+
+            test('{{char}} in the lore is the character on a pass over a user message, such as an impersonation', async () => {
+                const runner = await import(RUNNER);
+                runner.initAgentRunner();
+                contextUserName = 'Sam';
+                contextCharacterName = 'Ava';
+                await eventSource.emit(eventTypes.GENERATION_STARTED, 'impersonate', {}, false);
+                await eventSource.emit(eventTypes.WORLD_INFO_ACTIVATED, [{ content: '{{char}} trusts {{user}}.' }], runner.getAgentGenerationContext());
+                const userMessage = turn('Sam', 'Draft', true);
+
+                expect((await macros(prompt, userMessage))['active-lore']()).toBe('Ava trusts Sam.');
+                expect((await macros(prompt, turn('Bo', 'Hi')))['active-lore']()).toBe('Bo trusts Sam.');
+            });
+
             test('is not recorded after the generation ended', async () => {
                 const runner = await startGeneration();
                 const origin = runner.getAgentGenerationContext();

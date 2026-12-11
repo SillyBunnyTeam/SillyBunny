@@ -127,8 +127,14 @@ const POST_MAIN_GENERATION_INTERCEPT_TIMING = 'post-main-generation';
 /** @type {{ generationType: string, activeAgentIds: string[], chatId: string } | null} */
 let pendingGenerationSnapshot = null;
 let internalPromptTransformDepth = 0;
-/** @type {{ chatId: string, entries: string[] } | null} Entry texts that the latest main generation activated, for {{active-lore}}. */
+/** @type {{ chatId: string, entries: string[] } | null} Entry texts that the running main generation activated, until its reply arrives. */
 let activatedLore = null;
+/**
+ * Entry texts by the reply they were activated for, for {{active-lore}}. Keyed by message object so
+ * nothing is saved to the chat file, and a reloaded chat or an older message has none.
+ * @type {WeakMap<object, string[]>}
+ */
+const replyActivatedLore = new WeakMap();
 let isGenerationInProgress = false;
 let generationStopRequested = false;
 const deferredPostProcessingQueue = new Map();
@@ -2067,29 +2073,54 @@ function readAuthorsNote(messageIndex) {
     return itemizedPrompts.find(item => Number(item?.mesId) === messageIndex)?.authorsNoteString ?? '';
 }
 
-function readActivatedLore() {
+// A message in the chat has the lore of the generation that produced it, or none. Text that is not
+// in the chat yet (an impersonation draft) belongs to the generation that runs now.
+function readActivatedLore(message, messageIndex) {
+    if (Number.isInteger(messageIndex)) {
+        return replyActivatedLore.get(message) ?? [];
+    }
+
     return activatedLore?.chatId === getCurrentSnapshotChatId() ? activatedLore.entries : [];
 }
 
-// The values are read when a macro is used, so a prompt that uses none of them pays nothing.
-function readAgentPromptSources(agent, message, generationType) {
-    const context = getContext() ?? {};
-    const messageIndex = getRecentChatEndIndex(message, undefined);
+function bindActivatedLoreToReply(messageIndex, generationType) {
+    const message = chat[Number(messageIndex)];
+    if (!message || message.is_user || !isAssistantPostProcessingGenerationType(generationType)) {
+        return;
+    }
 
+    if (activatedLore?.chatId === getCurrentSnapshotChatId() && activatedLore.entries.length > 0) {
+        replyActivatedLore.set(message, activatedLore.entries);
+    } else {
+        replyActivatedLore.delete(message);
+    }
+    activatedLore = null;
+}
+
+// The synthetic message of a pass over user text carries the persona name, which is not {{char}}.
+function readCharName(message, context) {
+    return (message?.is_user ? '' : String(message?.name ?? '').trim()) || context.name2;
+}
+
+function readAgentPromptSources(agent, message, generationType) {
+    let loadedContext = null;
+    const context = () => loadedContext ??= getContext() ?? {};
+
+    // Every value is read when a macro uses it, so a prompt that uses none of them pays nothing.
     return {
         agent,
         chat,
         chatMetadata: chat_metadata,
-        endIndex: messageIndex,
         generationType,
-        userName: context.name1,
-        charName: String(message?.name ?? '').trim() || context.name2,
         readCompanionResults: target => getAgentExtraValue(target, COMPANION_RESULTS_EXTRA_KEY),
+        get endIndex() { return getRecentChatEndIndex(message, undefined); },
+        get userName() { return context().name1; },
+        get charName() { return readCharName(message, context()); },
         get agents() { return getEnabledAgents(); },
-        get groupMembers() { return readGroupMembers(context); },
-        get activatedLore() { return readActivatedLore(); },
-        get authorsNote() { return readAuthorsNote(messageIndex); },
-        get chatCompletionSettings() { return context.mainApi === 'openai' ? context.chatCompletionSettings ?? null : null; },
+        get groupMembers() { return readGroupMembers(context()); },
+        get activatedLore() { return readActivatedLore(message, getRecentChatEndIndex(message, undefined)); },
+        get authorsNote() { return readAuthorsNote(getRecentChatEndIndex(message, undefined)); },
+        get chatCompletionSettings() { return context().mainApi === 'openai' ? context().chatCompletionSettings ?? null : null; },
     };
 }
 
@@ -4434,6 +4465,12 @@ async function onMessageReceived(messageIndex, generationType) {
     clearPostGenerationStateAfterCompletion();
 }
 
+// Binds the lore before post-processing starts, because that can wait past the next generation.
+async function onReplyReceived(messageIndex, generationType) {
+    bindActivatedLoreToReply(messageIndex, generationType);
+    await onMessageReceived(messageIndex, generationType);
+}
+
 let lastStreamRegexSnapshotProcessor = null;
 let lastStreamRegexSnapshotMessageId = -1;
 
@@ -5683,7 +5720,7 @@ export function initAgentRunner() {
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, onGenerationAfterCommands);
     eventSource.on(event_types.GENERATION_ENDED, onGenerationEnded);
     eventSource.on(event_types.GENERATION_STOPPED, onGenerationStopped);
-    eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
+    eventSource.on(event_types.MESSAGE_RECEIVED, onReplyReceived);
     eventSource.on(event_types.MESSAGE_EDITED, onMessageEdited);
 
     if (event_types.STREAM_TOKEN_RECEIVED) {
