@@ -4,19 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-    createEntityDateAdded,
     createEntityDateAddedAsync,
     ENTITY_DATE_ADDED_FILE,
-    ensureEntityDateAdded,
     ensureEntityDateAddedAsync,
     importEntityDateAdded,
-    prepareEntityDateAddedMove,
-    reconcileEntityDateAdded,
+    prepareEntityDateAddedMoveAsync,
     reconcileEntityDateAddedAsync,
-    removeEntityDateAdded,
     removeEntityDateAddedAsync,
-    withEntityDateAddedLockAsync,
 } from '../src/entity-date-added.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
 const tempDirectories = [];
 
@@ -34,26 +30,26 @@ afterEach(() => {
 });
 
 describe('entity date added metadata', () => {
-    test('migrates filesystem timestamps once and preserves them across later saves', () => {
+    test('migrates filesystem timestamps once and preserves them across later saves', async () => {
         const userRoot = createUserRoot();
-        const migrated = reconcileEntityDateAdded(userRoot, 'characters', [
+        const migrated = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 5_000);
 
         expect(migrated.get('Alice.png')).toBe(1_000);
-        expect(ensureEntityDateAdded(userRoot, 'characters', 'Alice.png', 9_000, 10_000)).toBe(1_000);
-        expect(reconcileEntityDateAdded(userRoot, 'characters', [
+        expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 9_000, 10_000)).toBe(1_000);
+        expect((await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 12_000 },
-        ], 15_000).get('Alice.png')).toBe(1_000);
+        ], 15_000)).get('Alice.png')).toBe(1_000);
     });
 
-    test('uses discovery time for files first seen after migration', () => {
+    test('uses discovery time for files first seen after migration', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 5_000);
 
-        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 6_000 },
             { id: 'Bob.png', fallback: 2_000 },
         ], 7_000);
@@ -62,57 +58,57 @@ describe('entity date added metadata', () => {
         expect(dates.get('Bob.png')).toBe(7_000);
     });
 
-    test('preserves timestamps across renames and resets them after deletion', () => {
+    test('preserves timestamps across renames and resets them after deletion', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 5_000);
 
-        expect(prepareEntityDateAddedMove(userRoot, 'characters', 'Alice.png', 'Alicia.png', 6_000, 7_000)).toBe(1_000);
-        removeEntityDateAdded(userRoot, 'characters', 'Alice.png', 7_000);
-        expect(reconcileEntityDateAdded(userRoot, 'characters', [
+        expect(await prepareEntityDateAddedMoveAsync(userRoot, 'characters', 'Alice.png', 'Alicia.png', 6_000, 7_000)).toBe(1_000);
+        await removeEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 7_000);
+        expect((await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alicia.png', fallback: 8_000 },
-        ], 9_000).get('Alicia.png')).toBe(1_000);
+        ], 9_000)).get('Alicia.png')).toBe(1_000);
 
-        removeEntityDateAdded(userRoot, 'characters', 'Alicia.png');
-        expect(ensureEntityDateAdded(userRoot, 'characters', 'Alicia.png', 10_000, 11_000)).toBe(11_000);
+        await removeEntityDateAddedAsync(userRoot, 'characters', 'Alicia.png');
+        expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Alicia.png', 10_000, 11_000)).toBe(11_000);
     });
 
-    test('tracks character and group dates independently', () => {
+    test('tracks character and group dates independently', async () => {
         const userRoot = createUserRoot();
 
-        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Shared', fallback: 1_000 }], 3_000);
-        reconcileEntityDateAdded(userRoot, 'groups', [{ id: 'Shared', fallback: 2_000 }], 4_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Shared', fallback: 1_000 }], 3_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'groups', [{ id: 'Shared', fallback: 2_000 }], 4_000);
 
-        expect(ensureEntityDateAdded(userRoot, 'characters', 'Shared', 5_000, 6_000)).toBe(1_000);
-        expect(ensureEntityDateAdded(userRoot, 'groups', 'Shared', 7_000, 8_000)).toBe(2_000);
+        expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Shared', 5_000, 6_000)).toBe(1_000);
+        expect(await ensureEntityDateAddedAsync(userRoot, 'groups', 'Shared', 7_000, 8_000)).toBe(2_000);
     });
 
-    test('retains unseen identities until an explicit lifecycle deletion', () => {
+    test('retains unseen identities until an explicit lifecycle deletion', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1_000 }], 2_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1_000 }], 2_000);
 
-        reconcileEntityDateAdded(userRoot, 'characters', [], 3_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [], 3_000);
 
-        expect(ensureEntityDateAdded(userRoot, 'characters', 'Alice.png', 4_000, 5_000)).toBe(1_000);
+        expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 4_000, 5_000)).toBe(1_000);
     });
 
-    test('does not resurrect a deleted identity from a stale directory snapshot', () => {
+    test('does not resurrect a deleted identity from a stale directory snapshot', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1_000 }], 2_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1_000 }], 2_000);
 
-        removeEntityDateAdded(userRoot, 'characters', 'Alice.png', 3_000);
-        const staleDates = reconcileEntityDateAdded(userRoot, 'characters', [
+        await removeEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 3_000);
+        const staleDates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 4_000);
 
         expect(staleDates.has('Alice.png')).toBe(false);
-        expect(createEntityDateAdded(userRoot, 'characters', 'Alice.png', 5_000)).toBe(5_000);
+        expect(await createEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 5_000)).toBe(5_000);
     });
 
     test('merges imported metadata without dropping concurrent local entries', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
 
         await importEntityDateAdded(userRoot, {
             version: 1,
@@ -128,7 +124,7 @@ describe('entity date added metadata', () => {
             },
         });
 
-        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Local.png', fallback: 4_000 },
             { id: 'Imported.png', fallback: 5_000 },
         ], 6_000);
@@ -138,13 +134,13 @@ describe('entity date added metadata', () => {
 
     test('keeps imported metadata when an async update of the same user is in flight', async () => {
         const userRoot = createUserRoot();
-        reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Local.png', fallback: 1_000 }], 2_000);
         let markHeld;
         const held = new Promise((resolve) => {
             markHeld = resolve;
         });
         let endUpdate;
-        const inFlight = withEntityDateAddedLockAsync(userRoot, () => new Promise((resolve) => {
+        const inFlight = withSidecarLockAsync(ENTITY_DATE_ADDED_FILE, userRoot, () => new Promise((resolve) => {
             endUpdate = resolve;
             markHeld();
         }));
@@ -160,7 +156,7 @@ describe('entity date added metadata', () => {
         await inFlight;
 
         expect(await outcome).toBeNull();
-        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Local.png', fallback: 4_000 },
             { id: 'Imported.png', fallback: 5_000 },
         ], 6_000);
@@ -168,28 +164,28 @@ describe('entity date added metadata', () => {
         expect(dates.get('Imported.png')).toBe(3_000);
     });
 
-    test('recovers a stale interprocess lock', () => {
+    test('recovers a stale interprocess lock', async () => {
         const userRoot = createUserRoot();
         const lockPath = path.join(userRoot, `${ENTITY_DATE_ADDED_FILE}.lock`);
         fs.mkdirSync(lockPath);
         const staleTime = new Date(Date.now() - 60_000);
         fs.utimesSync(lockPath, staleTime, staleTime);
 
-        expect(createEntityDateAdded(userRoot, 'characters', 'Alice.png', 1_000)).toBe(1_000);
+        expect(await createEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 1_000)).toBe(1_000);
         expect(fs.existsSync(lockPath)).toBe(false);
     });
 
     test('serializes updates from separate processes', async () => {
         const userRoot = createUserRoot();
         const moduleUrl = new URL('../src/entity-date-added.js', import.meta.url).href;
-        reconcileEntityDateAdded(userRoot, 'characters', [], 1_000);
+        await reconcileEntityDateAddedAsync(userRoot, 'characters', [], 1_000);
 
         await Promise.all([
-            runChild(`import { ensureEntityDateAdded } from ${JSON.stringify(moduleUrl)}; ensureEntityDateAdded(${JSON.stringify(userRoot)}, 'characters', 'Alice.png', 2_000, 2_000);`),
-            runChild(`import { ensureEntityDateAdded } from ${JSON.stringify(moduleUrl)}; ensureEntityDateAdded(${JSON.stringify(userRoot)}, 'characters', 'Bob.png', 3_000, 3_000);`),
+            runChild(`import { ensureEntityDateAddedAsync } from ${JSON.stringify(moduleUrl)}; await ensureEntityDateAddedAsync(${JSON.stringify(userRoot)}, 'characters', 'Alice.png', 2_000, 2_000);`),
+            runChild(`import { ensureEntityDateAddedAsync } from ${JSON.stringify(moduleUrl)}; await ensureEntityDateAddedAsync(${JSON.stringify(userRoot)}, 'characters', 'Bob.png', 3_000, 3_000);`),
         ]);
 
-        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 4_000 },
             { id: 'Bob.png', fallback: 5_000 },
         ], 6_000);
@@ -197,12 +193,12 @@ describe('entity date added metadata', () => {
         expect(dates.get('Bob.png')).toBe(3_000);
     });
 
-    test('backs up corrupt metadata before rebuilding it', () => {
+    test('backs up corrupt metadata before rebuilding it', async () => {
         const userRoot = createUserRoot();
         fs.writeFileSync(path.join(userRoot, ENTITY_DATE_ADDED_FILE), '{not json');
         jest.spyOn(console, 'error').mockImplementation(() => {});
 
-        const dates = reconcileEntityDateAdded(userRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(userRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 2_000);
 

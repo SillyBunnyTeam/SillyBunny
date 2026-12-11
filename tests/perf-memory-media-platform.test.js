@@ -32,19 +32,16 @@ import {
 import {
     clearEntityDateAddedCache,
     ENTITY_DATE_ADDED_FILE,
-    ensureEntityDateAdded,
-    reconcileEntityDateAdded,
+    ensureEntityDateAddedAsync,
     reconcileEntityDateAddedAsync,
-    withEntityDateAddedLockAsync,
 } from '../src/entity-date-added.js';
 import {
     clearEntityLastChatCache,
     ENTITY_LAST_CHAT_FILE,
     getEntityLastChat,
-    setEntityLastChat,
     setEntityLastChatAsync,
-    withEntityLastChatLockAsync,
 } from '../src/entity-last-chat.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 import getResponseCompressionMiddleware, {
     compressZstdBuffer,
     isZstdSupported,
@@ -1302,33 +1299,33 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         const userRoot = path.join(tempRoot, 'user-root');
         await Promise.all([
             reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 1000 }], 2000),
-            withEntityDateAddedLockAsync(userRoot, async () => {
+            withSidecarLockAsync(ENTITY_DATE_ADDED_FILE, userRoot, async () => {
                 await new Promise(resolve => setTimeout(resolve, 10));
             }),
             setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-1'),
-            withEntityLastChatLockAsync(userRoot, async () => {
+            withSidecarLockAsync(ENTITY_LAST_CHAT_FILE, userRoot, async () => {
                 await new Promise(resolve => setTimeout(resolve, 10));
             }),
         ]);
 
         // Warm steady-state reads hit stat-validated caches without acquiring locks or re-reading JSON.
         const readFileSpy = jest.spyOn(fs, 'readFileSync');
-        expect(reconcileEntityDateAdded(userRoot, 'characters', [{ id: 'Alice.png', fallback: 9999 }], 3000).get('Alice.png')).toBe(1000);
-        expect(ensureEntityDateAdded(userRoot, 'characters', 'Alice.png', 9999, 3000)).toBe(1000);
+        expect((await reconcileEntityDateAddedAsync(userRoot, 'characters', [{ id: 'Alice.png', fallback: 9999 }], 3000)).get('Alice.png')).toBe(1000);
+        expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 9999, 3000)).toBe(1000);
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('chat-1');
-        expect(setEntityLastChat(userRoot, 'Alice.png', 'chat-1')).toBe('chat-1');
+        expect(await setEntityLastChatAsync(userRoot, 'Alice.png', 'chat-1')).toBe('chat-1');
         expect(readFileSpy).not.toHaveBeenCalled();
         expect(atomicsWaitSpy).not.toHaveBeenCalled();
     });
 
     // A second server on the same data folder can hold a lock for as long as a large save takes. A child
     // process takes the lock and releases it after HELD_LOCK_MS, which is longer than a wait budget of a
-    // second or two and well inside the budget of the locks (SYNC_LOCK_MAX_WAIT_MS). The synchronous
-    // caller blocks its own thread, so it cannot signal the child. The child writes a marker file just
-    // before it releases, so a caller that got the lock has waited for the release when the marker is
-    // there, and one that gave up throws ELOCKED. No wall-clock measurement is needed.
+    // second or two and well inside the budget of the locks (SYNC_LOCK_MAX_WAIT_MS and the async retry
+    // limit). A synchronous caller blocks its own thread, so it cannot signal the child. The child writes
+    // a marker file just before it releases, so a caller that got the lock has waited for the release when
+    // the marker is there, and one that gave up throws ELOCKED. No wall-clock measurement is needed.
     const HELD_LOCK_MS = 2000;
-    async function expectSyncLockWaitsForOtherProcess({ filePath, lockfilePath }, callWhileHeld) {
+    async function expectLockWaitsForOtherProcess({ filePath, lockfilePath }, callWhileHeld) {
         const markerPath = `${lockfilePath}.released`;
         const holderScript = `
             const { createRequire } = require('node:module');
@@ -1352,7 +1349,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
                 holder.once('exit', () => reject(new Error('The lock holder exited before it held the lock')));
             });
 
-            callWhileHeld();
+            await callWhileHeld();
 
             expect(fs.existsSync(markerPath)).toBe(true);
         } finally {
@@ -1365,7 +1362,7 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         const chatPath = path.join(tempRoot, 'chats', 'held-elsewhere.jsonl');
         fs.mkdirSync(path.dirname(chatPath), { recursive: true });
 
-        await expectSyncLockWaitsForOtherProcess(
+        await expectLockWaitsForOtherProcess(
             { filePath: chatPath, lockfilePath: getChatFileLockPath(chatPath) },
             () => {
                 const release = acquireChatFileLock(chatPath);
@@ -1375,26 +1372,26 @@ describe('3. Lazy Startup, Native Zstd, Async Locks, SQLite & Endpoint Caches', 
         );
     }, 20_000);
 
-    test('the synchronous date-added store lock waits for another process that holds the lock for a few seconds', async () => {
+    test('the async date-added store lock waits for another process that holds the lock for a few seconds', async () => {
         const userRoot = path.join(tempRoot, 'held-date-added');
         fs.mkdirSync(userRoot, { recursive: true });
         const filePath = path.join(userRoot, ENTITY_DATE_ADDED_FILE);
 
-        await expectSyncLockWaitsForOtherProcess(
+        await expectLockWaitsForOtherProcess(
             { filePath, lockfilePath: `${filePath}.lock` },
-            () => expect(ensureEntityDateAdded(userRoot, 'characters', 'Alice.png', 1000, 2000)).toBe(1000),
+            async () => expect(await ensureEntityDateAddedAsync(userRoot, 'characters', 'Alice.png', 1000, 2000)).toBe(1000),
         );
         clearEntityDateAddedCache();
     }, 20_000);
 
-    test('the synchronous last-chat store lock waits for another process that holds the lock for a few seconds', async () => {
+    test('the async last-chat store lock waits for another process that holds the lock for a few seconds', async () => {
         const userRoot = path.join(tempRoot, 'held-last-chat');
         fs.mkdirSync(userRoot, { recursive: true });
         const filePath = path.join(userRoot, ENTITY_LAST_CHAT_FILE);
 
-        await expectSyncLockWaitsForOtherProcess(
+        await expectLockWaitsForOtherProcess(
             { filePath, lockfilePath: `${filePath}.lock` },
-            () => expect(setEntityLastChat(userRoot, 'Alice.png', 'Chat 1')).toBe('Chat 1'),
+            async () => expect(await setEntityLastChatAsync(userRoot, 'Alice.png', 'Chat 1')).toBe('Chat 1'),
         );
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('Chat 1');
         clearEntityLastChatCache();

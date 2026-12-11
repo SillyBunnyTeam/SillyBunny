@@ -6,13 +6,12 @@ import {
     ENTITY_LAST_CHAT_FILE,
     getEntityLastChat,
     importEntityLastChat,
-    prepareEntityLastChatMove,
+    prepareEntityLastChatMoveAsync,
     readEntityLastChats,
-    removeEntityLastChat,
-    setEntityLastChat,
+    removeEntityLastChatAsync,
     setEntityLastChatAsync,
-    withEntityLastChatLockAsync,
 } from '../src/entity-last-chat.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
 const tempDirectories = [];
 
@@ -30,13 +29,13 @@ afterEach(() => {
 });
 
 describe('entity last chat metadata', () => {
-    test('records and reads back a character\'s last opened chat', () => {
+    test('records and reads back a character\'s last opened chat', async () => {
         const userRoot = createUserRoot();
 
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBeUndefined();
         expect(readEntityLastChats(userRoot).size).toBe(0);
 
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBe('Alice - 2026-07-31');
         expect(readEntityLastChats(userRoot).get('Alice.png')).toBe('Alice - 2026-07-31');
@@ -52,45 +51,45 @@ describe('entity last chat metadata', () => {
         expect(fs.existsSync(filePath)).toBe(false);
     });
 
-    test('re-recording the same chat leaves the store file untouched', () => {
+    test('re-recording the same chat leaves the store file untouched', async () => {
         const userRoot = createUserRoot();
         const filePath = path.join(userRoot, ENTITY_LAST_CHAT_FILE);
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
         const firstWrite = fs.statSync(filePath).mtimeMs;
 
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
         expect(fs.statSync(filePath).mtimeMs).toBe(firstWrite);
     });
 
-    test('an empty chat name drops the entry so the card can take over again', () => {
+    test('an empty chat name drops the entry so the card can take over again', async () => {
         const userRoot = createUserRoot();
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
-        setEntityLastChat(userRoot, 'Alice.png', '   ');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', '   ');
 
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBeUndefined();
     });
 
-    test('a rename carries the entry over, falling back to the card value', () => {
+    test('a rename carries the entry over, falling back to the card value', async () => {
         const userRoot = createUserRoot();
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
-        expect(prepareEntityLastChatMove(userRoot, 'Alice.png', 'Alicia.png')).toBe('Alice - 2026-07-31');
+        expect(await prepareEntityLastChatMoveAsync(userRoot, 'Alice.png', 'Alicia.png')).toBe('Alice - 2026-07-31');
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBeUndefined();
         expect(getEntityLastChat(userRoot, 'Alicia.png')).toBe('Alice - 2026-07-31');
 
         // A card that predates the sidecar has no entry to move, so the value
         // embedded in the card is adopted instead.
-        expect(prepareEntityLastChatMove(userRoot, 'Bob.png', 'Bobby.png', 'Bob - 2026-07-30')).toBe('Bob - 2026-07-30');
+        expect(await prepareEntityLastChatMoveAsync(userRoot, 'Bob.png', 'Bobby.png', 'Bob - 2026-07-30')).toBe('Bob - 2026-07-30');
         expect(getEntityLastChat(userRoot, 'Bobby.png')).toBe('Bob - 2026-07-30');
     });
 
-    test('removal clears the entry', () => {
+    test('removal clears the entry', async () => {
         const userRoot = createUserRoot();
-        setEntityLastChat(userRoot, 'Alice.png', 'Alice - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Alice.png', 'Alice - 2026-07-31');
 
-        expect(removeEntityLastChat(userRoot, 'Alice.png')).toBe('Alice - 2026-07-31');
+        expect(await removeEntityLastChatAsync(userRoot, 'Alice.png')).toBe('Alice - 2026-07-31');
         expect(getEntityLastChat(userRoot, 'Alice.png')).toBeUndefined();
     });
 
@@ -106,7 +105,7 @@ describe('entity last chat metadata', () => {
 
     test('an import keeps local entries the imported store does not carry', async () => {
         const userRoot = createUserRoot();
-        setEntityLastChat(userRoot, 'Local.png', 'Local - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Local.png', 'Local - 2026-07-31');
 
         await importEntityLastChat(userRoot, {
             version: 1,
@@ -120,13 +119,13 @@ describe('entity last chat metadata', () => {
 
     test('an import keeps its entries when an async update of the same user is in flight', async () => {
         const userRoot = createUserRoot();
-        setEntityLastChat(userRoot, 'Local.png', 'Local - 2026-07-31');
+        await setEntityLastChatAsync(userRoot, 'Local.png', 'Local - 2026-07-31');
         let markHeld;
         const held = new Promise((resolve) => {
             markHeld = resolve;
         });
         let endUpdate;
-        const inFlight = withEntityLastChatLockAsync(userRoot, () => new Promise((resolve) => {
+        const inFlight = withSidecarLockAsync(ENTITY_LAST_CHAT_FILE, userRoot, () => new Promise((resolve) => {
             endUpdate = resolve;
             markHeld();
         }));
@@ -146,13 +145,13 @@ describe('entity last chat metadata', () => {
         expect(entries.get('Local.png')).toBe('Local - 2026-07-31');
     });
 
-    test('non-string IDs are rejected', () => {
+    test('non-string IDs are rejected', async () => {
         const userRoot = createUserRoot();
 
         expect(() => getEntityLastChat(userRoot, '')).toThrow(TypeError);
-        expect(() => setEntityLastChat(userRoot, null, 'chat')).toThrow(TypeError);
-        expect(() => removeEntityLastChat(userRoot, undefined)).toThrow(TypeError);
-        expect(() => prepareEntityLastChatMove(userRoot, 'Alice.png', '')).toThrow(TypeError);
+        await expect(setEntityLastChatAsync(userRoot, null, 'chat')).rejects.toThrow(TypeError);
+        await expect(removeEntityLastChatAsync(userRoot, undefined)).rejects.toThrow(TypeError);
+        await expect(prepareEntityLastChatMoveAsync(userRoot, 'Alice.png', '')).rejects.toThrow(TypeError);
     });
 
     test('concurrent A -> B -> A setEntityLastChatAsync writes preserve FIFO order without bypassing the queue', async () => {

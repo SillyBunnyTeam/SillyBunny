@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { hasPendingAsyncLock, lockFileAsync, lockFileSync } from './file-lock.js';
+import { hasPendingAsyncLock, lockFileAsync } from './file-lock.js';
 import { tryWriteFileSync } from './util.js';
 
 const STORE_CACHE_MAX_ENTRIES = 64;
@@ -136,22 +136,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         }
     }
 
-    function withLock(userRoot, callback) {
-        fs.mkdirSync(userRoot, { recursive: true });
-        const release = lockFileSync({
-            filePath: path.join(userRoot, fileName),
-            lockPath: path.join(userRoot, lockFileName),
-            stale: LOCK_STALE_MS,
-            update: LOCK_UPDATE_MS,
-        });
-
-        try {
-            return callback();
-        } finally {
-            release();
-        }
-    }
-
     /**
      * Runs a callback under an in-process async FIFO mutex and non-blocking cross-process lock
      * without ever blocking the event loop with Atomics.wait.
@@ -197,16 +181,6 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
         withLockAsync,
         /**
          * Runs a callback on the current store under the lock. The store is written only when the callback changed it.
-         * @template R
-         * @param {string} userRoot User data root.
-         * @param {(store: T) => R} callback Changes the store it gets and returns the result of the update.
-         * @returns {R}
-         */
-        update(userRoot, callback) {
-            return withLock(userRoot, () => applyUpdate(userRoot, callback));
-        },
-        /**
-         * Non-blocking async counterpart to update.
          * @template R
          * @param {string} userRoot User data root.
          * @param {(store: T) => R} callback Changes the store it gets and returns the result of the update.

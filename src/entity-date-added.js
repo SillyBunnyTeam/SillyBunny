@@ -88,22 +88,6 @@ export function clearEntityDateAddedCache() {
     sidecar.clearCache();
 }
 
-/**
- * Runs a callback under an in-process async FIFO mutex and non-blocking cross-process lock
- * without ever blocking the event loop with Atomics.wait.
- * @template T
- * @param {string} userRoot User data root
- * @param {() => Promise<T> | T} callback Work to execute while locked
- * @returns {Promise<T>}
- */
-export function withEntityDateAddedLockAsync(userRoot, callback) {
-    return sidecar.withLockAsync(userRoot, callback);
-}
-
-function updateStore(userRoot, entityType, callback) {
-    return sidecar.update(userRoot, store => callback(getScope(store, entityType)));
-}
-
 function updateStoreAsync(userRoot, entityType, callback) {
     return sidecar.updateAsync(userRoot, store => callback(getScope(store, entityType)));
 }
@@ -181,27 +165,8 @@ function applyReconcile(scope, entities, discoveredAt) {
 }
 
 /**
- * Reconciles persisted date-added metadata with the entities on disk.
+ * Reconciles persisted date-added metadata with the entities on disk, under the in-process mutex queue.
  * The first reconciliation migrates filesystem timestamps; later discoveries use discovery time.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection to reconcile.
- * @param {{id: string, fallback: number}[]} entities Current entity IDs and migration timestamps.
- * @param {number} [now] Discovery timestamp.
- * @returns {Map<string, number>} Date-added timestamps keyed by entity ID.
- */
-export function reconcileEntityDateAdded(userRoot, entityType, entities, now = Date.now()) {
-    validateReconcileInputs(userRoot, entityType, entities);
-    const fastResult = tryFastReconcile(userRoot, entityType, entities);
-    if (fastResult) {
-        return fastResult;
-    }
-
-    const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, scope => applyReconcile(scope, entities, discoveredAt));
-}
-
-/**
- * Non-blocking async counterpart to reconcileEntityDateAdded using the in-process mutex queue.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection to reconcile.
  * @param {{id: string, fallback: number}[]} entities Current entity IDs and migration timestamps.
@@ -245,30 +210,7 @@ function applyEnsure(scope, id, fallback, discoveredAt) {
 }
 
 /**
- * Gets or assigns an immutable local date-added timestamp for an entity.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection.
- * @param {string} id Entity ID.
- * @param {number} fallback Filesystem timestamp used during initial migration.
- * @param {number} [now] Timestamp used for entities discovered after migration.
- * @returns {number} Persisted date-added timestamp.
- */
-export function ensureEntityDateAdded(userRoot, entityType, id, fallback, now = Date.now()) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
-    }
-
-    const existing = tryFastEnsure(userRoot, entityType, id);
-    if (existing !== undefined) {
-        return existing;
-    }
-
-    const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, scope => applyEnsure(scope, id, fallback, discoveredAt));
-}
-
-/**
- * Non-blocking async counterpart to ensureEntityDateAdded using the in-process mutex queue.
+ * Gets or assigns an immutable local date-added timestamp for an entity, under the in-process mutex queue.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.
@@ -297,24 +239,7 @@ function applyCreate(scope, id, timestamp) {
 }
 
 /**
- * Assigns a new immutable date-added timestamp after an entity file is created.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection.
- * @param {string} id Entity ID.
- * @param {number} [now] Creation timestamp.
- * @returns {number} Persisted date-added timestamp.
- */
-export function createEntityDateAdded(userRoot, entityType, id, now = Date.now()) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
-    }
-
-    const timestamp = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, scope => applyCreate(scope, id, timestamp));
-}
-
-/**
- * Non-blocking async counterpart to createEntityDateAdded using the in-process mutex queue.
+ * Assigns a new immutable date-added timestamp after an entity file is created, under the in-process mutex queue.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.
@@ -341,26 +266,7 @@ function applyPrepareMove(scope, oldId, newId, fallback, discoveredAt) {
 }
 
 /**
- * Prepares a rename by assigning the original date-added timestamp to the new ID.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection.
- * @param {string} oldId Previous entity ID.
- * @param {string} newId New entity ID.
- * @param {number} fallback Filesystem timestamp used if the old ID was not indexed.
- * @param {number} [now] Discovery timestamp used after migration.
- * @returns {number} Date-added timestamp assigned to the new ID.
- */
-export function prepareEntityDateAddedMove(userRoot, entityType, oldId, newId, fallback, now = Date.now()) {
-    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
-        throw new TypeError('Entity date-added moves require non-empty string IDs.');
-    }
-
-    const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, scope => applyPrepareMove(scope, oldId, newId, fallback, discoveredAt));
-}
-
-/**
- * Non-blocking async counterpart to prepareEntityDateAddedMove using the in-process mutex queue.
+ * Prepares a rename by assigning the original date-added timestamp to the new ID, under the in-process mutex queue.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} oldId Previous entity ID.
@@ -386,24 +292,7 @@ function applyRemove(scope, id, deletedAt) {
 }
 
 /**
- * Removes an entity's persisted date-added timestamp.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection.
- * @param {string} id Entity ID.
- * @param {number} [now] Deletion timestamp.
- * @returns {number|undefined} Removed date-added timestamp.
- */
-export function removeEntityDateAdded(userRoot, entityType, id, now = Date.now()) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity date-added removal requires a non-empty string ID.');
-    }
-
-    const deletedAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, scope => applyRemove(scope, id, deletedAt));
-}
-
-/**
- * Non-blocking async counterpart to removeEntityDateAdded using the in-process mutex queue.
+ * Removes an entity's persisted date-added timestamp, under the in-process mutex queue.
  * @param {string} userRoot User data root.
  * @param {'characters'|'groups'} entityType Entity collection.
  * @param {string} id Entity ID.

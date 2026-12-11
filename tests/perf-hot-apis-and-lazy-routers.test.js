@@ -73,8 +73,8 @@ const { lazyRouter, setupPrivateEndpoints } = await import('../src/server-startu
 const { CharacterIndex } = await import('../src/character-index.js');
 const {
     ENTITY_DATE_ADDED_FILE,
-    reconcileEntityDateAdded,
-    removeEntityDateAdded,
+    reconcileEntityDateAddedAsync,
+    removeEntityDateAddedAsync,
 } = await import('../src/entity-date-added.js');
 const { default: extract, extractCharacterCardText, extractTextChunks } = await import('../src/png/extract.js');
 const { calculateChatSize, characterIndex, router: charactersRouter } = await import('../src/endpoints/characters.js');
@@ -841,7 +841,7 @@ describe('PNG fast tEXt extraction parity', () => {
     });
 });
 
-describe('Lock-free read-first reconcileEntityDateAdded', () => {
+describe('Lock-free read-first reconcileEntityDateAddedAsync', () => {
     let tempRoot;
 
     beforeEach(() => {
@@ -853,18 +853,18 @@ describe('Lock-free read-first reconcileEntityDateAdded', () => {
         fs.rmSync(tempRoot, { recursive: true, force: true });
     });
 
-    test('skips locking when initialized and all IDs exist or are tombstoned, even if an active lock directory exists', () => {
-        reconcileEntityDateAdded(tempRoot, 'characters', [
+    test('skips locking when initialized and all IDs exist or are tombstoned, even if an active lock directory exists', async () => {
+        await reconcileEntityDateAddedAsync(tempRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
             { id: 'Bob.png', fallback: 2_000 },
         ], 5_000);
-        removeEntityDateAdded(tempRoot, 'characters', 'Bob.png', 6_000);
+        await removeEntityDateAddedAsync(tempRoot, 'characters', 'Bob.png', 6_000);
 
         // Hold a fresh lock directory so any attempt to acquire proper-lockfile would block/retry for seconds.
         const lockPath = path.join(tempRoot, `${ENTITY_DATE_ADDED_FILE}.lock`);
         fs.mkdirSync(lockPath);
         const startedAt = performance.now();
-        const result = reconcileEntityDateAdded(tempRoot, 'characters', [
+        const result = await reconcileEntityDateAddedAsync(tempRoot, 'characters', [
             { id: 'Alice.png', fallback: 9_000 },
             { id: 'Bob.png', fallback: 2_000 },
         ], 10_000);
@@ -877,12 +877,12 @@ describe('Lock-free read-first reconcileEntityDateAdded', () => {
         fs.rmSync(lockPath, { recursive: true, force: true });
     });
 
-    test('acquires the lock and writes when an entity ID is missing', () => {
-        reconcileEntityDateAdded(tempRoot, 'characters', [
+    test('acquires the lock and writes when an entity ID is missing', async () => {
+        await reconcileEntityDateAddedAsync(tempRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
         ], 5_000);
 
-        const dates = reconcileEntityDateAdded(tempRoot, 'characters', [
+        const dates = await reconcileEntityDateAddedAsync(tempRoot, 'characters', [
             { id: 'Alice.png', fallback: 1_000 },
             { id: 'Carol.png', fallback: 3_000 },
         ], 8_000);

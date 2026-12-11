@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { setConfigFilePath } from '../src/util.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const originalWorkingDirectory = process.cwd();
@@ -109,7 +110,7 @@ test('a delete that runs while an edit waits for the date-added sidecar leaves t
         markHeld = resolve;
     });
     let endHold;
-    const holding = realDateAdded.withEntityDateAddedLockAsync(tempRoot, () => new Promise((resolve) => {
+    const holding = withSidecarLockAsync(realDateAdded.ENTITY_DATE_ADDED_FILE, tempRoot, () => new Promise((resolve) => {
         endHold = resolve;
         markHeld();
     }));
