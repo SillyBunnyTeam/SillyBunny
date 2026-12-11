@@ -5,9 +5,34 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SKIPPED_EXTENSION_DIRS = new Set(['third-party', 'quick-image-gen', 'lib']);
 
 function readPublic(...segments) {
     return readFileSync(path.join(repoRoot, 'public', ...segments), 'utf8');
+}
+
+function collectBundledExtensionStylesheets(dir = path.join(repoRoot, 'public', 'scripts', 'extensions'), relPrefix = 'scripts/extensions') {
+    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    const sheets = [];
+    for (const entry of entries) {
+        if (entry.isDirectory()) {
+            if (SKIPPED_EXTENSION_DIRS.has(entry.name)) continue;
+            sheets.push(...collectBundledExtensionStylesheets(path.join(dir, entry.name), `${relPrefix}/${entry.name}`));
+        } else if (entry.isFile() && entry.name.endsWith('.css') && !entry.name.endsWith('.min.css')) {
+            const relPath = `${relPrefix}/${entry.name}`;
+            sheets.push([relPath, readFileSync(path.join(dir, entry.name), 'utf8')]);
+        }
+    }
+    return sheets;
+}
+
+function collectCorpusStylesheets(styleCss) {
+    const cssDir = path.join(repoRoot, 'public', 'css');
+    return [
+        ['style.css', styleCss],
+        ...readdirSync(cssDir).filter(name => name.endsWith('.css')).sort().map(name => [`css/${name}`, readPublic('css', name)]),
+        ...collectBundledExtensionStylesheets(),
+    ];
 }
 
 function stripComments(css) {
@@ -49,9 +74,28 @@ describe('PR 7 CSS diet regressions', () => {
     });
 
     test('replaces body:has(...) with explicit body classes and drops :root interpolate-size', () => {
-        expect(stripComments(styleCss)).not.toMatch(/body:has\(/);
-        expect(stripComments(mobileShellCss)).not.toMatch(/body:has\(/);
-        expect(stripComments(styleCss)).not.toMatch(/interpolate-size\s*:\s*allow-keywords/);
+        const extensionSheets = collectBundledExtensionStylesheets();
+        const extensionNames = extensionSheets.map(([name]) => name);
+        expect(extensionNames).toEqual(expect.arrayContaining([
+            'scripts/extensions/in-chat-agents/style.css',
+            'scripts/extensions/in-chat-agents/ui/agent-editor.css',
+        ]));
+        expect(extensionNames.some(name => name.includes('quick-image-gen/') || name.includes('third-party/') || name.endsWith('.min.css'))).toBe(false);
+
+        const bodyHasSheets = [
+            ['style.css', styleCss],
+            ['css/sillybunny-mobile-shell.css', mobileShellCss],
+            ...extensionSheets,
+        ];
+        const bodyHasOffenders = [];
+        const interpolateSizeOffenders = [];
+        for (const [name, css] of bodyHasSheets) {
+            const clean = stripComments(css);
+            if (/body:has\(/.test(clean)) bodyHasOffenders.push(name);
+            if (/interpolate-size\s*:\s*allow-keywords/.test(clean)) interpolateSizeOffenders.push(name);
+        }
+        expect(bodyHasOffenders).toEqual([]);
+        expect(interpolateSizeOffenders).toEqual([]);
 
         expect(styleCss).toContain('body.sb-drawer-maximized #top-settings-holder');
         expect(styleCss).toContain('body.sb-drawer-open #top-settings-holder');
@@ -69,11 +113,7 @@ describe('PR 7 CSS diet regressions', () => {
 
     test('the theme blur of #chat stays when Sheld Blur is on', () => {
         // Sheld Blur blurs #sheld::before, and the theme blur of #chat adds to it, as on the base.
-        const cssDir = path.join(repoRoot, 'public', 'css');
-        const sheets = [
-            ['style.css', styleCss],
-            ...readdirSync(cssDir).filter(name => name.endsWith('.css')).map(name => [name, readPublic('css', name)]),
-        ];
+        const sheets = collectCorpusStylesheets(styleCss);
         const offenders = [];
         for (const [name, css] of sheets) {
             for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -91,11 +131,7 @@ describe('PR 7 CSS diet regressions', () => {
             /^\.sb-character-list__rows\s*>\s*\.ds-entity-row$/,
             /^#chat\s*>\s*\.mes\.sb-mes-sized:not\(\.last_mes\):not\(:nth-last-child\(-n \+ 20\)\)$/,
         ];
-        const cssDir = path.join(repoRoot, 'public', 'css');
-        const sheets = [
-            ['style.css', styleCss],
-            ...readdirSync(cssDir).filter(name => name.endsWith('.css')).map(name => [name, readPublic('css', name)]),
-        ];
+        const sheets = collectCorpusStylesheets(styleCss);
         const offenders = [];
         for (const [name, css] of sheets) {
             for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -116,11 +152,7 @@ describe('PR 7 CSS diet regressions', () => {
     test('no rule skips the rendering of the chat column or of the page root', () => {
         // Chromium can leave `content-visibility: hidden` applied after the rule stops matching when a chat message was
         // added while the subtree was skipped, which leaves the chat frozen or blank.
-        const cssDir = path.join(repoRoot, 'public', 'css');
-        const sheets = [
-            ['style.css', styleCss],
-            ...readdirSync(cssDir).filter(name => name.endsWith('.css')).map(name => [name, readPublic('css', name)]),
-        ];
+        const sheets = collectCorpusStylesheets(styleCss);
         const offenders = [];
         for (const [name, css] of sheets) {
             for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

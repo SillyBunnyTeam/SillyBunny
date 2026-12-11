@@ -14,8 +14,9 @@
  * Every function takes the request's `user` (`{ profile: { handle }, directories }`), checks its ids against fixed
  * patterns before they reach a path, and throws a `ConversationStoreError` that carries a `code`. Metadata files are
  * written atomically under a lock; chat files are written by `trySaveChat()`, so that a save gets the same lock, stale
- * tab check, shrink guard, backups, recovery snapshot and atomic write as a roleplay chat save. All of it is
- * synchronous apart from `saveChat()`, because the locks are held for the length of one call.
+ * tab check, shrink guard, backups, recovery snapshot and atomic write as a roleplay chat save. The metadata
+ * functions are synchronous, because their locks are held for the length of one call. The functions that write or
+ * remove a chat file wait for the chat file lock instead: `saveChat()`, `createChatFromMessages()` and `deleteChat()`.
  *
  * A chat file is written before the metadata that lists it, and a chat is unlisted before its file is removed, so
  * that a crash leaves a stray file and never a listed chat without one.
@@ -26,7 +27,7 @@ import path from 'node:path';
 
 import sanitize from 'sanitize-filename';
 
-import { acquireChatFileLock } from './chat-file-lock.js';
+import { acquireChatFileLock, withChatFileLockAsync } from './chat-file-lock.js';
 import {
     clearChatRecoveryState,
     loadActiveChatWithRecovery,
@@ -663,8 +664,12 @@ export async function createChatFromMessages(user, conversationId, input) {
 
     let integrity;
     try {
-        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, { recoveryTarget: target.recoveryTarget }));
+        // Keep createDirectory off so a folder removed by a concurrent deleteConversation is not recreated while awaiting the chat lock.
+        ({ integrity } = await trySaveChat(savedRecords, target.filePath, false, user.profile.handle, target.cardName, user.directories.backups, { recoveryTarget: target.recoveryTarget, createDirectory: false }));
     } catch (error) {
+        if (error?.code === 'ENOENT' && !directoryExists(conversationDirectory(user, conversationId))) {
+            throw notFound('The conversation');
+        }
         // A file that appeared since the check above is another writer's chat of the same id, so it stays.
         throw error instanceof IntegrityMismatchError ? new ConversationStoreError('exists', `The chat "${entry.id}" already exists.`) : translateSaveError(error);
     }
@@ -753,10 +758,18 @@ export async function saveChat(user, conversationId, chatId, records, { allowShr
             allowShrink: allowShrink === true,
             deferBackup: deferBackup === true,
             deferSequenceId: typeof deferSequenceId === 'string' ? deferSequenceId : undefined,
+            createDirectory: false,
+            // A delete can unlist the chat while this save waits for the chat file lock; without this check the save would write the file of a deleted chat.
+            beforeSave: () => {
+                requireListedChat(readConversation(user, conversationId), chatId);
+            },
         });
         recordChatSummary(user, conversationId, entry, records, result.integrity);
         return { integrity: result.integrity };
     } catch (error) {
+        if (error?.code === 'ENOENT' && !directoryExists(conversationDirectory(user, conversationId))) {
+            throw notFound('The conversation');
+        }
         throw translateSaveError(error);
     }
 }
@@ -851,17 +864,20 @@ export function renameChat(user, conversationId, chatId, name) {
 /**
  * Removes a chat from the list and then its file. Deleting the last chat leaves one empty chat, and deleting the active
  * chat makes the newest of the others the active one.
+ *
+ * The chat is unlisted before the file lock is awaited, so a save that gets the lock after that finds the chat unlisted
+ * and refuses. The file is removed under the chat file lock, after any save that holds it.
  * @param {StoreUser} user
  * @param {string} conversationId
  * @param {string} chatId
- * @returns {Record<string, any>} The conversation after the change.
+ * @returns {Promise<Record<string, any>>} The conversation after the change.
  */
-export function deleteChat(user, conversationId, chatId) {
+export async function deleteChat(user, conversationId, chatId) {
     const directory = conversationDirectory(user, conversationId);
     if (!directoryExists(directory)) {
         throw notFound('The conversation');
     }
-    return withConversationLock(user, conversationId, () => {
+    const next = withConversationLock(user, conversationId, () => {
         const current = readConversation(user, conversationId);
         requireListedChat(current, chatId);
         const remaining = current.chats.filter(chat => chat.id !== chatId);
@@ -874,27 +890,51 @@ export function deleteChat(user, conversationId, chatId) {
         if (activeChatId === chatId || !remaining.some(chat => chat.id === activeChatId)) {
             activeChatId = remaining.reduce((newest, chat) => (chat.createdAt >= newest.createdAt ? chat : newest)).id;
         }
-        const next = { ...current, chats: remaining, activeChatId, updatedAt: Math.max(Date.now(), current.updatedAt) };
-        writeJson(guard(() => getConversationJsonPath(user.directories, conversationId)), next);
-        removeChatFile(user, conversationId, chatId);
-        return next;
+        const unlisted = { ...current, chats: remaining, activeChatId, updatedAt: Math.max(Date.now(), current.updatedAt) };
+        writeJson(guard(() => getConversationJsonPath(user.directories, conversationId)), unlisted);
+        return unlisted;
     });
+    // The folder lock is released before the chat file lock is awaited: a sync lock held across an await makes every other synchronous section on the same folder fail at once with ELOCKED.
+    await removeChatFile(user, conversationId, chatId);
+    return next;
 }
 
-function removeChatFile(user, conversationId, chatId) {
+async function removeChatFile(user, conversationId, chatId) {
     const filePath = guard(() => getChatFilePath(user.directories, conversationId, chatId));
-    forgetChatRecoveryState(user, conversationId, chatId);
     // The chat is already unlisted, so file removal is best-effort while index and recovery cleanup still run.
-    runBestEffort(() => {
-        const release = acquireChatFileLock(filePath);
-        try {
-            fs.rmSync(filePath, { force: true });
-        } finally {
-            release();
+    let listedAgain = false;
+    try {
+        await withChatFileLockAsync(filePath, () => {
+            // createChat() takes no chat file lock, so the same id can be listed and written again while this delete waits; that file belongs to the new chat.
+            listedAgain = isChatListed(user, conversationId, chatId);
+            if (!listedAgain) {
+                forgetChatRecoveryState(user, conversationId, chatId);
+                fs.rmSync(filePath, { force: true });
+            }
+        }, { createDirectory: false });
+    } catch (error) {
+        // A conversation folder that went meanwhile took the file and its lock folder with it.
+        if (error?.code !== 'ENOENT') {
+            console.error(`Could not remove the file of deleted chat "${chatId}" of conversation ${conversationId}.`, error);
         }
-    }, `Could not remove the file of deleted chat "${chatId}" of conversation ${conversationId}.`);
+    }
+    if (listedAgain) {
+        return;
+    }
     runBestEffort(() => conversationIndex.delete(filePath), `Could not drop the index row of deleted chat "${chatId}" of conversation ${conversationId}.`);
     clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
+}
+
+/** Whether the conversation lists the chat; a conversation that is gone lists nothing. */
+function isChatListed(user, conversationId, chatId) {
+    try {
+        return readConversation(user, conversationId).chats.some(chat => chat.id === chatId);
+    } catch (error) {
+        if (error instanceof ConversationStoreError && error.code === 'not_found') {
+            return false;
+        }
+        throw error;
+    }
 }
 
 /**

@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, jest, test } from '@jest/globals';
 import * as chevrotain from 'chevrotain';
+import { loadDeclarations } from '../util/load-declarations.js';
 
 await jest.unstable_mockModule('../../public/lib.js', () => ({ chevrotain, seedrandom: () => Math.random, droll: {} }));
 await jest.unstable_mockModule('../../public/script.js', () => ({
@@ -140,23 +142,124 @@ describe('Slice 1E: MacroEngine plain-text fast path', () => {
 });
 
 describe('Slice 1E: bounded session caches and World Info fast paths', () => {
-    test('itemized-prompts, backgrounds, tokenizers, and world-info wire cache bounds and caches', () => {
-        const itemizedSource = readRepoFile('public/scripts/itemized-prompts.js');
-        const backgroundsSource = readRepoFile('public/scripts/backgrounds.js');
-        const tokenizersSource = readRepoFile('public/scripts/tokenizers.js');
-        const worldInfoSource = readRepoFile('public/scripts/world-info.js');
+    test('backgrounds thumbnail cache bounds blob URLs at 64, revokes evicted entries, and preserves the active background', () => {
+        const revoked = [];
+        const observed = [];
+        class FakeHTMLElement {
+            constructor(backgroundImage) {
+                this.style = { backgroundImage };
+                this.classes = new Set();
+                this.classList = { add: name => this.classes.add(name) };
+            }
+        }
+        const tiles = new Map();
+        const context = vm.createContext({
+            Map,
+            HTMLElement: FakeHTMLElement,
+            CSS: { escape: value => String(value) },
+            URL: { revokeObjectURL: url => revoked.push(url) },
+            background_settings: { name: 'bg-0.png' },
+            lazyLoadObserver: { observe: tile => observed.push(tile) },
+            document: {
+                querySelector: selector => {
+                    const match = selector.match(/bgfile="([^"]+)"/);
+                    return match ? tiles.get(match[1]) ?? null : null;
+                },
+            },
+        });
+        loadDeclarations(context, 'scripts/backgrounds.js', [
+            'THUMBNAIL_BLOBS',
+            'MAX_THUMBNAIL_BLOB_URLS',
+            'cacheThumbnailBlobUrl',
+        ]);
 
-        expect(itemizedSource).toContain('export function trimItemizedPrompts(');
+        const tile1 = new FakeHTMLElement('url("blob:bg-1")');
+        tiles.set('bg-1.png', tile1);
 
-        expect(backgroundsSource).toContain('const MAX_THUMBNAIL_BLOB_URLS = 64;');
-        expect(backgroundsSource).toContain('function cacheThumbnailBlobUrl(');
-        expect(backgroundsSource).toContain('URL.revokeObjectURL(evictUrl);');
+        for (let i = 0; i < 66; i++) {
+            context.cacheThumbnailBlobUrl(`bg-${i}.png`, `blob:bg-${i}`);
+        }
 
-        expect(tokenizersSource).toContain('eventSource.on(event_types.CHAT_DELETED');
+        const { THUMBNAIL_BLOBS, MAX_THUMBNAIL_BLOB_URLS } = vm.runInContext(
+            '({ THUMBNAIL_BLOBS, MAX_THUMBNAIL_BLOB_URLS })',
+            context,
+        );
+        expect(THUMBNAIL_BLOBS.size).toBe(MAX_THUMBNAIL_BLOB_URLS);
+        expect(THUMBNAIL_BLOBS.has('bg-0.png')).toBe(true);
+        expect(THUMBNAIL_BLOBS.has('bg-1.png')).toBe(false);
+        expect(THUMBNAIL_BLOBS.has('bg-2.png')).toBe(false);
+        expect(revoked).toEqual(['blob:bg-1', 'blob:bg-2']);
+        expect(tile1.style.backgroundImage).toBe('');
+        expect(tile1.classes.has('lazy-load-background')).toBe(true);
+        expect(observed).toEqual([tile1]);
 
-        expect(worldInfoSource).toContain('static #wholeWordRegexCache = new Map();');
-        expect(worldInfoSource).toContain('#haystackCache = new Map();');
-        expect(worldInfoSource).toContain('#lowerHaystackCache = new Map();');
-        expect(worldInfoSource).toContain('if (typeof input !== \'string\' || input.charCodeAt(0) !== 47)');
+        context.cacheThumbnailBlobUrl('bg-65.png', 'blob:bg-65-v2');
+        expect(revoked).toContain('blob:bg-65');
+    });
+
+    test('World Info regex fast path skips non-regex strings and WorldInfoBuffer memoizes whole-word matches', () => {
+        let regexCompilations = 0;
+        const CountingRegExp = new Proxy(RegExp, {
+            construct(target, args, newTarget) {
+                regexCompilations++;
+                return Reflect.construct(target, args, newTarget);
+            },
+        });
+        const context = vm.createContext({
+            Map,
+            Set,
+            Array,
+            RegExp: CountingRegExp,
+            Math,
+            Number,
+            String,
+            Object,
+            escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+            substituteParams: value => value,
+            scan_state: { NONE: 0, INITIAL: 1, RECURSION: 2, MIN_ACTIVATIONS: 3 },
+            world_info_case_sensitive: false,
+            world_info_match_whole_words: true,
+            world_info_depth: 4,
+        });
+        loadDeclarations(context, 'scripts/world-info.js', [
+            'MAX_SCAN_DEPTH',
+            'parseRegexFromString',
+            'WorldInfoBuffer',
+        ]);
+
+        expect(context.parseRegexFromString('dragon')).toBeNull();
+        expect(context.parseRegexFromString(null)).toBeNull();
+        expect(regexCompilations).toBe(0);
+
+        const parsed = context.parseRegexFromString('/dragon/gi');
+        expect(parsed).toBeInstanceOf(RegExp);
+        expect(parsed.test('Golden Dragon')).toBe(true);
+        expect(regexCompilations).toBe(1);
+
+        const WorldInfoBuffer = vm.runInContext('WorldInfoBuffer', context);
+        const buffer = new WorldInfoBuffer(['The ancient dragon sleeps.', 'The knights ride at dawn.'], {
+            characterDescription: '',
+            characterPersonality: '',
+            characterDepthPrompt: '',
+            scenario: '',
+            creatorNotes: '',
+            personaDescription: '',
+        });
+        const entry = {
+            caseSensitive: false,
+            matchWholeWords: true,
+        };
+        const haystack = buffer.get(entry, 1);
+        const beforeWholeWord = regexCompilations;
+        expect(buffer.matchKeys(haystack, 'dragon', entry)).toBe(true);
+        expect(regexCompilations).toBe(beforeWholeWord + 1);
+        expect(buffer.matchKeys(haystack, 'dragon', entry)).toBe(true);
+        expect(regexCompilations).toBe(beforeWholeWord + 1);
+        expect(buffer.matchKeys(haystack, 'drag', entry)).toBe(false);
+        const beforeRegexKey = regexCompilations;
+        expect(buffer.matchKeys(haystack, '/knights\\s+ride/i', entry)).toBe(true);
+        expect(regexCompilations).toBe(beforeRegexKey + 1);
+        expect(buffer.matchKeys(haystack, '/knights\\s+ride/i', entry)).toBe(true);
+        expect(regexCompilations).toBe(beforeRegexKey + 1);
     });
 });

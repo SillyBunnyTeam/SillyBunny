@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
+import { hasPendingAsyncLock, isFileLockHeld, lockFileAsync, lockFileSync } from '../src/file-lock.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -227,6 +227,15 @@ describe('lockFileAsync', () => {
         await expect(releaseFirst()).resolves.toBeUndefined();
         await expect(releaseSecond()).resolves.toBeUndefined();
     });
+
+    test('createDirectory: false rejects with ENOENT without recreating a missing parent folder', async () => {
+        const missingDir = path.join(createDirectory(), 'deleted-parent');
+        const options = lockOptionsFor(missingDir, 'chat.jsonl', { createDirectory: false });
+
+        await expect(lockFileAsync(options)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(fs.existsSync(missingDir)).toBe(false);
+        expect(isFileLockHeld(options.lockPath)).toBe(false);
+    });
 });
 
 describe('lockFileSync', () => {
@@ -396,6 +405,49 @@ describe('lockFileSync', () => {
         expect(releaseFirst).not.toThrow();
         expect(releaseSecond).not.toThrow();
     });
+
+    test('fails fast with ELOCKED without calling Atomics.wait while an in-process async lock holds or is acquiring the same lockPath', async () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'shared.json');
+        const waitSpy = jest.spyOn(Atomics, 'wait');
+
+        const releaseHeld = await lockFileAsync(options);
+        try {
+            expect(() => lockFileSync(options)).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            await releaseHeld();
+        }
+
+        // Pause after creating the lock directory on disk to cover the mid-acquire window before heldLocks records it.
+        const realLock = lockfile.lock.bind(lockfile);
+        let resumeAcquire;
+        let acquiredOnDisk;
+        const onDiskReady = new Promise(resolve => {
+            acquiredOnDisk = resolve;
+        });
+        const lockSpy = jest.spyOn(lockfile, 'lock').mockImplementationOnce(async (...args) => {
+            const releaseReal = await realLock(...args);
+            acquiredOnDisk();
+            await new Promise(resolve => {
+                resumeAcquire = resolve;
+            });
+            return releaseReal;
+        });
+
+        const pendingAsyncLock = lockFileAsync(options);
+        try {
+            await onDiskReady;
+            expect(isFileLockHeld(options.lockPath)).toBe(false);
+            expect(() => lockFileSync(options)).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(waitSpy).not.toHaveBeenCalled();
+        } finally {
+            resumeAcquire?.();
+            const releasePending = await pendingAsyncLock.catch(() => null);
+            await releasePending?.();
+            lockSpy.mockRestore();
+        }
+    });
 });
 
 describe('isFileLockHeld', () => {
@@ -414,6 +466,25 @@ describe('isFileLockHeld', () => {
         expect(isFileLockHeld(asyncOptions.lockPath)).toBe(true);
         await releaseAsync();
         expect(isFileLockHeld(asyncOptions.lockPath)).toBe(false);
+    });
+
+    test('hasPendingAsyncLock stays true from synchronous call start through queued waiters until all release', async () => {
+        const directory = createDirectory();
+        const options = lockOptionsFor(directory, 'queued.json');
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(false);
+
+        const firstPending = lockFileAsync(options);
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+        const secondPending = lockFileAsync(options);
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+
+        const releaseFirst = await firstPending;
+        await releaseFirst();
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(true);
+
+        const releaseSecond = await secondPending;
+        await releaseSecond();
+        expect(hasPendingAsyncLock(options.lockPath)).toBe(false);
     });
 });
 

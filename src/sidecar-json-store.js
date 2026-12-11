@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { lockFileAsync, lockFileSync } from './file-lock.js';
+import process from 'node:process';
+import { hasPendingAsyncLock, lockFileAsync, lockFileSync } from './file-lock.js';
 import { tryWriteFileSync } from './util.js';
 
 const STORE_CACHE_MAX_ENTRIES = 64;
@@ -111,6 +112,10 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
      */
     function readCachedIfExists(userRoot) {
         const filePath = getFilePath(userRoot);
+        // Skip the unlocked cache while an async write is queued or active so callers serialize behind it in FIFO order.
+        if (hasPendingAsyncLock(path.join(userRoot, lockFileName))) {
+            return null;
+        }
         let stat;
         try {
             stat = fs.statSync(filePath);
@@ -157,11 +162,12 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
      */
     async function withLockAsync(userRoot, callback) {
         const lockPath = path.join(userRoot, lockFileName);
+        const resolvedLockPath = path.resolve(lockPath);
         const release = await lockFileAsync({
             filePath: path.join(userRoot, fileName),
             lockPath,
             directory: userRoot,
-            queueKey: path.resolve(lockPath),
+            queueKey: process.platform === 'win32' ? resolvedLockPath.toLowerCase() : resolvedLockPath,
             stale: LOCK_STALE_MS,
             update: LOCK_UPDATE_MS,
         });
@@ -210,12 +216,13 @@ export function createSidecarJsonStore({ fileName, label, createEmpty, normalize
             return withLockAsync(userRoot, () => applyUpdate(userRoot, callback));
         },
         /**
-         * Replaces the store under the lock, whether or not it differs from the file.
+         * Replaces the store under the async lock, whether or not it differs from the file.
          * @param {string} userRoot User data root.
          * @param {(current: T) => T} build Makes the store to write from the current one.
+         * @returns {Promise<void>}
          */
-        replace(userRoot, build) {
-            withLock(userRoot, () => {
+        async replaceAsync(userRoot, build) {
+            await withLockAsync(userRoot, () => {
                 const state = read(userRoot);
                 writeStore(state.filePath, build(state.store));
             });

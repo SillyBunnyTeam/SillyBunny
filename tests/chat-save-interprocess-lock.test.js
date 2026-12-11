@@ -76,11 +76,11 @@ describe('chat save interprocess lock', () => {
             import { setConfigFilePath } from ${JSON.stringify(utilUrl)};
             const require = createRequire(import.meta.url);
             const lockfile = require('proper-lockfile');
-            const lockSync = lockfile.lockSync.bind(lockfile);
+            const lockAsync = lockfile.lock.bind(lockfile);
             let contentionReported = false;
-            lockfile.lockSync = (...args) => {
+            lockfile.lock = async (...args) => {
                 try {
-                    return lockSync(...args);
+                    return await lockAsync(...args);
                 } catch (error) {
                     if (!contentionReported && error?.code === 'ELOCKED') {
                         contentionReported = true;

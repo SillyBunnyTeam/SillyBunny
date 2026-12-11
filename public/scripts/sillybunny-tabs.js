@@ -1658,10 +1658,7 @@ const sbState = {
         windowBindingsAttached: false,
         topbarOffset: normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset)),
         renderedTopbarOffset: { x: 0, y: 0 },
-        dragging: null,
-        dragListenersBound: false,
         chatbarToggleButton: null,
-        dragHandleButton: null,
     },
     chatAvatars: {
         observer: null,
@@ -4150,7 +4147,6 @@ function setTopbarUtilityButtonIcon(button, icon, title) {
 function updateTopbarUtilityButtons() {
     const state = getChatbarState();
     const toggleButton = state.chatbarToggleButton;
-    const dragHandleButton = state.dragHandleButton;
     const isVisible = state.visible;
 
     if (toggleButton instanceof HTMLButtonElement) {
@@ -4160,18 +4156,6 @@ function updateTopbarUtilityButtons() {
             isVisible ? 'Hide top chat bar' : 'Show top chat bar',
         );
         setButtonPressed(toggleButton, isVisible);
-    }
-
-    if (dragHandleButton instanceof HTMLButtonElement) {
-        const dragTitle = isMobileViewport()
-            ? 'Drag to move the chat info bar on mobile.'
-            : 'Drag to move the chat info bar. Double-click to reset.';
-        setTopbarUtilityButtonIcon(dragHandleButton, 'fa-grip-lines', dragTitle);
-        setButtonDisabled(dragHandleButton, false);
-        if (dragHandleButton.dataset.sbDragBound !== 'true') {
-            dragHandleButton.dataset.sbDragBound = 'true';
-            dragHandleButton.addEventListener('pointerdown', startTopbarDrag);
-        }
     }
 }
 
@@ -4201,177 +4185,6 @@ function toggleChatbarVisibility() {
 
 function syncChatbarVisibilityState() {
     setChatbarVisible(getChatbarState().visible, { persist: false });
-}
-
-function getTopbarDragKey(event) {
-    if (!event) {
-        return null;
-    }
-
-    if (event.changedTouches?.length) {
-        return `touch:${event.changedTouches[0].identifier}`;
-    }
-
-    if (event.touches?.length) {
-        return `touch:${event.touches[0].identifier}`;
-    }
-
-    if (typeof event.pointerType === 'string') {
-        if (event.pointerType === 'mouse') {
-            return 'mouse';
-        }
-
-        if (Number.isFinite(event.pointerId)) {
-            return `pointer:${event.pointerId}`;
-        }
-    }
-
-    if (Number.isFinite(event.pointerId)) {
-        return `pointer:${event.pointerId}`;
-    }
-
-    if (event.type?.startsWith?.('mouse')) {
-        return 'mouse';
-    }
-
-    return null;
-}
-
-function getTopbarDragPoint(event) {
-    if (!event) {
-        return null;
-    }
-
-    if (event.changedTouches?.length) {
-        return event.changedTouches[0];
-    }
-
-    if (event.touches?.length) {
-        return event.touches[0];
-    }
-
-    if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-        return event;
-    }
-
-    return null;
-}
-
-function startTopbarDrag(event) {
-    if (!(event?.currentTarget instanceof HTMLElement)) {
-        return;
-    }
-
-    if ((event.type?.startsWith?.('mouse') || event.pointerType === 'mouse') && event.button !== 0) {
-        return;
-    }
-
-    const dragKey = getTopbarDragKey(event);
-    const point = getTopbarDragPoint(event);
-    if (!dragKey || !point) {
-        return;
-    }
-
-    const state = getChatbarState();
-    if (state.dragging?.key === dragKey) {
-        event.preventDefault();
-        return;
-    }
-
-    const startOffset = getRenderedTopbarOffset();
-    state.dragging = {
-        key: dragKey,
-        pointerId: event.pointerId,
-        originX: point.clientX,
-        originY: point.clientY,
-        startX: startOffset.x,
-        startY: startOffset.y,
-    };
-
-    document.body.classList.add('sb-topbar-dragging');
-    bindTopbarDragEvents();
-
-    if (Number.isFinite(event.pointerId)) {
-        try {
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-        } catch {
-            // Touch fallback events may not have an active pointer capture target.
-        }
-    }
-
-    if (event.cancelable) {
-        event.preventDefault();
-    }
-}
-
-function updateTopbarDrag(event) {
-    const state = getChatbarState();
-    const point = getTopbarDragPoint(event);
-
-    if (!state.dragging || !point || getTopbarDragKey(event) !== state.dragging.key) {
-        return;
-    }
-
-    setTopbarOffset({
-        x: state.dragging.startX + (point.clientX - state.dragging.originX),
-        y: state.dragging.startY + (point.clientY - state.dragging.originY),
-    }, { persist: false });
-
-    if (event.cancelable) {
-        event.preventDefault();
-    }
-}
-
-function endTopbarDrag(event) {
-    const state = getChatbarState();
-
-    if (!state.dragging || getTopbarDragKey(event) !== state.dragging.key) {
-        return;
-    }
-
-    document.body.classList.remove('sb-topbar-dragging');
-
-    const finalOffset = clampTopbarOffset(getChatbarState().renderedTopbarOffset);
-    state.dragging = null;
-    setTopbarOffset(finalOffset, { persist: true });
-
-    unbindTopbarDragEvents();
-}
-
-function unbindTopbarDragEvents() {
-    const state = getChatbarState();
-
-    if (!state.dragListenersBound) {
-        return;
-    }
-
-    state.dragListenersBound = false;
-    window.removeEventListener('pointermove', updateTopbarDrag);
-    window.removeEventListener('pointerup', endTopbarDrag);
-    window.removeEventListener('pointercancel', endTopbarDrag);
-    window.removeEventListener('mousemove', updateTopbarDrag);
-    window.removeEventListener('mouseup', endTopbarDrag);
-    window.removeEventListener('touchmove', updateTopbarDrag);
-    window.removeEventListener('touchend', endTopbarDrag);
-    window.removeEventListener('touchcancel', endTopbarDrag);
-}
-
-function bindTopbarDragEvents() {
-    const state = getChatbarState();
-
-    if (state.dragListenersBound) {
-        return;
-    }
-
-    state.dragListenersBound = true;
-    window.addEventListener('pointermove', updateTopbarDrag);
-    window.addEventListener('pointerup', endTopbarDrag);
-    window.addEventListener('pointercancel', endTopbarDrag);
-    window.addEventListener('mousemove', updateTopbarDrag);
-    window.addEventListener('mouseup', endTopbarDrag);
-    window.addEventListener('touchmove', updateTopbarDrag, { passive: false });
-    window.addEventListener('touchend', endTopbarDrag);
-    window.addEventListener('touchcancel', endTopbarDrag);
 }
 
 function getChatSidebarRefs() {
