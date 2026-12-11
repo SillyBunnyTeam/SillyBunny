@@ -7,15 +7,33 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 
 import { createAutoStash } from '../src/server-admin-auto-stash.js';
+import { canCreateFileSymlinks } from './util/platform-capabilities.js';
 
 // These tests run real git against throwaway repositories: the failure modes sit in what git leaves on disk.
 const ISOLATED_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
-for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
+for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CONFIG_PARAMETERS']) {
     delete ISOLATED_ENV[key];
 }
 const IDENTITY = ['user.name=Test', 'user.email=test@example.invalid', 'commit.gpgsign=false'];
 
 const tempDirectories = [];
+
+// simple-git refuses an explicit environment that carries guarded names such as EDITOR, so only the plain ones are passed.
+function pickEnv(...names) {
+    return Object.fromEntries(names.filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]));
+}
+
+/**
+ * A simple-git that ignores the developer's git configuration (diff.renames, core.autocrlf, hooks, signing). simple-git 4
+ * removes GIT_CONFIG_GLOBAL from the environment, so a home folder without a .gitconfig does that job, and the system
+ * file is switched off with GIT_CONFIG_NOSYSTEM.
+ */
+function createIsolatedGit(work) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-auto-stash-home-'));
+    tempDirectories.push(home);
+    return simpleGit({ baseDir: work, config: IDENTITY, allowEnvironment: ['GIT_CONFIG_NOSYSTEM'] })
+        .env({ ...pickEnv('PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG'), HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: '1' });
+}
 
 function runGit(cwd, ...args) {
     return execFileSync('git', ['-c', 'init.defaultBranch=main', ...IDENTITY.flatMap(entry => ['-c', entry]), ...args], { cwd, encoding: 'utf8', env: ISOLATED_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -60,11 +78,11 @@ function createCheckout(upstream) {
             runGit(other, 'add', file);
         }
     }
-    runGit(other, 'commit', '-m', 'upstream');
+    runGit(other, 'commit', '--allow-empty', '-m', 'upstream');
     runGit(other, 'push', 'origin', 'main');
     runGit(work, 'fetch');
 
-    return { work, git: simpleGit({ baseDir: work, config: IDENTITY }) };
+    return { work, git: createIsolatedGit(work) };
 }
 
 function stashShas(work) {
@@ -132,7 +150,7 @@ describe('createAutoStash with real git', () => {
         expect(stashShas(checkout.work)).toEqual([userStash]);
     });
 
-    test('does not pop when another entry sits on top, and names its own SHA', async () => {
+    test('applies its own entry by SHA when other entries sit on top, and removes exactly that entry', async () => {
         write(checkout.work, 'a.txt', 'base\nlocal edit\n');
         expect(await autoStash.push(checkout.git, 'SillyBunny auto-stash before update')).toBe(true);
         const [ownSha] = stashShas(checkout.work);
@@ -140,28 +158,97 @@ describe('createAutoStash with real git', () => {
         write(checkout.work, 'b.txt', 'line1\nsomeone else\n');
         runGit(checkout.work, 'stash', 'push', '-m', 'second tab');
         const [otherSha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
 
-        const warning = await autoStash.popOnce('after update');
+        expect(await autoStash.popOnce('after update')).toBeNull();
 
-        expect(warning).toContain(ownSha);
-        expect(warning).toContain('Your changes remain in git stash');
-        expect(stashShas(checkout.work)).toEqual([otherSha, ownSha]);
-        expect(read(checkout.work, 'a.txt')).toBe('base\n');
+        expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
         expect(read(checkout.work, 'b.txt')).toBe('line1\nline2\n');
+        expect(stashShas(checkout.work)).toEqual([otherSha]);
+        expect(stashShas(checkout.work)).not.toContain(ownSha);
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
     });
 
-    test('does not pop the same entry twice', async () => {
+    test('reports an entry that is gone from the list and leaves the other entries alone', async () => {
+        write(checkout.work, 'a.txt', 'base\nlocal edit\n');
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [ownSha] = stashShas(checkout.work);
+        write(checkout.work, 'b.txt', 'line1\nsomeone else\n');
+        runGit(checkout.work, 'stash', 'push', '-m', 'user stash');
+        const [otherSha] = stashShas(checkout.work);
+        // Another process drops this request's entry between the push and the restore. The commit stays reachable here.
+        runGit(checkout.work, 'stash', 'drop', 'stash@{1}');
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain(`its entry ${ownSha} was not found in git stash`);
+        expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
+        expect(stashShas(checkout.work)).toEqual([otherSha]);
+    });
+
+    test('does not restore the same entry twice', async () => {
         write(checkout.work, 'a.txt', 'base\nlocal edit\n');
         await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
         write(checkout.work, 'b.txt', 'line1\nsomeone else\n');
         runGit(checkout.work, 'stash', 'push', '-m', 'user stash');
-        const before = stashShas(checkout.work);
+        const [otherSha] = stashShas(checkout.work);
 
         await autoStash.popOnce('after update');
+        write(checkout.work, 'a.txt', 'base\nedited again\n');
         await autoStash.popOnce('after update failure');
 
-        expect(stashShas(checkout.work)).toEqual(before);
+        expect(read(checkout.work, 'a.txt')).toBe('base\nedited again\n');
+        expect(stashShas(checkout.work)).toEqual([otherSha]);
+    });
+
+    test('counts an entry that git wrote before its push failed, restores it, and still throws', async () => {
+        write(checkout.work, 'a.txt', 'base\nlocal edit\n');
+        write(checkout.work, 'notes/u.txt', 'untracked\n');
+        const git = new Proxy(checkout.git, {
+            get(target, property) {
+                if (property === 'stash') {
+                    return async args => {
+                        const result = await target.stash(args);
+                        if (args[0] === 'push') {
+                            throw new Error('cannot remove a locked file');
+                        }
+                        return result;
+                    };
+                }
+                const value = target[property];
+                return typeof value === 'function' ? value.bind(target) : value;
+            },
+        });
+        const stash = createAutoStash(() => git);
+
+        await expect(stash.push(git, 'SillyBunny auto-stash before update')).rejects.toThrow('cannot remove a locked file');
+
+        expect(stash.wasStashed()).toBe(true);
+        expect(stashShas(checkout.work)).toHaveLength(1);
+        expect(await stash.popOnce('after the stash failed')).toBeNull();
+        expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
+        expect(read(checkout.work, 'notes/u.txt')).toBe('untracked\n');
+        expect(stashShas(checkout.work)).toEqual([]);
+    });
+
+    test('does not count a push that failed before it wrote an entry', async () => {
+        const git = new Proxy(checkout.git, {
+            get(target, property) {
+                if (property === 'stash') {
+                    return async () => {
+                        throw new Error('index is locked');
+                    };
+                }
+                const value = target[property];
+                return typeof value === 'function' ? value.bind(target) : value;
+            },
+        });
+        const stash = createAutoStash(() => git);
+
+        await expect(stash.push(git, 'SillyBunny auto-stash before update')).rejects.toThrow('index is locked');
+
+        expect(stash.wasStashed()).toBe(false);
+        expect(await stash.popOnce('after the stash failed')).toBeNull();
     });
 });
 
@@ -183,14 +270,14 @@ describe('createAutoStash when the restore conflicts', () => {
         throw new Error(`git ${args.join(' ')} was expected to fail`);
     }
 
-    /** A git whose `stash pop` is followed by a change of the tree, as a user's edit during the update would be. */
+    /** A git whose `stash apply` is followed by a change of the tree, as a user's edit during the update would be. */
     function afterPop(git, change) {
         return new Proxy(git, {
             get(target, property) {
                 if (property === 'stash') {
                     return async args => {
                         const result = await target.stash(args);
-                        if (args[0] === 'pop') {
+                        if (args[0] === 'apply') {
                             change();
                         }
                         return result;
@@ -217,7 +304,7 @@ describe('createAutoStash when the restore conflicts', () => {
 
         const warning = await autoStash.popOnce('after update');
 
-        expect(warning).toBe(`Auto-stashed changes could not be restored after update: git stash pop stopped with a conflict. Your changes remain in git stash as ${sha}. Applying it conflicts with the new version.`);
+        expect(warning).toBe(`Auto-stashed changes could not be restored after update: git stash apply stopped with a conflict. Your changes remain in git stash as ${sha}. Applying it conflicts with the new version.`);
         expect(autoStash.getWarning()).toBe(warning);
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
 
@@ -344,18 +431,179 @@ describe('createAutoStash when the restore conflicts', () => {
         expect(read(checkout.work, 'new/n.txt')).toBe('new and staged\n');
     });
 
-    test('keeps a file of the entry that was edited after the pop, and lists it', async () => {
-        const checkout = createCheckout({ 'b.txt': null });
+    test('keeps a file of the entry that was edited after the apply, and lists it', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
         write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
-        const git = afterPop(checkout.git, () => write(checkout.work, 'b.txt', 'line1\nLOCAL and edited\n'));
+        write(checkout.work, 'n.txt', 'new and staged\n');
+        runGit(checkout.work, 'add', 'n.txt');
+        const git = afterPop(checkout.git, () => write(checkout.work, 'n.txt', 'new and edited\n'));
         const autoStash = createAutoStash(() => git);
         await autoStash.push(git, 'SillyBunny auto-stash before update');
         mergeUpstream(checkout.work);
 
         const warning = await autoStash.popOnce('after update');
 
-        expect(warning).toContain('These files remain in the tree: b.txt.');
-        expect(read(checkout.work, 'b.txt')).toBe('line1\nLOCAL and edited\n');
+        expect(warning).toContain('These files remain in the tree: n.txt.');
+        expect(read(checkout.work, 'n.txt')).toBe('new and edited\n');
+    });
+
+    test('restores a file that git mv moved, when the entry also conflicts with the update', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
+        const autoStash = createAutoStash(() => checkout.git);
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        runGit(checkout.work, 'mv', 'src/boot.js', 'src/start.js');
+
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain(`Your changes remain in git stash as ${sha}.`);
+        expect(() => autoStash.assertSafeToRestart()).not.toThrow();
+        expectCleanTree(checkout.work);
+        expect(read(checkout.work, 'src/boot.js')).toBe('export const boot = 1;\n');
+        expect(fs.existsSync(path.join(checkout.work, 'src/start.js'))).toBe(false);
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (content): Merge conflict in b.txt');
+        expect(fs.existsSync(path.join(checkout.work, 'src/start.js'))).toBe(true);
+    });
+
+    test('removes the merged file with markers that a rename/rename conflict leaves at a path HEAD lacks', async () => {
+        const checkout = createCheckout({});
+        const long = ['one', 'two', 'three', 'four', 'five', 'six'].join('\n');
+        runGit(checkout.work, 'pull', '--ff-only', 'origin', 'main');
+        write(checkout.work, 'x.txt', `${long}\n`);
+        runGit(checkout.work, 'add', 'x.txt');
+        runGit(checkout.work, 'commit', '-m', 'add x');
+        runGit(checkout.work, 'push', 'origin', 'main');
+        const other = path.join(path.dirname(checkout.work), 'other');
+        runGit(other, 'pull', 'origin', 'main');
+        runGit(other, 'mv', 'x.txt', 'y.txt');
+        write(other, 'y.txt', `${long}\nUP\n`);
+        runGit(other, 'add', '-A');
+        runGit(other, 'commit', '-m', 'move x to y');
+        runGit(other, 'push', 'origin', 'main');
+        runGit(checkout.work, 'fetch');
+        runGit(checkout.work, 'mv', 'x.txt', 'z.txt');
+        write(checkout.work, 'z.txt', `${long}\nLOCAL\n`);
+        runGit(checkout.work, 'add', '-A');
+
+        const autoStash = createAutoStash(() => checkout.git);
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain(`Your changes remain in git stash as ${sha}.`);
+        expect(() => autoStash.assertSafeToRestart()).not.toThrow();
+        expectCleanTree(checkout.work);
+        expect(fs.existsSync(path.join(checkout.work, 'z.txt'))).toBe(false);
+        expect(fs.existsSync(path.join(checkout.work, 'x.txt'))).toBe(false);
+        expect(read(checkout.work, 'y.txt')).toBe(`${long}\nUP\n`);
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (rename/rename)');
+    });
+
+    test('handles paths with spaces, a newline and non-ASCII characters', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
+        const names = ['with space.txt', 'new\nline.txt', 'café/日本語.txt'];
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        for (const name of names) {
+            write(checkout.work, name, `content of ${JSON.stringify(name)}\n`);
+        }
+        const autoStash = createAutoStash(() => checkout.git);
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).not.toContain('remain in the tree');
+        expectCleanTree(checkout.work);
+        for (const name of names) {
+            expect(fs.existsSync(path.join(checkout.work, name))).toBe(false);
+        }
+        expect(fs.existsSync(path.join(checkout.work, 'café'))).toBe(false);
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (content): Merge conflict in b.txt');
+        for (const name of names) {
+            expect(read(checkout.work, name)).toBe(`content of ${JSON.stringify(name)}\n`);
+        }
+    });
+
+    test('removes an ignored file that the update made ignored, when it equals the entry', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n', '.gitignore': 'secret/\n' });
+        const autoStash = createAutoStash(() => checkout.git);
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        write(checkout.work, 'secret/key.txt', 'ignored after the update\n');
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain(`Your changes remain in git stash as ${sha}.`);
+        expect(runGit(checkout.work, 'status', '--porcelain=v1', '--untracked-files=all', '--ignored')).toBe('');
+        expect(runFailingGit(checkout.work, ['stash', 'apply', sha])).toContain('CONFLICT (content): Merge conflict in b.txt');
+        expect(read(checkout.work, 'secret/key.txt')).toBe('ignored after the update\n');
+    });
+
+    test('keeps an ignored file that was edited after the apply, and lists it', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n', '.gitignore': 'secret/\n' });
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        write(checkout.work, 'secret/edited.txt', 'before\n');
+        write(checkout.work, 'secret/key.txt', 'same\n');
+        const git = afterPop(checkout.git, () => write(checkout.work, 'secret/edited.txt', 'after\n'));
+        const autoStash = createAutoStash(() => git);
+        await autoStash.push(git, 'SillyBunny auto-stash before update');
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain('These files remain in the tree: secret/edited.txt.');
+        expect(read(checkout.work, 'secret/edited.txt')).toBe('after\n');
+        expect(fs.existsSync(path.join(checkout.work, 'secret/key.txt'))).toBe(false);
+    });
+
+    test('leaves a symlink of the entry in place and lists it', async () => {
+        if (!canCreateFileSymlinks()) {
+            return;
+        }
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
+        const autoStash = createAutoStash(() => checkout.git);
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        fs.symlinkSync('a.txt', path.join(checkout.work, 'link.txt'));
+        await autoStash.push(checkout.git, 'SillyBunny auto-stash before update');
+        const [sha] = stashShas(checkout.work);
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        expect(warning).toContain('These files remain in the tree: link.txt.');
+        expect(fs.readlinkSync(path.join(checkout.work, 'link.txt'))).toBe('a.txt');
+        expect(stashShas(checkout.work)).toEqual([sha]);
+        expect(() => autoStash.assertSafeToRestart()).not.toThrow();
+    });
+
+    test('lists at most ten remaining files and counts the others', async () => {
+        const checkout = createCheckout({ 'b.txt': 'line1\nREMOTE\n' });
+        write(checkout.work, 'b.txt', 'line1\nLOCAL\n');
+        for (let index = 0; index < 230; index++) {
+            write(checkout.work, `many/f${String(index).padStart(3, '0')}.txt`, `file ${index}\n`);
+        }
+        const git = afterPop(checkout.git, () => {
+            for (let index = 0; index < 230; index += 10) {
+                write(checkout.work, `many/f${String(index).padStart(3, '0')}.txt`, 'edited\n');
+            }
+        });
+        const autoStash = createAutoStash(() => git);
+        await autoStash.push(git, 'SillyBunny auto-stash before update');
+        mergeUpstream(checkout.work);
+
+        const warning = await autoStash.popOnce('after update');
+
+        // 23 files differ from the entry and stay; the 207 others are removed in chunks of 100.
+        expect(warning).toContain('These files remain in the tree: many/f000.txt, many/f010.txt, many/f020.txt, many/f030.txt, many/f040.txt, many/f050.txt, many/f060.txt, many/f070.txt, many/f080.txt, many/f090.txt, and 13 more.');
+        expect(fs.readdirSync(path.join(checkout.work, 'many'))).toHaveLength(23);
     });
 
     test('refuses a restart when the failed pop could not be taken out of the tree', async () => {

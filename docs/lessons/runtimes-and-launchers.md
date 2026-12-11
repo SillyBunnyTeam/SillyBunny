@@ -62,10 +62,10 @@
 - **Why:** simple-git 4 removes inherited `GIT_*` variables that `allowEnvironment` does not name, so the app's git loses its exec path and CA bundle without the options. It also sets `GIT_TEST_DISALLOW_ABBREVIATED_OPTIONS` and refuses unsafe `-c` keys such as `core.sshCommand`.
 - **Guard:** partial: `tests/android-app-git-environment.test.js` checks ten fixed call sites in and outside the app; a new `simpleGit()` call is not found, and no test covers the option spelling or the `-c` keys.
 
-## A conflicting stash pop resolves in simple-git
+## A conflicting stash apply resolves in simple-git
 
-- **Rule:** After `git.stash(['pop', ...])`, check that the entry is gone before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. If it stays, take the whole pop back out of the tree.
-- **Why:** On a conflict git exits 1 with output on stdout only, so simple-git resolves. The tree keeps markers and restored files, and a later `git stash apply` fails.
+- **Rule:** Apply a stash entry by its SHA, not its position. Look for unmerged paths before you report a restore, as `createAutoStash()` in `src/server-admin-auto-stash.js` does. If the apply fails, take it back out of the tree.
+- **Why:** On a conflict git exits 1 with output on stdout only, so simple-git resolves, and the tree keeps markers and files that make a later `git stash apply` fail.
 - **Guard:** partial: `tests/server-admin-auto-stash.test.js` (real git, this one call site); no test finds another unchecked `git.stash()`.
 
 ## Runtime parity checks

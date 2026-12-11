@@ -31,6 +31,8 @@ import { createHttpError, parseOptionalBoolean } from '../server-admin-input.js'
 import {
     getRepositoryStatus,
     registerServerAdminUpdaterRoutes,
+    runExclusiveGitTask,
+    sendGitRunBusy,
 } from '../server-admin-updater.js';
 import {
     LAUNCHER_ENV as RESTART_LAUNCHER_ENV,
@@ -652,7 +654,10 @@ router.post('/install-type', requireAdminMiddleware, (_request, response) => {
     response.json({ installType: getInstallType() });
 });
 
-router.post('/status', requireAdminMiddleware, async (_request, response) => {
+// A status check runs git status, git restore and git fetch, which can take index.lock during an update. While a git
+// task runs it answers 409 at once instead of waiting: a wait can last minutes and ends in a restart that drops the
+// connection. The panel shows the message where it shows any status error.
+router.post('/status', requireAdminMiddleware, (_request, response) => runExclusiveGitTask(async () => {
     try {
         const version = await getVersion();
         const repository = await getRepositoryStatus();
@@ -667,7 +672,7 @@ router.post('/status', requireAdminMiddleware, async (_request, response) => {
         console.error('Failed to get server admin status.', error);
         response.status(500).json({ error: error.message || 'Failed to get server status.' });
     }
-});
+}, () => sendGitRunBusy(response)));
 
 router.post('/config/get', requireAdminMiddleware, async (_request, response) => {
     try {

@@ -343,23 +343,50 @@ function isSafeGitBranchName(branch) {
     return !branch.split('/').some(segment => segment.length === 0 || segment.startsWith('.') || segment.endsWith('.lock'));
 }
 
+const GIT_RUN_BUSY_MESSAGE = 'Another update, branch switch or status check is running. Try again in a moment.';
+let gitRunActive = false;
+let restartScheduled = false;
+
+/**
+ * Runs one git task at a time: an update, a branch switch, a branch list or a status check. Each of them can take
+ * `index.lock`, and the first two stash and restore the one working tree. The gate stays closed once a restart is
+ * scheduled, because the process exits shortly after the reply and must not start another stash before that.
+ * @template T
+ * @param {() => Promise<T>} task
+ * @param {() => T} onBusy
+ * @returns {Promise<T>}
+ */
+export async function runExclusiveGitTask(task, onBusy) {
+    if (gitRunActive) {
+        return onBusy();
+    }
+    gitRunActive = true;
+    try {
+        return await task();
+    } finally {
+        gitRunActive = restartScheduled;
+    }
+}
+
+export function sendGitRunBusy(response) {
+    return response.status(409).json({ error: GIT_RUN_BUSY_MESSAGE });
+}
+
+/** Opens the gate again. A process that scheduled a restart exits, so only tests need this. */
+export function resetGitRunGateForTests() {
+    gitRunActive = false;
+    restartScheduled = false;
+}
+
 /**
  * @param {import('express').Router} router
  * @param {{ scheduleRestart: (response: import('express').Response, options?: { reloadSupervisor?: boolean }) => void }} deps
  */
 export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
-    // Both routes stash and restore the one working tree, so a second run would pop the first run's entry.
-    let gitRunActive = false;
-    const exclusiveGitRun = handler => async (request, response) => {
-        if (gitRunActive) {
-            return response.status(409).json({ error: 'An update or branch switch is already running.' });
-        }
-        gitRunActive = true;
-        try {
-            await handler(request, response);
-        } finally {
-            gitRunActive = false;
-        }
+    const exclusiveGitRun = handler => (request, response) => runExclusiveGitTask(() => handler(request, response), () => sendGitRunBusy(response));
+    const scheduleGitRestart = (response, options) => {
+        restartScheduled = true;
+        scheduleRestart(response, options);
     };
 
     router.post('/update', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
@@ -393,7 +420,13 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     }
                 } catch (stashError) {
                     console.error('Failed to stash local changes.', stashError);
-                    return response.status(500).json({ error: 'Failed to stash local changes: ' + stashError.message });
+                    // Git can fail after it wrote the entry, with part of the tree already cleaned.
+                    await autoStashPopper.popOnce('after the stash failed');
+                    return response.status(500).json({
+                        error: 'Failed to stash local changes: ' + stashError.message,
+                        stashed: autoStashPopper.wasStashed(),
+                        stashPopWarning: autoStashPopper.getWarning(),
+                    });
                 }
             }
 
@@ -447,7 +480,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             const nextRepository = await getRepositoryStatus();
             const nextVersion = await getVersion();
 
-            scheduleRestart(response, { reloadSupervisor: true });
+            scheduleGitRestart(response, { reloadSupervisor: true });
 
             const stashPopWarning = autoStashPopper.getWarning();
             response.status(202).json({
@@ -475,7 +508,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
         }
     }));
 
-    router.post('/branches', requireAdminMiddleware, async (_request, response) => {
+    router.post('/branches', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
         try {
             if (!commandExistsSync('git')) {
                 return response.status(400).json({ error: 'Git is not available in this environment.' });
@@ -505,7 +538,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             console.error('Failed to list branches.', error);
             response.status(500).json({ error: error.message || 'Failed to list branches.' });
         }
-    });
+    }));
 
     router.post('/switch-branch', requireAdminMiddleware, exclusiveGitRun(async (request, response) => {
         let git = null;
@@ -625,7 +658,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             await autoStashPopper.popOnce('after switching branch');
             autoStashPopper.assertSafeToRestart();
 
-            scheduleRestart(response, { reloadSupervisor: true });
+            scheduleGitRestart(response, { reloadSupervisor: true });
 
             const stashed = autoStashPopper.wasStashed();
             const stashPopWarning = autoStashPopper.getWarning();
