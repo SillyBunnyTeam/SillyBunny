@@ -17,6 +17,13 @@ const loadStylesheetAsync = jest.fn(
 );
 const finishChrome = () => finish.get('deferred-editor-chrome-css').resolve();
 const finishShell = () => finish.get('deferred-editor-shell-css').resolve();
+const finishEntityList = () => finish.get('deferred-entity-list-css').resolve();
+const finishRmGroups = () => finish.get('deferred-rm-groups-css').resolve();
+const finishCharacterStyles = () => {
+    finishShell();
+    finishChrome();
+    finishEntityList();
+};
 const loadedIds = () => loadStylesheetAsync.mock.calls.map(([, { id }]) => id);
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -48,9 +55,9 @@ describe('editor styles gate', () => {
         await settle();
         expect(characterMenu().style.getPropertyValue('visibility')).toBe('hidden');
         expect(characterMenu().style.getPropertyPriority('visibility')).toBe('important');
-        expect(loadedIds()).toEqual(['deferred-editor-chrome-css']);
+        expect(loadedIds().sort()).toEqual(['deferred-editor-chrome-css', 'deferred-editor-shell-css', 'deferred-entity-list-css']);
 
-        finishChrome();
+        finishCharacterStyles();
         await settle();
         expect(characterMenu().style.getPropertyValue('visibility')).toBe('visible');
         expect(characterMenu().style.getPropertyPriority('visibility')).toBe('');
@@ -62,17 +69,24 @@ describe('editor styles gate', () => {
         show(characterMenu());
         await settle();
         expect(characterMenu().style.getPropertyPriority('visibility')).toBe('important');
-        expect(loadedIds()).toEqual(['deferred-editor-chrome-css']);
+        expect(loadedIds().sort()).toEqual(['deferred-editor-chrome-css', 'deferred-editor-shell-css', 'deferred-entity-list-css']);
     });
 
-    test('the group editor waits for the list shell as well', async () => {
+    test('the group editor waits for all four group editor sheets', async () => {
         show(groupMenu());
         await settle();
-        expect(loadedIds().sort()).toEqual(['deferred-editor-chrome-css', 'deferred-editor-shell-css']);
+        expect(loadedIds().sort()).toEqual([
+            'deferred-editor-chrome-css',
+            'deferred-editor-shell-css',
+            'deferred-entity-list-css',
+            'deferred-rm-groups-css',
+        ]);
         finishShell();
+        finishChrome();
+        finishEntityList();
         await settle();
         expect(groupMenu().style.getPropertyPriority('visibility')).toBe('important');
-        finishChrome();
+        finishRmGroups();
         await settle();
         expect(groupMenu().style.getPropertyValue('visibility')).toBe('visible');
     });
@@ -82,7 +96,7 @@ describe('editor styles gate', () => {
         await settle();
         characterMenu().classList.remove('sb-active-right-menu');
         characterMenu().style.visibility = 'hidden';
-        finishChrome();
+        finishCharacterStyles();
         await settle();
         expect(characterMenu().style.getPropertyValue('visibility')).toBe('hidden');
     });
@@ -99,13 +113,13 @@ describe('editor styles gate', () => {
     test('once the sheet is ready, later opens are not held', async () => {
         show(characterMenu());
         await settle();
-        finishChrome();
+        finishCharacterStyles();
         await settle();
         characterMenu().classList.remove('sb-active-right-menu');
         characterMenu().style.visibility = 'hidden';
         show(characterMenu());
         await settle();
         expect(characterMenu().style.getPropertyValue('visibility')).toBe('visible');
-        expect(loadedIds()).toEqual(['deferred-editor-chrome-css']);
+        expect(loadedIds().sort()).toEqual(['deferred-editor-chrome-css', 'deferred-editor-shell-css', 'deferred-entity-list-css']);
     });
 });

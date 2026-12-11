@@ -57,27 +57,52 @@ function findStylesheetLink(absoluteHref, id = '') {
         .find(link => link instanceof HTMLLinkElement && matchesLinkHref(link, absoluteHref)) ?? null;
 }
 
-function waitForStylesheetLink(link) {
-    return new Promise((resolve, reject) => {
+// SillyBunny: bound stylesheet waits so a stalled sheet cannot leave gated editors hidden forever.
+const STYLESHEET_LOAD_TIMEOUT_MS = 10_000;
+const inFlightLinkPromises = new WeakMap();
+
+function createStylesheetError(href, reason) {
+    return new Error(`Failed to load stylesheet ${href}: ${reason}`);
+}
+
+function waitForStylesheetLink(link, href = link.href || '', timeoutMs = STYLESHEET_LOAD_TIMEOUT_MS) {
+    const existingPromise = inFlightLinkPromises.get(link);
+    if (existingPromise) {
+        return existingPromise;
+    }
+    const loading = new Promise((resolve, reject) => {
+        let timer = null;
+        let settled = false;
         const cleanup = () => {
+            if (timer !== null && typeof globalThis.clearTimeout === 'function') {
+                globalThis.clearTimeout(timer);
+                timer = null;
+            }
             link.removeEventListener('load', loaded);
             link.removeEventListener('error', failed);
         };
-        const loaded = () => {
+        const markLoaded = () => {
             // SillyBunny: share settled readiness across deferred activation and late subscribers
             link.dataset.sbStyleState = 'loaded';
             link.dataset.loaded = 'true';
+        };
+        const loaded = () => {
+            if (settled) return;
+            settled = true;
+            markLoaded();
             cleanup();
             resolve(link);
         };
         const failed = error => {
+            if (settled) return;
+            settled = true;
             link.dataset.sbStyleState = 'error';
             link.dataset.loaded = 'false';
             cleanup();
-            reject(error);
+            reject(error ?? createStylesheetError(href, 'load failed'));
         };
         if (link.dataset.sbStyleState === 'error') {
-            failed(new Event('error'));
+            failed(createStylesheetError(href, 'previous load failed'));
             return;
         }
         if (isStylesheetLoaded(link)) {
@@ -87,7 +112,21 @@ function waitForStylesheetLink(link) {
         link.dataset.sbStyleState = 'loading';
         link.addEventListener('load', loaded, { once: true });
         link.addEventListener('error', failed, { once: true });
+        if (Number.isFinite(timeoutMs) && timeoutMs > 0 && typeof globalThis.setTimeout === 'function') {
+            timer = globalThis.setTimeout(() => {
+                // SillyBunny: the timed-out link stays in <head> and keeps downloading. A sheet that arrives late must end as 'loaded', or the next call sees 'error' and replaces a sheet that already applies.
+                link.addEventListener('load', markLoaded, { once: true });
+                failed(createStylesheetError(href, `timed out after ${timeoutMs}ms`));
+            }, timeoutMs);
+        }
     });
+    inFlightLinkPromises.set(link, loading);
+    loading.finally(() => {
+        if (inFlightLinkPromises.get(link) === loading) {
+            inFlightLinkPromises.delete(link);
+        }
+    }).catch(() => {});
+    return loading;
 }
 
 function isStylesheetLoaded(link) {
@@ -114,16 +153,30 @@ function isStylesheetLoaded(link) {
  * @param {object} [options] Optional configuration
  * @param {string} [options.id] Link element id
  * @param {string} [options.media='all'] Media query of the link
+ * @param {number} [options.timeoutMs] Maximum milliseconds to wait before failing the load
  * @returns {Promise<HTMLLinkElement>}
  */
-export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
+export function loadStylesheetAsync(href, { id = '', media = 'all', timeoutMs = STYLESHEET_LOAD_TIMEOUT_MS } = {}) {
     const absoluteHref = getAbsoluteAssetUrl(href);
     let existing = findStylesheetLink(absoluteHref, id);
+    let retryParent = null;
+    let retryNextSibling = null;
+    let retryWasDeferred = false;
+    let retrySourceHref = '';
+    let retryTargetHref = '';
 
-    // SillyBunny: replace an already-failed deferred request once; a fresh failure rejects normally
+    // SillyBunny: replace an already-failed link in its original <head> position so retries keep cascade order before user.css.
     if (existing?.dataset.sbStyleState === 'error') {
+        retryParent = existing.parentNode;
+        retryNextSibling = existing.nextSibling;
+        retryWasDeferred = existing.hasAttribute('data-sb-deferred-style');
+        retrySourceHref = existing.getAttribute('data-sb-source-href') || '';
+        retryTargetHref = existing.getAttribute('href')
+            || existing.getAttribute('data-sb-href')
+            || href;
         existing.remove();
         asyncStylesheetPromises.delete(absoluteHref);
+        asyncStylesheetPromises.delete(getAbsoluteAssetUrl(retryTargetHref));
         existing = null;
     }
 
@@ -143,61 +196,62 @@ export function loadStylesheetAsync(href, { id = '', media = 'all' } = {}) {
             existing.dataset.sbStyleActivated = 'true';
             // SillyBunny: media is set before rel, because the first request starts at the rel change and a later media change restarts it in WebKit.
             existing.media = media;
-            const loading = waitForStylesheetLink(existing);
+            const loading = waitForStylesheetLink(existing, targetHref, timeoutMs);
             existing.rel = 'stylesheet';
+            if (existing.dataset.sbStyleState === 'loading' && isStylesheetLoaded(existing)) {
+                existing.dispatchEvent(new Event('load'));
+            }
             return loading;
         }
-        return waitForStylesheetLink(existing);
+        return waitForStylesheetLink(existing, existing.getAttribute('href') || href, timeoutMs);
     }
 
+    const targetHref = retryTargetHref || href;
+    const targetAbsoluteHref = getAbsoluteAssetUrl(targetHref);
     if (asyncStylesheetPromises.has(absoluteHref)) {
         return asyncStylesheetPromises.get(absoluteHref);
     }
+    if (targetAbsoluteHref !== absoluteHref && asyncStylesheetPromises.has(targetAbsoluteHref)) {
+        return asyncStylesheetPromises.get(targetAbsoluteHref);
+    }
 
-    const promise = new Promise((resolve, reject) => {
-        const stylesheet = document.createElement('link');
-        let settled = false;
-
-        const finish = () => {
-            if (settled) {
-                return;
-            }
-
-            settled = true;
-            stylesheet.dataset.sbStyleState = 'loaded';
-            stylesheet.dataset.loaded = 'true';
-            resolve(stylesheet);
-        };
-
-        if (id) {
-            stylesheet.id = id;
+    const stylesheet = document.createElement('link');
+    if (id) {
+        stylesheet.id = id;
+    }
+    if (retryWasDeferred) {
+        stylesheet.setAttribute('data-sb-deferred-style', '');
+        stylesheet.dataset.sbStyleActivated = 'true';
+        if (retrySourceHref) {
+            stylesheet.setAttribute('data-sb-source-href', retrySourceHref);
         }
+    }
+    stylesheet.media = media;
+    stylesheet.rel = 'stylesheet';
+    stylesheet.type = 'text/css';
+    stylesheet.href = targetHref;
 
-        stylesheet.dataset.sbStyleState = 'loading';
-        stylesheet.media = media;
-        stylesheet.rel = 'stylesheet';
-        stylesheet.type = 'text/css';
-        stylesheet.href = href;
-        stylesheet.onload = finish;
-        stylesheet.onerror = error => {
-            if (settled) return;
-            settled = true;
-            stylesheet.dataset.sbStyleState = 'error';
-            stylesheet.dataset.loaded = 'false';
-            reject(error);
-        };
-
+    // SillyBunny: share waitForStylesheetLink so concurrent callers that find the inserted link reuse one promise and timer.
+    const loading = waitForStylesheetLink(stylesheet, targetHref, timeoutMs);
+    if (retryParent && retryParent.isConnected) {
+        retryParent.insertBefore(stylesheet, retryNextSibling);
+    } else {
         document.head.appendChild(stylesheet);
+    }
+    if (stylesheet.dataset.sbStyleState === 'loading' && isStylesheetLoaded(stylesheet)) {
+        stylesheet.dispatchEvent(new Event('load'));
+    }
 
-        if (isStylesheetLoaded(stylesheet)) {
-            finish();
-        }
-    }).catch(error => {
+    const promise = loading.catch(error => {
         if (asyncStylesheetPromises.get(absoluteHref) === promise) asyncStylesheetPromises.delete(absoluteHref);
+        if (asyncStylesheetPromises.get(targetAbsoluteHref) === promise) asyncStylesheetPromises.delete(targetAbsoluteHref);
         throw error;
     });
 
     asyncStylesheetPromises.set(absoluteHref, promise);
+    if (targetAbsoluteHref !== absoluteHref) {
+        asyncStylesheetPromises.set(targetAbsoluteHref, promise);
+    }
     return promise;
 }
 

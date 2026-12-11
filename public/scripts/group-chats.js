@@ -1677,6 +1677,11 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         await editGroup(throwOnError ? group.id : groupId, throwOnError, false);
     }
 
+    // SillyBunny: notify Recent Chats only after group chat persistence completes so previews stay current.
+    if (isActiveGroupChatSave && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+        globalThis.window.dispatchEvent(new globalThis.CustomEvent('sb:chat-saved'));
+    }
+
     return true;
 }
 

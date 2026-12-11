@@ -199,6 +199,9 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         normalizeChatFileName,
         formatChatTimestamp,
         getChatFilesForContext,
+        getCachedChatFilesForContext,
+        getChatFilesCacheKey,
+        normalizeChatInfo,
         invalidateChatFilesCache,
         getChatUiContext,
         getBottomChatBarState,
@@ -210,6 +213,7 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         getReducedMotionScrollBehavior,
         setButtonDisabled,
         setSearchStatusText,
+        refreshChatbarState,
         scheduleChatbarRefresh,
         scheduleBottomChatBarRefresh,
         scrollElementIntoManagedView,
@@ -408,6 +412,7 @@ function ensureBackendPages() {
     backendPagesPromise ??= markPanelsBusyUntilBuilt('left', ['context', 'prompting'], Promise.all([
         loadBackendPagesModule(),
         loadBackendPanelsController(),
+        preloadPanelStylesheets('left', 'prompting'),
     ]).then(([module, panels]) => {
         backendPagesModule = module;
         panels.groupAdvancedFormattingIntoDrawers();
@@ -932,7 +937,7 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
     'characters:import': [
         { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-import.css?v=20261118zg', id: 'deferred-character-import-css' },
+        { href: 'css/sillybunny-character-import.css?v=20261209a', id: 'deferred-character-import-css' },
     ],
     'left:advanced-formatting': [
         { href: 'css/macros.css', id: 'deferred-macros-css' },
@@ -4649,6 +4654,7 @@ const sbChatFilesCache = {
     promiseKey: '',
     generation: 0,
     stale: false,
+    staleVersion: 0,
     boundEventSource: null,
     boundWindow: null,
 };
@@ -4661,6 +4667,23 @@ function getChatFilesCacheKey(chatContext) {
     return `character:${chatContext.character?.avatar ?? ''}`;
 }
 
+function getCachedChatFilesForContext(chatContext = getChatUiContext(), { allowStale = false } = {}) {
+    if (!chatContext?.canBrowseChats) {
+        return null;
+    }
+    const key = getChatFilesCacheKey(chatContext);
+    if (sbChatFilesCache.key !== key || sbChatFilesCache.files === null) {
+        return null;
+    }
+    if (!allowStale && sbChatFilesCache.stale) {
+        return null;
+    }
+    if (Date.now() - sbChatFilesCache.fetchedAt > SB_CHAT_FILES_FOCUS_STALE_MS) {
+        return null;
+    }
+    return [...sbChatFilesCache.files];
+}
+
 function invalidateChatFilesCache() {
     sbChatFilesCache.generation += 1;
     sbChatFilesCache.key = '';
@@ -4669,10 +4692,14 @@ function invalidateChatFilesCache() {
     sbChatFilesCache.promise = null;
     sbChatFilesCache.promiseKey = '';
     sbChatFilesCache.stale = false;
+    sbChatFilesCache.staleVersion += 1;
 }
 
 function markChatFilesCacheStale() {
-    sbChatFilesCache.stale = sbChatFilesCache.files !== null;
+    if (sbChatFilesCache.files !== null || sbChatFilesCache.promise !== null) {
+        sbChatFilesCache.stale = true;
+        sbChatFilesCache.staleVersion += 1;
+    }
 }
 
 function invalidateChatFilesCacheIfOlderThan(ageMs) {
@@ -4705,13 +4732,14 @@ async function loadChatFilesForContext(chatContext, { force = false, refreshStal
 
     if (!sbChatFilesCache.promise || sbChatFilesCache.promiseKey !== key) {
         const generation = sbChatFilesCache.generation;
+        const staleVersion = sbChatFilesCache.staleVersion;
         const request = (chatContext.group ? fetchGroupChatFiles(chatContext) : fetchCharacterChatFiles(chatContext))
             .then(files => {
                 if (sbChatFilesCache.generation === generation && Array.isArray(files)) {
                     sbChatFilesCache.key = key;
                     sbChatFilesCache.files = files;
                     sbChatFilesCache.fetchedAt = Date.now();
-                    sbChatFilesCache.stale = false;
+                    sbChatFilesCache.stale = sbChatFilesCache.staleVersion !== staleVersion;
                 }
                 return files;
             })
@@ -4738,6 +4766,7 @@ function bindChatFilesCacheInvalidation(eventSource, eventTypes) {
     if (win && typeof win.addEventListener === 'function' && sbChatFilesCache.boundWindow !== win) {
         sbChatFilesCache.boundWindow = win;
         win.addEventListener('sb:chat-list-mutated', invalidateChatFilesCache);
+        win.addEventListener('sb:chat-saved', markChatFilesCacheStale);
     }
 
     if (sbChatFilesCache.boundEventSource === eventSource) {
@@ -4929,6 +4958,10 @@ function setChatSidebarOpenState(shouldOpen, options = {}) {
     getChatbarState().sidebarOpen = nextOpen;
     if (!nextOpen) {
         return;
+    }
+    const chatContext = getChatUiContext();
+    if (chatContext.canBrowseChats) {
+        void getChatFilesForContext(chatContext, { refreshStale: true }).catch(() => {});
     }
     void loadChatActionsSearchController()
         .then(controller => {
@@ -5241,22 +5274,26 @@ async function refreshChatbarState({ refreshStale = false } = {}) {
     // the panel schedules this refresh again.
     const listRoot = getChatSidebarRefs()?.list;
     if (isChatSidebarOpen() && listRoot instanceof HTMLElement) {
+        const contextKey = getChatFilesCacheKey(chatContext);
         const files = await getChatFilesForContext(chatContext, { refreshStale });
 
-        if (refreshToken !== chatbarState.refreshToken) {
+        if (refreshToken !== chatbarState.refreshToken || getChatFilesCacheKey(getChatUiContext()) !== contextKey) {
             return;
         }
 
-        const chatNames = files.map(chat => chat.fileName);
+        if (isChatSidebarOpen()) {
+            const chatNames = files.map(chat => chat.fileName);
 
-        if (chatContext.chatId && !chatNames.includes(chatContext.chatId)) {
-            files.unshift(normalizeChatInfo(chatContext.chatId));
+            if (chatContext.chatId && !chatNames.includes(chatContext.chatId)) {
+                files.unshift(normalizeChatInfo(chatContext.chatId));
+            }
+
+            // SillyBunny: the sidebar list is built by the chat sidebar module, so the list exists only after the module has loaded.
+            chatActionsSearchController?.renderChatFiles(listRoot, files, chatContext.chatId, {
+                onSelect: chatId => openChatById(chatId),
+                contextKey,
+            });
         }
-
-        // SillyBunny: the sidebar list is built by the chat sidebar module, so the list exists only after the module has loaded.
-        chatActionsSearchController?.renderChatFiles(listRoot, files, chatContext.chatId, {
-            onSelect: chatId => openChatById(chatId),
-        });
     }
 
     if (!chatContext.hasChat) {
@@ -5321,6 +5358,12 @@ function bindChatbarWindowEvents() {
         invalidateChatFilesCache();
         scheduleChatbarRefresh(0);
     });
+    window.addEventListener('sb:chat-saved', () => {
+        markChatFilesCacheStale();
+        if (isChatSidebarOpen()) {
+            scheduleChatbarRefresh(0, { refreshStale: true });
+        }
+    });
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshWithContext();
@@ -5370,27 +5413,8 @@ function bindChatbarEvents() {
         eventSource.on(eventName, refresh);
     }
 
-    // A message changes the preview, the message count and the file size that an open Recent Chats list shows. The cache
-    // marks itself stale on the same events and does not fetch on its own, so an open list asks for the new one here. The
-    // refresh is debounced, so a burst of messages makes one request.
-    const refreshOpenSidebar = () => {
-        if (isChatSidebarOpen()) {
-            scheduleChatbarRefresh(0, { refreshStale: true });
-        }
-    };
-    const messageEvents = [
-        eventTypes.MESSAGE_RECEIVED,
-        eventTypes.MESSAGE_UPDATED,
-        eventTypes.MESSAGE_EDITED,
-        eventTypes.MESSAGE_DELETED,
-        eventTypes.MESSAGE_SWIPED,
-        eventTypes.MESSAGE_SWIPE_DELETED,
-    ].filter(Boolean);
-
-    for (const eventName of new Set(messageEvents)) {
-        eventSource.on(eventName, refreshOpenSidebar);
-    }
-
+    // Message events mark the cache stale in bindChatFilesCacheInvalidation, while the open sidebar refreshes on
+    // sb:chat-saved after disk persistence so previews and counts do not read pre-save files.
     chatbarState.boundEventSource = eventSource;
     scheduleChatbarRefresh(0);
 }
@@ -6354,7 +6378,6 @@ async function openCharacterEditorTab() {
     setCharacterWorldInfoPanelVisible(false);
 
     if (await showActiveCharacterEditor()) {
-        syncCharacterShellTabs('editor');
         return true;
     }
 
@@ -6558,23 +6581,16 @@ function syncCharacterToggleGhostRect() {
 }
 
 let characterToggleGhostObserver = null;
+let characterToggleGhostTarget = null;
 function scheduleCharacterToggleGhostSync() {
     window.requestAnimationFrame(syncCharacterToggleGhostRect);
-    if (characterToggleGhostObserver) return;
-    const observer = new ResizeObserver(syncCharacterToggleGhostRect);
-    const attach = () => {
-        const proxyButton = document.getElementById('sb-character-toggle');
-        if (!proxyButton) return false;
-        observer.observe(proxyButton);
-        characterToggleGhostObserver = observer;
-        return true;
-    };
-    if (!attach()) {
-        const intervalId = window.setInterval(() => {
-            if (attach()) window.clearInterval(intervalId);
-        }, 250);
-        window.setTimeout(() => window.clearInterval(intervalId), 5000);
-    }
+    const proxyButton = document.getElementById('sb-character-toggle');
+    if (!proxyButton || typeof ResizeObserver !== 'function') return;
+    if (characterToggleGhostTarget === proxyButton && characterToggleGhostObserver) return;
+    characterToggleGhostObserver?.disconnect();
+    characterToggleGhostObserver = new ResizeObserver(syncCharacterToggleGhostRect);
+    characterToggleGhostObserver.observe(proxyButton);
+    characterToggleGhostTarget = proxyButton;
 }
 window.addEventListener('resize', syncCharacterToggleGhostRect, { passive: true });
 window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
@@ -6664,7 +6680,9 @@ function toggleShellPanel(shellKey, tabId = null) {
         return;
     }
 
-    preloadPanelStylesheets(shellKey, tabId);
+    if (isSettingsPageHosting(shellKey)) {
+        void preloadPanelStylesheets(shellKey, tabId);
+    }
     toggleSettingsPage(shellKey, tabId);
 }
 
@@ -6678,7 +6696,7 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
     const stylesheets = SB_PANEL_STYLESHEETS[normalizedKey] ?? SB_PANEL_STYLESHEETS[key];
 
     if (!stylesheets || !window.SillyBunnyAssets?.loadStylesheetAsync) {
-        return;
+        return Promise.resolve();
     }
 
     // SillyBunny: persona preloads share mount retry cleanup for failed links
@@ -6695,11 +6713,11 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
             .catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
     }
 
-    for (const stylesheet of stylesheets) {
+    return Promise.all(stylesheets.map(stylesheet => (
         window.SillyBunnyAssets.loadStylesheetAsync(stylesheet.href, { id: stylesheet.id }).catch(error => {
             console.warn('Failed to load panel stylesheet:', stylesheet.href, error);
-        });
-    }
+        })
+    )));
 }
 
 function isLandingPageVisible() {
@@ -8823,7 +8841,9 @@ function setActiveTab(shellKey, tabId) {
         blurActiveTextEntry();
     }
 
-    preloadPanelStylesheets(shellKey, tabId);
+    if (isSettingsPageHosting(shellKey)) {
+        void preloadPanelStylesheets(shellKey, tabId);
+    }
 
     const previousTab = shellState.tabs.get(shellState.activeTabId);
     shellState.activeTabId = tabId;
@@ -11764,6 +11784,7 @@ function mountShellRootInSettingsPage(shellKey, tabId = null) {
     }
 
     const activeTab = shellState.tabs.get(shellState.activeTabId);
+    void preloadPanelStylesheets(shellKey, shellState.activeTabId);
     activeTab?.onActivate?.();
     // The flatten is part of activation, so the already-active tab has to run it too. Otherwise
     // the base tab, which is active before the page is ever mounted, is the one panel that never
@@ -12048,8 +12069,10 @@ function initSettingsPageClose() {
                 if (sidebarSearchTimer) {
                     window.clearTimeout(sidebarSearchTimer);
                     sidebarSearchTimer = 0;
-                    void filterSettingsSidebarTabs(searchInput.value).then(() => {
-                        document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                    void filterSettingsSidebarTabs(searchInput.value).then(filtered => {
+                        if (filtered) {
+                            document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                        }
                     });
                     return;
                 }
@@ -12153,18 +12176,19 @@ async function filterSettingsSidebarTabs(rawQuery) {
     if (!normalizeText(rawQuery)) {
         // Nothing to restore until a search has run, and the module is loaded by then.
         settingsSidebarSearch?.clear();
-        return;
+        return false;
     }
     if (!sbSettingsState.activeShell) {
-        return;
+        return false;
     }
 
-    const module = await loadSettingsSearchModule();
-    if (request !== sbSettingsSidebarFilterRequest) {
-        return;
+    const module = await loadControllerOrReport(loadSettingsSearchModule, 'Settings Search');
+    if (!module || request !== sbSettingsSidebarFilterRequest) {
+        return false;
     }
     settingsSidebarSearch ??= module.createSidebarSearch(createSettingsSearchAdapter());
     await settingsSidebarSearch.update(rawQuery);
+    return request === sbSettingsSidebarFilterRequest;
 }
 
 // ── Mode toggle (top-bar direct toggle) ─────────────────────────────────

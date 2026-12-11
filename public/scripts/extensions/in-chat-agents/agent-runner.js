@@ -346,6 +346,7 @@ export function cancelAgentGeneration() {
     invalidateToolApprovals();
     releaseToolAgentRegistrations();
 
+    clearLastStreamRegexSnapshot();
     clearLatestAssistantPostProcessingFallback();
     clearDeferredPostProcessing();
     clearMissedGenerationEndRecoveryCheck();
@@ -966,6 +967,7 @@ function clearPostGenerationStateAfterCompletion() {
     }
 
     pendingGenerationSnapshot = null;
+    clearLastStreamRegexSnapshot();
     clearLatestAssistantPostProcessingFallback();
     clearPostGenerationRecoveryCheck();
     clearMissedGenerationEndRecoveryCheck();
@@ -1012,6 +1014,7 @@ function clearPendingPostProcessingForChatChange() {
     generationStartChatId = getCurrentSnapshotChatId();
     pendingGenerationSnapshot = null;
     processedPostProcessingRunsByIndex.clear();
+    clearLastStreamRegexSnapshot();
     clearDeferredPostProcessing();
     clearLatestAssistantPostProcessingFallback();
     clearPostGenerationRecoveryCheck();
@@ -3725,6 +3728,7 @@ export function resetAgentRunnerTimersForTests() {
         clearTimeout(timeoutId);
     }
     pendingRefreshTimeouts.clear();
+    clearLastStreamRegexSnapshot();
     clearDeferredPostProcessing();
     clearLatestAssistantPostProcessingFallback();
     clearPostGenerationRecoveryCheck();
@@ -3810,6 +3814,7 @@ function onGenerationStarted(generationType, options, dryRun) {
     releaseToolAgentRegistrations();
 
     currentMainGenerationType = normalizeGenerationType(generationType);
+    clearLastStreamRegexSnapshot();
     resetChatBackupSequence();
     isGenerationInProgress = true;
     generationStartChatId = getCurrentSnapshotChatId();
@@ -3857,6 +3862,7 @@ function onGenerationEnded(_chatLength, generationContext) {
         return;
     }
 
+    clearLastStreamRegexSnapshot();
     clearInitialGenerationToast();
     invalidateToolApprovals(true);
     abortActivePathfinderRetrieval();
@@ -3904,6 +3910,7 @@ function onGenerationStopped(generationContext) {
         return;
     }
 
+    clearLastStreamRegexSnapshot();
     resetChatBackupSequence();
 
     generationStopRequested = true;
@@ -4341,6 +4348,11 @@ async function onMessageReceived(messageIndex, generationType) {
 
 let lastStreamRegexSnapshotProcessor = null;
 let lastStreamRegexSnapshotMessageId = -1;
+
+function clearLastStreamRegexSnapshot() {
+    lastStreamRegexSnapshotProcessor = null;
+    lastStreamRegexSnapshotMessageId = -1;
+}
 
 function onStreamTokenReceived() {
     if (postGenerationRecoveryObserverArmed && isStreamingActiveForRecoveryObserver()) {

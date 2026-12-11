@@ -52,6 +52,85 @@ let suppressSectionToggleUntil = 0;
 // SillyBunny: one-shot cold-load mount observer replaces the permanent 1s setInterval(bootstrap) poller.
 let bootstrapMountObserver = null;
 let bootstrapScheduled = false;
+let lastPromptConfigKey = '';
+let isEnsuringSettings = false;
+const hookedSettingsObjects = new WeakSet();
+const WATCHED_SETTINGS_KEYS = [
+    'enablePromptSections',
+    'dividerRegexPattern',
+    'settingsPanelExpanded',
+    'enableAnimatedBackgrounds',
+    'animatedBackgroundMuted',
+    'animatedBackgroundLoop',
+    'animatedBackgroundAutoplay',
+    'animatedBackgroundShowControls',
+    'animatedBackgroundVolume',
+    'savedAnimatedSources',
+];
+
+function getPromptConfigKey(settings) {
+    return JSON.stringify([Boolean(settings?.enablePromptSections), String(settings?.dividerRegexPattern || '')]);
+}
+
+function installSettingsKeyHooks(settings) {
+    if (!settings || typeof settings !== 'object' || hookedSettingsObjects.has(settings)) {
+        return;
+    }
+    hookedSettingsObjects.add(settings);
+    for (const key of WATCHED_SETTINGS_KEYS) {
+        const descriptor = Object.getOwnPropertyDescriptor(settings, key);
+        if (descriptor && (!descriptor.configurable || descriptor.get || descriptor.set)) {
+            continue;
+        }
+        let currentValue = settings[key];
+        Object.defineProperty(settings, key, {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return currentValue;
+            },
+            set(nextValue) {
+                if (Object.is(currentValue, nextValue)) {
+                    return;
+                }
+                currentValue = nextValue;
+                if (!isEnsuringSettings) {
+                    scheduleBootstrap();
+                }
+            },
+        });
+    }
+}
+
+function installExtensionSettingsBucketHook() {
+    if (!extension_settings || typeof extension_settings !== 'object') {
+        return;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(extension_settings, EXTENSION_NAME);
+    if (descriptor && (!descriptor.configurable || descriptor.get || descriptor.set)) {
+        return;
+    }
+    let currentBucket = extension_settings[EXTENSION_NAME];
+    Object.defineProperty(extension_settings, EXTENSION_NAME, {
+        configurable: true,
+        enumerable: true,
+        get() {
+            return currentBucket;
+        },
+        set(nextBucket) {
+            if (Object.is(currentBucket, nextBucket)) {
+                return;
+            }
+            currentBucket = nextBucket;
+            if (nextBucket && typeof nextBucket === 'object') {
+                installSettingsKeyHooks(nextBucket);
+            }
+            if (!isEnsuringSettings) {
+                scheduleBootstrap();
+            }
+        },
+    });
+}
 
 function migrateLegacySettings() {
     if (legacySettingsMigrationChecked) {
@@ -74,55 +153,62 @@ function migrateLegacySettings() {
 }
 
 function ensureSettings() {
-    migrateLegacySettings();
+    isEnsuringSettings = true;
+    try {
+        migrateLegacySettings();
+        installExtensionSettingsBucketHook();
 
-    if (!extension_settings[EXTENSION_NAME] || typeof extension_settings[EXTENSION_NAME] !== 'object') {
-        extension_settings[EXTENSION_NAME] = {};
-    }
+        if (!extension_settings[EXTENSION_NAME] || typeof extension_settings[EXTENSION_NAME] !== 'object') {
+            extension_settings[EXTENSION_NAME] = {};
+        }
 
-    const settings = extension_settings[EXTENSION_NAME];
+        const settings = extension_settings[EXTENSION_NAME];
 
-    if (typeof settings.enablePromptSections !== 'boolean') {
-        settings.enablePromptSections = true;
-    }
-    if (typeof settings.dividerRegexPattern !== 'string') {
-        settings.dividerRegexPattern = '';
-    }
-    if (!settings.promptSectionStates || typeof settings.promptSectionStates !== 'object') {
-        settings.promptSectionStates = {};
-    }
-    if (!settings.promptSectionLocks || typeof settings.promptSectionLocks !== 'object') {
-        settings.promptSectionLocks = {};
-    }
-    if (!settings.openSectionStates || typeof settings.openSectionStates !== 'object') {
-        settings.openSectionStates = {};
-    }
-    if (typeof settings.settingsPanelExpanded !== 'boolean') {
-        settings.settingsPanelExpanded = false;
-    }
-    if (typeof settings.enableAnimatedBackgrounds !== 'boolean') {
-        settings.enableAnimatedBackgrounds = true;
-    }
-    if (typeof settings.animatedBackgroundMuted !== 'boolean') {
-        settings.animatedBackgroundMuted = true;
-    }
-    if (typeof settings.animatedBackgroundLoop !== 'boolean') {
-        settings.animatedBackgroundLoop = true;
-    }
-    if (typeof settings.animatedBackgroundAutoplay !== 'boolean') {
-        settings.animatedBackgroundAutoplay = true;
-    }
-    if (typeof settings.animatedBackgroundShowControls !== 'boolean') {
-        settings.animatedBackgroundShowControls = false;
-    }
-    if (typeof settings.animatedBackgroundVolume !== 'number') {
-        settings.animatedBackgroundVolume = 15;
-    }
-    if (!Array.isArray(settings.savedAnimatedSources)) {
-        settings.savedAnimatedSources = [];
-    }
+        if (typeof settings.enablePromptSections !== 'boolean') {
+            settings.enablePromptSections = true;
+        }
+        if (typeof settings.dividerRegexPattern !== 'string') {
+            settings.dividerRegexPattern = '';
+        }
+        if (!settings.promptSectionStates || typeof settings.promptSectionStates !== 'object') {
+            settings.promptSectionStates = {};
+        }
+        if (!settings.promptSectionLocks || typeof settings.promptSectionLocks !== 'object') {
+            settings.promptSectionLocks = {};
+        }
+        if (!settings.openSectionStates || typeof settings.openSectionStates !== 'object') {
+            settings.openSectionStates = {};
+        }
+        if (typeof settings.settingsPanelExpanded !== 'boolean') {
+            settings.settingsPanelExpanded = false;
+        }
+        if (typeof settings.enableAnimatedBackgrounds !== 'boolean') {
+            settings.enableAnimatedBackgrounds = true;
+        }
+        if (typeof settings.animatedBackgroundMuted !== 'boolean') {
+            settings.animatedBackgroundMuted = true;
+        }
+        if (typeof settings.animatedBackgroundLoop !== 'boolean') {
+            settings.animatedBackgroundLoop = true;
+        }
+        if (typeof settings.animatedBackgroundAutoplay !== 'boolean') {
+            settings.animatedBackgroundAutoplay = true;
+        }
+        if (typeof settings.animatedBackgroundShowControls !== 'boolean') {
+            settings.animatedBackgroundShowControls = false;
+        }
+        if (typeof settings.animatedBackgroundVolume !== 'number') {
+            settings.animatedBackgroundVolume = 15;
+        }
+        if (!Array.isArray(settings.savedAnimatedSources)) {
+            settings.savedAnimatedSources = [];
+        }
 
-    return settings;
+        installSettingsKeyHooks(settings);
+        return settings;
+    } finally {
+        isEnsuringSettings = false;
+    }
 }
 
 function bootstrap() {
@@ -186,12 +272,21 @@ function watchPromptContainer() {
 function attachPromptEnhancer() {
     watchPromptContainer();
 
+    const promptConfigKey = getPromptConfigKey(ensureSettings());
     const nextPromptList = document.querySelector('#completion_prompt_manager_list');
-    if (!nextPromptList || nextPromptList === promptListElement) {
+    if (!nextPromptList) {
+        return;
+    }
+    if (nextPromptList === promptListElement) {
+        if (promptConfigKey !== lastPromptConfigKey) {
+            lastPromptConfigKey = promptConfigKey;
+            schedulePromptRefresh();
+        }
         return;
     }
 
     promptListElement = nextPromptList;
+    lastPromptConfigKey = promptConfigKey;
     injectPromptToolbar(promptListElement);
 
     if (promptListObserver) {
@@ -1712,6 +1807,7 @@ function injectSettingsPanel() {
             const nextExpanded = !isSettingsPanelExpanded(panel);
             setSettingsPanelExpanded(nextExpanded);
             persistSettingsPanelExpanded(nextExpanded);
+            syncSettingsPanel();
         };
 
         header.addEventListener('click', togglePanel);
@@ -1824,11 +1920,14 @@ function watchBootstrapTargetsOnce() {
 
 runBootstrap();
 watchBootstrapTargetsOnce();
-if (typeof document !== 'undefined' && document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-        runBootstrap();
-        watchBootstrapTargetsOnce();
-    }, { once: true });
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            runBootstrap();
+            watchBootstrapTargetsOnce();
+        }, { once: true });
+    }
+    document.addEventListener('sb:settings-content-revealed', scheduleBootstrap);
 }
 // Re-read extension settings on app lifecycle events: external writes emit SETTINGS_UPDATED and loads rebuild them.
 // Sync only writes the divider field when the saved value changed so unsaved divider edits stay intact.
