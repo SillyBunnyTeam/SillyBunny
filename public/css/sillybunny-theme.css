@@ -233,12 +233,13 @@
     --sb-input-border: color-mix(in srgb, var(--SmartThemeBorderColor) 92%, transparent);
     /* power-user.js sets --sb-placeholder-body-share from the theme's colours, so the placeholder reaches 4.5:1 in every theme. */
     --sb-input-placeholder: color-mix(in srgb, var(--SmartThemeBodyColor) var(--sb-placeholder-body-share, 78%), var(--SmartThemeBlurTintColor));
-    /* The ring and the field focus edge draw this at 78%: about 55% of the accent, as libadwaita's ring, and 66% on the
-       light tone, where 55% gives 2.5:1 on white. */
-    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 70%, transparent);
-    --sb-focus-ring-color: color-mix(in srgb, var(--sb-focus-ring) 78%, transparent);
+    /* The ring, the field focus edge and the outlines of a switch, a checkbox and a radio draw the accent at 80% in both tones and
+       under prefers-contrast: more: libadwaita's $focus_border_opacity_hc. Its default 50% falls under 3:1 (WCAG 2.2 SC 1.4.11) in most
+       bundled themes (tests/focus-ring-alpha.test.js). A theme may recolour the ring, not draw it fainter. */
+    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);
+    --sb-focus-ring-color: var(--sb-focus-ring);
     --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
-    /* A focused message: the shared ring is under 3:1 on the message surfaces of most bundled themes, solid Accent is not. */
+    /* A focused message: the shared ring (Accent at 80%) is 2.53:1 on the own bubble of Solarized Dark, solid Accent is not under 3:1 on any message surface. */
     --sb-transcript-focus-ring: inset 0 0 0 2px var(--sb-accent);
     /* libadwaita entry focus: the 1px border plus a 1px inset in the focus-ring colour read as one 2px accent ring. */
     --sb-entry-focus-border: var(--sb-focus-ring-color);
@@ -497,6 +498,8 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
         --sb-fixed-surface-base: rgb(from var(--sb-chat-surface-source) r g b / 0.98);
         --sb-composer-surface-base: rgb(from var(--sb-chat-surface-source) r g b / calc(var(--sb-composer-surface-opacity) * 0.96));
         --sb-layer-view: rgb(from var(--sb-layer-view-source) r g b / 1);
+        /* A theme whose body colour is translucent mixes a translucent accent, and 80% of that is under 80%. */
+        --sb-focus-ring: rgb(from var(--sb-accent) r g b / 0.8);
         --sb-chat-view-bg: rgb(from var(--sb-layer-view-source) r g b / calc(min(1, alpha / 0.9) * var(--sb-page-overlay-opacity)));
         --sb-layer-bottombar: rgb(from var(--sb-layer-bottombar-source) r g b / 1);
         --sb-layer-window: rgb(from var(--sb-layer-window-source) r g b / 1);
@@ -567,7 +570,6 @@ a[href]:not([class], [role], [href^='#'], [href^='javascript:'])[aria-disabled='
     --sb-card-fill: var(--sb-layer-view);
     --sb-shadow-dialog-highlight: 0 0 #0000;
     --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
-    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 85%, transparent);
     --sb-toggle-raised-bg: #fff;
 }
 

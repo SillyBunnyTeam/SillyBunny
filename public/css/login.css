@@ -17,7 +17,7 @@ body.login {
     --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 62%, transparent);
     --sb-accent: color-mix(in srgb, var(--SmartThemeQuoteColor) 62%, var(--SmartThemeBodyColor) 38%);
     --sb-on-accent: rgb(0, 0, 0);
-    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 70%, transparent);
+    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);
     --color-danger: #ff938c;
     --sb-radius-control: 9px;
     --sb-radius-card: 12px;
@@ -46,7 +46,6 @@ body.login {
         --sb-login-card-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
         --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
         --sb-on-accent: rgb(255, 255, 255);
-        --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 85%, transparent);
         --color-danger: #c30000;
         --sb-login-sky-top: #9ecdff;
         --sb-login-sky-bottom: #f3e9ff;
@@ -55,7 +54,7 @@ body.login {
 }
 
 body.login {
-    --sb-focus-ring-color: color-mix(in srgb, var(--sb-focus-ring) 78%, transparent);
+    --sb-focus-ring-color: var(--sb-focus-ring);
     --sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);
     --color-primary: var(--sb-accent);
     --color-focus-ring: var(--sb-focus-ring-color);

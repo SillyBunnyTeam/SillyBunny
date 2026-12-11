@@ -1661,7 +1661,7 @@ body.movingUI #sheld[data-sb-conversation-mode='on'] #sb_conversation_header {
 }
 
 /* The ring goes round the bubble: the row of a message is wider than its bubble. It is solid Accent, as a roleplay message's is, because
-   the shared focus ring falls under 3:1 on the bubbles of many bundled themes. */
+   the shared focus ring (Accent at 80%) falls under 3:1 on the own bubble of Solarized Dark. */
 .sb-conversation-message:focus-visible {
     outline: 2px solid transparent;
     box-shadow: none;

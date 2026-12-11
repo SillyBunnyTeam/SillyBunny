@@ -21,42 +21,11 @@ const NON_TEXT_CONTRAST = 3;
 const REFERENCE_THEMES = ['Libadwaita Dark', 'Libadwaita Light'];
 
 /**
- * The surfaces on which the ring of a bundled theme falls under 3:1 today, by theme. The test stays green and lists them: a pair
- * that reaches the floor makes its theme's test fail until it is taken out here, and a new failure fails until it is fixed or added.
+ * The surfaces on which the ring of a bundled theme falls under 3:1 today, by theme. None does: the ring is Accent at 80%. The test
+ * stays green and lists them: a pair that reaches the floor makes its theme's test fail until it is taken out here, and a new failure
+ * fails until it is fixed or added.
  */
-const BELOW_THE_FLOOR = {
-    'Amber Dusk': ['canvas', 'Home card', 'raised control'],
-    'Cappuccino': ['Home card'],
-    'Cerulean': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Everforest Dark': ['window layer', 'canvas', 'Home card', 'raised control'],
-    'Everforest Light': ['view', 'canvas', 'Home card', 'raised control'],
-    'Glacier': ['window layer', 'canvas', 'Home card', 'raised control'],
-    'Gruvbox Dark': ['raised control'],
-    'Gruvbox Light': ['Home card'],
-    'Lime': ['window layer', 'canvas', 'Home card', 'raised control'],
-    'Magenta': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Mint': ['window layer', 'canvas', 'Home card', 'raised control'],
-    'Neon Yellow': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Nord Light': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Nord': ['canvas', 'raised control'],
-    'Plum': ['window layer', 'canvas', 'Home card', 'raised control'],
-    'Rose': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Rosé Pine Dawn': ['canvas', 'Home card', 'raised control'],
-    'Slate': ['raised control'],
-    'Solarized Dark': ['view', 'window layer', 'canvas', 'Home card', 'raised control'],
-    'Solarized Light': ['view', 'canvas', 'Home card', 'raised control'],
-    'Sonokai Andromeda Light': ['canvas', 'Home card', 'raised control'],
-    'Sonokai Andromeda': ['raised control'],
-    'Sonokai Atlantis Light': ['view', 'canvas', 'Home card', 'raised control'],
-    'Sonokai Atlantis': ['raised control'],
-    'Sonokai Default Light': ['view', 'canvas', 'Home card', 'raised control'],
-    'Sonokai Default': ['raised control'],
-    'Sonokai Espresso Light': ['Home card', 'raised control'],
-    'Sonokai Maia Light': ['view', 'canvas', 'Home card', 'raised control'],
-    'Sonokai Shusia': ['raised control'],
-    'Tokyo Night Day': ['Home card'],
-    'Tokyo Night': ['canvas', 'Home card', 'raised control'],
-};
+const BELOW_THE_FLOOR = {};
 
 /** What a Home card and a recent chat paint: `--sb-home-tint` of `.sbHomeLayout`. */
 const HOME_TINT = 'color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent)';

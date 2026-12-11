@@ -17,11 +17,18 @@ const themes = themeFiles.map(file => JSON.parse(readFileSync(new URL(file, them
 const NON_TEXT_CONTRAST = 3;
 
 /**
- * The pairs that fall short of 3:1. None does: a message draws its ring in solid Accent. The shared ring (`--sb-focus-ring-color`,
- * Accent at about 55%) fell short on the message surfaces of 44 of the 56 themes, which is why a message does not use it. A pair that
- * must fall short goes here with its theme; the test fails for a theme that is listed and holds, and for one that fails and is not listed.
+ * The pairs that fall short of 3:1. None does: a message draws its ring in solid Accent. A pair that must fall short goes here with its
+ * theme; the test fails for a theme that is listed and holds, and for one that fails and is not listed.
  */
 const BELOW_THE_FLOOR = {};
+
+/**
+ * The pairs that fall short of 3:1 with the shared ring (`--sb-focus-ring-color`, Accent at 80%) in place of solid Accent: the own
+ * bubble of Solarized Dark, at 2.53:1. That one pair is why a message keeps its own ring (DESIGN.md, Chat Transcript). When the
+ * shared ring changes, this list is what to review: if it empties, a message can take the shared ring and `--sb-transcript-focus-ring`
+ * can go.
+ */
+const SHARED_RING_BELOW_THE_FLOOR = { 'Solarized Dark': ['ring on a own bubble'] };
 
 const chatStyles = readFileSync(new URL('../public/css/sillybunny-chat-styles.css', import.meta.url), 'utf8');
 const conversationSheet = parse(readFileSync(new URL('../public/css/sillybunny-conversation.css', import.meta.url), 'utf8'));
@@ -38,10 +45,10 @@ const MESSAGE_RULE = '#chat > .mes:focus-visible';
 const MESSAGE_RING_RULE = `${MESSAGE_RULE}::after`;
 const BUBBLE_RING_RULE = '.sb-conversation-message:focus-visible .sb-conversation-message-bubble';
 
-/** The pairs of a theme: [name, ratio]. */
-function pairsOf(theme) {
+/** The pairs of a theme: [name, ratio], for the ring that `ringToken` names. */
+function pairsOf(theme, ringToken = '--sb-accent') {
     const root = rootScopeOf(theme);
-    const ring = colourOf('var(--sb-accent)', root);
+    const ring = colourOf(`var(${ringToken})`, root);
     const ratio = (surface) => contrastRatio(paint(ring, surface), surface);
     const pairs = [];
     for (const style of Object.keys(STYLE_SURFACES)) {
@@ -57,7 +64,7 @@ function pairsOf(theme) {
     return pairs;
 }
 
-const failingOf = theme => pairsOf(theme).filter(([, value]) => value < NON_TEXT_CONTRAST).map(([name]) => name);
+const failingOf = (theme, ringToken) => pairsOf(theme, ringToken).filter(([, value]) => value < NON_TEXT_CONTRAST).map(([name]) => name);
 const knownFor = themeName => Object.entries(BELOW_THE_FLOOR).filter(([, names]) => names.includes(themeName)).map(([pair]) => pair);
 
 describe('the focus ring of a message on every bundled theme', () => {
@@ -82,6 +89,10 @@ describe('the focus ring of a message on every bundled theme', () => {
             belowAndNotListed: failing.filter(pair => !known.includes(pair)),
             listedAndNowHolding: known.filter(pair => !failing.includes(pair)),
         }).toEqual({ belowAndNotListed: [], listedAndNowHolding: [] });
+    });
+
+    test.each(themes.map(theme => [theme.name, theme]))('%s: the shared ring falls under 3:1 on a message only where SHARED_RING_BELOW_THE_FLOOR says', (name, theme) => {
+        expect({ name, below: failingOf(theme, '--sb-focus-ring-color') }).toEqual({ name, below: SHARED_RING_BELOW_THE_FLOOR[name] ?? [] });
     });
 
     test('reads the same pairs for every theme', () => {

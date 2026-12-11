@@ -61,13 +61,16 @@ export function toneOf(theme) {
     return luminance(blur.rgb) > LIGHT_SURFACE_LUMINANCE ? 'light' : 'dark';
 }
 
-/** The custom properties that the root element computes for a theme, in the theme's own tone. */
-export function rootScopeOf(theme) {
+/**
+ * The custom properties that the root element computes for a theme, in the theme's own tone.
+ * `conditions` are the `@media` and `@supports` conditions that hold; they default to those of the current engines.
+ */
+export function rootScopeOf(theme, conditions) {
     const inline = Object.fromEntries(Object.entries(THEME_COLOUR_PROPERTIES).map(([property, key]) => [property, theme[key]]));
     // The page sets this share from the theme's colours (`applyThemeColor` in `power-user.js`), so it is read from the same function.
     inline['--sb-placeholder-body-share'] = getPlaceholderBodyShare(theme.main_text_color, theme.blur_tint_color, theme.chat_tint_color);
     const sheets = [...APP_SHEETS, parseStylesheet(theme.custom_css ?? '')];
-    const specified = rootCustomProperties(sheets, { attributes: { 'data-sb-surface-tone': toneOf(theme) }, inline });
+    const specified = rootCustomProperties(sheets, { attributes: { 'data-sb-surface-tone': toneOf(theme) }, inline, conditions });
     return createScope(specified);
 }
 

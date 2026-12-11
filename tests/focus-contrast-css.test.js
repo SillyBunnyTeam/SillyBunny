@@ -232,7 +232,8 @@ describe('focus outlines', () => {
 
 describe('the focus ring colour', () => {
     test('one token holds the colour, and the inset ring is written with it', () => {
-        expect(themeCss).toContain('--sb-focus-ring-color: color-mix(in srgb, var(--sb-focus-ring) 78%, transparent);');
+        expect(themeCss).toContain('--sb-focus-ring: color-mix(in srgb, var(--sb-accent) 80%, transparent);');
+        expect(themeCss).toContain('--sb-focus-ring-color: var(--sb-focus-ring);');
         expect(themeCss).toContain('--sb-focus-ring-inset: inset 0 0 0 2px var(--sb-focus-ring-color);');
         expect(themeCss).toContain('--sb-entry-focus-border: var(--sb-focus-ring-color);');
         expect(themeCss).toContain('--sb-entry-focus-ring: inset 0 0 0 1px var(--sb-focus-ring-color);');
