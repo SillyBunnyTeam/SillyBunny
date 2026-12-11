@@ -467,10 +467,42 @@ export function restoreScopedEnableState(before, seeded) {
     return true;
 }
 
+/** @type {Set<string>|null} */
+let autoSeededTemplateIds = null;
+
+function normalizeAutoSeededTemplateIds(savedState) {
+    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
+    return new Set(
+        rawIds
+            .map(id => String(id ?? '').trim())
+            .filter(Boolean),
+    );
+}
+
+// Read the saved IDs on first use. A persist that runs before the boot restore would otherwise save an empty list,
+// and the next start would seed the default bundled agents that the user deleted again.
+function ensureAutoSeededTemplateIds() {
+    if (autoSeededTemplateIds === null) {
+        autoSeededTemplateIds = normalizeAutoSeededTemplateIds(extension_settings?.inChatAgents);
+    }
+    return autoSeededTemplateIds;
+}
+
+export function restoreAutoSeededTemplateIds(savedState) {
+    autoSeededTemplateIds = normalizeAutoSeededTemplateIds(savedState);
+    return autoSeededTemplateIds;
+}
+
+export function getAutoSeededTemplateIds() {
+    return ensureAutoSeededTemplateIds();
+}
+
 export function persistAgentGlobalSettings() {
+    const seededIds = ensureAutoSeededTemplateIds();
     extension_settings.inChatAgents = {
         ...(extension_settings.inChatAgents ?? {}),
         globalSettings: structuredClone(globalSettings),
+        autoSeededTemplateIds: [...seededIds],
     };
     delete extension_settings.inChatAgents.groups;
     saveSettingsDebounced();
@@ -1870,10 +1902,6 @@ export async function reorderAgentsIntoOrderSlots(orderedSubsetIds) {
  */
 export async function deleteAgent(id) {
     const deletion = agentSaveChain.then(async () => {
-        agents = agents.filter(agent => agent.id !== id);
-        deleteCachedAgentRegexScripts(id);
-        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
-
         const response = await fetch('/api/in-chat-agents/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -1884,6 +1912,9 @@ export async function deleteAgent(id) {
             throw new Error('Failed to delete agent');
         }
 
+        agents = agents.filter(agent => agent.id !== id);
+        deleteCachedAgentRegexScripts(id);
+        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
         if (scopedStateChanged) {
             persistAgentGlobalSettings();
         }

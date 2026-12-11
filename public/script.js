@@ -44,7 +44,7 @@ import {
 import { shouldRestoreTextGenStatusOnStartup } from './scripts/textgen-startup-status.js';
 import { normalizeCharacterChatName, resolveCharacterChatNameForLoad } from './scripts/character-chat-resolver.js';
 // SillyBunny: avoid programmatic text-field focus on touch devices so navigation does not open the soft keyboard.
-import { avoidsAutoTextFocus, focusForTyping } from './scripts/sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusForTyping, isCoarseTouchDevice } from './scripts/sillybunny-editor/touch-focus.js';
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 import { getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
@@ -18932,7 +18932,7 @@ jQuery(async function () {
         await userInputGenerateMutex.update();
     }, { isIOS: isIOSFocusSensitiveBrowser });
     // SillyBunny: on Android a tap moves the focus to the Send control and closes the keyboard; the tap keeps it in the textarea instead.
-    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: avoidsAutoTextFocus }));
+    sendButtonElement?.addEventListener('mousedown', event => keepTextareaFocusOnPress(event, document.getElementById('send_textarea'), { isTouchDevice: isCoarseTouchDevice }));
 
     //menu buttons setup
 
