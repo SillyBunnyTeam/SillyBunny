@@ -1034,9 +1034,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/ooc-blocks.js` (retention); `public/css/sillybunny-chat-styles.css` and `public/scripts/power-user.js` (core transparency); `src/middleware/frontend-assets.js` (JS served with `Cache-Control: no-cache`). |
 | Adapter shape | Only static boot references and settings labels and tooltips change. `script.js` never carries `?v=`. Adwaita Sans and Mono links replace Figtree; saved `Figtree` values still load as a custom Google Font. Each fork stylesheet has one cache key at every call site and in its deferred loader (`login.html` loads `css/login.css` with a key, `style.css` with none). The favicon block links `img/sillybunny/logo-{16,32,48,64}.png`; the apple-touch links keep `img/apple-icon-*`. |
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
-| Validation | 2026-12-11: `stylesheet-cache-keys.test.js` passes; the theme, tabs, mobile shell and mobile navigation keys moved to `20261211k7`. |
+| Validation | 2026-12-11: `stylesheet-cache-keys.test.js` passes; keys: theme `20261211r2`, paper theme `20261211p1`, tabs, mobile shell and mobile navigation `20261211k7`. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-11, keys of the focus ring fixes (`phase6/k7-rings`). |
+| Last reviewed | 2026-12-11, `c407bf98b` (theme key), `7407eb17a` (paper theme key). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Characters/Groups deferred stylesheet cache key
@@ -1452,11 +1452,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Image captioning (`POST /api/extra/caption`). |
 | Divergence reason | Caption images must be decoded by SillyBunny and rejected when the bytes lack an image signature. `RawImage.fromBlob()` uses file-type 16, which loops forever on a crafted ASF header (GHSA-5v7r-6r5c-r473), and under Bun it needs a canvas that Bun lacks. |
 | Target seam | `src/transformers-image.js`. |
-| Adapter shape | `getRawImage()` decodes the base64 string into a `Buffer` and returns `decodeRawImage(buffer)`, or `null` when that throws. `decodeRawImage()` throws for bytes without a PNG, JPEG, GIF, BMP, TIFF, WebP or AVIF signature, decodes with the server's jimp (`src/jimp.js`), and returns a `JimpRawImage` (a `RawImage` subclass whose `resize()` uses jimp). `crop()` and `center_crop()` stay upstream. |
+| Adapter shape | `getRawImage()` decodes the base64 string into a `Buffer` and returns `decodeRawImage(buffer)`, or `null` when that throws. `decodeRawImage()` throws for bytes without a PNG, JPEG, GIF, BMP, TIFF, WebP or AVIF signature, decodes with the server's jimp (`src/jimp.js`), and returns a `JimpRawImage` (a `RawImage` subclass whose `resize()`, `crop()`, `center_crop()` and `pad()` use jimp or plain pixel copies, so no canvas is needed). |
 | Protecting tests | `tests/transformers-image.test.js` (defines `self` before sillytavern-transformers loads, as under Bun) |
-| Validation | `npm run test:unit --prefix tests -- transformers-image.test.js`, `npm run lint`. |
+| Validation | 2026-12-09: `npm run test:unit --prefix tests -- transformers-image.test.js`, `npm run lint`. |
 | Rollback path | Restore the upstream `getRawImage()` body (`RawImage.fromBlob()` on a `Blob` of the decoded bytes) and the `RawImage` import. Delete `src/transformers-image.js` and `tests/transformers-image.test.js`. The server hang on a malformed ASF header and the 400 for every image under Bun return. |
-| Last reviewed | 2026-11-02, caption image signature check (GHSA-5v7r-6r5c-r473). |
+| Last reviewed | 2026-12-09, `d9fb3a8cb` (crop and pad without a canvas). |
 | Owner | Server runtime integrator. |
 
 ### `src/endpoints/characters.js` - character file names
@@ -1808,15 +1808,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `tests/playwright.config.js` [`installE2eClientCoverage()` call; `retries`; `failOnFlakyTests`; `trace` and `video`; one `getServerConfig()` spread; `testIgnore`] |
+| File | `tests/playwright.config.js` [`installE2eClientCoverage()` call; `retries`; `failOnFlakyTests`; `serviceWorkers`; `trace` and `video`; one `getServerConfig()` spread; `testIgnore`] |
 | Area | Test infrastructure: managed servers, per-worker accounts, port-4444 guard, retries, traces, opt-in V8 client coverage. |
-| Divergence reason | Upstream's `workers: '50%'` overwhelms one server, its default `http://127.0.0.1:4444` base URL risks a developer's live runtime and causes cross-worker settings races, and `video: 'only-on-failure'` is invalid. Nightly runs need opt-in V8 client coverage and failure traces. |
+| Divergence reason | Upstream's `workers: '50%'` overwhelms one server, its default `http://127.0.0.1:4444` base URL risks a developer's live runtime and causes cross-worker settings races, and `video: 'only-on-failure'` is invalid. Nightly runs need opt-in V8 client coverage and failure traces. A service worker answers requests that `page.route()` never sees. |
 | Target seam | `tests/e2e-servers.js` (`getServerCount()`, `getServerConfig()`); `tests/e2e-servers-launch.js`; `tests/e2e-servers-prime.js`; `tests/e2e-servers-teardown.js`; `tests/e2e-client-coverage.js` (`installE2eClientCoverage()`). |
-| Adapter shape | Calls `installE2eClientCoverage()` at load. Refuses the implicit `http://127.0.0.1:4444` fallback outside CI unless `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1`. Sets `retries: process.env.CI ? 1 : 0`, `failOnFlakyTests` to true only when `SILLYBUNNY_FAIL_ON_FLAKY_TESTS` is `1` (the nightly sets it), and `trace` and `video` to `'on-first-retry'` on CI, else `'retain-on-failure'`. Spreads one `await getServerConfig()` (`use` into `use`, `workers` replacing `'50%'`, `webServer`, `globalSetup`, `globalTeardown` and `projects` into the config). Without a base URL variable or `SILLYBUNNY_TEST_SERVERS=0`, the default is 1 managed server on a free port with a throwaway data root, per-worker admin accounts (`SILLYBUNNY_TEST_ISOLATE_ACCOUNTS`, default on) and `Accept-Encoding: identity`. `testIgnore` lists `**/foundation/**` and `**/audit/**`. |
-| Protecting tests | `tests/e2e-servers.test.js` (server count, guard, isolation, headers, retries, trace modes); `tests/playwright-fail-on-flaky.test.js` (the switch in every config); `tests/e2e-servers.e2e.js` (live multi-worker isolation); `tests/e2e-client-coverage-report.test.js`; `tests/e2e-smoke-config.test.js` (subset configs keep isolation); `tests/unit/surface-registry.test.js`. |
+| Adapter shape | Calls `installE2eClientCoverage()` at load. Refuses the implicit `http://127.0.0.1:4444` fallback outside CI unless `SILLYBUNNY_ALLOW_MAINTAINER_SERVER=1`. Sets `retries: process.env.CI ? 1 : 0`, `failOnFlakyTests` to true only when `SILLYBUNNY_FAIL_ON_FLAKY_TESTS` is `1` (the nightly sets it), `serviceWorkers` to `'block'`, and `trace` and `video` to `'on-first-retry'` on CI, else `'retain-on-failure'`. Spreads one `await getServerConfig()` (`use` into `use`, `workers` replacing `'50%'`, `webServer`, `globalSetup`, `globalTeardown` and `projects` into the config). Without a base URL variable or `SILLYBUNNY_TEST_SERVERS=0`, the default is 1 managed server on a free port with a throwaway data root, per-worker admin accounts (`SILLYBUNNY_TEST_ISOLATE_ACCOUNTS`, default on) and `Accept-Encoding: identity`. `testIgnore` lists `**/foundation/**` and `**/audit/**`. |
+| Protecting tests | `tests/e2e-servers.test.js` (server count, guard, isolation, headers, retries, trace modes); `tests/playwright-fail-on-flaky.test.js` (the switch in every config); `tests/e2e-servers.e2e.js` (live multi-worker isolation); `tests/e2e-client-coverage-report.test.js`; `tests/e2e-smoke-config.test.js` (subset configs keep isolation and blocked service workers); `tests/unit/surface-registry.test.js`. |
 | Validation | `npm run lint` and `npm run test:unit` in `tests/`; `e2e-servers.test.js`; guarded live runs of `e2e-servers.e2e.js`, the smoke config and `golden-prompts.e2e.js`; a live `SILLYBUNNY_E2E_COVERAGE_DIR` coverage report with `--require-data`. |
-| Rollback path | Revert the `SillyBunny:` hunks in `tests/playwright.config.js`; delete `tests/e2e-servers.js`, `e2e-servers-launch.js`, `e2e-servers-prime.js`, `e2e-servers-teardown.js`, `e2e-servers.e2e.js`, `e2e-servers.test.js` and `e2e-client-coverage.js`. Runs then use `'50%'` workers against one server on port 4444, as upstream does. No app data changes. |
-| Last reviewed | 2026-12-11, `failOnFlakyTests` switch for the nightly. |
+| Rollback path | Revert the `SillyBunny:` hunks in `tests/playwright.config.js` (including `serviceWorkers`); delete `tests/e2e-servers.js`, `e2e-servers-launch.js`, `e2e-servers-prime.js`, `e2e-servers-teardown.js`, `e2e-servers.e2e.js`, `e2e-servers.test.js` and `e2e-client-coverage.js`. Runs then use `'50%'` workers against one server on port 4444, as upstream does. No app data changes. |
+| Last reviewed | 2026-12-11, `failOnFlakyTests` switch and `serviceWorkers: 'block'`. |
 | Owner | Test and release integrator. |
 
 ### `tests/frontend/MacroEngine.e2e.js`, `MacroLexer.e2e.js`, `MacroParser.e2e.js`, `MacroRegistry.e2e.js`, `MacroSlashCommands.e2e.js` and `MacroStoryString.e2e.js` - one booted page per worker
@@ -2003,15 +2003,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | Root upstream-origin files and repository policy and setup documents not named by a narrower entry; launcher scripts [fork runtime selection and branding]; `.github/workflows/pr-checks.yml`, `nightly.yml`, `release-e2e.yml`, `docker-smoke.yml`, `docker-publish.yml`, `bootstrap-smoke.yml` [CI ratchets, smoke, matrix and release gates]; `.github/workflows/art-derive.yml` [`run-art-tests` job]; `.gitignore` [`/coverage/`]; `.dockerignore` [`/assets-src`, `/docs`, `/screenshots`; `Update-Instructions.txt` removed]; `.npmignore` [`/assets-src`, `/docs`, `/screenshots`]; `docker/**`; `package.json` [`release-notes:sync` and `release-notes:check` scripts]; `tsconfig.server.json`; lockfiles; `webpack.config.js`; `tests/package.json` [devDependencies and scripts]; `tests/jest.config.json` [coverage settings]; `tests/.eslintrc.cjs` [`no-restricted-syntax`, override that extends the guards]; `tests/sample.e2e.js` [zero-error boot assertions] |
+| File | Root upstream-origin files and repository policy and setup documents not named by a narrower entry; launcher scripts [fork runtime selection and branding]; `.github/workflows/pr-checks.yml`, `nightly.yml`, `release-e2e.yml`, `docker-smoke.yml`, `docker-publish.yml`, `bootstrap-smoke.yml` [CI ratchets, smoke, matrix and release gates]; `.github/workflows/art-derive.yml` [`run-art-tests` job]; `.gitignore` [`/coverage/`]; `.dockerignore` [`/assets-src`, `/docs`, `/screenshots`; `Update-Instructions.txt` removed]; `.npmignore` [`/assets-src`, `/docs`, `/screenshots`]; `docker/**`; `package.json` [`release-notes:sync` and `release-notes:check` scripts]; `tsconfig.server.json`; lockfiles; `webpack.config.js`; `tests/package.json` [devDependencies and scripts]; `tests/jest.config.json` [coverage settings]; `tests/.eslintrc.cjs` [`no-restricted-syntax`, override that extends the guards]; `tests/sample.e2e.js` [zero-error boot assertions, `bootApp()` start with real writes] |
 | Area | Release policy, packaging, launch, CI ratchets, container smoke tests, test runner configuration, project identity. |
 | Divergence reason | SillyBunny carries fork branch policy, branding, Bun-first and Node-compatible launch paths, constrained installs, release automation and container defaults. Fork CI adds typecheck and coverage ratchets, E2E smoke and nightly legs, Docker smoke, launcher path legs and a byte-for-byte check of derived art. |
 | Target seam | `.github/workflows/`; launcher scripts; `scripts/dependency-state.js`; `scripts/check-server-typecheck.js`; `scripts/check-unit-coverage.js`; `scripts/report-e2e-client-coverage.js`; `scripts/docker-smoke.js`; `tsconfig.server.json`; `tests/util/v8-coverage-compact-test-runner.js`; `tests/util/v8-coverage-compact-reporter.js`; `tests/eslint-support-guards.cjs`; `src/runtime.js`; Docker entrypoints. |
-| Adapter shape | Upstream-compatible commands and contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR/nightly E2E smoke and browser matrix jobs (`ubuntu-24.04` in `pr-checks.yml`, `nightly.yml`, `e2e-chromium-shards.yml`), Windows PR unit tests, runtime parity (`tests/runtime-parity.js`), launcher legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` exclude `/assets-src`, `/docs` and `/screenshots` (`SillyBunny:` comment); `.dockerignore` also drops `Update-Instructions.txt`. `tests/package.json` adds `@bcoe/v8-coverage`, `jest-circus`, `test:unit:coverage`, `test:parity` and `test:e2e:smoke`. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, `testRunner` and compact reporter. `tests/.eslintrc.cjs` bans `async` `waitForFunction()` predicates and has one override that extends `tests/eslint-support-guards.cjs`. `tests/sample.e2e.js` asserts zero boot console/`pageerror` events. `package.json` adds `release-notes:sync` and `release-notes:check` (`scripts/release-notes.js`). |
+| Adapter shape | Upstream-compatible commands and contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR/nightly E2E smoke and browser matrix jobs (`ubuntu-24.04` in `pr-checks.yml`, `nightly.yml`, `e2e-chromium-shards.yml`), Windows PR unit tests, runtime parity (`tests/runtime-parity.js`), launcher legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` exclude `/assets-src`, `/docs` and `/screenshots` (`SillyBunny:` comment); `.dockerignore` also drops `Update-Instructions.txt`. `tests/package.json` adds `@bcoe/v8-coverage`, `jest-circus`, `test:unit:coverage`, `test:parity` and `test:e2e:smoke`. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, `testRunner` and compact reporter. `tests/.eslintrc.cjs` bans `async` `waitForFunction()` predicates and has one override that extends `tests/eslint-support-guards.cjs`. `tests/sample.e2e.js` asserts zero boot console/`pageerror` events after a `bootApp()` start. `pr-checks.yml` and `docker-publish.yml` carry `# SillyBunny:` markers. `package.json` adds `release-notes:sync` and `release-notes:check` (`scripts/release-notes.js`). |
 | Protecting tests | `tests/sillybunny-launcher-smol.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/bootstrap-installer.test.js`; `tests/dependency-state.test.js`; `tests/pr-checks-workflow.test.js`; `tests/nightly-workflow.test.js`; `tests/release-workflows.test.js`; `tests/docker-smoke.test.js`. |
-| Validation | 2026-12-09: root and `tests/` ESLint with a file that breaks each guard, `tests/unit/upstream-touch-ledger-format.test.js`, and `tests/unit/lessons-format.test.js`. |
+| Validation | 2026-12-10: `tests/pr-checks-workflow.test.js` for the full Chromium suite on ready pull requests and the flaky switch; lint guards, ledger and lessons format tests. |
 | Rollback path | Revert each launcher, workflow, ratchet script, test runner config (`.gitignore`, `tsconfig.server.json`, `tests/package.json`, `tests/jest.config.json`, `tests/.eslintrc.cjs`, `tests/sample.e2e.js`) or packaging adapter independently. User data and upstream application formats stay. |
-| Last reviewed | 2026-12-09, test clean-up Phase 3 (lint guards). |
+| Last reviewed | 2026-12-10, `b706d9f05` (full Chromium suite on ready pull requests). |
 | Owner | Release integrator. |
 
 ### Bundled defaults and install-time content
@@ -2603,15 +2603,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/locales/*.json` [header-case keys beside sentence-case upstream keys]; `public/img/**` [logo, app and PWA icons]; `public/*.ico` [`favicon.ico`, `st.ico`, `st-launcher.ico`]; `public/login.html`, `public/index.html` [favicon links; font links with `?v=` keys]; `public/manifest.json` [one `maskable` 512 entry]; `public/global.d.ts`; `public/lib/polyfill.js`; `public/webfonts/**` [Adwaita Sans and Mono; preset fonts]; `src/frontend-assets.js` [font preload and rewrite paths] |
+| File | `public/locales/*.json` [header-case keys beside sentence-case upstream keys; the `Loading Chat` value has no ellipsis in all 16 locales]; `public/img/**` [logo, app and PWA icons]; `public/*.ico` [`favicon.ico`, `st.ico`, `st-launcher.ico`]; `public/login.html`, `public/index.html` [favicon links; font links with `?v=` keys]; `public/manifest.json` [one `maskable` 512 entry]; `public/global.d.ts`; `public/lib/polyfill.js`; `public/webfonts/**` [Adwaita Sans and Mono; preset fonts]; `src/frontend-assets.js` [font preload and rewrite paths] |
 | Area | Branding, localization, login, PWA metadata, compatibility, and static assets. Favicon, app icons and PWA icons. |
 | Divergence reason | SillyBunny replaces product identity and translated copy, adds fork provider assets, and keeps browser and PWA boot metadata aligned with the fork. It ships Adwaita Sans and Adwaita Mono (OFL, licences alongside) in place of Figtree, and the preset fonts. |
 | Target seam | Static assets and locale catalogs; no runtime seam. Icon masters in `assets-src/art/master/logo/` are listed in `assets-src/art/art-manifest.json`. `node scripts/art/cli.js derive --write` makes the icon and ICO files from them; `prove` checks them byte for byte. |
 | Adapter shape | Keep upstream locale keys, manifest structure, icon dimensions and browser compatibility contracts. Font preload and rewrite paths in `public/index.html` and `src/frontend-assets.js` match `public/webfonts/`. When font bytes change, change the `?v=` key on every URL in that family's `stylesheet.css` and at its `public/index.html` and `public/login.html` links together. Adwaita Mono files are WOFF2 subsets of GNOME `adwaita-fonts-50.0` (`https://download.gnome.org/sources/adwaita-fonts/50/adwaita-fonts-50.0.tar.xz`, SHA-256 `4c927fbfeec1c503801ba510c2c94e0054c82c522cf7ba0d3be5d4d41fcf5c86`, `mono/AdwaitaMono-{Regular,Bold,Italic,BoldItalic}.ttf`), made with fontTools 4.67.0 `pyftsubset --unicodes=<the face's unicode-range in stylesheet.css> --layout-features='*' --name-IDs='*' --name-languages='*' --notdef-outline --flavor=woff2`. Favicon links of `index.html` and `login.html` are `img/sillybunny/logo-{16,32,48,64}.png` with no SVG link; the login logo is `img/sillybunny/logo.svg`. `favicon.ico`, `st.ico` and `st-launcher.ico` (same bytes; PNG entries at 16, 24, 32, 48, 64, 128 and 256), `img/logo.png`, `img/icon-*` and `img/apple-icon-*` keep their names and sizes. `manifest.json` has one `maskable` 512 entry, `img/sillybunny/maskable-512.png`. Never write these files by hand: change an approved SVG or a fix file and run the art tool. Eight unused images are removed (the four bunny frames, `sillybunny-bunny.gif`, `sillybunny-guide-bunny.png`, `sillybunny-guide-assistant-portrait.png`, `sillybunny-badge.svg`). `img/sillybunny-pixel-logo.png`, `-og.png` and `img/sillybunny-badge.png` stay, because saved chats store them as `force_avatar`. The preset fonts Inter, JetBrains Mono, Roboto, Public Sans and Source Serif 4 (SIL OFL 1.1, each upstream licence file beside its fonts; Source Serif 4 carries the Reserved Font Name "Source") are unmodified upstream files, never subset, converted or re-saved: Inter v4.1 `web/InterVariable{,-Italic}.woff2`, JetBrains Mono v2.304 `fonts/variable/JetBrainsMono{,-Italic}[wght].ttf`, Roboto v3.016 `web/split/Roboto{,-Italic}[wdth,wght].ttf`, Public Sans v2.001 `fonts/variable/PublicSans{,-Italic}[wght].ttf`, Source Serif 4 4.005R `WOFF2/VAR/SourceSerif4Variable-{Roman,Italic}.ttf.woff2`. Only brackets and commas are removed from file names. Each `stylesheet.css` declares the exact family name, the weight range from the font's `fvar` table, and a `?v=` key on every URL. `index.html` does not link the preset fonts; a preset's sheet loads only when chosen. Where SillyBunny code shows a string whose upstream key is in sentence case and the capitalisation rule asks for header case, a header-case key with the same translated value sits beside the upstream key in each locale that has it. No upstream key is renamed or removed. |
 | Protecting tests | `tests/frontend-assets.test.js`; `tests/unit/webfonts-format.test.js` (WOFF2 and TTF signatures, URLs resolve, licence file per preset, family names, `?v=` keys); `tests/webfonts-load.e2e.js` (every face loads through `FontFace`); `scripts/art/test/` (`npm test --prefix scripts/art`: icon files derived again from the masters); `tests/unit/sillybunny-art-manifest.test.js` (every icon has the size of its grid); `tests/frontend-asset-middleware.test.js`; `tests/frontend-contract-audit.test.js` (every file the pages name exists); `tests/unit/sillybunny-saved-chat-images.test.js` (the three kept images exist). |
-| Validation | 2026-11-18: SHA-256 of the ten preset files checked against their releases. |
+| Validation | 2026-12-10: all 16 locales read for the `Loading Chat` value (no ellipsis). |
 | Rollback path | Restore individual assets or translations without changing persisted data. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 13.8b). |
+| Last reviewed | 2026-12-10, `f46581674` (`Loading Chat` ellipsis removed). |
 | Owner | UI and localization integrator. |
 
 ### `public/script.js` - system avatar
@@ -2633,15 +2633,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; `login.css` key `20261202a`]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
+| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; `login.css` key `20261211r2`]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
 | Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` in `public/scripts/sillybunny-home/art.js` (the slot's name); `public/scripts/sillybunny-login-art.js` (the picture), which takes `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`. |
 | Adapter shape | Marked hunks in the four files. Every upstream id, field and handler is kept. `login.js` holds the dynamic `import()` with a `catch` and one call under one `// SillyBunny:` marker, so a failed load or a throw while the art starts only logs a warning and the art is never on the path of the form. The logic stays in `sillybunny-login-art.js`. |
 | Protecting tests | `tests/login-keyboard.e2e.js`; `tests/login-art.e2e.js`; `tests/unit/sillybunny-login-art.test.js`; `tests/unit/login-page.test.js`; `tests/density-tokens-css.test.js`; `tests/audit/surface-audit.e2e.js` (the `home.login` surface). |
-| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `tests/login-keyboard.e2e.js` in Chromium, `home.login` audit. |
+| Validation | 2026-12-11: root and `tests/` lint, full unit run, budgets, `tests/login-keyboard.e2e.js` in Chromium, `home.login` audit, focus ring at 80% of Accent (`9a93e5ac0`). |
 | Rollback path | Restore `login.html`, `login.css` and `login.js` from `refs/remotes/upstream/release`. In `a11y.js`, add `#userList` and `#userList .userSelect` back to the list selectors. Delete `sillybunny-login-art.js` and the `login-*` rows of `PIXEL_ART`, with their tests. |
-| Last reviewed | 2026-12-11, Phase 6 keyboard gaps. |
+| Last reviewed | 2026-12-11, `9a93e5ac0` (login focus ring at 80% of Accent). |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/login.css` and `public/login.html` - logo rendering
@@ -3494,9 +3494,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-message-selection.js` (`openMessageSelection`), `public/scripts/sillybunny-message-selection-utils.js`, on `public/scripts/sillybunny-editor/message-selection.js`. |
 | Adapter shape | `openMessageDelete` keeps its guard (a generating reply refuses the mode), tracks `messageDeleteRequestId` and `chatRenderVersion` (`isStillWanted`), and calls `openMessageSelection({ deleteToolCalls, isStillWanted, syncWindowControls, onExit })` through a dynamic `import()`. `clearChat()` resets `is_delete_mode`. `syncWindowControls` calls `printMessages()` or `syncChatHistoryWindowControls()`. `removeRenderedMessagesFrom` is a new marked export. Upstream's `.mes` click, `#dialogue_del_mes_ok` and `#dialogue_del_mes_cancel` handlers stay and have no effect. |
 | Protecting tests | `tests/message-selection-roleplay.e2e.js`; `tests/unit/sillybunny-message-selection-utils.test.js`; `tests/unit/sillybunny-message-selection-races.test.js`; `tests/frontend/DeleteToolCalls.e2e.js`; `tests/foundation/message-actions.e2e.js` (delete mode is the selection mode); `tests/unit/sillybunny-selection-mode.test.js`; `tests/script-export-surface.test.js` (export snapshot). |
-| Validation | 2026-11-25: root and `tests/` lint; full unit run; `npm run check:frontend-budgets`; `e2e-related --run efb8e0ff6`; foundation message-actions spec; chat surface audits; selection specs in Chromium and WebKit. |
+| Validation | 2026-12-11: `stylesheet-cache-keys.test.js` passes with the `sillybunny-chat-styles.css` key `20261211r2` and the `sillybunny-tabs.css` key `20261211k7`; selection specs in Chromium and WebKit. |
 | Rollback path | Restore upstream's `openMessageDelete()` body (the `#dialogue_del_mes` bar, `.del_checkbox`, `is_delete_mode`). Remove the `removeRenderedMessagesFrom` export and its line in `tests/__snapshots__/script-export-surface.test.js.snap`. Delete the two `sillybunny-message-selection` modules. Upstream's handlers work again. No stored data changes. |
-| Last reviewed | 2026-11-25, conversation mode rework, task 3C. |
+| Last reviewed | 2026-12-11, `78b46476f` (chat-styles key). |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js` - the zoomed avatar opens through the avatar viewer
@@ -4079,7 +4079,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `downloadProviderImage()` in `src/provider-image-download.js` (with `readResponseBufferBounded()` and `requestWithNodeHttp()` from `src/external-media-import.js`). |
 | Adapter shape | NanoGPT non-OK error text is forwarded with status 500, as upstream does. A returned download `url` goes through `downloadProviderImage()`; failure answers 500 with `<Provider> <message>.`, where the message holds only the reason, never the URL or remote text. TogetherAI, BFL, fal.ai, AI/ML API and Z.AI do the same. Z.AI retries a 404 through `error.status`. fal.ai no longer sends its key to the image URL. BFL and fal.ai request only job URLs that `isProviderJobUrl()` accepts (`bfl.ai`, `queue.fal.run`), else 500. Z.AI video downloads through the helper with its own limits. The fal.ai error answer drops an `Error` cause. |
 | Protecting tests | `tests/nanogpt-image-generation.test.js` (route); `tests/provider-image-url-downloads.test.js` (other routes); `tests/provider-image-download.test.js` (helper); `tests/stable-diffusion.test.js` (as upstream); `tests/external-media-import.test.js`. |
-| Validation | No date recorded: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-download`, `stable-diffusion`, `external-media-import`, `private-request-filter`; hand check on Node.js and Bun. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `nanogpt-image-generation`, `provider-image-download`, `stable-diffusion`, `external-media-import`, `private-request-filter`; hand check on Node.js and Bun. |
 | Rollback path | Restore upstream's blocks (bare `fetch()` of each returned URL), remove the `downloadProviderImage` import, delete `src/provider-image-download.js` and its two tests, and drop the two `export` keywords on `discardResponseBody()` and `readResponseBufferBounded()` in `src/external-media-import.js`. At the sync that brings ST #6107, keep the `downloadProviderImage()` call. |
 | Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Server and image-generation provider integrator. |
@@ -4094,7 +4094,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | Express routes under `/api/sd`; the fake upstream server of `tests/util/lower-risk-contract-harness.js`. |
 | Adapter shape | The three option reads throw on a non-OK answer, so the existing `catch` answers 500. The Fal.ai loop runs while `page <= pages`. After the last poll, BFL and fal.ai answer 504, as Horde does. |
 | Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (option reads, last page, 504, Electron Hub `/sizes`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract` and `provider-image-url-downloads`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-image-gen-contract` and `provider-image-url-downloads`. |
 | Rollback path | Remove the three `ok` checks, restore `page < modelsResponse.pages`, and remove the two `sendStatus(504)` lines. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and image-generation provider integrator. |
@@ -4109,7 +4109,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/backends/text-completions/generate` with `api_type` Ollama and `stream`; `forwardFetchResponse()` in `src/util.js`. |
 | Adapter shape | `parseOllamaStream()` splits the buffer on newlines, writes each complete line, and keeps the tail until it completes. A non-OK Ollama answer goes through `forwardFetchResponse()`, as for the other stream sources. |
 | Protecting tests | `tests/provider-contract-text-completions.test.js` (error cases, `Ollama NDJSON framing`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-text-completions`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `provider-contract-text-completions`. |
 | Rollback path | Restore the single `JSON.parse(partialData)` loop and remove the `stream.ok` check before `parseOllamaStream()`. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4124,7 +4124,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/horde/generate-image` and the job request it sends to the Horde `generate/async` endpoint. |
 | Adapter shape | The `nsfw` field of the job request is the `nsfw` field of the client request. |
 | Protecting tests | `tests/lower-risk-image-gen-contract.test.js` (`Horde image NSFW flag`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-image-gen-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-image-gen-contract`. |
 | Rollback path | Read `request.body.nfsw` again. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4139,7 +4139,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/stats/recreate` and `init()` of `src/endpoints/stats.js`. |
 | Adapter shape | `convertFromMeridiemBased()` pads the month to two digits. `init()` calls `unref?.()` on the five-minute save timer. |
 | Protecting tests | `tests/lower-risk-stats-contract.test.js` (recreate across timestamp formats; `init does not keep the process alive`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-stats-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-stats-contract`. |
 | Rollback path | Remove the `padStart` on `monthNum` and the `unref?.()` call. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4154,7 +4154,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `getGoogleApiConfig()`; `POST /api/google/generate-native-tts`. |
 | Adapter shape | `getGoogleApiConfig()` throws when no key is stored and no reverse proxy is set, as chat completions answer 400 for it, and sets `x-goog-api-key` only when a key exists. The TTS route parses the error body with `tryParse()` and keeps the upstream status. `/caption-image` reads the error body as text. |
 | Protecting tests | `tests/lower-risk-speech-contract.test.js` (`Gemini /generate-native-tts` cases); `tests/security-ssrf-and-provider-urls.test.js` (`/caption-image` error body). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`, `lower-risk-image-gen-contract`, `provider-contract-chat-completions`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-speech-contract`, `lower-risk-image-gen-contract`, `provider-contract-chat-completions`. |
 | Rollback path | Remove the key check and the `if (apiKey)` guard, and restore `JSON.parse(errorText)`. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s3. |
 | Owner | Server and provider integrator. |
@@ -4169,7 +4169,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/files/sanitize-filename`. |
 | Adapter shape | The route answers 400 `No fileName specified` for a missing, null or empty `fileName` before it converts the value to text. |
 | Protecting tests | `tests/data-bank-files-contract.test.js` (`POST /api/files/sanitize-filename`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `data-bank-files-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `data-bank-files-contract`. |
 | Rollback path | Restore `String(request.body.fileName)` before the empty check. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4184,7 +4184,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/translate/lingva`. |
 | Adapter shape | After the failed answer is logged, the route answers 500 and does not read the body again, as `/yandex` and `/onering` do. |
 | Protecting tests | `tests/lower-risk-translate-contract.test.js` (`reads a failed answer once`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-translate-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-translate-contract`. |
 | Rollback path | Remove the `return response.sendStatus(500)` line. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4199,7 +4199,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/minimax/generate-voice` with a failed MiniMax answer. |
 | Adapter shape | The route reads the error body once as text, parses it with `tryParse()`, and keeps the JSON and text messages of the earlier branches. |
 | Protecting tests | `tests/lower-risk-speech-contract.test.js` (`reports the HTTP error of`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-speech-contract`. |
 | Rollback path | Restore the `json()` then `text()` reads. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4214,7 +4214,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/vector/insert` with `source` webllm or koboldcpp. |
 | Adapter shape | The two cases map the current batch, as the other sources do. |
 | Protecting tests | `tests/lower-risk-vectors-contract.test.js` (`inline local vector sources with more than one batch`). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `lower-risk-vectors-contract`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `lower-risk-vectors-contract`. |
 | Rollback path | Map `texts` again in both cases. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4229,7 +4229,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `POST /api/anthropic/caption-image`. |
 | Adapter shape | A missing or non-string `image` answers 400 before any request. A reply with no `content[0].text` answers 500 `No caption found`. |
 | Protecting tests | `tests/provider-contract-anthropic.test.js` (image check; empty content array). |
-| Validation | No date recorded: root and `tests/` lint; unit run of `provider-contract-anthropic`. |
+| Validation | 2026-12-09: root and `tests/` lint; unit run of `provider-contract-anthropic`. |
 | Rollback path | Remove the `typeof` check and restore `generateResponseJson.content[0].text`. Drop this entry at the sync that brings the upstream fix. |
 | Last reviewed | 2026-12-09, phase 5 fix s1. |
 | Owner | Server and provider integrator. |
@@ -4463,30 +4463,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/azure.js` [`/list`, `/generate` region]; `src/endpoints/google.js` [`getGoogleApiConfig()`, TTS model check]; `src/vectors/google-vectors.js` [batch model checks]; `src/endpoints/backends/chat-completions.js` [Vertex, Azure, Workers AI ID, `/bias` JSON]; `src/endpoints/openai.js` [OpenRouter proxy guard, Chutes subdomain, Workers AI ID]; `src/vectors/openai-vectors.js` [Chutes subdomain]; `src/endpoints/minimax.js` [`apiHost` allowlist]; `src/endpoints/stable-diffusion.js` [provider segments, Workers AI ID, safe replies]; `src/endpoints/speech.js` [ElevenLabs IDs, linear data-URI parse]; `src/endpoints/horde.js` [`taskId` check, static log format] |
+| File | `src/endpoints/azure.js` [`/list`, `/generate` region]; `src/endpoints/google.js` [`getGoogleApiConfig()`, TTS model check]; `src/vectors/google-vectors.js` [batch model checks]; `src/endpoints/backends/chat-completions.js` [Vertex, Azure, Workers AI ID]; `src/endpoints/openai.js` [OpenRouter proxy guard, Chutes subdomain, Workers AI ID]; `src/vectors/openai-vectors.js` [Chutes subdomain]; `src/endpoints/minimax.js` [`apiHost` allowlist]; `src/endpoints/stable-diffusion.js` [provider segments, Workers AI ID, safe replies]; `src/endpoints/speech.js` [ElevenLabs IDs, linear data-URI parse]; `src/endpoints/horde.js` [`taskId` check, static log format] |
 | Area | Provider outbound URL validation, secret boundaries, speech data-URI parsing, and safe response types. |
 | Divergence reason | Unvalidated caller regions, subdomains, hosts, and model or resource IDs interpolated into provider URLs could redirect stored API keys or OAuth tokens or traverse provider API paths. Speech voice uploads used a polynomial regex, and error strings defaulted to `text/html`. |
 | Target seam | `src/provider-url-validation.js` (`InvalidProviderParameterError`, `isSafeSubdomainLabel`, `isSafeVertexRegion`, `isSafePathSegment`, `encodeSafePathSegment`, `normalizeSafeMultiSegmentPath`). |
-| Adapter shape | Each provider route imports validators from `src/provider-url-validation.js` and rejects malformed regions, subdomains, hosts, deployment names, model paths, voice IDs, history IDs, or task IDs with HTTP 400 before attaching secrets or sending requests. `openai.js` skips `SECRET_KEYS.OPENROUTER` when `reverse_proxy` is set in `/caption-image`. `minimax.js` restricts `apiHost` to the three official MiniMax origins. `speech.js` validates `files` as an array and parses data URIs in linear time. `stable-diffusion.js` and `chat-completions.js` send explicit `text/plain` or JSON responses, and `horde.js` logs with `'%s'`. |
+| Adapter shape | Each provider route imports validators from `src/provider-url-validation.js` and rejects malformed regions, subdomains, hosts, deployment names, model paths, voice IDs, history IDs, or task IDs with HTTP 400 before attaching secrets or sending requests. `openai.js` skips `SECRET_KEYS.OPENROUTER` when `reverse_proxy` is set in `/caption-image`. `minimax.js` restricts `apiHost` to the three official MiniMax origins. `speech.js` validates `files` as an array and parses data URIs in linear time. `stable-diffusion.js` sends explicit `text/plain` for string error replies, and `horde.js` logs with `'%s'`. |
 | Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (validators, secret boundaries, provider traversal, linear data-URI parsing); `tests/google-api-base-url.test.js`; `tests/google-model-request.test.js`; `tests/stable-diffusion.test.js`; `tests/lower-risk-speech-contract.test.js`; `tests/provider-contract-chat-completions.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, focused SSRF and provider Jest suites, full unit suite. |
 | Rollback path | Remove `src/provider-url-validation.js` imports and marked validation hunks in the ten files, restore prior response calls and speech regex, and remove `tests/security-ssrf-and-provider-urls.test.js`. No persisted config or user data changes. |
-| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
 | Owner | Server security integrator. |
 
 ### `src/endpoints/content-manager.js`, `src/endpoints/search.js`, `src/endpoints/assets.js`, and `src/middleware/corsProxy.js` - Bun-safe untrusted fetch, import domain checks, and CORS proxy origin checks
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`, explicit `response.json()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
+| File | `src/endpoints/content-manager.js` [`ImportUserError`, `parseChubUrl()`, Chub/Pygmalion/AICC/Perchance ID checks, `downloadGenericPng()`, `isHostMatchingDomain()`, hostname check, safe error reply]; `src/endpoints/search.js` [`assertValidVisitUrl()`, `/visit` `fetchUntrustedUrl()`]; `src/endpoints/assets.js` [`/download` `fetchUntrustedUrl()`]; `src/middleware/corsProxy.js` [HTTP(S) parse, `unmapIpv4Address()`, and normalized circular-origin guard] |
 | Area | Untrusted outbound URL fetches, content-import routing, asset downloads, and opt-in CORS proxy boundary. |
 | Divergence reason | Under Bun, `node-fetch` aliases built-in `fetch()` and ignores `options.agent`, bypassing `/visit`'s private-IP filter. Asset and generic card downloads fetched without redirect-hop checks, and substring host checks accepted lookalike domains. |
 | Target seam | `fetchUntrustedUrl()` and `isHostMatchingDomain()` in `src/provider-url-validation.js`; `requestWithNodeHttp()` in `src/external-media-import.js`; `getUntrustedRequestAgent()` in `src/private-request-filter.js`. |
-| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `assets.js` returns JSON explicitly. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
+| Adapter shape | `search.js`, `assets.js`, and `content-manager.js` call `fetchUntrustedUrl()` so Bun routes through `requestWithNodeHttp()` and every redirect hop is validated. `search.js` keeps the strict `getUntrustedRequestAgent()`. `assets.js` and `downloadGenericPng()` in `content-manager.js` pass `allowPrivateAddresses: true`, because the operator whitelists their hosts (the shipped list has `localhost`) and the per-hop `isHostWhitelisted()` check is the boundary. `content-manager.js` validates Chub, Pygmalion, AICC, and Perchance IDs, checks domains with `isHostMatchingDomain()`, and returns generic plain text on unexpected errors via `ImportUserError`. `corsProxy.js` parses `new URL()`, requires `http:` or `https:`, and compares normalized origins including loopback aliases. |
 | Protecting tests | `tests/security-ssrf-and-provider-urls.test.js` (Bun/Node `fetchUntrustedUrl`, redirect hops, import IDs, CORS proxy); `tests/whitelisted-private-host-downloads.test.js` (whitelisted private host, redirect and non-whitelisted refusal, strict default); `tests/search-visit.test.js`; `tests/route-guards-scenarios.test.js`; `tests/hostile-file-names-content.test.js`; `tests/file-stamp-caches.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, `npm run check:server-types`, Jest suites, live Bun and Node.js loopback SSRF checks. |
 | Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
-| Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
+| Last reviewed | 2026-12-09, `6258af6d4` (object replies back to `send()`). |
 | Owner | Server security integrator. |
 
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
