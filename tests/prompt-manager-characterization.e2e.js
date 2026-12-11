@@ -9,6 +9,7 @@ import { expectArrowKeysMoveBetweenRows } from './helpers/menu-keys.js';
 import { expectRowMenuStartsSelection } from './helpers/row-menu-select.js';
 import { bootApp } from './support/app/boot.js';
 import { openPage } from './support/app/open.js';
+import { inEngines } from './support/engines.js';
 
 // Characterizes Prompt Manager behaviour through what it persists (the /api/settings/save payload).
 // UI interactions stay in the driver; persisted-data assertions are unchanged by the replacement UI.
@@ -1298,16 +1299,19 @@ test.describe('Prompt editor mobile interaction', () => {
         await expect(page.locator('.sb-selection-title')).toHaveText('1 selected');
     });
 
-    test('the property sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
-        await installFixture(page);
-        const ui = promptEditorDriver(page);
-        await ui.open();
-        await ui.openEditor('sbFixtureInChat');
-        await page.locator('.sb-prompt-detail').getByRole('button', { name: /^Prompt Properties:/ }).click();
-        const sheet = page.getByRole('dialog', { name: 'Prompt Properties', exact: true });
-        await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
-        await page.keyboard.press('Tab');
-        expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+    // Moving a focused node blurs it, and each engine decides where the focus lands next; the sheet must keep it on its heading in WebKit and Firefox too.
+    inEngines(() => {
+        test('the property sheet opens with the focus on its heading, and Tab then reaches its first control', async ({ page }) => {
+            await installFixture(page);
+            const ui = promptEditorDriver(page);
+            await ui.open();
+            await ui.openEditor('sbFixtureInChat');
+            await page.locator('.sb-prompt-detail').getByRole('button', { name: /^Prompt Properties:/ }).click();
+            const sheet = page.getByRole('dialog', { name: 'Prompt Properties', exact: true });
+            await expect(sheet.locator('h2.sb-dialog__title')).toBeFocused();
+            await page.keyboard.press('Tab');
+            expect(await sheet.evaluate(dialog => dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('h2'))).toBe(true);
+        });
     });
 
     test('property sheet saves role and injection settings and returns to a scrollable list', async ({ page }) => {
