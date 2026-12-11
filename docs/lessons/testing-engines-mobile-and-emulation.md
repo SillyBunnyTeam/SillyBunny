@@ -112,8 +112,8 @@
 
 ## Sampling an animation in WebKit and Firefox
 
-- **Rule:** Run the frame sampler of an opening for a fixed time from the first frame that shows the panel, not from the tap (`tests/mobile-character-toggle-and-panels.e2e.js`).
-- **Why:** Before input arrives, WebKit draws a frame only every 100 ms or so, and the tap takes a while to land, so a window counted from the tap holds too few settled frames.
+- **Rule:** Start a frame sampler at the first frame that shows the panel, not at the tap, and run it until it holds the settled frames that the test reads. Do not assert a count of frames in a window.
+- **Why:** WebKit draws a frame only every 100 ms or so before input arrives, and a runner with no free CPU draws few frames, so a count measures the machine.
 - **Guard:** `tests/mobile-character-toggle-and-panels.e2e.js`.
 
 ## A fixture page of aborted requests in WebKit

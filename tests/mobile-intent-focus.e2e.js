@@ -131,11 +131,22 @@ inEngines(() => {
             await openPage(page, 'characters:characters');
             const firstCharacter = page.locator('.sb-character-list .ds-entity-row:visible, .sb-character-list .character_select:visible').first();
             await expect(firstCharacter).toBeVisible();
+            await page.evaluate(async () => {
+                const { eventSource, event_types } = await import('/scripts/events.js');
+                window.__sbChatLoaded = new Promise(resolve => eventSource.once(event_types.CHAT_LOADED, resolve));
+            });
             await firstCharacter.tap();
             const textarea = page.locator('#send_textarea');
             const send = page.locator('#send_but');
             await expect(textarea).toBeVisible();
             await expect(send).toBeVisible();
+            // The composer is visible before the chat has loaded. The end of the load calls focusUiSurface(), which blurs the composer
+            // at once and focuses the shell on the next animation frame, so a tap on the textarea before that loses its focus. A frame
+            // that is requested after CHAT_LOADED runs after the frame that the load requested.
+            await page.evaluate(async () => {
+                await window.__sbChatLoaded;
+                await new Promise(resolve => requestAnimationFrame(resolve));
+            });
 
             await textarea.tap();
             await expect(textarea).toBeFocused();
