@@ -1241,6 +1241,22 @@ export function closeTopmostSidePanelOnEscape(event) {
     return true;
 }
 
+/**
+ * The floating windows that upstream's Escape closer (`RossAscends-mods.js`) closes by key: the moving divs, and any other
+ * `.draggable` that is in view (the zoomed avatar, the Quick Reply popout, the summary and group member popouts).
+ */
+const ESCAPE_FLOATING_SELECTOR = '#movingDivs > div, .draggable';
+
+/**
+ * Whether a surface is shown that Escape closes before anything else: a floating window or an open side panel. These take no
+ * focus when they open, so a key handler that finds the focus elsewhere (on a control inside a message) must leave Escape to
+ * the closers instead of moving the focus up and taking the key.
+ * @returns {boolean}
+ */
+export function hasEscapeSurface() {
+    return openEntries().length > 0 || [...document.querySelectorAll(ESCAPE_FLOATING_SELECTOR)].some(isVisibleSurface);
+}
+
 export function hasModalSurface() {
     return Boolean(document.querySelector('dialog[open]')) || Boolean(findShownModalSurface());
 }
@@ -1438,6 +1454,7 @@ globalThis.SillyBunnySidePanels = {
     resetSidePanelSides,
     isSidePanelElement,
     closeTopmostSidePanelOnEscape,
+    hasEscapeSurface,
     returnFocusAfterFloatingClose,
     focusFloatingPanel,
     refreshSidePanelLayout,

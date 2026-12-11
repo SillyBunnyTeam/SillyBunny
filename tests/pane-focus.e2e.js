@@ -54,6 +54,8 @@ inEngines(() => {
             test.setTimeout(120_000);
             const form = FORMS.roleplay;
             await form.open(page, baseURL);
+            await focusTranscriptFromComposer(page, form);
+            // The window opens after the focus is on the message: while a window is shown, Escape closes it before it moves focus up.
             await page.evaluate(() => {
                 const panel = document.createElement('div');
                 panel.id = 'k8-floating';
@@ -62,8 +64,6 @@ inEngines(() => {
                 panel.innerHTML = '<div class="panelControlBar"><div class="dragClose" role="button" tabindex="0" aria-label="Close"></div></div><button id="k8-floating-button" type="button">Pick</button>';
                 document.getElementById('movingDivs').append(panel);
             });
-
-            await focusTranscriptFromComposer(page, form);
             await page.keyboard.press('F6');
             await expect(page.locator(form.composer)).toBeFocused();
             await page.keyboard.press('F6');

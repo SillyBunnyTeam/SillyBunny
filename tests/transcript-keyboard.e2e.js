@@ -253,6 +253,43 @@ inEngines(() => {
                     await expect(page.locator(form.composer)).toHaveValue('h');
                 });
 
+                test('Escape closes a floating window that is open while focus is on a control in a message, and focus stays there', async ({ page, baseURL }) => {
+                    test.setTimeout(120_000);
+                    await form.open(page, baseURL);
+                    await focusTranscriptFromComposer(page, form);
+                    for (let step = LAST; step > 7; step--) await page.keyboard.press('ArrowUp');
+                    await expect.poll(() => placeOf(page)).toBe(7);
+                    let guard = 0;
+                    while (await page.evaluate(() => document.activeElement?.tagName !== 'A') && guard++ < 10) await page.keyboard.press('Tab');
+                    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('A');
+
+                    // A window that opens from the keyboard or the pointer without taking focus, such as the zoomed avatar or a popout.
+                    await page.evaluate(() => {
+                        const panel = document.createElement('div');
+                        panel.id = 'escape-probe-window';
+                        panel.className = 'draggable';
+                        panel.style.cssText = 'display:block;position:fixed;left:40px;top:140px;width:220px;height:80px;z-index:99998;background:#333';
+                        const close = document.createElement('div');
+                        close.className = 'dragClose';
+                        close.setAttribute('role', 'button');
+                        close.tabIndex = 0;
+                        close.textContent = 'Close';
+                        close.addEventListener('click', () => { panel.style.display = 'none'; });
+                        panel.append(close);
+                        document.getElementById('movingDivs').append(panel);
+                    });
+                    await expect(page.locator('#escape-probe-window')).toBeVisible();
+
+                    await page.keyboard.press('Escape');
+                    await expect(page.locator('#escape-probe-window')).toBeHidden();
+                    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('A');
+                    expect(await placeOf(page)).toBe(0);
+
+                    // With nothing open, the same key goes up to the message.
+                    await page.keyboard.press('Escape');
+                    expect(await placeOf(page)).toBe(7);
+                });
+
                 test('a capital letter and a question mark start the message as a small letter does', async ({ page, baseURL }) => {
                     test.setTimeout(120_000);
                     await form.open(page, baseURL);
