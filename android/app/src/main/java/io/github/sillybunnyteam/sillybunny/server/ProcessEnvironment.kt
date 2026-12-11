@@ -109,7 +109,7 @@ internal class ProcessEnvironment(
             environment["SILLYTAVERN_LISTEN"] = "false"
             environment["SILLYBUNNY_ANDROID_NPM_CLI"] = paths.npmCli.absolutePath
             environment["SILLYBUNNY_ANDROID_NPX_CLI"] = paths.npxCli.absolutePath
-            // HOME is writable by everything that runs in the app, so ignore ~/.npmrc to stop user-level additions to or overrides of the repo .npmrc policy.
+            // HOME is writable by everything that runs in the app, so ignore ~/.npmrc to stop user-level additions to the repo .npmrc policy.
             environment["NPM_CONFIG_USERCONFIG"] = "/dev/null"
             environment[NODE_COMPILE_CACHE] = compileCacheDir(paths).absolutePath
             if (launchToken != null) {

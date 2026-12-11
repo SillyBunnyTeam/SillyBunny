@@ -440,7 +440,8 @@ class FirstRunController(
         }
         // install.sh refuses a non-empty --dir and updates, instead of reinstalling, one that already has
         // .git (scripts/bootstrap/install.sh main()). A finished clone is the whole install, so it counts as
-        // installed; anything else left there is renamed aside, never deleted.
+        // installed; anything else found there before the install starts is renamed aside, never deleted. Only the
+        // clone of a fresh target that this install fails to finish is deleted (see complete()).
         val freshTarget = when (inspect()) {
             CheckoutStatus.INSTALLED -> {
                 enter(FirstRunStage.Installed)
