@@ -1,4 +1,4 @@
-import { getMenuKeyTarget } from '../../../../../sillybunny-editor/sheet-gestures.js';
+import { getMenuKeyTarget } from '../../../../../sillybunny-editor/sheet-gestures.js'; // SillyBunny: the arrow keys of the menus.
 import { QuickReply } from '../../QuickReply.js';
 import { QuickReplySet } from '../../QuickReplySet.js';
 import { MenuHeader } from './MenuHeader.js';
@@ -102,9 +102,8 @@ export class ContextMenu {
                     this.menu = menu;
                     menu.classList.add('list-group');
                     menu.classList.add('ctx-menu');
-                    // SillyBunny: the menu takes the focus as a whole when a pointer opens it.
-                    menu.setAttribute('role', 'menu');
-                    menu.tabIndex = -1;
+                    menu.setAttribute('role', 'menu'); // SillyBunny: the menu takes the focus as a whole when a pointer opens it.
+                    menu.tabIndex = -1; // SillyBunny: see above.
                     this.itemList.forEach(it => menu.append(it.render()));
                     blocker.append(menu);
                 }
@@ -138,7 +137,7 @@ export class ContextMenu {
 
 
     /**
-     * The item that is shown in `li`, searched through the open submenus.
+     * SillyBunny: the item that is shown in `li`, searched through the open submenus.
      * @param {HTMLElement} li
      * @param {MenuItem[]} items
      * @returns {{ item: MenuItem, parent: MenuItem|null }|null}
@@ -147,6 +146,22 @@ export class ContextMenu {
         for (const item of items) {
             if (item.root === li) return { item, parent };
             const inner = item.subMenu ? this.findItem(li, item.subMenu.itemList, item) : null;
+            if (inner) return inner;
+        }
+        return null;
+    }
+
+    /**
+     * SillyBunny: the row that owns the submenu that holds `element`, or null when `element` is in no submenu.
+     * @param {Element|null} element
+     * @returns {MenuItem|null}
+     */
+    findOwnerOfSubMenu(element, items = this.itemList) {
+        const root = element?.closest?.('.ctx-sub-menu');
+        if (!root) return null;
+        for (const item of items) {
+            if (item.subMenu?.root === root) return item;
+            const inner = item.subMenu ? this.findOwnerOfSubMenu(element, item.subMenu.itemList) : null;
             if (inner) return inner;
         }
         return null;
@@ -176,10 +191,10 @@ export class ContextMenu {
         target.focus({ preventScroll: false });
     }
 
-    show({ clientX, clientY, button = 2 }) {
+    show({ clientX, clientY, button = 2 }) { // SillyBunny: `button` tells a pointer (2) from the keyboard, which opens the menu on its first row.
         if (this.isActive) return;
         this.isActive = true;
-        this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null; // SillyBunny: the focus returns here.
         this.render();
         this.menu.style.visibility = 'hidden';
         document.body.append(this.root);
@@ -194,20 +209,26 @@ export class ContextMenu {
             if (evt.key !== 'Escape' || evt.isComposing) return;
             evt.preventDefault();
             evt.stopImmediatePropagation();
+            // SillyBunny: Escape inside a submenu closes that submenu and gives the focus to its row; the next one closes the menu.
+            const owner = this.findOwnerOfSubMenu(document.activeElement);
+            if (owner) {
+                owner.collapse();
+                owner.root.focus({ preventScroll: true });
+                return;
+            }
             this.hide();
         };
         document.addEventListener('keydown', this.escapeHandler, true);
-        this.keyHandler = evt => this.handleKey(evt);
-        document.addEventListener('keydown', this.keyHandler, true);
-        // The Menu key and Shift+F10 send a secondary click that is not a button press: they open the menu on its first row.
-        (button === 2 ? this.menu : this.menu.querySelector('.ctx-item') ?? this.menu).focus({ preventScroll: true });
+        this.keyHandler = evt => this.handleKey(evt); // SillyBunny: the arrow keys.
+        document.addEventListener('keydown', this.keyHandler, true); // SillyBunny: removed in hide().
+        (button === 2 ? this.menu : this.menu.querySelector('.ctx-item') ?? this.menu).focus({ preventScroll: true }); // SillyBunny: the menu or its first row takes the focus.
     }
     hide() {
         if (this.escapeHandler) {
             document.removeEventListener('keydown', this.escapeHandler, true);
             this.escapeHandler = null;
         }
-        if (this.keyHandler) {
+        if (this.keyHandler) { // SillyBunny: the arrow keys end with the menu.
             document.removeEventListener('keydown', this.keyHandler, true);
             this.keyHandler = null;
         }
@@ -218,14 +239,13 @@ export class ContextMenu {
             window.visualViewport?.removeEventListener('scroll', this.viewportResizeHandler);
             this.viewportResizeHandler = null;
         }
-        const hadFocus = Boolean(this.root?.contains(document.activeElement));
+        const hadFocus = Boolean(this.root?.contains(document.activeElement)); // SillyBunny: the focus goes back to the opener below.
         if (this.root) {
             this.root.remove();
         }
         this.isActive = false;
-        // The focus was inside the menu, which is gone: it goes back to the control that had it before the menu opened.
-        if (hadFocus && this.opener?.isConnected) this.opener.focus({ preventScroll: true });
-        this.opener = null;
+        if (hadFocus && this.opener?.isConnected) this.opener.focus({ preventScroll: true }); // SillyBunny: the menu that held the focus is gone.
+        this.opener = null; // SillyBunny: see above.
     }
     toggle(/**@type {PointerEvent}*/evt) {
         if (this.isActive) {
