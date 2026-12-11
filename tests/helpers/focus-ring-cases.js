@@ -32,4 +32,7 @@ export const SEEDED = [
     // K-6: a Home card is one button laid over the card; the card draws the ring and the button draws none.
     { surface: 'home.home', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }, { selector: 'button.recentChatOpen', drawer: '.recentChat', name: 'recent chat' }] },
     { surface: 'status.home.offline', checks: [{ selector: 'button.sbHomeCardOpen', drawer: '.sbHomeCard', name: 'card' }] },
+    // K-6: the composer's text box draws its own accent ring, and its form draws none.
+    { surface: 'chat.group.transcript', checks: [{ selector: '#send_textarea', name: 'send box' }] },
+    { surface: 'chat.roleplay.bubbles', checks: [{ selector: '#send_textarea', name: 'send box' }] },
 ];

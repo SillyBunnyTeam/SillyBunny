@@ -1897,8 +1897,10 @@ select.text_pole:where(:not([multiple]):not([size]):not(.select2-hidden-accessib
     color: color-mix(in srgb, var(--SmartThemeBodyColor) 54%, transparent);
 }
 
-/* Focus marks only the entry; the toolbar frame stays put (libadwaita toolbars do not react). */
-#send_form:focus-within {
+/* Focus marks only the entry; the toolbar frame stays put (libadwaita toolbars do not react). The second selector is
+   upstream's own (`style.css`), which draws a 1px outline round the form and outranks `:focus-within`. */
+#send_form:focus-within,
+#send_form:has(#send_textarea:focus-visible) {
     box-shadow: none;
     outline: none;
 }
