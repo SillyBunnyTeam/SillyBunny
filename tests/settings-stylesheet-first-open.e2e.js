@@ -19,7 +19,7 @@ const HELD_FRAMES = 12;
 const SETTLE_FRAMES = 40;
 const PAGE = '#sb-settings-page';
 
-test.beforeEach(async ({ page }) => {
+async function installRoutes(page) {
     await protectMaintainerServer(page);
     await page.route('**/api/settings/get', async route => {
         const data = await fetchJsonOrSkip(route);
@@ -35,10 +35,15 @@ test.beforeEach(async ({ page }) => {
         const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(request.postDataBuffer()) : request.postDataBuffer();
         return route.fulfill({ json: { result: 'ok', version: JSON.parse(body.toString())._version + 1 } });
     });
-});
+}
 
-async function boot(page) {
-    await page.setViewportSize({ width: 1440, height: 900 });
+test.beforeEach(({ page }) => installRoutes(page));
+
+const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+
+async function boot(page, viewport = DESKTOP) {
+    await page.setViewportSize(viewport);
     await page.goto('/');
     await waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
     await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: STARTUP_TIMEOUT });
@@ -127,6 +132,75 @@ test('no frame shows the settings content before the sheet applies', async ({ pa
     expect(frames.filter(frame => frame.shown && !frame.sheet), 'frames that show the page content without the sheet').toEqual([]);
     expect(await page.locator('.sb-settings-body').evaluate(body => body.inert), 'the released body is no longer inert').toBe(false);
 });
+
+// The hold covers only the body. The frame (the grid, the sidebar, the content pane and the sidebar Close) stays in the served sheet, so a frame that
+// shows while the sheet is held must be the frame that shows once it has applied. On a phone that frame is the single-column stack.
+for (const { label, viewport, columns, close } of [
+    { label: 'desktop', viewport: DESKTOP, columns: 2, close: 'none' },
+    { label: 'phone', viewport: PHONE, columns: 1, close: 'flex' },
+]) {
+    test(`the page frame of a held first open is the settled frame at ${viewport.width}x${viewport.height} (${label})`, async ({ page }) => {
+        test.setTimeout(TEST_TIMEOUT);
+        let release;
+        const released = new Promise(resolve => { release = resolve; });
+        await boot(page, viewport);
+        await page.route(SETTINGS_SHEET, async route => {
+            await released;
+            await route.continue().catch(() => {});
+        });
+        await page.evaluate(() => {
+            const frames = [];
+            globalThis.__frameSamples = { frames, stopped: false };
+            const rounded = rect => [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)];
+            const sample = () => {
+                const root = document.getElementById('sb-settings-page');
+                if (root && !root.hidden) {
+                    // In the layout units of the page, so that the page reveal (it moves and scales the whole page) does not count.
+                    const origin = root.getBoundingClientRect();
+                    const scale = origin.width / root.offsetWidth;
+                    const relative = id => {
+                        const rect = document.getElementById(id)?.getBoundingClientRect();
+                        return rect ? rounded({ left: (rect.left - origin.left) / scale, top: (rect.top - origin.top) / scale, width: rect.width / scale, height: rect.height / scale }) : null;
+                    };
+                    frames.push({
+                        busy: root.getAttribute('aria-busy') === 'true',
+                        columns: getComputedStyle(document.getElementById('sb-settings-inner')).gridTemplateColumns,
+                        page: [root.offsetWidth, root.offsetHeight],
+                        sidebar: relative('sb-settings-sidebar'),
+                        content: relative('sb-settings-content'),
+                        close: getComputedStyle(document.getElementById('sb-settings-sidebar-close')).display,
+                        back: getComputedStyle(document.getElementById('sb-settings-back')).display,
+                    });
+                }
+                if (!globalThis.__frameSamples.stopped) requestAnimationFrame(sample);
+            };
+            requestAnimationFrame(sample);
+        });
+        await openSettings(page);
+        await page.locator(`${PAGE}:not([hidden])`).waitFor();
+        await waitForFrames(page, HELD_FRAMES);
+        await expect(page.locator(PAGE), 'the sheet is still held').toHaveAttribute('aria-busy', 'true');
+
+        release();
+        await expectOpenAndStyled(page);
+        await page.locator(`${PAGE}:not(.sb-settings-page--opening)`).waitFor();
+        await waitForFrames(page, SETTLE_FRAMES);
+        const { frames, settled } = await page.evaluate(() => {
+            globalThis.__frameSamples.stopped = true;
+            const frames = globalThis.__frameSamples.frames;
+            return { frames, settled: frames.at(-1) };
+        });
+
+        const held = frames.filter(frame => frame.busy);
+        expect(held.length, 'frames with the page open while the sheet is held').toBeGreaterThan(0);
+        expect(settled.busy, 'the last frame is the settled one').toBe(false);
+        expect(settled.sidebar, 'the sidebar has a rectangle').not.toBeNull();
+        expect(settled.columns.split(' ').length, 'the number of columns of the settled frame').toBe(columns);
+        expect(settled.close, 'the sidebar Close of the settled frame').toBe(close);
+        const distinct = [...new Set(frames.map(({ busy, ...frame }) => JSON.stringify(frame)))];
+        expect(distinct, 'the distinct frames of the held and the settled page').toEqual([JSON.stringify((({ busy, ...frame }) => frame)(settled))]);
+    });
+}
 
 test('a sheet that fails to load opens the page without it, and the next open tries again', async ({ page }) => {
     test.setTimeout(TEST_TIMEOUT);

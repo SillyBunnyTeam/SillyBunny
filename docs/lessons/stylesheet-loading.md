@@ -40,6 +40,6 @@
 
 ## Rules that move to the settings sheet keep their ties
 
-- **Rule:** `sillybunny-settings.css` loads on the first open of the settings page. Move a rule into it only when no other surface needs it (dialogs use `.ds-row-switch`) and no later rule (a touch floor) ties with it. Otherwise keep it served, or move the later rule too.
-- **Why:** The sheet comes after the theme, tabs and chat sheets, so a tie that the later rule won goes to the moved rule.
-- **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (no frame shows the page content before the sheet); no test finds a tie.
+- **Rule:** `sillybunny-settings.css` loads on the first open of the settings page. Move a rule into it only when no other surface needs it (dialogs use `.ds-row-switch`) and no later rule ties with it. The hold covers only `.sb-settings-body`: rules for the page frame, and anything measured on open, stay served.
+- **Why:** The sheet comes after the other sheets, so a tie that a later rule won goes to the moved rule.
+- **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (the held frame equals the settled one; no content shows before the sheet); no test finds a tie.

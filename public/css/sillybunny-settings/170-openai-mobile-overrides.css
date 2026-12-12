@@ -47,7 +47,9 @@
         grid-template-columns: minmax(0, 1fr) var(--sb-range-counter-width);
         gap: 8px;
     }
-}@media screen and (max-width: 768px) {
+}
+
+@media screen and (max-width: 768px) {
     #openai_model_picker {
         gap: 8px;
     }

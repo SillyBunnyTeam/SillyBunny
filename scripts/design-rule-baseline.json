@@ -142,10 +142,6 @@
             "important": 1,
             "spacing-off-scale": 9
         },
-        "public/css/sillybunny-settings/250-settings-mobile-layout.css": {
-            "important": 4,
-            "spacing-off-scale": 1
-        },
         "public/css/sillybunny-settings/260-subpage-hosts.css": {
             "important": 1
         },
@@ -232,6 +228,10 @@
             "spacing-off-scale": 2
         },
         "public/css/sillybunny-tabs/220-row-controls-and-expanders.css": {
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-tabs/275-settings-mobile-layout.css": {
+            "important": 4,
             "spacing-off-scale": 1
         },
         "public/css/sillybunny-tabs/280-subpage-stack.css": {
