@@ -197,7 +197,7 @@ const MANAGED_BUNDLED_QUICK_REPLIES = Object.freeze([
 // user's copy has the SHA-256 of an earlier bundled file; an edited copy has another hash and is left alone.
 // The Libadwaita Light entry lists the files of its pre-release builds, the last of them from before its text colours
 // were raised to the DESIGN.md contrast floor. CONTRAST_REVISED_THEME_HASHES maps every other
-// theme that had text colours raised to the hash of its file from before. A value is one hash, or an array of
+// theme that had text colours raised, or its field focus edge brought up to the focus ring, to the hash of its file from before. A value is one hash, or an array of
 // hashes when pre-release builds also shipped an earlier revision of the file (the first entry is the last release's).
 const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
     'Amber Dusk': [
@@ -268,6 +268,7 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
     'Hacker-Terminal-Light': [
         'fa555e534a2ae0cf61a60ad5207b7e8823e43e7565e88d93889cb1841cd50672',
         '29e64f1c60de4c513a317858f52ea64a0fa8fb14d957b3b385b525c2b21c438c',
+        '1e1fe93c7ff633363f807bb485e1f97e803a4995f64d25a4db0f0e8bfa43a484',
     ],
     Lavender: [
         '55aa33a93b8f678717d47ad109b1f95c32f6bad7d578c2135fd28b15840cd936',
@@ -390,9 +391,11 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '9b3c57d38826a79885db4332ef2751c043aee2ef2ec25063c923f1f00e31a803',
         'e77c706371e3a5a67a16e04a5817a299a89f0ec34d04beffebe6ce558ba01288',
     ],
+    Verdant: 'f5cd75c6b7486177da67418e53084737225ae152dac9cf898c85d84903da1800',
     'Verdant Light': [
         'dfc5acb859d8821d4dc77ad37fa8314b670fcdbc535f758318da4192ba38a493',
         '8f3228635d7eee2765e2e8d439b8d1393f0f03f3095d78ad692433a9f2d01604',
+        'b74260a2d5582a7e694ea527775b611a2c7e8c7c1805e03a6a8d9e2c73958778',
     ],
 });
 

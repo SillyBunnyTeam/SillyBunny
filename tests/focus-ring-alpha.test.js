@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BASELINE_CONDITIONS, colourOf } from './helpers/css-colour.js';
+import { BASELINE_CONDITIONS, colourOf, contrastRatio, declarationsOf, paint, parseStylesheet } from './helpers/css-colour.js';
 import { rootScopeOf, toneOf } from './helpers/toast-theme-colours.js';
 
 // The shared focus ring is Accent at 80% (DESIGN.md Elevation, Focus Ring), libadwaita's `$focus_border_opacity_hc`. At its default
@@ -71,5 +71,38 @@ describe('the shared focus ring is Accent at 80% or stronger', () => {
 
         expect(declared('--sb-focus-ring')).toEqual(['color-mix(in srgb, var(--sb-accent) 80%, transparent)']);
         expect(declared('--sb-focus-ring-color')).toEqual(['var(--sb-focus-ring)']);
+    });
+});
+
+// A theme's Custom CSS may draw the edge of a focused text field itself (`input:focus { border-color: ... }`), and an `!important` there wins over
+// the shared `--sb-entry-focus-border`. The edge is the ring of the field, so it keeps the rule of the ring: not fainter than the shared ring, and at
+// 3:1 against the field (WCAG 2.2 SC 1.4.11). Only `border-color` is read; a theme that draws its edge with another property is not seen here.
+const NON_TEXT_CONTRAST = 3;
+const TEXT_FIELD_FOCUS = /^(?:input|textarea|\.text_pole|#send_textarea)(?:\[[^\]]*\]|\.[\w-]+)*:focus(?:-visible)?$/;
+
+/** The `border-color` values that the Custom CSS of a theme gives to a focused text field, with their rule's selector. */
+function fieldFocusEdges(theme) {
+    return declarationsOf([parseStylesheet(theme.custom_css ?? '')])
+        .filter(({ name, path }) => name === 'border-color' && path.length === 0)
+        .flatMap(({ selectors, value }) => selectors.filter(selector => TEXT_FIELD_FOCUS.test(selector)).map(selector => ({ selector, value })));
+}
+
+describe('the focus edge of a text field in a bundled theme', () => {
+    test('at least five themes draw an edge of their own, so the test below reads something', () => {
+        expect(themes.filter(theme => fieldFocusEdges(theme).length > 0).length).toBeGreaterThanOrEqual(5);
+    });
+
+    test.each(themes.map(theme => [theme.name, theme]))('%s draws the edge as strongly as the ring and at 3:1 against the field', (_name, theme) => {
+        const root = rootScopeOf(theme);
+        const field = paint(colourOf('var(--sb-input-bg)', root), colourOf('var(--sb-layer-window)', root).rgb);
+        const ringAlpha = colourOf('var(--sb-focus-ring-color)', root).alpha;
+
+        const weak = fieldFocusEdges(theme).flatMap(({ selector, value }) => {
+            const edge = colourOf(value, root);
+            const contrast = contrastRatio(paint(edge, field), field);
+            return edge.alpha < ringAlpha - 1e-6 || contrast < NON_TEXT_CONTRAST ? [`${selector}: alpha ${edge.alpha.toFixed(2)}, ${contrast.toFixed(2)}:1`] : [];
+        });
+
+        expect(weak).toEqual([]);
     });
 });
