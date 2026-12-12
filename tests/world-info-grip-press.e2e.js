@@ -123,6 +123,46 @@ inEngines(() => {
         for (let moves = 0; moves < 400 && await current() < scrollTop; moves++) await page.mouse.move(at.x + moves % 2, at.y);
     }
 
+    /** Lets the frames and the tasks that a drop started run, so that an entry that would open has opened. */
+    const afterDrop = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 300)))));
+
+    test.describe('a drop that ends on a row', () => {
+        test.use({ viewport: { width: 1440, height: 900 } });
+
+        // The press is on the grip and the release is to the side of it, on the entry that lands under the pointer. The click that follows
+        // the release goes to the common ancestor of the two, which is that row, and it must not open the entry.
+        test('reorders and saves without opening an entry, and a click still opens one', async ({ page }) => {
+            await openCustomBook(page, 6, 500);
+            const editor = page.locator('#WorldInfo .sb-wi-editor');
+            const rowOf = uid => page.locator(`${ROWS}[data-uid="${uid}"]`);
+            const dragOffGrip = async (from, to, at) => {
+                const start = await center(rowOf(from).locator(GRIP));
+                const over = await rowOf(to).boundingBox();
+                await page.mouse.move(start.x, start.y);
+                await page.mouse.down();
+                await page.mouse.move(start.x + 150, over.y + over.height * at, { steps: 15 });
+                await page.mouse.up();
+            };
+
+            await dragOffGrip(1, 3, 0.7);
+            await expect.poll(() => storedOrder(), 'the dropped order is saved').toEqual(orderAfterDrag(6, 1, 4));
+            await afterDrop(page);
+            await expect(editor).toHaveAttribute('data-open', 'false');
+            await expect(page.locator(`${ROWS}.is-selected`)).toHaveCount(0);
+
+            await rowOf(5).locator('.ds-entity-row__title').click();
+            await expect(editor).toHaveAttribute('data-open', 'true');
+            await expect(rowOf(5)).toHaveClass(/is-selected/);
+
+            await dragOffGrip(0, 3, 0.7);
+            await expect.poll(() => storedOrder().indexOf(0), 'the second drop is saved').toBeGreaterThan(0);
+            await afterDrop(page);
+            await expect(editor).toHaveAttribute('data-open', 'true');
+            await expect(page.locator(`${ROWS}.is-selected`)).toHaveCount(1);
+            await expect(rowOf(5)).toHaveClass(/is-selected/);
+        });
+    });
+
     for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         test.describe(`a drag with the real sortable at ${width}px`, () => {
             test.use({ viewport: { width, height } });

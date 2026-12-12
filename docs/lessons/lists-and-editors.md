@@ -38,6 +38,12 @@
 - **Why:** Showing a page changes no row and fires no mutation. A list built while hidden (logit bias, regex scripts) had no focusable row until a row changed.
 - **Guard:** `tests/sortable-keys.e2e.js` (`a logit bias list built before its page was shown…`), `tests/unit/sillybunny-sortable-keys.test.js` (`a list whose page is shown after the list was attached`)
 
+## The click that ends a drag
+
+- **Rule:** A list whose rows open on a click drags with `bindSortable()`, which arms `swallowDragEndClick()`. A list that calls `.sortable()` itself calls it in `start`.
+- **Why:** Firefox sends the click after a drop to the common ancestor of the grip and the release point, the dragged row, and opens it. jQuery UI stops only a click with one target.
+- **Guard:** `tests/in-chat-agents-list.e2e.js` (`a drop reorders and saves, and opens no row…`, Firefox), `tests/world-info-grip-press.e2e.js` (`a drop that ends on a row`), `tests/unit/sillybunny-list-rows.test.js` (`swallowDragEndClick`)
+
 ## Moves to the ends of a list
 
 - **Rule:** `bindListKeyboard()` calls `onMove(row, direction)` with `-1`, `1`, `-Infinity` or `Infinity`. Insert the row at the clamped place; do not swap neighbours. The ends mean the whole list, past loaded batches. After the save, find the row by its key and focus it. A move that changes nothing is not announced.
