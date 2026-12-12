@@ -218,14 +218,140 @@
             "important": 1,
             "spacing-off-scale": 3
         },
-        "public/css/sillybunny-theme.css": {
-            "radius-literal": 1,
-            "shadow-literal": 25,
-            "important": 186,
-            "hover-ungated": 4,
+        "public/css/sillybunny-theme/020-document-text-and-links.css": {
+            "shadow-literal": 1,
+            "important": 3
+        },
+        "public/css/sillybunny-theme/040-chat-columns.css": {
+            "shadow-literal": 1,
+            "important": 1
+        },
+        "public/css/sillybunny-theme/050-topbar-and-drawer-headers.css": {
+            "shadow-literal": 1,
+            "important": 2,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-theme/090-radios-toggle-groups-and-compact-checkboxes.css": {
             "focus-outline": 1,
-            "spacing-off-scale": 157,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-theme/100-buttons-and-states.css": {
+            "shadow-literal": 6,
+            "important": 1,
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-theme/110-drawer-headers-and-text-fields.css": {
+            "shadow-literal": 2,
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-theme/120-composer-first-pass.css": {
+            "radius-literal": 1,
+            "shadow-literal": 1,
+            "important": 33,
+            "spacing-off-scale": 11
+        },
+        "public/css/sillybunny-theme/130-message-cards.css": {
+            "shadow-literal": 6,
+            "important": 21,
+            "spacing-off-scale": 5
+        },
+        "public/css/sillybunny-theme/140-swipe-picker.css": {
+            "hover-ungated": 2,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-theme/150-bubbles-and-reasoning.css": {
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-theme/160-mobile-message-layout.css": {
+            "important": 9,
+            "spacing-off-scale": 11
+        },
+        "public/css/sillybunny-theme/170-range-sliders.css": {
+            "important": 5,
+            "hover-ungated": 1
+        },
+        "public/css/sillybunny-theme/180-select2-dropdowns.css": {
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-theme/190-openai-drawer-and-sampling.css": {
+            "important": 1,
+            "spacing-off-scale": 6
+        },
+        "public/css/sillybunny-theme/200-sampling-and-openai-mobile.css": {
+            "important": 1,
+            "spacing-off-scale": 8,
             "spacing-off-scale-fallback": 4
+        },
+        "public/css/sillybunny-theme/210-openai-subdrawer-and-model-picker.css": {
+            "important": 1,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-theme/220-openai-api-rows.css": {
+            "important": 3,
+            "spacing-off-scale": 10
+        },
+        "public/css/sillybunny-theme/230-openai-mobile-and-formatting.css": {
+            "spacing-off-scale": 18
+        },
+        "public/css/sillybunny-theme/240-range-counters.css": {
+            "important": 1,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-theme/250-accent-presets.css": {
+            "shadow-literal": 4,
+            "spacing-off-scale": 5
+        },
+        "public/css/sillybunny-theme/260-user-settings-and-subdrawers.css": {
+            "important": 4,
+            "spacing-off-scale": 13
+        },
+        "public/css/sillybunny-theme/270-shell-entries.css": {
+            "shadow-literal": 3,
+            "important": 6
+        },
+        "public/css/sillybunny-theme/280-mobile-controls.css": {
+            "important": 9,
+            "spacing-off-scale": 9
+        },
+        "public/css/sillybunny-theme/290-options-menus.css": {
+            "important": 19
+        },
+        "public/css/sillybunny-theme/300-popup-controls.css": {
+            "important": 3
+        },
+        "public/css/sillybunny-theme/310-dialog-tiers.css": {
+            "important": 16,
+            "spacing-off-scale": 12
+        },
+        "public/css/sillybunny-theme/320-dialog-animations-and-legacy-popup.css": {
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-theme/330-dialog-content-adapters.css": {
+            "important": 3,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-theme/340-dialog-frame.css": {
+            "important": 1,
+            "spacing-off-scale": 16
+        },
+        "public/css/sillybunny-theme/350-dialog-states-and-forced-colours.css": {
+            "important": 7
+        },
+        "public/css/sillybunny-theme/360-type-ahead-and-context-menus.css": {
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-theme/370-toasts.css": {
+            "important": 8
+        },
+        "public/css/sillybunny-theme/380-tooltips.css": {
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-theme/390-composer-frame.css": {
+            "important": 26,
+            "hover-ungated": 1
+        },
+        "public/css/sillybunny-theme/400-spinners-and-help-links.css": {
+            "important": 2
         },
         "public/css/sillybunny-windows.css": {
             "radius-literal": 2,

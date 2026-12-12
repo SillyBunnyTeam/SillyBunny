@@ -1,0 +1,205 @@
+@media screen and (max-width: 768px) {
+    #openai_api .checkbox_label:not(.ds-row),
+    #openai_settings .checkbox_label:not(.ds-row),
+    #range_block_openai .checkbox_label:not(.ds-row) {
+        min-height: var(--sb-control-min-height);
+        padding-block: 2px;
+    }
+
+    #openai_api .oneline-dropdown,
+    #openai_settings .oneline-dropdown,
+    #range_block_openai .oneline-dropdown {
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+        gap: var(--sb-density-row-gap);
+    }
+
+    #openai_settings .oneline-dropdown > label,
+    #openai_settings .oneline-dropdown > select:not(.select2-hidden-accessible),
+    #openai_settings .oneline-dropdown.sb-setting-inline-center > .sb-setting-inline-copy {
+        grid-column: 1;
+    }
+
+    #openai_api .oneline-dropdown label,
+    #openai_settings .oneline-dropdown label,
+    #range_block_openai .oneline-dropdown label {
+        width: 100%;
+        margin: 0;
+    }
+
+    #openai_api .oneline-dropdown select,
+    #openai_settings .oneline-dropdown select,
+    #range_block_openai .oneline-dropdown select {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+#AdvancedFormatting .textarea_compact.autoSetHeight:not(.ds-row-textarea__input) {
+    min-height: 7rem;
+    line-height: 1.5;
+}
+
+#AdvancedFormatting .sb-formatting-group textarea.autoSetHeight:not(.ds-row-textarea__input),
+#sb-tc-instruct #InstructSequencesColumn textarea.autoSetHeight,
+#sb-tc-sysprompt textarea.autoSetHeight:not(.ds-row-textarea__input),
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body textarea.autoSetHeight:not(.ds-row-textarea__input) {
+    min-height: 6.4rem;
+}
+
+#AdvancedFormatting {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#AdvancedFormatting > .flex-container.alignItemsBaseline {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#AdvancedFormatting > .sb-formatting-group {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    min-width: 0;
+    padding: 20px;
+    border-radius: var(--sb-radius-card);
+    background: transparent;
+    border: 0;
+    box-shadow: var(--sb-shadow-card);
+}
+
+#AdvancedFormatting > .sb-formatting-group::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--sb-card-bg);
+    opacity: var(--sb-shell-card-opacity);
+}
+
+#sb-tc-instruct #InstructSequencesColumn {
+    width: 100%;
+    min-width: 0;
+    margin-top: 16px;
+}
+
+#AdvancedFormatting .flex1,
+#AdvancedFormatting .flexAuto {
+    min-width: 0;
+}
+
+#AdvancedFormatting .flex-container {
+    gap: 12px;
+}
+
+#AdvancedFormatting h4.standoutHeader,
+#AdvancedFormatting .range-block-title.standoutHeader {
+    margin: 0 0 12px;
+    padding: 10px 14px 10px 16px;
+    border-radius: var(--sb-radius-md);
+}
+
+#AdvancedFormatting details {
+    margin-top: 12px;
+    border-radius: var(--sb-radius-md);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 74%, transparent);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    overflow: hidden;
+}
+
+#AdvancedFormatting details > summary {
+    padding: 14px 16px;
+}
+
+#AdvancedFormatting details > .flex-container,
+#AdvancedFormatting details > .flexBasis100p,
+#AdvancedFormatting details > div:not([class]) {
+    padding: 0 16px 16px;
+}
+
+#AdvancedFormatting > .info-block.warning {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: var(--sb-radius-md);
+}
+
+@media screen and (max-width: 1024px) {
+    .sb-setting-inline-copy-center {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .sb-setting-inline-center select {
+        width: 100%;
+        max-width: 320px;
+        min-width: 0;
+    }
+}
+.quick_context_size_container {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    margin-top: 8px;
+    padding-bottom: 2px;
+    overflow: visible;
+    flex-wrap: wrap;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+}
+
+.quick_context_size {
+    width: 60px;
+    min-width: 60px;
+    max-width: 60px;
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    border-radius: var(--sb-icon-control-radius);
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--sb-button-bg) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 80%, transparent);
+    box-shadow: var(--sb-shadow-control);
+}
+
+.quick_context_size:focus-visible {
+    background: color-mix(in srgb, var(--sb-button-hover) 92%, transparent);
+    border-color: color-mix(in srgb, var(--sb-accent) 34%, var(--sb-shell-border) 66%);
+}
+
+@media (hover: hover) {
+    .quick_context_size:hover {
+        background: color-mix(in srgb, var(--sb-button-hover) 92%, transparent);
+        border-color: color-mix(in srgb, var(--sb-accent) 34%, var(--sb-shell-border) 66%);
+    }
+}
+
+.quick_context_size span {
+    font-size: var(--sb-type-control);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.quick_context_size small {
+    font-size: var(--sb-type-caption);
+    font-weight: 700;
+    line-height: 1;
+    opacity: 0.82;
+}
+
+.quick_context_size_container[data-sb-quick-context-target='text'] {
+    align-self: stretch;
+    justify-content: center;
+}
+

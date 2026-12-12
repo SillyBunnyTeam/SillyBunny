@@ -1,0 +1,243 @@
+/* libadwaita radio: outlined circle, solid accent fill with a contrast-aware dot when checked.
+   :where() keeps specificity low so segmented/overlay radios and extension styles still win. */
+:where(input[type='radio']:not(.sb-boolean-radio-option > input)) {
+    --sb-radio-size: clamp(0.92rem, calc(0.78rem + 0.38vw), calc(var(--mainFontSize) + 0.12rem));
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: 0 0 auto;
+    inline-size: var(--sb-radio-size);
+    block-size: var(--sb-radio-size);
+    min-inline-size: var(--sb-radio-size);
+    min-block-size: var(--sb-radio-size);
+    margin: 0;
+    border: 2px solid color-mix(in srgb, var(--SmartThemeBodyColor) 28%, transparent);
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color var(--sb-transition-fast), background-color var(--sb-transition-fast);
+}
+
+:where(input[type='radio']:not(.sb-boolean-radio-option > input))::before {
+    content: '';
+    inline-size: calc(var(--sb-radio-size) * 0.4);
+    block-size: calc(var(--sb-radio-size) * 0.4);
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-on-solid-accent, var(--SmartThemeCheckboxTickColor));
+    transform: scale(0);
+    transition: transform var(--sb-transition-fast);
+}
+
+:where(input[type='radio']:not(.sb-boolean-radio-option > input)):checked {
+    border-color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+    background: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+}
+
+:where(input[type='radio']:not(.sb-boolean-radio-option > input)):checked::before {
+    transform: scale(1);
+}
+
+@media (hover: hover) {
+    :where(input[type='radio']:not(.sb-boolean-radio-option > input)):not(:checked):not(:disabled):hover {
+        border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 44%, transparent);
+    }
+}
+
+:where(input[type='radio']:not(.sb-boolean-radio-option > input)):focus-visible {
+    outline: 2px solid var(--sb-focus-ring);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+:where(input[type='radio']:not(.sb-boolean-radio-option > input)):disabled {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+/* Toggle group (AdwToggleGroup): a tray that holds the toggles, the selected one raised. */
+.sb-boolean-radio-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 0;
+    width: 100%;
+    padding: 3px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: var(--sb-raised-bg);
+    box-sizing: border-box;
+}
+
+.sb-boolean-radio-group:has(input:disabled) {
+    background: color-mix(in srgb, var(--sb-raised-bg) 55%, transparent);
+}
+
+.sb-boolean-radio-option {
+    position: relative;
+    min-height: var(--sb-control-min-height);
+    padding: 0;
+    cursor: pointer;
+}
+
+.sb-boolean-radio-option > input[type="radio"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* The toggle's radius is the tray's less its padding. */
+.sb-boolean-radio-option > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: var(--sb-control-min-height);
+    padding: 7px 8px;
+    border: 0;
+    border-radius: calc(var(--sb-radius-control) - 3px);
+    text-align: center;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font-weight: 700;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+    box-sizing: border-box;
+}
+
+@media (hover: hover) {
+    .sb-boolean-radio-option:hover > input[type="radio"]:not(:checked) + span {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-boolean-radio-option:active > input[type="radio"]:not(:checked) + span {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-boolean-radio-option > input[type="radio"]:checked + span {
+    background: var(--sb-toggle-raised-bg);
+    box-shadow: var(--sb-toggle-raised-shadow);
+}
+
+/* The ring sits outside the toggle, inside the tray padding. */
+.sb-boolean-radio-option > input[type="radio"]:focus-visible + span {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 0;
+}
+
+/* Compact variant: an inline tray, labels on one line.
+   Used by character editor, prompt editor, world info, personas and toggle rows. */
+.sb-segmented-control--compact.sb-boolean-radio-group {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    width: auto;
+    min-width: 0;
+}
+
+.sb-segmented-control--compact .sb-boolean-radio-option {
+    display: inline-flex;
+    position: relative;
+    flex: none;
+    width: auto;
+    margin: 0;
+    min-width: 0;
+}
+
+.sb-segmented-control--compact .sb-boolean-radio-option > span {
+    padding: 6px 8px;
+    min-height: 32px;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* A thin separator sits between toggles, hidden beside a toggle that is selected, hovered or focused.
+   A filled group wraps, and a separator would start a wrapped line, so it has none. */
+.sb-segmented-control--compact:not(.ds-toggle-row__group--fill) .sb-boolean-radio-option + .sb-boolean-radio-option::before {
+    content: '';
+    position: absolute;
+    inset-block: 6px;
+    inset-inline-start: -0.5px;
+    inline-size: 1px;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+    pointer-events: none;
+}
+
+.sb-boolean-radio-option:has(> input:is(:checked, :focus-visible))::before,
+.sb-boolean-radio-option:has(> input:is(:checked, :focus-visible)) + .sb-boolean-radio-option::before {
+    opacity: 0;
+}
+
+@media (hover: hover) {
+    .sb-boolean-radio-option:hover::before,
+    .sb-boolean-radio-option:hover + .sb-boolean-radio-option::before {
+        opacity: 0;
+    }
+}
+
+/* Under more contrast the tray, a pressed toggle and a toast gain a 1px ring at the border strength; the selected
+   toggle's ring is part of --sb-toggle-raised-shadow. */
+@media (prefers-contrast: more) {
+    .sb-boolean-radio-group,
+    #toast-container > div,
+    #sb-toast-overlay > div,
+    .sb-boolean-radio-option:active > input[type="radio"]:not(:checked) + span {
+        outline: 1px solid var(--sb-shell-border);
+        outline-offset: -1px;
+    }
+}
+
+.floating_prompt_radio_group label {
+    min-height: var(--sb-control-min-height);
+    font-size: var(--sb-type-control);
+    line-height: var(--sb-line-body);
+    display: flex;
+    align-items: center;
+    gap: var(--sb-row-gap);
+    margin: 0;
+    min-width: 0;
+    padding-block: max(0px, calc((var(--sb-control-min-height) - 1.45em) / 2));
+    box-sizing: border-box;
+}
+
+.floating_prompt_radio_group label > input[type="radio"] {
+    flex: 0 0 auto;
+    align-self: center;
+    margin: 0;
+    accent-color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+}
+
+.floating_prompt_radio_group label > span,
+.floating_prompt_radio_group label > small,
+.checkbox_label small:where(:not(.ds-row-subtitle)),
+.checkbox_label span:where(:not(.ds-row-subtitle)) {
+    line-height: var(--sb-line-body);
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+:root[data-sb-compact-mode='true'] .checkbox_label small,
+:root[data-sb-compact-mode='true'] .checkbox_label span {
+    line-height: 1.32;
+}
+
+:root[data-sb-compact-mode='true'] {
+    --sb-switch-width: 38px;
+    --sb-switch-height: 22px;
+    --sb-switch-thumb: 16px;
+}
+
+@media screen and (min-width: 769px) and (max-width: 1280px) and (pointer: fine) {
+    .checkbox_label {
+        min-height: 32px;
+        gap: 8px;
+    }
+}
+

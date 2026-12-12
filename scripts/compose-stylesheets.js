@@ -7,6 +7,7 @@ import path from 'node:path';
 // The page still links one URL, so the number of requests does not change; the parts only split the source by concept.
 // Paths are relative to `public/`.
 export const COMPOSED_SHEETS = Object.freeze([
+    'css/sillybunny-theme.css',
     'css/sillybunny-tabs.css',
 ]);
 
