@@ -316,6 +316,10 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     let legacyViewportHandler = null;
     let viewportScrollHandler = null;
 
+    /**
+     * Releases only the viewport part of the guard: the viewport observer and the legacy visualViewport listeners.
+     * The chat and shell listeners and the scroll flags stay in place.
+     */
     function disposeMobileChatViewportObserver() {
         viewportObserver?.dispose();
         viewportObserver = null;

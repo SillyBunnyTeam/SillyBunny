@@ -702,7 +702,7 @@ let isExportPopupOpen = false;
 // Saved here for performance reasons
 const messageTemplate = $('#message_template .mes');
 export const chatElement = $('#chat');
-// SillyBunny: the scroll guard keeps the mobile-layout, near-bottom and render-batch rules of the chat scroll in one place. It reads the viewport, the device and `#chat` at each call, not at creation.
+// SillyBunny: upstream's scroll code and the mobile scroll rules wrote the same scroll flags from two files. One guard now owns them (scrollLock, the chat-load lock, manual-scroll and pin windows), the #chat and shell wheel listeners and the viewport observer. It reads the viewport, the device and `#chat` at each call, not at creation.
 const chatScroll = createChatScrollGuard({
     getChatElement: () => chatElement[0],
     isMobile: () => isMobile(),
@@ -18551,7 +18551,7 @@ jQuery(async function () {
         });
     }
 
-    // SillyBunny: the scroll guard binds the #chat listeners, the shell wheel routing and the viewport observer, and owns the scroll handler.
+    // SillyBunny: upstream's scroll handler and the mobile scroll listeners share the scroll flags, so one owner binds them in a fixed order.
     chatScroll.attach();
 
     $(document).on('click', '.mes', function () {

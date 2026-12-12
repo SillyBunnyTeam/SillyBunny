@@ -1100,6 +1100,18 @@ describe('chat scroll guard: send and growth', () => {
     });
 });
 
+describe('chat scroll guard: instances', () => {
+    test('a lock on one guard does not lock the view of a second guard', () => {
+        const { guard, chat, lockView } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
+        const second = createChatScrollGuard({ getChatElement: () => chat, isMobile: () => false });
+
+        expect(lockView()).toBe(true);
+
+        expect(second.isViewLocked()).toBe(false);
+        expect(guard.isViewLocked()).toBe(true);
+    });
+});
+
 describe('chat scroll guard: stream start', () => {
     test('a stream start clears the scroll lock and grants 500 ms of immunity against a new lock', () => {
         const { guard, lockView, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
