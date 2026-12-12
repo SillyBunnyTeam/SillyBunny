@@ -3489,8 +3489,21 @@ function getRenderedChatMessageWindow() {
     };
 }
 
+// SillyBunny: the transcript is a feed, which owns articles only, so each history window control stands in an article of its own.
+// `display: contents` leaves the control the flex item of #chat that the stylesheet sizes and orders.
+const CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS = 'sb-history-window-control';
+
+function chatHistoryWindowControlHost(control) {
+    return control?.closest(`.${CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS}`) ?? control ?? null;
+}
+
+function removeChatHistoryWindowControl(id) {
+    chatHistoryWindowControlHost(document.getElementById(id))?.remove();
+}
+
 function removeChatHistoryWindowControls() {
-    $(CHAT_HISTORY_WINDOW_CONTROL_SELECTOR).remove();
+    removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
+    removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 }
 
 function ensureChatHistoryWindowControl(id, label, appendMethod) {
@@ -3498,11 +3511,15 @@ function ensureChatHistoryWindowControl(id, label, appendMethod) {
         return;
     }
 
-    if (appendMethod === 'prepend') {
-        chatElement.prepend(`<div id="${id}">${label}</div>`);
-    } else {
-        chatElement.append(`<div id="${id}">${label}</div>`);
-    }
+    const host = document.createElement('div');
+    host.className = CHAT_HISTORY_WINDOW_CONTROL_HOST_CLASS;
+    host.setAttribute('role', 'article');
+    host.style.display = 'contents';
+    const control = document.createElement('div');
+    control.id = id;
+    control.textContent = label;
+    host.append(control);
+    chatElement[appendMethod](host);
 }
 
 function syncRenderedChatLastMessageClass() {
@@ -3524,13 +3541,13 @@ function syncChatHistoryWindowControls() {
     if (Number.isInteger(firstMessageId) && firstMessageId > 0) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID, 'Show more messages', 'prepend');
     } else {
-        $(`#${CHAT_HISTORY_OLDER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
     }
 
     if (Number.isInteger(lastMessageId) && lastMessageId < getLastMessageId()) {
         ensureChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID, 'Show newer messages', 'append');
     } else {
-        $(`#${CHAT_HISTORY_NEWER_BUTTON_ID}`).remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
     }
 }
 
@@ -3708,7 +3725,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         const messages = chat.slice(firstId, messageId);
         const transaction = createChatRenderTransaction(messages, firstId);
         const insertionReference = showMoreButtonElement instanceof HTMLElement
-            ? showMoreButtonElement.nextSibling
+            ? chatHistoryWindowControlHost(showMoreButtonElement).nextSibling
             : chatElement[0]?.firstChild ?? null;
         const anchor = captureVisibleChatMessageAnchor();
         const shouldPreserveScroll = Boolean(anchor);
@@ -3739,7 +3756,7 @@ export async function showMoreMessages(messagesToLoad = null) {
         refreshSwipeButtons();
 
         if (firstId === 0) {
-            showMoreButton.remove();
+            removeChatHistoryWindowControl(CHAT_HISTORY_OLDER_BUTTON_ID);
         } else if (showMoreButtonElement instanceof HTMLElement) {
             showMoreButtonElement.removeAttribute('aria-busy');
         }
@@ -3794,7 +3811,7 @@ export async function showNewerMessages(messagesToLoad = null) {
             showNewerButtonElement.setAttribute('aria-busy', 'true');
         }
 
-        showNewerButton.remove();
+        removeChatHistoryWindowControl(CHAT_HISTORY_NEWER_BUTTON_ID);
 
         const renderedMessageIds = await renderRedisplayChatMessages({ messages, startIndex: firstId, isCurrent: transaction.canRender });
         if (!transaction.isCurrent()) return;
