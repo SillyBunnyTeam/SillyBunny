@@ -1159,19 +1159,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.5a). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - mobile OpenRouter selects
+### `public/scripts/textgen-models.js` - clicks on Select2 multiple fields
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [inline select picker block: `modelIdSearchControlState`, `sb-inline-select-picker-*` classes]; `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
-| Area | Settings and mobile shell. |
-| Divergence reason | Touch browsers open Select2 search as a keyboard-only field. The OpenRouter and API model and provider selects must avoid it and keep their native select values and change handlers. |
-| Target seam | None yet. A future API settings UI helper can own reusable inline select rendering. |
-| Adapter shape | The inline picker is a thin DOM adapter around the existing `<select>` elements. It dispatches native `change` and `input` events, so the settings logic stays authoritative. |
-| Protecting tests | The OpenAI and textgen settings unit tests where they apply. Browser smoke of the OpenRouter model, provider and quantization menus on mobile, and Select2 parity on desktop. |
-| Validation | `node --check public/scripts/openai.js`, `node --check public/scripts/textgen-models.js`, `git diff --check`, mobile browser smoke of the OpenRouter model, provider and quantization menus. |
-| Rollback path | Remove the inline picker binding. Restore the Select2 and native select initialisation of the mobile branch. |
-| Last reviewed | 2026-06-02, PR #315 (mobile dropdown fix). |
+| File | `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
+| Area | Connections and Sampling: the OpenRouter provider and quantization fields. |
+| Divergence reason | Select2 multiple fields toggle on every click and ignore clicks once the inline search has text, so a click could close the menu or only focus the search box. SillyBunny opens the menu on every click on the field. |
+| Target seam | `none: permanent hook` (one capture-phase document listener, which stays in the file). |
+| Adapter shape | The providers Select2 setup of `textgen-models.js` adds one capture-phase `click` listener on `document`, under a `SillyBunny:` marker. For a click on a multiple field of `.openrouter_providers` or `.openrouter_quantizations`, except its remove buttons, it stops the event, opens the menu when it is closed and focuses the search box. |
+| Protecting tests | `tests/openrouter-providers.e2e.js` (Select2 providers on desktop). No test clicks the field. |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`. |
+| Rollback path | Delete the capture-phase `click` listener in the providers Select2 setup of `textgen-models.js`. Clicks on a multiple field then toggle the menu as in upstream. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Owner | Refactor integrator and settings owner. |
+
+### `public/scripts/openai.js` - model ID search fields and favorites
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks |
+| Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
+| Divergence reason | Upstream offers each model only through a select. SillyBunny adds a model ID field that filters the select's options in a datalist, a Favorites group, and a star button that keeps one favorites list per source, and per URL for Custom. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). The field and datalist code is `none yet`: it reads the live selects. |
+| Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs and the star buttons come from markup and from this code. |
+| Protecting tests | `tests/openai-custom-favorites.test.js` (Custom favorites per URL); `tests/openai-preset-utils.test.js` (favorites store). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/openrouter-picker-touch.e2e.js`, `tests/sillybunny-connections-layout.e2e.js`. |
+| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Saved `model_favorites` stay in the settings file. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -2029,19 +2044,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6e). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows, model defaults and the inline model picker
+### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows and model defaults
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `bindInlineSelectPickerSelect()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
-| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations, the model picker). |
+| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
+| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations). |
 | Divergence reason | The Logit Bias list keeps each row's entry object and the array its drag handler sorts, so Add must normalise the live state in place. The Moonshot default is a model that its select lists, and the Pollinations select lists its default until the catalogue loads. |
-| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `bindInlineSelectPickerSelect()`; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
-| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. An `opensInline()` guard keeps the inline model list from opening over a select that a select row adopted. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/openrouter-picker-touch.e2e.js` ("the hidden select of a row opens no second list…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
-| Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of nine Sampling and Connections surfaces; settings inventory; related e2e specs. |
-| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`, and the `opensInline()` guard; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6c). |
+| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
+| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
+| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/sillybunny-connections-layout.e2e.js`, `tests/sillybunny-backend-settings.e2e.js`. |
+| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions

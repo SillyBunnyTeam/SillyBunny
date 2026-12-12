@@ -285,7 +285,6 @@ describe('popover edges', () => {
         ['sillybunny-world-info-editor.css', '.sb-wi-property-popover'],
         ['sillybunny-conversation.css', '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-picker:not([hidden])'],
         ['sillybunny-tabs.css', '.sb-search-results'],
-        ['sillybunny-tabs.css', '.sb-inline-select-picker-menu'],
         ['sillybunny-color-picker.css', '.sb-color-picker-menu'],
     ])('%s: %s has no border under the ring', (file, selector) => {
         const css = read('public', 'css', file);

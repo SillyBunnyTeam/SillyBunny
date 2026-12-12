@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
@@ -282,11 +281,10 @@ test.describe('wide tablet', () => {
     });
 });
 
-// The inline model pickers (`.sb-model-id-picker-menu`, built by `public/scripts/openai.js`) are meant for selects that no row has
-// adopted. Every one of these selects sits in a select row (its native select is hidden and its row opens the shared picker), and
-// every picker button is hidden in the Connections panel, so an inline list must never open. These tables name each select of
-// `INLINE_SELECT_PICKER_CONTROLS` and `MODEL_ID_SEARCH_CONTROLS`, with the backend and the page that shows it.
-const INLINE_SELECTS = [
+// Every model and provider select of the Connections form and the Prompting page sits in a select row: its native select is hidden
+// and its row opens the shared picker. No list of another kind may open from one of them, and no `.sb-model-id-picker-menu` may
+// exist, so these tables name each select with the backend and the page that shows it.
+const PICKER_ROW_SELECTS = [
     { select: '#model_nanogpt_select', api: 'openai', source: 'nanogpt', tab: 'api' },
     { select: '#nanogpt_allowed_providers', api: 'openai', source: 'nanogpt', tab: 'api' },
     { select: '#nanogpt_ignored_providers', api: 'openai', source: 'nanogpt', tab: 'api' },
@@ -310,29 +308,15 @@ const MODEL_ID_CONTROLS = [
     { source: 'zai', input: '#zai_model_id', select: '#model_zai_select' },
     { source: 'linkapi', input: '#linkapi_model_id', select: '#model_linkapi_select' },
 ];
-// OpenAI has its own picker button, which `MODEL_ID_SEARCH_CONTROLS` does not list.
-const OPENAI_MODEL_CONTROL = { source: 'openai', input: '#openai_model_id', select: '#model_openai_select', toggle: '#model_openai_picker_toggle' };
-// The NanoGPT provider lists have a button of their own for the picker.
-const NANOGPT_PROVIDER_BUTTONS = { 'openai/nanogpt/api': ['#nanogpt_allowed_providers_picker', '#nanogpt_ignored_providers_picker'] };
+const OPENAI_MODEL_CONTROL = { source: 'openai', input: '#openai_model_id', select: '#model_openai_select' };
 
-const INLINE_PICKER_VARIANTS = [
+// A phone, a window at the 768px media-query edge, a tablet whose user agent makes the app mobile at a wide viewport, and a desktop.
+const PICKER_ROW_VARIANTS = [
     { name: 'a 390px phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
     { name: 'a 768px window', use: { viewport: { width: 768, height: 900 }, isMobile: false, hasTouch: false } },
     { name: 'a 1024px tablet', use: { viewport: { width: 1024, height: 800 }, isMobile: true, hasTouch: true, userAgent: GALAXY_TAB_USER_AGENT } },
     { name: 'a 1440px desktop', use: { viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false } },
 ];
-
-function listedSelects(listName) {
-    const source = readFileSync(new URL('../public/scripts/openai.js', import.meta.url), 'utf8');
-    const start = source.indexOf(`const ${listName} = [`);
-    const end = source.indexOf('\n];', start);
-    return [...source.slice(start, end).matchAll(/select: '(#[^']+)'/g)].map(match => match[1]);
-}
-
-test('the tables below name every select that openai.js lists for an inline picker', () => {
-    expect(listedSelects('INLINE_SELECT_PICKER_CONTROLS').sort()).toEqual(INLINE_SELECTS.map(control => control.select).sort());
-    expect(listedSelects('MODEL_ID_SEARCH_CONTROLS').sort()).toEqual(MODEL_ID_CONTROLS.map(control => control.select).sort());
-});
 
 async function showBackend(page, { api, source, tab }) {
     await page.evaluate(({ api, source }) => {
@@ -388,11 +372,11 @@ async function pokeNativeSelect(page, select) {
     await closeSharedPicker(page);
 }
 
-for (const { name, use } of INLINE_PICKER_VARIANTS) {
-    test.describe(`inline model pickers on ${name}`, () => {
+for (const { name, use } of PICKER_ROW_VARIANTS) {
+    test.describe(`model and provider selects on ${name}`, () => {
         test.use(use);
 
-        test('every select sits in a picker row, no picker button shows, and no inline list opens', async ({ page, baseURL }) => {
+        test('every select sits in a picker row that opens the shared picker, and no inline list exists', async ({ page, baseURL }) => {
             test.setTimeout(600000);
             await startApp(page, baseURL, settings => {
                 settings.main_api = 'openai';
@@ -401,14 +385,14 @@ for (const { name, use } of INLINE_PICKER_VARIANTS) {
             });
 
             const backends = [
-                ...new Map(INLINE_SELECTS.map(control => [`${control.api}/${control.source}/${control.tab}`, control])).values(),
+                ...new Map(PICKER_ROW_SELECTS.map(control => [`${control.api}/${control.source}/${control.tab}`, control])).values(),
                 ...[...MODEL_ID_CONTROLS, OPENAI_MODEL_CONTROL].map(control => ({ api: 'openai', source: control.source, tab: 'api' })),
             ];
 
             for (const backend of backends) {
                 await test.step(`${backend.api} ${backend.source} on ${backend.tab}`, async () => {
                     await showBackend(page, backend);
-                    for (const control of INLINE_SELECTS.filter(each => each.api === backend.api && each.source === backend.source && each.tab === backend.tab)) {
+                    for (const control of PICKER_ROW_SELECTS.filter(each => each.api === backend.api && each.source === backend.source && each.tab === backend.tab)) {
                         const select = page.locator(control.select);
                         await expect.soft(select, `${control.select} is the native select of a picker row`).toHaveClass(/\bds-select-row__native\b/);
                         await expect.soft(select).toHaveAttribute('aria-hidden', 'true');
@@ -422,11 +406,7 @@ for (const { name, use } of INLINE_PICKER_VARIANTS) {
                         await openRowAndCheck(page, select, use.hasTouch);
                     }
                     for (const control of [...MODEL_ID_CONTROLS, OPENAI_MODEL_CONTROL].filter(each => each.source === backend.source)) {
-                        const toggle = page.locator(control.toggle ?? `[data-sb-model-id-picker-source="${control.source}"]`);
                         await expect.soft(page.locator(control.input), `${control.input} is the model field of the form that shows`).toBeVisible();
-                        await expect.soft(toggle, `${control.source}: the picker button`).toHaveCount(1);
-                        await expect.soft(toggle, `${control.source}: the picker button is hidden`).toBeHidden();
-                        await expect.soft(toggle).toHaveCSS('display', 'none');
                         const select = page.locator(control.select);
                         await expect.soft(select, `${control.select} is the native select of a picker row`).toHaveClass(/\bds-select-row__native\b/);
                         await pokeNativeSelect(page, select);
@@ -434,11 +414,6 @@ for (const { name, use } of INLINE_PICKER_VARIANTS) {
                         await openRowAndCheck(page, select, use.hasTouch);
                         await page.locator(control.input).evaluate(input => { input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); });
                         await expectNoInlineMenu(page, `${control.input}: typing in the model field opens no inline list`);
-                    }
-                    // eslint-disable-next-line playwright/no-conditional-in-test -- Only the NanoGPT backend has these buttons.
-                    for (const button of NANOGPT_PROVIDER_BUTTONS[`${backend.api}/${backend.source}/${backend.tab}`] ?? []) {
-                        await expect.soft(page.locator(button), `${button} is hidden`).toBeHidden();
-                        await expect.soft(page.locator(button)).toHaveCSS('display', 'none');
                     }
                 });
             }

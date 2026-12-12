@@ -326,27 +326,7 @@ const MODEL_ID_SEARCH_CONTROLS = [
     { source: chat_completion_sources.LINKAPI, setting: 'linkapi_model', input: '#linkapi_model_id', select: '#model_linkapi_select', dynamicGroupId: 'linkapi_other_models', dynamicOnly: true },
 ];
 
-const INLINE_SELECT_PICKER_CONTROLS = [
-    { source: 'nanogpt-model', select: '#model_nanogpt_select', label: 'NanoGPT Model' },
-    // SillyBunny: capitalisation by DESIGN.md
-    { source: 'nanogpt-allowed-providers', select: '#nanogpt_allowed_providers', label: 'Allowed Providers', multiple: true },
-    { source: 'nanogpt-ignored-providers', select: '#nanogpt_ignored_providers', label: 'Ignored Providers', multiple: true },
-    { source: 'openrouter-model-chat', select: '#model_openrouter_select', label: 'OpenRouter Model' },
-    { source: 'openrouter-sort-models', select: '#openrouter_sort_models', label: 'OpenRouter Model Sorting' },
-    { source: 'openrouter-providers-chat', select: '#openrouter_providers_chat', label: 'OpenRouter Providers', multiple: true },
-    // SillyBunny: capitalisation by DESIGN.md
-    { source: 'openrouter-quantizations-chat', select: '#openrouter_quantizations_chat', label: 'OpenRouter Quantizations', multiple: true },
-    { source: 'openrouter-model-text', select: '#openrouter_model', label: 'OpenRouter Model' },
-    { source: 'openrouter-middleout', select: '#openrouter_middleout', label: 'OpenRouter Middle-Out Transform' },
-    { source: 'openrouter-providers-text', select: '#openrouter_providers_text', label: 'OpenRouter Providers', multiple: true },
-    { source: 'openrouter-quantizations-text', select: '#openrouter_quantizations_text', label: 'OpenRouter Quantizations', multiple: true },
-];
-
-// SillyBunny: touch browsers can open Select2 search as a keyboard-only field.
-// Keep mobile OpenRouter/API selects backed by native values while rendering an inline list.
 const modelIdSearchControlState = new Map();
-let modelSelectPickerDocumentListenerBound = false;
-let inlineSelectPickerObserverBound = false;
 
 const character_names_behavior = {
     NONE: -1,
@@ -2591,426 +2571,8 @@ function getPromptManagerSelect2DropdownParent() {
     return promptManagerPopup.length ? promptManagerPopup : getApiSelect2DropdownParent();
 }
 
-function closeModelSelectPickerMenus(exceptMenu = null) {
-    document.querySelectorAll('.sb-model-id-picker-menu').forEach(menu => {
-        if (menu !== exceptMenu) {
-            menu.hidden = true;
-            if (menu.id) document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)?.setAttribute('aria-expanded', 'false');
-        }
-    });
-}
-
-function bindModelSelectPickerDocumentListener() {
-    if (modelSelectPickerDocumentListenerBound) {
-        return;
-    }
-
-    document.addEventListener('click', event => {
-        if (event.target instanceof Element && event.target.closest('.sb-model-id-search-row, .sb-model-id-picker-menu, .sb-inline-select-picker-control')) {
-            return;
-        }
-
-        closeModelSelectPickerMenus();
-    });
-
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.querySelector('.sb-model-id-picker-menu:not([hidden])')) {
-            // Close nested pickers before the enclosing API panel handles Escape.
-            event.preventDefault();
-            event.stopPropagation();
-            closeModelSelectPickerMenus();
-        }
-    }, true);
-
-    modelSelectPickerDocumentListenerBound = true;
-}
-
-function getModelSelectPickerOptionEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && !option.disabled) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && !child.disabled) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value });
-        }
-    }
-
-    return entries.filter(entry => entry.value);
-}
-
-function clampScrollValue(value, min, max) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function getLayoutViewportScrollAnchor() {
-    const scrollingElement = document.scrollingElement;
-
-    return {
-        left: Math.max(0, Math.round(window.scrollX || scrollingElement?.scrollLeft || 0)),
-        top: Math.max(0, Math.round(window.scrollY || scrollingElement?.scrollTop || 0)),
-    };
-}
-
-function restoreLayoutViewportScroll(anchor) {
-    if (!anchor) {
-        return;
-    }
-
-    const scrollingElement = document.scrollingElement;
-    if (scrollingElement instanceof Element) {
-        scrollingElement.scrollLeft = anchor.left;
-        scrollingElement.scrollTop = anchor.top;
-    }
-
-    if (window.scrollX !== anchor.left || window.scrollY !== anchor.top) {
-        window.scrollTo(anchor.left, anchor.top);
-    }
-}
-
-function scrollElementIntoNearestPanelScroller(element, { block = 'nearest' } = {}) {
-    if (!(element instanceof HTMLElement)) {
-        return;
-    }
-
-    const anchor = getLayoutViewportScrollAnchor();
-    const scroller = element.closest('.sb-model-id-picker-menu, .sb-shell-panel-scroller, .scrollableInner, .scrollableInnerFull');
-
-    if (!(scroller instanceof HTMLElement) || scroller.clientHeight <= 0) {
-        element.scrollIntoView({ block, inline: 'nearest' });
-        restoreLayoutViewportScroll(anchor);
-        requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-        return;
-    }
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const elementRect = element.getBoundingClientRect();
-    const topOverflow = elementRect.top - scrollerRect.top;
-    const bottomOverflow = elementRect.bottom - scrollerRect.bottom;
-    let delta = 0;
-
-    if (block === 'center') {
-        delta = topOverflow - ((scrollerRect.height - elementRect.height) / 2);
-    } else if (block === 'start') {
-        delta = topOverflow;
-    } else if (block === 'end') {
-        delta = bottomOverflow;
-    } else if (topOverflow < 0) {
-        delta = topOverflow;
-    } else if (bottomOverflow > 0) {
-        delta = bottomOverflow;
-    }
-
-    if (Math.abs(delta) > 1) {
-        scroller.scrollTop = clampScrollValue(scroller.scrollTop + delta, 0, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
-    }
-
-    restoreLayoutViewportScroll(anchor);
-    requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-}
-
-function openInlineModelSelectPicker(select, { input = null, source = select.id } = {}) {
-    const row = input instanceof HTMLInputElement && input.parentElement instanceof HTMLElement ? input.parentElement : null;
-    const menuParent = row?.parentElement;
-
-    if (!row || !menuParent) {
-        return false;
-    }
-
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.className = 'sb-model-id-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        row.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getModelSelectPickerOptionEntries(select);
-    const currentValue = select.value || input.value || '';
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    // SillyBunny: capitalisation by DESIGN.md
-    menu.setAttribute('aria-label', t`Available Models`);
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No models available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option';
-        button.textContent = entry.text;
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(entry.value === currentValue));
-        button.addEventListener('click', () => {
-            select.value = entry.value;
-            input.value = entry.value;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-            closeModelSelectPickerMenus();
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
-function getInlineSelectPickerEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && (!option.disabled || (select.multiple && option.selected))) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value, element: option });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && (!child.disabled || (select.multiple && child.selected))) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value, element: child });
-        }
-    }
-
-    return entries;
-}
-
-function getInlineSelectPickerSelectedValues(select) {
-    return new Set(Array.from(select.selectedOptions).map(option => option.value));
-}
-
-function dispatchInlineSelectPickerChange(select) {
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    select.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-function toggleInlineSelectPickerOption(select, value) {
-    if (select.multiple) {
-        for (const option of select.options) {
-            if (option.value === value) {
-                if (!option.disabled || option.selected) {
-                    option.selected = !option.selected;
-                    // SillyBunny: match desktop OpenRouter routing priority, newest selection last.
-                    if (option.selected && select.classList.contains('openrouter_providers')) select.append(option);
-                }
-                break;
-            }
-        }
-    } else {
-        select.value = value;
-    }
-
-    dispatchInlineSelectPickerChange(select);
-}
-
-function openInlineSelectPicker(select, { source = select.id, label = select.id, multiple = select.multiple, forceOpen = false } = {}) {
-    if (!(select instanceof HTMLSelectElement) || !(select.parentElement instanceof HTMLElement) || select.disabled) {
-        return false;
-    }
-
-    const menuParent = select.parentElement;
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.id = `${select.id}_menu`;
-        menu.className = 'sb-model-id-picker-menu sb-inline-select-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        if (multiple) {
-            menu.setAttribute('aria-multiselectable', 'true');
-        }
-        select.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getInlineSelectPickerEntries(select);
-    const selectedValues = getInlineSelectPickerSelectedValues(select);
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    menu.setAttribute('aria-label', label);
-    menu.toggleAttribute('data-sb-inline-select-multiple', Boolean(multiple));
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No options available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        const selected = selectedValues.has(entry.value);
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option sb-inline-select-picker-option';
-        button.textContent = entry.text;
-        if (select.id === 'model_nanogpt_select') {
-            const template = getNanoGptModelTemplate({ id: entry.value, text: entry.text, element: entry.element });
-            if (typeof template !== 'string') button.replaceChildren(template[0]);
-        }
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(selected));
-        if (multiple) {
-            button.setAttribute('aria-pressed', String(selected));
-        }
-        button.addEventListener('click', () => {
-            toggleInlineSelectPickerOption(select, entry.value);
-            if (multiple) {
-                openInlineSelectPicker(select, { source, label, multiple, forceOpen: true });
-            } else {
-                closeModelSelectPickerMenus();
-            }
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = forceOpen || menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-    document.getElementById(`${select.id}_picker`)?.setAttribute('aria-expanded', String(willOpen));
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
 function shouldUseInlineModelSelectPicker() {
     return isMobile() || window.matchMedia('(max-width: 768px)').matches;
-}
-
-function bindInlineSelectPickerSelect(select, control) {
-    if (!(select instanceof HTMLSelectElement) || select.dataset.sbInlineSelectPickerBound === 'true') {
-        return;
-    }
-
-    select.dataset.sbInlineSelectPickerBound = 'true';
-    select.classList.add('sb-inline-select-picker-control');
-
-    // SillyBunny: repaint an open provider menu after async updates without saving settings.
-    if (select.classList.contains('openrouter_providers') || ['nanogpt_allowed_providers', 'nanogpt_ignored_providers'].includes(select.id)) {
-        $(select).on('change.select2', () => {
-            const menu = document.getElementById(`${select.id}_menu`);
-            if (shouldUseInlineModelSelectPicker() && menu && !menu.hidden) {
-                openInlineSelectPicker(select, { ...control, forceOpen: true });
-            }
-        });
-    }
-
-    // SillyBunny: a select that a select row adopted is hidden and opens the row's shared picker from its trigger; this list
-    // would open over the row as a narrow popover, with "No options available" four lines high at 390px.
-    const opensInline = () => shouldUseInlineModelSelectPicker() && !select.classList.contains('ds-select-row__native');
-
-    const openPicker = event => {
-        if (!opensInline()) {
-            return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-        openInlineSelectPicker(select, control);
-    };
-
-    // SillyBunny: a touch or pen pan starts with the same pointerdown as a tap, so every pointer
-    // except the mouse waits for a clean pointerup before the picker opens.
-    let tapStart = null;
-    select.addEventListener('pointerdown', event => {
-        tapStart = null;
-        if (!opensInline()) return;
-        if (event.pointerType === 'mouse') {
-            openPicker(event);
-            return;
-        }
-        event.preventDefault();
-        if (event.isPrimary) tapStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    });
-    select.addEventListener('pointermove', event => {
-        if (tapStart?.id === event.pointerId && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
-            tapStart = null;
-        }
-    });
-    select.addEventListener('pointercancel', () => { tapStart = null; });
-    select.addEventListener('pointerup', event => {
-        const isTap = tapStart?.id === event.pointerId;
-        tapStart = null;
-        if (isTap) openPicker(event);
-    });
-    // Native multiple selects can toggle an option on touchend despite canceled pointer events.
-    select.addEventListener('touchend', event => {
-        if (opensInline()) event.preventDefault();
-    }, { passive: false });
-    document.getElementById(`${select.id}_picker`)?.addEventListener('click', openPicker);
-    select.addEventListener('click', event => {
-        if (opensInline()) event.preventDefault();
-    });
-    select.addEventListener('keydown', event => {
-        if (!opensInline() || ![' ', 'Enter', 'ArrowDown'].includes(event.key)) {
-            return;
-        }
-
-        openPicker(event);
-    });
-}
-
-function bindInlineSelectPickerControl(control) {
-    document.querySelectorAll(control.select).forEach(select => bindInlineSelectPickerSelect(select, control));
-}
-
-function bindInlineSelectPickerControls() {
-    INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-
-    if (!inlineSelectPickerObserverBound && document.body instanceof HTMLElement) {
-        const observer = new MutationObserver(() => {
-            INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        inlineSelectPickerObserverBound = true;
-    }
 }
 
 function setModelIdPickerTouchTarget(button) {
@@ -3024,70 +2586,8 @@ function setModelIdPickerTouchTarget(button) {
     button.style.setProperty('padding', '0', 'important');
 }
 
-function openModelSelectPicker(select, options = {}) {
-    if (!(select instanceof HTMLSelectElement) || select.disabled) {
-        return;
-    }
-
-    scrollElementIntoNearestPanelScroller(select);
-
-    if (shouldUseInlineModelSelectPicker() && openInlineModelSelectPicker(select, options)) {
-        return;
-    }
-
-    if (select.classList.contains('select2-hidden-accessible') && typeof $ === 'function') {
-        try {
-            $(select).select2('open');
-            return;
-        } catch {
-            // Fall back to the native picker below when Select2 is not ready.
-        }
-    }
-
-    select.focus({ preventScroll: true });
-
-    if (typeof select.showPicker === 'function') {
-        try {
-            select.showPicker();
-        } catch {
-            select.focus({ preventScroll: true });
-        }
-    }
-}
-
-function ensureOpenAIModelPickerButton() {
-    const input = document.querySelector('#openai_model_id');
-    const select = document.querySelector('#model_openai_select');
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector('#model_openai_picker_toggle');
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.id = 'model_openai_picker_toggle';
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelSelectPicker(select, { input, source: chat_completion_sources.OPENAI }));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    // SillyBunny: capitalisation by DESIGN.md
-    button.title = t`Open Model List`;
-    button.setAttribute('aria-label', t`Open Model List`);
-    button.disabled = select.disabled || select.options.length === 0;
-    setModelIdPickerTouchTarget(button);
-}
-
 function initOpenAIModelSearch() {
     const $modelSelect = $('#model_openai_select');
-    ensureOpenAIModelPickerButton();
 
     if (shouldUseInlineModelSelectPicker() || $modelSelect.length === 0) {
         return;
@@ -3627,55 +3127,7 @@ function ensureModelIdSearchFavoriteButton(control) {
     button.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i>';
     button.addEventListener('click', () => toggleModelIdSearchFavorite(control));
 
-    const pickerButton = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (pickerButton instanceof HTMLButtonElement) {
-        pickerButton.insertAdjacentElement('afterend', button);
-    } else {
-        input.insertAdjacentElement('afterend', button);
-    }
-    setModelIdPickerTouchTarget(button);
-}
-
-function openModelIdSearchSelect(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    getModelIdSearchState(control.source).query = '';
-    rebuildModelIdSearchControl(control);
-    openModelSelectPicker(select, { input, source: control.source });
-}
-
-function ensureModelIdSearchPickerButton(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.dataset.sbModelIdPickerSource = control.source;
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelIdSearchSelect(control));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    // SillyBunny: capitalisation by DESIGN.md
-    button.title = t`Open Model List`;
-    button.setAttribute('aria-label', t`Open Model List`);
-    button.disabled = select.disabled || select.options.length === 0;
+    input.insertAdjacentElement('afterend', button);
     setModelIdPickerTouchTarget(button);
 }
 
@@ -3688,7 +3140,6 @@ function initModelIdSearchControl(control) {
     }
 
     getModelIdSearchStaticEntries(control);
-    ensureModelIdSearchPickerButton(control);
     ensureModelIdSearchFavoriteButton(control);
 
     if (input.dataset.sbModelIdSearchBound !== 'true') {
@@ -3777,14 +3228,12 @@ function scheduleOpenAIUiRefresh() {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
         updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
     });
 
     window.setTimeout(() => {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
         updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
     }, 200);
 }
 
@@ -7008,7 +6457,6 @@ function updateNanoGptProviderControls() {
             }
         }
         $(select).val(providers).trigger('change.select2');
-        $(`#${key}_picker`).text(Array.from(select.selectedOptions, option => option.text).join(', ') || t`Select providers`);
     }
     $('#nanogpt_payg_override').prop('checked', oai_settings.nanogpt_payg_override === true);
     $('#nanogpt_service_tier').val(oai_settings.nanogpt_service_tier);
@@ -11619,7 +11067,6 @@ export function initOpenAI() {
 
     groupOpenAISettingsIntoDrawers();
     cacheOpenAIStaticModelGroups();
-    bindInlineSelectPickerControls();
     rebuildOpenAIModelSelect();
     initModelIdSearchControls();
     updateAdvancedFormattingVisibility();

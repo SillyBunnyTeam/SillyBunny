@@ -76,8 +76,8 @@
         "public/css/sillybunny-mobile-shell.css": {
             "radius-literal": 1,
             "shadow-literal": 2,
-            "important": 293,
-            "spacing-off-scale": 55,
+            "important": 292,
+            "spacing-off-scale": 54,
             "spacing-off-scale-fallback": 3
         },
         "public/css/sillybunny-paper-theme.css": {
@@ -104,11 +104,11 @@
         },
         "public/css/sillybunny-tabs.css": {
             "radius-literal": 9,
-            "shadow-literal": 7,
+            "shadow-literal": 6,
             "duration-literal": 1,
-            "important": 249,
+            "important": 247,
             "focus-outline": 1,
-            "spacing-off-scale": 122,
+            "spacing-off-scale": 115,
             "spacing-off-scale-fallback": 2
         },
         "public/css/sillybunny-tag-manager.css": {

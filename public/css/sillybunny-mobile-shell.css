@@ -546,10 +546,6 @@ html.sb-ios-keyboard-inset-active #sb-settings-page .sb-shell-panel-scroller {
         --sb-home-toggle-min-width-base: 34px;
     }
 
-    .sb-mobile-only-setting {
-        display: flex;
-    }
-
     #sb-topbar-primary .sb-topbar-group {
         flex-wrap: nowrap !important;
         align-items: center !important;
@@ -969,29 +965,6 @@ html.sb-ios-keyboard-inset-active #sb-settings-page .sb-shell-panel-scroller {
         flex-wrap: nowrap;
         align-items: center;
         min-width: max-content;
-    }
-
-    .sb-model-id-picker-menu {
-        max-height: min(320px, 48dvh);
-    }
-
-    .sb-model-id-picker-menu[hidden] {
-        display: none !important;
-    }
-
-    #nanogpt_form :is(#nanogpt_allowed_providers, #nanogpt_ignored_providers) {
-        display: none;
-    }
-
-    #nanogpt_form .sb-nanogpt-provider-picker {
-        display: block;
-        width: 100%;
-        min-height: var(--sb-field-min-height);
-        height: auto;
-        padding: 8px var(--sb-field-padding-x);
-        text-align: left;
-        white-space: normal;
-        overflow-wrap: anywhere;
     }
 
 }

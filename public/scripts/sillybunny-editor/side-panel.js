@@ -1171,7 +1171,7 @@ function hasHigherPriorityEscapeSurface(event) {
         return true;
     }
 
-    const openOverlay = [...document.querySelectorAll('[role="menu"], [role="listbox"], .sb-picker, .sb-picker-sheet, .sb-action-popover, .sb-action-sheet, .sb-model-id-picker-menu')]
+    const openOverlay = [...document.querySelectorAll('[role="menu"], [role="listbox"], .sb-picker, .sb-picker-sheet, .sb-action-popover, .sb-action-sheet')]
         .find(isVisibleSurface);
     return Boolean(openOverlay);
 }

@@ -224,13 +224,6 @@ test('model ID adapters preserve the exact input parent for upstream rebuilds', 
         });
     });
     expect(failures).toEqual([]);
-    await page.evaluate(() => {
-        const button = document.createElement('button');
-        button.dataset.sbModelIdPickerSource = 'openai';
-        document.getElementById('openai_model_id').after(button);
-    });
-    await expect(page.locator('[data-sb-model-id-picker-source="openai"]')).toBeHidden();
-    await expect(page.locator('#nanogpt_allowed_providers_picker')).toBeHidden();
 });
 
 test('upstream drawers become accessible expander rows and Additional Parameters ends the provider group', async ({ page }) => {
