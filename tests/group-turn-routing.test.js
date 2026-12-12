@@ -2,7 +2,7 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest test.each tables are not Playwright tests. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-import { createGroupTurnRouting } from '../public/scripts/group-turn-routing.js';
+import { createGroupSpeakerSelection, createGroupTurnRouting } from '../public/scripts/group-turn-routing.js';
 import { createGroupChatsRuntime } from './util/group-chats-sandbox.js';
 
 const members = new Map([['alice.png', 0], ['bob.png', 1], ['carol.png', 2]]);
@@ -57,6 +57,109 @@ function startPlannedTurn(routing) {
 }
 
 const twoSpeakers = () => ({ avatars: ['alice.png', 'bob.png'], isCurrent: () => true });
+
+describe('group speaker selection', () => {
+    const characterIds = new Map([['alice.png', 0], ['bob.png', 1], ['carol.png', 2]]);
+    const openGroup = { members: ['alice.png', 'bob.png', 'carol.png', 'ghost.png'], disabled_members: ['carol.png'] };
+
+    /** A selection over `openGroup`; `changes` logs every avatar that `onChange` receives. */
+    function createSelection(overrides = {}) {
+        const changes = [];
+        const selection = createGroupSpeakerSelection({
+            getEnabledMembers: group => group?.members.filter(member => !group.disabled_members.includes(member)) ?? [],
+            getCharacterId: avatar => characterIds.get(avatar) ?? -1,
+            onChange: avatar => changes.push(avatar),
+            ...overrides,
+        });
+        return { selection, changes };
+    }
+
+    test('starts with no pick', () => {
+        expect(createSelection().selection.getAvatar()).toBe('');
+    });
+
+    test('change stores the pick and reports it once, and ignores the same pick again', () => {
+        const { selection, changes } = createSelection();
+
+        selection.change('alice.png');
+        selection.change('alice.png');
+        selection.change('');
+
+        expect(changes).toEqual(['alice.png', '']);
+        expect(selection.getAvatar()).toBe('');
+    });
+
+    test('the pick is already stored when the change is reported, so a listener can pick again', () => {
+        const seen = [];
+        const { selection } = createSelection({
+            onChange: avatar => {
+                seen.push([avatar, selection.getAvatar()]);
+                if (avatar === '') selection.change('bob.png');
+            },
+        });
+        selection.change('alice.png');
+
+        selection.change('');
+
+        expect(seen).toEqual([['alice.png', 'alice.png'], ['', ''], ['bob.png', 'bob.png']]);
+        expect(selection.getAvatar()).toBe('bob.png');
+    });
+
+    test('set applies the pick of an enabled member who has a character', () => {
+        const { selection, changes } = createSelection();
+
+        expect(selection.set('bob.png', openGroup)).toBe(true);
+
+        expect(selection.getAvatar()).toBe('bob.png');
+        expect(changes).toEqual(['bob.png']);
+    });
+
+    test.each([
+        ['an avatar that is not a string', 7, openGroup],
+        ['a muted member', 'carol.png', openGroup],
+        ['an avatar from outside the group', 'dave.png', openGroup],
+        ['a member whose character is gone', 'ghost.png', openGroup],
+        ['any avatar when no group is open', 'alice.png', null],
+    ])('set refuses %s and keeps the pick', (_name, avatar, group) => {
+        const { selection, changes } = createSelection();
+        selection.change('alice.png');
+
+        expect(selection.set(avatar, group)).toBe(false);
+
+        expect(selection.getAvatar()).toBe('alice.png');
+        expect(changes).toEqual(['alice.png']);
+    });
+
+    test('set clears the pick with an empty string, whatever group is open', () => {
+        const { selection, changes } = createSelection();
+        selection.change('alice.png');
+
+        expect(selection.set('', null)).toBe(true);
+
+        expect(selection.getAvatar()).toBe('');
+        expect(changes).toEqual(['alice.png', '']);
+    });
+
+    test('getChid gives -1 without a pick and the character id of an enabled pick', () => {
+        const { selection, changes } = createSelection();
+        expect(selection.getChid(openGroup)).toBe(-1);
+
+        selection.change('bob.png');
+
+        expect(selection.getChid(openGroup)).toBe(1);
+        expect(changes).toEqual(['bob.png']);
+    });
+
+    test('getChid drops a pick of a member who is no longer enabled', () => {
+        const { selection, changes } = createSelection();
+        selection.change('carol.png');
+
+        expect(selection.getChid(openGroup)).toBe(-1);
+
+        expect(selection.getAvatar()).toBe('');
+        expect(changes).toEqual(['carol.png', '']);
+    });
+});
 
 describe('group turn routing leases', () => {
     test('offers version 1 of the contract as one frozen object', () => {

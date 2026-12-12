@@ -9,7 +9,7 @@ const themes = themeFiles.map(file => JSON.parse(readFileSync(new URL(file, them
 
 /** DESIGN.md Contrast Rule: body text, and heading text at the sizes the app renders it, needs 4.5:1. */
 const TEXT_CONTRAST = 4.5;
-/** The surface tone switches to light above this relative luminance of the blur tint (power-user.js applyLandingContrastPalette). */
+/** The surface tone switches to light above this relative luminance of the blur tint (`computeSurfaceTone()` in sillybunny-theme-css.js). */
 const LIGHT_SURFACE_LUMINANCE = 0.36;
 
 function parseColor(value) {
