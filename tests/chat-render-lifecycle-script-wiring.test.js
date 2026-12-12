@@ -220,6 +220,29 @@ describe('chat render lifecycle script wiring', () => {
         expect(runtime.mocks['scripts/tags.js'].applyCharacterTagsToMessageDivs).toHaveBeenCalledWith({ mesIds: [2, 3, 4, 5] });
     });
 
+    test.each([true, false])('the Show More button stands in an article of its own, so the transcript feed owns articles only, and it leaves with its article (rollout=%s)', async (rolloutEnabled) => {
+        const runtime = await createRenderRuntime({ rolloutEnabled, chatTruncation: 3 });
+        runtime.state.power_user.aggressive_dom_unload = true;
+        runtime.state.power_user.aggressive_dom_window_size = 3;
+        for (let i = 0; i < 9; i++) {
+            runtime.script.chat.push({ name: 'Bunny', is_user: false, is_system: false, mes: `Msg ${i}`, extra: {} });
+        }
+        await runtime.script.printMessages();
+
+        const older = document.getElementById('show_more_messages');
+        expect(older.parentElement.parentElement.id).toBe('chat');
+        expect(older.parentElement.getAttribute('role')).toBe('article');
+        // Every child of the feed is a message or an article that holds a history button.
+        const strays = [...document.getElementById('chat').children].filter(child => !child.classList.contains('mes') && child.getAttribute('role') !== 'article');
+        expect(strays).toEqual([]);
+
+        for (let step = 0; step < 6 && document.getElementById('show_more_messages'); step++) {
+            await runtime.script.showMoreMessages();
+        }
+        expect(document.getElementById('show_more_messages')).toBeNull();
+        expect(document.querySelectorAll('#chat > .sb-history-window-control')).toHaveLength(0);
+    });
+
     test.each([true, false])('showMoreMessages and showNewerMessages page history windows and emit MORE_MESSAGES_LOADED (rollout=%s)', async (rolloutEnabled) => {
         const runtime = await createRenderRuntime({ rolloutEnabled, chatTruncation: 3 });
         runtime.state.power_user.aggressive_dom_unload = true;

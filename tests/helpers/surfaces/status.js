@@ -145,7 +145,7 @@ const COMPONENTS = {
  * the page is `createStatusPage` (`shared`), own markup with its classes (`adapted`), own markup (`own`) or absent (`none`).
  * `upstreamMarkup` marks an A surface whose markup is upstream's.
  */
-function status({ id, title, root, open, close, states, needs = [], sources, owner = 'A', masks, primaryFlow, backends, component, ready, readyBeforeOpen, overlay, viewports, upstreamMarkup }) {
+function status({ id, title, root, open, close, states, needs = [], sources, owner = 'A', masks, primaryFlow, backends, component, ready, readyBeforeOpen, keyboardRoot, overlay, viewports, upstreamMarkup }) {
     if (!(component in COMPONENTS)) {
         throw new Error(`status.${id}: component must be one of ${Object.keys(COMPONENTS).join(', ')}.`);
     }
@@ -157,6 +157,7 @@ function status({ id, title, root, open, close, states, needs = [], sources, own
         root,
         ...(ready && { ready }),
         ...(readyBeforeOpen && { readyBeforeOpen }),
+        ...(keyboardRoot && { keyboardRoot }),
         open,
         ...(close && { close }),
         ...(states && { states }),
@@ -990,6 +991,8 @@ const settingsSearchNoMatch = status({
     component: 'shared',
     overlay: true,
     root: '#sb-universal-search-results .sb-search-empty .sb-status-page',
+    // The focus is in the search field, which sits beside the results page: the keyboard acts on the whole search.
+    keyboardRoot: '#sb-universal-search',
     async open(page) {
         await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
         await page.locator('#sb-universal-search input').fill('no-such-setting-982734');

@@ -612,7 +612,7 @@ export function createChatActionsSearchController({
         if (typeof redisplayChat === 'function' && chatLength > 0) {
             const fallbackStartIndex = Math.max(0, Math.min(messageId, chatLength - 1));
             if (!getChatMessageElement(fallbackStartIndex)) {
-                getChatScrollElement()?.querySelectorAll('.mes, #show_more_messages, #show_newer_messages').forEach(element => element.remove());
+                getChatScrollElement()?.querySelectorAll('.mes, .sb-history-window-control, #show_more_messages, #show_newer_messages').forEach(element => element.remove());
             }
 
             await redisplayChat({ startIndex: fallbackStartIndex, fade: false });
