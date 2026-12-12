@@ -1883,15 +1883,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js`; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
+| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js` [`normalizePersonaAppendixSelections()`, note getters]; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
 | Area | Settings, persona state, presets, and prompt context. |
 | Divergence reason | SillyBunny adds shell settings, scoped persona behaviour, preset synchronisation, and character and group Author's Notes, and keeps upstream persisted formats. |
 | Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-tabs/persona-picker.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
-| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. `personas.js` exports `getPersonaActiveAppendixIds()` and `getPersonaAppendixList()` under `SillyBunny:` markers. |
-| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/persona-management-ui.test.js` (bubble and picker notes); `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
-| Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `persona-management-ui.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). |
-| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. |
-| Last reviewed | 2026-12-12, refactor/tabs-cookies-and-persona-picker (notes read through personas.js). |
+| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. `personas.js` exports `getPersonaActiveAppendixIds()`, `getPersonaAppendixList()` and `normalizePersonaAppendixSelections()` under `SillyBunny:` markers; the last keeps a plain-list selection as the `__default__` scope and saves it, and Conversation Mode calls it too. |
+| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/persona-management-ui.test.js` (bubble and picker notes); `tests/unit/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `persona-management-ui.e2e.js`, `persona-picker-dismiss.e2e.js`, `foundation/conversation-mode.e2e.js`, `e2e-related --run`. |
+| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. Un-export `normalizePersonaAppendixSelections()` and restore the copy in `sillybunny-conversation/personas.js` that migrates a plain list. |
+| Last reviewed | 2026-12-12, fix/persona-note-selection-migration (selection normaliser). |
 | Owner | Settings and conversation integrator. |
 
 ### Content/default management and server initialization

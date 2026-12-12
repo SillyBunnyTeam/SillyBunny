@@ -29,7 +29,16 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
     event_types: { PERSONA_UPDATED: 'persona-updated' },
 }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
-await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'active.png' }));
+// A double of the shared converter that keeps only what these tests rely on: a plain list becomes the default scope.
+await jest.unstable_mockModule('../public/scripts/personas.js', () => ({
+    user_avatar: 'active.png',
+    normalizePersonaAppendixSelections: descriptor => {
+        if (Array.isArray(descriptor?.activeAppendices)) {
+            descriptor.activeAppendices = { __default__: [...descriptor.activeAppendices] };
+        }
+        return descriptor?.activeAppendices ?? {};
+    },
+}));
 await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({ power_user: powerUser }));
 // The conversations of the test: the persona and the group decide which one a call means.
 const conversationRecords = new Map();

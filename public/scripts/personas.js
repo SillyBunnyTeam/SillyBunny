@@ -199,28 +199,39 @@ function getPersonaAppendixScopeKey() {
     return String(selected_group || characters[Number(this_chid)]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
 }
 
-function normalizePersonaAppendixSelections(descriptor) {
+// SillyBunny: an older build stored the note selections as a plain list that applied to every chat. A reader
+// that replaces it with an empty object loses it for good, so it stays as the default scope. Every mode
+// that reads the selections goes through this function.
+/**
+ * Replaces the stored note selections of a persona with a clean object of scope key to note ids.
+ * @param {object} descriptor Persona descriptor
+ * @returns {Record<string, string[]>} The selections now stored on the descriptor
+ */
+export function normalizePersonaAppendixSelections(descriptor) {
     if (!descriptor || typeof descriptor !== 'object') {
         return {};
     }
 
     const source = descriptor[PERSONA_APPENDICES_SELECTIONS_KEY];
+    const isScoped = Boolean(source) && typeof source === 'object' && !Array.isArray(source);
+    const scopes = Array.isArray(source) ? { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: source } : (isScoped ? source : {});
     const normalized = {};
 
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-        for (const [scopeKey, activeIds] of Object.entries(source)) {
-            if (!Array.isArray(activeIds)) {
-                continue;
-            }
-
-            const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-            normalized[cleanScopeKey] = activeIds
-                .map(String)
-                .filter((id, index, array) => id && array.indexOf(id) === index);
+    for (const [scopeKey, activeIds] of Object.entries(scopes)) {
+        if (!Array.isArray(activeIds)) {
+            continue;
         }
+
+        const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
+        normalized[cleanScopeKey] = activeIds
+            .map(String)
+            .filter((id, index, array) => id && array.indexOf(id) === index);
     }
 
     descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = normalized;
+    if (typeof source !== 'undefined' && !isScoped) {
+        saveSettingsDebounced();
+    }
     return normalized;
 }
 

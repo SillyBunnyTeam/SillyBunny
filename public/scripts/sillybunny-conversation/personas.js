@@ -1,12 +1,11 @@
 import { name1, saveSettingsDebounced } from '../../script.js';
 import { event_types, eventSource } from '../events.js';
 import { extension_settings } from '../extensions.js';
-import { user_avatar } from '../personas.js';
+import { normalizePersonaAppendixSelections, user_avatar } from '../personas.js';
 import { power_user } from '../power-user.js';
 import {
     AVAILABILITY_COPY,
     PERSONA_APPENDICES_DEFAULT_SCOPE_KEY,
-    PERSONA_APPENDICES_SELECTIONS_KEY,
     USER_STATUS_OPTIONS,
     USER_STATUS_STORAGE_KEY,
 } from './constants.js';
@@ -92,24 +91,6 @@ function getLegacyConversationPersonaAppendixScopeKeys({ avatar = getCurrentChar
     return [record?.legacyKey, targetGroupId ? `group:${targetGroupId}:${avatar}` : avatar].filter(Boolean);
 }
 
-function normalizeConversationPersonaAppendixSelections(descriptor) {
-    const source = descriptor?.[PERSONA_APPENDICES_SELECTIONS_KEY];
-    if (Array.isArray(source)) {
-        const selections = { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: [...source] };
-        descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
-        return { selections, changed: true };
-    }
-    if (source && typeof source === 'object') {
-        return { selections: source, changed: false };
-    }
-
-    const selections = {};
-    if (descriptor) {
-        descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
-    }
-    return { selections, changed: Boolean(descriptor && typeof source !== 'undefined') };
-}
-
 export function getConversationPersonaAppendices(avatarId) {
     const descriptor = power_user?.persona_descriptions?.[avatarId];
     if (!descriptor || !Array.isArray(descriptor.appendices)) {
@@ -131,10 +112,9 @@ export function getActiveConversationPersonaAppendixIds(avatarId, options = {}) 
     const descriptor = power_user?.persona_descriptions?.[avatarId];
     const appendices = getConversationPersonaAppendices(avatarId);
     const appendixIds = new Set(appendices.map(appendix => appendix.id));
-    const normalized = normalizeConversationPersonaAppendixSelections(descriptor);
-    const selections = normalized.selections;
+    const selections = normalizePersonaAppendixSelections(descriptor);
     const scopeKey = getConversationPersonaAppendixScopeKey(options);
-    let changed = normalized.changed;
+    let changed = false;
     if (!Object.prototype.hasOwnProperty.call(selections, scopeKey)) {
         const legacyScopeKey = getLegacyConversationPersonaAppendixScopeKeys(options).find(key => Object.prototype.hasOwnProperty.call(selections, key));
         const legacyIds = (legacyScopeKey ? selections[legacyScopeKey] : undefined) ?? selections[PERSONA_APPENDICES_DEFAULT_SCOPE_KEY];
@@ -183,9 +163,7 @@ export function setActiveConversationPersonaAppendixIds(avatarId, ids, options =
 
     const availableIds = new Set(getConversationPersonaAppendices(avatarId).map(appendix => appendix.id));
     const cleanIds = ids.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-    const selections = normalizeConversationPersonaAppendixSelections(descriptor).selections;
-    selections[getConversationPersonaAppendixScopeKey(options)] = cleanIds;
-    descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = selections;
+    normalizePersonaAppendixSelections(descriptor)[getConversationPersonaAppendixScopeKey(options)] = cleanIds;
 
     if (avatarId === user_avatar) {
         power_user.persona_description = composeConversationPersonaDescription(avatarId, options);
