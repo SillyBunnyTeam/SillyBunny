@@ -138,6 +138,9 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
 
 const advance = (ms) => jest.advanceTimersByTime(ms);
 
+/** One chunk of a stream on a phone layout, followed from the start to the end of the chunk. */
+const streamTick = (guard, { isFinal } = {}) => guard.streamProgress({ isImpersonate: false, reducesWork: false, isFinal })();
+
 /** Milliseconds from now until `isActive` turns false, found by stepping the fake clock. */
 const millisecondsWhile = (isActive, limit = 5000) => {
     let elapsed = 0;
@@ -219,7 +222,7 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
 
     test('a mark closes the streaming pin that was queued', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
 
         guard.inlineEditOpened();
         advance(2000);
@@ -401,13 +404,13 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
 
     test('a chat clear drops the settle of a queued final streaming pin', () => {
         const { guard, bottomWrites } = createHandlerHarness({ distanceFromBottom: 0 });
-        guard.streamTick({ isFinal: true });
+        streamTick(guard, { isFinal: true });
 
         guard.chatCleared();
         advance(FRAME_MS * 2);
         expect(bottomWrites).toHaveLength(0);
 
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
         expect(bottomWrites.map(write => write.behavior)).toEqual(['smooth']);
         advance(SEND_SETTLE_MS * 2);
@@ -602,7 +605,8 @@ describe('chat scroll guard: streaming pin on mobile', () => {
     test('the first tick pins at the next frame, with smooth scrolling', () => {
         const { guard, bottomWrites } = createHarness();
 
-        expect(guard.streamTick()).toBe(true);
+        streamTick(guard);
+        expect(frameRequests).toEqual([START_TIME]);
         expect(bottomWrites).toHaveLength(0);
 
         advance(FRAME_MS);
@@ -612,13 +616,14 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a tick inside 750 ms waits for a timer that fires 750 ms after the last pin and then asks for a frame', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
         const firstPinAt = bottomWrites[0].at;
         advance(20);
         frameRequests.length = 0;
 
-        expect(guard.streamTick()).toBe(false);
+        streamTick(guard);
+        expect(frameRequests).toEqual([]);
 
         advance(firstPinAt + STREAM_INTERVAL_MS - Date.now() - 1);
         expect(frameRequests).toEqual([]);
@@ -635,12 +640,15 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         { elapsed: STREAM_INTERVAL_MS, deferred: false },
     ])('a tick $elapsed ms after the last pin is deferred: $deferred', ({ elapsed, deferred }) => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
         const lastPinAt = bottomWrites[0].at;
         advance(elapsed - (Date.now() - lastPinAt));
+        frameRequests.length = 0;
 
-        expect(guard.streamTick()).toBe(!deferred);
+        streamTick(guard);
+
+        expect(frameRequests).toHaveLength(deferred ? 0 : 1);
 
         advance(FRAME_MS * 2);
         expect(bottomWrites).toHaveLength(2);
@@ -648,10 +656,10 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('two deferred ticks queue one pin', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
-        guard.streamTick();
-        guard.streamTick();
+        streamTick(guard);
+        streamTick(guard);
 
         advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
 
@@ -660,12 +668,12 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('the final tick drops the deferred pin, pins at the next frame with auto behavior and settles after 200 ms', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
-        guard.streamTick();
+        streamTick(guard);
         bottomWrites.length = 0;
 
-        guard.streamTick({ isFinal: true });
+        streamTick(guard, { isFinal: true });
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['auto']);
@@ -681,8 +689,8 @@ describe('chat scroll guard: streaming pin on mobile', () => {
     test('a final tick keeps its settle when an intermediate tick follows in the same frame', () => {
         const { guard, bottomWrites } = createHarness();
 
-        guard.streamTick({ isFinal: true });
-        guard.streamTick();
+        streamTick(guard, { isFinal: true });
+        streamTick(guard);
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['auto']);
@@ -692,12 +700,12 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('the settle of a final tick does not carry over to the next intermediate tick', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick({ isFinal: true });
+        streamTick(guard, { isFinal: true });
         advance(FRAME_MS + SEND_SETTLE_MS);
         advance(2000);
         bottomWrites.length = 0;
 
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['smooth']);
@@ -707,14 +715,16 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a deferred tick can be deferred after a final tick dropped the earlier timer', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
-        guard.streamTick();
-        guard.streamTick({ isFinal: true });
+        streamTick(guard);
+        streamTick(guard, { isFinal: true });
         advance(FRAME_MS * 2 + SEND_SETTLE_MS + 100);
         const writesBefore = bottomWrites.length;
+        frameRequests.length = 0;
 
-        expect(guard.streamTick()).toBe(false);
+        streamTick(guard);
+        expect(frameRequests).toEqual([]);
         advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
 
         expect(bottomWrites).toHaveLength(writesBefore + 1);
@@ -722,13 +732,15 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a deferred tick can be deferred again after its timer has fired', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
-        guard.streamTick();
+        streamTick(guard);
         advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
         expect(bottomWrites).toHaveLength(2);
+        frameRequests.length = 0;
 
-        expect(guard.streamTick()).toBe(false);
+        streamTick(guard);
+        expect(frameRequests).toEqual([]);
         advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
 
         expect(bottomWrites).toHaveLength(3);
@@ -737,8 +749,8 @@ describe('chat scroll guard: streaming pin on mobile', () => {
     test('an intermediate tick that a final tick overtakes in the same frame is pinned once, with auto behavior', () => {
         const { guard, bottomWrites } = createHarness();
 
-        guard.streamTick();
-        guard.streamTick({ isFinal: true });
+        streamTick(guard);
+        streamTick(guard, { isFinal: true });
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['auto']);
@@ -748,7 +760,7 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/126.0 Mobile Safari/537.36');
         const { guard, bottomWrites } = createHarness();
 
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['auto']);
@@ -756,7 +768,7 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a touch cancels the pending pin', () => {
         const { guard, bottomWrites, touch } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
 
         touch.start();
         advance(2000);
@@ -766,7 +778,7 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a chat clear cancels a queued pin frame, which would otherwise write near the bottom', () => {
         const { guard, bottomWrites } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
 
         guard.chatCleared();
         advance(FRAME_MS * 2);
@@ -776,9 +788,9 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('a touch cancels the deferred timer', () => {
         const { guard, bottomWrites, touch } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
         advance(FRAME_MS);
-        guard.streamTick();
+        streamTick(guard);
 
         touch.start();
         advance(2000);
@@ -788,21 +800,25 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 
     test('the frame drops the pin when the follow decision turned false in the meantime', () => {
         const { guard, bottomWrites, settings } = createHarness();
-        guard.streamTick();
+        streamTick(guard);
 
         settings.auto_scroll_chat_to_bottom = false;
         advance(FRAME_MS);
 
         expect(bottomWrites).toHaveLength(0);
         settings.auto_scroll_chat_to_bottom = true;
-        expect(guard.streamTick()).toBe(true);
+        frameRequests.length = 0;
+        streamTick(guard);
+        expect(frameRequests).toEqual([Date.now()]);
+        advance(FRAME_MS);
+        expect(bottomWrites).toHaveLength(1);
     });
 
-    test('does nothing on a desktop layout', () => {
+    test('never uses the stream pin on a desktop layout', () => {
         const { guard, bottomWrites } = createHarness({ mobile: false });
 
-        expect(guard.streamTick()).toBe(false);
-        expect(guard.streamTick({ isFinal: true })).toBe(false);
+        streamTick(guard);
+        streamTick(guard, { isFinal: true });
         advance(2000);
 
         expect(bottomWrites).toHaveLength(0);

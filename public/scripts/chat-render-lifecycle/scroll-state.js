@@ -19,6 +19,7 @@ const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LO
  * Creates the chat scroll guard: the runtime that decides how the chat follows new text on mobile.
  * The accessors are read at call time, not at creation, because the chat element and the device check can be unset
  * when the guard is created.
+ * `isManualScrollActive()` and `isViewLocked()` are read-only probes of the scroll state for tests. Production code asks the decision methods instead.
  * @param {object} options Options.
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
  * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
@@ -269,10 +270,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
-        if (!isMobileLayout()) {
-            return false;
-        }
-
         if (isFinal) {
             clearMobileStreamingBottomPinTimer();
             requestMobileStreamingBottomPinFrame({ isFinal: true });
@@ -553,7 +550,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         regenerateStarted: () => requestMobileChatBottomPin(),
         shouldFollowOnMobile: shouldPinMobileChatToBottom,
         followBottom: pinMobileChatToBottom,
-        streamTick: scheduleMobileStreamingBottomPin,
         userSentMessage: keepSendScrollAnchored,
         messageGrowing,
         streamStarted,
