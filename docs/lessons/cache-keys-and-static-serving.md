@@ -1,6 +1,6 @@
 # Cache keys and static serving
 
-**Read this when you change:** `public/index.html`, `public/style.css`, `public/css/**`, `scripts/stamp-css-cache-keys.js`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
+**Read this when you change:** `public/index.html`, `public/style.css`, `public/css/**`, `public/css/sillybunny-theme/**`, `public/css/sillybunny-tabs/**`, `public/css/sillybunny-settings/**`, `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
 
 ## One URL for one module
 
@@ -37,3 +37,9 @@
 - **Rule:** A scan at start over a folder that a user can write (`readExtensionTreeSignature()` in `src/server-boot-marker.js`) uses `lstat`, never follows a symbolic link, and lists with `opendirSync` and a limit (`EXTENSION_WALK_LIMITS`). A bound that is hit, or an entry that cannot be read, gives "changed" (`createChangedToken()`).
 - **Why:** A link to a large tree or to itself makes every start slow, or collapses the signature and hides every edit.
 - **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension walk stays inside the extension and is bounded"; it covers the extension walk only)
+
+## A composed stylesheet is made from its parts
+
+- **Rule:** Change the parts in `public/css/sillybunny-theme/`, `public/css/sillybunny-tabs/` and `public/css/sillybunny-settings/`, never the sheet that has the folder's name. Then run `npm run stamp:css`. On a merge conflict in a sheet, take one side, then run it.
+- **Why:** The command writes each sheet from its parts. It refuses a sheet that was edited by hand, so the edit would be lost or would stop the run.
+- **Guard:** `tests/unit/compose-stylesheets.test.js`, `tests/unit/stylesheet-parts.test.js` (each sheet is the join of its parts; a hand edit is refused)
