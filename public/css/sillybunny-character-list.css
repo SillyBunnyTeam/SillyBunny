@@ -318,6 +318,14 @@
     contain-intrinsic-size: auto 56px;
 }
 
+/* A group row has a second line for its members, so its content box is taller than the usual row's. With the usual estimate, a group row
+   that is drawn later moves the rows below it by several pixels in WebKit and Firefox (no scroll anchoring). That can happen between the
+   press and the release of a click on a button of a row that has just been scrolled into view, and the click then lands on the content
+   that moved under the pointer. */
+.sb-character-list[data-view='groups'] .sb-character-list__rows > .ds-entity-row {
+    contain-intrinsic-size: auto 48px;
+}
+
 .sb-character-list .ds-entity-row.is-activating-entity {
     transition: none;
 }

@@ -117,7 +117,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts
-- [UI hot paths, long lists and containment](lessons/ui-performance.md) (14): layout reads, pollers, `:has()`, long lists, containment
+- [UI hot paths, long lists and containment](lessons/ui-performance.md) (15): layout reads, pollers, `:has()`, long lists, containment
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (17): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (12): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls

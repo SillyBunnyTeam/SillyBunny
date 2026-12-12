@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { dialog as archiveDialog, isCollapsed, rows, waitForDetail } from './helpers/chats-archive.js';
 import { a11yShot, expectSingleFocusRing, labelInNameProblems, settleTransitions, tabUntil, walkTabOrder } from './helpers/dialog-accessibility.js';
+import { MIN_RING_WIDTH } from './helpers/focus-ring-carriers.js';
 import { openPage } from './support/app/open.js';
 import { DESKTOP, PHONE, SURFACES, TEXT_SCALE, bootHomeWithDeletedReisen, bootMisc, bootMiscWithChat, openArchiveList, pressKey } from './helpers/dialog-accessibility-surfaces.js';
 import { inEngines } from './support/engines.js';
@@ -46,15 +47,21 @@ const insideOnly = stops => stops.filter(stop => stop.kind === 'element' && stop
 const outsideLabels = stops => stops.filter(stop => stop.kind === 'element' && !stop.inside).map(stop => stop.label);
 const focusStateOf = (page, surface) => page.evaluate(selector => window.sbA11y.focusState(selector), surface.rootSelector);
 
+// A control that a card or row lays over itself draws no ring: its drawer does (`surface.ringDrawers`, DESIGN.md, Focus Ring).
+const drawerDrawsRing = stop => (stop.drawerRing?.width ?? 0) >= MIN_RING_WIDTH;
+
 function focusProblems(stops, { forcedColours = false } = {}) {
     const shown = insideOnly(stops);
     const missing = shown
-        .filter(stop => !(forcedColours ? stop.outline : stop.outline || stop.shadow))
-        .map(stop => `${stop.label} outline ${stop.outlineDetail}, shadow ${stop.shadowDetail}`);
+        .filter(stop => !(forcedColours ? stop.outline : stop.outline || stop.shadow || drawerDrawsRing(stop)))
+        .map(stop => `${stop.label} outline ${stop.outlineDetail}, shadow ${stop.shadowDetail}${stop.drawerRing ? `, drawer ${stop.drawerRing.path} ring ${stop.drawerRing.width}px` : ''}`);
     // Forced colours paint no shadow, so two rings only exist in the normal rendering.
     const doubled = forcedColours ? [] : shown
         .filter(stop => stop.outline && stop.insetRing)
         .map(stop => `${stop.label} draws an outline (${stop.outlineDetail}) and a shadow ring (${stop.shadowDetail})`);
+    const doubledOnDrawer = forcedColours ? [] : shown
+        .filter(stop => drawerDrawsRing(stop) && (stop.outline || stop.shadow))
+        .map(stop => `${stop.label} draws a ring (${stop.outlineDetail}, ${stop.shadowDetail}) and so does its drawer ${stop.drawerRing.path}`);
     // A ring in the colour of the control's own fill is invisible, as on a checked segment filled with Highlight.
     const hidden = shown
         .filter(stop => stop.outlineOnFill)
@@ -62,14 +69,14 @@ function focusProblems(stops, { forcedColours = false } = {}) {
     const lost = shown
         .filter(stop => stop.outlineOnBackdrop)
         .map(stop => `${stop.label} outline ${stop.outlineDetail} has the colour of what is behind it`);
-    return [...missing, ...doubled, ...hidden, ...lost];
+    return [...missing, ...doubled, ...doubledOnDrawer, ...hidden, ...lost];
 }
 
 /** Tab through a modal until the walk ends; through a panel until it leaves. */
 function walkSurface(page, surface) {
     return surface.modal
-        ? walkTabOrder(page, surface.rootSelector)
-        : walkTabOrder(page, surface.rootSelector, { untilOutside: true });
+        ? walkTabOrder(page, surface.rootSelector, { ringDrawers: surface.ringDrawers })
+        : walkTabOrder(page, surface.rootSelector, { untilOutside: true, ringDrawers: surface.ringDrawers });
 }
 
 /** The walk that a surface's stops are read from: at least one stop inside it, and each shows one focus indicator. */

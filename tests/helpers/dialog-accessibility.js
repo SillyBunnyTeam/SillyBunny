@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect } from '@playwright/test';
+import { readDrawerRing } from './focus-ring-carriers.js';
 
 /** Set to a directory to keep the screenshots the accessibility spec takes; unset, none are written. */
 const SHOT_DIRECTORY = process.env.SILLYBUNNY_A11Y_SHOTS;
@@ -310,9 +311,10 @@ export async function installProbes(page) {
  * Or the focus stays on one control (`stuck`), as in a browser with no controls to take it. A walk that has ended
  * says whether it passed the first and the last control of the root (`reachedFirst`, `reachedLast`), so that a
  * modal is held to "no stop outside the root and both ends reached" in every browser. With `untilOutside` the walk
- * stops at the first element outside the root instead, for a surface that does not hold the focus.
+ * stops at the first element outside the root instead, for a surface that does not hold the focus. `ringDrawers` (control
+ * selector to the selector of the card or row that draws its ring, see `readDrawerRing`) adds `drawerRing` to the stops it matches.
  */
-export async function walkTabOrder(page, rootSelector, { backwards = false, limit = 80, untilOutside = false } = {}) {
+export async function walkTabOrder(page, rootSelector, { backwards = false, limit = 80, untilOutside = false, ringDrawers = null } = {}) {
     const key = backwards ? 'Shift+Tab' : 'Tab';
     const stops = [];
     let ending = { wrapped: false, stuck: false, leftRoot: false };
@@ -327,6 +329,9 @@ export async function walkTabOrder(page, rootSelector, { backwards = false, limi
         if (stop.kind === 'element' && stops.at(-1)?.id === stop.id) {
             ending = { wrapped: false, stuck: true, leftRoot: false };
             break;
+        }
+        if (ringDrawers && stop.kind === 'element') {
+            stop.drawerRing = await readDrawerRing(page, ringDrawers);
         }
         stops.push(stop);
         if (untilOutside && stop.kind === 'element' && !stop.inside) {

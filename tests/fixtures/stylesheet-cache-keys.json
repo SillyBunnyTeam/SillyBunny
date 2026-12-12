@@ -19,7 +19,7 @@
     "css/sillybunny-background-gallery.css": { "key": "20261127a", "sha256": "7c6b571b6ac15ea06af2a0f4e246517f99eb882c65a6cee94ed8cc874291e366" },
     "css/sillybunny-character-editor.css": { "key": "20261206a", "sha256": "cf999c62efb9f28fe55c91b3aeeccf96494d81b443831e48f3f5a80a45c430ff" },
     "css/sillybunny-character-import.css": { "key": "20261209a", "sha256": "97365eb06eed01eef78b177cd7ed73955fe313ff3447a3b3e938908d84eccd97" },
-    "css/sillybunny-character-list.css": { "key": "20261206a", "sha256": "a32c503980b59ce0f5380461d34d4b04d45e53357b3736ecd3fdeb869be55b7e" },
+    "css/sillybunny-character-list.css": { "key": "20261211a", "sha256": "fcfbdb1d85805225359821ff13c4444f26d5448f0dab5a8f954798636e46ba39" },
     "css/sillybunny-chat-styles.css": { "key": "20261211r2", "sha256": "96e2a4f565e02c1c64427e490adfe7ffdfa574e697e5000ec8ec474ff2c792cd" },
     "css/sillybunny-color-picker.css": { "key": "20261126a", "sha256": "011ddeeb28b2d6cbafa7673003f3a91d64c5b0aaa0b2808dd205b0b1c58d739b" },
     "css/sillybunny-conversation-details.css": { "key": "20261127d", "sha256": "6562fef099d9c6534454d9d5b19237856277bfedf302dcde530f1d49db6c2233" },
