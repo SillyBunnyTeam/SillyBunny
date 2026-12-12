@@ -4,6 +4,7 @@ import url from 'node:url';
 
 import express from 'express';
 import { getConfig, getConfigValue, color } from './util.js';
+import { realpathSyncWithFallback } from './path-containment.js';
 // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
 import { getAndroidAppGitOptions } from './android-app-gate.js';
 
@@ -335,10 +336,10 @@ async function initPlugin(app, plugin, exitHooks, pluginDirectoryPath) {
 
     await init(router);
 
-    // SillyBunny: the supervisor compares this path with the one of the plugin manager, so both use the native resolver (Windows 8.3 names and letter case).
+    // SillyBunny: the supervisor compares this path with the one of the plugin manager, so both resolve it the same way: native (Windows 8.3 names and letter case), with the JS walk when native realpath fails with EISDIR.
     loadedPlugins.set(id, {
         plugin,
-        directoryPath: fs.realpathSync.native(pluginDirectoryPath),
+        directoryPath: realpathSyncWithFallback(pluginDirectoryPath),
     });
 
     // Add API routes to the app if the plugin registered any
