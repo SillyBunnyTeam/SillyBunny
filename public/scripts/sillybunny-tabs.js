@@ -896,7 +896,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot6: 'Slot 6 (Desktop)',
 });
 // SillyBunny: the rules that only the settings page needs are one deferred sheet. Its link in index.html keeps its place in the cascade, so the rules keep their order among the sheets around it.
-const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=551ba6eb09', id: 'deferred-settings-css' });
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=269b5d4e63', id: 'deferred-settings-css' });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
         { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },

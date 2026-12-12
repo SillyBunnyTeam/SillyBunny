@@ -233,7 +233,7 @@
     padding: 0;
 }
 
-/* The rules that only the settings page needs are in a sheet that loads when the page first opens. Until it applies, the body is clear, so no frame shows the rows without them. Opacity hides what a descendant that sets `visibility: visible` (the active panel) would show. */
+/* The rules that only the settings page needs are in a sheet that loads when the page first opens. Until it applies, the body is transparent, so no frame shows the rows without them. Opacity hides what a descendant that sets `visibility: visible` (the active panel) would show. */
 #sb-settings-page[aria-busy='true'] .sb-settings-body {
     opacity: 0;
 }
