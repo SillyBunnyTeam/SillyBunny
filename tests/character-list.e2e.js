@@ -752,12 +752,11 @@ inEngines(() => {
                 await favorite.click();
                 const retained = list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`);
                 await expect.poll(() => retained.evaluate(element => element.classList.contains('is_fav'))).toBe(!before);
+                await expectActionMenusGone(page);
                 await expect(page.locator('#rm_buttons_container')).toBeVisible();
                 await expect(list(page).locator('.sb-character-list__header #rm_buttons_container')).toBeVisible();
             }
-            await list(page).locator('[data-action-id="more"]').click();
-            await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
-            await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');
+            await enterSelection(page);
             await expect(page.locator('#bulkEditButton')).toBeHidden();
             await listRows(page, 'groups').first().locator('.ch_name').click();
             await expect(list(page).locator('.sb-selection-title')).toHaveText('1 selected');
@@ -775,10 +774,14 @@ inEngines(() => {
         });
     }
 
-    async function enterSelection(page) {
+    async function expectActionMenusGone(page) {
         // A menu that an earlier step used stays in the page for the length of its exit motion, and while it does a second menu
-        // makes "Select" match two rows.
+        // makes a role query for one of its items match two elements.
         await expect(page.locator('.sb-action-sheet, .sb-action-popover')).toHaveCount(0);
+    }
+
+    async function enterSelection(page) {
+        await expectActionMenusGone(page);
         await list(page).locator('.sb-character-list__header [data-action-id="more"]').click();
         await page.getByRole('menuitem', { name: 'Select', exact: true }).click();
         await expect(list(page)).toHaveAttribute('data-selection-mode', 'true');

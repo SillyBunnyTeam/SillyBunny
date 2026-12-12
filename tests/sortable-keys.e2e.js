@@ -352,6 +352,8 @@ test('the NovelAI sampler lock opens and shuts with one Enter or Space, as the o
     await expect(page.locator('#novel_order')).toHaveClass(/ui-sortable-disabled/);
 });
 
+const DRAG_STEPS = 14;
+
 /**
  * Drags `row` down by `rowsDown` rows with the mouse, in steps, and returns how far the lifted row was from the pointer at
  * each step and how far it was from its own column.
@@ -359,6 +361,9 @@ test('the NovelAI sampler lock opens and shuts with one Enter or Space, as the o
  * jQuery UI draws the lifted row (`.ui-sortable-helper`) as an absolutely positioned box and places it from the nearest
  * positioned ancestor. A boxed list (`.ds-pref-group`) is also the containing block of such a box through its layout
  * containment, so a lifted row placed from the wrong ancestor sits away from the pointer by the distance between the two.
+ *
+ * jQuery UI lifts the row on the first pointer move after its `delay`, which is a time on the clock and not a number of
+ * moves. The pointer therefore moves on the spot until the row is lifted, and only then does the drag begin.
  * @returns {Promise<{ lifted: number, vertical: number[], horizontal: number[] }>}
  */
 async function dragRowByMouse(page, row, rowsDown) {
@@ -369,16 +374,20 @@ async function dragRowByMouse(page, row, rowsDown) {
     const grabY = box.y + box.height / 2;
     const grabOffset = grabY - box.y;
     const distance = box.height * rowsDown + 6;
-    const steps = 14;
     await page.mouse.move(grabX, grabY);
     await page.mouse.down();
+    let nudge = 0;
+    await expect.poll(async () => {
+        await page.mouse.move(grabX, grabY + (nudge++ % 2) * 2);
+        return page.evaluate(() => document.querySelector('.ui-sortable-helper') !== null);
+    }, { message: 'a row was lifted while the pointer was held down' }).toBe(true);
     const vertical = [];
     const horizontal = [];
     let lifted = 0;
-    for (let step = 1; step <= steps; step++) {
-        const pointerY = grabY + (distance * step) / steps;
+    for (let step = 1; step <= DRAG_STEPS; step++) {
+        const pointerY = grabY + (distance * step) / DRAG_STEPS;
         // The pointer also drifts sideways, as a hand does; the lifted row stays in its column.
-        await page.mouse.move(grabX + (40 * step) / steps, pointerY);
+        await page.mouse.move(grabX + (40 * step) / DRAG_STEPS, pointerY);
         const helper = await page.evaluate(() => {
             const node = document.querySelector('.ui-sortable-helper');
             const rect = node?.getBoundingClientRect();
@@ -424,7 +433,7 @@ inEngines(() => {
                     const before = await ids();
 
                     const drag = await dragRowByMouse(page, rows.first(), 2);
-                    expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                    expect(drag.lifted, 'the row stayed lifted at every step of the drag').toBe(DRAG_STEPS);
                     expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
                     expect(Math.max(...drag.horizontal), `the lifted row's distance from the row's own column, per step: ${drag.horizontal.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
 
@@ -455,7 +464,7 @@ inEngines(() => {
                 expect(await list.evaluate(node => node.scrollTop), 'the list scrolls').toBeGreaterThan(100);
 
                 const drag = await dragRowByMouse(page, rows.nth(3), 1);
-                expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                expect(drag.lifted, 'the row stayed lifted at every step of the drag').toBe(DRAG_STEPS);
                 expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
 
                 const after = await names();
@@ -477,7 +486,7 @@ inEngines(() => {
                 expect(await texts()).toEqual(['four', 'three', 'two', 'one']);
 
                 const drag = await dragRowByMouse(page, list.locator(':scope > *').first(), 2);
-                expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                expect(drag.lifted, 'the row stayed lifted at every step of the drag').toBe(DRAG_STEPS);
                 expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
                 expect(Math.max(...drag.horizontal), `the lifted row's distance from the row's own column, per step: ${drag.horizontal.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
 

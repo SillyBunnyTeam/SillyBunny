@@ -210,9 +210,11 @@ function getSortOrder() {
  *
  * @param {Array<Object>} items - An array of objects representing the items to display in the gallery.
  * @param {string} url - The URL to use when a file is dropped onto the gallery for uploading.
+ * @param {{ onThumbnailsShown?: () => void }} [options] - `onThumbnailsShown` runs once, when the first thumbnail is in the page, or at once for a gallery with no picture.
  * @returns {Promise<void>} - Promise representing the completion of the gallery initialization.
  */
-async function initGallery(items, url) {
+// SillyBunny: `onThumbnailsShown` lets the caller act when the thumbnails exist, which the library does not report to the caller.
+async function initGallery(items, url, { onThumbnailsShown } = {}) {
     // Exposed defaults for future tweaking
     const thumbnailHeight = 150;
     const paginationVisiblePages = 5;
@@ -248,6 +250,20 @@ async function initGallery(items, url) {
             $thumbnail.attr('title', String(item.src).split('/').pop());
         },
     });
+
+    // SillyBunny: the library builds its thumbnails after `nanogallery2()` returns, and a focus step that runs before they exist lands on another control.
+    if (onThumbnailsShown) {
+        if (items.length === 0) {
+            onThumbnailsShown();
+        } else {
+            const observer = new MutationObserver(() => {
+                if (!gallery[0].querySelector('.nGY2GThumbnail')) return;
+                observer.disconnect();
+                onThumbnailsShown();
+            });
+            observer.observe(gallery[0], { childList: true, subtree: true });
+        }
+    }
 
     // SillyBunny: nanogallery2 opens a thumbnail on a Hammer `tap`, which it reads from the press and release of the mouse, so the single
     // `click` that the keyboard layer sends for Enter does nothing. Enter and Space send the whole mouse click instead.
@@ -347,9 +363,11 @@ async function showCharGallery(deleteModeState = false, { focus = false } = {}) 
         $('#dragGallery').closest('#gallery').remove();
         await makeMovable(url);
         await delay(100);
-        await initGallery(items, url);
         // SillyBunny: opening the gallery by the user's own action moves the focus into it, as a side panel does; a slash command, a sort or a refresh does not.
-        if (focus) globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(document.getElementById('gallery'), { prefer: '.nGY2GThumbnail' });
+        const panel = document.getElementById('gallery');
+        await initGallery(items, url, {
+            onThumbnailsShown: focus ? () => globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(panel, { prefer: '.nGY2GThumbnail' }) : undefined,
+        });
     } catch (err) {
         console.error(err);
     }
