@@ -37,6 +37,9 @@ export const EXIT = Object.freeze({
     usage: 2,
 });
 
+// The image is built from this file, in the repository root next to scripts/.
+const DOCKERFILE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Dockerfile');
+
 const SAFE_COMMAND_NAME = /^[a-zA-Z0-9._-]+$/;
 
 // Runtime commands required on PATH inside the Docker image; apkPackage names the Alpine package installed in Dockerfile.
@@ -92,8 +95,9 @@ const FATAL_LOG_PATTERNS = Object.freeze([
 export function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
-Verifies that a built SillyBunny Docker image contains every required runtime
-command and passes two container runs.
+Verifies that the Dockerfile installs the package of every required runtime
+command, that the built SillyBunny Docker image contains every one of them,
+and that it passes two container runs.
 
 The default pass starts a fresh container with a temporary host data volume,
 answers HTTP readiness probes (GET / and GET /csrf-token), seeds the default
@@ -289,6 +293,20 @@ export function findMissingDockerfilePackages(dockerfileContent, commands = REQU
     }
 
     return missing;
+}
+
+/**
+ * Fails fast, before any container starts, when the Dockerfile does not install the apk package of a required command.
+ * The smoke run checks the same commands inside the built image, so this check only names the cause.
+ * @param {string} dockerfileContent
+ * @param {typeof REQUIRED_IMAGE_COMMANDS} [commands]
+ */
+export function assertDockerfileInstallsRequiredPackages(dockerfileContent, commands = REQUIRED_IMAGE_COMMANDS) {
+    const missing = findMissingDockerfilePackages(dockerfileContent, commands);
+    if (missing.length > 0) {
+        const detail = missing.map(item => `"${item.apkPackage}" for ${item.command}`).join(', ');
+        throw new Error(`The Dockerfile does not install the apk package of every required command: ${detail}. Add them to the last stage.`);
+    }
 }
 
 function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
@@ -1160,6 +1178,7 @@ async function main(argv) {
     }
 
     try {
+        assertDockerfileInstallsRequiredPackages(fs.readFileSync(DOCKERFILE_PATH, 'utf8'));
         await runDockerSmoke(options.image, {
             containerPort: options.containerPort,
             startupTimeoutMs: options.startupTimeoutMs,

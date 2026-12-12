@@ -8,6 +8,7 @@ import { describe, expect, test } from '@jest/globals';
 import { parse as parseYaml } from 'yaml';
 
 import {
+    assertDockerfileInstallsRequiredPackages,
     buildCommandCheckScript,
     checkRequiredCommands,
     DEFAULT_CONTAINER_DATA_DIR,
@@ -1114,6 +1115,12 @@ describe('Dockerfile command inventory alignment', () => {
         );
         expect(missing.map(item => item.command)).not.toContain('git');
         expect(missing.map(item => item.command)).not.toContain('tini');
+    });
+
+    test('assertDockerfileInstallsRequiredPackages names each missing package and passes the repository Dockerfile', () => {
+        const stripped = 'FROM oven/bun:1.4.4-alpine\nRUN apk add --no-cache tini git\n';
+        expect(() => assertDockerfileInstallsRequiredPackages(stripped)).toThrow(/"nodejs" for node.*"su-exec" for su-exec/);
+        expect(() => assertDockerfileInstallsRequiredPackages(fs.readFileSync(dockerfilePath, 'utf8'))).not.toThrow();
     });
 
     test('Dockerfile installs every command listed in REQUIRED_IMAGE_COMMANDS', () => {
