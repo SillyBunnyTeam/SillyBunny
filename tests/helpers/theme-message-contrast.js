@@ -10,7 +10,7 @@
 /** WCAG 2.2 AA for normal text. */
 export const MESSAGE_TEXT_CONTRAST = 4.5;
 
-/** Where the theme's blur tint turns the surface tone light (`applyLandingContrastPalette` in `public/scripts/power-user.js`). */
+/** Where the theme's blur tint turns the surface tone light (`computeSurfaceTone()` in `public/scripts/sillybunny-theme-css.js`). */
 const LIGHT_SURFACE_LUMINANCE = 0.36;
 
 /**

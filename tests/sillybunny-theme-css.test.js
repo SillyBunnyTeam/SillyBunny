@@ -4,13 +4,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+    ACCENT_PRESET_COLORS,
+    ACCENT_PROFILE_SEED_VERSION,
+    PALETTE_PRESETS,
+    THEME_COLOR_PROPERTIES,
     appendCustomCss,
     buildImportedTheme,
+    computeAccentInks,
+    computeSurfaceTone,
     getGeneratedCustomCss,
+    getSeedAccentProfiles,
     getThemeCustomCss,
+    isAccentPresetPressed,
     isCssStoredInThemes,
     isThemeCssDirty,
     mergeThemeUpdate,
+    normalizeAccentProfiles,
     normalizeThemeCss,
     shouldConfirmCssReplace,
 } from '../public/scripts/sillybunny-theme-css.js';
@@ -241,5 +250,153 @@ describe('getGeneratedCustomCss', () => {
 
     test('Append to blank Custom CSS gives the result alone', () => {
         expect(getGeneratedCustomCss({ mode: 'append', startCss: '', liveCss: '', generatedCss })).toBe(generatedCss);
+    });
+});
+
+describe('computeAccentInks', () => {
+    const body = 'rgba(207, 207, 197, 1)';
+
+    test.each([
+        ['a black accent takes white ink on both surfaces', 'rgba(0, 0, 0, 1)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)'],
+        ['a dark grey accent takes black ink on the tints and white ink on the solid fill', 'rgba(40, 40, 40, 1)', 'rgb(0, 0, 0)', 'rgb(255, 255, 255)'],
+        ['a mid grey accent takes black ink on both surfaces', 'rgba(64, 64, 64, 1)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)'],
+    ])('%s', (_name, quote, onAccent, onSolidAccent) => {
+        expect(computeAccentInks(quote, body)).toEqual({ onAccent, onSolidAccent });
+    });
+
+    test('a colour with fewer than three channels gives null', () => {
+        expect(computeAccentInks('red', body)).toBeNull();
+        expect(computeAccentInks('rgba(1, 2)', body)).toBeNull();
+        expect(computeAccentInks('rgba(0, 0, 0, 1)', '')).toBeNull();
+        expect(computeAccentInks(undefined, body)).toBeNull();
+    });
+});
+
+describe('computeSurfaceTone', () => {
+    test('a light blur tint gives the dark landing ink', () => {
+        expect(computeSurfaceTone('rgba(253, 246, 227, 1)')).toEqual({
+            tone: 'light',
+            strong: 'rgba(52, 31, 25, 0.96)',
+            muted: 'rgba(96, 70, 61, 0.84)',
+        });
+    });
+
+    test('a dark blur tint gives the light landing ink', () => {
+        expect(computeSurfaceTone('rgba(25, 23, 36, 1)')).toEqual({
+            tone: 'dark',
+            strong: 'rgba(249, 242, 236, 0.96)',
+            muted: 'rgba(228, 216, 208, 0.84)',
+        });
+    });
+
+    test('the tone turns light above a relative luminance of 0.36, which lies between grey 161 and grey 162', () => {
+        expect(computeSurfaceTone('rgba(161, 161, 161, 1)').tone).toBe('dark');
+        expect(computeSurfaceTone('rgba(162, 162, 162, 1)').tone).toBe('light');
+    });
+
+    test('an unparsable colour gives null', () => {
+        expect(computeSurfaceTone('red')).toBeNull();
+        expect(computeSurfaceTone(undefined)).toBeNull();
+    });
+});
+
+describe('palette and accent data', () => {
+    test('THEME_COLOR_PROPERTIES lists the ten colours with the picker of each', () => {
+        expect(THEME_COLOR_PROPERTIES).toHaveLength(10);
+        expect(THEME_COLOR_PROPERTIES[0]).toEqual({ key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' });
+        expect(THEME_COLOR_PROPERTIES[4]).toEqual({ key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' });
+        expect(THEME_COLOR_PROPERTIES.at(-1)).toEqual({ key: 'border_color', selector: '#border-color-picker', type: 'border' });
+    });
+
+    test('every palette preset sets all ten colours', () => {
+        expect(Object.keys(PALETTE_PRESETS)).toEqual(['forest-dusk', 'forest-dawn', 'rose-glow']);
+        for (const preset of Object.values(PALETTE_PRESETS)) {
+            for (const { key } of THEME_COLOR_PROPERTIES) {
+                expect(typeof preset.values[key]).toBe('string');
+            }
+        }
+    });
+
+    test('every accent preset names two colours', () => {
+        expect(Object.keys(ACCENT_PRESET_COLORS)).toEqual(['blue', 'cyan', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray']);
+        expect(ACCENT_PRESET_COLORS.blue).toEqual(['rgba(53, 132, 228, 1)', 'rgba(129, 208, 255, 1)']);
+    });
+});
+
+describe('isAccentPresetPressed', () => {
+    test('matches the primary colour of the preset and ignores whitespace', () => {
+        expect(isAccentPresetPressed('blue', 'rgba(53, 132, 228, 1)')).toBe(true);
+        expect(isAccentPresetPressed('blue', ' rgba( 53,132,228,1 ) ')).toBe(true);
+    });
+
+    test('does not match another colour, an unknown preset or a missing colour', () => {
+        expect(isAccentPresetPressed('blue', 'rgba(6, 182, 212, 1)')).toBe(false);
+        expect(isAccentPresetPressed('teal', 'rgba(53, 132, 228, 1)')).toBe(false);
+        expect(isAccentPresetPressed('blue', undefined)).toBe(false);
+    });
+});
+
+describe('normalizeAccentProfiles', () => {
+    const profile = (name, quote = 'rgba(1, 2, 3, 1)', underline = 'rgba(4, 5, 6, 1)') => ({ name, quote_text_color: quote, underline_text_color: underline });
+
+    test('seeds the bundled profiles once, below the current seed version', () => {
+        const result = normalizeAccentProfiles({ profiles: [], seedVersion: 0 });
+
+        expect(result.profiles).toEqual(getSeedAccentProfiles());
+        expect(result.seedVersion).toBe(ACCENT_PROFILE_SEED_VERSION);
+        expect(result.changed).toBe(true);
+    });
+
+    test('does not seed at the current seed version, and reports no change for clean input', () => {
+        const kept = [profile('Mine')];
+        const result = normalizeAccentProfiles({ profiles: kept, seedVersion: ACCENT_PROFILE_SEED_VERSION });
+
+        expect(result).toEqual({ profiles: kept, seedVersion: ACCENT_PROFILE_SEED_VERSION, changed: false });
+    });
+
+    test('a seed whose name matches a saved profile in lower case is not added', () => {
+        const result = normalizeAccentProfiles({ profiles: [profile('WARM SIGNAL')], seedVersion: 1 });
+
+        expect(result.profiles.filter(({ name }) => name.toLowerCase() === 'warm signal')).toEqual([profile('WARM SIGNAL')]);
+        expect(result.profiles).toHaveLength(getSeedAccentProfiles().length);
+    });
+
+    test('trims a name to 40 characters, collapses its whitespace and trims the colours', () => {
+        const result = normalizeAccentProfiles({
+            profiles: [profile(`  ${'a'.repeat(30)}   ${'b'.repeat(30)}  `, ' rgba(1, 2, 3, 1) ', ' rgba(4, 5, 6, 1) ')],
+            seedVersion: ACCENT_PROFILE_SEED_VERSION,
+        });
+
+        expect(result.profiles).toEqual([profile(`${'a'.repeat(30)} ${'b'.repeat(9)}`)]);
+        expect(result.changed).toBe(false);
+    });
+
+    test('drops a profile that lacks a name or a colour, and reports the change', () => {
+        const result = normalizeAccentProfiles({
+            profiles: [null, 'x', profile(''), profile('No quote', ''), profile('No underline', 'rgba(1, 2, 3, 1)', ' '), profile('Kept')],
+            seedVersion: ACCENT_PROFILE_SEED_VERSION,
+        });
+
+        expect(result.profiles).toEqual([profile('Kept')]);
+        expect(result.changed).toBe(true);
+    });
+
+    test('treats a stored value that is not an array as empty and reports the change', () => {
+        const result = normalizeAccentProfiles({ profiles: undefined, seedVersion: ACCENT_PROFILE_SEED_VERSION });
+
+        expect(result).toEqual({ profiles: [], seedVersion: ACCENT_PROFILE_SEED_VERSION, changed: true });
+    });
+
+    test('treats a seed version that is not an integer as 0', () => {
+        const result = normalizeAccentProfiles({ profiles: [], seedVersion: '1' });
+
+        expect(result.profiles).toEqual(getSeedAccentProfiles());
+    });
+
+    test('getSeedAccentProfiles returns fresh copies', () => {
+        const [first] = getSeedAccentProfiles();
+        first.name = 'changed';
+
+        expect(getSeedAccentProfiles()[0].name).toBe('Warm Signal');
     });
 });

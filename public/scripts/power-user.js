@@ -87,7 +87,8 @@ import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
 import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
-import { THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, getGeneratedCustomCss, getRenamedBundledThemeName, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
+// SillyBunny: fork-only palette data, contrast maths and accent profile cleanup stay out of this upstream-origin file.
+import { ACCENT_PRESET_COLORS, ACCENT_PROFILE_SEED_VERSION, PALETTE_PRESETS, THEME_COLOR_PROPERTIES, THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, computeAccentInks, computeSurfaceTone, getGeneratedCustomCss, getRenamedBundledThemeName, getSeedAccentProfiles, isAccentPresetPressed, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, normalizeAccentProfiles, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
 // SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
 import { resolveMovingUIViewportState, scaleMovingUIViewportState, subscribeMovingUIViewport } from './moving-ui-viewport.js';
@@ -127,122 +128,11 @@ const defaultStoryString = '{{#if system}}{{system}}\n{{/if}}{{#if description}}
 const defaultExampleSeparator = '***';
 const defaultChatStart = '***';
 const defaultToastPosition = 'toast-top-center';
-const SILLYBUNNY_PALETTE_PRESETS = Object.freeze({
-    'forest-dusk': {
-        label: 'Forest Dusk',
-        values: {
-            main_text_color: 'rgba(131, 179, 142, 1)',
-            italics_text_color: 'rgba(131, 179, 142, 0.5)',
-            underline_text_color: 'rgba(161, 209, 172, 1)',
-            quote_text_color: 'rgba(114, 192, 144, 1)',
-            blur_tint_color: 'rgba(55, 60, 63, 1)',
-            chat_tint_color: 'rgba(45, 50, 53, 0.05)',
-            user_mes_blur_tint_color: 'rgba(75, 80, 83, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(65, 70, 73, 0.9)',
-            shadow_color: 'rgba(131, 179, 142, 0.4)',
-            border_color: 'rgba(131, 179, 142, 0.3)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
-    },
-    'forest-dawn': {
-        label: 'Forest Dawn',
-        values: {
-            main_text_color: 'rgba(141, 161, 1, 1)',
-            italics_text_color: 'rgba(141, 161, 1, 0.6)',
-            underline_text_color: 'rgba(245, 125, 38, 1)',
-            quote_text_color: 'rgba(53, 167, 124, 1)',
-            blur_tint_color: 'rgba(253, 246, 227, 1)',
-            chat_tint_color: 'rgba(244, 240, 217, 0.05)',
-            user_mes_blur_tint_color: 'rgba(233, 227, 206, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(244, 240, 217, 0.9)',
-            shadow_color: 'rgba(141, 161, 1, 0.3)',
-            border_color: 'rgba(141, 161, 1, 0.25)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
-    },
-    'rose-glow': {
-        label: 'Rose Glow',
-        values: {
-            main_text_color: 'rgba(235, 188, 186, 1)',
-            italics_text_color: 'rgba(235, 188, 186, 0.5)',
-            underline_text_color: 'rgba(246, 193, 119, 1)',
-            quote_text_color: 'rgba(156, 207, 216, 1)',
-            blur_tint_color: 'rgba(25, 23, 36, 1)',
-            chat_tint_color: 'rgba(20, 18, 30, 0.05)',
-            user_mes_blur_tint_color: 'rgba(38, 35, 53, 0.9)',
-            bot_mes_blur_tint_color: 'rgba(33, 32, 46, 0.9)',
-            shadow_color: 'rgba(235, 188, 186, 0.4)',
-            border_color: 'rgba(235, 188, 186, 0.3)',
-            blur_strength: 8,
-            shadow_width: 1,
-        },
-    },
-});
-const SILLYBUNNY_PALETTE_BINDINGS = Object.freeze([
-    ['main_text_color', '#main-text-color-picker', 'main'],
-    ['italics_text_color', '#italics-color-picker', 'italics'],
-    ['underline_text_color', '#underline-color-picker', 'underline'],
-    ['quote_text_color', '#quote-color-picker', 'quote'],
-    ['blur_tint_color', '#blur-tint-color-picker', 'blurTint'],
-    ['chat_tint_color', '#chat-tint-color-picker', 'chatTint'],
-    ['user_mes_blur_tint_color', '#user-mes-blur-tint-color-picker', 'userMesBlurTint'],
-    ['bot_mes_blur_tint_color', '#bot-mes-blur-tint-color-picker', 'botMesBlurTint'],
-    ['shadow_color', '#shadow-color-picker', 'shadow'],
-    ['border_color', '#border-color-picker', 'border'],
-]);
-const SB_ACCENT_PROFILE_SEED_VERSION = 2;
 // SillyBunny: settings files below this revision may hold the text colors of a bundled theme from before they were
 // raised to the contrast floor; sillybunny-theme-revisions.js has the revisions and the matching rule.
 const SB_THEME_TEXT_REVISION = 1;
 // Preserve the legacy account-storage key; removing the drawer must not clear existing state.
 export const SB_ACCENT_PROFILES_DRAWER_KEY = 'SBAccentProfilesDrawerExpanded';
-const MAX_SB_ACCENT_PROFILE_NAME_LENGTH = 40;
-const SILLYBUNNY_ACCENT_PROFILE_SEEDS = Object.freeze([
-    { name: 'Warm Signal', quote_text_color: 'rgba(201, 198, 168, 1)', underline_text_color: 'rgba(166, 164, 147, 1)' },
-    { name: 'Story Moss', quote_text_color: 'rgba(114, 192, 144, 1)', underline_text_color: 'rgba(161, 209, 172, 1)' },
-    { name: 'Forest Dawn', quote_text_color: 'rgba(53, 167, 124, 1)', underline_text_color: 'rgba(245, 125, 38, 1)' },
-    { name: 'Rose Glow', quote_text_color: 'rgba(156, 207, 216, 1)', underline_text_color: 'rgba(246, 193, 119, 1)' },
-    { name: 'Moonlit Rose', quote_text_color: 'rgba(244, 114, 182, 1)', underline_text_color: 'rgba(251, 207, 232, 1)' },
-    { name: 'Tidepool', quote_text_color: 'rgba(6, 182, 212, 1)', underline_text_color: 'rgba(125, 211, 252, 1)' },
-    { name: 'Bluebell', quote_text_color: 'rgba(96, 165, 250, 1)', underline_text_color: 'rgba(191, 219, 254, 1)' },
-    { name: 'Lavender Ink', quote_text_color: 'rgba(167, 139, 250, 1)', underline_text_color: 'rgba(196, 181, 253, 1)' },
-    { name: 'Foxglove', quote_text_color: 'rgba(217, 70, 239, 1)', underline_text_color: 'rgba(249, 168, 212, 1)' },
-    { name: 'Copper Sage', quote_text_color: 'rgba(217, 119, 6, 1)', underline_text_color: 'rgba(132, 204, 22, 1)' },
-    { name: 'Ember', quote_text_color: 'rgba(239, 68, 68, 1)', underline_text_color: 'rgba(251, 146, 60, 1)' },
-    { name: 'Seafoam', quote_text_color: 'rgba(45, 212, 191, 1)', underline_text_color: 'rgba(134, 239, 172, 1)' },
-    { name: 'Orchid Static', quote_text_color: 'rgba(192, 132, 252, 1)', underline_text_color: 'rgba(103, 232, 249, 1)' },
-    { name: 'Graphite Glow', quote_text_color: 'rgba(107, 114, 128, 1)', underline_text_color: 'rgba(209, 213, 219, 1)' },
-    { name: 'Aurora Veil', quote_text_color: 'rgba(52, 211, 153, 1)', underline_text_color: 'rgba(129, 140, 248, 1)' },
-    { name: 'Solar Flare', quote_text_color: 'rgba(249, 115, 22, 1)', underline_text_color: 'rgba(250, 204, 21, 1)' },
-    { name: 'Mint Glass', quote_text_color: 'rgba(110, 231, 183, 1)', underline_text_color: 'rgba(167, 243, 208, 1)' },
-    { name: 'Berry Stain', quote_text_color: 'rgba(190, 24, 93, 1)', underline_text_color: 'rgba(244, 114, 182, 1)' },
-    { name: 'Slate Mist', quote_text_color: 'rgba(148, 163, 184, 1)', underline_text_color: 'rgba(203, 213, 225, 1)' },
-    { name: 'Desert Bloom', quote_text_color: 'rgba(234, 88, 12, 1)', underline_text_color: 'rgba(244, 114, 182, 1)' },
-    { name: 'Glacier', quote_text_color: 'rgba(14, 165, 233, 1)', underline_text_color: 'rgba(186, 230, 253, 1)' },
-    { name: 'Coral Reef', quote_text_color: 'rgba(251, 113, 133, 1)', underline_text_color: 'rgba(45, 212, 191, 1)' },
-    { name: 'Plum Wine', quote_text_color: 'rgba(126, 34, 206, 1)', underline_text_color: 'rgba(216, 180, 254, 1)' },
-    { name: 'Sage Smoke', quote_text_color: 'rgba(74, 222, 128, 1)', underline_text_color: 'rgba(163, 163, 163, 1)' },
-    { name: 'Lichen', quote_text_color: 'rgba(132, 204, 22, 1)', underline_text_color: 'rgba(190, 242, 100, 1)' },
-    { name: 'Harvest Gold', quote_text_color: 'rgba(202, 138, 4, 1)', underline_text_color: 'rgba(253, 224, 71, 1)' },
-    { name: 'Indigo Dusk', quote_text_color: 'rgba(79, 70, 229, 1)', underline_text_color: 'rgba(165, 180, 252, 1)' },
-    { name: 'Pearl', quote_text_color: 'rgba(226, 232, 240, 1)', underline_text_color: 'rgba(148, 163, 184, 1)' },
-    { name: 'Mango Tango', quote_text_color: 'rgba(251, 146, 60, 1)', underline_text_color: 'rgba(253, 186, 116, 1)' },
-    { name: 'Neptune', quote_text_color: 'rgba(37, 99, 235, 1)', underline_text_color: 'rgba(34, 211, 238, 1)' },
-]);
-const THEME_COLOR_PROPERTIES = Object.freeze([
-    { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
-    { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
-    { key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' },
-    { key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' },
-    { key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' },
-    { key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' },
-    { key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' },
-    { key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' },
-    { key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' },
-    { key: 'border_color', selector: '#border-color-picker', type: 'border' },
-]);
 
 // SillyBunny: the ten color keys of each historical default palette, in order: bundled Dark V 1.0, the stale
 // pre-release Libadwaita Dark seed, the stale pre-release Libadwaita Light seed. Startup repair replaces saved
@@ -428,8 +318,9 @@ export const power_user = {
     italics_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeEmColor').trim()}`,
     underline_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeUnderlineColor').trim()}`,
     quote_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeQuoteColor').trim()}`,
-    sb_accent_profiles: SILLYBUNNY_ACCENT_PROFILE_SEEDS.map(profile => ({ ...profile })),
-    sb_accent_profiles_seed_version: SB_ACCENT_PROFILE_SEED_VERSION,
+    // SillyBunny: bundled accent profiles.
+    sb_accent_profiles: getSeedAccentProfiles(),
+    sb_accent_profiles_seed_version: ACCENT_PROFILE_SEED_VERSION,
     // SillyBunny: folders are separate from the upstream tag-folder settings.
     sb_folders: {
         version: 1,
@@ -1457,85 +1348,29 @@ function applyChatWidth(type) {
     $('#chat_width_slider_counter').val(power_user.chat_width);
 }
 
-function parseColorChannels(value) {
-    const channels = String(value ?? '').match(/[\d.]+/g)?.map(Number);
-    return Array.isArray(channels) && channels.length >= 3 ? channels : null;
-}
-
-function getRelativeLuminance(channel) {
-    const normalized = channel / 255;
-    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-}
-
-function getRelativeLuminanceFromChannels(channels) {
-    const [red, green, blue] = channels;
-    return (0.2126 * getRelativeLuminance(red))
-        + (0.7152 * getRelativeLuminance(green))
-        + (0.0722 * getRelativeLuminance(blue));
-}
-
-function getContrastRatioFromLuminance(firstLuminance, secondLuminance) {
-    const lighter = Math.max(firstLuminance, secondLuminance);
-    const darker = Math.min(firstLuminance, secondLuminance);
-    return (lighter + 0.05) / (darker + 0.05);
-}
-
-function mixColorChannels(firstChannels, secondChannels, firstWeight = 1) {
-    const secondWeight = 1 - firstWeight;
-    return [0, 1, 2].map(index => Math.round(
-        (firstChannels[index] * firstWeight) + (secondChannels[index] * secondWeight),
-    ));
-}
-
-function getContrastAwareInk(backgroundChannelsList) {
-    const darkInkChannels = [0, 0, 0];
-    const lightInkChannels = [255, 255, 255];
-    const darkInkLuminance = getRelativeLuminanceFromChannels(darkInkChannels);
-    const lightInkLuminance = getRelativeLuminanceFromChannels(lightInkChannels);
-    const darkMinimumContrast = Math.min(...backgroundChannelsList.map(channels => (
-        getContrastRatioFromLuminance(darkInkLuminance, getRelativeLuminanceFromChannels(channels))
-    )));
-    const lightMinimumContrast = Math.min(...backgroundChannelsList.map(channels => (
-        getContrastRatioFromLuminance(lightInkLuminance, getRelativeLuminanceFromChannels(channels))
-    )));
-
-    return darkMinimumContrast >= lightMinimumContrast ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
-}
-
+// SillyBunny: text colours for buttons and fills that sit on the accent colour.
 function applyAccentContrastPalette() {
-    const quoteChannels = parseColorChannels(power_user.quote_text_color);
-    const bodyChannels = parseColorChannels(power_user.main_text_color);
-    if (!quoteChannels || !bodyChannels) {
+    const inks = computeAccentInks(power_user.quote_text_color, power_user.main_text_color);
+    if (!inks) {
         return;
     }
 
-    const accentChannels = mixColorChannels(quoteChannels, bodyChannels, 0.62);
-    const primaryButtonTextColor = getContrastAwareInk([
-        mixColorChannels(accentChannels, [255, 255, 255], 0.88),
-        mixColorChannels(accentChannels, [255, 255, 255], 0.82),
-    ]);
-    const solidAccentTextColor = getContrastAwareInk([accentChannels]);
-
-    document.documentElement.style.setProperty('--sb-on-accent', primaryButtonTextColor);
-    document.documentElement.style.setProperty('--sb-on-solid-accent', solidAccentTextColor);
+    document.documentElement.style.setProperty('--sb-on-accent', inks.onAccent);
+    document.documentElement.style.setProperty('--sb-on-solid-accent', inks.onSolidAccent);
 }
 
+// SillyBunny: light or dark surface tone and its landing ink, from the blur tint.
 function applyLandingContrastPalette() {
-    const blurChannels = parseColorChannels(power_user.blur_tint_color);
-    if (!blurChannels) {
+    const surface = computeSurfaceTone(power_user.blur_tint_color);
+    if (!surface) {
         return;
     }
 
-    const luminance = getRelativeLuminanceFromChannels(blurChannels);
-    const isLightSurface = luminance > 0.36;
-    const landingStrong = isLightSurface ? 'rgba(52, 31, 25, 0.96)' : 'rgba(249, 242, 236, 0.96)';
-    const landingMuted = isLightSurface ? 'rgba(96, 70, 61, 0.84)' : 'rgba(228, 216, 208, 0.84)';
-
-    document.documentElement.dataset.sbSurfaceTone = isLightSurface ? 'light' : 'dark';
-    document.documentElement.style.setProperty('--sb-landing-strong', landingStrong);
-    document.documentElement.style.setProperty('--sb-landing-muted', landingMuted);
-    document.documentElement.style.setProperty('--sb-contrast-strong', landingStrong);
-    document.documentElement.style.setProperty('--sb-contrast-muted', landingMuted);
+    document.documentElement.dataset.sbSurfaceTone = surface.tone;
+    document.documentElement.style.setProperty('--sb-landing-strong', surface.strong);
+    document.documentElement.style.setProperty('--sb-landing-muted', surface.muted);
+    document.documentElement.style.setProperty('--sb-contrast-strong', surface.strong);
+    document.documentElement.style.setProperty('--sb-contrast-muted', surface.muted);
 }
 
 function applyThemeColor(type) {
@@ -1588,7 +1423,7 @@ function applyThemeColor(type) {
 }
 
 function syncThemeColorPickersFromState() {
-    for (const [key, selector] of SILLYBUNNY_PALETTE_BINDINGS) {
+    for (const { key, selector } of THEME_COLOR_PROPERTIES) {
         $(selector).attr('color', power_user[key]);
     }
 
@@ -1600,84 +1435,10 @@ function syncCustomAccentPickersFromState() {
     $('#sb-accent-secondary-picker').attr('color', power_user.underline_text_color);
 }
 
-function getSeedAccentProfiles() {
-    return SILLYBUNNY_ACCENT_PROFILE_SEEDS.map(profile => ({ ...profile }));
-}
-
-function normalizeAccentProfile(profile) {
-    if (!profile || typeof profile !== 'object') {
-        return null;
-    }
-
-    const name = typeof profile.name === 'string'
-        ? profile.name.trim().replace(/\s+/g, ' ').slice(0, MAX_SB_ACCENT_PROFILE_NAME_LENGTH)
-        : '';
-    const quoteColor = typeof profile.quote_text_color === 'string' ? profile.quote_text_color.trim() : '';
-    const underlineColor = typeof profile.underline_text_color === 'string' ? profile.underline_text_color.trim() : '';
-
-    if (!name || !quoteColor || !underlineColor) {
-        return null;
-    }
-
-    return {
-        name,
-        quote_text_color: quoteColor,
-        underline_text_color: underlineColor,
-    };
-}
-
-function getAccentProfileKey(profile) {
-    return profile.name.toLocaleLowerCase();
-}
-
-function normalizeAccentProfiles() {
-    const sourceProfiles = Array.isArray(power_user.sb_accent_profiles) ? power_user.sb_accent_profiles : [];
-    const normalizedProfiles = sourceProfiles.map(normalizeAccentProfile).filter(Boolean);
-    const previousSeedVersion = Number.isInteger(power_user.sb_accent_profiles_seed_version)
-        ? power_user.sb_accent_profiles_seed_version
-        : 0;
-    let changed = normalizedProfiles.length !== sourceProfiles.length || !Array.isArray(power_user.sb_accent_profiles);
-
-    if (previousSeedVersion < SB_ACCENT_PROFILE_SEED_VERSION) {
-        const profileKeys = new Set(normalizedProfiles.map(getAccentProfileKey));
-        for (const seedProfile of getSeedAccentProfiles()) {
-            const profileKey = getAccentProfileKey(seedProfile);
-            if (!profileKeys.has(profileKey)) {
-                normalizedProfiles.push(seedProfile);
-                profileKeys.add(profileKey);
-                changed = true;
-            }
-        }
-    }
-
-    if (power_user.sb_accent_profiles_seed_version !== SB_ACCENT_PROFILE_SEED_VERSION) {
-        power_user.sb_accent_profiles_seed_version = SB_ACCENT_PROFILE_SEED_VERSION;
-        changed = true;
-    }
-
-    power_user.sb_accent_profiles = normalizedProfiles;
-    return changed;
-}
-
-// SillyBunny: the accent presets as data, so the preset that matches the current accent can be marked `aria-pressed`.
-const ACCENT_PRESET_COLORS = Object.freeze({
-    blue: ['rgba(53, 132, 228, 1)', 'rgba(129, 208, 255, 1)'],
-    cyan: ['rgba(6, 182, 212, 1)', 'rgba(34, 211, 238, 1)'],
-    green: ['rgba(16, 185, 129, 1)', 'rgba(52, 211, 153, 1)'],
-    yellow: ['rgba(245, 158, 11, 1)', 'rgba(251, 191, 36, 1)'],
-    orange: ['rgba(255, 191, 0, 1)', 'rgba(255, 191, 0, 1)'],
-    red: ['rgba(239, 68, 68, 1)', 'rgba(248, 113, 113, 1)'],
-    pink: ['rgba(236, 72, 153, 1)', 'rgba(244, 114, 182, 1)'],
-    purple: ['rgba(168, 85, 247, 1)', 'rgba(192, 132, 252, 1)'],
-    gray: ['rgba(107, 114, 128, 1)', 'rgba(156, 163, 175, 1)'],
-});
-
 // SillyBunny: the preset whose primary colour is the current accent is the pressed one.
 function syncAccentPresetState() {
-    const current = String(power_user.quote_text_color ?? '').replace(/\s+/g, '');
     document.querySelectorAll('.sb-accent-preset').forEach(button => {
-        const [quote] = ACCENT_PRESET_COLORS[button.dataset.accent] ?? [];
-        button.setAttribute('aria-pressed', String(Boolean(quote) && quote.replace(/\s+/g, '') === current));
+        button.setAttribute('aria-pressed', String(isAccentPresetPressed(button.dataset.accent, power_user.quote_text_color)));
     });
 }
 
@@ -1691,7 +1452,7 @@ function applyAccentColors(quoteColor, underlineColor) {
 }
 
 function applySillyBunnyPalettePreset(presetId) {
-    const preset = SILLYBUNNY_PALETTE_PRESETS[presetId];
+    const preset = PALETTE_PRESETS[presetId];
 
     if (!preset) {
         return;
@@ -1700,7 +1461,7 @@ function applySillyBunnyPalettePreset(presetId) {
     Object.assign(power_user, preset.values);
     syncThemeColorPickersFromState();
 
-    for (const [, , type] of SILLYBUNNY_PALETTE_BINDINGS) {
+    for (const { type } of THEME_COLOR_PROPERTIES) {
         applyThemeColor(type);
     }
 
@@ -2407,7 +2168,14 @@ export async function loadPowerUserSettings(settings, data) {
         power_user.sb_accent_profiles_seed_version = 0;
     }
 
-    if (normalizeAccentProfiles()) {
+    // SillyBunny: drop broken accent profiles and add the bundled ones.
+    const accentProfiles = normalizeAccentProfiles({
+        profiles: power_user.sb_accent_profiles,
+        seedVersion: power_user.sb_accent_profiles_seed_version,
+    });
+    power_user.sb_accent_profiles = accentProfiles.profiles;
+    power_user.sb_accent_profiles_seed_version = accentProfiles.seedVersion;
+    if (accentProfiles.changed) {
         saveSettingsDebounced();
     }
 

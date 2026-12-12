@@ -2168,14 +2168,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`ACCENT_PRESET_COLORS`, read by the `.sb-accent-preset` click handler and by `syncAccentPresetState()` with its call in `applyThemeColor`; upstream has no accent presets] |
+| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`syncAccentPresetState()` with its call in `applyThemeColor`, and the `.sb-accent-preset` click handler, which read `ACCENT_PRESET_COLORS` from the theme module; upstream has no accent presets] |
 | Area | Keyboard access to drawers; the composer on phones; Appearance accent presets. |
 | Divergence reason | A drawer is one Tab stop, its header, so its chevron leaves the keyboard and role lists and Enter does not click twice. The composer never goes under 16px on a phone, below which iOS zooms into a focused field. The accent preset that matches the accent is marked pressed. |
-| Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS`. |
+| Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS` and `isAccentPresetPressed()` in `public/scripts/sillybunny-theme-css.js`. |
 | Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
 | Protecting tests | `tests/focus-rings-dialog-order.e2e.js`; `tests/dialogs-accessibility.e2e.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.data-maid`, `editor.group` and list surfaces). |
 | Validation | 2026-12-06: related unit tests, `focus-rings-dialog-order`, `dialogs-accessibility`, and the surface audit of `dialog.window.data-maid`. |
-| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
+| Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS` in `sillybunny-theme-css.js`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
 | Last reviewed | 2026-12-06, Data Maid expander rows (`sb-drawer-child-toggle` exclusion removed). |
 | Owner | UI overhaul integrator. |
 
@@ -2252,6 +2252,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-18: lint, full unit run, route tests on Node.js and Bun, Bun and Node boots, `font-import.e2e.js` at 1440x900 and 390x844, settings inventory, budgets, contracts, design rules. |
 | Rollback path | Restore upstream's `#google_font_custom` row, `#apply_google_font` handler and `buildGoogleFontHref` from `refs/remotes/upstream/release`. Remove the `sb_fonts` default, the `loadFontsModule()` and `normalizeFontSettings()` calls and the `sb-font-` skip in `data-maid.js`. Delete `sillybunny-fonts.js`; saved `sb_fonts` stays unread. |
 | Last reviewed | 2026-11-18, UI polish sweep (task 13.8b). |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/power-user.js` - palette presets, contrast inks and accent profiles
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`sillybunny-theme-css.js` import; `applyAccentContrastPalette()` and `applyLandingContrastPalette()`; `syncThemeColorPickersFromState()` and `applySillyBunnyPalettePreset()` loops; `sb_accent_profiles` defaults; `normalizeAccentProfiles()` call in `loadPowerUserSettings()`; `applyThemeColors()` and `getThemePaletteObject()` read `THEME_COLOR_PROPERTIES`] |
+| Area | Appearance: palette presets, accent contrast inks, surface tone, accent profiles. |
+| Divergence reason | SillyBunny writes `--sb-on-accent`, `--sb-on-solid-accent`, the landing inks and `data-sb-surface-tone` from the quote and blur tint colours, offers three palette presets, and keeps accent profiles. Upstream has none of these. |
+| Target seam | `public/scripts/sillybunny-theme-css.js`: `computeAccentInks()`, `computeSurfaceTone()`, `PALETTE_PRESETS`, `THEME_COLOR_PROPERTIES`, `normalizeAccentProfiles()`, `getSeedAccentProfiles()`. |
+| Adapter shape | The two apply functions pass the saved colours to the theme module and write the returned inks, tone and landing inks to `document.documentElement`, and do nothing when the result is `null`. The picker and preset loops read `THEME_COLOR_PROPERTIES` and `PALETTE_PRESETS`. The load step stores the profiles and seed version that `normalizeAccentProfiles()` returns, and saves when `changed` is true. The `power_user` defaults take the seeds from `getSeedAccentProfiles()`. |
+| Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-accent-profiles.test.js`; `tests/bundled-theme-text-contrast.test.js`; `tests/bundled-theme-message-contrast.test.js`; `tests/toast-theme-contrast.test.js`; `tests/home-contrast.e2e.js`. |
+| Validation | 2026-12-12: contrast outputs of 56 bundled themes and 464 synthetic colours compared before and after the move; unit suites above; `home-contrast.e2e.js`. |
+| Rollback path | Inline the maths and data from `sillybunny-theme-css.js` into `power-user.js` again and delete the import. Stored keys and CSS properties do not change, so saved settings stay valid. |
+| Last reviewed | 2026-12-12, theme module extraction. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
