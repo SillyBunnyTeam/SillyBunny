@@ -1041,6 +1041,42 @@ describe('chat scroll guard: viewport lifecycle', () => {
         expect(visualViewport.addEventListener).not.toHaveBeenCalled();
     });
 
+    test('with the lifecycle off, disposing removes the two listeners that the setup added', () => {
+        const { guard } = createViewportHarness({ viewportLifecycle: false });
+        const handler = jest.fn();
+        guard.setupViewportObserver(handler);
+
+        guard.dispose();
+
+        expect(visualViewport.removeEventListener.mock.calls).toEqual([
+            ['scroll', handler, { passive: true }],
+            ['resize', handler, { passive: true }],
+        ]);
+        fireViewport('resize');
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    test('disposing twice with the lifecycle off removes the listeners once', () => {
+        const { guard } = createViewportHarness({ viewportLifecycle: false });
+        guard.setupViewportObserver(jest.fn());
+
+        guard.dispose();
+        guard.dispose();
+
+        expect(visualViewport.removeEventListener).toHaveBeenCalledTimes(2);
+    });
+
+    test('a chat clear after the lifecycle was switched off adds no legacy listener', () => {
+        const { guard, viewport } = createViewportHarness();
+        guard.setupViewportObserver(jest.fn());
+        viewport.lifecycle = false;
+        visualViewport.addEventListener.mockClear();
+
+        guard.chatCleared();
+
+        expect(visualViewport.addEventListener).not.toHaveBeenCalled();
+    });
+
     test('a chat clear after the observer was disposed does not start a new one', () => {
         const { guard } = createViewportHarness();
         guard.setupViewportObserver(jest.fn());

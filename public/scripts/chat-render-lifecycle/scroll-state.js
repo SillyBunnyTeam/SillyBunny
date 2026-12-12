@@ -313,10 +313,17 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     let viewportObserver = null;
+    let legacyViewportHandler = null;
 
     function disposeMobileChatViewportObserver() {
         viewportObserver?.dispose();
         viewportObserver = null;
+
+        if (legacyViewportHandler) {
+            window.visualViewport?.removeEventListener('scroll', legacyViewportHandler, { passive: true });
+            window.visualViewport?.removeEventListener('resize', legacyViewportHandler, { passive: true });
+            legacyViewportHandler = null;
+        }
     }
 
     function resetMobileChatViewportLifecycle() {
@@ -331,6 +338,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         if (!isViewportLifecycleEnabled()) {
             window.visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
             window.visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
+            legacyViewportHandler = onViewportChange;
             return;
         }
 

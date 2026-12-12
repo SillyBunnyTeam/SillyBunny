@@ -300,8 +300,7 @@ describe('mobile viewport suppression through script.js', () => {
         expect(viewportListenerTypesNotRemoved()).toEqual([]);
     });
 
-    // With the lifecycle off, the visualViewport listeners are never removed. Remove `.failing` when that is fixed.
-    test.failing('the legacy path removes the visualViewport listeners that it added when the page unloads', async () => {
+    test('the legacy path removes the visualViewport listeners that it added when the page unloads', async () => {
         const { runtime } = await startViewportChat({ rolloutEnabled: false });
 
         runtime.$(window).trigger('beforeunload');
