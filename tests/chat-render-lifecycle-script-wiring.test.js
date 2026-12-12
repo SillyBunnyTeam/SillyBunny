@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY } from '../public/scripts/chat-render-lifecycle/index.js';
+import { installFakeObservers } from './util/chat-scroll-runtime.js';
 import { importScriptModule } from './util/script-harness.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,41 +91,10 @@ async function createRenderRuntime({
         localStorage.removeItem(CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY);
     }
 
-    const resizeInstances = [];
-    const intersectionInstances = [];
-    const origResizeObserver = globalThis.ResizeObserver;
-    const origIntersectionObserver = globalThis.IntersectionObserver;
+    const fakeObservers = installObservers ? installFakeObservers() : null;
+    const resizeInstances = fakeObservers?.resizeInstances ?? [];
+    const intersectionInstances = fakeObservers?.intersectionInstances ?? [];
     const origVisualViewport = window.visualViewport;
-
-    if (installObservers) {
-        class FakeResizeObserver {
-            constructor(callback) {
-                this.callback = callback;
-                this.observed = new Set();
-                this.disconnected = false;
-                resizeInstances.push(this);
-            }
-            observe(target) { this.observed.add(target); }
-            unobserve(target) { this.observed.delete(target); }
-            disconnect() { this.observed.clear(); this.disconnected = true; }
-            trigger(entries) { this.callback(entries, this); }
-        }
-        class FakeIntersectionObserver {
-            constructor(callback) {
-                this.callback = callback;
-                this.observed = new Set();
-                this.disconnected = false;
-                intersectionInstances.push(this);
-            }
-            observe(target) { this.observed.add(target); }
-            unobserve(target) { this.observed.delete(target); }
-            disconnect() { this.observed.clear(); this.disconnected = true; }
-        }
-        globalThis.ResizeObserver = FakeResizeObserver;
-        window.ResizeObserver = FakeResizeObserver;
-        globalThis.IntersectionObserver = FakeIntersectionObserver;
-        window.IntersectionObserver = FakeIntersectionObserver;
-    }
 
     const visualViewportListeners = { scroll: new Set(), resize: new Set() };
     if (installVisualViewport) {
@@ -163,12 +133,7 @@ async function createRenderRuntime({
     activeRuntime = {
         cleanup() {
             loaded.cleanup();
-            if (installObservers) {
-                globalThis.ResizeObserver = origResizeObserver;
-                window.ResizeObserver = origResizeObserver;
-                globalThis.IntersectionObserver = origIntersectionObserver;
-                window.IntersectionObserver = origIntersectionObserver;
-            }
+            fakeObservers?.restore();
             if (installVisualViewport) {
                 Object.defineProperty(window, 'visualViewport', { configurable: true, value: origVisualViewport });
             }
@@ -443,8 +408,8 @@ describe('chat render lifecycle script wiring', () => {
         expect(geom.getScrollTop()).toBe(220);
 
         await runtime.script.clearChat();
-        runtime.$(window).trigger('beforeunload');
-        expect(window.visualViewport.removeEventListener.mock.calls.length > 0).toBe(rolloutEnabled);
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        expect(window.visualViewport.removeEventListener.mock.calls.length).toBeGreaterThan(0);
     });
 
     test('off-screen message skipping CSS only skips laid-out history and never collapses it', () => {

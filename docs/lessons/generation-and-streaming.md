@@ -1,6 +1,6 @@
 # Generation events, response length and streaming
 
-**Read this when you change:** `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`), `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
+**Read this when you change:** `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`), `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
 
 ## Listeners of `GENERATION_STARTED` and dry runs
 
@@ -37,3 +37,15 @@
 - **Rule:** Gate generation busy state with one active token cleared on `GENERATION_ENDED`, `GENERATION_STOPPED`, `GROUP_WRAPPER_FINISHED` and `params?.signal`'s `abort` event (plus `isGenerating()` fallback), ignoring dry runs and auxiliary starts instead of using a refcount.
 - **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
 - **Guard:** partial: `tests/unit/connection-profile-kept-notices.test.js` covers the notice helper only; other callers can still read `isGenerating()` or add counters.
+
+## A scroll flag that two files write
+
+- **Rule:** The scroll guard in `public/scripts/chat-render-lifecycle/scroll-state.js` owns every chat scroll flag, upstream's `scrollLock` among them. Other code calls its methods and never reads or writes a flag.
+- **Why:** Two files that wrote the same flag changed each other's timing, and no search showed every writer.
+- **Guard:** `tests/chat-render-lifecycle-scroll-guard-behaviour.test.js` (the flags are seen only through the methods, with a stepped fake clock)
+
+## Listeners that share scroll flags
+
+- **Rule:** `attach()` of the scroll guard binds the chat and shell listeners in one fixed order, and `onChatScroll()` runs first in the scroll handler. Add a listener there, not in `script.js`, and extend the order test.
+- **Why:** The handlers read and write the same flags, so a changed order changes what a scroll event does.
+- **Guard:** `tests/chat-render-lifecycle-viewport-wheel-wiring.test.js` (the order and options of every listener, with the rollout on and off), `tests/chat-render-lifecycle-scroll-guard-behaviour.test.js` (`onChatScroll()` first)

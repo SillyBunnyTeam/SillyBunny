@@ -66,7 +66,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js` | [Lists, row handlers and editors](lessons/lists-and-editors.md) |
 | `src/generation-commit.js`, `public/scripts/server-generations.js`, `public/scripts/sillybunny-temporary-chat*.js`, `src/endpoints/chats.js`, `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js` | [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) |
 | `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
-| `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
+| `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
 | `public/scripts/sillybunny-conversation/conversation-data.js`, `auto-engine.js`, `reply-finalizer.js` in the same folder | [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) |
 | `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
 | `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
@@ -110,7 +110,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
-- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (6): dry runs, response length, streamed blocks, auto-continue, busy token
+- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (8): dry runs, response length, streamed blocks, auto-continue, busy token, scroll flags and listener order
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (15): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
