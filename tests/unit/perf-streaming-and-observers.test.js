@@ -1910,6 +1910,7 @@ describe('PR 8 — SmoothEventSourceStream, Incremental Block Streaming, and Clo
                     chatScroll: {
                         isMobileLayout: () => false,
                         isManualScrollActive: () => false,
+                        shouldFollowOnMobile: () => false,
                         state: { scrollLock: false, scrollLockImmunityUntil: 0 },
                     },
                     shouldGuardMobileChatScroll: () => false,

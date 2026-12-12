@@ -414,9 +414,6 @@ import {
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
-    MOBILE_CHAT_BOTTOM_PIN_MS,
-    MOBILE_SEND_SCROLL_IMMUNITY_MS,
-    MOBILE_SEND_SCROLL_SETTLE_MS,
     MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS,
     captureVisibleMessageAnchor,
     createChatRenderLifecycleRolloutCache,
@@ -2482,58 +2479,6 @@ export async function replaceCurrentChat() {
     }
 }
 
-function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOBILE_CHAT_BOTTOM_PIN_MS } = {}) {
-    if (!chatScroll.isMobileLayout() || chatScroll.state.mobileChatTouchScrolling) {
-        return false;
-    }
-
-    if (requireNearBottom && !chatScroll.isNearBottom()) {
-        return false;
-    }
-
-    chatScroll.state.mobileChatBottomPinUntil = Math.max(chatScroll.state.mobileChatBottomPinUntil, Date.now() + durationMs);
-    return true;
-}
-
-function shouldPinMobileChatToBottom() {
-    if (!power_user.auto_scroll_chat_to_bottom || !chatScroll.isMobileLayout() || chatScroll.isManualScrollActive()) {
-        return false;
-    }
-
-    return Date.now() < chatScroll.state.mobileChatBottomPinUntil || chatScroll.isNearBottom();
-}
-
-function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate = true, behavior = 'auto' } = {}) {
-    if (!chatScroll.isMobileLayout()) {
-        return;
-    }
-
-    chatScroll.state.mobileChatManualScrollSuppressedUntil = 0;
-    requestMobileChatBottomPin({ requireNearBottom: false });
-    chatScroll.state.scrollLock = false;
-    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
-
-    const pin = () => {
-        scrollChatElementToBottom({ behavior });
-    };
-
-    if (immediate) {
-        pin();
-    }
-
-    if (waitForFrame) {
-        requestAnimationFrame(pin);
-    }
-
-    if (settle) {
-        setTimeout(() => {
-            if (Date.now() < chatScroll.state.mobileChatBottomPinUntil) {
-                pin();
-            }
-        }, MOBILE_SEND_SCROLL_SETTLE_MS);
-    }
-}
-
 function clearMobileStreamingBottomPinTimer() {
     if (chatScroll.state.mobileStreamingBottomPinTimer) {
         clearTimeout(chatScroll.state.mobileStreamingBottomPinTimer);
@@ -2559,12 +2504,12 @@ function requestMobileStreamingBottomPinFrame({ isFinal = false } = {}) {
         chatScroll.state.mobileStreamingBottomPinSettle = false;
         chatScroll.state.mobileStreamingBottomPinSmooth = false;
 
-        if (!shouldPinMobileChatToBottom()) {
+        if (!chatScroll.shouldFollowOnMobile()) {
             return;
         }
 
         chatScroll.state.lastMobileStreamingBottomPinAt = Date.now();
-        pinMobileChatToBottom({
+        chatScroll.followBottom({
             waitForFrame: false,
             settle: shouldSettle,
             behavior,
@@ -4796,7 +4741,8 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
         return;
     }
 
-    const shouldPinMobileBottom = shouldPinMobileChatToBottom();
+    // SillyBunny: on mobile, decide before the repaint whether the view follows the bottom, then pin after it.
+    const shouldPinMobileBottom = chatScroll.shouldFollowOnMobile();
 
     if (rerenderMessage) {
         const text = message?.extra?.display_text ?? message.mes;
@@ -4810,8 +4756,9 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
     addCopyToCodeBlocks(messageElement);
     appendMediaToMessage(message, messageElement);
 
+    // SillyBunny: the repaint can change the height, so the pin runs after it.
     if (shouldPinMobileBottom) {
-        pinMobileChatToBottom({ waitForFrame: true, settle: true });
+        chatScroll.followBottom({ waitForFrame: true, settle: true });
     }
 }
 
@@ -5545,7 +5492,7 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
     const isTailAppend = !insertAfter && !insertBefore;
     // SillyBunny: the near-bottom state before the append decides whether the new message pins the view.
     const tailAppendIsNearBottom = isTailAppend && scroll ? chatScroll.isNearBottom() : true;
-    const shouldPinMobileBottom = isTailAppend && scroll && shouldPinMobileChatToBottom();
+    const shouldPinMobileBottom = isTailAppend && scroll && chatScroll.shouldFollowOnMobile();
     const renderedWindowBeforeAdd = getRenderedChatMessageWindow();
     const shouldResetForTailGap = isTailAppend
         && type !== 'swipe'
@@ -5601,8 +5548,9 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
     if (showSwipes) refreshSwipeButtons();
     // Don't scroll if not inserting last
     if (isTailAppend && scroll) {
+        // SillyBunny: a mobile tail append that follows the bottom pins through the scroll guard, which keeps the pin window and the immunity.
         if (shouldPinMobileBottom) {
-            pinMobileChatToBottom({ waitForFrame: true, settle: true });
+            chatScroll.followBottom({ waitForFrame: true, settle: true });
         } else {
             scrollChatToBottom({ waitForFrame: true, isNearBottom: tailAppendIsNearBottom });
         }
@@ -6017,33 +5965,6 @@ export function scrollChatToBottom({ waitForFrame, force = false, isNearBottom =
     // https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame#return_value
     // https://gist.github.com/paulirish/5d52fb081b3570c81e3a#file-what-forces-layout-md
     requestId = requestAnimationFrame(() => doScroll());
-}
-
-function keepSendScrollAnchored({ settle = false } = {}) {
-    const shouldApplyMobileScrollGuards = chatScroll.isMobileLayout();
-
-    if (shouldApplyMobileScrollGuards) {
-        chatScroll.state.scrollLock = false;
-        chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
-    }
-
-    scrollChatToBottom({ waitForFrame: true });
-
-    if (!settle) {
-        return;
-    }
-
-    setTimeout(() => {
-        if (shouldApplyMobileScrollGuards && Date.now() >= chatScroll.state.scrollLockImmunityUntil) {
-            return;
-        }
-
-        if (shouldApplyMobileScrollGuards) {
-            chatScroll.state.scrollLock = false;
-        }
-
-        scrollChatToBottom({ waitForFrame: true });
-    }, MOBILE_SEND_SCROLL_SETTLE_MS);
 }
 
 /**
@@ -7148,7 +7069,7 @@ class StreamingProcessor {
         });
         // SillyBunny: only a mobile layout defers the stream pin to a throttled timer; other layouts scroll at each update.
         const shouldUseMobileStreamingPin = !isImpersonate && chatScroll.isMobileLayout();
-        const shouldPinMobileBottom = shouldUseMobileStreamingPin && shouldPinMobileChatToBottom();
+        const shouldPinMobileBottom = shouldUseMobileStreamingPin && chatScroll.shouldFollowOnMobile();
 
         if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
             for (let i = 0; i < this.swipes.length; i++) {
@@ -7322,7 +7243,7 @@ class StreamingProcessor {
         }
 
         // SillyBunny: the reader's scroll lock stops the follow unless the mobile stream pin applies.
-        if (shouldPinMobileBottom && shouldPinMobileChatToBottom()) {
+        if (shouldPinMobileBottom && chatScroll.shouldFollowOnMobile()) {
             scheduleMobileStreamingBottomPin({ isFinal });
         } else if (!chatScroll.state.scrollLock && (!shouldUseMobileStreamingPin || !chatScroll.isManualScrollActive())) {
             scrollChatToBottom({
@@ -8261,7 +8182,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     // SillyBunny: retain continuation targets and Guided Correction regeneration context.
                 } else if (type !== 'quiet' && type !== 'swipe' && type !== 'continue' && !isImpersonate && !dryRun && !depth && chat.length && !(type === 'regenerate' && preserveLastMessage) && (!suppressUserMessage || type === 'regenerate')) {
                     if (type === 'regenerate') {
-                        requestMobileChatBottomPin();
+                        // SillyBunny: a regenerate keeps the view pinned when the removed reply was at the bottom.
+                        chatScroll.regenerateStarted();
                     }
                     const deletedMessageId = chat.length - 1;
                     replacedMessageIdentity = getMessageIdentity(chat[deletedMessageId]);
@@ -10382,7 +10304,8 @@ export async function sendMessageAsUser(messageText, messageBias, insertAt = nul
         chat.push(message);
         const chat_id = (chat.length - 1);
         addOneMessage(message, { scroll: false });
-        keepSendScrollAnchored({ settle: true });
+        // SillyBunny: after a send, the scroll guard keeps the new message in view.
+        chatScroll.userSentMessage({ settle: true });
         await saveChatConditional();
         await eventSource.emit(event_types.MESSAGE_SENT, chat_id);
         await eventSource.emit(event_types.USER_MESSAGE_RENDERED, chat_id);
@@ -17495,9 +17418,8 @@ export async function swipe(event, direction, { source, repeated, message = chat
         //Only scroll if the view is not near the bottom.
         const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
         // SillyBunny: on a mobile layout, a swipe at the bottom must not let the scroll handler lock the view during the animation.
-        if (is_animation_scroll && chatScroll.isMobileLayout()) {
-            chatScroll.state.scrollLock = false;
-            chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
+        if (is_animation_scroll) {
+            chatScroll.messageGrowing();
         }
 
         let new_height = thisMesDivHeight - (thisMesTextHeight - thisMesText[0].scrollHeight);
