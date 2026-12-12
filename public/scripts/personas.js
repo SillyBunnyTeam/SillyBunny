@@ -199,11 +199,11 @@ function getPersonaAppendixScopeKey() {
     return String(selected_group || characters[Number(this_chid)]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
 }
 
-// SillyBunny: an older build stored the note selections as a plain list that applied to every chat. A reader
-// that replaces it with an empty object loses it for good, so it stays as the default scope. Every mode
-// that reads the selections goes through this function.
+// SillyBunny: a plain list is the old form of the selections. Keep it as the default scope, because an empty
+// object in its place deletes it at the next settings save.
 /**
  * Replaces the stored note selections of a persona with a clean object of scope key to note ids.
+ * Saves settings when it converts a value that is not an object.
  * @param {object} descriptor Persona descriptor
  * @returns {Record<string, string[]>} The selections now stored on the descriptor
  */

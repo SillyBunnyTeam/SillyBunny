@@ -46,6 +46,6 @@
 
 ## One normaliser for a stored value that two modes read
 
-- **Rule:** A stored shape has one normaliser, and every mode that reads it calls that one. For a persona's `activeAppendices`, call `normalizePersonaAppendixSelections()`, which keeps a plain list as the `__default__` scope. Never add a reader that replaces a shape it does not know with an empty value.
+- **Rule:** A stored shape has one conversion. A reader that may write calls the shared normaliser (`normalizePersonaAppendixSelections()` for `activeAppendices`, which keeps a plain list as the `__default__` scope). A reader that must not write converts the same shapes without writing.
 - **Why:** The first reader to run drops what the second would have migrated, and the user's selection is gone.
-- **Guard:** `tests/unit/persona-appendix-selections.test.js` (a plain list survives the start-up of roleplay mode and is read by Conversation Mode; the read order of roleplay mode)
+- **Guard:** partial: `tests/unit/persona-appendix-selections.test.js` (a plain list survives the start-up of roleplay mode and is read by Conversation Mode), `tests/persona-management-ui.test.js` (the picker shows a plain list without writing); nothing finds a new reader with its own shape check
