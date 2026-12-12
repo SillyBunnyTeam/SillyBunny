@@ -897,64 +897,64 @@ const SB_SHORTCUT_LABELS = Object.freeze({
 });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=20261206a', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=57580647b2', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
-        { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
+        { href: 'css/world-info.css?v=69b32ea50b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=7ab852086e', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=a72691a113', id: 'deferred-persona-detail-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-import.css?v=20261209a', id: 'deferred-character-import-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
     ],
     'left:advanced-formatting': [
-        { href: 'css/macros.css', id: 'deferred-macros-css' },
+        { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/extensions-panel.css?v=20261120b', id: 'deferred-extensions-panel-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
     // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
     'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
     // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
     'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
 });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';

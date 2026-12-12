@@ -1,8 +1,8 @@
 import { loadStylesheetAsync } from '../../dynamic-styles.js';
 
-const DETAILS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-conversation-details.css?v=20261127d', id: 'sb-conversation-details-css' });
+const DETAILS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-conversation-details.css?v=6562fef099', id: 'sb-conversation-details-css' });
 // The collection rows (members, chats, files, pinned messages) are the shared entity rows, whose sheet the mode does not load otherwise.
-const ENTITY_LIST_STYLESHEET = Object.freeze({ href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' });
+const ENTITY_LIST_STYLESHEET = Object.freeze({ href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' });
 
 // User custom CSS (#custom-style) must keep winning, so the sheet is inserted before it, as the mode's own sheet is.
 function insertDetailsStylesheetLink() {

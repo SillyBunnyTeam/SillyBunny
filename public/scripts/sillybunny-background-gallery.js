@@ -35,10 +35,10 @@ const LONG_PRESS_SLOP = 8;
 const TOUCH_GRACE_MS = 800;
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-background-gallery.css?v=20261127a', id: 'deferred-background-gallery-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+    { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-background-gallery.css?v=7c6b571b6a', id: 'deferred-background-gallery-css' },
 ];
 
 /** @type {ReturnType<typeof attachBackgroundGallery>|null} */

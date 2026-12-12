@@ -2,8 +2,8 @@
 // wait briefly for the face before painting so the first frame does not flash or change height on swap.
 const CODE_FACE_WAIT_MS = 1500;
 const CODE_FACE_STYLESHEETS = Object.freeze([
-    { href: 'webfonts/AdwaitaMono/stylesheet.css?v=20261030a', id: 'deferred-adwaita-mono-css' },
-    { href: 'webfonts/NotoSansMono/stylesheet.css', id: 'deferred-noto-sans-mono-css' },
+    { href: 'webfonts/AdwaitaMono/stylesheet.css?v=f1c2fe0a1d', id: 'deferred-adwaita-mono-css' },
+    { href: 'webfonts/NotoSansMono/stylesheet.css?v=f864508806', id: 'deferred-noto-sans-mono-css' },
 ]);
 
 /**

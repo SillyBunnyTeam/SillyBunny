@@ -16,7 +16,7 @@ import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/tou
 import { haptic } from './sillybunny-haptics.js';
 import { prefersReducedMotion } from './sillybunny-motion.js';
 
-const PULL_STYLESHEET = Object.freeze({ href: 'css/sillybunny-pull-to-reload.css?v=20261204a', id: 'sb-pull-to-reload-css' });
+const PULL_STYLESHEET = Object.freeze({ href: 'css/sillybunny-pull-to-reload.css?v=707d4cbab8', id: 'sb-pull-to-reload-css' });
 
 /**
  * A drag that starts in the top 24dp of the Android app belongs to its title-bar reveal gesture. A pull that starts

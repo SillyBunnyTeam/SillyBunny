@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 const loadListEditorStyles = jest.fn(async () => {});
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/list-shell.js', () => ({
@@ -38,7 +39,7 @@ describe('ensureWindowStyles code face preloading', () => {
         await ensureWindowStyles();
 
         expect(loadListEditorStyles).toHaveBeenCalledTimes(1);
-        expect(loader.mock.calls.map(([href]) => href)).toEqual(['css/sillybunny-windows.css?v=20261204c']);
+        expect(loader.mock.calls.map(([href]) => href)).toEqual([stylesheetHref('css/sillybunny-windows.css')]);
         expect(loadFont).not.toHaveBeenCalled();
     });
 
@@ -51,9 +52,9 @@ describe('ensureWindowStyles code face preloading', () => {
         for (let i = 0; i < 6; i++) await Promise.resolve();
 
         expect(loader.mock.calls.map(([href]) => href)).toEqual(expect.arrayContaining([
-            'css/sillybunny-windows.css?v=20261204c',
-            'webfonts/AdwaitaMono/stylesheet.css?v=20261030a',
-            'webfonts/NotoSansMono/stylesheet.css',
+            stylesheetHref('css/sillybunny-windows.css'),
+            stylesheetHref('webfonts/AdwaitaMono/stylesheet.css'),
+            stylesheetHref('webfonts/NotoSansMono/stylesheet.css'),
         ]));
         expect(loadFont).toHaveBeenCalledWith('1em \'Adwaita Mono\', monospace');
         expect(settled).toBe(false);
