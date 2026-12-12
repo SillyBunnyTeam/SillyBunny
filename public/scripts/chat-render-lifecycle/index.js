@@ -15,13 +15,13 @@ import {
 import {
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
+    CHAT_SCROLL_STATE,
     resolveChatScrollAction,
+    resolveChatScrollStateTransition,
 } from './scroll-intent.js';
 import {
-    CHAT_SCROLL_STATE,
     createChatScrollGuard,
     createShellWheelRouter,
-    resolveChatScrollStateTransition,
 } from './scroll-state.js';
 import {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
