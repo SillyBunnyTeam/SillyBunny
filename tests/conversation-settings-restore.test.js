@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './util/install-sandbox.js';
 import { populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
-import { branch, buildLegacySettingsFixture, lines, PERSONA, thread } from './util/conversation-legacy-fixture.js';
+import { legacyChat, buildLegacySettingsFixture, lines, PERSONA, legacyConversation } from './util/conversation-legacy-fixture.js';
 
 jest.setTimeout(30_000);
 
@@ -238,7 +238,7 @@ describe('a snapshot of settings.json from before the import of the old browser 
             settings: { user_avatar: PERSONA, power_user: { personas: { [PERSONA]: 'x' } }, extension_settings: { sillybunny_conversation: { version: 2, localStorageMigrated: false, settings: {} } }, _version: 5 },
             userAvatars: [PERSONA],
         });
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) };
         const snapshot = await makeSnapshot();
         await importLegacyThreads(user, { personaId: PERSONA, characters });
         const [conversation] = listConversations(user).conversations;

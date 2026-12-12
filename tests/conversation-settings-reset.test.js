@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, jest, test } from '@jest/global
 // Resetting settings and migrating conversations touch SQLite and disk snapshots, which can exceed Jest's 5 s default under parallel Windows runs.
 jest.setTimeout(30_000);
 
-import { branch, lines, thread } from './util/conversation-legacy-fixture.js';
+import { legacyChat, lines, legacyConversation } from './util/conversation-legacy-fixture.js';
 import { snapshotTree } from './util/install-sandbox.js';
 import { OPEN_MEMBER, startAccountServer } from './util/user-account-harness.js';
 
@@ -85,7 +85,7 @@ describe('the import of the old browser storage after a reset', () => {
             fs.mkdirSync(directory, { recursive: true });
             fs.writeFileSync(path.join(directory, name), 'PNG');
         }
-        const characters = { 'Nova.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) };
+        const characters = { 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) };
 
         await client.post('/api/users/reset-settings');
         const outcome = await importLegacyThreads(user, { personaId: PERSONA, characters });

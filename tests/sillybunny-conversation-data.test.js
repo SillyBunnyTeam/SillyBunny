@@ -1472,7 +1472,7 @@ describe('flush and unload', () => {
 });
 
 describe('legacy import and refresh', () => {
-    const thread = { settings: {}, activeBranchId: 'main', branches: { main: { id: 'main', name: 'Main', messages: [], unread: 0, createdAt: 5, updatedAt: 5 } } };
+    const legacyConversation = { settings: {}, activeBranchId: 'main', branches: { main: { id: 'main', name: 'Main', messages: [], unread: 0, createdAt: 5, updatedAt: 5 } } };
 
     function importAdapter(state) {
         return scriptedAdapter((path) => {
@@ -1488,9 +1488,9 @@ describe('legacy import and refresh', () => {
         data = createConversationData(scripted);
         await data.start();
 
-        const answer = await data.importLegacy({ personaId: PERSONA, characters: { 'Nova.png': thread } });
+        const answer = await data.importLegacy({ personaId: PERSONA, characters: { 'Nova.png': legacyConversation } });
 
-        expect(scripted.callsTo('/import-legacy')[0].body).toEqual({ personaId: PERSONA, characters: { 'Nova.png': thread } });
+        expect(scripted.callsTo('/import-legacy')[0].body).toEqual({ personaId: PERSONA, characters: { 'Nova.png': legacyConversation } });
         expect(answer).toMatchObject({ state: 'imported', conversations: 1 });
         expect(scripted.callsTo('/list')).toHaveLength(2);
     });

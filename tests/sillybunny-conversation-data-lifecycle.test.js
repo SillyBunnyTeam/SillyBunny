@@ -56,19 +56,19 @@ describe('Branch from Here', () => {
         const source = await data.loadChat(ADDRESS);
         source.header.chat_metadata.sb_conversation = { memory_summary: 'They said hello.', memory_message_count: 2, memory_updated_at: 5 };
 
-        const branch = await data.branchChat(ADDRESS, 'main-1', { name: 'Branch 1', activate: true });
+        const branchedChat = await data.branchChat(ADDRESS, 'main-1', { name: 'Branch 1', activate: true });
 
         const request = adapter.callsTo('/chat/create')[0].body;
         expect(request).toMatchObject({ id: DIRECT.id, name: 'Branch 1', activate: true, readThrough: 'main-1' });
         expect(request.records.map(record => record.id)).toEqual(['main-0', 'main-1']);
         expect(request.chat_metadata).toEqual({ sb_conversation: { memory_summary: 'They said hello.', memory_message_count: 2, memory_updated_at: 5 } });
         expect(request).not.toHaveProperty('chatId');
-        const stored = loadStoredChat(server.user, DIRECT.id, branch.address.chatId);
+        const stored = loadStoredChat(server.user, DIRECT.id, branchedChat.address.chatId);
         expect(stored.slice(1).map(record => record.id)).toEqual(['main-0', 'main-1']);
         expect(stored[0].chat_metadata.sb_conversation.memory_summary).toBe('They said hello.');
         const view = data.get(DIRECT.id);
-        expect(view.activeChatId).toBe(branch.address.chatId);
-        expect(view.chats.find(entry => entry.id === branch.address.chatId)).toMatchObject({ name: 'Branch 1', readThrough: 'main-1', messageCount: 2, unread: 0 });
+        expect(view.activeChatId).toBe(branchedChat.address.chatId);
+        expect(view.chats.find(entry => entry.id === branchedChat.address.chatId)).toMatchObject({ name: 'Branch 1', readThrough: 'main-1', messageCount: 2, unread: 0 });
         expect(data.chat(ADDRESS).messages).toHaveLength(4);
     });
 
@@ -76,16 +76,16 @@ describe('Branch from Here', () => {
         await started([DIRECT]);
         await data.loadChat(ADDRESS);
 
-        const branch = await data.branchChat(ADDRESS, 'main-2');
-        const slug = loadStoredChat(server.user, DIRECT.id, branch.address.chatId)[0].chat_metadata.integrity;
-        expect(data.chat(branch.address).header.chat_metadata.integrity).toBe(slug);
-        data.commitChat(branch.address, (draft) => {
+        const branchedChat = await data.branchChat(ADDRESS, 'main-2');
+        const slug = loadStoredChat(server.user, DIRECT.id, branchedChat.address.chatId)[0].chat_metadata.integrity;
+        expect(data.chat(branchedChat.address).header.chat_metadata.integrity).toBe(slug);
+        data.commitChat(branchedChat.address, (draft) => {
             draft.messages.push({ ...line('b1', 'a new line in the branch', { minute: 30, user: true }) });
         });
         await data.flush();
 
         expect(errors).toEqual([]);
-        expect(loadStoredChat(server.user, DIRECT.id, branch.address.chatId).at(-1).mes).toBe('a new line in the branch');
+        expect(loadStoredChat(server.user, DIRECT.id, branchedChat.address.chatId).at(-1).mes).toBe('a new line in the branch');
         expect(adapter.callsTo('/chat/save').at(-1).body.chat[0].chat_metadata.integrity).toBe(slug);
     });
 
@@ -93,8 +93,8 @@ describe('Branch from Here', () => {
         await started([DIRECT]);
         const source = await data.loadChat(ADDRESS);
 
-        const branch = await data.branchChat(ADDRESS, 'main-1');
-        data.commitChat(branch.address, (draft) => {
+        const branchedChat = await data.branchChat(ADDRESS, 'main-1');
+        data.commitChat(branchedChat.address, (draft) => {
             draft.messages[0].mes = 'edited in the branch';
         });
 

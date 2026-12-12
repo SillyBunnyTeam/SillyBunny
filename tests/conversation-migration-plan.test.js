@@ -11,7 +11,7 @@ import { planMigration, SKIP } from '../src/conversation-migration-plan.js';
 import { applyCharacterPatch, MAX_GROUP_MEMBERS, parseCreateInput } from '../src/conversation-schema.js';
 import {
     BASE,
-    branch,
+    legacyChat,
     buildLegacySettingsFixture,
     CHARACTER_FILES,
     keyFor,
@@ -23,7 +23,7 @@ import {
     PERSONA_GONE,
     PERSONA_TWO,
     reminder,
-    thread,
+    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const NOW = BASE + 10_000 * 60_000;
@@ -63,7 +63,7 @@ function storeOf(entries = [], extra = {}) {
 
 /** A scoped direct thread, listed (`enabled`) unless the overrides say otherwise. */
 function directEntry(avatar, branches, { persona = PERSONA, settings = {}, ...options } = {}) {
-    return [keyFor(persona, avatar), thread('solo', branches, { avatar, settings: { enabled: true, ...settings }, ...options })];
+    return [keyFor(persona, avatar), legacyConversation('solo', branches, { avatar, settings: { enabled: true, ...settings }, ...options })];
 }
 
 function groupRecord(id, members, overrides = {}) {
@@ -83,10 +83,10 @@ function groupRecord(id, members, overrides = {}) {
 }
 
 function groupEntry(groupId, avatar, branches, { persona = PERSONA, settings = {}, ...options } = {}) {
-    return [keyFor(persona, avatar, groupId), thread('group', branches, { avatar, groupId, settings: { enabled: false, ...settings }, ...options })];
+    return [keyFor(persona, avatar, groupId), legacyConversation('group', branches, { avatar, groupId, settings: { enabled: false, ...settings }, ...options })];
 }
 
-const main = (messages, overrides) => branch('main', 'Main', messages, overrides);
+const main = (messages, overrides) => legacyChat('main', 'Main', messages, overrides);
 const byKey = (plan, key) => plan.conversations.find(item => item.legacyKey === key);
 const groupNamed = (plan, name) => plan.conversations.find(item => item.input.kind === 'group' && item.input.name === name);
 const chatOf = (item, id) => item.input.chats.find(chat => chat.id === id);
@@ -277,7 +277,7 @@ describe('planMigration on the shared fixture', () => {
     });
 
     test('row 12: with no persona to give an unscoped key to, it stays in the backup', () => {
-        const noPersona = planOf(storeOf([['Nova.png', thread('solo', [main(lines(2))], { settings: { enabled: true } })]]), { activePersona: '' });
+        const noPersona = planOf(storeOf([['Nova.png', legacyConversation('solo', [main(lines(2))], { settings: { enabled: true } })]]), { activePersona: '' });
 
         expect(noPersona.report.migrated.conversations).toBe(0);
         expect(noPersona.report.skipped[SKIP.legacyNoPersona]).toMatchObject({ threads: 1, messages: 2 });
@@ -287,7 +287,7 @@ describe('planMigration on the shared fixture', () => {
         const record = groupRecord('g1', ['Nova.png', 'Orion.png', MISSING_CHARACTER], { disabled_members: ['Orion.png'], name: 'Trio' });
         const store = storeOf([
             directEntry('Nova.png', [main(lines(2, { prefix: 'solo' }))]),
-            groupEntry('g1', 'Nova.png', [main(lines(3, { prefix: 'group' })), branch('side', 'Side', lines(1, { prefix: 'side' }), { createdAt: BASE + 5 })]),
+            groupEntry('g1', 'Nova.png', [main(lines(3, { prefix: 'group' })), legacyChat('side', 'Side', lines(1, { prefix: 'side' }), { createdAt: BASE + 5 })]),
         ], { groups: [record] });
 
         const converted = planOf(store);
@@ -313,8 +313,8 @@ describe('planMigration on the shared fixture', () => {
     test('rows 17 and R5-22: an empty chat that is not the active one stays in the backup, and the active chat is kept even when empty', () => {
         const listed = planOf(storeOf([directEntry('Nova.png', [
             main(lines(2)),
-            branch('empty-side', 'Side', [], { createdAt: BASE + 10 }),
-            branch('empty-active', 'Active', [], { createdAt: BASE + 20 }),
+            legacyChat('empty-side', 'Side', [], { createdAt: BASE + 10 }),
+            legacyChat('empty-active', 'Active', [], { createdAt: BASE + 20 }),
         ], { activeBranchId: 'empty-active' })]));
         const conversation = listed.conversations[0];
 
@@ -324,7 +324,7 @@ describe('planMigration on the shared fixture', () => {
     });
 
     test('row 18: a Home pin is keyed by the conversation and the chat, and a pin of a chat that stays in the backup is dropped', () => {
-        const aria = [directEntry('Aria.png', [main(lines(2)), branch('empty', 'Empty', [], { createdAt: BASE + 9 })])];
+        const aria = [directEntry('Aria.png', [main(lines(2)), legacyChat('empty', 'Empty', [], { createdAt: BASE + 9 })])];
         const pins = {
             'conversation_char_Aria.png_branch_main': { avatar: 'Aria.png', file_name: 'Main', is_conversation: true, conversation_branch_id: 'main' },
             'conversation_char_Aria.png_branch_empty': { avatar: 'Aria.png', file_name: 'Empty', is_conversation: true, conversation_branch_id: 'empty' },
@@ -510,7 +510,7 @@ describe('planMigration edge cases', () => {
     });
 
     test('leaves a thread under a key that the legacy reader cannot rebuild in the backup, without failing the others', () => {
-        const odd = thread('solo', [main(lines(2))], { settings: { enabled: true } });
+        const odd = legacyConversation('solo', [main(lines(2))], { settings: { enabled: true } });
         const plan = planOf(storeOf([
             directEntry('Nova.png', [main(lines(2))]),
             [`persona:${PERSONA}:a:b.png`, odd],
@@ -522,7 +522,7 @@ describe('planMigration edge cases', () => {
     });
 
     test('drops a name that is not a safe file name before it reaches a path', () => {
-        const plan = planOf(storeOf([[keyFor(PERSONA, 'sub/Nova.png'), thread('solo', [main(lines(2))], { settings: { enabled: true } })]]));
+        const plan = planOf(storeOf([[keyFor(PERSONA, 'sub/Nova.png'), legacyConversation('solo', [main(lines(2))], { settings: { enabled: true } })]]));
 
         expect(plan.report.migrated.conversations).toBe(0);
         expect(plan.report.skipped[SKIP.unsafeName]).toMatchObject({ threads: 1 });

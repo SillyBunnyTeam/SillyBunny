@@ -1,6 +1,6 @@
 # Conversation storage on the server
 
-**Read this when you change:** `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js`, `src/chat-file-lock.js`, `src/chat-recovery.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `src/endpoints/users-admin.js`.
+**Read this when you change:** `src/conversation-*.js`, `public/scripts/sillybunny-conversation/legacy-import.js`, `src/endpoints/sillybunny-conversation.js`, `src/chat-file-lock.js`, `src/chat-recovery.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `src/endpoints/users-admin.js`.
 
 ## Chat ids made in a loop
 
@@ -49,3 +49,9 @@
 - **Rule:** The server appends one pending message and leaves conversation.json alone. No page sets `readThrough` to that message. A page stamps `extra.reply_token` on every bubble that it saves. Ids in a commit plan carry no colon.
 - **Why:** A marker on a replaced message counts nothing for good. A bubble with no token lets the reply land twice. A colon splits `conversation:<id>:<chat>` two ways.
 - **Guard:** partial: `tests/conversation-generation-commit.test.js` (unread, conversation.json unchanged; it also pins the server-side order of refusals), `tests/conversation-commit-plan.test.js` (colon), `tests/sillybunny-conversation-reply-finalizer.test.js` (token on each bubble)
+
+## Names of the old conversation format
+
+- **Rule:** Keep the stored names of the old format (`branches`, `activeBranchId`, `threadAvatar`, `branchId`, `legacyThreadPersonaAssignments`, `partner_avatar`, `role: 'partner'`, `sb_conv_thread_`) in the legacy reader, the migration, the browser import and their fixtures. Name every other identifier with the new terms.
+- **Why:** The migration finds old data by these names. After a rename, old settings and old localStorage import nothing.
+- **Guard:** partial: `tests/conversation-legacy.test.js`, `tests/conversation-migration.test.js`, `tests/sillybunny-conversation-legacy-import.test.js` read fixtures in the old shape. No test stops a rename of a name that no fixture reads.

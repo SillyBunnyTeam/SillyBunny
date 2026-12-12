@@ -13,14 +13,14 @@ import {
 } from '../src/conversation-legacy.js';
 import {
     BASE,
-    branch,
+    legacyChat,
     buildLegacySettingsFixture,
     keyFor,
     lines,
     message,
     PERSONA,
     PERSONA_TWO,
-    thread,
+    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const NOW = BASE + 10_000 * 60_000;
@@ -395,7 +395,7 @@ describe('getLegacyThread', () => {
 
     test('a thread whose active chat is missing gets an empty one, and a reserved chat id falls back to main', () => {
         const stored = {
-            [keyFor(PERSONA, 'Nova.png')]: { branches: { constructor: branch('constructor', 'x', lines(1)) }, activeBranchId: 'gone' },
+            [keyFor(PERSONA, 'Nova.png')]: { branches: { constructor: legacyChat('constructor', 'x', lines(1)) }, activeBranchId: 'gone' },
             [keyFor(PERSONA, 'Orion.png')]: { branches: {}, activeBranchId: '__proto__' },
         };
         const normalized = storeWith(stored);
@@ -465,8 +465,8 @@ describe('canonicalizeLegacyGroupThread', () => {
     test('a line that two aliases hold is kept once', () => {
         const shared = message('character', 'both have it', { id: 'shared-1', minute: 1 });
         const normalized = storeWith({
-            [keyFor(PERSONA, 'Nova.png', 'g1')]: thread('group', [branch('main', 'Main', [shared, message('user', 'only nova', { minute: 2 })])]),
-            [keyFor(PERSONA, 'Orion.png', 'g1')]: thread('group', [branch('main', 'Main', [structuredClone(shared), message('character', 'only orion', { minute: 3 })])]),
+            [keyFor(PERSONA, 'Nova.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', [shared, message('user', 'only nova', { minute: 2 })])]),
+            [keyFor(PERSONA, 'Orion.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', [structuredClone(shared), message('character', 'only orion', { minute: 3 })])]),
         });
 
         const anchor = canonicalizeLegacyGroupThread(normalized, groupOf(['Nova.png', 'Orion.png']), 'g1', PERSONA);
@@ -476,8 +476,8 @@ describe('canonicalizeLegacyGroupThread', () => {
     });
 
     test('the alias with history wins over a newer empty one, then the newer one wins, then the first member', () => {
-        const withHistory = thread('group', [branch('main', 'Main', lines(2, { prefix: 'old', firstMinute: 1 }))]);
-        const emptyAndNewer = thread('group', [branch('main', 'Main', [], { updatedAt: BASE + 9_000_000, lastActivity: BASE + 9_000_000 })]);
+        const withHistory = legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'old', firstMinute: 1 }))]);
+        const emptyAndNewer = legacyConversation('group', [legacyChat('main', 'Main', [], { updatedAt: BASE + 9_000_000, lastActivity: BASE + 9_000_000 })]);
         let normalized = storeWith({
             [keyFor(PERSONA, 'Nova.png', 'g1')]: emptyAndNewer,
             [keyFor(PERSONA, 'Orion.png', 'g1')]: withHistory,
@@ -485,8 +485,8 @@ describe('canonicalizeLegacyGroupThread', () => {
         expect(canonicalizeLegacyGroupThread(normalized, groupOf(['Nova.png', 'Orion.png']), 'g1', PERSONA).avatar).toBe('Orion.png');
 
         normalized = storeWith({
-            [keyFor(PERSONA, 'Nova.png', 'g1')]: thread('group', [branch('main', 'Main', lines(2, { firstMinute: 1 }))]),
-            [keyFor(PERSONA, 'Orion.png', 'g1')]: thread('group', [branch('main', 'Main', lines(2, { firstMinute: 50 }))]),
+            [keyFor(PERSONA, 'Nova.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(2, { firstMinute: 1 }))]),
+            [keyFor(PERSONA, 'Orion.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(2, { firstMinute: 50 }))]),
         });
         expect(canonicalizeLegacyGroupThread(normalized, groupOf(['Nova.png', 'Orion.png']), 'g1', PERSONA).avatar).toBe('Orion.png');
 
@@ -503,8 +503,8 @@ describe('canonicalizeLegacyGroupThread', () => {
 
     test('a disabled member holds no anchor and its alias thread is left alone', () => {
         const normalized = storeWith({
-            [keyFor(PERSONA, 'Sol.png', 'g1')]: thread('group', [branch('main', 'Main', lines(3))]),
-            [keyFor(PERSONA, 'Vega.png', 'g1')]: thread('group', [branch('main', 'Main', lines(2, { prefix: 'disabled' }))]),
+            [keyFor(PERSONA, 'Sol.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(3))]),
+            [keyFor(PERSONA, 'Vega.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'disabled' }))]),
         });
         const group = groupOf(['Sol.png', 'Vega.png', 'Ghost.png'], { disabled_members: ['Vega.png'] });
 
@@ -525,8 +525,8 @@ describe('canonicalizeLegacyGroupThread', () => {
 
     test('merges a member alias that still has an unscoped key by moving it to the persona first', () => {
         const normalized = storeWith({
-            [keyFor('', 'Lyra.png', 'g1')]: thread('group', [branch('main', 'Main', lines(2, { prefix: 'unscoped', firstMinute: 70 }))]),
-            [keyFor(PERSONA, 'Nova.png', 'g1')]: thread('group', [branch('main', 'Main', lines(2, { prefix: 'scoped', firstMinute: 1 }))]),
+            [keyFor('', 'Lyra.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'unscoped', firstMinute: 70 }))]),
+            [keyFor(PERSONA, 'Nova.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', lines(2, { prefix: 'scoped', firstMinute: 1 }))]),
         });
 
         const anchor = canonicalizeLegacyGroupThread(normalized, groupOf(['Nova.png', 'Lyra.png']), 'g1', PERSONA);
@@ -539,8 +539,8 @@ describe('canonicalizeLegacyGroupThread', () => {
         const first = lines(130, { prefix: 'first', firstMinute: 1 });
         const second = lines(130, { prefix: 'second', firstMinute: 200 });
         const normalized = storeWith({
-            [keyFor(PERSONA, 'Nova.png', 'g1')]: thread('group', [branch('main', 'Main', first)]),
-            [keyFor(PERSONA, 'Orion.png', 'g1')]: thread('group', [branch('main', 'Main', second)]),
+            [keyFor(PERSONA, 'Nova.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', first)]),
+            [keyFor(PERSONA, 'Orion.png', 'g1')]: legacyConversation('group', [legacyChat('main', 'Main', second)]),
         });
 
         const anchor = canonicalizeLegacyGroupThread(normalized, groupOf(['Nova.png', 'Orion.png']), 'g1', PERSONA);

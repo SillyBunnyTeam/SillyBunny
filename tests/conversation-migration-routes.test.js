@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './util/install-sandbox.js';
 import { populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
-import { BASE, branch, buildLegacySettingsFixture, lines, PERSONA, thread } from './util/conversation-legacy-fixture.js';
+import { BASE, legacyChat, buildLegacySettingsFixture, lines, PERSONA, legacyConversation } from './util/conversation-legacy-fixture.js';
 
 const sandbox = createInstallSandbox('sillybunny-conversation-migration-routes');
 await assertSandboxedInstall(sandbox);
@@ -209,7 +209,7 @@ describe('POST /import-legacy', () => {
         extension_settings: { sillybunny_conversation: { version: 2, localStorageMigrated: false, settings: {} } },
         _version: 2,
     });
-    const characters = () => ({ 'Nova.png': thread('solo', [branch('main', 'Main', lines(4))], { settings: { enabled: true } }) });
+    const characters = () => ({ 'Nova.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(4))], { settings: { enabled: true } }) });
 
     test('writes what the browser sends as conversations, and answers the counts', async () => {
         useUser({ settings: settings() });
@@ -249,7 +249,7 @@ describe('POST /import-legacy', () => {
     test('refuses a thread key that tries to leave the persona folder, by never making a path of it', async () => {
         useUser({ settings: settings() });
 
-        const { status, json } = await post('/import-legacy', { personaId: PERSONA, characters: { '../../x.png': thread('solo', [branch('main', 'Main', lines(2))], { settings: { enabled: true } }) } });
+        const { status, json } = await post('/import-legacy', { personaId: PERSONA, characters: { '../../x.png': legacyConversation('solo', [legacyChat('main', 'Main', lines(2))], { settings: { enabled: true } }) } });
 
         expect(status).toBe(200);
         expect(json).toMatchObject({ state: 'imported', conversations: 0 });
