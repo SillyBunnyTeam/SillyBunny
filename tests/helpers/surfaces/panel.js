@@ -577,20 +577,14 @@ export const surfaces = [
         async open(page) {
             if (!await page.locator('#groupMemberListPopout').count()) {
                 // A user pops the list out from the Members heading of the group editor, which the Groups list opens; the click is a real one
-                // so that the keyboard audit finds the opener. The page closes through the shell, which is no click that the audit could take for
-                // the opener. A phone hides the button and shows the popout over the Close button of the page, so there the page closes first
-                // and the click on the button goes through the DOM.
+                // so that the keyboard audit finds the opener. The editor stays open behind the popout: the popout lists the draft of the editor, so
+                // it closes when the editor leaves the screen (`closeMemberListPopout()` in `group-chats.js`). A phone hides the button, so there
+                // the click goes through the DOM.
                 await openAuditGroupEditor(page);
                 const button = page.locator('#groupCurrentMemberPopoutButton');
-                const closeSettings = async () => {
-                    await page.evaluate(() => window.SillyBunnyShell.closeCharacters());
-                    await page.locator('#sb-settings-page').waitFor({ state: 'hidden' });
-                };
                 if (await button.isVisible()) {
                     await button.click();
-                    await closeSettings();
                 } else {
-                    await closeSettings();
                     await button.evaluate(element => element.click());
                 }
             }
