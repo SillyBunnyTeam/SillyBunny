@@ -13,7 +13,6 @@ import {
     createTimedSignal,
     exportChat,
     fetchArchiveFile,
-    fetchArchiveInventory,
     fetchOrganization,
     iterateArchiveInventoryPages,
     ORGANIZATION_FILE_NAME,
@@ -27,15 +26,12 @@ import {
     deepResultToRecentRow,
     filterRows,
     findMatchingMessageIndex,
-    findMatchingSnippet,
-    findMatchingSnippetInJsonl,
     findMatchingSnippetInJsonlAsync,
     formatBytes,
     groupRows,
     normalizeRow,
     normalizeOrganization,
     normalizeSavedView,
-    matchesQueryFragments,
     ownerFilterKey,
     parseChatJsonl,
     parseHumanSize,
@@ -96,7 +92,6 @@ describe('SillyBunny Chats Archive API', () => {
     test('loads every bounded archive page through one inventory endpoint', async () => {
         const cursor = 'a'.repeat(64);
         const requests = [];
-        const progress = jest.fn();
         const pages = [
             { rows: [{ file_name: 'one.jsonl' }], cursor, read_token: null, errors: 1, total: 3 },
             { rows: [{ file_name: 'two.jsonl' }, { file_name: 'three.jsonl' }], cursor: null, read_token: null, errors: 0, total: 3 },
@@ -106,22 +101,17 @@ describe('SillyBunny Chats Archive API', () => {
             return { ok: true, status: 200, json: async () => pages.shift() };
         };
 
-        const result = await fetchArchiveInventory(
-            { getRequestHeaders: () => ({ authorization: 'test' }) },
-            'archive',
-            undefined,
-            progress,
-        );
+        const delivered = [];
+        for await (const page of iterateArchiveInventoryPages({ getRequestHeaders: () => ({ authorization: 'test' }) }, 'archive')) {
+            delivered.push(page);
+        }
 
-        expect(result).toEqual({
-            rows: [
-                { file_name: 'one.jsonl' },
-                { file_name: 'two.jsonl' },
-                { file_name: 'three.jsonl' },
-            ],
-            errors: 1,
-            readToken: null,
-        });
+        expect(delivered.flatMap(page => page.rows)).toEqual([
+            { file_name: 'one.jsonl' },
+            { file_name: 'two.jsonl' },
+            { file_name: 'three.jsonl' },
+        ]);
+        expect(delivered.at(-1)).toMatchObject({ errors: 1, readToken: null });
         expect(requests.map(request => request.url)).toEqual([
             '/api/chats/archive/inventory',
             '/api/chats/archive/inventory',
@@ -130,9 +120,9 @@ describe('SillyBunny Chats Archive API', () => {
             { scope: 'archive', page_size: ARCHIVE_PAGE_SIZE },
             { scope: 'archive', page_size: ARCHIVE_PAGE_SIZE, cursor },
         ]);
-        expect(progress.mock.calls).toEqual([
-            [expect.objectContaining({ loaded: 1, errors: 1, total: 3 })],
-            [expect.objectContaining({ loaded: 3, errors: 1, total: 3 })],
+        expect(delivered).toEqual([
+            expect.objectContaining({ loaded: 1, errors: 1, total: 3 }),
+            expect.objectContaining({ loaded: 3, errors: 1, total: 3 }),
         ]);
     });
 
@@ -224,8 +214,11 @@ describe('SillyBunny Chats Archive API', () => {
         ];
         globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => pages.shift() });
 
-        const inventory = await fetchArchiveInventory({ getRequestHeaders: () => ({}) }, 'archive');
-        const rows = inventory.rows.map(row => normalizeRow(row, [{ avatar: 'Scale.png', name: 'Scale' }], []));
+        const inventoryRows = [];
+        for await (const page of iterateArchiveInventoryPages({ getRequestHeaders: () => ({}) }, 'archive')) {
+            inventoryRows.push(...page.rows);
+        }
+        const rows = inventoryRows.map(row => normalizeRow(row, [{ avatar: 'Scale.png', name: 'Scale' }], []));
         const filtered = filterRows(rows, {
             minDate: 40_000,
             minMessages: 500,
@@ -375,7 +368,9 @@ describe('SillyBunny Chats Archive API', () => {
             });
         };
 
-        const pending = fetchArchiveInventory({ getRequestHeaders: () => ({}) }, 'orphans', controller.signal);
+        const pages = iterateArchiveInventoryPages({ getRequestHeaders: () => ({}) }, 'orphans', controller.signal);
+        await pages.next();
+        const pending = pages.next();
         await secondRequest;
         controller.abort();
 
@@ -417,10 +412,10 @@ describe('SillyBunny Chats Archive API', () => {
             expect(options.headers).toEqual({ 'x-test': 'yes' });
             return { ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } };
         };
-        await expect(fetchArchiveInventory(ctx, 'archive')).rejects.toThrow(SyntaxError);
+        await expect(iterateArchiveInventoryPages(ctx, 'archive').next()).rejects.toThrow(SyntaxError);
 
         globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ results: [] }) });
-        await expect(fetchArchiveInventory(ctx, 'archive')).rejects.toThrow(/invalid response/);
+        await expect(iterateArchiveInventoryPages(ctx, 'archive').next()).rejects.toThrow(/invalid response/);
         await expect(searchScope(ctx, 'x', {})).rejects.toThrow(/invalid response/);
     });
 
@@ -430,7 +425,7 @@ describe('SillyBunny Chats Archive API', () => {
             status: 200,
             json: async () => { throw new DOMException('aborted', 'AbortError'); },
         });
-        await expect(fetchArchiveInventory({ getRequestHeaders: () => ({}) }, 'archive')).rejects.toMatchObject({ name: 'AbortError' });
+        await expect(iterateArchiveInventoryPages({ getRequestHeaders: () => ({}) }, 'archive').next()).rejects.toMatchObject({ name: 'AbortError' });
     });
 });
 
@@ -950,17 +945,6 @@ describe('SillyBunny Chats Archive core', () => {
         expect(() => parseJsonl('{"ok":true}\nnot json')).toThrow(/line 2/);
     });
 
-    test('findMatchingSnippet uses cross-message AND fragment semantics', () => {
-        const records = [
-            { name: 'A', mes: 'The red dragon left.' },
-            { name: 'B', mes: 'Meet me at the tavern.' },
-            { name: 'C', mes: 'This final preview has neither term.' },
-        ];
-        expect(findMatchingSnippet(records, 'dragon tavern')).toBe('The red dragon left.');
-        expect(findMatchingSnippet(records, 'dragon castle')).toBeNull();
-        expect(findMatchingSnippet([{ mes: '\n  dragon\n\narrives  ' }], 'dragon')).toBe('dragon arrives');
-    });
-
     test('findMatchingMessageIndex points to the first preview match only when the whole query matches', () => {
         const messages = [
             { mes: 'The red dragon left.' },
@@ -971,16 +955,20 @@ describe('SillyBunny Chats Archive core', () => {
         expect(findMatchingMessageIndex(messages, '   ')).toBe(-1);
     });
 
-    test('matchesQueryFragments applies host-style AND matching to filenames', () => {
-        expect(matchesQueryFragments('dragon at the tavern', 'DRAGON tavern')).toBe(true);
-        expect(matchesQueryFragments('dragon at the inn', 'dragon tavern')).toBe(false);
-        expect(matchesQueryFragments('anything', '   ')).toBe(false);
-    });
+    test('JSONL search uses cross-message AND fragment semantics and keeps readable messages around a corrupt line', async () => {
+        const raw = [
+            '{"name":"A","mes":"The red dragon left."}',
+            '{"name":"B","mes":"Meet me at the tavern."}',
+            '{"name":"C","mes":"This final preview has neither term."}',
+        ].join('\n');
+        await expect(findMatchingSnippetInJsonlAsync(raw, 'dragon tavern')).resolves.toEqual({ snippet: 'The red dragon left.', invalidLines: 0 });
+        await expect(findMatchingSnippetInJsonlAsync(raw, 'dragon castle')).resolves.toEqual({ snippet: null, invalidLines: 0 });
+        await expect(findMatchingSnippetInJsonlAsync(JSON.stringify({ mes: '\n  dragon\n\narrives  ' }), 'dragon'))
+            .resolves.toEqual({ snippet: 'dragon arrives', invalidLines: 0 });
 
-    test('JSONL search keeps readable messages around a corrupt line', () => {
-        const raw = '{"name":"A","mes":"red dragon"}\nnot json\n{"name":"B","mes":"the tavern"}';
-        expect(findMatchingSnippetInJsonl(raw, 'dragon tavern')).toEqual({ snippet: 'red dragon', invalidLines: 1 });
-        expect(findMatchingSnippetInJsonl(raw, 'dragon castle')).toEqual({ snippet: null, invalidLines: 1 });
+        const corrupt = '{"name":"A","mes":"red dragon"}\nnot json\n{"name":"B","mes":"the tavern"}';
+        await expect(findMatchingSnippetInJsonlAsync(corrupt, 'dragon tavern')).resolves.toEqual({ snippet: 'red dragon', invalidLines: 1 });
+        await expect(findMatchingSnippetInJsonlAsync(corrupt, 'dragon castle')).resolves.toEqual({ snippet: null, invalidLines: 1 });
     });
 
     test('chunked JSONL parsing and search preserve behavior and honor cancellation', async () => {

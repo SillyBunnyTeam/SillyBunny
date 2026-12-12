@@ -583,12 +583,6 @@ export function recordsToText(records) {
         .join('\n\n');
 }
 
-export function matchesQueryFragments(text, query) {
-    const searchable = String(text ?? '').toLowerCase();
-    const fragments = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    return fragments.length > 0 && fragments.every(fragment => searchable.includes(fragment));
-}
-
 export function findMatchingMessageIndex(messages, query) {
     const fragments = [...new Set(String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean))];
     if (fragments.length === 0) {
@@ -611,21 +605,6 @@ export function findMatchingMessageIndex(messages, query) {
         }
     }
     return matched.size === fragments.length ? firstMatch : -1;
-}
-
-/**
- * Uses the host search semantics: every whitespace-delimited fragment must occur
- * somewhere in message content, but not necessarily in the same message.
- * @param {object[]} records
- * @param {string} query
- * @returns {string|null} A matching preview, or null when the chat does not match.
- */
-export function findMatchingSnippet(records, query) {
-    const index = findMatchingMessageIndex(records, query);
-    if (index < 0) {
-        return null;
-    }
-    return previewText(records[index].mes, PREVIEW_LENGTH);
 }
 
 function createJsonlSearch(query) {
@@ -660,22 +639,6 @@ function finishJsonlSearch(search, invalidLines) {
     };
 }
 
-export function findMatchingSnippetInJsonl(text, query) {
-    const search = createJsonlSearch(query);
-    let invalidLines = 0;
-    for (const { line } of jsonlLines(text)) {
-        try {
-            if (line.trim()) {
-                searchJsonlRecord(search, JSON.parse(line));
-            }
-        } catch {
-            // Search the readable records even when one line is corrupt.
-            invalidLines++;
-        }
-    }
-    return finishJsonlSearch(search, invalidLines);
-}
-
 export async function findMatchingSnippetInJsonlAsync(text, query, { signal, linesPerChunk = JSONL_CHUNK_SIZE } = {}) {
     const search = createJsonlSearch(query);
     let invalidLines = 0;
@@ -687,6 +650,7 @@ export async function findMatchingSnippetInJsonlAsync(text, query, { signal, lin
                 searchJsonlRecord(search, JSON.parse(line));
             }
         } catch {
+            // Search the readable records even when one line is corrupt.
             invalidLines++;
         }
         if (++processed % batchSize === 0) {

@@ -203,19 +203,6 @@ export async function* iterateArchiveInventoryPages(ctx, scope, signal) {
     }
 }
 
-export async function fetchArchiveInventory(ctx, scope, signal, onPage = null) {
-    const rows = [];
-    let errors = 0;
-    let readToken = null;
-    for await (const page of iterateArchiveInventoryPages(ctx, scope, signal)) {
-        rows.push(...page.rows);
-        errors = page.errors;
-        readToken = page.readToken;
-        onPage?.(page);
-    }
-    return { rows, errors, readToken };
-}
-
 export async function fetchOrganization(ctx, signal) {
     const url = `/user/files/${ORGANIZATION_FILE_NAME}`;
     const response = await fetch(url, {
