@@ -82,6 +82,29 @@ async function hasGreetingMotion(page) {
     });
 }
 
+/**
+ * Starts a recording in the page of whether any animation targeted `selector` or something inside it. A transition lasts a few
+ * hundred milliseconds, and the actions of a test (`check()`, a count assertion) can take as long, so a poll that begins after
+ * the action may find the animation over. The recording looks on every frame instead.
+ */
+async function watchMotion(page, selector) {
+    await page.evaluate(selector => {
+        const watch = { seen: false };
+        window.__sbMotionWatch = watch;
+        const look = () => {
+            const root = document.querySelector(selector);
+            watch.seen ||= Boolean(root) && document.getAnimations().some(animation => {
+                const target = animation.effect?.target;
+                return target === root || (target instanceof Node && root.contains(target));
+            });
+            requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+    }, selector);
+}
+
+const sawMotion = page => page.evaluate(() => window.__sbMotionWatch.seen);
+
 /** Animations inside the editor form; unrelated app motion (e.g. loading spinners) is ignored. */
 function countEditorAnimations(page) {
     return page.evaluate(() => {
@@ -319,9 +342,12 @@ test('alternate greeting additions animate the greeting list', async ({ page }) 
     await openEditor(page);
     const list = page.locator('.alternate_greetings_list');
     const count = await list.locator('.sb-greeting-row').count();
+    // The motion of opening the editor must be over, so that only the motion of the addition is recorded.
+    await expect.poll(() => countEditorAnimations(page)).toBe(0);
+    await watchMotion(page, '.alternate_greetings_list');
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
-    await expect.poll(() => hasGreetingMotion(page)).toBe(true);
+    await expect.poll(() => sawMotion(page)).toBe(true);
 });
 
 test('edit and preview transitions honor reduced motion', async ({ page }) => {
@@ -330,11 +356,10 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await openEditor(page);
     const wrapper = page.locator('#descriptionWrapper');
     const preview = page.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Preview', exact: true });
+    await expect.poll(() => countEditorAnimations(page)).toBe(0);
+    await watchMotion(page, '#descriptionWrapper');
     await preview.check();
-    await expect.poll(() => wrapper.evaluate(node => document.getAnimations().some(animation => {
-        const target = animation.effect?.target;
-        return target === node || (target instanceof Node && node.contains(target));
-    }))).toBe(true);
+    await expect.poll(() => sawMotion(page)).toBe(true);
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
