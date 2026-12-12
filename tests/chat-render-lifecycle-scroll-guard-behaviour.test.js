@@ -1234,6 +1234,22 @@ describe('chat scroll guard: the follow decision of a stream chunk', () => {
         expect(framedRequests).toEqual([]);
     });
 
+    test.each([
+        { distance: 0, label: 'follows' },
+        { distance: 400, label: 'does not follow' },
+    ])('a touch that starts while a chunk is processed stops its plain scroll request when the view $label at the start', ({ distance }) => {
+        const { guard, bottomWrites, framedRequests, touch, moveView } = createHarness({ distanceFromBottom: distance });
+        const followChunk = chunk(guard);
+        moveView(distance === 0 ? 400 : distance);
+        touch.start();
+
+        followChunk();
+        advance(FRAME_MS * 2);
+
+        expect(framedRequests).toEqual([]);
+        expect(bottomWrites).toEqual([]);
+    });
+
     test('an impersonation stream at the bottom of a phone layout scrolls the plain way and does not use the stream pin', () => {
         const { guard, bottomWrites, framedRequests } = createHarness();
 

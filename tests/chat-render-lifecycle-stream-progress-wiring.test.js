@@ -25,11 +25,16 @@ const GROWTH_PX = 400;
  * grow the chat while `onProgressStreaming` runs: `setFirstSwipe` is the last call before it scrolls, so the scroll
  * decision sees the grown chat, the way it sees a chunk that has just been rendered.
  */
-async function startStream({ rolloutEnabled }) {
+async function startStream({ rolloutEnabled, reduceWork = false }) {
     const stream = createGatedStream();
     const runtime = await createChatScrollRuntime({ isMobile: true, rolloutEnabled, stream: true, sendOpenAIRequest: stream.sendOpenAIRequest });
     const chatEl = document.getElementById('chat');
     const geom = installScrollGeometry(chatEl, { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    if (reduceWork) {
+        // The platform check reads the user agent and the setting, which is the same input that the app has on a phone.
+        jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
+        runtime.state.power_user.android_reduce_streaming_work = true;
+    }
     jest.useFakeTimers();
     runtime.script.chat.push(makeChatMessage(0, { is_user: true, name: 'User' }));
     runtime.script.addOneMessage(runtime.script.chat[0]);
@@ -122,5 +127,25 @@ describe.each([true, false])('a stream chunk that grows the chat, through script
 
         fireEvent(chatEl, 'touchend');
         await finish();
+    });
+});
+
+describe.each([true, false])('a stream on a platform that reduces streaming work, through script.js (rollout=%s)', (rolloutEnabled) => {
+    test('an intermediate chunk on a phone layout writes no scroll, and the final chunk follows', async () => {
+        const { geom, stream, growBeforeScroll, finish } = await startStream({ rolloutEnabled, reduceWork: true });
+        await jest.advanceTimersByTimeAsync(BOTTOM_PIN_WINDOW_MS + FRAME_MS * 4);
+        geom.setScrollTop(geom.bottom());
+        growBeforeScroll({ growth: 0 });
+        geom.writes.length = 0;
+
+        stream.push('Hello world');
+        await jest.advanceTimersByTimeAsync(FRAME_MS * 3);
+
+        expect(geom.writes).toEqual([]);
+
+        await finish();
+
+        expect(geom.writes.length).toBeGreaterThan(0);
+        expect(geom.getScrollTop()).toBe(geom.bottom());
     });
 });
