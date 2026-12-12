@@ -19865,7 +19865,7 @@ jQuery(async function () {
     // SillyBunny: the viewport observer holds a subscription on the shared viewport coordinator, and dispose() also removes the legacy listeners.
     // A leave-site prompt can cancel beforeunload, and a page kept in the back/forward cache is shown again, so only a real unload releases them.
     $(window).on('pagehide', (event) => {
-        if (!event.originalEvent?.persisted) {
+        if (!(/** @type {PageTransitionEvent | undefined} */ (event.originalEvent))?.persisted) {
             chatScroll.dispose();
         }
     });
