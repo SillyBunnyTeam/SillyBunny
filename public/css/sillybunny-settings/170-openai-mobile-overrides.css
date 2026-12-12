@@ -3,8 +3,6 @@
         --sb-range-counter-width: 6.5rem;
         --sb-range-counter-height: 36px;
     }
-}
-@media screen and (max-width: 768px) {
 
     .quick_context_size_container {
         display: flex;
@@ -14,8 +12,6 @@
         margin-top: 8px;
         justify-content: center;
     }
-}
-@media screen and (max-width: 768px) {
 
     .quick_context_size {
         width: 58px;
@@ -26,8 +22,6 @@
         max-height: 34px;
         padding: 0 2px;
     }
-}
-@media screen and (max-width: 768px) {
 
     .sb-shell-panel-scroller .quick_context_size_container .quick_context_size {
         width: 58px;
@@ -40,20 +34,14 @@
         border-radius: var(--sb-icon-control-radius);
         line-height: 1;
     }
-}
-@media screen and (max-width: 768px) {
 
     .quick_context_size span {
         font-size: var(--sb-type-control);
     }
-}
-@media screen and (max-width: 768px) {
 
     .quick_context_size small {
         font-size: var(--sb-type-caption);
     }
-}
-@media screen and (max-width: 768px) {
 
     #range_block_openai .range-block-range-and-counter {
         grid-template-columns: minmax(0, 1fr) var(--sb-range-counter-width);
@@ -63,14 +51,10 @@
     #openai_model_picker {
         gap: 8px;
     }
-}
-@media screen and (max-width: 768px) {
 
     .sb-model-id-search-row {
         gap: 8px;
     }
-}
-@media screen and (max-width: 768px) {
 
     #AdvancedFormatting > .flex-container.alignItemsBaseline {
         gap: 8px;

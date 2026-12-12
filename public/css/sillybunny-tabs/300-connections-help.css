@@ -10,7 +10,6 @@
     text-decoration: none;
 }
 @media (pointer: coarse) {
-
     .sb-connections-help,
     .sb-connections-provider .ds-row-suffix > :is(button, .menu_button, .right_menu_button) {
         min-width: 44px;
