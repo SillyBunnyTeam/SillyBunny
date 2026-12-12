@@ -18,6 +18,7 @@ import {
     showCharacterList,
     waitForDetail,
 } from './chats-archive.js';
+import { hasCoarsePointer } from './coarse-pointer.js';
 import { installProbes, settleTransitions } from './dialog-accessibility.js';
 import { waitForFocusInside } from './overlay-focus.js';
 import { applyHomeTestSettings } from './getting-started-state.js';
@@ -685,14 +686,22 @@ export const SURFACES = [
         // The Options menu items sit far from the menu button in tab order, so the item takes focus directly.
         async open(page) {
             await page.evaluate(value => document.documentElement.style.setProperty('--sheldWidth', value), '55vw');
+            // A physical key press unlocks text auto-focus on a touch device, so a touch device opens the menu and the item by tap.
+            const touch = await hasCoarsePointer(page);
+            const activate = async control => {
+                if (touch) {
+                    await control.tap();
+                    return;
+                }
+                await control.focus();
+                await pressKey(page, 'Enter');
+            };
             const menuButton = page.locator('#options_button');
-            await menuButton.focus();
-            await pressKey(page, 'Enter');
+            await activate(menuButton);
             const opener = page.locator('#option_toggle_AN');
             await expect(opener).toBeVisible();
             await waitForFocusInside(page, '#options');
-            await opener.focus();
-            await pressKey(page, 'Enter');
+            await activate(opener);
             await expect(sidePanel(page)).toBeVisible();
             await settleTransitions(page);
             // The panel moves the focus into itself after its layout settles and one frame, and the closing menu gives

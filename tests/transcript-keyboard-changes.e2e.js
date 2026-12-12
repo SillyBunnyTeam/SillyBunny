@@ -137,7 +137,9 @@ inEngines(() => {
                 copy.querySelector('.name_text').textContent = 'Copy';
                 document.querySelector('#chat').append(copy);
             });
-            await expect(page.locator('#chat > .mes[mesid="12"]')).toHaveAttribute('aria-labelledby', /.+/);
+            // The copy starts with the names of the message it was copied from; the transcript renames it in its next frame.
+            const sourceName = await page.locator('#chat > .mes[mesid="8"]').getAttribute('aria-labelledby');
+            await expect(page.locator('#chat > .mes[mesid="12"]')).not.toHaveAttribute('aria-labelledby', sourceName);
             const result = await page.evaluate(() => {
                 const ids = [...document.querySelectorAll('#chat [id]')].map(element => element.id);
                 const unnamed = [...document.querySelectorAll('#chat > .mes[mesid]')].filter(message => !message.contains(document.getElementById(message.getAttribute('aria-labelledby'))) || !message.contains(document.getElementById(message.getAttribute('aria-describedby')))).length;

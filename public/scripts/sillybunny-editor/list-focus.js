@@ -709,7 +709,11 @@ export function bindTranscriptFocus(container, {
         button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
     }
 
-    /** Older messages arrive in batches, so focus moves once the list has been quiet for a moment: to the message above the old first one. */
+    /**
+     * Older messages arrive in batches, so focus moves once the list has been quiet for a moment: to the message above the old first one.
+     * The load marks the button busy until its last batch is in, and a slow frame can leave the list quiet between two batches, so a
+     * quiet list with a busy button is not the end of the load.
+     */
     function focusAfterShowMore() {
         if (!showMorePress) return;
         if (Date.now() > showMorePress.until) {
@@ -719,9 +723,14 @@ export function bindTranscriptFocus(container, {
         clearTimeout(showMorePress.timer);
         showMorePress.timer = setTimeout(() => {
             const press = showMorePress;
+            if (!press) return;
+            if (edgeButtons().older?.getAttribute('aria-busy') === 'true' && Date.now() <= press.until) {
+                focusAfterShowMore();
+                return;
+            }
             showMorePress = null;
             const all = allItems();
-            const index = press ? all.indexOf(press.first) : -1;
+            const index = all.indexOf(press.first);
             if (index > 0) focusItem(shownAround(all, index - 1, -1) ?? all[index - 1], -1);
         }, SHOW_MORE_QUIET_MS);
     }
