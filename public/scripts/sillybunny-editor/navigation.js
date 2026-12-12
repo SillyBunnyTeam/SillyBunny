@@ -140,12 +140,20 @@ function isInlineEditorEvent(event) {
     return Boolean(target?.closest?.('.sb-editor-title-input'));
 }
 
+/** The answer of `findLeaveGuard` per event: the guard and the code that asks after it both read it, and it serialises the editor. */
+const leaveGuards = new WeakMap();
+
 /**
  * The editor and the guarded target that stop this click until the unsaved changes are settled, or null.
  * @param {Event} event
  * @returns {{ editor: EditorRegistration, tab: Element }|null}
  */
 function findLeaveGuard(event) {
+    if (!leaveGuards.has(event)) leaveGuards.set(event, lookUpLeaveGuard(event));
+    return leaveGuards.get(event);
+}
+
+function lookUpLeaveGuard(event) {
     if (!event.isTrusted) return null;
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target?.closest) return null;

@@ -160,7 +160,7 @@ export function createObjectNavigation({ confirmLeave, notify = () => {}, maxDep
             if (isClickHeld(event)) return;
             clear();
         };
-        // Capture: a top-level control may stop its click (the settings tabs do), and that must not keep the origin alive.
+        // Capture: a top-level control may stop its click, and that must not keep the origin alive.
         document.addEventListener('click', onClick, true);
         return () => document.removeEventListener('click', onClick, true);
     }

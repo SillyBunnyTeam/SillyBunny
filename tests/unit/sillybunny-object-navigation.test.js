@@ -625,6 +625,16 @@ describe('confirmActiveEditorLeave', () => {
             expect(isLeaveGuarded({ isTrusted: true, target: document.body })).toBe(false);
         });
 
+        test('serialises the editor once for a click that the guard and a capture listener both ask about', () => {
+            const session = registerSession();
+            const event = { isTrusted: true, target: tab() };
+            expect(isLeaveGuarded(event)).toBe(true);
+            expect(isLeaveGuarded(event)).toBe(true);
+            expect(session.isDirty).toHaveBeenCalledTimes(1);
+            expect(isLeaveGuarded({ isTrusted: true, target: event.target })).toBe(true);
+            expect(session.isDirty).toHaveBeenCalledTimes(2);
+        });
+
         test('lets a click pass when the editor is clean, closed or not on screen', () => {
             const element = tab();
             registerSession({ dirty: false });
