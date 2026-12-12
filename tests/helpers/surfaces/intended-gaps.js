@@ -19,14 +19,28 @@ const NO_ESCAPE_ON_DISPLAY_MODE = {
     kind: 'no-close',
     decision: 'decision-log.md, round "Overnight" (2026-12-10): "Esc on expression holder and Visual Novel panel: nothing". They are display modes that have no close control.',
 };
+const SECONDARY_CLICK_SELECTS = {
+    check: 'menu',
+    kind: 'secondary-click-acts',
+    decision: 'docs/DESIGN.md Selection Mode, Entering: a secondary click on an item also selects it, and the Media page has no row menu; decision-log 2026-12-12 (K-7). The click starts selection, so it opens no menu.',
+};
+const SECONDARY_CLICK_IN_SELECTION_MODE = {
+    check: 'menu',
+    kind: 'secondary-click-acts',
+    decision: 'docs/DESIGN.md Selection Mode; decision-log 2026-12-12 (K-7): a secondary click in selection mode opens no menu. The decision also has it toggle the item; `selection-mode.js` (`handleContextMenu`) swallows it instead and toggles nothing, so the click, the Menu key and Shift+F10 change nothing on these rows.',
+};
 
 /** @type {Readonly<Record<string, ReadonlyArray<{ check: string, kind: string, decision: string }>>>} */
 export const INTENDED = Object.freeze({
+    'chat.conversation.details~media': [SECONDARY_CLICK_SELECTS],
     'home.welcome.first-run': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~import-page': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~persona-named': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~persona-page': [FIRST_RUN_ESCAPE],
     'home.welcome.first-run~whats-next': [FIRST_RUN_ESCAPE],
+    'list.agents~selection-mode': [SECONDARY_CLICK_IN_SELECTION_MODE],
+    'list.backgrounds~selection-mode': [SECONDARY_CLICK_IN_SELECTION_MODE],
+    'list.folder-manager~selection-mode': [SECONDARY_CLICK_IN_SELECTION_MODE],
     'panel.moving.expression-holder': [NO_ESCAPE_ON_DISPLAY_MODE],
     'panel.moving.visual-novel': [NO_ESCAPE_ON_DISPLAY_MODE],
 });
