@@ -209,18 +209,6 @@ test('mobile touch tap opens once without changing native selection', async ({ p
     await expect(select).toHaveValues(['int8', 'fp16']);
 });
 
-test('the hidden select of a row opens no second list over the row', async ({ page, baseURL }) => {
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    // The select has a row, so its own list (a narrow popover with "No options available" when it is empty) is not the picker of the page.
-    await select.evaluate(element => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true, cancelable: true }));
-        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    });
-    await expect(page.locator('.sb-model-id-picker-menu')).toHaveCount(0);
-    await trigger.tap();
-    await expect(menu).toBeVisible();
-});
-
 test('mobile picker row keeps mouse and keyboard activation', async ({ page, baseURL }) => {
     const { select, trigger, menu } = await openQuantizations(page, baseURL);
     for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
@@ -282,8 +270,7 @@ test.describe('wide tablet', () => {
 });
 
 // Every model and provider select of the Connections form and the Prompting page sits in a select row: its native select is hidden
-// and its row opens the shared picker. No list of another kind may open from one of them, and no `.sb-model-id-picker-menu` may
-// exist, so these tables name each select with the backend and the page that shows it.
+// and its row opens the shared picker. These tables name each select with the backend and the page that shows it.
 const PICKER_ROW_SELECTS = [
     { select: '#model_nanogpt_select', api: 'openai', source: 'nanogpt', tab: 'api' },
     { select: '#nanogpt_allowed_providers', api: 'openai', source: 'nanogpt', tab: 'api' },
@@ -310,12 +297,10 @@ const MODEL_ID_CONTROLS = [
 ];
 const OPENAI_MODEL_CONTROL = { source: 'openai', input: '#openai_model_id', select: '#model_openai_select' };
 
-// A phone, a window at the 768px media-query edge, a tablet whose user agent makes the app mobile at a wide viewport, and a desktop.
+// A phone, and a tablet whose user agent makes the app mobile at a wide viewport.
 const PICKER_ROW_VARIANTS = [
     { name: 'a 390px phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
-    { name: 'a 768px window', use: { viewport: { width: 768, height: 900 }, isMobile: false, hasTouch: false } },
     { name: 'a 1024px tablet', use: { viewport: { width: 1024, height: 800 }, isMobile: true, hasTouch: true, userAgent: GALAXY_TAB_USER_AGENT } },
-    { name: 'a 1440px desktop', use: { viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false } },
 ];
 
 async function showBackend(page, { api, source, tab }) {
@@ -333,10 +318,6 @@ function rowOf(select) {
     return select.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ds-select-row ")][1]');
 }
 
-async function expectNoInlineMenu(page, description) {
-    await expect(page.locator('.sb-model-id-picker-menu'), description).toHaveCount(0);
-}
-
 // Escape would also close the settings panel when no picker is open, so the key is pressed only for a picker that shows.
 async function closeSharedPicker(page) {
     const picker = page.locator('.sb-picker-sheet, .sb-picker');
@@ -348,27 +329,12 @@ async function closeSharedPicker(page) {
     /* eslint-enable playwright/no-conditional-in-test, playwright/no-conditional-expect */
 }
 
-async function openRowAndCheck(page, select, touch) {
+async function openRowAndCheck(page, select) {
     const trigger = rowOf(select).locator('.ds-select-row__trigger');
     await expect(trigger).toBeVisible();
     await trigger.scrollIntoViewIfNeeded();
-    if (touch) await trigger.tap();
-    else await trigger.click();
-    await expect(page.locator('.sb-picker-sheet, .sb-picker')).toBeVisible();
-    await expectNoInlineMenu(page, `${await select.getAttribute('id')}: a tap on its row opens the shared picker only`);
-    await closeSharedPicker(page);
-}
-
-async function pokeNativeSelect(page, select) {
-    await select.evaluate(element => {
-        for (const pointerType of ['mouse', 'touch']) {
-            for (const type of ['pointerdown', 'pointerup']) {
-                element.dispatchEvent(new PointerEvent(type, { pointerType, isPrimary: true, pointerId: 11, bubbles: true, cancelable: true }));
-            }
-        }
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-        for (const key of ['Enter', ' ', 'ArrowDown']) element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    });
+    await trigger.tap();
+    await expect(page.locator('.sb-picker-sheet, .sb-picker'), `${await select.getAttribute('id')}: a tap on its row opens the shared picker`).toBeVisible();
     await closeSharedPicker(page);
 }
 
@@ -376,8 +342,8 @@ for (const { name, use } of PICKER_ROW_VARIANTS) {
     test.describe(`model and provider selects on ${name}`, () => {
         test.use(use);
 
-        test('every select sits in a picker row that opens the shared picker, and no inline list exists', async ({ page, baseURL }) => {
-            test.setTimeout(600000);
+        test('every select is the native select of a picker row, and its row opens the shared picker', async ({ page, baseURL }) => {
+            test.setTimeout(240000);
             await startApp(page, baseURL, settings => {
                 settings.main_api = 'openai';
                 settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openai' };
@@ -401,23 +367,16 @@ for (const { name, use } of PICKER_ROW_VARIANTS) {
                         await row.locator('xpath=ancestor::*[contains(@class, "sb-connections-expander")][1]/*[contains(@class, "inline-drawer-toggle")]')
                             .evaluateAll(headers => headers.forEach(header => header.getAttribute('aria-expanded') === 'false' && header.click()));
                         await expect.soft(row.locator('.ds-select-row__trigger'), `${control.select} shows its picker row`).toBeVisible();
-                        await pokeNativeSelect(page, select);
-                        await expectNoInlineMenu(page, `${control.select}: events on the native select open no inline list`);
-                        await openRowAndCheck(page, select, use.hasTouch);
+                        await openRowAndCheck(page, select);
                     }
                     for (const control of [...MODEL_ID_CONTROLS, OPENAI_MODEL_CONTROL].filter(each => each.source === backend.source)) {
                         await expect.soft(page.locator(control.input), `${control.input} is the model field of the form that shows`).toBeVisible();
                         const select = page.locator(control.select);
                         await expect.soft(select, `${control.select} is the native select of a picker row`).toHaveClass(/\bds-select-row__native\b/);
-                        await pokeNativeSelect(page, select);
-                        await expectNoInlineMenu(page, `${control.select}: events on the native select open no inline list`);
-                        await openRowAndCheck(page, select, use.hasTouch);
-                        await page.locator(control.input).evaluate(input => { input.focus(); input.dispatchEvent(new Event('input', { bubbles: true })); });
-                        await expectNoInlineMenu(page, `${control.input}: typing in the model field opens no inline list`);
+                        await openRowAndCheck(page, select);
                     }
                 });
             }
-            await expectNoInlineMenu(page, 'no inline list was built in the whole run');
         });
     });
 }

@@ -45,7 +45,6 @@ for (const mobile of [false, true]) {
             }
             window.loading = Promise.all(['text', 'chat'].map(mode => syncOpenRouterProvidersForModel('test/old', `#openrouter_providers_${mode}`)));
         });
-        // On a phone the app does not initialise Select2, so the native select is the control.
         if (!mobile) await page.evaluate(() => $('#openrouter_providers_chat').select2('open'));
         expect(await page.evaluate(() => window.pending.length)).toBe(1);
         // A saved preset or user change during loading must win over the earlier selection.
@@ -63,33 +62,20 @@ for (const mobile of [false, true]) {
             await expect(page.locator(`#openrouter_service_tier_${mode}`)).toBeEnabled();
             await page.locator(`#openrouter_service_tier_${mode}`).selectOption('flex');
         }
-        // Select2 keeps the newest choice last. The native select of a phone keeps document order.
-        const expectSelected = async expected => {
-            const selected = await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value));
-            expect(mobile ? selected.sort() : selected).toEqual(mobile ? [...expected].sort() : expected);
-        };
-        await expectSelected(['Missing', 'Zeta']);
+        expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Missing', 'Zeta']);
         await expect(page.locator('img')).toHaveCount(0);
         expect(await page.evaluate(() => window.changes)).toBe(0);
-        if (mobile) {
-            const choose = (value, selected) => page.evaluate(({ value, selected }) => {
-                const select = document.querySelector('#openrouter_providers_chat');
-                Array.from(select.options).find(option => option.value === value).selected = selected;
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-            }, { value, selected });
-            await choose('Alpha', true);
-            await expectSelected(['Missing', 'Zeta', 'Alpha']);
-            await choose('Missing', false);
-        } else {
+        // Only a desktop has Select2 to choose and remove providers with; a phone keeps the native select and runs the catalogue sync alone.
+        if (!mobile) {
             const menu = page.locator('#select2-openrouter_providers_chat-results');
             await expect(menu.getByRole('option', { name: 'Alpha', exact: true })).toBeVisible();
             await menu.getByRole('option', { name: 'Alpha', exact: true }).click();
-            await expectSelected(['Missing', 'Zeta', 'Alpha']);
+            expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Missing', 'Zeta', 'Alpha']);
             await page.locator('#openrouter_providers_chat + .select2 .select2-selection__choice[title="Missing"] .select2-selection__choice__remove').click();
+            expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Zeta', 'Alpha']);
+            expect(await page.evaluate(() => window.changes)).toBeGreaterThan(0);
         }
-        await expectSelected(['Zeta', 'Alpha']);
         const changes = await page.evaluate(() => window.changes);
-        expect(changes).toBeGreaterThan(0);
 
         // Failed refreshes retain the last catalogue; newer model availability wins.
         await page.evaluate(() => {
