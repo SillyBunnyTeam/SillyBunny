@@ -42,4 +42,4 @@
 
 - **Rule:** `sillybunny-settings.css` loads on the first open of the settings page. Move a rule into it only when no other surface needs it and no later rule (a touch floor, a mobile override) ties with it. Otherwise keep it served, or move the later rule too.
 - **Why:** The sheet comes after the theme, tabs and chat sheets, so a tie that the later rule won goes to the moved rule.
-- **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (no frame shows the body before the sheet); no test finds a tie.
+- **Guard:** partial: `tests/settings-stylesheet-first-open.e2e.js` (no frame shows the page content before the sheet); no test finds a tie.

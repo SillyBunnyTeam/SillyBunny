@@ -125,6 +125,6 @@ describe('the settings sheet', () => {
 
     test('the page holds its body while the sheet loads', () => {
         const tabs = readRepository('public/css/sillybunny-tabs.css');
-        expect(tabs).toMatch(/#sb-settings-page\[aria-busy='true'\] \.sb-settings-body \{\s*visibility: hidden;/);
+        expect(tabs).toMatch(/#sb-settings-page\[aria-busy='true'\] \.sb-settings-body \{\s*opacity: 0;/);
     });
 });

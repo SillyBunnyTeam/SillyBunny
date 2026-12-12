@@ -80,7 +80,7 @@ test('the sheet is not requested at start, and loads once when the settings page
     expect(requested).toHaveLength(1);
 });
 
-test('no frame shows the settings body before the sheet applies', async ({ page }) => {
+test('no frame shows the settings content before the sheet applies', async ({ page }) => {
     test.setTimeout(TEST_TIMEOUT);
     let release;
     const released = new Promise(resolve => { release = resolve; });
@@ -93,12 +93,14 @@ test('no frame shows the settings body before the sheet applies', async ({ page 
         const frames = [];
         globalThis.__settingsFrames = { frames, stopped: false };
         const sample = () => {
-            const body = document.querySelector('#sb-settings-page .sb-settings-body');
+            // The mounted shell root sets `visibility: visible`, so only a check that follows the opacity of the ancestors tells what shows.
+            const content = document.querySelector('#sb-settings-shell-host > .sb-settings-active-root');
             const page = document.getElementById('sb-settings-page');
             frames.push({
                 open: Boolean(page) && !page.hidden,
                 busy: page?.getAttribute('aria-busy') === 'true',
-                shown: Boolean(body) && body.getClientRects().length > 0 && getComputedStyle(body).visibility !== 'hidden',
+                mounted: Boolean(content),
+                shown: Boolean(content) && content.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
                 sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
             });
             if (!globalThis.__settingsFrames.stopped) requestAnimationFrame(sample);
@@ -110,7 +112,9 @@ test('no frame shows the settings body before the sheet applies', async ({ page 
     await waitForFrames(page, HELD_FRAMES);
     const held = await page.evaluate(() => globalThis.__settingsFrames.frames.filter(frame => frame.open));
     expect(held.length, 'frames with the page open while the sheet is held').toBeGreaterThan(0);
+    expect(held.filter(frame => frame.mounted).length, 'held frames with the page content mounted').toBeGreaterThan(0);
     expect(held.every(frame => frame.busy && !frame.shown && !frame.sheet)).toBe(true);
+    expect(await page.locator('.sb-settings-body').evaluate(body => body.inert), 'the held body is inert').toBe(true);
 
     release();
     await expectOpenAndStyled(page);
@@ -119,8 +123,9 @@ test('no frame shows the settings body before the sheet applies', async ({ page 
         globalThis.__settingsFrames.stopped = true;
         return globalThis.__settingsFrames.frames;
     });
-    expect(frames.filter(frame => frame.shown).length, 'frames that show the body').toBeGreaterThan(0);
-    expect(frames.filter(frame => frame.shown && !frame.sheet), 'frames that show the body without the sheet').toEqual([]);
+    expect(frames.filter(frame => frame.shown).length, 'frames that show the page content').toBeGreaterThan(0);
+    expect(frames.filter(frame => frame.shown && !frame.sheet), 'frames that show the page content without the sheet').toEqual([]);
+    expect(await page.locator('.sb-settings-body').evaluate(body => body.inert), 'the released body is no longer inert').toBe(false);
 });
 
 test('a sheet that fails to load opens the page without it, and the next open tries again', async ({ page }) => {

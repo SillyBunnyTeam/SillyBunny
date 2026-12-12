@@ -11285,8 +11285,9 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
 let settingsStylesheetLoad = null;
 
 /**
- * Loads the sheet of the settings-only rules once. The page is marked busy until it applies, and sillybunny-tabs.css hides its
- * body while it is busy. A load that fails opens the page without the rules, with a warning, and the next open tries again.
+ * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. sillybunny-tabs.css clears its
+ * body while it is busy, and the body is inert, so the keyboard and assistive technology cannot reach what is not yet styled.
+ * A load that fails opens the page without the rules, with a warning, and the next open tries again.
  * @param {HTMLElement} page
  */
 function holdSettingsUntilStyled(page) {
@@ -11294,13 +11295,18 @@ function holdSettingsUntilStyled(page) {
         return;
     }
 
+    const body = page.querySelector('.sb-settings-body');
     page.setAttribute('aria-busy', 'true');
+    if (body) body.inert = true;
     settingsStylesheetLoad = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
         .catch(error => {
             console.warn('Failed to load panel stylesheet:', error);
             settingsStylesheetLoad = null;
         })
-        .finally(() => page.removeAttribute('aria-busy'));
+        .finally(() => {
+            page.removeAttribute('aria-busy');
+            if (body) body.inert = false;
+        });
 }
 
 /** @param {string} shellKey @param {string|null} [tabId] */
