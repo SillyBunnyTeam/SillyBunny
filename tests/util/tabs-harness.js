@@ -806,6 +806,11 @@ export async function importTabsModule(options = {}) {
             loadStylesheetAsync: assets.loadStylesheetAsync,
             initDynamicStyles: jest.fn(),
         },
+        'scripts/personas.js': {
+            getPersonaAppendixList: jest.fn(avatarId => power_user.persona_descriptions?.[avatarId]?.appendices ?? []),
+            getPersonaActiveAppendixIds: jest.fn(() => []),
+            setPersonaAppendicesActive: jest.fn(async () => {}),
+        },
     };
 
     const resolvedMocks = {};

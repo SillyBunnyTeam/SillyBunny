@@ -3599,6 +3599,11 @@ export function getPersonaActiveAppendixIds(avatarId) {
     return [...getActivePersonaAppendixIds(avatarId)];
 }
 
+// SillyBunny: the persona bubble and picker of the shell read the same normalised notes as the persona editor
+export function getPersonaAppendixList(avatarId) {
+    return getPersonaAppendices(avatarId).map(({ id, name, description }) => ({ id, name, description }));
+}
+
 // #endregion
 
 /**

@@ -23,6 +23,7 @@ import { initSplashPreferences } from './sillybunny-splash-preferences.js';
 import { initRetiredKeys } from './sillybunny-retired-keys.js';
 import { createSplashCharacterRow } from './sillybunny-splash-setting.js';
 import { power_user } from './power-user.js';
+import { getPersonaActiveAppendixIds, getPersonaAppendixList, setPersonaAppendicesActive } from './personas.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initializeMessageActions } from './sillybunny-message-actions.js';
 import { initializeToastMotion } from './sillybunny-toast-motion.js';
@@ -54,8 +55,6 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
-    PERSONA_APPENDICES_DEFAULT_SCOPE_KEY,
-    PERSONA_APPENDICES_SELECTIONS_KEY,
 } from './sillybunny-conversation/constants.js';
 import { conversationState } from './sillybunny-conversation/state.js';
 import {
@@ -10033,123 +10032,6 @@ async function refreshBottomChatSelect({ refreshStale = false } = {}) {
     }
 }
 
-const PERSONA_APPENDICES_METADATA_KEY = 'persona_appendices';
-
-function getPersonaAppendixScopeKeyFromContext(context) {
-    return String(context?.groupId || context?.characters?.[context?.characterId]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-}
-
-function normalizePersonaAppendixSelectionsFromContext(context, avatarId) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    if (!descriptor || typeof descriptor !== 'object') {
-        return {};
-    }
-
-    const source = descriptor[PERSONA_APPENDICES_SELECTIONS_KEY];
-    const normalized = {};
-
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-        for (const [scopeKey, activeIds] of Object.entries(source)) {
-            if (!Array.isArray(activeIds)) {
-                continue;
-            }
-
-            const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-            normalized[cleanScopeKey] = activeIds
-                .map(String)
-                .filter((id, index, array) => id && array.indexOf(id) === index);
-        }
-    }
-
-    descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = normalized;
-    return normalized;
-}
-
-function getPersonaAppendicesFromContext(context, avatarId) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    const appendices = Array.isArray(descriptor?.appendices) ? descriptor.appendices : [];
-    return appendices.map((appendix, index) => ({
-        id: String(appendix?.id || `appendix-${index}`),
-        name: String(appendix?.name || `Scenario Note ${index + 1}`),
-        description: String(appendix?.description || ''),
-    }));
-}
-
-function getActivePersonaAppendixIdsFromContext(context, avatarId) {
-    const selections = normalizePersonaAppendixSelectionsFromContext(context, avatarId);
-    const scopeKey = getPersonaAppendixScopeKeyFromContext(context);
-    const metadata = context?.chatMetadata?.[PERSONA_APPENDICES_METADATA_KEY];
-    const legacyActiveIds = Array.isArray(metadata?.[avatarId]) ? metadata[avatarId] : [];
-    const activeIds = Object.prototype.hasOwnProperty.call(selections, scopeKey) ? selections[scopeKey] : legacyActiveIds;
-    const availableIds = new Set(getPersonaAppendicesFromContext(context, avatarId).map(appendix => appendix.id));
-    return activeIds.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-}
-
-function getActivePersonaAppendicesFromContext(context, avatarId) {
-    const activeIds = new Set(getActivePersonaAppendixIdsFromContext(context, avatarId));
-    return getPersonaAppendicesFromContext(context, avatarId).filter(appendix => activeIds.has(appendix.id));
-}
-
-function getPersonaDisplayNameWithAppendices(context, avatarId, name) {
-    const appendices = getActivePersonaAppendicesFromContext(context, avatarId);
-    if (!appendices.length) {
-        return name;
-    }
-
-    return `${name} + ${appendices.map(appendix => appendix.name).join(' + ')}`;
-}
-
-function composePersonaDescriptionFromContext(context, avatarId, activeIds = null) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    const appendices = getPersonaAppendicesFromContext(context, avatarId);
-    const activeIdSet = new Set(activeIds ?? getActivePersonaAppendixIdsFromContext(context, avatarId));
-    const chunks = [];
-    const baseDescription = String(descriptor?.description ?? '').trim();
-
-    if (baseDescription) {
-        chunks.push(baseDescription);
-    }
-
-    for (const appendix of appendices) {
-        const description = String(appendix.description ?? '').trim();
-        if (activeIdSet.has(appendix.id) && description) {
-            // SillyBunny: match persona/Conversation note composition
-            chunks.push(`(${appendix.name})\n${description}`);
-        }
-    }
-
-    return chunks.join('\n\n');
-}
-
-function syncPersonaDescriptionFromContext(context, avatarId, activeIds = null) {
-    if (!context?.powerUserSettings || !avatarId) {
-        return;
-    }
-
-    const { currentAvatarId } = getCurrentPersonaSelection(context);
-    if (currentAvatarId === avatarId) {
-        context.powerUserSettings.persona_description = composePersonaDescriptionFromContext(context, avatarId, activeIds);
-    }
-}
-
-function setActivePersonaAppendixIdsFromContext(context, avatarId, ids) {
-    if (!context?.powerUserSettings?.persona_descriptions?.[avatarId] || !avatarId) {
-        return;
-    }
-
-    const availableIds = new Set(getPersonaAppendicesFromContext(context, avatarId).map(appendix => appendix.id));
-    const cleanIds = ids.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-    const selections = normalizePersonaAppendixSelectionsFromContext(context, avatarId);
-    selections[getPersonaAppendixScopeKeyFromContext(context)] = cleanIds;
-
-    syncPersonaDescriptionFromContext(context, avatarId, cleanIds);
-    saveSettingsDebounced();
-    const eventTypes = context.eventTypes ?? context.event_types;
-    if (context.eventSource && eventTypes?.PERSONA_UPDATED) {
-        void context.eventSource.emit(eventTypes.PERSONA_UPDATED, avatarId);
-    }
-}
-
 function updatePersonaBubble(bubble) {
     if (!(bubble instanceof HTMLElement)) {
         bubble = document.getElementById('sb-persona-bubble');
@@ -10168,7 +10050,9 @@ function updatePersonaBubble(bubble) {
     } else {
         bubble.style.backgroundImage = 'none';
     }
-    bubble.setAttribute('title', `Persona: ${getPersonaDisplayNameWithAppendices(context, currentAvatarId, currentName)}`);
+    const activeNoteIds = new Set(getPersonaActiveAppendixIds(currentAvatarId));
+    const activeNoteNames = getPersonaAppendixList(currentAvatarId).filter(note => activeNoteIds.has(note.id)).map(note => note.name);
+    bubble.setAttribute('title', `Persona: ${[currentName, ...activeNoteNames].join(' + ')}`);
 }
 
 function quoteSlashCommandArgument(value) {
@@ -10458,10 +10342,10 @@ function renderPersonaPickerAppendixControls(picker, context, avatarId) {
         return;
     }
 
-    const appendices = getPersonaAppendicesFromContext(context, avatarId);
+    const appendices = getPersonaAppendixList(avatarId);
     const personas = context?.powerUserSettings?.personas ?? {};
     const personaName = personas[avatarId] || avatarId;
-    const activeIds = new Set(getActivePersonaAppendixIdsFromContext(context, avatarId));
+    const activeIds = new Set(getPersonaActiveAppendixIds(avatarId));
     const section = createElement('section', {
         className: 'sb-persona-picker-appendices',
         attrs: { 'aria-label': `Scenario Notes for ${personaName}` },
@@ -10494,12 +10378,12 @@ function renderPersonaPickerAppendixControls(picker, context, avatarId) {
             },
         });
         checkbox.checked = activeIds.has(appendix.id);
-        checkbox.addEventListener('change', () => {
-            const nextIds = getActivePersonaAppendixIdsFromContext(context, avatarId).filter(id => id !== appendix.id);
+        checkbox.addEventListener('change', async () => {
+            const nextIds = getPersonaActiveAppendixIds(avatarId).filter(id => id !== appendix.id);
             if (checkbox.checked) {
                 nextIds.push(appendix.id);
             }
-            setActivePersonaAppendixIdsFromContext(context, avatarId, nextIds);
+            await setPersonaAppendicesActive(avatarId, nextIds);
             updatePersonaBubble();
         });
 
@@ -10632,7 +10516,8 @@ function addPersonaOption(picker, avatarId, name, title, isActive, context) {
         info.appendChild(desc);
     }
 
-    const activeAppendices = getActivePersonaAppendicesFromContext(context, avatarId);
+    const activeNoteIds = new Set(getPersonaActiveAppendixIds(avatarId));
+    const activeAppendices = getPersonaAppendixList(avatarId).filter(note => activeNoteIds.has(note.id));
     if (activeAppendices.length) {
         const chips = createElement('span', { className: 'sb-persona-option-appendices' });
         for (const appendix of activeAppendices) {
