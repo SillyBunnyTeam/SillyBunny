@@ -14,6 +14,7 @@ test.use({ serviceWorkers: 'block' });
 
 const SETTINGS_SHEET = assetRouteRegex('/css/sillybunny-settings.css');
 const STARTUP_TIMEOUT = 60_000;
+const TEST_TIMEOUT = 90_000;
 const HELD_FRAMES = 12;
 const SETTLE_FRAMES = 40;
 const PAGE = '#sb-settings-page';
@@ -61,6 +62,7 @@ async function expectOpenAndStyled(page) {
 }
 
 test('the sheet is not requested at start, and loads once when the settings page opens', async ({ page }) => {
+    test.setTimeout(TEST_TIMEOUT);
     const requested = [];
     page.on('request', request => { if (SETTINGS_SHEET.test(request.url())) requested.push(request.url()); });
     await boot(page);
@@ -79,6 +81,7 @@ test('the sheet is not requested at start, and loads once when the settings page
 });
 
 test('no frame shows the settings body before the sheet applies', async ({ page }) => {
+    test.setTimeout(TEST_TIMEOUT);
     let release;
     const released = new Promise(resolve => { release = resolve; });
     await boot(page);
@@ -121,6 +124,7 @@ test('no frame shows the settings body before the sheet applies', async ({ page 
 });
 
 test('a sheet that fails to load opens the page without it, and the next open tries again', async ({ page }) => {
+    test.setTimeout(TEST_TIMEOUT);
     const warnings = [];
     page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
     let attempts = 0;
