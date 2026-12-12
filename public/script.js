@@ -8733,7 +8733,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             jailbreak,
             charDepthPrompt,
             creatorNotes,
-        } = getCharacterCardFieldsLazy();
+        } = getCharacterCardFieldsLazy(); // SillyBunny: the lazy reader of the card fields is always defined, so it is called without a type check.
 
         // Depth prompt (character-specific A/N)
         removeDepthPrompts();

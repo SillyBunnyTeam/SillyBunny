@@ -19,6 +19,7 @@
 ✨ Feature Changes:
 - head-branch: ['^feat(ure)?[/-](?!.*\badd\b)', '\bchanges?\b']
 
+# SillyBunny: the Android app has its own label, which a branch name that names android gets.
 📱 Android:
 - head-branch: ['\bandroid\b']
 

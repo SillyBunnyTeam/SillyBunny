@@ -351,7 +351,8 @@ describe('runtime parity check time limit', () => {
 
 describe('imports of the parity files', () => {
     // run-bun-checks and run-node-checks install the root dependencies only, so an import of a package that only tests/ holds
-    // fails both runtime jobs. A module of src/ is fine: verifyCaptionImageDecode() loads two of them.
+    // fails both runtime jobs. verifyCaptionImageDecode() loads these two modules of src/, which the root install runs.
+    const SOURCE_MODULES = ['../src/fetch-patch.js', '../src/transformers.js'].map(file => fileURLToPath(new URL(file, import.meta.url)));
     const PARITY_FILES = ['./runtime-parity.js', './util/runtime-parity-harness.js'];
     const parityPath = file => fileURLToPath(new URL(file, import.meta.url));
 
@@ -361,13 +362,11 @@ describe('imports of the parity files', () => {
         return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => match[1]));
     }
 
-    const SRC_DIRECTORY = fileURLToPath(new URL('../src/', import.meta.url));
-
-    test.each(PARITY_FILES)('%s imports only node built-ins, the other parity file and modules of src/', (file) => {
+    test.each(PARITY_FILES)('%s imports only node built-ins, the other parity file and the two modules of src/ that the caption probe loads', (file) => {
         const specifiers = specifiersOf(file);
         const resolved = specifier => path.resolve(path.dirname(parityPath(file)), specifier);
         const isParityFile = specifier => specifier.startsWith('.') && PARITY_FILES.some(other => parityPath(other) === resolved(specifier));
-        const isSourceModule = specifier => specifier.startsWith('.') && resolved(specifier).startsWith(SRC_DIRECTORY);
+        const isSourceModule = specifier => specifier.startsWith('.') && SOURCE_MODULES.includes(resolved(specifier));
         const allowed = specifier => specifier.startsWith('node:') || isParityFile(specifier) || isSourceModule(specifier);
 
         expect(specifiers.length).toBeGreaterThan(0);

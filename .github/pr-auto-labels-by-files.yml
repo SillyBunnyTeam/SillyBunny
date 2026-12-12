@@ -1,6 +1,7 @@
 ####################################
 # Labels based on changed files    #
 ####################################
+# SillyBunny: the Android app has its own label, which a change under android/ gets.
 📱 Android:
 - changed-files:
   - any-glob-to-any-file:
@@ -16,7 +17,7 @@
     - "recover.js"
     - "webpack.config.js"
     - "Start.bat"
-    - "Start-Bun.bat"
+    - "Start-Bun.bat" # SillyBunny: the Bun launchers are fork files that count as setup, like the Node.js ones.
     - "Start-Node.bat"
     - "Start.command"
     - "Start-Bun.command"
@@ -41,6 +42,7 @@
     - "Dockerfile"
     - "webpack.config.js"
 
+# SillyBunny: these two labels need every changed file to match, so a PR that adds a ledger entry or a test is not called documentation or tests only.
 # Nearly every PR also changes tests, the upstream touch ledger or a lesson, so these two labels
 # mark only PRs in which every changed file matches.
 documentation:
@@ -59,7 +61,7 @@ documentation:
     - "public/lib/**" # Every frontend lib counts as a dependency as well
     - "package.json"
     - "package-lock.json"
-    - "bun.lock"
+    - "bun.lock" # SillyBunny: the Bun lock file counts as a dependency, like package-lock.json.
     - "tests/package.json"
     - "tests/package-lock.json"
     - "plugins/package.json"

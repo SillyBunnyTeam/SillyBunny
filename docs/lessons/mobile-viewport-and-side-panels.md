@@ -34,9 +34,9 @@
 
 ## Touch devices and text focus
 
-- **Rule:** On a touch device, no navigation focuses a text entry, unless a physical key has unlocked auto-focus (a touch reverts it). Use `avoidsAutoTextFocus`, `focusAutoTarget`, `showModalWithoutTextAutoFocus` and `blurActiveTextEntry` from `public/scripts/sillybunny-editor/touch-focus.js`, not `.focus()` or `[autofocus]`. A tap that asks to type calls `focusForTyping()` in its handler.
-- **Why:** A programmatic focus opens the soft keyboard and jolts the layout. iOS opens it only for a `focus()` that runs synchronously in the tap.
-- **Guard:** partial: `tests/dialog-touch-text-focus.e2e.js`, `tests/mobile-touch-autofocus.e2e.js` (simulated `Tab`) and `tests/unit/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard keeps the viewport full, so the check misses it. No test reproduces the iOS behaviour.
+- **Rule:** On a touch device, no navigation focuses a text entry, unless a physical key has unlocked auto-focus (a touch reverts it). Use `avoidsAutoTextFocus`, `focusAutoTarget`, `showModalWithoutTextAutoFocus` and `blurActiveTextEntry` from `public/scripts/sillybunny-editor/touch-focus.js`, not `.focus()` or `[autofocus]`. Use `isCoarseTouchDevice()` for other touch affordances. A tap that asks to type calls `focusForTyping()` in its handler.
+- **Why:** A programmatic focus opens the soft keyboard. iOS opens it only for a `focus()` that runs synchronously in the tap.
+- **Guard:** partial: `tests/dialog-touch-text-focus.e2e.js`, `tests/mobile-touch-autofocus.e2e.js` (simulated `Tab`, three engines, no real soft keyboard) and `tests/unit/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard keeps the viewport full, so the check misses it.
 
 ## Haptic feedback
 

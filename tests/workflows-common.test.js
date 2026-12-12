@@ -252,7 +252,9 @@ describe('workflow files', () => {
             const release = broken['post-release.yml'].jobs['follow-up'].steps;
             release.find(isCheckout).with.token = '${{ github.token }}';
             release.find(step => step.env?.GH_TOKEN).env.GH_TOKEN = '${{ secrets.GITHUB_TOKEN }}';
-            expect(tokenViolations(broken)).toHaveLength(2);
+            // No workflow opens a PR through an action today, so the case is injected.
+            release.push({ name: 'Open a PR', uses: 'peter-evans/create-pull-request@0000000000000000000000000000000000000000', with: { token: '${{ github.token }}' } });
+            expect(tokenViolations(broken)).toHaveLength(3);
 
             const missing = cloneWorkflows();
             delete missing['prepare-release.yml'].jobs['prepare-release'].steps.find(isCheckout).with.token;
