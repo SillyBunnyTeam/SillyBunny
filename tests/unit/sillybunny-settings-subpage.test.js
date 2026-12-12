@@ -347,6 +347,8 @@ async function loadSearchJump() {
     };
 
     loadedShell.shell.openTab('right', 'extensions');
+    // The first open holds the page until the settings sheet has applied, and a jump waits for that; the stub sheet applies at once.
+    for (let turn = 0; turn < 8; turn++) await Promise.resolve();
 
     const inputOf = containerId => document.querySelector(`#${containerId} input`);
     const openRowId = () => {

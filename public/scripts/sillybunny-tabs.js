@@ -8577,9 +8577,12 @@ async function revealSearchMatch(shellKey, match) {
     // The search result already selects a destination, so show it past the mobile sidebar.
     if (isMobileViewport()) setSettingsMobileContentView(true);
 
-    await whenSettingsStyled();
-    if (jump !== searchJumpCount) {
-        return;
+    // A jump scrolls to a row and measures it, so it waits for the rules that size the rows. A page that is already styled does not wait.
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+        if (jump !== searchJumpCount) {
+            return;
+        }
     }
 
     // The jump finishes on timers. A page that the user opens or closes in the meantime must not be
@@ -11288,6 +11291,8 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
 }
 
 let settingsStylesheetLoad = null;
+/** True from the start of that load until it has applied, failed or timed out. */
+let settingsStylesheetPending = false;
 
 /**
  * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. Its body is transparent and inert
@@ -11299,12 +11304,13 @@ let settingsStylesheetLoad = null;
  */
 function holdSettingsUntilStyled(page) {
     if (settingsStylesheetLoad || !window.SillyBunnyAssets?.loadStylesheetAsync) {
-        return whenSettingsStyled();
+        return settingsStylesheetLoad ?? Promise.resolve();
     }
 
     const body = page.querySelector('.sb-settings-body');
     page.setAttribute('aria-busy', 'true');
     if (body) body.inert = true;
+    settingsStylesheetPending = true;
     settingsStylesheetLoad = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
         .then(() => {})
         .catch(error => {
@@ -11312,15 +11318,11 @@ function holdSettingsUntilStyled(page) {
             settingsStylesheetLoad = null;
         })
         .finally(() => {
+            settingsStylesheetPending = false;
             page.removeAttribute('aria-busy');
             if (body) body.inert = false;
         });
     return settingsStylesheetLoad;
-}
-
-/** A search jump scrolls to a row and measures it, so it waits for the rules that size the rows. @returns {Promise<void>} */
-function whenSettingsStyled() {
-    return settingsStylesheetLoad ?? Promise.resolve();
 }
 
 /** @param {string} shellKey @param {string|null} [tabId] */
@@ -11994,7 +11996,9 @@ function getSettingsSearchContentMatches(rawQuery) {
 }
 
 async function whenSettingsTabReady(tabId) {
-    await whenSettingsStyled();
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+    }
     const shellKey = sbSettingsState.activeShell;
     if (shellKey === 'characters') {
         await Promise.allSettled([characterPanelRevealPromise, characterListViewPromise]);
