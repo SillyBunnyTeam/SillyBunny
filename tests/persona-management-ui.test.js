@@ -225,6 +225,29 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         const chips = [...document.querySelectorAll('#sb-persona-picker .sb-persona-appendix-chip')].map(chip => chip.textContent);
         expect(chips).toEqual(['+ Night Shift']);
     });
+    test('the picker shows the notes that another persona selected as a plain list, and leaves its descriptor as it is', async () => {
+        const descriptions = {
+            'alice.png': { title: 'Hero' },
+            'carol.png': { title: 'Third', appendices: [{ id: 'legacy', name: 'Legacy Note', description: 'Old.' }], activeAppendices: ['legacy'] },
+        };
+        const before = structuredClone(descriptions);
+        loaded = await importTabsModule({
+            power_user: {
+                personas: { 'alice.png': 'Alice', 'carol.png': 'Carol' },
+                persona_descriptions: descriptions,
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': { getPersonaAppendixList: jest.fn(() => []), getPersonaActiveAppendixIds: jest.fn(() => []) } },
+        });
+
+        document.getElementById('sb-persona-bubble').click();
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+
+        const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
+        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Legacy Note']);
+        expect(descriptions).toEqual(before);
+    });
     test('listing the personas in the picker leaves the descriptors of the other personas as they are', async () => {
         const descriptions = {
             'alice.png': { title: 'Hero' },

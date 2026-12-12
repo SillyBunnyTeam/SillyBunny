@@ -25,7 +25,7 @@ function readActiveNotesWithoutWriting(context, avatarId) {
     }));
     const scopeKey = String(context?.groupId || context?.characters?.[context?.characterId]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
     const stored = descriptor?.[PERSONA_APPENDICES_SELECTIONS_KEY];
-    const selections = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const selections = Array.isArray(stored) ? { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: stored } : (stored && typeof stored === 'object' ? stored : {});
     const legacy = context?.chatMetadata?.[LEGACY_APPENDICES_METADATA_KEY]?.[avatarId];
     const ids = Array.isArray(selections[scopeKey]) ? selections[scopeKey] : (Array.isArray(legacy) ? legacy : []);
     const active = new Set(ids.map(String));
