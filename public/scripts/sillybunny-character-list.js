@@ -453,7 +453,8 @@ function applySetPosition(row, setSizeText, posInSet) {
 
 function updateRow(row, entry, dependencies, visible, setSizeText) {
     const factory = rowFactories.get(row);
-    if (entry.kind !== 'hidden') applySetPosition(row, setSizeText, entry.posInSet);
+    // A folder row is a button, and a button takes no place in a set.
+    if (entry.kind !== 'hidden' && entry.kind !== 'folder') applySetPosition(row, setSizeText, entry.posInSet);
     if (entry.kind === 'folder') {
         const signature = `${entry.folder?.id ?? ''}\u001f${entry.folder?.name ?? ''}\u001f${entry.folder?.color ?? ''}\u001f${entry.countLabel ?? ''}\u001f${entry.expanded ? 1 : 0}\u001f${entry.temporaryExpansion ? 1 : 0}\u001f${entry.inert ? 1 : 0}`;
         if (rowPresentations.get(row) !== signature) {

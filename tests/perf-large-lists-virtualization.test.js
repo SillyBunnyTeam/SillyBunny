@@ -824,6 +824,33 @@ describe('PR 14 Large-Lists Virtualization & Performance Benchmarks', () => {
             expect(row998.getAttribute('aria-posinset')).toBe('999');
         });
 
+        test('a folder row is a button and carries no position in a set, while the entity rows keep theirs', async () => {
+            setupCharacterListDom();
+            const entities = seedCharacters(3);
+            const folder = folderStore.createFolder('characters', 'Folder', { expanded: true });
+            folderStore.setFolder('characters', ['char_0.png'], folder.id);
+            charModel = {
+                view: 'characters',
+                entities,
+                sourceCount: 3,
+                hasAnyFilter: false,
+                folderOpen: false,
+                fullRefresh: false,
+                pageLoaded: jest.fn(),
+            };
+            charMounted = await mountCharacterList(undefined, { render: false });
+            jest.spyOn(charMounted.section, 'getClientRects').mockReturnValue([{}]);
+            await charRenderer.render(charModel);
+
+            const folderRow = document.querySelector('#rm_print_characters_block > .sb-folder-row');
+            expect(folderRow.getAttribute('role')).toBe('button');
+            expect(folderRow.hasAttribute('aria-posinset')).toBe(false);
+            expect(folderRow.hasAttribute('aria-setsize')).toBe(false);
+            const entityRows = [...document.querySelectorAll('#rm_print_characters_block > .character_select')];
+            expect(entityRows).toHaveLength(3);
+            expect(entityRows.every(row => row.hasAttribute('aria-posinset') && row.getAttribute('aria-setsize') === '4')).toBe(true);
+        });
+
         test('mounts every row that a very tall viewport shows, not only the capped window', async () => {
             setupCharacterListDom();
             const entities = seedCharacters(1000);
