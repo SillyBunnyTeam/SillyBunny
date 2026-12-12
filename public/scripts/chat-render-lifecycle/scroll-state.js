@@ -10,12 +10,31 @@ const CHAT_SCROLL_BOTTOM_THRESHOLD_PX = 24;
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
  * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
  * @returns {{
+ *   state: Record<string, number|boolean>,
  *   isMobileLayout: () => boolean,
  *   isNearBottom: (threshold?: number) => boolean,
  *   renderBatchSize: (messageCount: number) => number,
  * }}
  */
 export function createChatScrollGuard({ getChatElement, isMobile }) {
+    // Public until the code that still reads the flags moves in.
+    const state = {
+        scrollLock: false,
+        scrollLockImmunityUntil: 0,
+        mobileChatTouchScrolling: false,
+        mobileChatManualScrollSuppressedUntil: 0,
+        mobileChatBottomPinUntil: 0,
+        mobileStreamingBottomPinFrame: 0,
+        mobileStreamingBottomPinTimer: 0,
+        mobileStreamingBottomPinSettle: false,
+        mobileStreamingBottomPinSmooth: false,
+        lastMobileStreamingBottomPinAt: 0,
+        chatLoadBottomLockUntil: 0,
+        chatLoadBottomPinFrame: 0,
+        chatLastBottomPinScrollTop: 0,
+        lastChatPointerUpAt: 0,
+    };
+
     function isMobileLayout() {
         const isNarrowViewport = window.matchMedia?.(MOBILE_CHAT_RENDER_MEDIA_QUERY)?.matches;
         return Boolean(isNarrowViewport || isMobile());
@@ -39,7 +58,7 @@ export function createChatScrollGuard({ getChatElement, isMobile }) {
         return Math.min(MOBILE_CHAT_RENDER_BATCH_SIZE, messageCount);
     }
 
-    return { isMobileLayout, isNearBottom, renderBatchSize };
+    return { state, isMobileLayout, isNearBottom, renderBatchSize };
 }
 
 const CHAT_SHELL_WHEEL_SURFACE_SELECTOR = '#sheld, #chat_wrapper, #form_sheld, #top-bar, #send_form';

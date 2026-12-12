@@ -757,24 +757,11 @@ export let streamingProcessor = null;
 let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
-let scrollLock = false;
-let scrollLockImmunityUntil = 0;
-let mobileChatTouchScrolling = false;
-let mobileChatManualScrollSuppressedUntil = 0;
-let mobileChatBottomPinUntil = 0;
-let mobileStreamingBottomPinFrame = 0;
-let mobileStreamingBottomPinTimer = 0;
-let mobileStreamingBottomPinSettle = false;
-let mobileStreamingBottomPinSmooth = false;
-let lastMobileStreamingBottomPinAt = 0;
-let chatLoadBottomLockUntil = 0;
-let chatLoadBottomPinFrame = 0;
-let chatLastBottomPinScrollTop = 0;
-let lastChatPointerUpAt = 0;
+// SillyBunny: the scroll guard holds the scroll flags, upstream's scrollLock among them, so one owner decides them.
 
 // ponytail: pointerup only — a touch scroll ends in pointercancel, so scrolling never arms the window.
 function isRecentChatTap() {
-    return Date.now() - lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
+    return Date.now() - chatScroll.state.lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
 }
 export let abortStatusCheck = new AbortController();
 export let charDragDropHandler = null;
@@ -2503,17 +2490,17 @@ export async function replaceCurrentChat() {
 }
 
 function isChatLoadBottomLockActive() {
-    return Date.now() < chatLoadBottomLockUntil;
+    return Date.now() < chatScroll.state.chatLoadBottomLockUntil;
 }
 
 function clearChatLoadBottomLock() {
-    chatLoadBottomLockUntil = 0;
+    chatScroll.state.chatLoadBottomLockUntil = 0;
     // SillyBunny: leaving the load lock means user intent took over; do not let the scroll handler immediately re-arm autoscroll.
-    scrollLockImmunityUntil = 0;
+    chatScroll.state.scrollLockImmunityUntil = 0;
 
-    if (chatLoadBottomPinFrame) {
-        cancelAnimationFrame(chatLoadBottomPinFrame);
-        chatLoadBottomPinFrame = 0;
+    if (chatScroll.state.chatLoadBottomPinFrame) {
+        cancelAnimationFrame(chatScroll.state.chatLoadBottomPinFrame);
+        chatScroll.state.chatLoadBottomPinFrame = 0;
     }
 }
 
@@ -2527,14 +2514,14 @@ function pinChatLoadToBottom({ waitForFrame = false } = {}) {
             return;
         }
 
-        scrollLock = false;
+        chatScroll.state.scrollLock = false;
         scrollChatElementToBottom();
     };
 
     if (waitForFrame) {
-        if (!chatLoadBottomPinFrame) {
-            chatLoadBottomPinFrame = requestAnimationFrame(() => {
-                chatLoadBottomPinFrame = 0;
+        if (!chatScroll.state.chatLoadBottomPinFrame) {
+            chatScroll.state.chatLoadBottomPinFrame = requestAnimationFrame(() => {
+                chatScroll.state.chatLoadBottomPinFrame = 0;
                 pin();
             });
         }
@@ -2547,9 +2534,9 @@ function pinChatLoadToBottom({ waitForFrame = false } = {}) {
 }
 
 function beginChatLoadBottomLock({ durationMs = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS } = {}) {
-    chatLoadBottomLockUntil = Math.max(chatLoadBottomLockUntil, Date.now() + durationMs);
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, chatLoadBottomLockUntil);
+    chatScroll.state.chatLoadBottomLockUntil = Math.max(chatScroll.state.chatLoadBottomLockUntil, Date.now() + durationMs);
+    chatScroll.state.scrollLock = false;
+    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, chatScroll.state.chatLoadBottomLockUntil);
     pinChatLoadToBottom();
 }
 
@@ -2558,29 +2545,29 @@ function markMobileChatManualScroll({ touchActive = false, suppressMs = MOBILE_C
         return;
     }
 
-    mobileChatBottomPinUntil = 0;
+    chatScroll.state.mobileChatBottomPinUntil = 0;
     clearMobileStreamingBottomPin();
 
     if (touchActive) {
-        mobileChatTouchScrolling = true;
+        chatScroll.state.mobileChatTouchScrolling = true;
     }
 
-    mobileChatManualScrollSuppressedUntil = Math.max(mobileChatManualScrollSuppressedUntil, Date.now() + suppressMs);
-    scrollLockImmunityUntil = 0;
+    chatScroll.state.mobileChatManualScrollSuppressedUntil = Math.max(chatScroll.state.mobileChatManualScrollSuppressedUntil, Date.now() + suppressMs);
+    chatScroll.state.scrollLockImmunityUntil = 0;
 }
 
 function releaseMobileChatTouchScroll() {
     if (!chatScroll.isMobileLayout()) {
-        mobileChatTouchScrolling = false;
+        chatScroll.state.mobileChatTouchScrolling = false;
         return;
     }
 
-    mobileChatTouchScrolling = false;
+    chatScroll.state.mobileChatTouchScrolling = false;
     markMobileChatManualScroll();
 }
 
 function isMobileChatManualScrollSuppressionActive() {
-    return chatScroll.isMobileLayout() && (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil);
+    return chatScroll.isMobileLayout() && (chatScroll.state.mobileChatTouchScrolling || Date.now() < chatScroll.state.mobileChatManualScrollSuppressedUntil);
 }
 
 function shouldSuppressMobileChatAutoScroll() {
@@ -2588,19 +2575,19 @@ function shouldSuppressMobileChatAutoScroll() {
         return false;
     }
 
-    if (Date.now() < mobileChatBottomPinUntil) {
+    if (Date.now() < chatScroll.state.mobileChatBottomPinUntil) {
         return false;
     }
 
-    if (mobileChatTouchScrolling) {
+    if (chatScroll.state.mobileChatTouchScrolling) {
         return true;
     }
 
-    return Date.now() < mobileChatManualScrollSuppressedUntil && !chatScroll.isNearBottom();
+    return Date.now() < chatScroll.state.mobileChatManualScrollSuppressedUntil && !chatScroll.isNearBottom();
 }
 
 function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOBILE_CHAT_BOTTOM_PIN_MS } = {}) {
-    if (!chatScroll.isMobileLayout() || mobileChatTouchScrolling) {
+    if (!chatScroll.isMobileLayout() || chatScroll.state.mobileChatTouchScrolling) {
         return false;
     }
 
@@ -2608,7 +2595,7 @@ function requestMobileChatBottomPin({ requireNearBottom = true, durationMs = MOB
         return false;
     }
 
-    mobileChatBottomPinUntil = Math.max(mobileChatBottomPinUntil, Date.now() + durationMs);
+    chatScroll.state.mobileChatBottomPinUntil = Math.max(chatScroll.state.mobileChatBottomPinUntil, Date.now() + durationMs);
     return true;
 }
 
@@ -2617,7 +2604,7 @@ function shouldPinMobileChatToBottom() {
         return false;
     }
 
-    return Date.now() < mobileChatBottomPinUntil || chatScroll.isNearBottom();
+    return Date.now() < chatScroll.state.mobileChatBottomPinUntil || chatScroll.isNearBottom();
 }
 
 function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate = true, behavior = 'auto' } = {}) {
@@ -2625,10 +2612,10 @@ function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate 
         return;
     }
 
-    mobileChatManualScrollSuppressedUntil = 0;
+    chatScroll.state.mobileChatManualScrollSuppressedUntil = 0;
     requestMobileChatBottomPin({ requireNearBottom: false });
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
+    chatScroll.state.scrollLock = false;
+    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
 
     const pin = () => {
         scrollChatElementToBottom({ behavior });
@@ -2644,7 +2631,7 @@ function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate 
 
     if (settle) {
         setTimeout(() => {
-            if (Date.now() < mobileChatBottomPinUntil) {
+            if (Date.now() < chatScroll.state.mobileChatBottomPinUntil) {
                 pin();
             }
         }, MOBILE_SEND_SCROLL_SETTLE_MS);
@@ -2652,47 +2639,47 @@ function pinMobileChatToBottom({ waitForFrame = true, settle = false, immediate 
 }
 
 function clearMobileStreamingBottomPinTimer() {
-    if (mobileStreamingBottomPinTimer) {
-        clearTimeout(mobileStreamingBottomPinTimer);
-        mobileStreamingBottomPinTimer = 0;
+    if (chatScroll.state.mobileStreamingBottomPinTimer) {
+        clearTimeout(chatScroll.state.mobileStreamingBottomPinTimer);
+        chatScroll.state.mobileStreamingBottomPinTimer = 0;
     }
 }
 
 function clearMobileStreamingBottomPin() {
     clearMobileStreamingBottomPinTimer();
 
-    if (mobileStreamingBottomPinFrame) {
-        cancelAnimationFrame(mobileStreamingBottomPinFrame);
-        mobileStreamingBottomPinFrame = 0;
+    if (chatScroll.state.mobileStreamingBottomPinFrame) {
+        cancelAnimationFrame(chatScroll.state.mobileStreamingBottomPinFrame);
+        chatScroll.state.mobileStreamingBottomPinFrame = 0;
     }
 
-    mobileStreamingBottomPinSettle = false;
-    mobileStreamingBottomPinSmooth = false;
+    chatScroll.state.mobileStreamingBottomPinSettle = false;
+    chatScroll.state.mobileStreamingBottomPinSmooth = false;
 }
 
 function requestMobileStreamingBottomPinFrame({ isFinal = false } = {}) {
-    mobileStreamingBottomPinSettle = mobileStreamingBottomPinSettle || isFinal;
-    mobileStreamingBottomPinSmooth = mobileStreamingBottomPinSmooth || !isFinal;
+    chatScroll.state.mobileStreamingBottomPinSettle = chatScroll.state.mobileStreamingBottomPinSettle || isFinal;
+    chatScroll.state.mobileStreamingBottomPinSmooth = chatScroll.state.mobileStreamingBottomPinSmooth || !isFinal;
 
-    if (mobileStreamingBottomPinFrame) {
+    if (chatScroll.state.mobileStreamingBottomPinFrame) {
         return;
     }
 
-    mobileStreamingBottomPinFrame = requestAnimationFrame(() => {
-        mobileStreamingBottomPinFrame = 0;
-        const shouldSettle = mobileStreamingBottomPinSettle;
+    chatScroll.state.mobileStreamingBottomPinFrame = requestAnimationFrame(() => {
+        chatScroll.state.mobileStreamingBottomPinFrame = 0;
+        const shouldSettle = chatScroll.state.mobileStreamingBottomPinSettle;
         const behavior = getMobileStreamingBottomPinBehavior({
             isFinal: shouldSettle,
-            allowSmooth: mobileStreamingBottomPinSmooth,
+            allowSmooth: chatScroll.state.mobileStreamingBottomPinSmooth,
         });
-        mobileStreamingBottomPinSettle = false;
-        mobileStreamingBottomPinSmooth = false;
+        chatScroll.state.mobileStreamingBottomPinSettle = false;
+        chatScroll.state.mobileStreamingBottomPinSmooth = false;
 
         if (!shouldPinMobileChatToBottom()) {
             return;
         }
 
-        lastMobileStreamingBottomPinAt = Date.now();
+        chatScroll.state.lastMobileStreamingBottomPinAt = Date.now();
         pinMobileChatToBottom({
             waitForFrame: false,
             settle: shouldSettle,
@@ -2713,16 +2700,16 @@ function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
     }
 
     const now = Date.now();
-    const elapsed = now - lastMobileStreamingBottomPinAt;
+    const elapsed = now - chatScroll.state.lastMobileStreamingBottomPinAt;
 
     if (elapsed >= MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS) {
         requestMobileStreamingBottomPinFrame();
         return true;
     }
 
-    if (!mobileStreamingBottomPinTimer) {
-        mobileStreamingBottomPinTimer = setTimeout(() => {
-            mobileStreamingBottomPinTimer = 0;
+    if (!chatScroll.state.mobileStreamingBottomPinTimer) {
+        chatScroll.state.mobileStreamingBottomPinTimer = setTimeout(() => {
+            chatScroll.state.mobileStreamingBottomPinTimer = 0;
             requestMobileStreamingBottomPinFrame();
         }, MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS - elapsed);
     }
@@ -2731,15 +2718,15 @@ function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
 }
 
 function resetMobileViewportScrollState() {
-    mobileChatTouchScrolling = false;
-    mobileChatManualScrollSuppressedUntil = 0;
-    mobileChatBottomPinUntil = 0;
+    chatScroll.state.mobileChatTouchScrolling = false;
+    chatScroll.state.mobileChatManualScrollSuppressedUntil = 0;
+    chatScroll.state.mobileChatBottomPinUntil = 0;
     clearMobileStreamingBottomPin();
 }
 
 function getMobileViewportScrollHandler() {
     return () => {
-        if (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil) {
+        if (chatScroll.state.mobileChatTouchScrolling || Date.now() < chatScroll.state.mobileChatManualScrollSuppressedUntil) {
             markMobileChatManualScroll({ suppressMs: MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS });
         }
     };
@@ -3719,11 +3706,11 @@ function scrollLoadedChatToBottom() {
     const latestSettleDelay = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS);
     const bottomLockDurationMs = latestSettleDelay + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS;
     beginChatLoadBottomLock({ durationMs: bottomLockDurationMs });
-    scrollLock = false;
-    scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, chatLoadBottomLockUntil);
+    chatScroll.state.scrollLock = false;
+    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, chatScroll.state.chatLoadBottomLockUntil);
 
     if (chatScroll.isMobileLayout()) {
-        mobileChatManualScrollSuppressedUntil = 0;
+        chatScroll.state.mobileChatManualScrollSuppressedUntil = 0;
         requestMobileChatBottomPin({ requireNearBottom: false, durationMs: bottomLockDurationMs + MOBILE_SEND_SCROLL_SETTLE_MS });
     }
 
@@ -6122,12 +6109,12 @@ function scrollChatElementToBottom({ behavior = 'auto' } = {}) {
     const element = chatElement[0];
     if (behavior === 'smooth' && typeof element?.scrollTo === 'function') {
         element.scrollTo({ top: position, behavior });
-        chatLastBottomPinScrollTop = position;
+        chatScroll.state.chatLastBottomPinScrollTop = position;
         return;
     }
 
     chatElement.scrollTop(position);
-    chatLastBottomPinScrollTop = element.scrollTop;
+    chatScroll.state.chatLastBottomPinScrollTop = element.scrollTop;
 }
 
 /**
@@ -6190,8 +6177,8 @@ function keepSendScrollAnchored({ settle = false } = {}) {
     const shouldApplyMobileScrollGuards = chatScroll.isMobileLayout();
 
     if (shouldApplyMobileScrollGuards) {
-        scrollLock = false;
-        scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
+        chatScroll.state.scrollLock = false;
+        chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
     }
 
     scrollChatToBottom({ waitForFrame: true });
@@ -6201,12 +6188,12 @@ function keepSendScrollAnchored({ settle = false } = {}) {
     }
 
     setTimeout(() => {
-        if (shouldApplyMobileScrollGuards && Date.now() >= scrollLockImmunityUntil) {
+        if (shouldApplyMobileScrollGuards && Date.now() >= chatScroll.state.scrollLockImmunityUntil) {
             return;
         }
 
         if (shouldApplyMobileScrollGuards) {
-            scrollLock = false;
+            chatScroll.state.scrollLock = false;
         }
 
         scrollChatToBottom({ waitForFrame: true });
@@ -7293,8 +7280,9 @@ class StreamingProcessor {
             this.markUIGenStarted();
         }
         hideSwipeButtons({ hideCounters: true });
-        scrollLock = false;
-        scrollLockImmunityUntil = Date.now() + 500;
+        // SillyBunny: a new stream resumes autoscroll, and the scroll handler ignores scroll events for 500 ms while the new message grows.
+        chatScroll.state.scrollLock = false;
+        chatScroll.state.scrollLockImmunityUntil = Date.now() + 500;
         scrollStartedStreamingMessageThroughLifecycle();
         return messageId;
     }
@@ -7487,9 +7475,10 @@ class StreamingProcessor {
             return;
         }
 
+        // SillyBunny: the reader's scroll lock stops the follow unless the mobile stream pin applies.
         if (shouldPinMobileBottom && shouldPinMobileChatToBottom()) {
             scheduleMobileStreamingBottomPin({ isFinal });
-        } else if (!scrollLock && (!shouldUseMobileStreamingPin || !isMobileChatManualScrollSuppressionActive())) {
+        } else if (!chatScroll.state.scrollLock && (!shouldUseMobileStreamingPin || !isMobileChatManualScrollSuppressionActive())) {
             scrollChatToBottom({
                 waitForFrame: true,
                 isNearBottom: shouldUseMobileStreamingPin ? shouldPinMobileBottom || (isFinal && shouldReduceStreamingWork) : true,
@@ -17661,8 +17650,8 @@ export async function swipe(event, direction, { source, repeated, message = chat
         const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
         // SillyBunny: on a mobile layout, a swipe at the bottom must not let the scroll handler lock the view during the animation.
         if (is_animation_scroll && chatScroll.isMobileLayout()) {
-            scrollLock = false;
-            scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
+            chatScroll.state.scrollLock = false;
+            chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
         }
 
         let new_height = thisMesDivHeight - (thisMesTextHeight - thisMesText[0].scrollHeight);
@@ -18920,7 +18909,8 @@ jQuery(async function () {
     chatElementScroll.addEventListener('touchend', releaseMobileChatTouchScroll, { passive: true });
     chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
     chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
-    chatElementScroll.addEventListener('pointerup', () => { lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
+    // SillyBunny: the tap time lets the resize pin ignore growth that follows a tap.
+    chatElementScroll.addEventListener('pointerup', () => { chatScroll.state.lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
     // SillyBunny: attach non-passive wheel routing only to flanking shell chrome so #chat stays compositor-scrolled.
     for (const chromeId of ['top-bar', 'form_sheld']) {
         document.getElementById(chromeId)?.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
@@ -18933,7 +18923,7 @@ jQuery(async function () {
         // SillyBunny: the load lock yields only when the view is clearly above the bottom.
         if (isChatLoadBottomLockActive() && !chatScroll.isNearBottom()) {
             // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
-            if (chatElementScroll.scrollTop < chatLastBottomPinScrollTop) {
+            if (chatElementScroll.scrollTop < chatScroll.state.chatLastBottomPinScrollTop) {
                 clearChatLoadBottomLock();
             } else {
                 pinChatLoadToBottom();
@@ -18941,16 +18931,18 @@ jQuery(async function () {
             }
         }
 
+        // SillyBunny: waifu mode never follows the bottom, so every scroll event locks the view.
         if (power_user.waifuMode) {
-            scrollLock = true;
+            chatScroll.state.scrollLock = true;
             return;
         }
 
-        if (mobileChatTouchScrolling || Date.now() < mobileChatManualScrollSuppressedUntil) {
+        if (chatScroll.state.mobileChatTouchScrolling || Date.now() < chatScroll.state.mobileChatManualScrollSuppressedUntil) {
             markMobileChatManualScroll();
         }
 
-        if (Date.now() < scrollLockImmunityUntil) {
+        // SillyBunny: ignore scroll events while a pin or a stream start holds the view at the bottom.
+        if (Date.now() < chatScroll.state.scrollLockImmunityUntil) {
             return;
         }
 
@@ -18958,13 +18950,13 @@ jQuery(async function () {
         const scrollIsAtBottom = chatScroll.isNearBottom();
 
         // Resume autoscroll if the user scrolls to the bottom
-        if (scrollLock && scrollIsAtBottom) {
-            scrollLock = false;
+        if (chatScroll.state.scrollLock && scrollIsAtBottom) {
+            chatScroll.state.scrollLock = false;
         }
 
         // Cancel autoscroll if the user scrolls up
-        if (!scrollLock && !scrollIsAtBottom) {
-            scrollLock = true;
+        if (!chatScroll.state.scrollLock && !scrollIsAtBottom) {
+            chatScroll.state.scrollLock = true;
         }
     };
     chatElementScroll.addEventListener('scroll', chatScrollHandler, { passive: true });
