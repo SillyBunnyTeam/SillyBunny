@@ -132,33 +132,38 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
     });
 });
 
+/** Adds a button whose click opens a popover with `fields` text fields, and records what holds the focus in the click's own task. */
+async function addPopoverButton(page, fields) {
+    await page.evaluate(async fields => {
+        const { openPopover } = await import('/scripts/sillybunny-action-menu.js');
+        document.getElementById('sb-test-popover')?.remove();
+        const button = document.createElement('button');
+        button.id = 'sb-test-popover';
+        button.textContent = 'Open';
+        button.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;width:120px;height:48px';
+        button.addEventListener('click', () => {
+            const content = document.createElement('div');
+            for (let index = 0; index < fields; index++) {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.id = `sb-test-popover-field-${index}`;
+                input.setAttribute('aria-label', `Field ${index}`);
+                content.append(input);
+            }
+            openPopover({ trigger: button, content, title: 'Prompt', initialFocus: () => content.querySelector('input') });
+            window.__sbFocusInTap = document.activeElement?.id ?? document.activeElement?.localName ?? '';
+        });
+        document.body.append(button);
+    }, fields);
+}
+async function nextFrames(page, count) {
+    await page.evaluate(async count => {
+        for (let frame = 0; frame < count; frame++) await new Promise(requestAnimationFrame);
+    }, count);
+}
+
 test.describe('a popover that a tap opens', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-    /** Adds a button whose click opens a popover with `fields` text fields, and records what holds the focus in the click's own task. */
-    async function addPopoverButton(page, fields) {
-        await page.evaluate(async fields => {
-            const { openPopover } = await import('/scripts/sillybunny-action-menu.js');
-            document.getElementById('sb-test-popover')?.remove();
-            const button = document.createElement('button');
-            button.id = 'sb-test-popover';
-            button.textContent = 'Open';
-            button.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;width:120px;height:48px';
-            button.addEventListener('click', () => {
-                const content = document.createElement('div');
-                for (let index = 0; index < fields; index++) {
-                    const input = document.createElement('input');
-                    input.type = 'text';
-                    input.id = `sb-test-popover-field-${index}`;
-                    input.setAttribute('aria-label', `Field ${index}`);
-                    content.append(input);
-                }
-                openPopover({ trigger: button, content, title: 'Prompt', initialFocus: () => content.querySelector('input') });
-                window.__sbFocusInTap = document.activeElement?.id ?? document.activeElement?.localName ?? '';
-            });
-            document.body.append(button);
-        }, fields);
-    }
 
     test('focuses its only field in the task of the tap, so that iOS opens the keyboard', async ({ page, baseURL }) => {
         test.setTimeout(120000);
@@ -179,8 +184,31 @@ test.describe('a popover that a tap opens', () => {
         await page.locator('#sb-test-popover').tap();
 
         await expect(page.locator('#sb-test-popover-field-1')).toBeVisible();
+        expect(await page.evaluate(() => window.__sbFocusInTap)).not.toMatch(/^sb-test-popover-field-/);
+        // The frame that the popover moves its focus on has run by now.
+        await nextFrames(page, 6);
         await expect(page.locator('#sb-test-popover-field-0')).not.toBeFocused();
         await expect(page.locator('#sb-test-popover-field-1')).not.toBeFocused();
+    });
+});
+
+test.describe('a popover that a tap opens on a tablet', () => {
+    // Wide enough for a popover where a phone gets a sheet, and a touch screen all the same.
+    test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+    test('focuses its only field in the task of the tap, and keeps it through the frame that follows', async ({ page, baseURL }) => {
+        test.setTimeout(120000);
+        await bootApp(page, baseURL);
+        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+        await addPopoverButton(page, 1);
+
+        await page.locator('#sb-test-popover').tap();
+
+        await expect(page.locator('.sb-custom-popover')).toBeVisible();
+        await expect(page.locator('.sb-action-sheet:visible')).toHaveCount(0);
+        expect(await page.evaluate(() => window.__sbFocusInTap)).toBe('sb-test-popover-field-0');
+        await nextFrames(page, 6);
+        await expect(page.locator('#sb-test-popover-field-0')).toBeFocused();
     });
 });
 
