@@ -1264,7 +1264,7 @@ describe('chat scroll guard: viewport lifecycle', () => {
 
     test('with the lifecycle off, disposing removes the two listeners that the attach added', () => {
         const { guard } = createViewportHarness({ viewportLifecycle: false });
-        const added = viewportStub.visualViewport.addEventListener.mock.calls.map(call => [...call]);
+        const added = viewportStub.visualViewport.addEventListener.mock.calls.map(([type, listener]) => [type, listener]);
 
         guard.dispose();
 
