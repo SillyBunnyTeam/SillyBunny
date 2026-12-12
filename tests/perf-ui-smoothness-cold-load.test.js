@@ -314,7 +314,6 @@ await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({
 }));
 
 await jest.unstable_mockModule('../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(pointer: coarse)',
     getRevealScrollTop: jest.fn(() => 0),
     positionPopover: jest.fn(),
     openActionMenu: jest.fn(),

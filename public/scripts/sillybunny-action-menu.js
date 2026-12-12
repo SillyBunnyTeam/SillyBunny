@@ -14,8 +14,6 @@ import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/shee
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
 import { focusAutoTarget, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
-/** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
-export const MOBILE_QUERY = MENU_SHEET_QUERY;
 const POPOVER_GAP = 6;
 const POPOVER_MARGIN = 8;
 const POPOVER_MIN_HEIGHT = 120;

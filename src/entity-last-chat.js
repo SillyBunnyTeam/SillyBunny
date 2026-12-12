@@ -60,22 +60,6 @@ export function clearEntityLastChatCache() {
     sidecar.clearCache();
 }
 
-/**
- * Runs a callback under an in-process async FIFO mutex and non-blocking cross-process lock
- * without ever blocking the event loop with Atomics.wait.
- * @template T
- * @param {string} userRoot User data root
- * @param {() => Promise<T> | T} callback Work to execute while locked
- * @returns {Promise<T>}
- */
-export function withEntityLastChatLockAsync(userRoot, callback) {
-    return sidecar.withLockAsync(userRoot, callback);
-}
-
-function updateStore(userRoot, callback) {
-    return sidecar.update(userRoot, store => callback(store.characters));
-}
-
 function updateStoreAsync(userRoot, callback) {
     return sidecar.updateAsync(userRoot, store => callback(store.characters));
 }
@@ -129,26 +113,6 @@ function applySetLastChat(scope, id, normalizedChatName) {
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
  * @param {string} chatName Chat filename without its extension.
- * @returns {string} Persisted chat name.
- */
-export function setEntityLastChat(userRoot, id, chatName) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity last-chat metadata requires a non-empty string ID.');
-    }
-
-    const normalizedChatName = normalizeChatName(chatName);
-    if (isLastChatUnchanged(userRoot, id, normalizedChatName)) {
-        return normalizedChatName;
-    }
-
-    return updateStore(userRoot, scope => applySetLastChat(scope, id, normalizedChatName));
-}
-
-/**
- * Non-blocking async counterpart to setEntityLastChat using the in-process mutex queue.
- * @param {string} userRoot User data root.
- * @param {string} id Avatar filename.
- * @param {string} chatName Chat filename without its extension.
  * @returns {Promise<string>} Persisted chat name.
  */
 export async function setEntityLastChatAsync(userRoot, id, chatName) {
@@ -174,23 +138,7 @@ function applyPrepareMove(scope, oldId, newId, fallback) {
 }
 
 /**
- * Carries a character's last-opened chat across a rename.
- * @param {string} userRoot User data root.
- * @param {string} oldId Previous avatar filename.
- * @param {string} newId New avatar filename.
- * @param {string} [fallback] Chat name to adopt when the old ID was not indexed.
- * @returns {string|undefined} Chat name assigned to the new ID.
- */
-export function prepareEntityLastChatMove(userRoot, oldId, newId, fallback) {
-    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
-        throw new TypeError('Entity last-chat moves require non-empty string IDs.');
-    }
-
-    return updateStore(userRoot, scope => applyPrepareMove(scope, oldId, newId, fallback));
-}
-
-/**
- * Non-blocking async counterpart to prepareEntityLastChatMove using the in-process mutex queue.
+ * Carries a character's last-opened chat across a rename, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {string} oldId Previous avatar filename.
  * @param {string} newId New avatar filename.
@@ -212,21 +160,7 @@ function applyRemove(scope, id) {
 }
 
 /**
- * Drops a character's persisted last-opened chat.
- * @param {string} userRoot User data root.
- * @param {string} id Avatar filename.
- * @returns {string|undefined} Removed chat name.
- */
-export function removeEntityLastChat(userRoot, id) {
-    if (typeof id !== 'string' || !id) {
-        throw new TypeError('Entity last-chat removal requires a non-empty string ID.');
-    }
-
-    return updateStore(userRoot, scope => applyRemove(scope, id));
-}
-
-/**
- * Non-blocking async counterpart to removeEntityLastChat using the in-process mutex queue.
+ * Drops a character's persisted last-opened chat, under the sidecar lock.
  * @param {string} userRoot User data root.
  * @param {string} id Avatar filename.
  * @returns {Promise<string|undefined>} Removed chat name.

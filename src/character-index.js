@@ -11,7 +11,6 @@ import {
     getCacheDirectory,
     getFileKey,
     getFileStamp,
-    getSqliteCachePragmas,
     hasNulCharacter,
 } from './sqlite-cache.js';
 
@@ -20,7 +19,6 @@ export {
     DESKTOP_SQLITE_MMAP_SIZE,
     SQLITE_CACHE_SIZE_KIB,
     SQLITE_INCREMENTAL_VACUUM_PAGES,
-    getSqliteCachePragmas as getCharacterIndexPragmas,
 };
 
 // Raise the version when the stored data for an unchanged card file changes, for example after a parser fix.

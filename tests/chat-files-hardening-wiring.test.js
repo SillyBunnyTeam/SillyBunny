@@ -317,7 +317,6 @@ describe('chat file hardening wiring', () => {
                 openActionMenu: jest.fn(),
                 closeActionMenu: jest.fn(),
                 positionPopover: jest.fn(() => '0px 0'),
-                MOBILE_QUERY: '(max-width: 768px)',
             }));
             await jest.unstable_mockModule(pub('scripts/sillybunny-sheet.js'), () => ({
                 blockUpstreamDrawerClose: jest.fn(),

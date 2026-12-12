@@ -12,7 +12,6 @@ export const CHATROOM_TEMPLATE_ID = 'tpl-chatroom-companion';
 export const DIRECTORS_COMMENTARY_TEMPLATE_ID = 'tpl-directors-commentary-companion';
 export const PLOT_COMPASS_TEMPLATE_ID = 'tpl-plot-compass-companion';
 const CHAT_ONLY_TEMPLATE_ID = 'tpl-chat-only-companion';
-const MESSAGE_INBOX_TEMPLATE_ID = 'tpl-message-inbox-companion';
 export const MEMORY_SHARD_TEMPLATE_ID = 'tpl-memory-shard-companion';
 export const EXPRESSIONS_AGENT_TEMPLATE_ID = 'tpl-expressions-agent';
 export const COMPANION_RESULTS_EXTRA_KEY = 'inChatAgentCompanionResults';
@@ -248,10 +247,6 @@ export function getCompanionReferenceIds(agent = {}) {
             seenIds.add(id);
             return true;
         });
-}
-
-export function isMessageInboxAgent(agent = null) {
-    return getAgentTemplateId(agent) === MESSAGE_INBOX_TEMPLATE_ID;
 }
 
 export function isChatroomAgent(agent = null) {

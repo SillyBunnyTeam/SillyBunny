@@ -112,7 +112,6 @@ describe('companion tracker panel', () => {
             editCompanionResult: jest.fn(async () => {}),
             formatCompanionContent: jest.fn((agentId, result) => `<formatted>${result.content}</formatted>`),
             insertChoiceIntoMessageInput: jest.fn(() => true),
-            isSilentCompanionAgent: jest.fn(agent => String(agent?.sourceTemplateId ?? agent?.id ?? '') === 'tpl-message-inbox-companion'),
             isSuppressedCompanionResult: jest.fn((agentId, result) =>
                 ['PHONE_NONE', 'phone-none', 'TRACKER_NONE', 'tracker-none'].includes(String(result?.content ?? '').trim())),
         }));

@@ -15,9 +15,7 @@ import { eventSource, event_types } from '../../../events.js';
 import { getWorldInfoPrompt } from '../../../world-info.js';
 import { getConnectionProfileDisplayName } from '../profile-utils.js';
 import {
-    areAgentsGloballyEnabled,
     getAgentById,
-    getAgents,
     getCompanionConfig,
     getEnabledAgents,
     getGlobalSettings,
@@ -1224,27 +1222,6 @@ function findCompanionDependents(changedAgent, candidates) {
     });
 }
 
-function collectConnectedCompanionRunAgents(runnableAgents = []) {
-    const agentByReferenceId = buildCompanionReferenceMap(runnableAgents);
-    const selectedIds = new Set();
-
-    for (const agent of runnableAgents) {
-        if (!hasConnectedCompanionDependencies(agent)) {
-            continue;
-        }
-
-        selectedIds.add(agent.id);
-        for (const dependencyId of getCompanionDependencyIdSet(agent)) {
-            const dependencyAgent = agentByReferenceId.get(dependencyId);
-            if (dependencyAgent) {
-                selectedIds.add(dependencyAgent.id);
-            }
-        }
-    }
-
-    return runnableAgents.filter(agent => selectedIds.has(agent.id));
-}
-
 function partitionCompanionRuns(agents, messageIndex, extraContextSectionsByAgentId = null) {
     const singles = [];
     const agentById = new Map(agents.map(agent => [agent.id, agent]));
@@ -2056,42 +2033,6 @@ export async function runCompanionsOnMessage(messageIndex, { allowUserMessage = 
 
     const cancelRevision = getAgentGenerationCancelRevision();
     await runCompanionAgentsWithDependencyDelay(agents, messageIndex, 'normal', cancelRevision, { allowUserMessage, contextSourceAgents: agents });
-
-    saveChatDebounced({ deferBackup: false });
-    return agents.map(agent => getCompanionResults(message)[agent.id]);
-}
-
-function hasConnectedCompanionDependencies(agent) {
-    const companion = getCompanionConfig(agent);
-    return Array.isArray(companion.dependencies) && companion.dependencies.some(id => String(id ?? '').trim());
-}
-
-export function agentHasConnectedCompanionDependencies(agent) {
-    return hasConnectedCompanionDependencies(agent);
-}
-
-export function hasConnectedCompanionAgentCandidates() {
-    return getAgents().some(agent => isCompanionAgent(agent) && hasConnectedCompanionDependencies(agent));
-}
-
-export function hasConnectedCompanionAgents() {
-    if (!areAgentsGloballyEnabled()) return false;
-    return getEnabledAgents().some(agent => isCompanionAgent(agent) && hasConnectedCompanionDependencies(agent));
-}
-
-export async function runConnectedCompanionsOnMessage(messageIndex, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
-    const message = chat[messageIndex];
-    if (!isValidCompanionTargetMessage(message, { allowUserMessage: true })) {
-        return [];
-    }
-
-    const runnable = getRunnableCompanionAgents(getEnabledAgents(), { manual: true, messageIndex });
-    const agents = collectConnectedCompanionRunAgents(runnable);
-    if (agents.length === 0) {
-        return [];
-    }
-
-    await runCompanionAgentsWithDependencyDelay(agents, messageIndex, 'normal', cancelRevision, { allowUserMessage: true, contextSourceAgents: runnable });
 
     saveChatDebounced({ deferBackup: false });
     return agents.map(agent => getCompanionResults(message)[agent.id]);

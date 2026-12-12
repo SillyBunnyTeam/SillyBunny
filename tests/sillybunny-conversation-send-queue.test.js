@@ -5,12 +5,11 @@ import {
     createConversationMessageRevisionEntries,
     createConversationQueueReplyTarget,
     createForcedConversationQueueItem,
-    drainSameConversationItems,
     getLastConversationQueueUserMessage,
     isSameQueueConversation,
     mergeConversationQueueItems,
     requeueConversationQueueItem,
-    resolveConversationQueueReplyTargetSpeaker,
+    resolveConversationQueueReplyTarget,
     resolveConversationQueueTriggerMessages,
 } from '../public/scripts/sillybunny-conversation/send-queue-utils.js';
 
@@ -124,16 +123,16 @@ describe('sillybunny conversation send-queue utils', () => {
             replyTarget: createConversationQueueReplyTarget([userMessage], [memberMessage, userMessage]),
         });
 
-        expect(resolveConversationQueueReplyTargetSpeaker(makeReplyItem(), [memberMessage, userMessage], 'host.png')).toBe('partner.png');
+        expect(resolveConversationQueueReplyTarget(makeReplyItem(), [memberMessage, userMessage], 'host.png').speakerAvatar).toBe('partner.png');
 
         // A target edited after capture no longer matches its captured revision.
         const staleItem = makeReplyItem();
         memberMessage.mes = 'Want to go? (edited)';
-        expect(resolveConversationQueueReplyTargetSpeaker(staleItem, [memberMessage, userMessage], 'host.png')).toBe('');
+        expect(resolveConversationQueueReplyTarget(staleItem, [memberMessage, userMessage], 'host.png').speakerAvatar).toBe('');
 
         // A host-character target resolves to the thread avatar.
         memberMessage.role = 'character';
-        expect(resolveConversationQueueReplyTargetSpeaker(makeReplyItem(), [memberMessage, userMessage], 'host.png')).toBe('host.png');
+        expect(resolveConversationQueueReplyTarget(makeReplyItem(), [memberMessage, userMessage], 'host.png').speakerAvatar).toBe('host.png');
     });
 
     test('requeues a blocked item once without duplicating it', () => {
@@ -223,22 +222,6 @@ describe('sillybunny conversation send-queue utils', () => {
         });
     });
 
-    describe('drainSameConversationItems', () => {
-        test('shifts consecutive same-thread items off the queue front', () => {
-            const queue = [makeItem('b'), makeItem('c')];
-            const items = drainSameConversationItems(makeItem('a'), queue);
-            expect(items.map(i => i.text)).toEqual(['a', 'b', 'c']);
-            expect(queue).toHaveLength(0);
-        });
-
-        test('stops at a different-thread item, leaving it in the queue', () => {
-            const queue = [makeItem('b'), makeItem('c', { avatar: 'charB.png' }), makeItem('d')];
-            const items = drainSameConversationItems(makeItem('a'), queue);
-            expect(items.map(i => i.text)).toEqual(['a', 'b']);
-            expect(queue.map(i => i.text)).toEqual(['c', 'd']);
-        });
-    });
-
     describe('coalesceConversationQueueItems', () => {
         test('returns null for falsy first item', async () => {
             const result = await coalesceConversationQueueItems(null, [], { timeoutRef: () => 0 });
@@ -285,6 +268,14 @@ describe('sillybunny conversation send-queue utils', () => {
             const result = await coalesceConversationQueueItems(makeItem('first'), queue, { timeoutRef });
             expect(result.text).toBe('first');
             expect(queue).toHaveLength(1);
+        });
+
+        test('stops at the first item of another thread and leaves later same-thread items queued', async () => {
+            const timeoutRef = (resolve) => { setTimeout(resolve, 0); return 0; };
+            const queue = [makeItem('other', { avatar: 'charB.png' }), makeItem('same')];
+            const result = await coalesceConversationQueueItems(makeItem('first'), queue, { timeoutRef });
+            expect(result.text).toBe('first');
+            expect(queue.map(item => item.text)).toEqual(['other', 'same']);
         });
 
         test('does not coalesce queued sends after a persona or branch change', async () => {

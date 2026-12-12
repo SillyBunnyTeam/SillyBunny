@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_USER } from '../src/constants.js';
 import { setConfigFilePath } from '../src/util.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
 setConfigFilePath(fileURLToPath(new URL('../default/config.yaml', import.meta.url)));
 
@@ -83,7 +84,7 @@ afterAll(async () => {
 async function holdSidecarUntilImportStarts(withLock) {
     let release;
     await new Promise((resolveHeld) => {
-        withLock(targetRoot, () => new Promise((resolveEnd) => {
+        withLock(() => new Promise((resolveEnd) => {
             release = resolveEnd;
             resolveHeld();
         }));
@@ -111,8 +112,8 @@ function createZip(entries) {
 const readTargetJson = name => JSON.parse(fs.readFileSync(path.join(targetRoot, name), 'utf8'));
 
 const SIDECARS = [
-    { name: 'dateAdded', other: 'lastChat', withLock: realDateAdded.withEntityDateAddedLockAsync, file: 'entity-date-added.json', content: DATE_ADDED, entries: { 'Ada.png': 1000 } },
-    { name: 'lastChat', other: 'dateAdded', withLock: realLastChat.withEntityLastChatLockAsync, file: 'entity-last-chat.json', content: LAST_CHAT, entries: { 'Ada.png': 'first' } },
+    { name: 'dateAdded', other: 'lastChat', withLock: callback => withSidecarLockAsync(realDateAdded.ENTITY_DATE_ADDED_FILE, targetRoot, callback), file: 'entity-date-added.json', content: DATE_ADDED, entries: { 'Ada.png': 1000 } },
+    { name: 'lastChat', other: 'dateAdded', withLock: callback => withSidecarLockAsync(realLastChat.ENTITY_LAST_CHAT_FILE, targetRoot, callback), file: 'entity-last-chat.json', content: LAST_CHAT, entries: { 'Ada.png': 'first' } },
 ];
 
 describe.each(SIDECARS)('an account import while an async update of the $file sidecar is in flight', ({ other, withLock, file, content, entries }) => {

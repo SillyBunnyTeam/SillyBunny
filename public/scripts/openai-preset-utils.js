@@ -56,30 +56,6 @@ export function migrateNanoGptProviderSettings(settings, { partial = false } = {
 }
 
 /**
- * Lists preset keys that represent provider/model/API connection state.
- *
- * @param {Record<string, [string, string, boolean, boolean, boolean?]>} settingsMap OpenAI preset setting map
- * @returns {string[]} Preset keys that should be treated as connection fields
- */
-export function getChatCompletionConnectionPresetKeys(settingsMap) {
-    return Object.entries(settingsMap ?? {})
-        .filter(([, [, , , isConnection]]) => isConnection)
-        .map(([presetKey]) => presetKey);
-}
-
-/**
- * Lists preset keys that represent sampling/temperature/penalty settings.
- *
- * @param {Record<string, [string, string, boolean, boolean, boolean?]>} settingsMap OpenAI preset setting map
- * @returns {string[]} Preset keys that should be treated as sampling fields
- */
-export function getChatCompletionSamplingPresetKeys(settingsMap) {
-    return Object.entries(settingsMap ?? {})
-        .filter(([, [, , , , isSampling]]) => isSampling)
-        .map(([presetKey]) => presetKey);
-}
-
-/**
  * Lists settings keys that represent sampling/temperature/penalty settings.
  *
  * @param {Record<string, [string, string, boolean, boolean, boolean?]>} settingsMap OpenAI preset setting map

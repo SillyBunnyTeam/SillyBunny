@@ -2,7 +2,6 @@ import { describe, expect, test } from '@jest/globals';
 
 import {
     createPresetSelectTouchGuardState,
-    markPresetSelectTouchGuardDragging,
     PRESET_SELECT_TOUCH_GUARD_DRAG_THRESHOLD_PX,
     resolvePresetSelectTouchGuardEnd,
     resolvePresetSelectTouchGuardMove,
@@ -124,7 +123,7 @@ describe('preset select touch guard helper', () => {
         })).toBe(false);
     });
 
-    test('can mark active mobile guard state as dragging', () => {
+    test('a dragged guard state suppresses the click that follows', () => {
         const touchGuardState = createPresetSelectTouchGuardState({
             isMobileViewport: true,
             pointerType: 'touch',
@@ -132,15 +131,14 @@ describe('preset select touch guard helper', () => {
             clientX: 100,
             clientY: 100,
         });
-        const movedState = markPresetSelectTouchGuardDragging({
+        const movedState = resolvePresetSelectTouchGuardMove({
             touchGuardState,
             pointerId: 7,
+            clientX: 100,
+            clientY: 100 + PRESET_SELECT_TOUCH_GUARD_DRAG_THRESHOLD_PX + 1,
         });
 
-        expect(movedState).toEqual({
-            ...touchGuardState,
-            dragging: true,
-        });
+        expect(movedState.dragging).toBe(true);
         expect(resolvePresetSelectTouchGuardEnd({
             touchGuardState: movedState,
             pointerId: 7,
