@@ -186,6 +186,9 @@ inEngines(() => {
         const { select, trigger, menu } = await openQuantizations(page, baseURL);
         await trigger.tap();
         await expect(menu).toBeVisible();
+        // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
+        await expect(menu.getByRole('heading')).toBeFocused();
+        await expect(menu.getByRole('combobox')).not.toBeFocused();
         await expect(select).toHaveValues(['fp16']);
         // The shared picker is a modal sheet on phones; close it before returning to the row.
         await menu.getByRole('button', { name: 'Close', exact: true }).tap();
@@ -213,9 +216,8 @@ inEngines(() => {
         for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
             await trigger.press(key);
             await expect(menu).toBeVisible();
-            // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
-            await expect(menu.getByRole('combobox')).not.toBeFocused();
-            await expect(menu.getByRole('heading')).toBeFocused();
+            // A physical key press unlocks text auto-focus on a touch device, so a picker that a key opened focuses its search field.
+            await expect(menu.getByRole('combobox')).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(menu).toBeHidden();
             await expect(trigger).toBeFocused();
@@ -229,7 +231,8 @@ inEngines(() => {
 
     test('the arrow keys and Home and End of a picker sheet that opened with no focus in its field move the active option', async ({ page, baseURL }) => {
         const { trigger, menu } = await openQuantizations(page, baseURL);
-        await trigger.press('Enter');
+        // A tap keeps text auto-focus locked, so the sheet opens with the focus on its heading; a key press would unlock it.
+        await trigger.tap();
         await expect(menu.getByRole('heading')).toBeFocused();
         const combobox = menu.getByRole('combobox');
         const options = menu.getByRole('option');
