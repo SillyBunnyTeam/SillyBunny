@@ -22,7 +22,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js
 }));
 
 const { createObjectNavigation, objectNavigation } = await import('../../public/scripts/sillybunny-editor/object-navigation.js');
-const { confirmActiveEditorLeave, registerEditorNavigation } = await import('../../public/scripts/sillybunny-editor/navigation.js');
+const { confirmActiveEditorLeave, isLeaveGuarded, registerEditorNavigation } = await import('../../public/scripts/sillybunny-editor/navigation.js');
 let cleanups;
 
 beforeEach(() => {
@@ -530,6 +530,35 @@ describe('object navigation top-level clear', () => {
         expect(navigation.depth).toBe(0);
     });
 
+    test('clears when the control stops its own click from bubbling', async () => {
+        const { navigation, from, target } = makeNavigation();
+        const button = document.createElement('button');
+        button.className = 'top-level';
+        button.addEventListener('click', event => event.stopPropagation());
+        document.body.append(button);
+        cleanups.push(navigation.bindTopLevelClear('.top-level'));
+        await navigation.navigate(target, { from });
+
+        button.click();
+        expect(navigation.depth).toBe(0);
+    });
+
+    test('leaves a click that the leave guard holds back, and clears when it is replayed', async () => {
+        let held = true;
+        const { navigation, from, target } = makeNavigation({ isClickHeld: () => held });
+        const button = document.createElement('button');
+        button.className = 'top-level';
+        document.body.append(button);
+        cleanups.push(navigation.bindTopLevelClear('.top-level'));
+        await navigation.navigate(target, { from });
+
+        button.click();
+        expect(navigation.depth).toBe(1);
+        held = false;
+        button.click();
+        expect(navigation.depth).toBe(0);
+    });
+
     test('the default singleton uses the active editor guard without binding top-level clearing', async () => {
         const target = { kind: 'test', id: 'target' };
         cleanups.push(objectNavigation.register('test', { open: async () => true }));
@@ -578,6 +607,31 @@ describe('confirmActiveEditorLeave', () => {
         expect(popupShow).toHaveBeenCalledTimes(1);
         expect(active.save).toHaveBeenCalledTimes(1);
         expect(inactive.save).not.toHaveBeenCalled();
+    });
+
+    describe('isLeaveGuarded', () => {
+        const tab = () => {
+            const element = document.createElement('button');
+            element.dataset.sbSettingsTab = 'characters';
+            document.body.append(element);
+            return element;
+        };
+
+        test('holds a trusted click on a tab while the active editor is dirty', () => {
+            registerSession();
+            const element = tab();
+            expect(isLeaveGuarded({ isTrusted: true, target: element })).toBe(true);
+            expect(isLeaveGuarded({ isTrusted: false, target: element })).toBe(false);
+            expect(isLeaveGuarded({ isTrusted: true, target: document.body })).toBe(false);
+        });
+
+        test('lets a click pass when the editor is clean, closed or not on screen', () => {
+            const element = tab();
+            registerSession({ dirty: false });
+            registerSession({ open: false });
+            registerSession({ active: false });
+            expect(isLeaveGuarded({ isTrusted: true, target: element })).toBe(false);
+        });
     });
 
     test('propagates cancellation from the active editor', async () => {
