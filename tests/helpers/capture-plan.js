@@ -323,6 +323,7 @@ export function variantCatalogue(matrix = MATRIX) {
         cells.push({ id: `normal-${theme.id}`, extra: true, variant: { density: 'normal', theme: theme.id } });
     }
     // The other bundled themes are opt-in (`optIn`): the full set leaves them out, and `CAPTURE_SET=themes` goes through all themes.
+    // A cell loads the page again before its captures, and a save never reaches the server, so a theme cell does not start from the one before it.
     for (const theme of matrix.bundledThemes ?? []) {
         cells.push({ id: `normal-${theme.id}`, extra: true, optIn: true, variant: { density: 'normal', theme: theme.id } });
     }

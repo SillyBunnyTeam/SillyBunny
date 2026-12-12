@@ -73,7 +73,7 @@ const EXCLUDED_PUBLIC_DIRECTORIES = Object.freeze([
     'QuickReplies',
     'assets',
     'error',
-    // The parts of the composed sheets (scripts/compose-stylesheets.js). The page links the composed sheet, which holds their text.
+    // The parts of the composed sheets. The page links the composed sheet, which holds their text.
     'css/sillybunny-theme',
     'css/sillybunny-tabs',
     'css/sillybunny-settings',

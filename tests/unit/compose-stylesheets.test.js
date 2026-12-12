@@ -97,6 +97,20 @@ describe('composeStylesheets', () => {
         expect(read(SHEET)).toBe(edited);
     });
 
+    test('names the sides to take when a merge left the sheet unmerged', () => {
+        putParts({ '010-a.css': '.a { color: blue; }\n' });
+        composeStylesheets(publicRoot, { write: true });
+        const conflicted = read(SHEET).replace('.a { color: blue; }', '<<<<<<< ours\n.a { color: green; }\n=======\n.a { color: red; }\n>>>>>>> theirs');
+        put(SHEET, conflicted);
+
+        const { problems } = composeStylesheets(publicRoot, { write: true });
+        expect(problems).toHaveLength(1);
+        expect(problems[0].message).toContain('git checkout --ours');
+        expect(problems[0].message).toContain('--theirs');
+        expect(problems[0].message).toContain('npm run stamp:css');
+        expect(read(SHEET)).toBe(conflicted);
+    });
+
     test('treats a sheet with no generated header as a hand edit and a sheet with no file as stale', () => {
         putParts({ '010-a.css': '.a {}\n' });
         put(SHEET, '.a {}\n');

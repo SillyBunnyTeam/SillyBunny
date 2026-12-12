@@ -15,6 +15,7 @@ export const COMPOSED_SHEETS = Object.freeze([
 const PART_NAME = /^(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.css$/;
 const MARKER = /^\/\* part: (\S+) \*\/\n/gm;
 const HASH_LINE = /^\/\* Body hash: ([0-9a-f]{10}) \*\/\n/m;
+const CONFLICT_MARKER = /^<{7} /m;
 const HASH_LENGTH = 10;
 
 /**
@@ -172,11 +173,15 @@ function compareWithDisk(sheet, onDisk, expected, parts) {
         const byName = new Map(parts.map(part => [part.name, part.text]));
         const changed = segments.filter(segment => byName.has(segment.name) && byName.get(segment.name) !== segment.text).map(segment => segment.name);
         const where = changed.length > 0 ? ` The text of ${changed.join(', ')} differs from the part file.` : '';
+        // `git checkout -- <path>` refuses a path that a merge or rebase left unmerged, so that case names the sides instead.
+        const restore = CONFLICT_MARKER.test(onDisk)
+            ? `take either side of the sheet with \`git checkout --ours -- public/${sheet}\` (or \`--theirs\`; a plain \`git checkout --\` refuses an unmerged path)`
+            : `restore the sheet with \`git checkout -- public/${sheet}\``;
         return {
             sheet,
             kind: 'edited',
             part: changed[0],
-            message: `${sheet} was edited by hand.${where} Make the change in the part under ${partsDirectoryOf(sheet)}/, restore the sheet with \`git checkout -- public/${sheet}\`, then run \`npm run stamp:css\`.`,
+            message: `${sheet} was edited by hand.${where} Make the change in the part under ${partsDirectoryOf(sheet)}/, ${restore}, then run \`npm run stamp:css\`.`,
         };
     }
 
