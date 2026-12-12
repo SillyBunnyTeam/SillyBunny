@@ -71,6 +71,7 @@ export function installScrollGeometry(el, { scrollHeight = 2000, clientHeight = 
         getScrollTop: () => state.scrollTop,
         setScrollTop: (value) => { state.scrollTop = clampTop(value); },
         setScrollHeight: (value) => { state.scrollHeight = value; },
+        setClientHeight: (value) => { state.clientHeight = value; },
         bottom: () => maxScrollTop(),
         /** Writes made at or after `since` (fake-clock milliseconds). */
         writesSince: (since) => writes.filter(write => write.at >= since),
