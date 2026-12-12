@@ -3,7 +3,7 @@
 /* eslint-disable playwright/no-standalone-expect -- Playwright does not recognize Jest test.each callbacks. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
-const { reconcileRows, rowEntry, bindListKeyboard, bindSortable } = await import('../../public/scripts/sillybunny-editor/list-rows.js');
+const { reconcileRows, rowEntry, bindListKeyboard, bindSortable, swallowDragEndClick } = await import('../../public/scripts/sillybunny-editor/list-rows.js');
 
 const originalDollar = Object.getOwnPropertyDescriptor(globalThis, '$');
 let cleanups;
@@ -506,5 +506,78 @@ describe('bindSortable', () => {
         expect(second).not.toBe(first);
         expect(sortable).toHaveBeenCalledTimes(3);
         expect(sortable).toHaveBeenLastCalledWith(expect.objectContaining({ handle: '.grip', items: '.row' }));
+    });
+});
+
+describe('swallowDragEndClick', () => {
+    function makeList() {
+        const box = document.createElement('div');
+        const row = document.createElement('div');
+        const title = document.createElement('span');
+        row.append(title);
+        box.append(row);
+        document.body.append(box);
+        const reached = jest.fn();
+        document.addEventListener('click', reached);
+        cleanups.push(() => document.removeEventListener('click', reached));
+        return { box, row, title, reached };
+    }
+    const release = type => document.dispatchEvent(new Event(type, { bubbles: true }));
+    const nextTask = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    test.each(['mouseup', 'touchend'])('swallows the click that follows %s, and only that click', async type => {
+        const { box, row, title, reached } = makeList();
+        swallowDragEndClick(box);
+        release(type);
+
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        row.dispatchEvent(click);
+        expect(reached).not.toHaveBeenCalled();
+        expect(click.defaultPrevented).toBe(true);
+
+        title.click();
+        expect(reached).toHaveBeenCalledTimes(1);
+    });
+
+    test('lets a click through that comes in a later task', async () => {
+        const { box, title, reached } = makeList();
+        swallowDragEndClick(box);
+        release('mouseup');
+        await nextTask();
+
+        title.click();
+        expect(reached).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['touchcancel', 'pointercancel', 'pointerdown'])('arms nothing when %s ends the drag before a release', async type => {
+        const { box, title, reached } = makeList();
+        swallowDragEndClick(box);
+        release(type);
+        release('mouseup');
+
+        title.click();
+        expect(reached).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not touch clicks outside the list', () => {
+        const { box, reached } = makeList();
+        const outside = document.createElement('button');
+        document.body.append(outside);
+        swallowDragEndClick(box);
+        release('mouseup');
+
+        outside.click();
+        expect(reached).toHaveBeenCalledTimes(1);
+    });
+
+    test('the sortable start of bindSortable arms it', () => {
+        const { sortable } = mockSortable();
+        const { box, title, reached } = makeList();
+        bindSortable(box, { handle: '.grip', items: '.row', update: jest.fn() });
+
+        sortable.mock.calls[0][0].start({}, {});
+        release('mouseup');
+        title.click();
+        expect(reached).not.toHaveBeenCalled();
     });
 });

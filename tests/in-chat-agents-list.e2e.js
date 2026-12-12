@@ -1169,3 +1169,92 @@ test('header Update All, Fix Trackers and Convert Trackers retain safe no-candid
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(root.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 });
+
+/** Lets the frames and the tasks that a drop started run, so that a row that would open has opened. */
+const frames = (page, count = 1) => page.evaluate(async total => {
+    for (let frame = 0; frame < total; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+}, count);
+const afterDrop = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 300)))));
+
+// The press is on the grip and the release is a little to the side, on the title of the row that lands under the pointer. Firefox then
+// sends the click that follows the release to the common ancestor of the two, which is that row; Chromium and WebKit send none after a drop.
+test('a drop reorders and saves, and opens no row, whether or not a row is open', { tag: '@engines' }, async ({ page, baseURL }) => {
+    const { root, saves } = await openAgents(page, baseURL);
+    const group = root.locator('.ica-agents-box').filter({ has: page.locator('[data-sb-list-key="agent:qa-bravo"]') });
+    const order = () => group.locator('.ica-agent-row').evaluateAll(rows => rows.map(row => row.dataset.agentId));
+    const row = name => group.locator(`[data-sb-list-key="agent:qa-${name}"]`);
+    const detail = root.locator('.ica-agent-detail');
+    async function dragOffGrip(from, to, at = 0.6) {
+        const grip = await row(from).locator('.ica-agent-grip').boundingBox();
+        const over = await row(to).boundingBox();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(grip.x + grip.width / 2 + 150, over.y + over.height * at, { steps: 15 });
+        await page.mouse.up();
+    }
+
+    await dragOffGrip('alpha', 'charlie');
+    await expect.poll(order).toEqual(['qa-bravo', 'qa-charlie', 'qa-alpha']);
+    await expect(row('alpha')).toBeFocused();
+    await expect.poll(() => saves().length).toBeGreaterThan(0);
+    await afterDrop(page);
+    await expect(detail).toHaveCount(0);
+    await expect(root.locator('.ica-agent-row.is-selected')).toHaveCount(0);
+    await expect(root).toHaveAttribute('data-open', 'false');
+
+    await row('bravo').locator('.ds-entity-row__title').click();
+    await expect(detail).toBeVisible();
+    await expect(detail.locator('.sb-persona-entry-name')).toHaveValue('QA Bravo');
+    await expect(row('bravo')).toHaveClass(/is-selected/);
+
+    await dragOffGrip('charlie', 'bravo', 0.3);
+    await expect.poll(order).toEqual(['qa-charlie', 'qa-bravo', 'qa-alpha']);
+    await afterDrop(page);
+    await expect(detail.locator('.sb-persona-entry-name')).toHaveValue('QA Bravo');
+    await expect(row('bravo')).toHaveClass(/is-selected/);
+    await expect(group.locator('.ica-agent-row.is-selected')).toHaveCount(1);
+
+    // A drag that ends where it began changes nothing and saves nothing, and it opens no row either.
+    const writesBefore = saves().length;
+    await dragOffGrip('charlie', 'charlie', 0.5);
+    await afterDrop(page);
+    await expect.poll(order).toEqual(['qa-charlie', 'qa-bravo', 'qa-alpha']);
+    expect(saves()).toHaveLength(writesBefore);
+    await expect(detail.locator('.sb-persona-entry-name')).toHaveValue('QA Bravo');
+    await expect(row('bravo')).toHaveClass(/is-selected/);
+
+    await row('alpha').locator('.ds-entity-row__title').click();
+    await expect(detail.locator('.sb-persona-entry-name')).toHaveValue('QA Alpha');
+});
+
+test.describe('touch drag', () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test('a touch drag of a grip reorders and saves, opens no row, and a tap still opens one', async ({ page, baseURL }) => {
+        const { root, saves } = await openAgents(page, baseURL, 390);
+        const group = root.locator('.ica-agents-box').filter({ has: page.locator('[data-sb-list-key="agent:qa-bravo"]') });
+        const order = () => group.locator('.ica-agent-row').evaluateAll(rows => rows.map(row => row.dataset.agentId));
+        const row = name => group.locator(`[data-sb-list-key="agent:qa-${name}"]`);
+        const session = await page.context().newCDPSession(page);
+        const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        const grip = await row('alpha').locator('.ica-agent-grip').boundingBox();
+        const over = await row('charlie').boundingBox();
+        const x = grip.x + grip.width / 2;
+        const y = grip.y + grip.height / 2;
+        await touch('touchStart', x, y);
+        await frames(page, 8);
+        for (let step = 1; step <= 15; step++) {
+            await touch('touchMove', x + step * 6, y + (over.y + over.height * 0.6 - y) * step / 15);
+            await frames(page);
+        }
+        await touch('touchEnd', 0, 0);
+        await expect.poll(order).toEqual(['qa-bravo', 'qa-charlie', 'qa-alpha']);
+        await expect.poll(() => saves().length).toBeGreaterThan(0);
+        await afterDrop(page);
+        await expect(root.locator('.ica-agent-detail')).toHaveCount(0);
+        await expect(root).toHaveAttribute('data-open', 'false');
+
+        await row('bravo').locator('.ds-entity-row__title').tap();
+        await expect(root.locator('.ica-agent-detail')).toBeVisible();
+    });
+});

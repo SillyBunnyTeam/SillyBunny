@@ -158,8 +158,39 @@ export function bindListKeyboard(container, {
 }
 
 /**
+ * Swallows the click that follows the mouseup of the drag that is running, so that a drop only reorders.
+ *
+ * The browser sends that click to the nearest common ancestor of the grip and the release point, which is the dragged row
+ * whenever the release is on its text, and the row then opens. jQuery UI only suppresses the click when both events hit the same
+ * element. Call it when the drag starts: the `stop` event of a sortable can come after the click, because `revert` waits for an
+ * animation. The click follows the release in the same task, so the listener goes at the next macrotask. A drag that ends
+ * without a release (touch cancel, a lost pointer) arms nothing, so it cannot swallow the click of a later gesture.
+ *
+ * @param {HTMLElement} box The list whose rows the drag moves.
+ */
+export function swallowDragEndClick(box) {
+    const swallow = event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    const ends = ['mouseup', 'touchend'];
+    const aborts = ['touchcancel', 'pointercancel', 'pointerdown'];
+    const disarm = () => {
+        for (const type of [...ends, ...aborts]) window.removeEventListener(type, onEvent, true);
+    };
+    const onEvent = event => {
+        disarm();
+        if (!ends.includes(event.type)) return;
+        box.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => box.removeEventListener('click', swallow, { capture: true }), 0);
+    };
+    for (const type of [...ends, ...aborts]) window.addEventListener(type, onEvent, true);
+}
+
+/**
  * Binds jQuery UI sortable once per box and returns a controller.
  * Requires `$.fn.sortable`; returns null when it is unavailable.
+ * A drop only reorders: the click that ends the drag opens no row (`swallowDragEndClick`).
  *
  * @param {HTMLElement} box
  * @param {object} options
@@ -188,7 +219,10 @@ export function bindSortable(box, { handle, items, disabled = false, touch = nul
         distance: 4,
         cancel: 'input,textarea,button,select,option',
         disabled,
-        start: (event, ui) => start?.(event, ui),
+        start: (event, ui) => {
+            swallowDragEndClick(box);
+            start?.(event, ui);
+        },
         update,
         stop: () => stop?.(),
     });
