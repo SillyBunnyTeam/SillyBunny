@@ -26,6 +26,7 @@
     "devDependencies": {
         "@axe-core/playwright": "4.14.0",
         "@bcoe/v8-coverage": "^0.2.3",
+        "diff-sequences": "29.6.3",
         "jest-circus": "^29.7.0",
         "jest-environment-jsdom": "29.7.0"
     }

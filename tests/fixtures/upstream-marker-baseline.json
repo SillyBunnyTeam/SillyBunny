@@ -18,49 +18,44 @@
             "bd3784552f27": "'public/scripts/extensions/sillybunny-debugger/lib/eruda.js',"
         },
         ".github/ISSUE_TEMPLATE/bug-report.yml": {
-            "9f1447cabde0": "description: Report something in SillyBunny that does not work as it s"
+            "a01e75d15a98": "description: Report something in SillyBunny that does not work as it s"
         },
         ".github/ISSUE_TEMPLATE/feature-request.yml": {
-            "07a4442b91ee": "description: Suggest a new feature, or a change to an existing one."
+            "871167286125": "description: Suggest a new feature, or a change to an existing one."
         },
         ".github/issues-auto-comments.yml": {
             "05d8f62d102c": "Hey @{{ issue.user.login }}, we marked this issue as invalid and close",
             "f9981c2e75b8": "💀 We flagged this issue as spam and locked it."
         },
         ".github/issues-auto-labels.yml": {
-            "5e360f3fcc09": "# A label is added only when every pattern under it matches the body o"
+            "447ec7a31ca8": "# A label is added only when every pattern under it matches the body o"
         },
         ".github/pr-auto-comments.yml": {
-            "791c9cf0cc87": "Hey @{{ pull_request.user.login }}, thank you for your contribution!"
+            "58fbc25741e6": "Hey @{{ pull_request.user.login }}, thank you for your contribution!"
         },
         ".github/pr-auto-labels-by-branch.yml": {
             "261e1935686c": "##########################################################",
             "8f2e0f8b7e03": "- head-branch: ['^perf[/-]', '\\bperformance\\b']",
-            "b99902130f81": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
+            "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
         ".github/workflows/issues-auto-manager.yml": {
             "a6c0ddd1d9af": "- # Re also listen to comments, to remove stale labels right away",
-            "2ebe24ac3d3f": "- name: Check GitHub App Configuration",
-            "cc8b1e3b7b29": "uses: github/issue-labeler@ccca1e16fcb66762200e616fc29b57b940c1cb67 # ",
-            "e888068207c3": "github_token: ${{ steps.app.outputs.token || github.token }}"
+            "00459307b9f9": "- name: Check GitHub App Configuration"
         },
         ".github/workflows/issues-updates-on-merge.yml": {
-            "2334070515b9": "pull-requests: read"
+            "bbbeb7205b1a": "pull-requests: read"
         },
         ".github/workflows/job-close-stale.yml": {
-            "bc9fb9113875": "- name: Check GitHub App Configuration",
-            "6518b54e4b2c": "- name: Check GitHub App Configuration",
-            "abda8f1e7653": "- name: Check GitHub App Configuration"
+            "43e6628a28e8": "- name: Check GitHub App Configuration",
+            "03a40fe763c3": "- name: Check GitHub App Configuration",
+            "c9e43bb33890": "- name: Check GitHub App Configuration"
         },
         ".github/workflows/pr-auto-manager.yml": {
-            "9ff5939ca696": "- name: Check GitHub App Configuration",
             "f462bd9f75d6": "uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #",
-            "b5fe1f703ddd": "- \"❗ Against Release Branch\",",
-            "d6d60ae3dd66": "github_token: ${{ steps.app.outputs.token || github.token }}"
+            "b5fe1f703ddd": "- \"❗ Against Release Branch\","
         },
         ".github/workflows/pr-check-merge-conflicts.yaml": {
-            "b78f8f8964ce": "# Non-push events scan every open PR, so this clears `dirtyLabel` once",
-            "ad321d826132": "- name: Check GitHub App Configuration"
+            "63312b48aeb9": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
         },
         ".gitignore": {
             "21dc26a178bd": "public/scripts/extensions/third-party/*",
@@ -91,8 +86,7 @@
             "afe1f9504eee": "sillybunny:"
         },
         "docker/docker-entrypoint.sh": {
-            "7e1f8a0a33cf": "# Mirrors is_truthy in start.sh so SILLYBUNNY_* flags accept the same ",
-            "6639a4cb0b20": "RAW_MOUNTS=$(awk -v app_path=\"/home/bun/app\" '$2 ~ \"^\" app_path {print",
+            "c18efabec1a7": "# Mirrors is_truthy in start.sh so SILLYBUNNY_* flags accept the same ",
             "9dbbf9d856a6": "[ \"$PARENT_DIR\" != \"/home/bun/app\" ] && MOUNTED_DIRS=\"$MOUNTED_DIRS $P",
             "5eec76d19915": "# Update the internal 'bun' user to match requested IDs",
             "504460bc82b5": "chown -R bun:bun \"$dir\" || echo \"Warning: Failed to update permissions",
@@ -105,21 +99,16 @@
             "2d5ce2a13e03": "console.log('Usage: bun plugins.js <command>');"
         },
         "public/css/animations.css": {
-            "1c0e3af36c5d": "/* Pop animations with opacity and subtle scaling */",
-            "2c74f8bf341b": "- /* Pulsing highlight, slightly resizing the element */",
-            "d48c35f6308a": "/* Success flash for button feedback */"
+            "730758dfe3c2": "/* Pop animations with opacity and subtle scaling */",
+            "83c24d12fcec": "- /* Pulsing highlight, slightly resizing the element */",
+            "8517abe80f8c": "}"
         },
         "public/css/backgrounds.css": {
-            "f1f52b1cd237": ".drawer-content.openDrawer.bg-drawer-layout,",
-            "def2fc8521ae": "position: static;",
-            "906cfd7f9a8f": ".bg_example .mobile-only-menu-toggle {",
             "0ee103101d81": ".bg_example.selected-background::before {",
             "0ee103101d81~2": ".bg_example.selected-background::before {",
             "872ff88ca583": "-webkit-backdrop-filter: blur(4px);",
             "333514a6bb4d": "transition: opacity var(--sb-transition), visibility var(--sb-transiti",
-            "ef053a565b4f": "transition: background-color var(--sb-transition);",
-            "5f2f8cfa4c21": "position: static;",
-            "91bd87a9bc6d": "gap: 4px;",
+            "23a253f3468b": "transition: background-color var(--sb-transition);",
             "8a666742cd48": "padding: 10px 20px;"
         },
         "public/css/character-group-overlay.css": {
@@ -127,21 +116,19 @@
             "35a4add03efc": "z-index: var(--sb-z-context-menu);"
         },
         "public/css/chat-backups.css": {
-            "4a70a077fd3e": "@media screen and (max-width: 700px) {"
+            "7eb6708abdc2": "}"
         },
         "public/css/extensions-panel.css": {
-            "3847b6af3d31": "color: var(--sb-muted-fg, color-mix(in srgb, var(--SmartThemeBodyColor",
-            "70100be13708": "color: var(--sb-muted-fg, color-mix(in srgb, var(--SmartThemeBodyColor",
             "c45c89046bc8": "color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 92%, "
         },
         "public/css/file-form.css": {
             "c9ea536cfed9": "color: inherit;"
         },
         "public/css/loader.css": {
-            "f975f5b84b79": "transition: opacity var(--sb-transition-fast), color var(--sb-transiti"
+            "4de036ea6db2": "transition: opacity var(--sb-transition-fast), color var(--sb-transiti"
         },
         "public/css/login.css": {
-            "abeccc45da60": "body.login .userSelect .userName {"
+            "57b9cf6928cb": "body.login .userSelect .userName {"
         },
         "public/css/logprobs.css": {
             "3793a53fa138": "z-index: var(--sb-z-modal);",
@@ -159,46 +146,41 @@
             "420be265c71c": "- #character_popup,",
             "eaab4865db3f": "transform: none;",
             "f9b0a008dccf": "-webkit-backdrop-filter: blur(20px);",
-            "9b955f71077a": ".mes .ch_name {",
+            "a0c2dd531569": ".mes .ch_name {",
             "e740a94124aa": "-webkit-backdrop-filter: var(--SmartThemeBackdropFilter2x);",
-            "68bcc46a5c7c": "- #result_info {",
-            "484bf79f2132": "- body:not(.waifuMode) .zoomed_avatar {",
+            "89888bf73fd0": "- #result_info {",
+            "9c752ca350e5": "- body:not(.waifuMode) .zoomed_avatar {",
             "2abe0290bc9f": "width: auto !important;",
             "8a0b7c3ceadd": "width: 100dvw;",
             "3fe31e6ba922": "padding-bottom: var(--sb-mobile-safe-area-bottom, max(34px, env(safe-a",
             "e740a94124aa~2": "-webkit-backdrop-filter: var(--SmartThemeBackdropFilter2x);",
-            "96b030cd384b": "transform: none;"
+            "c1d1b091ae35": "transform: none;"
         },
         "public/css/popup.css": {
             "580568f4a8af": "width: min(500px, calc(100dvw - 2em));",
-            "fe7f735349d5": "backdrop-filter: var(--SmartThemeBackdropFilter);",
-            "5299eaf1f325": "@media screen and (max-width: 1000px) {",
+            "b77b101771f1": "backdrop-filter: var(--SmartThemeBackdropFilter);",
+            "1f0762840bf5": "@media screen and (max-width: 1000px) {",
             "cc0295a30475": "animation: pop-in var(--popup-animation-speed) var(--sb-ease-out);",
             "195cf5c896ae": "backdrop-filter: blur(20px);",
             "3a3f0a0df146": "animation: pop-out var(--popup-animation-speed) var(--sb-ease-out);",
-            "4671a9efab54": "filter: brightness(1.1);",
-            "9af545fde30f": "opacity: 0.7;"
+            "cb86f59ee274": "opacity: 0.7;"
         },
         "public/css/promptmanager.css": {
-            "f04a66d201ca": "#completion_prompt_manager {",
+            "e98a7d5b5095": "#completion_prompt_manager {",
             "74b9ecf6e88e": "grid-template-columns: minmax(0, 1fr) auto minmax(54px, auto);",
-            "b6aac94d3e00": "min-width: 54px;",
+            "351c04a01947": "min-width: 54px;",
             "04b14b1ddb80": "width: 100% !important;",
-            "486429675db2": "#completion_prompt_manager_popup .completion_prompt_manager_popup_tabs",
-            "f287e3ff29bf": "display: inline-flex !important;",
-            "c8530bcd345e": "min-width: 0;",
-            "66f5601594cf": "@media (hover: hover) {",
-            "7573f2d50b0c": "border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 52%,",
-            "eff910e57b69": "#completion_prompt_manager #completion_prompt_manager_list.prompt-mana",
+            "a2dec2d15f7e": "#completion_prompt_manager_popup .completion_prompt_manager_popup_tabs",
+            "c1c7ccf4e094": "min-width: 0;",
+            "668bdd74cd4a": "#completion_prompt_manager #completion_prompt_manager_list.prompt-mana",
             "b339d10be148": "height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlock",
-            "ff534a6b956d": "#completion_prompt_manager .completion_prompt_manager_header {"
+            "0ddff94575fc": "#completion_prompt_manager .completion_prompt_manager_header {"
         },
         "public/css/rm-groups.css": {
             "7ddacd3252b7": "-webkit-user-select: none;"
         },
         "public/css/scrollable-button.css": {
-            "d601b38da764": "scrollbar-color: var(--sb-scrollbar-thumb) transparent;",
-            "f0145a6d2ef0": "background-color: var(--sb-scrollbar-thumb);"
+            "aa4eb1f8e013": "scrollbar-color: var(--sb-scrollbar-thumb) transparent;"
         },
         "public/css/select2-overrides.css": {
             "5629f1dc105c": "overflow-x: hidden;",
@@ -215,7 +197,7 @@
             "5c781fffefc2": "transition: opacity var(--sb-transition-fast), background-color var(--",
             "f9c34fb4aa2f": "transition: max-height var(--sb-transition-fast), opacity var(--sb-tra",
             "d594b3e2cf00": "background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transpar",
-            "0f14e85ea123": "@media (prefers-reduced-motion: reduce) {"
+            "4a5595af45f6": "}"
         },
         "public/css/tags.css": {
             "acd25ccdcce6": "border-radius: 9999px;"
@@ -227,13 +209,10 @@
             "82fec8987608": "aspect-ratio: 3 / 4;",
             "2e6dea38a9a8": "align-items: flex-start;",
             "2be91bb0f04a": "margin-right: 24px;",
-            "d8420747d434": "body.no-blur *,",
             "f2883aeff344": "z-index: var(--sb-z-raised);"
         },
         "public/css/welcome.css": {
-            "61f62250bd49": ".welcomePanel,",
-            "5657fac87f7f": "display: inline-flex;",
-            "fcec77ddb0d3": "top: 10px;"
+            "02cd1a0696f2": ".welcomePanel,"
         },
         "public/css/world-info.css": {
             "db40f9078017": "display: flex;",
@@ -244,22 +223,22 @@
             "4b2ee757f5c0": ".world_entry .inline-drawer-header,",
             "5e156a2ce58e": "gap: 10px;",
             "f157236cc96d": "- #world_editor_select~.select2-container,",
-            "4268642d522c": ".world_entry .killSwitch {",
-            "cb4df367d167": ".WIEntryHeaderMain {",
-            "d1af7a7b7eb2": "- #wiCheckboxes {",
-            "8fa03e0ac301": "- #WIMultiSelector .select2-container .select2-selection--multiple {"
+            "c8de719a8d64": ".world_entry .killSwitch {",
+            "c33d14609c07": ".WIEntryHeaderMain {",
+            "966a6752b637": "- #wiCheckboxes {",
+            "8aa1d846dee3": "- }"
         },
         "public/global.d.ts": {
             "1908a618f56a": "date_added?: number;"
         },
         "public/index.html": {
-            "ec5626ba781b": "<div class=\"flex-container flexNoGap sb-non-chat-preset-row\">",
-            "1adf7f066c52": "<div data-preset-manager-delete=\"kobold\" class=\"margin0 menu_button_ic",
+            "00c61e97739f": "<div class=\"flex-container flexNoGap sb-non-chat-preset-row\">",
+            "38b98e6dfb14": "<div data-preset-manager-delete=\"kobold\" class=\"margin0 menu_button_ic",
             "a909650e5d7e": "<div data-preset-manager-delete=\"novel\" class=\"margin0 menu_button_ico",
             "35412e65b529": "- <label for=\"bind_preset_to_connection\" class=\"margin0 menu_button me",
             "88b624ec054c": "<small class=\"ds-row-subtitle\" data-i18n=\"Set the maximum number of to",
             "e051cd514e95": "<small class=\"ds-row-subtitle\" data-i18n=\"Set how many tokens are avai",
-            "2b7eb2bd5c0c": "<div class=\"flex-container gap10h5v justifyCenter\">",
+            "583d453628af": "<div class=\"flex-container gap10h5v justifyCenter\">",
             "88b624ec054c~2": "<small class=\"ds-row-subtitle\" data-i18n=\"Set the maximum number of to",
             "c5427c79ce1d": "<small class=\"ds-row-subtitle\" data-i18n=\"Set how many alternative rep",
             "dc945fcb9975": "<div class=\"flex-container gap10h5v justifyCenter\">",
@@ -293,7 +272,6 @@
             "1d9a2c899d52": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose the resolution of ima",
             "8ab32e69fd95": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose the shape of generate",
             "662557e9c358": "<div class=\"range-block\" data-source=\"deepseek,aimlapi,openrouter,cust",
-            "dc7408920db7": "<select id=\"openai_verbosity\">",
             "1954761d8ad9": "<select id=\"openai_logit_bias_preset\" aria-label=\"Logit Bias Preset\" d",
             "a8121806015a": "<select id=\"main_api\" aria-label=\"API\" data-i18n=\"[aria-label]API\">",
             "e68a12aaa593": "<small class=\"ds-row-subtitle\" data-i18n=\"Automatically reduce the con",
@@ -305,8 +283,9 @@
             "56159ad11d95": "<option value=\"workers_ai\">Cloudflare Workers AI</option>",
             "e8511f7bf110": "<div class=\"range-block-title justifyLeft\" data-i18n=\"Bind to Backend\"",
             "36d693a83ae0": "<option value=\"gpt-5.5-pro\">gpt-5.5-pro</option>",
-            "efc6a41dd5a9": "<option value=\"gpt-5.1-chat-latest\">gpt-5.1-chat-latest (deprecated)</",
-            "ac486d6b6c08": "<optgroup label=\"GPT-4.1\">",
+            "1474bef4f4f7": "<option value=\"gpt-5.1-chat-latest\">gpt-5.1-chat-latest (deprecated)</",
+            "f6b262764b05": "<optgroup label=\"o1\">",
+            "0723cbb38b60": "<optgroup label=\"o4\">",
             "cb64439b8d19~2": "<a href=\"https://openrouter.ai/account\" target=\"_blank\" data-i18n=\"Vie",
             "9a7a24502a67": "<div class=\"marginTopBot5\">",
             "22fbaa00f1ee": "<label for=\"openrouter_service_tier_chat\">Flex + Priority</label>",
@@ -390,93 +369,75 @@
             "d14164e27f94": "<div id=\"sendRecovery\" class=\"menu_button menu_button_primary\">Send</d"
         },
         "public/script.js": {
-            "06f6df99f6cb": "import { humanizedDateTime, favsToHotswap, getMessageTimeStamp, isMobi",
             "30cce46b6d27": "- getGroupChat,",
             "27322b8e79b9": "- loadMovingUIState,",
             "d7fa3d26f152": "getCurrentReasoningEffort,",
             "393c6b14bfea": "- uuidv4,",
             "6014fd5dea28": "loadFileToDocument,",
             "6f5d6a952bc0": "import { ensureBackgroundsLoaded, initBackgrounds, loadBackgroundSetti",
-            "48b60d1cd884": "export const systemUserName = 'SillyBunny System';",
-            "945ce1da23d2": "- var is_advanced_char_open = false;",
+            "74e7339ceef1": "- var is_advanced_char_open = false;",
             "c3228ff7cbc8": "group_only_greetings: [],",
-            "0326543caf23": "function clearStreamingProcessorIfCurrent(processor) {",
-            "7d4ce6a03967": "recordSuccessfulServerContact();",
+            "39fa8372b143": "function clearStreamingProcessorIfCurrent(processor) {",
             "e5321fa374c4": "initServerGenerations();",
             "0a49b7ea6116": "template.toggleClass('is-active-entity', !selected_group && String(thi",
             "7a13ce924de6": "const sourceCount = characterMenuEntityView === 'groups' ? groups.leng",
             "90bf88850de7": "$(`#character_sort_order option[data-order=\"${sort.order}\"][data-field",
-            "6d40fe15095f": "entities = filterByTagState(entities, { mainList });",
             "443715b87ca5": "sortEntitiesList(entities, false, null, sortOptions);",
             "2b0e1a647c7e": "return true;",
             "57fcd2241280": "return false;",
-            "bd811a3c21e9": "* @param {Boolean} [options.pinBottomDuringRender=false] Keep initial ",
-            "8a9a0d39af29": "const messageElement = chatElement.find(`.mes[mesid=\"${messageId}\"]`);",
-            "e98b4839e7b3": "* @param {((html: string) => void) | null} [onConvertedHtml=null] - Si",
-            "c611878308f3": "{ characterName: ch_name, ch_name, isSystem, isUser, messageId, isReas",
+            "ebb3f82d96ab": "* @param {Boolean} [options.pinBottomDuringRender=false] Keep initial ",
+            "4c2aa4832c80": "* @param {((html: string) => void) | null} [onConvertedHtml=null] - Si",
             "a03aeaeecfd8": "const modelName = getMessageIconName(extra);",
-            "65ccc6e5f3a1": "const image = createModelIcon(modelName, extra?.model);",
             "4bc950a57275": "image.attr({",
             "fed5e4ba1943": "video.attr({",
-            "661cdd1ed26a": "const isTailAppend = !insertAfter && !insertBefore;",
+            "5d40b619edd2": "const isTailAppend = !insertAfter && !insertBefore;",
             "1622abb4b120": "insertedElement = messageElement[0] ?? null;",
-            "741f0ff4e75c": "const chatNode = chatElement[0];",
-            "f48cabc21553": "insertModelLabel(messageElement, mes.extra);",
-            "c401c5d643b6": "notifyCardScriptStripped(messageElement, messageId);",
-            "ef032551329f": "function keepSendScrollAnchored({ settle = false } = {}) {",
+            "c34372c5f66a": "const chatNode = chatElement[0];",
+            "63cae9243584": "insertModelLabel(messageElement, mes.extra);",
+            "4e994b9cb4a3": "function keepSendScrollAnchored({ settle = false } = {}) {",
             "d13264b80032": "setExtensionPrompt(NOTE_MODULE_NAME, ANWithDesc, getAuthorsNotePositio",
             "c540390acd82": "* @param {(entry: {key: string, prompt: object, value: string}) => voi",
             "76818ffdf736": "const promptKeyByValue = new Map(Object.keys(extension_prompts).map(ke",
             "54a53e4b7f57": "if (collectResolvedPrompts) {",
-            "2c268fcccc49": "// Controlled streams parse inline reasoning once in #applyProseLimit.",
-            "a4ae30867262": "#queueStreamingVisibleWrite({ messageId, write, isFinal }) {",
-            "afe2c0684649": "displayIncompleteSentences: !isFinal || this.finishReason === 'length'",
+            "5ab5ff778812": "// Controlled streams parse inline reasoning once in #applyProseLimit.",
+            "1b3ef25665c1": "displayIncompleteSentences: !isFinal || this.finishReason === 'length'",
             "87b8ac564500": "if (!this.#isCurrent(messageId)) return;",
-            "954a6368a511": "async generateBuffered() {",
-            "fa5f96e09b04": "if (!this.#isCurrent()) {",
-            "b98fe09cb628": "this.#applyProseLimit(null, true);",
-            "e909cfc7d9d9": "if (api === 'openai' && Array.isArray(message.content)) {",
+            "2367355edc3b": "async generateBuffered() {",
+            "6333dcaae303": "if (!this.#isCurrent()) {",
+            "9ca8ec764b71": "if (api === 'openai' && Array.isArray(message.content)) {",
             "57579656b2d4": "* @prop {boolean} [preserveReasoningBudget=false] Keep the preset's to",
             "a034d57d18eb": "if (externalSignal) {",
             "5e19dab88b7e": "export async function generateRaw({ prompt = '', api = null, instructO",
-            "11bc8376a076": "function removeLastMessage(messageId = null) {",
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",
-            "1aa053b0df1a": "if (!dryRun && !isAuxiliaryGeneration) {",
+            "bc94deaef2da": "if (!dryRun && !isAuxiliaryGeneration) {",
             "135b29ec330c": "return await generateGroupWrapper(false, type, { quiet_prompt, force_c",
-            "340b2dbb7c95": "const promptMessage = coreChat[i].mes;",
-            "24813683c434": ");",
+            "8d438fa2a863": ");",
             "04a41de221c3": "if (isCurrent()) unblockGeneration(type);",
-            "8af51648d1b9": "if (!isCurrent()) return;",
-            "3f263110f263": "const chatForWI = buildWorldInfoScanChat(coreChat, worldInfoOnlyChat, ",
+            "5bff61eb2a81": "if (!isCurrent()) return;",
             "e012d37500c1": "const nativeGenerationContext = !dryRun && type !== 'quiet' ? getAgent",
-            "8af51648d1b9~2": "if (!isCurrent()) return;",
-            "bf007c2eb424": "const generationExtensionPrompts = extension_prompts;",
+            "8af51648d1b9": "if (!isCurrent()) return;",
+            "7b36a2a44f31": "const generationExtensionPrompts = extension_prompts;",
             "554d22fcd961": "let chat2AgentContributions = [];",
             "6e79184cd8b2": "continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;",
             "7c00d4cd2909": "continue_mag = coreChat[j].original_mes ?? coreChat[j].mes;",
-            "39b2265b7f13": "chat2AgentContributions.shift();",
             "5924f3703ee5": "let item = chat2[i];",
             "e4a5f74100d0": "if (main_api !== 'openai' && addUserAlignment && !stoppedAtUser) {",
             "bf63b06839c4": "}",
             "a9be66b09c65": "if (!isCurrent()) return;",
-            "8af51648d1b9~3": "if (!isCurrent()) return;",
+            "8af51648d1b9~2": "if (!isCurrent()) return;",
             "1816ce0be6b4": "generate_data = await getTextGenGenerationData(finalPrompt, maxLength,",
             "5f4a311ac388": "extensionPrompts: generationExtensionPrompts,",
-            "0447b008e4a3": "responseLength: requestResponseLength,",
-            "09946e250f92": "setInContextMessages(openai_messages_count, type, preserveLastMessage)",
+            "c36899a8a79c": "responseLength: requestResponseLength,",
             "55c202b75729": "if (!isCurrent()) return;",
-            "8af51648d1b9~4": "if (!isCurrent()) return;",
             "b3bc5cacddec": "({ type, getMessage } = await saveReply({ type, getMessage, title, swi",
             "ae8e13f39ec8": "const invocationResult = await ToolManager.invokeFunctionTools(data, {",
-            "96554f240bda": "if (!isCurrent()) return;",
-            "4cbaaf9dcbae": "consumePendingUserMessageExtra(message);",
+            "6921915487e2": "consumePendingUserMessageExtra(message);",
             "6dddacb79baa": "addOneMessage(message, { scroll: false });",
             "20104111d2c2": "* @property {AbortSignal} [signal] Originating request's cancellation ",
             "433185359b46": "const signal = options.signal ?? abortController.signal;",
             "e0d5b4f4e07c": "if ((options.signal ?? abortController?.signal)?.aborted) {",
-            "bcd4255856e1": "* Stringifies an unknown value without falling back to implicit object",
+            "42f8a70e0a58": "* Stringifies an unknown value without falling back to implicit object",
             "1b7755a1aec8": "case chat_completion_sources.LINKAPI:",
-            "d4b7e8dee060": "* @property {number} [reasoningTokens] Number of reasoning tokens",
             "cf3e7879df99": "lastMessage.extra.reasoning_effort = getCurrentReasoningEffort();",
             "2537c2bf37e5": "lastMessage.extra.reasoning_effort = getCurrentReasoningEffort();",
             "b85e58d4992c": "lastMessage.extra.reasoning_effort = getCurrentReasoningEffort();",
@@ -484,16 +445,14 @@
             "cf6415874541": "await updateMessageTokenAccounting(newMessage, { reasoning, reasoningT",
             "2e624f90460c": "if (!isReplyCurrent()) return { type, getMessage };",
             "03336e5be725": "delete swipeInfoExtra.reasoning_tokens;",
-            "c414325d8b68": "const rightNavPanel = document.getElementById('right-nav-panel');",
+            "57612d1589a7": "const rightNavPanel = document.getElementById('right-nav-panel');",
             "443752beebd6": "return false;",
-            "c4fc092ec14f": "await refreshCharacterAvatar(avatarKey);",
+            "52158e4c89d0": "await refreshCharacterAvatar(avatarKey);",
             "a83387ba1c43": "this_avatar = getThumbnailUrlForViewport('avatar', entity.item.avatar)",
             "b277e4d162b8": "avatarTemplate.find('img').attr({",
-            "c477c2a3a5cd": "export async function getChat({ allowMissingPersisted = false, switchM",
-            "f8c27ce58f34": "file_name: resolvedChat.chatName,",
-            "ea35c6ff6985": "if (!apiObj.apiConnector.closest('.sb-connections-provider').length) {",
-            "de9eace4935b": "const activeItem = apiElements[selectedVal];",
-            "c8e6e19bf660": "// Load Custom OpenAI-compatible endpoint profiles",
+            "df1d36fa2111": "export async function getChat({ allowMissingPersisted = false, switchM",
+            "3f08ea427cd1": "if (!apiObj.apiConnector.closest('.sb-connections-provider').length) {",
+            "7e015c7c1326": "// Load Custom OpenAI-compatible endpoint profiles",
             "b35a0d042f84": "settings.main_api = 'openai';",
             "d2fde1197987": "if (shouldRestoreTextGenStatusOnStartup({ mainApi: main_api, serverUrl",
             "bde5bf3b4ef9": "clearActiveBootApiPrefetch?.();",
@@ -501,87 +460,77 @@
             "7ad60b9cbfca": "notifyCardScriptStripped(mesBlock.closest('.mes'), this_edit_mes_id);",
             "992bcd7de8b8": "messageElement.addClass('sb-message-editing');",
             "8155ddef9821": "thisMesDiv.addClass('sb-message-edit-restored');",
-            "a4b608e47ef9": "notifyCardScriptStripped(thisMesDiv, messageId);",
             "dfe44640e1a6": "const editedMessage = div.closest('.mes');",
             "a19195aefb5a": "const chat_dict = {};",
             "8104508a2339": "return;",
-            "e538f8d01a9b": "- return res();",
+            "4a05b95087e9": "- return res();",
             "b90c88c2d31f": "setChatHistoryStatus('');",
-            "abe9f53dee20": "const filteredData = await searchPastChats(searchQuery, selected_group",
-            "2853c74974b6": "if (usesListNavigation) {",
+            "1586b096688c": "const filteredData = await searchPastChats(searchQuery, selected_group",
+            "937c9df72a51": "if (usesListNavigation) {",
             "550ddcb63a56": "* @param {boolean} [param1.endOfLoad=false] SillyBunny: the call ends ",
             "9c47c003f01d": "* @param {boolean} [options.resetForm=true] Whether to reset the edito",
-            "52e83702229c": "const doFullRefresh = menu_type === characterMenuEntityView;",
-            "c0a703783d95": "* @param {number} role Extension prompt role. Defaults to SYSTEM.",
+            "375176732530": "* @param {number} role Extension prompt role. Defaults to SYSTEM.",
             "fde8d1e8375c": "...(promptName && { name: promptName }),",
             "b276a1e812ee": "chatElement.find('.mes_delete_add_swipe').hide();",
             "42960def71da": "const deleteAddSwipeButton = $(div).find('.mes_delete_add_swipe');",
             "7860ff8d98d6": "toggleSwipeControl(swipePickerButton, canOpenSwipePicker);",
-            "6599710b62fc": "const greetings = getEditableAlternateGreetings();",
             "5b75d611c664": "if (creating) {",
-            "729fc8638b0a": "//if the character name text area isn't empty (only possible when crea",
-            "1e893046a7be": "- $('#character_popup-button-h3').text('Create character');",
+            "3f670818138c": "//if the character name text area isn't empty (only possible when crea",
+            "8f23d980d583": "- $('#character_popup-button-h3').text('Create character');",
             "96b8b7c949e8": "const message = error instanceof Error && error.message",
             "9349147d3eac": "* @param {GenerateOptions} [params.generationOptions] Controls for an ",
             "b9f95bbb031c": "let isOverswipeReplacement = false;",
             "e01c20551717": "delete message.extra[IN_CHAT_AGENT_TRANSFORM_HISTORY_KEY];",
             "d10880c32f9d": "const chatRect = chatElement[0].getBoundingClientRect();",
-            "eeca32c71c18": "* @param {boolean} [skipSwipeOut=false] SillyBunny: callers now pass `",
-            "1e817ea67fe0": "generation = Generate('swipe', generationOptions);",
-            "dee077665cd2": "* @returns {Promise<boolean>} True if the imported character was selec",
+            "b8784bc5f2aa": "* @param {boolean} [skipSwipeOut=false] SillyBunny: callers now pass `",
+            "aeb15a1673db": "generation = Generate('swipe', generationOptions);",
+            "758f97ac4fa9": "* @returns {Promise<boolean>} True if the imported character was selec",
             "f1b6d5641e0e": "* @param {boolean} [param.reloadCurrent=true] Whether to reload the ac",
-            "ddd518570a6f": "if (!await flushPendingChatSavesForNavigation()) {",
+            "3204f1b258d9": "if (!await flushPendingChatSavesForNavigation()) {",
             "de7a8c38d095": "- $('#character_cross').trigger('click');",
             "038ede7b7a1e": "const drawerElement = drawer.get(0);",
             "bdaf9ebaa08d": "focusUiSurface(drawerElement);",
             "9c301e55b9e0": "if (targetDrawerID === 'right-nav-panel' && document.activeElement ins",
             "15d24bdc07a3": "await updateMessageTokenAccounting(message);",
-            "6b1be1186522": "debouncedCharacterSearch(searchQuery, getCharacterListView());",
-            "f1085aff711c": "$(document).on('click', '.mes_delete_add_swipe', async function () {",
-            "0b8fd92c7014": "$('#rightNavDrawerIcon').on('click', function () {",
+            "7e07e86827e3": "$(document).on('click', '.mes_delete_add_swipe', async function () {",
+            "6a54964aaccb": "$('#rightNavDrawerIcon').on('click', function () {",
             "d182146da74a": "const autoFitEditTextArea = (e) => {",
-            "9916efe31e85": "$('#character_nickname_pole').on('input', function () {",
+            "54056d8ff042": "$('#character_nickname_pole').on('input', function () {",
             "35a210162dd1": "try {",
             "7463bc69f1f2": "...customData?.generationOptions,",
-            "f81d70b500a8": "$('#chat_auto_label_current').on('click', async function (e) {",
-            "b8d2d65f1845": "function syncRangeCounter($slider) {",
-            "1846384b56fa": "$(document).on('input change', 'input[type=\\'range\\']', function () {",
-            "babc55834625": "$(document).on('click', '.mes_screenshot', async function (event) {",
-            "fb49ceb5be18": "$(document).on('click', '.mes_delete', async function () {",
+            "c3ff01448690": "$('#chat_auto_label_current').on('click', async function (e) {",
+            "6ed797956517": "function syncRangeCounter($slider) {",
+            "ef41ae906347": "$(document).on('input change', 'input[type=\\'range\\']', function () {",
+            "62b4a58909c6": "$(document).on('click', '.mes_screenshot', async function (event) {",
+            "4e0db4f04d11": "$(document).on('click', '.mes_delete', async function () {",
             "c990e415f503": "$('#clear_all_cache_button').on('click', handleClearAllCacheButtonClic",
             "131d7b41600b": "- '#character_cross',",
             "ae5711dee6bc": "const postReplace = async () => {",
             "8a15f0aecf77": "};",
             "8bd49473931f": "- console.log(valueBeforeManualInput);",
-            "1e369d64a581": "$(document).on('touchstart', CHAT_HISTORY_WINDOW_CONTROL_SELECTOR, fun",
-            "5a8dff9e10b0": "registerSillyBunnyServiceWorker();"
+            "541a7ba284b2": "$(document).on('touchstart', CHAT_HISTORY_WINDOW_CONTROL_SELECTOR, fun"
         },
         "public/scripts/BulkEditOverlay.js": {
             "19534ead06a2": "clearChat,",
             "f24091f64330": "* @param {Array<number|string>} selectedCharacters",
-            "587aed87c58f": "#dialog = null;",
+            "e315fac3bc3c": "#dialog = null;",
             "cf04c65b3d16": "document.querySelector('#bulk_tag_popup_import_all_tags')?.addEventLis",
-            "45b93e2004a3": "* Timer reference for the long-press hold detection",
+            "63950a75a791": "* Timer reference for the long-press hold detection",
             "027ee9adf02e": "if (this.#holdTimer) {",
-            "728a59caea47": "#enableClickEventsForDisabledElements = () => this.#getDisabledElement",
             "9c788ce842ac": "const characterId = this.#getEntityKey(currentCharacter);",
             "0d7cb9b991e1": "const characterId = this.#getEntityKey(character);",
             "a962c0319b3b": "const currentCharacterId = this.#getEntityKey(currentCharacter);",
-            "6e720189329f": "* @param {Array<number|string>} entityIds - The entities that are show",
-            "a57b4ec0f795": "message: isGroups ? t`Deleting ${entityIds.length} group(s)…` : t`Dele"
+            "3ac0d80b5a52": "* @param {Array<number|string>} entityIds - The entities that are show"
         },
         "public/scripts/PromptManager.js": {
             "701a068c58e4": "const PROMPT_MANAGER_DESKTOP_SPLIT_QUERY = '(min-width: 961px)';",
-            "9a8615ec8d37": "/** Prompt row click */",
-            "d758098d03b8": "getDrawerStorageKey() {",
-            "d0761a50308d": "this.capturePopupOrigin();",
-            "fd90ea8fe40d": "const messages = promptID === RUNTIME_AGENTS_IDENTIFIER",
-            "fcaaaf59927a": "// Inspect actions are anchors without href, so they need explicit key",
-            "1a86981d9e56": "this.selectedPromptId = promptId;",
+            "828180d554fa": "/** Prompt row click */",
+            "12e556056781": "getDrawerStorageKey() {",
+            "86c3ad760e7d": "this.selectedPromptId = promptId;",
             "6f3eab92cf56": "this.clearInspectForm();",
             "0cf5bb6763a1": "this.selectedPromptId = prompt.identifier;",
             "467bf3dbd471": "this.clearInspectForm();",
-            "23046fa8075c": "setEditFormBlockVisibility(block, isVisible) {",
+            "be779a6da5b8": "setEditFormBlockVisibility(block, isVisible) {",
             "957ddf8082a2": "this.setEditFormBlockVisibility(injectionDepthBlock, prompt.injection_",
             "066103760d67": "this.setEditFormBlockVisibility(injectionDepthBlock, injectionPosition",
             "3ed50fb38732": "const title = message.displayName || message.identifier || truncatedTi",
@@ -590,34 +539,25 @@
             "537d030837a2": "this.runtimePreparedPromptContent = runtimePreparedPromptContent;",
             "22d87eca1ad7": "this.runtimeAgentMessages = chatCompletion.getRuntimeAgentMessages();",
             "73880889af01": "this.promptTokenCounts = getPromptDisplayTokenCounts(messages);",
-            "d9ebe585f89b": "const totalActiveTokens = this.getDisplayTokenUsage();",
-            "3019c24f7220": "}",
-            "3ba1213b9a85": "const tokens = displayTokenCounts?.[prompt.identifier] ?? this.tokenHa",
             "23a508f1d7a9": "detachSpanHtml = '<span class=\"prompt-manager-control-placeholder\" ari",
             "e765d64cf79b": "toggleSpanHtml = '<span class=\"prompt-manager-control-placeholder\" ari",
             "9d5084a86d96": "const selectedClass = this.selectedPromptId === prompt.identifier && t",
             "7028de500f5f": "<li class=\"${prefix}prompt_manager_prompt ${draggableClass} ${enabledC",
             "f12e8bd8efde": "${this.isPromptInspectionAllowed(prompt) ? `<a title=\"${encodedName}\" ",
-            "44159502b38a": "const runtimeAgentTokens = this.getInChatAgentTokenUsage();",
+            "253fe2459629": "const runtimeAgentTokens = this.getInChatAgentTokenUsage();",
             "2b947f803268": "el.addEventListener('keydown', this.handleInspectKeydown);",
-            "347c337165a4": "Array.from(promptManagerList.getElementsByClassName('prompt-manager-se",
-            "b5df9d6d17ef": "const updatedPromptOrder = reorderPromptOrder(promptOrder, promptListE",
-            "b8a9c2efa465": "this.renderDebounced(false);"
+            "30da0d6cf8e0": "Array.from(promptManagerList.getElementsByClassName('prompt-manager-se"
         },
         "public/scripts/RossAscends-mods.js": {
-            "a8aa378327c9": "function openWorldInfoCharacterTab() {",
             "ac6a3906b5a4": "- //when any input is made to the advanced editing popup textareas",
             "5994e3b7c886": "$('#send_but').removeClass('disabled').attr('aria-disabled', 'false');",
             "7397d516d363": "|| ((secret_state[SECRET_KEYS.MAKERSUITE] || oai_settings.reverse_prox",
-            "f68b5bb84c3e": "let userInput = null;",
-            "6b30f9c851f2": "try {",
-            "80a234cd550c": "const stateKey = getMovingUIStateKey(elmntName);",
-            "23a3cf5425ca": "if (top <= 0) setMovingUIStyle($elmnt, 'top', 0, 'important');",
-            "5dd8bd968a1b": "isObserving = true;",
+            "09ab7ba910a2": "let userInput = null;",
+            "3b460eeb9236": "isObserving = true;",
             "782fd64616db": "setMovingUIStyle($elmnt, 'width', $elmnt.width(), 'important');",
             "52f83deb5f5c": "if (!power_user.movingUIState[stateKey]) power_user.movingUIState[stat",
             "8e2c7a611342": "$(document).on('mouseup', () => {",
-            "1cce2cc074b2": "//save state of WI being open or closed",
+            "2210ebe27309": "//save state of WI being open or closed",
             "9260b95a3f1f": "requestAnimationFrame(() => {",
             "3bc8a5ad6f43": "});",
             "205d4925c843": "const doRegenerate = () => {",
@@ -630,25 +570,24 @@
         },
         "public/scripts/a11y.js": {
             "9c780d985b18": "- '#userList .userSelect',",
-            "d0e68545e538": "if (accessibilityObserver) return;"
+            "74d0f201de57": "accessibilityObserver = observer;"
         },
         "public/scripts/action-loader.js": {
             "5c9f0e8e4797": "/** @type {Promise<void>|null} Fade-out of the initial HTML startup sp",
             "88a6e8017526": "- // Yoink preloader entirely; it only exists to cover up unstyled con"
         },
         "public/scripts/authors-note.js": {
-            "1ebe10dd74ac": "chara: 'note_chara',",
             "55eb5e1c1e2a": "return getAuthorsNoteDepth();",
             "7d87107f14ff": "return getAuthorsNoteInterval();",
             "fc189c4f9348": "return Object.keys(validPositions).find(key => validPositions[key] == ",
             "2d9233d1d241": "return Object.keys(validRoles).find(key => validRoles[key] == getAutho",
             "7bfb48184f7d": "saveMetadataDebounced();",
-            "61015f88bad8": "const charaNote = getEditableCharacterNote();",
-            "2d4cab40c268": "ensureCharacterNoteStore().push(tempCharaNote);",
-            "3941a912baf0": "const context = getContext();",
-            "258bcc502db7": "- const DEFAULT_DEPTH = 4;",
+            "236d2b8a6fed": "const charaNote = getEditableCharacterNote();",
+            "49964c4e3018": "ensureCharacterNoteStore().push(tempCharaNote);",
+            "01bef29399ce": "const context = getContext();",
+            "b8275f070858": "- const DEFAULT_DEPTH = 4;",
             "22acf946ca6d": "extension_settings.note.defaultRole = getDefaultRole();",
-            "c1972f4b9303": "metadata_keys.interval = ${getAuthorsNoteInterval()}",
+            "5531262feec6": "metadata_keys.interval = ${getAuthorsNoteInterval()}",
             "b88cfa4f2c8b": "eventSource.on(event_types.GROUP_UPDATED, onChatChanged);",
             "c40bd83d295e": "handler: () => getAuthorsNotePrompt(),",
             "8ba93da17729": "() => getAuthorsNotePrompt(),"
@@ -657,43 +596,39 @@
             "55d5152b1fcb": "/**@type {boolean}*/ isNativeReplacing = false;",
             "c675c7ed778d": "/**@type {number}*/ selectionEnd;",
             "25a8d735a0d6": "/**@type {() => void}*/ windowResizeHandler;",
-            "c2ee8f284e6e": "textarea.addEventListener('beforeinput', (evt) => {",
+            "24689fc8d7dc": "textarea.addEventListener('beforeinput', (evt) => {",
             "e43bfba1a67d": "// Character/editor surfaces replace their textareas in place. Retire",
             "40553e84b8f0": "this.selectionStart = this.textarea.selectionStart;",
             "239bff40ed1c": "const layer = this.getLayer();",
             "bfee1cc9d2c3": "layer.append(this.domWrap);",
-            "ee8898bef3f6": "const layer = this.getLayer();",
-            "1b71048f21e0": "const layer = this.getLayer();",
+            "1808fb09be0f": "const layer = this.getLayer();",
             "5508bdbc2e56": "this.updateDetailsPosition(layer);",
             "e9cf10e4948f": "updateFloatingPosition(layer = this.getLayer()) {",
             "59d9cef5d332": "updateFloatingDetailsPosition(location = null, layer = this.getLayer()",
-            "984ce92f45d9": "let didUseNativeInsert = false;",
+            "1d3a8b218836": "let didUseNativeInsert = false;",
             "6fc4e8a34f3a": "if (!didUseNativeInsert) {"
         },
         "public/scripts/autocomplete/MacroAutoComplete.js": {
             "8cca58c3484b": "observer?.observe(document.body, {"
         },
         "public/scripts/backgrounds.js": {
-            "f6b9ec26b605": "import { saveMetadataDebounced } from './extensions.js';",
-            "494ab06f8822": "const THUMBNAIL_COLUMNS_MAX_MOBILE = 3;",
             "4f2021103059": "const isNarrowScreen = getMobileThumbnailColumnsQuery()?.matches;",
-            "fcf38635dc79": "highlightByUrl('locked-background', chat_metadata[BG_METADATA_KEY]);",
+            "4547b07791e5": "highlightByUrl('locked-background', chat_metadata[BG_METADATA_KEY]);",
             "052d1c029cde": "THUMBNAIL_BLOBS.delete(bg);",
             "ed4e335826b7": "cacheThumbnailBlobUrl(bg, blobUrl);",
-            "b59e325afe97": "return { confirm: Boolean(confirm), deleteFromServer };",
-            "9fb43c54563f": "rebuildSystemBackgroundIndex();",
+            "522ca3510bda": "return { confirm: Boolean(confirm), deleteFromServer };",
+            "d600ff1ed218": "rebuildSystemBackgroundIndex();",
             "7bf1d5acbf2b": "}, {",
-            "fc8614d92715": "const example = block instanceof Element ? block.closest('.bg_example'",
-            "86429c3331f9": "const fileExtension = getBackgroundFileExtension(fileName);",
-            "a66214db6d86": "if (isVideoBackgroundExtension(bg)) {",
-            "b444a612046d": "function setupBackgroundScrollToTop() {",
+            "066812fcf0bd": "const example = block instanceof Element ? block.closest('.bg_example'",
+            "3f877271bdcf": "if (isVideoBackgroundExtension(bg)) {",
+            "d70828e8a8c3": "function setupBackgroundScrollToTop() {",
             "068a5a3c1217": "- $('.bg_folder_tile.mobile-menu-open').removeClass('mobile-menu-open'",
             "f1be061c0101": "- if (isBackgroundSelectionMode && $(this).closest('#bg_menu_content')",
             "9b7928dbe008": "applyThumbnailColumns(getEffectiveThumbnailColumns() - 1);"
         },
         "public/scripts/bookmarks.js": {
             "d3ada731183e": "- DEFAULT_AUTO_MODE_DELAY,",
-            "89d1a7babca3": "// Shallow copy is sufficient for saving — the data is only serialized",
+            "5485e1f714e2": "// Shallow copy is sufficient for saving — the data is only serialized",
             "5cdf2001e6df": "- auto_mode_delay: DEFAULT_AUTO_MODE_DELAY,"
         },
         "public/scripts/bulk-edit.js": {
@@ -706,23 +641,19 @@
         },
         "public/scripts/chat-backups.js": {
             "800335890080": "/** @type {import('../../src/endpoints/chats.js').ChatInfo[]} */",
-            "984aa3fd8935": "let response;",
-            "4ab487c0a494": "const preview = createBackupPreview(await response.text(), name);",
+            "be054e634ecb": "let response;",
             "3e3539a20099": "let response;",
-            "e07608b4d520": "this.#isPreviewOpen = false;",
+            "949019c4ecaf": "this.#isPreviewOpen = false;",
             "422b5417dc08": "const backupDetails = [backup.file_size];",
             "d9600cfd1450": "this.#loadedBackups = this.#loadedBackups.filter(item => item.file_nam",
-            "ed8b72ccacb7": "this.#backupsListElement.appendChild(this.renderCleanupControls());",
-            "9df6d3933b87": "this.#isPreviewOpen = false;",
-            "02c09108c590": "if (this.#buttonElement) {",
+            "6344c7341283": "this.#backupsListElement.appendChild(this.renderCleanupControls());",
             "7d30537af128": "button.type = 'button';",
             "4734d9b46b94": "if (this.#isPreviewOpen) {",
             "f2fc4cb0d465": "list.id = BACKUPS_LIST_ID;"
         },
         "public/scripts/chats.js": {
             "fc574790fa1e": "toastr.error(String(error?.message ?? error), t`Could not download fil",
-            "5f93c6419bea": "if (!fileTexts.length) {",
-            "842f467e3aff": "- function sanitizeSelector(selector) {",
+            "a391c9605204": "- function sanitizeSelector(selector) {",
             "5ea51ef71129": "await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, l",
             "66a54f8200bb": "callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: false, large: ",
             "4bd7c523b1ec": "addMenuTrigger = button;",
@@ -730,7 +661,7 @@
             "bca5db9cb078": "textarea.readOnly = !contentEditable && (bro.prop('readonly') || bro.p"
         },
         "public/scripts/custom-request.js": {
-            "2553dccee089": "* Converts chat-style prompt messages into plain text without implicit",
+            "aa937c9b115a": "* Converts chat-style prompt messages into plain text without implicit",
             "3f5b21bd0e25": "if (data.service_tier === '') delete data.service_tier;",
             "b32ca6c85479": "const response = await fetchResumable('/api/backends/text-completions/",
             "2ceb3194d3ac": "const rawMessageContent = normalizeContentText(message.content);",
@@ -738,17 +669,14 @@
             "63d391e03580": "prefillActive ? rawMessageContent : undefined,  // if using prefill, l",
             "edd4556a6da0": "if (last_line.endsWith('\\n') && !rawMessageContent.endsWith('\\n')) {",
             "6de07a908e05": "requestData.prompt = this.flattenPromptMessages(prompt);",
-            "d8ebc4a75561": "settings.openrouter_service_tier = preset.openrouter_service_tier ?? '",
-            "db4d1cd25a5b": "normalizeChatCompletionBooleanFields(payload);",
+            "5ac474f4dc4f": "settings.openrouter_service_tier = preset.openrouter_service_tier ?? '",
+            "946737a3e0a9": "normalizeChatCompletionBooleanFields(payload);",
             "53f42dd49ea4": "delete data.__connectionProfileRequestFields;"
         },
-        "public/scripts/data-maid.js": {
-            "e7fa1aba5d5e": "import { createDeferredModule } from './deferred-module.js';"
-        },
         "public/scripts/dynamic-styles.js": {
-            "04e6ddacf5ce": "if (!canGenerateDynamicFocusSelector(selector)) {",
+            "7a51b8a87ee0": "if (!canGenerateDynamicFocusSelector(selector)) {",
             "94bf0f39a1d5": "} else if (typeof window.CSSContainerRule === 'function' && rule insta",
-            "267624a955a0": "const rules = getReadableCssRules(sheet);"
+            "e2bccf7ee504": "const rules = getReadableCssRules(sheet);"
         },
         "public/scripts/events.js": {
             "0d468dc20b54": "EXTENSION_DISABLED: 'extension_disabled',",
@@ -757,48 +685,41 @@
         "public/scripts/extensions.js": {
             "566b5e3915c0": "const chatId = context.chatId;",
             "fba15a084287": "return renderTemplate(getExtensionAssetUrl(extensionName, `${templateI",
-            "151ea9db29ac": "return renderTemplateAsync(getExtensionAssetUrl(extensionName, `${temp",
-            "cdc84771a09f": "bundledOptInDefaultsApplied: false,",
+            "43d3e7feb922": "return renderTemplateAsync(getExtensionAssetUrl(extensionName, `${temp",
             "5d4388285bb3": "/** @type {import('./extensions/connection-manager/index.js').Connecti",
             "9edda291acd3": ": isExtensionDisabled(name);",
             "81a7a465e8a7": ".find(`.extension_block[data-name=\"${name.replace('third-party', '')}\"",
-            "92bb24843020": "* @param {'install' | 'update' | 'delete' | 'enable' | 'disable' | 'ac",
+            "ff35c53768bb": "* @param {'install' | 'update' | 'delete' | 'enable' | 'disable' | 'ac",
             "404e945aa694": "const extensionName = resolveExtensionName(name);",
-            "d3e0541eeda4": "const extensionName = resolveExtensionName(name);",
-            "8e0b626d531f": "const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');",
+            "4321f7a1175f": "const extensionName = resolveExtensionName(name);",
+            "bca20c947cc9": "const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');",
             "87fa8d7b4034": "const url = getExtensionAssetUrl(name, manifest.css);",
-            "aae72d646e4c": "script.src = resolvedUrl;",
             "23c5a12f35c0": "return fetch(getExtensionAssetUrl(name, localeFile))",
             "0ebaaf798273": "* Generates HTML string for displaying an extension in the UI.",
-            "ed83ed6c4ec9": "- const toolbar = document.createElement('div');",
             "e71a1669571c": "toggleAllExtensionsButton.innerHTML = `",
             "ca50a735a080": "const isDisabled = isExtensionDisabled(name);",
-            "b216139340a0": "const isDisabled = isExtensionDisabled(name);",
             "1c910b76a82d": "popup.dlg.setAttribute('aria-label', t`Extensions`);",
-            "7bd6fff967e1": "* @param {boolean} [shouldClean=false] Whether to also run the clean h",
             "cbd0edacf562": "- if (error instanceof Error && error.name === 'AbortError') {",
             "add093ab07d5": "* @returns {Promise<void>}",
-            "a5e798960608": "- // Normalize the URL (resolve relative paths, remove redundant segme",
+            "fe545a6d7c57": "- // Normalize the URL (resolve relative paths, remove redundant segme",
             "ace471300879": "},",
             "1ff46b641fd2": "return;",
-            "d7d9a42e865d": "* @param {object|null} [initialSettingsPayload=null] Raw /api/settings",
+            "67d45e978055": "* @param {object|null} [initialSettingsPayload=null] Raw /api/settings",
             "ebb0cd5ef499": "const inlineManifests = new Map();",
             "caa32dcb5f0d": "for (const id of Object.keys(manifests).filter(isExternalExtension).so",
             "297cfe45afdf": "let origin = data.remoteUrl || getExtensionHomePage(manifests[id]);",
-            "e734a85778a4": "- const authorElement = extensionBlock.querySelector('.extension_autho",
+            "9de40e1cab8d": "- const authorElement = extensionBlock.querySelector('.extension_autho",
             "db45f5057976": "const isDisabled = isExtensionDisabled(id);",
             "25fa2fb757ec": "if (manifest.auto_update && isExternalExtension(id)) {",
             "5577dd309336": "if (!Object.entries(manifests).some(([id, manifest]) => isExternalExte",
             "db45f5057976~2": "const isDisabled = isExtensionDisabled(id);",
             "669a262bd724": "if ((forceAll || manifest.auto_update) && isExternalExtension(id)) {",
-            "4e4a747b81b7": "for (const [name, manifest] of Object.entries(manifests).filter(([, x]",
-            "fba3a0f2c4d3": "if (jsonData) {",
-            "6294f10015e3": "if (!throwOnError) {",
+            "dbfb1cfdaa22": "for (const [name, manifest] of Object.entries(manifests).filter(([, x]",
+            "ce69e06852be": "if (!throwOnError) {",
             "afd237812168": "- // Default filter: when unsetting, only touch characters that have t",
-            "91693ca42285": "if (!character || !updatedSet.has(character.avatar)) {",
-            "e5dd6934c62e": "- // Keep json_data in sync",
+            "4cfda2e9e0a4": "if (!character || !updatedSet.has(character.avatar)) {",
             "9bdac2652cfa": "- // If the currently active character was updated, sync the hidden in",
-            "0ae45def1353": "- /**"
+            "667ce49c4d83": "- /**"
         },
         "public/scripts/extensions/attachments/manager.html": {
             "819d210ab22c": "</div>"
@@ -809,40 +730,32 @@
         },
         "public/scripts/extensions/caption/settings.html": {
             "915553cc2be5": "<option value=\"extras\" data-i18n=\"Extras\">Extras</option>",
-            "ed88a453c743": "<option data-type=\"anthropic\" value=\"claude-opus-5-5\">claude-opus-5-5<",
+            "46bfaa500872": "<option data-type=\"anthropic\" value=\"claude-opus-5-5\">claude-opus-5-5<",
             "a505486479ee": "<option data-type=\"zai\" value=\"glm-5.3-flash\">glm-5.3-flash</option>"
         },
         "public/scripts/extensions/connection-manager/index.js": {
-            "e60196984ca0": "'request-image-resolution',",
             "e737622c3aa0": "'service-tier',",
-            "41e45d9428da": "ensureSpinnerStyles();",
-            "89a9f2222542": "document.getElementById('connection_profile_spinner')?.classList.add('",
+            "216aa34bd3fe": "ensureSpinnerStyles();",
+            "c825b9ca6473": "document.getElementById('connection_profile_spinner')?.classList.add('",
             "2fd8fc2533c5": "* @property {string} [custom-endpoint-profile] Custom endpoint profile",
-            "1d7feb127224": "if (command === 'secret-id') {",
-            "717e86600598": "const selectedProfileId = extension_settings.connectionManager.selecte",
+            "251ac6cbf61e": "if (command === 'secret-id') {",
             "f3bf857744a5": "detailsContent.innerHTML = await buildProfileDetailsContent(profile);",
             "704b4c2b25a8": "let settingsChanged = false;",
-            "7752af770f89": "await saveSettings();",
-            "7752af770f89~2": "await saveSettings();"
+            "7752af770f89": "await saveSettings();"
         },
         "public/scripts/extensions/expressions/index.js": {
             "630ccbcb51f9": "import { MacrosParser } from '../../macros.js';",
             "52b86b3c0917": "* @property {boolean} [canGenerate=false] - Whether the tile can gener",
             "971e39d049c4": "agent: 4,",
-            "bd51c485bee8": "/** @enum {string} */",
-            "9327b8086fd7": "lastVnMode = vnMode;",
+            "5a90b3533efe": "/** @enum {string} */",
+            "452df4af041f": "lastVnMode = vnMode;",
             "ca3f3f909cf7": "if (lastOfflineModeDisplayed === true) {",
             "b098b3bd32fd": "// API is busy (only relevant for synchronous classifiers, not the age",
-            "8b2125b85d11": "const usingAgent = extension_settings.expressions.api === EXPRESSION_A",
+            "ef86bacc5b2e": "const usingAgent = extension_settings.expressions.api === EXPRESSION_A",
             "8633dfdfdb9c": "canRegenerate: true,",
-            "b578d013d73e": "$('.expression_agent_block').toggle(extension_settings.expressions.api",
-            "d9e6b323162c": "async function updateExpressionsAgentStatus() {",
-            "4889971bb577": "await deleteExpressionSpriteFile(name, expression, fileName);",
+            "6ea8e0eeac94": "$('.expression_agent_block').toggle(extension_settings.expressions.api",
             "353ee52dd78b": "// Refresh the agent status when settings change (e.g. the user enable",
-            "805cf7ff0592": "const getAvailableExpressionsList = () => {"
-        },
-        "public/scripts/extensions/expressions/settings.html": {
-            "7afc13dd99f2": "<input type=\"file\" id=\"expression_upload_sheet\" name=\"expression_uploa"
+            "50573f8114c7": "const getAvailableExpressionsList = () => {"
         },
         "public/scripts/extensions/gallery/index.js": {
             "8a8e7863418a": "async function showCharGallery(deleteModeState = false, { focus = fals",
@@ -850,16 +763,15 @@
             "884d7b129837~2": "showCharGallery(false, { focus: true });"
         },
         "public/scripts/extensions/memory/index.js": {
-            "a5991854c566": "let isExtensionActive = false;",
-            "1d86702ea302": "function normalizeSummarySource(source) {",
+            "ba8cbd07571a": "function normalizeSummarySource(source) {",
             "eabf7fb91573": "source: summary_sources.main,",
-            "6183be09b7a0": "extension_settings.memory.source = normalizeSummarySource(extension_se",
-            "fb44fbb7d48a": "function getMemoryPromptSettings() {",
+            "9019eeb0c02c": "extension_settings.memory.source = normalizeSummarySource(extension_se",
+            "ba04abba49f6": "function getMemoryPromptSettings() {",
             "a54d6922b62d": "const value = normalizeSummarySource(event.target.value);",
-            "50d3f8982f77": "if (!isExtensionActive) {",
-            "850abcc60bed": "if (!isExtensionActive) {",
-            "60d8f02b713e": "if (!isExtensionActive && value) {",
-            "dcb7f8932573": "export function deactivate() {"
+            "5ea11aae0fee": "if (!isExtensionActive) {",
+            "23042e6bf9d3": "if (!isExtensionActive) {",
+            "dff39247579e": "if (!isExtensionActive && value) {",
+            "0319272abb96": "}"
         },
         "public/scripts/extensions/memory/settings.html": {
             "e8babbc068d6": "- <option value=\"extras\">Extras API (deprecated)</option>",
@@ -877,15 +789,15 @@
             "e52d68d69277": "<span><i class=\"fa-solid fa-fw fa-plane-slash\"></i><span data-i18n=\"Do"
         },
         "public/scripts/extensions/quick-reply/index.js": {
-            "b591e5062ad2": "// QuickReply imported lazily inside loadSets to avoid circular TDZ",
-            "a21ceceaee15": "migratedSets.push(set);",
+            "a7f55db5b9a3": "// QuickReply imported lazily inside loadSets to avoid circular TDZ",
+            "7402cc5547cd": "migratedSets.push(set);",
             "28de62f6654f": "];",
-            "f65c92ba6838": "export function init() {"
+            "afc51bbb37cf": "export function init() {"
         },
         "public/scripts/extensions/quick-reply/src/AutoExecuteHandler.js": {
             "bf314436247e": "import { getUniqueQuickReplySetLinksBySetName } from './quick-reply-se",
             "c25ac3b9571b": "return getUniqueQuickReplySetLinksBySetName([",
-            "6d2f5824bce3": "const qrList = getUniqueQuickReplySetLinksBySetName(["
+            "0eec549ed0e2": "const qrList = getUniqueQuickReplySetLinksBySetName(["
         },
         "public/scripts/extensions/quick-reply/src/QuickReply.js": {
             "095c6f3dea86": "for (const qrs of globalThis.quickReplyApi.listSets()) {",
@@ -908,7 +820,7 @@
             "0a10b08d9930": "const key = getQuickReplySetNameKey(name);",
             "58a5ebd8a319": "ta.focus({ preventScroll: true });",
             "2e34e6b2566d": "for (const qrs of getUniqueQuickReplySetsByName(QuickReplySet.list)) {",
-            "7bd11c806899": "return false;"
+            "46d23a46ff3e": "return false;"
         },
         "public/scripts/extensions/quick-reply/src/ui/ButtonUi.js": {
             "f0a503e7c0ab": "this.stopPlacementObserver();",
@@ -921,7 +833,7 @@
             "e9389356174f": "expandFromHover(event) {"
         },
         "public/scripts/extensions/quick-reply/src/ui/ctx/SubMenu.js": {
-            "a66a86aaea14": "// Nested Quick Reply menus render in the blocker layer"
+            "feb2c87146e6": "// Nested Quick Reply menus render in the blocker layer"
         },
         "public/scripts/extensions/quick-reply/style.css": {
             "e650c8a84c49": "overflow-y: hidden;",
@@ -943,11 +855,10 @@
         },
         "public/scripts/extensions/quick-reply/style.less": {
             "e650c8a84c49": "overflow-y: hidden;",
-            "8bce96a95aad": "#qr--bar.popoutVisible {"
+            "cf60dee9ef63": "#qr--bar.popoutVisible {"
         },
         "public/scripts/extensions/regex/debugger.css": {
-            "721f57485d43": ".regex-debugger-tester .ds-row--stacked textarea {",
-            "af0b8268cd88": "overflow: visible;"
+            "721f57485d43": ".regex-debugger-tester .ds-row--stacked textarea {"
         },
         "public/scripts/extensions/regex/editor.html": {
             "b77e507ca57b": "<span data-i18n=\"ext_regex_user_input\">User input</span>"
@@ -958,8 +869,7 @@
             "e6e592c8060c~3": "invalidateRegexScriptsCache();",
             "e6e592c8060c~4": "invalidateRegexScriptsCache();",
             "e6e592c8060c~5": "invalidateRegexScriptsCache();",
-            "5856f6178258": "return rawString;",
-            "82593aa1a687": "- return newString;"
+            "1f79f65b187f": "- return newString;"
         },
         "public/scripts/extensions/regex/index.js": {
             "fc377bf65717": "if (getCurrentChatId()) {",
@@ -969,14 +879,12 @@
             "0becd11c3cf7~2": "reloadChatIfOpen();"
         },
         "public/scripts/extensions/regex/style.css": {
-            "157af533c075": "- .disable_regex:checked~.regex-toggle-on,",
+            "1bfd397657af": "- .disable_regex:checked~.regex-toggle-on,",
             "f2a468989a4f": "margin-inline: 5px;",
             "a7fcb70c9c05": "display: grid;"
         },
         "public/scripts/extensions/shared.js": {
             "a4fc6af0e3a9": "modelOverride: '',",
-            "204c15bf0faa": "* @param {string?} [custom.modelOverride] Override model name",
-            "3b4c52099e62": "const profileRequestOverrides = getChatCompletionProfileRequestOverrid",
             "1c25d1bd1dfe": "service_tier: getProfileServiceTier(profile),"
         },
         "public/scripts/extensions/stable-diffusion/index.js": {
@@ -984,22 +892,20 @@
             "02bd13523877": "- $('#sd_openai_duration').val(extension_settings.sd.openai_duration);",
             "fac9b1ae84a4": "await Promise.all([",
             "5c37b7fe82f7": "$('#sd_model').empty();",
-            "4c39f0a37ab4": "- async function onOpenAiDurationSelect() {",
+            "549bcaf5d805": "- async function onOpenAiDurationSelect() {",
             "31984877e66e": "if (isNovelAIV5Model(extension_settings.sd.model)) {",
             "f9628fe9588f~2": "$('#sd_model_custom').val(extension_settings.sd.model || '');",
-            "10da6f8b38e5": "async function onCustomModelChange() {",
+            "4a6ccf629895": "async function onCustomModelChange() {",
             "1fdade541463": "'k_dpmpp_2m_sde',",
             "c91fbf40b909": "{ value: 'sd3.5-large', text: 'Stable Diffusion 3.5 Large' },",
             "d0836e78bec2": "return fetchImageModels('xai');",
-            "b0e640b811f3": "async function loadExtrasModels(isCurrent) {",
-            "3d08980835b3": "if (!isCurrent()) return [];",
+            "3d4a1d2a12ae": "async function loadExtrasModels(isCurrent) {",
             "a6559eb774b6": "async function loadAutoModels(isCurrent) {",
             "4ae267e7140c": "if (!isCurrent()) return [];",
-            "273e3b894738": "async function loadDrawthingsModels(isCurrent) {",
-            "4ae267e7140c~2": "if (!isCurrent()) return [];",
+            "2ad1944ec1ce": "async function loadDrawthingsModels(isCurrent) {",
             "7a1e7f280e5d": "return fetchImageModels('openai');",
             "4508e7f4e836": "async function loadVladModels(isCurrent) {",
-            "4ae267e7140c~3": "if (!isCurrent()) return [];",
+            "4ae267e7140c~2": "if (!isCurrent()) return [];",
             "16bb81ff613b": "try {",
             "5197d5f95701": "- ensureSelectionExists('model', '#sd_model');",
             "a657b3f61237": "result = await generateComfyRunPodImage(prefixedPrompt, negativePrompt",
@@ -1012,8 +918,7 @@
             "91d9e58d2822": "const response = await fetch(scopedContext ? formatCharacterAvatar(sco",
             "1087245820f2": "* @param {object|null} [scopedContext] Explicit Conversation character",
             "da6bb98d1f37": "return generateComfyImageCommon(prompt, negativePrompt, signal, '/api/",
-            "c0d3eeb625e6": "* @param {object|null} [scopedContext] Explicit Conversation character",
-            "0c52acfb0a87": "return generateComfyImageCommon(prompt, negativePrompt, signal, '/api/",
+            "3cf65669231f": "* @param {object|null} [scopedContext] Explicit Conversation character",
             "791f5f81dff0": "return { format: data.format || 'jpg', data: data.image };",
             "5e6d1d87e77a": "forceEnum: false,",
             "6c12dac3b5bb": "- $('#sd_openai_duration').on('input', onOpenAiDurationSelect);",
@@ -1028,63 +933,62 @@
         },
         "public/scripts/extensions/token-counter/index.js": {
             "9504060ba297": "import { getFriendlyTokenizerName, getTextTokensAsync, getTokenCountAs",
-            "14d340f4d781": "fragment.appendChild(document.createElement('br'));"
+            "9f7670c48b78": "fragment.appendChild(document.createElement('br'));"
         },
         "public/scripts/extensions/translate/index.js": {
             "d6f24d2de3f8": "console.error('Unknown translation provider', JSON.stringify(provider)"
         },
         "public/scripts/extensions/translate/style.css": {
-            "9536a3592d86": ".translation_settings .inline-drawer-content {"
+            "35196b64df6d": ".translation_settings .inline-drawer-content {"
         },
         "public/scripts/extensions/tts/elevenlabs.js": {
             "44401c6c664c": "<option value=\"eleven_v4\">Eleven v4</option>"
         },
         "public/scripts/extensions/tts/index.js": {
-            "ef2e66fb309f": "void loadTtsProvider(name).catch(error => console.error(error));",
-            "0413fb3e766a": "const started = await narrateTtsMessage(message, { messageId: Number(i",
+            "429c287b2395": "void loadTtsProvider(name).catch(error => console.error(error));",
+            "c879ec3479df": "const started = await narrateTtsMessage(message, { messageId: Number(i",
             "346623d97216": "const voiceMapEntry = resolveSpeakerVoiceMapEntry(name);",
-            "ec97a514bbad": "stopTtsWorkerTimer();",
+            "22dde0925bb8": "stopTtsWorkerTimer();",
             "d0bbd41e770b": "const clone = safeClone(message);",
             "ebdf02152c87": "syncTtsWorkerTimer();",
             "0175c2dbb001": "if (currentAudioJob !== audioJob) {",
             "9100c98565e5": "audioElement.addEventListener('ended', () => completeCurrentAudioJob(a",
             "c71304106841": "function completeCurrentAudioJob(audioJob = currentAudioJob) {",
             "68be0ae7e53d": "async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {",
-            "72dbcde30fdc": "// Late chunks from a cancelled/reset job must never resume playback.",
-            "e8fe650e853c": "if (!isCurrent()) return;",
+            "c9d65385d15e": "// Late chunks from a cancelled/reset job must never resume playback.",
             "aafd5195a151": "scheduleTtsQueueWakeup();",
             "f15f05c805a9": "scheduleTtsQueueWakeup();",
-            "e251a0bf112a": "- if (extension_settings.tts.narrate_quoted_only) {",
+            "f70aa0ad8907": "- if (extension_settings.tts.narrate_quoted_only) {",
             "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
-            "473950e5779b": "async function loadTtsProviderInternal(provider) {",
-            "564820864519": "/**",
+            "7c019d465b4f": "async function loadTtsProviderInternal(provider) {",
+            "37830f3641ff": "/**",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",
             "6a74d91f8372": "const tmp = safeClone(message);",
             "ebdf02152c87~2": "syncTtsWorkerTimer();",
             "57450ec60346": "lastMessage = context.chat.length ? safeClone(context.chat[context.cha",
             "5104e8727916": "const lastMessage = safeClone(context.chat[lastMessageId]);",
-            "6c2e1dff834e": "function expandCharactersForMultiVoice(characters, multiVoiceEnabled) ",
-            "c60dd669da5f": "characters.push(...requestedSpeakers);",
+            "01f6fa596870": "function expandCharactersForMultiVoice(characters, multiVoiceEnabled) ",
+            "2cf4a0805be0": "characters.push(...requestedSpeakers);",
             "5734399848b3": "- if (Object.keys(tempVoiceMap).length !== 0) {",
-            "87f3e05e4e48": "export function initVoiceMap(unrestricted = false, speakers = []) {",
-            "1732cb6d9e00": "return true;",
+            "0ad131bf7bca": "export function initVoiceMap(unrestricted = false, speakers = []) {",
+            "98cf3cd27de2": "return true;",
             "70ed40a9747f": "// Shell/listeners never wait on provider readiness. A provider failur",
-            "c4cc69c52bb1": "function registerTtsCapability() {"
+            "39f17566e54f": "function registerTtsCapability() {"
         },
         "public/scripts/extensions/tts/openai-compatible.js": {
             "d030db61202e": "response_format: 'wav',",
             "7deca5f9b993": "<label for=\"openai_compatible_tts_response_format\">Output format:</lab",
-            "93138b9c48d8": "this.settings.response_format = getOpenAiCompatibleTtsResponseFormat(t",
+            "0162768f279c": "this.settings.response_format = getOpenAiCompatibleTtsResponseFormat(t",
             "b8748eb90685": "this.settings.response_format = getOpenAiCompatibleTtsResponseFormat($",
             "b4b57bbbad44": "response_format: this.settings.response_format,"
         },
         "public/scripts/extensions/tts/openai.js": {
             "d030db61202e": "response_format: 'wav',",
             "f90704091a44": "</select>",
-            "921a27ae298c": "this.settings.response_format = getOpenAiTtsResponseFormat(this.settin",
+            "a4e7b187ee29": "this.settings.response_format = getOpenAiTtsResponseFormat(this.settin",
             "8eb8a2f5b276": "this.settings.response_format = getOpenAiTtsResponseFormat($('#openai-",
-            "a02eaedd585a": "async previewTtsVoice(voiceId) {",
+            "6567ad7a0f7b": "async previewTtsVoice(voiceId) {",
             "a002e1157ccb": "'response_format': this.settings.response_format,"
         },
         "public/scripts/extensions/tts/pollinations.js": {
@@ -1094,12 +998,12 @@
             "4ae4f7e00c9c": "llamacpp_model: '',",
             "1af13e451427": "const getErrorMessage = (cause) => {",
             "8a15f0aecf77": "};",
-            "85f7122f44e9": "function ensureVectorSettingsStore() {",
+            "0b0702ef4107": "function ensureVectorSettingsStore() {",
             "a1bbe23d1af8": "body.model = extension_settings.vectors.llamacpp_model;",
             "ec3ff6076364": "const getChunkSize = (file) => {",
             "eba4b71531eb": "};",
             "8a15f0aecf77~2": "};",
-            "abf1f77d760a": "const savedVectorSettings = ensureVectorSettingsStore();",
+            "8f40611d9739": "const savedVectorSettings = ensureVectorSettingsStore();",
             "4e8a2a108f8f": "$('#vectors_llamacpp_model').val(settings.llamacpp_model).on('input', "
         },
         "public/scripts/extensions/vectors/settings.html": {
@@ -1118,31 +1022,23 @@
             "13a627028961": "getRequestHeaders,",
             "fae8af6d2b15": "if (reload && switchMenu) {",
             "d610b87035d5": "template.toggleClass('is-active-entity', selected_group === group.id);",
-            "a414a225b201": "$(template).children('.avatar, .missing-avatar').first().replaceWith(a",
             "9615752ed736": "groupAvatar.find(`.img_${i + 1}`).attr({",
             "ab4ce81ccb31": "* @param {boolean} byAutoMode If the generation was triggered programm",
-            "88974acbe773": "/** @type {import('./group-turn-routing.js').GroupRoutedTurn|null} */",
-            "75c3e1d889c9": "setSendButtonState(true);",
-            "7179642b9a0e": "const contextPrompt = buildContextAwareGroupPrompt(characters[chId]?.n",
-            "46d23a46ff3e": "return true;",
-            "0b29d87d6787": "- let groupAutoModeAbortController = null;",
+            "447d2f39028f": "/** @type {import('./group-turn-routing.js').GroupRoutedTurn|null} */",
+            "735b62aa0648": "- let groupAutoModeAbortController = null;",
             "7f06b0a89350": "return Boolean(editorDraft?.members?.includes(avatarId));",
             "419a88946e5b": "const membersArray = thisGroup?.members ?? editorDraft?.members ?? [];",
-            "b61f6c671d57": "const mode = generationMode ?? group?.generation_mode;",
-            "480060602c29": "updateGroupSubmitState();",
+            "0d9146a937e1": "const mode = generationMode ?? group?.generation_mode;",
             "951a9132a603": "const draft = editorDraft;",
-            "5ddd9b87fefd": "if (action === 'enable' || action === 'disable') {",
-            "002757e72a9d": "if (!await flushPendingChatSavesForNavigation()) {",
-            "0592586187f5": "throw new Error(`Group chat ${oldChatId} is not registered in group ${",
-            "b078500adb39": "try {",
+            "b6b27df64523": "return;",
+            "a60ad069f451": "throw new Error(`Group chat ${oldChatId} is not registered in group ${",
             "57fcd2241280": "return false;",
             "14b14124b4ac": "return true;",
             "8949d5d7bdf8": "* @param {{throwOnError?: boolean}} [options] Additional save options",
             "95d11d29caa9": "try {"
         },
         "public/scripts/i18n.js": {
-            "352f5da79e24": "let added = false;",
-            "5fb71c1e5903": "* @param {Node} node Mutation target",
+            "fb50acdf510d": "* @param {Node} node Mutation target",
             "3d348c33ce41": "const isTracking = safeGetLocalStorageItem('trackDynamicTranslate') !="
         },
         "public/scripts/input-md-formatting.js": {
@@ -1168,19 +1064,18 @@
             "b019fb0e1a18": "- animation_duration,"
         },
         "public/scripts/macros.js": {
-            "f7ea0198006a": "* A map of macro sources.",
+            "102547f96811": "* A map of macro sources.",
             "a2f798bb07dd": "* engine.",
-            "caadae4bc092": "* engine.",
+            "38f7cd48aeeb": "* engine.",
             "eaa89dd556ca": "this.#sources.set(key, detectLegacyMacroSource());",
-            "2eca568b78d7": "const deletedInNewEngine = MacrosParser.#unregisterMacroInNewEngine(ke",
-            "9139beaeadf1": "let extensionMacroCleanupBound = false;",
-            "c9366602ec59": "if (!extensionMacroCleanupBound) {",
+            "83411d62df67": "const deletedInNewEngine = MacrosParser.#unregisterMacroInNewEngine(ke",
+            "63dee24dccd0": "let extensionMacroCleanupBound = false;",
+            "88e118f7c167": "if (!extensionMacroCleanupBound) {",
             "8a15f0aecf77": "};"
         },
         "public/scripts/macros/definitions/core-macros.js": {
-            "f5523fb542cd": "splitResult = {",
-            "0af7d695ee58": "if (INVERTED_CONDITION_PREFIX_RE.test(rawCondition)) {",
-            "e8f2054d0311": "const varShorthandMatch = condition.match(VAR_SHORTHAND_REGEX);"
+            "2a123e01876f": "splitResult = {",
+            "93c77f372e60": "if (INVERTED_CONDITION_PREFIX_RE.test(rawCondition)) {"
         },
         "public/scripts/macros/engine/MacroBrowser.js": {
             "a2666c98af14": "this.searchInput?.focus({ preventScroll: true });"
@@ -1194,13 +1089,13 @@
         },
         "public/scripts/macros/engine/MacroLexer.js": {
             "c16210569d38": "macro_comment_args: 'macro_comment_args_mode',",
-            "fb252430714a": "* Tokens that make up the body of a macro's arguments, without any fil",
+            "649cee27b9b1": "* Tokens that make up the body of a macro's arguments, without any fil",
             "6de0dc85f951": "enter(Tokens.Macro.DoubleSlash, modes.macro_comment_args),",
-            "bc3b558250c4": "...argumentBodyTokens,"
+            "da1e7e5c5649": "...argumentBodyTokens,"
         },
         "public/scripts/macros/engine/MacroRegistry.js": {
-            "532aba4bb5f7": "* Unregisters macros registered by a source, such as a disabled extens",
-            "1ff9aafcd593": "function normalizeMacroSourceName(sourceName) {"
+            "73ad3a7d3414": "* Unregisters macros registered by a source, such as a disabled extens",
+            "611454f74a5b": "}"
         },
         "public/scripts/message-formatter.js": {
             "d7ee65c31014": "* @property {string} [ch_name] - Compatibility alias for existing hook"
@@ -1213,12 +1108,10 @@
             "e80fa974fd27": "saveSettings,",
             "c399b62772ff": "import { rotateSecret, SECRET_KEYS, secret_state, writeSecret } from '",
             "eab44b580890": "isFalseBoolean,",
-            "4805ff12142d": "const default_assistant_impersonation = '{{user}}:';",
             "d3f1b571d694": "const legacy_group_nudge_prompt = '[Write the next reply only as {{cha",
-            "1d14fe52b1b6": "const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';",
-            "e8d0dfa98a31": "let nanoGptModelList = [];",
-            "62d9208e4e95": "GEMINI_INTERACTIONS: 'gemini_interactions',",
-            "094151e54137": "none: 'none',",
+            "db20a36e922e": "const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';",
+            "ba0f41221ffa": "let nanoGptModelList = [];",
+            "0cb6da8a53f2": "none: 'none',",
             "da7c40d7b52c": "- chat_completion_sources.CUSTOM,",
             "7fe3f47b61a9": "* preset_name -> [selector, setting_name, is_checkbox, is_connection, ",
             "86775a09188e": "chutes_sort_models: ['#chutes_sort_models', 'chutes_sort_models', fals",
@@ -1228,51 +1121,47 @@
             "84a63511670f": "const contextDepth = Math.max(0, chat.length - j - 1);",
             "b181a725bd65": "const signature = isSameModel ? chat[j]?.extra?.reasoning_signature : ",
             "477ffc0a1e12": "const message = {",
-            "37f1b9e831df": "function getEffectiveImpersonationPrompt() {",
-            "4f01e30c1b6a": "const extensionContributions = [];",
+            "fd29316e7681": "function getEffectiveImpersonationPrompt() {",
+            "a546d82da508": "const extensionContributions = [];",
             "b13bb0bc3d6b": "} else if (previousAssistantReasoning) {",
             "ada6e93b3c7f": "if (type === 'impersonate' && !promptManager.isPromptDisabledForActive",
             "2fb6ace1441b": "const impersonationPrompt = getEffectiveImpersonationPrompt();",
             "ec65ac771279": "const promptName = typeof prompt.name === 'string' ? prompt.name.trim(",
-            "2871934f3e1f": "responseLength = null,",
-            "40f88056d45c": "const userSettings = Number.isFinite(responseLength) && responseLength",
+            "e23811fbd309": "responseLength = null,",
             "7fbc62ae2d47": "throw new Error(typeof data === 'string' ? data : JSON.stringify(data)",
             "27f3c677e638": "case chat_completion_sources.OPENAI_RESPONSES:",
-            "784bb0060bd4": "model_list = openRouterSortBy(model_list, oai_settings.openrouter_sort",
+            "d939dce41563": "model_list = openRouterSortBy(model_list, oai_settings.openrouter_sort",
             "a957a00ac2c0": "const chatModels = model_list.filter(m => m.type === 'chat-completion'",
-            "fd6c9b82ea25": "model_list = electronHubSortBy(model_list, oai_settings.electronhub_so",
-            "71ee5b58f53a": "model_list = chutesSortBy(model_list, oai_settings.chutes_sort_models)",
-            "08cd0f60d964": "nanoGptModelList = model_list;",
-            "2b54e6cf21aa": "if (oai_settings.chat_completion_source === chat_completion_sources.WO",
+            "8e1a03a2871b": "model_list = electronHubSortBy(model_list, oai_settings.electronhub_so",
+            "a78b0ff7c6fe": "model_list = chutesSortBy(model_list, oai_settings.chutes_sort_models)",
+            "76418d881df9": "nanoGptModelList = model_list;",
             "de5f75d55bf2": "$('#model_pollinations_select').append(",
             "e7b2406a9b98": "if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMIN",
-            "889eeae4b9b9": "if (model_list.length > 0 && !oai_settings.google_model) {",
-            "1b2b1f5fb4dd": "- if (oai_settings.chat_completion_source === chat_completion_sources.",
+            "ef1efa1cd655": "if (model_list.length > 0 && !oai_settings.google_model) {",
+            "affed560bdee": "- if (oai_settings.chat_completion_source === chat_completion_sources.",
+            "35f79d56d71e": "}",
             "221895d24706": "chat_completion_sources.OPENAI_RESPONSES,",
-            "cc4f612b2b93": "case 'auto':",
-            "cd97b28c5887": "* Get the reasoning effort a chat completion request would send right ",
+            "61e4e11d6f19": "* Get the reasoning effort a chat completion request would send right ",
             "20dc6b48ef74": "export async function createGenerationParameters(settings, model, type",
-            "221895d24706~2": "chat_completion_sources.OPENAI_RESPONSES,",
-            "221895d24706~3": "chat_completion_sources.OPENAI_RESPONSES,",
+            "873fc98a4baa": "chat_completion_sources.OPENAI_RESPONSES,",
             "b2249d0ec57b": "const isKimiK3Request = [chat_completion_sources.CUSTOM, chat_completi",
             "f0442f02d22d": "'log_prompts': Boolean(power_user.console_log_prompts),",
             "900d8028264d": "'include_reasoning': shouldRequestReasoning(settings),",
             "b32d2b5c3b57": "'cacheScope': cacheScope ?? (type === 'quiet' ? 'auxiliary' : 'main'),",
             "c083fe5e72ed": "if (settings.reverse_proxy && REVERSE_PROXY_SUPPORTED_SOURCES.includes",
+            "1b0f65cde07e": "if (settings.chat_completion_source === chat_completion_sources.CLAUDE",
             "f717ee105263": "generate_data.top_k = settings.top_k_openai > 0 ? Number(settings.top_",
-            "c6e3df5c72a3": "if (settings.chat_completion_source === chat_completion_sources.CLAUDE",
-            "f717ee105263~2": "generate_data.top_k = settings.top_k_openai > 0 ? Number(settings.top_",
             "322aa46123a9": "// MiniMax rejects zero temperature.",
             "a171b585dd1e": "generate_data.nanogpt_provider = settings.nanogpt_provider;",
-            "c9ffd8fcf523": "if (settings.chat_completion_source === chat_completion_sources.LINKAP",
+            "1941784479e3": "if (settings.chat_completion_source === chat_completion_sources.LINKAP",
             "db06ef35edbd": "} else if (/gpt-5\\.\\d/.test(model) && !/chat-latest/.test(model)) {",
             "a3d0b4fa8865": "const state = { reasoning: '', reasoning_tokens: 0, images: [], signat",
-            "3ea472900ec6": "if (isGenerationLengthFinish(parsed)) {",
-            "1cfc36e25ab8": "if (data.usage?.completion_tokens_details?.reasoning_tokens) {",
+            "3a1947289374": "if (isGenerationLengthFinish(parsed)) {",
+            "659ae8ed46d9": "if (data.usage?.completion_tokens_details?.reasoning_tokens) {",
             "56eca0ad49d4": "const show_thoughts = overrideShowThoughts ?? shouldRequestReasoning(o",
             "8f47995d7d57": "} else if (chat_completion_source === chat_completion_sources.GEMINI_I",
             "9e027262191a": "case chat_completion_sources.OPENAI_RESPONSES:",
-            "416dd261a9c2": "async countUntrackedAsync(messages, full) {",
+            "c711bdc1ce8a": "async countUntrackedAsync(messages, full) {",
             "cbea7a014d99": "/** @type {string} */",
             "e8ac176fe652": "* @param {string} [name] - Optional completion name to include in the ",
             "3054772ca0d8": "this.runtimeAgentMessages = null;",
@@ -1280,31 +1169,25 @@
             "a9354f6e92ab": "console.log(JSON.stringify(message));",
             "5b6e35d5247f": "migrateNanoGptProviderSettings(settings);",
             "a0b620676771": "{ oldKey: 'deepseek_model', oldValue: /^deepseek-(chat|reasoner|coder|",
-            "456e71e6d909": "export async function getNanoGptServiceTier(settings, modelId) {",
-            "2d1d1efa0e77": "oai_settings.model_sampling_policies = normalizeStoredSamplingPolicies",
-            "a74336df9f28": "if (oai_settings.chat_completion_source === chat_completion_sources.LI",
-            "820bfc268a8b": "const canBypass = ([chat_completion_sources.OPENAI, chat_completion_so",
-            "53cdb3ddf881": "signal,",
-            "dfb925a8c229": "if (!isCurrentCheck()) {",
-            "88ee383528f6": "if (!isCurrentCheck()) {",
+            "39f3ab20330f": "export async function getNanoGptServiceTier(settings, modelId) {",
+            "497db5d346e9": "if (oai_settings.chat_completion_source === chat_completion_sources.LI",
+            "99492bc60e27": "signal,",
             "4e8ae96a70fd": "openai_settings[value] = presetBody;",
-            "d964b50fbc18": "if (!triggerUi) {",
-            "883cfdb1b811": "const value = String($('#openai_logit_bias_preset').find(':selected').",
+            "54ac5b6439c6": "if (!triggerUi) {",
             "72baab7319be": "console.log('Logit bias reordered:', JSON.stringify(preset));",
             "afa3538176e8": "normalizeLogitBiasState().push(entry);",
             "d90513a0d9b4": "const preset = normalizeLogitBiasState();",
-            "9a046c42c7d9": "normalizeLogitBiasState(name);",
+            "2d2c225ce676": "normalizeLogitBiasState(name);",
             "e2b3e9051661": "oai_settings.bias_presets[name] = validEntries.map(normalizeLogitBiasE",
-            "75ed4571c480": "maybeShowPresetConnectionBindingReminder(presetNameBefore, presetName)",
-            "30697a5c783f": "if (changeGeneration !== settingsPresetChangeGeneration) {",
-            "2fa7a426836a": "- * Get the maximum context size for Gemini models based on model iden",
+            "8e05d1baf900": "if (changeGeneration !== settingsPresetChangeGeneration) {",
+            "1de6481c87f1": "- * Get the maximum context size for Gemini models based on model iden",
             "25f4ab423cad": "'glm-5.3-flash': max_1mil,",
             "05c29be22784": "'kimi-k3': max_1mil,",
             "d73f015b6899": "$('#claude_model_id').val(value);",
             "43a4c8eaf3b6": "$('#ai21_model_id').val(value);",
             "c9618b4c7923": "$('#makersuite_model_id').val(value);",
             "4c2ea1bd0359": "$('#cohere_model_id').val(value);",
-            "ac820bd4fd6b": "syncNanoGptProvidersForModel(value, '#nanogpt_allowed_providers');",
+            "1cd9ca7205f6": "syncNanoGptProvidersForModel(value, '#nanogpt_allowed_providers');",
             "4d75cd9cfafb": "if ([chat_completion_sources.AZURE_OPENAI, chat_completion_sources.OPE",
             "1002cd9ebafd": "const maxContext = getMistralMaxContext(oai_settings.mistralai_model, ",
             "7103d9310770": "if (maxContextUnlocked) {",
@@ -1313,13 +1196,11 @@
             "7103d9310770~3": "if (maxContextUnlocked) {",
             "5c61fba2a5b2": "const maxContext = getChutesMaxContext(oai_settings.chutes_model, maxC",
             "8ef60260c810": "const maxContext = getElectronHubMaxContext(oai_settings.electronhub_m",
-            "ac18742b2f43": "applyConfigurableContextLimit();",
-            "470abac6838b": "if (maxContextUnlocked) {",
+            "28e725ca9fe1": "applyConfigurableContextLimit();",
+            "bb28111c9304": "$('#temp_openai').attr('max', oai_max_temp).val(oai_settings.temp_open",
             "7103d9310770~4": "if (maxContextUnlocked) {",
             "3d58ad41907e": "const maxContext = getMoonshotMaxContext(oai_settings.moonshot_model, ",
             "988e4585caac": "const maxContext = getFireworksMaxContext(oai_settings.fireworks_model",
-            "e0a6e2489ba5": "const maxContext = getSiliconflowMaxContext(oai_settings.siliconflow_m",
-            "a145defcbf7c": "if (oai_settings.chat_completion_source == chat_completion_sources.ZAI",
             "53b4d0e624d4": "[chat_completion_sources.GEMINI_INTERACTIONS]: { key: SECRET_KEYS.MAKE",
             "b9aa0eb2b596": "} else if (oai_settings.chat_completion_source == chat_completion_sour",
             "f38e0ef3caef": "export function reconnectOpenAi() {",
@@ -1329,23 +1210,22 @@
             "2ef39b2b2f2e": "case chat_completion_sources.LINKAPI:",
             "bae9cb73160a": "if (!shouldRequestReasoning(settings)) {",
             "59d988a04430": "const isGoogle = [chat_completion_sources.VERTEXAI, chat_completion_so",
-            "4e9b109ba105": "getProxyPresetOption(presetName).remove();",
             "b12d3ca29c30": "if (isContextUnlockConfigurable()) {",
-            "754edf0a089a": "$('#openai_kimi_partial_prefill').on('input', function () {",
-            "2120a09be982": "$('#openrouter_group_models').on('input', function () {",
-            "7699e3a8e516": "$('#electronhub_sort_models').on('input', function () {",
+            "6d905628ae74": "$('#openai_kimi_partial_prefill').on('input', function () {",
+            "4ffb4e271d25": "$('#openrouter_group_models').on('input', function () {",
+            "07f28307d5d7": "$('#electronhub_sort_models').on('input', function () {",
             "5dd47f15d35a": "applyToolCallRecurseLimit($(this).val());",
-            "1a31d9165c93": "$('#openai_auto_append_reasoning_tags').on('input', function () {",
+            "bfb9ddffd193": "$('#openai_auto_append_reasoning_tags').on('input', function () {",
             "17ffb78dbea9": "if (!shouldUseInlineModelSelectPicker()) {",
             "6cd8d87d5a0e": "dropdownParent: getApiSelect2DropdownParent(),",
             "6cd8d87d5a0e~2": "dropdownParent: getApiSelect2DropdownParent(),",
             "6cd8d87d5a0e~3": "dropdownParent: getApiSelect2DropdownParent(),",
             "6cd8d87d5a0e~4": "dropdownParent: getApiSelect2DropdownParent(),",
-            "c7ba36aa969e": "updateBindPresetToConnectionHelp();",
+            "f465880626dc": "updateBindPresetToConnectionHelp();",
             "8737506cff7e": "$('#linkapi_endpoint').on('input', function () {",
             "7dc63084b293": "$('#openrouter_group_models').on('change', onOpenrouterModelSortChange",
             "fa8374d6ef18": "$('#model_linkapi_select').on('change', onModelChange);",
-            "ebd01378c9b8": "$('#custom_endpoint_preset').on('change', onCustomEndpointPresetChange"
+            "eb48956ce83c": "$('#custom_endpoint_preset').on('change', onCustomEndpointPresetChange"
         },
         "public/scripts/personas.js": {
             "fc791f427876": "getCharaFilename,",
@@ -1358,66 +1238,57 @@
             "40c4553dead5": "const avatarId = String(data?.path || name || '');",
             "904eab36fd10": "if (overwriteName) {",
             "ccd57d7b7480": "appendices: [],",
-            "a294e04e1f32": "await uploadUserAvatar(thumbnailAvatar, overwriteName, isOverwrite);",
-            "ccd57d7b7480~2": "appendices: [],",
             "65fa51268825": "const description = String(power_user.persona_description ?? $('#perso",
             "e5d147267a86": "const descriptor = power_user.persona_descriptions?.[user_avatar];",
             "757987eb0e04": "syncPersonaDescriptionFromDescriptor();",
             "10da1d8e7ff9": "- power_user.persona_description = descriptor.description ?? '';",
-            "5b0b203de83f": "appendices: [],",
-            "ccd57d7b7480~3": "appendices: [],",
+            "8473c7f78f93": "appendices: [],",
+            "ccd57d7b7480~2": "appendices: [],",
             "8996476f9d2a": "const appendixMetadata = getLegacyPersonaAppendicesMetadata();",
-            "2a4a7231f65d": "if (avatarId === user_avatar) {",
-            "3cb2e6779473": "const baseDescription = String($('#persona_description').val());",
+            "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
             "757987eb0e04~2": "syncPersonaDescriptionFromDescriptor();",
             "9acaa95850b6": "appendices: getPersonaAppendices(avatarId).map(appendix => ({ ...appen",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
-            "4ce2a5de3142": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
+            "3963d04ba751": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
         },
         "public/scripts/popup.js": {
             "55da50da0226": "* @property {('alert'|'dialog'|'window')?} [tier=null] - SillyBunny: e",
             "882e17280ae5": "const cropper = $(this.cropImage).data('cropper');"
         },
         "public/scripts/power-user.js": {
-            "1cbb55a4e4bf": "const MAX_CONTEXT_UNLOCKED = 2000 * 1000;",
             "c728970bb220": "auto_clear_cache_on_update: true,",
             "3a4a9af484de": "timestamp_model_name: false,",
             "f77bcb7b6fea": "allow_card_scripts: false,",
-            "95049a48fcf3": "let tokenizationCacheRefreshId = 0;",
-            "1c1ebc0fa6db": "if (!isValidChatDisplayValue(power_user.chat_display)) {",
-            "0e5cdd968fad": "function parseColorChannels(value) {",
-            "4107c9011ae2": "function applyLineSpacing(type) {",
+            "24261e4de031": "let tokenizationCacheRefreshId = 0;",
+            "19bd5cf15e86": "if (!isValidChatDisplayValue(power_user.chat_display)) {",
+            "57c0b966a505": "function parseColorChannels(value) {",
+            "c47e2ab6a45a": "function applyLineSpacing(type) {",
             "68903ec1b34f": "const hasAccentProfileSeedVersion = settings.power_user !== undefined ",
-            "38953855c307": "if (!isValidChatDisplayValue(power_user.chat_display)) {",
-            "027579a6cad1": "power_user.chat_width = 100;",
-            "5aae1139a369": "if (power_user.vertical_chat_layout !== undefined) {",
+            "3781a6185ccf": "if (power_user.vertical_chat_layout !== undefined) {",
             "4d899f4e20c7": "$('#messageModelNameEnabled').prop('checked', power_user.timestamp_mod",
-            "e4cccc297a8f": "const chatDisplaySelect = $('#chat_display');",
-            "1e6638dc8f98": "$('#ooc_context_depth').val(power_user.ooc_context_depth);",
-            "a14c51c7e59a": "$('#ios_webkit_conservative_streaming').prop('checked', power_user.ios",
-            "8b03c01b1ac8": "const compiledTemplate = getCompiledStoryStringTemplate(storyString);",
+            "cf87c34843b0": "const chatDisplaySelect = $('#chat_display');",
+            "09411ed388f7": "$('#ooc_context_depth').val(power_user.ooc_context_depth);",
             "2df828e9defe": "* @param {{ sort_field?: string, sort_order?: string, sort_rule?: stri",
             "47c5d259e54b": "return sortFunc(a.item, b.item, sortSettings);",
             "299c431cef8c": "theme = getThemeSaveObject(name);",
             "d21a1fdbe911": "- 'WorldInfo',",
             "e3ceb8f3e568": "await saveChatConditional({ allowShrink: true });",
             "0d172c7802df": "jQuery(async () => {",
-            "26bda63ee8df": "const selectedValue = $(this).find(':selected').val() ?? this.value;",
-            "c71ea1420076": "$('#ooc_context_depth').on('input', function () {",
-            "3a1439b2ac80": "$('input[name=\"line_spacing\"]').on('input', async function (e, data) {",
-            "5b5402bf7b3b": "for (const property of THEME_EFFECT_PROPERTIES.filter(property => prop",
+            "38f461287b23": "const selectedValue = $(this).find(':selected').val() ?? this.value;",
+            "0ed5222c2c0b": "$('#ooc_context_depth').on('input', function () {",
+            "347107372973": "$('input[name=\"line_spacing\"]').on('input', async function (e, data) {",
+            "42c61263f668": "for (const property of THEME_EFFECT_PROPERTIES.filter(property => prop",
             "891005fa1cfe": "resetTokenizationCachesForSettingsChange();",
             "891005fa1cfe~2": "resetTokenizationCachesForSettingsChange();",
-            "4a0365956d5f": "$('#messageModelNameEnabled').on('input', function () {",
-            "e309fb873a12": "setCharacterEditorSpoilerFree($(this).prop('checked'));",
-            "b2cf0ebf1b92": "$('#allow_card_scripts').on('input', function () {",
-            "a3191fd16367": "const { SlashCommandParser } = await import('./slash-commands/SlashCom",
+            "4baf19afdf18": "$('#messageModelNameEnabled').on('input', function () {",
+            "b1aec60ae1ad": "setCharacterEditorSpoilerFree($(this).prop('checked'));",
+            "7755947a0078": "$('#allow_card_scripts').on('input', function () {",
+            "0ffd0fc3cada": "const { SlashCommandParser } = await import('./slash-commands/SlashCom",
             "1d291a04e2ca": "$('.start-reply-with-input').val(power_user.user_prompt_bias);"
         },
         "public/scripts/preset-manager.js": {
-            "e5f1fd0b65d3": "getTextCompletionPresetSettings,",
-            "404fe4729464": "await presetManager.selectPreset(preset);",
+            "8ddff36d3539": "await presetManager.selectPreset(preset);",
             "1d291a04e2ca": "$('.start-reply-with-input').val(power_user.user_prompt_bias);",
             "25c7017d0a9a": "const option = $(this.select).find('option').filter(function () {",
             "b23af13e6904": "this.snapshotTextFields();",
@@ -1426,31 +1297,30 @@
             "b87f16045560": "return getTextCompletionPresetSettings();",
             "a3b3d1638143": "'openrouter_service_tier',",
             "3c75d48daf29": "this._triggerPresetSelectChange(newValue);",
-            "6de5c345393b": "* Restores all bundled default presets for this API.",
+            "4b0d451be2fc": "* Restores all bundled default presets for this API.",
             "39e1c806a598": "registerPresetDirtySnapshots();"
         },
         "public/scripts/reasoning.js": {
-            "56b56067c649": "const AUTO_APPEND_REASONING_TAGS = ['think', 'thinking', 'thought'];",
-            "2b121ba44e3e": "* Persists the collapsed state of a reasoning block for a message.",
+            "41b5a389c101": "const AUTO_APPEND_REASONING_TAGS = ['think', 'thinking', 'thought'];",
+            "ea02a23681d8": "* Persists the collapsed state of a reasoning block for a message.",
             "4e19fce96dc6": "if (!ignoreShowThoughts && !oai_settings.show_thoughts && !oai_setting",
             "e0f404729e3a": "case chat_completion_sources.GEMINI_INTERACTIONS:",
             "46c6d6bebb03": "const isGemini = source === chat_completion_sources.MAKERSUITE || sour",
             "610d6ddacc9d": "// Direct Gemini format: Extract from responseContent.parts or candida",
-            "1acc0681b42e": "this.#lastRawReasoningInput = null;",
+            "2119c093fe74": "this.#lastRawReasoningInput = null;",
             "606550fc9c60": "this.#isParsingReasoning = false;",
-            "cf23f409a3c8": "const templates = getReasoningParseTemplates();",
-            "3a7c3421f820": "if (!this.#isParsingReasoning) {",
+            "4b3cc997edc4": "const templates = getReasoningParseTemplates();",
             "06525240bc92": "if (isTrueBoolean(String(args.collapse))) {",
             "365fcf00b56d": "const details = getReasoningDetailsElements(value?.toString?.() ?? val",
             "65a64140a66c": "const details = getReasoningDetailsElements(value?.toString?.() ?? val",
             "3187c91fe5c1": "persistReasoningCollapsedFromDetails(this, { save: false });",
-            "cd1f0dfe103c": "setTimeout(() => persistReasoningCollapsedFromDetails(details), 0);",
-            "44cc5a47bb54": "function parseReasoningFromStringWithFallbacks(str, options = {}) {",
+            "ad9cd870c0d5": "setTimeout(() => persistReasoningCollapsedFromDetails(details), 0);",
+            "81c7dadf6a91": "function parseReasoningFromStringWithFallbacks(str, options = {}) {",
             "c59391d5a76c": "if (!isReasoningAutoParseEnabled()) {",
             "8abc050e0b22": "const parsedReasoning = parseReasoningFromStringWithFallbacks(swipes[i",
             "bf7a3ad000a6": "const eventHandler = async (/** @type {string} */ type, /** @type {num",
             "2c9942213167": "const parsedReasoning = parseReasoningFromStringWithFallbacks(prefix +",
-            "734b01e4b966": "if (parsedReasoning.reasoning) {",
+            "e1b838729bb9": "if (parsedReasoning.reasoning) {",
             "c59391d5a76c~2": "if (!isReasoningAutoParseEnabled()) {"
         },
         "public/scripts/request-compression.js": {
@@ -1461,18 +1331,17 @@
             "df7c8d21f1c3": "toggleSamplerManualPriority(isActive, '', true);",
             "a30238a07dcb": "if (main_api === 'textgenerationwebui') setApiSamplersState(samplerNam",
             "2eaed09cb23f": "selectedSamplers = await loadStoredSelectedSamplers(textGenObjectStore",
-            "8b9cb8851396": "if (!selectedSamplersStorageReady) {",
+            "06512641b594": "if (!selectedSamplersStorageReady) {",
             "2e36c01d0ffe": "const saved = await saveApiSelectedSamplers();",
             "6c4658d37a7d": "* @param {boolean} explicitSave Whether this write comes from a user/A",
-            "e0489e38d45d": "* Returns a copy of the sampler visibility state for the active/select",
+            "e7c916c19acb": "* Returns a copy of the sampler visibility state for the active/select",
             "aa71b2608877": "* @param {boolean} explicitSave Whether this write comes from a user/A"
         },
         "public/scripts/secrets.js": {
             "e0a449d80458": "LINKAPI: 'api_key_linkapi',",
             "19ebf68670a4": "[SECRET_KEYS.LINKAPI]: 'LinkAPI',",
             "c0c1f54f9226": "[SECRET_KEYS.COMFY_RUNPOD]: '#api_key_comfy_runpod',",
-            "4ffb72fb1cf0": "* @param {string} codeVerifier Code verifier to transform",
-            "5eb94258d758": "- $(document).on('click', '.openrouter_view_credits', async function ("
+            "ef493e3b435c": "- $(document).on('click', '.openrouter_view_credits', async function ("
         },
         "public/scripts/server-history.js": {
             "e833d03ddb2b": "if (inputElement.autocomplete('instance')) return;"
@@ -1482,7 +1351,7 @@
             "d3d8481005f5": "autoLabelCurrentChat,",
             "bf1f42562133": "showNewerMessages,",
             "0eb39e8059f8": "const result = await renameChat(currentChatName, chatName.toString());",
-            "dfc1bbf827df": "name: 'autonamechat',",
+            "facf8bf1f265": "name: 'autonamechat',",
             "22555784d09d": "helpString: t`Renders a specified number of messages into the chat win",
             "898c9fc6abc4": "const renderedMessageIds = Array.from(document.querySelectorAll('#chat",
             "f53dc611a3d4": "notifyScriptInjectsChanged();",
@@ -1491,24 +1360,22 @@
             "b3a08308926f": "const reviveFilterClosure = () => {",
             "8a15f0aecf77": "};",
             "0a5a2a7f3516": "return new Promise((resolve) => {",
-            "7a9243666472": "const buttonRow = createButtonRow({",
+            "b99742171d60": "const buttonRow = createButtonRow({",
             "262eb5b3a0f6": "const getFirstMatch = () => {",
             "9c667d5e8edf": "};",
             "8a15f0aecf77~2": "};",
-            "22184f9892cd": "await refreshCharacterAvatar(avatarKey);",
+            "a7f4e70e3e53": "await refreshCharacterAvatar(avatarKey);",
             "f47d4e0dce97": "await refreshCharacterAvatar(character.avatar);",
-            "38c632513cd7": "const outerPromise = (async () => {",
-            "c579fcc4592c": "function setEchoModeCallback() {",
-            "1c74b95bbdb1": "result[0].item.select();",
-            "a7eb43f6954e": "* @returns {{control: HTMLSelectElement|HTMLInputElement, options: HTM",
+            "5ac20adba422": "const outerPromise = (async () => {",
+            "e4ead1d8600d": "function setEchoModeCallback() {",
             "1e01c0d220cd": "{ id: 'openai_model_id', api: 'openai', type: chat_completion_sources.",
             "1c330a6e6827": "const modelSelectEntry = modelSelectMap.find(x => x.api == main_api &&"
         },
         "public/scripts/slash-commands/SlashCommand.js": {
-            "f788a4d78d42": "function t(strings, ...values) {"
+            "fd0f0c4dabb8": "function t(strings, ...values) {"
         },
         "public/scripts/slash-commands/SlashCommandArgument.js": {
-            "605153de7c65": "function getDefaultBooleanEnumList() {",
+            "b8d8e2254b2d": "function getDefaultBooleanEnumList() {",
             "201dc13af9c1": "if (!this.enumList.length && this.typeList.length === 1 && this.typeLi"
         },
         "public/scripts/slash-commands/SlashCommandBrowser.js": {
@@ -1528,9 +1395,9 @@
             "4d98c57626b7": "- import { power_user } from '../power-user.js';",
             "4c9065f3ddab": "import { getSlashCommandParserSettings } from './SlashCommandParserCon",
             "9521a4e5d0b7": "enumList: getBooleanEnumList('onOff'),",
-            "3aa17a52e867": "const {",
+            "75921fb665a4": "const {",
             "edaeefb7fcc4": "const parserSettings = getParserSettings();",
-            "92b2a756112c": "name: extractMacroIdentifier(macroContent),"
+            "59b914b85880": "name: extractMacroIdentifier(macroContent),"
         },
         "public/scripts/slash-commands/SlashCommandScope.js": {
             "f8e9ab0628f9": "import { convertValueType, readVariableValue } from './SlashCommandRun",
@@ -1539,8 +1406,7 @@
         "public/scripts/sse-stream.js": {
             "73d42965ba7d": "import { isSmoothStreamingEffectivelyEnabled } from './mobile-streamin",
             "2ff560c26df6": "const parts = json.candidates[i].content.parts;",
-            "4bdfe082fc7a": "yield* emit(json.content, undefined, str => ({ ...json, content: str }",
-            "a4ce36dea654": "const choice = json.choices[0];"
+            "4bdfe082fc7a": "yield* emit(json.content, undefined, str => ({ ...json, content: str }"
         },
         "public/scripts/st-context.js": {
             "fa85b817a586": "closeCurrentChat,",
@@ -1554,12 +1420,12 @@
             "a0b4cfe5e5ad": "get vectors() {",
             "93a4e9eb083f": "promptManager,",
             "dd3e40971b69~2": "updateMessageMetaBadges,",
-            "45882bc02f30": "setExtensionContextGetter(getContext);"
+            "fefe3643c0bf": "setExtensionContextGetter(getContext);"
         },
         "public/scripts/streaming-display.js": {
             "4e7868a99afa": "/** @type {string | null} */",
             "7f4ed1d4fa81": "this.#pendingReasoning = text;",
-            "658be6c69778": "this.#pendingContent = text;",
+            "521bcb29d293": "this.#pendingContent = text;",
             "f6d06a7e6639": "this.#cancelScheduledFlush();",
             "f6d06a7e6639~2": "this.#cancelScheduledFlush();",
             "f1f4e6942be6": "this.#cancelScheduledFlush();",
@@ -1571,7 +1437,6 @@
             "db5bef69eed7": "swipeIdInput.focus({ preventScroll: true });"
         },
         "public/scripts/system-messages.js": {
-            "753e9fc9768f": "hydratedSystemMessageTypes.clear();",
             "0e12da129e42": "mes: '',",
             "9d8b9de9ad8a": "mes: '',",
             "6f7bde70988e": "mes: '',",
@@ -1580,7 +1445,7 @@
         },
         "public/scripts/tags.js": {
             "f26e30fb4023": "return mainListFilterStoragePrefix;",
-            "6351c423b4cf": "* Sets the account-storage prefix used by the shared main character-li",
+            "b42f4c5b8f62": "* Sets the account-storage prefix used by the shared main character-li",
             "6748b9b68ff4": "* @property {boolean} [animateAdded=false] - Animate chips added throu",
             "6034e8ea85c9": "if (animateAdded && animateAddedIds.includes(tag.id) && ['tagList', 'g",
             "65e452f29b83": "const tagFilterData = replace",
@@ -1590,7 +1455,6 @@
             "8dd1cf4c35d0": "const characterTagIds = new Set(Object.values(tag_map).flat());",
             "856d45bb376c": "showTagListButton.toggleClass('selected', shouldShowTags).attr('aria-p",
             "d9750a8aadc9": "const currentTagIds = $('#tagList').find('.tag:not([data-sb-removing])",
-            "acf4c35a36b4": "- printTagFilters(tag_filter_type.group_candidates_list);",
             "3629ad899cb1": "const tagElementNode = tagElement[0];",
             "7e8a47479309": "const isSelected = $(this).hasClass('selected');",
             "0e884b4b347e": "- const isSelected = $(this).hasClass('selected');",
@@ -1611,18 +1475,18 @@
             "83202d9ba47e": "<h3 id=\"global_styles_preference_prompt\" data-i18n=\"Choose how to appl"
         },
         "public/scripts/templates/migrateInstructPrompt.html": {
-            "b5ab4883a0a1": "- <div class=\"justifyLeft marginTop5\">"
+            "86ee6c94ef93": "- <div class=\"justifyLeft marginTop5\">"
         },
         "public/scripts/templates/welcome.html": {
-            "52f79794bfc6": "<div class=\"welcomeGuidePanel\">"
+            "9970ac1cb290": "<div class=\"welcomeGuidePanel\">"
         },
         "public/scripts/templates/welcomePrompt.html": {
             "e16c147005cf": "<!-- Welcome prompt intentionally removed in the SillyBunny shell rede"
         },
         "public/scripts/textgen-models.js": {
             "04244c804af4": "- import { DOMPurify } from '../lib.js';",
-            "ae737b337636": "body: JSON.stringify({ model: modelId, include_service_tiers: true }),",
-            "edc64ad60f57": "let nanoGptProvidersRequest = 0;",
+            "0da20045a0f6": "body: JSON.stringify({ model: modelId, include_service_tiers: true }),",
+            "9eb3113e703a": "let nanoGptProvidersRequest = 0;",
             "a65401cf98d1": "const ignored = new Set($('#nanogpt_ignored_providers option:selected'",
             "81ccda68a3b1": "...select2Defaults,",
             "06a1c6ecc007": "...select2Defaults,",
@@ -1638,8 +1502,8 @@
         "public/scripts/textgen-settings.js": {
             "b1d6ad11ae8d": "saveSettings,",
             "24b8e739768b": "openrouter_service_tier: '',",
-            "f4db10b94e3d": "await applyPresetSamplerVisibility(preset);",
-            "2fededeb640c": "try {",
+            "666fd3f0a42a": "await applyPresetSamplerVisibility(preset);",
+            "84f55153e368": "try {",
             "0eb672064bb9": "export async function getStatusTextgen() {",
             "2a7154bb6a37": "if (typeof chat_template === 'string' && (wantsContextDerivation || wa",
             "bf63b06839c4": "}",
@@ -1647,7 +1511,7 @@
             "e1618ab7e416": "initSamplerOrderLock('#llamacpp_samplers_sortable');",
             "3934b0022777": "initSamplerOrderLock('#sampler_priority_container');",
             "4fb60151acf8": "initSamplerOrderLock('#sampler_priority_container_aphrodite');",
-            "fc40ba30bd72": "textgenerationwebui_settings.openrouter_providers = Array.from(this.se",
+            "55af6fd1c5e2": "textgenerationwebui_settings.openrouter_providers = Array.from(this.se",
             "68f715702dd7": "$('#textgenerationwebui_api-settings [data-tg-samplers], #textgenerati",
             "71bed5d3ec55": "$('#textgenerationwebui_api-settings [data-tg-samplers], #textgenerati",
             "b32ca6c85479": "const response = await fetchResumable('/api/backends/text-completions/",
@@ -1656,10 +1520,9 @@
             "723178623241": "- 'cache_prompt': true,"
         },
         "public/scripts/tokenizers.js": {
-            "abdb91348351": "if (tokenizerType === tokenizers.API_CURRENT) {",
             "c2162c7238ab": "if (oai_settings.electronhub_model.includes('gpt-4o') || oai_settings.",
             "8186c4335c9b": "if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMIN",
-            "af7532b58f15": "if (oai_settings.chat_completion_source == chat_completion_sources.LIN",
+            "28db688cc394": "if (oai_settings.chat_completion_source == chat_completion_sources.LIN",
             "584df2284db3": "error: function () {",
             "584df2284db3~2": "error: function () {",
             "584df2284db3~3": "error: function () {"
@@ -1681,23 +1544,21 @@
             "02d74cb5ad00": "if (this.#state[MIGRATED_MARKER] !== CURRENT_MIGRATION_VERSION) {"
         },
         "public/scripts/util/stream-fadein.js": {
-            "44cdaef1c4e4": "* Collects segmentable text nodes under `root`, excluding `pre`/`code`",
-            "8668c47b2f8e": "const doc = htmlElement.ownerDocument ?? document;"
+            "dfb53cf198c3": "* Collects segmentable text nodes under `root`, excluding `pre`/`code`"
         },
         "public/scripts/utils.js": {
             "00119df4c49f": "textArea.focus({ preventScroll: true });",
             "f31b8952d062": "- }",
-            "56fc4f563d7e": "input.onchange = async (event) => {",
-            "fad59a49adf4": "* Resolves avatar data from supported slash-command input formats.",
-            "1b09655a96a8": "url = `/characters/${trimmed}`;",
+            "ce164c638cb0": "input.onchange = async (event) => {",
+            "976c5bd911f4": "* Resolves avatar data from supported slash-command input formats.",
             "b8db03617955": "- // Unknown format",
-            "ccae82eca418": "const sourceType = dataUrl.match(/^data:(image\\/[^;]+);/i)?.[1]?.toLow",
+            "f1c2f8457dae": "const sourceType = dataUrl.match(/^data:(image\\/[^;]+);/i)?.[1]?.toLow",
             "052dd4e013df": "if (!preserveAlpha) {",
-            "8e7a4e486d24": "if (!obj || typeof obj !== 'object') {",
-            "e82892d14cda": "if (!currentObject || typeof currentObject !== 'object') {",
+            "32c828cb6e45": "if (!obj || typeof obj !== 'object') {",
+            "56932af88933": "if (!currentObject || typeof currentObject !== 'object') {",
             "08aa5d76336a": "// Finish an earlier hide before its callback can clear the new conten",
-            "3f6a50513d1a": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis",
-            "cb77262089ed": "const responseText = await request.text().catch(() => '');"
+            "3db1909562e8": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis",
+            "c999db2d7c91": "const responseText = await request.text().catch(() => '');"
         },
         "public/scripts/variables.js": {
             "23b284e004a2": "import { booleanOperandToString, isNumericOperand, isNumericZero, read",
@@ -1708,20 +1569,19 @@
         },
         "public/scripts/welcome-screen.js": {
             "ca94aa96211d": "- addOneMessage,",
-            "2b2614229509": "* @typedef {Pick<RecentChat, 'group' | 'avatar' | 'file_name' | 'is_co",
-            "2a398c707ba7": "is_conversation: recentChat.is_conversation,",
-            "fa0c52358295": "* Removes a deleted chat from pinned storage.",
+            "44baecddfbdd": "* @typedef {Pick<RecentChat, 'group' | 'avatar' | 'file_name' | 'is_co",
+            "d836e58b1bda": "is_conversation: recentChat.is_conversation,",
             "b8bc4bff71ad": "...pinState[oldKey],",
-            "0d231b7bc9a4": "button.setAttribute('title', button.classList.contains('rotated') ? hi",
+            "86b8ffde3eaa": "button.setAttribute('title', button.classList.contains('rotated') ? hi",
             "82dea5b6b7ad": "const { recentChat } = resolveRecentChatTarget(chatItem, chats);",
-            "aaa03ede5aba": "* @param {import('./sillybunny-home/recent-chat.js').RecentChatTarget}",
+            "cfd86f22a243": "* @param {import('./sillybunny-home/recent-chat.js').RecentChatTarget}",
             "75e1fa122326": "const selected = await openGroupById(groupId);",
             "2fbdcd30817a": "- await updateRemoteChatName(characterId, newName);",
-            "bbbb7cb986f5": "for (const assistant of WELCOME_BUNDLED_ASSISTANTS) {"
+            "0820313d30cf": "for (const assistant of WELCOME_BUNDLED_ASSISTANTS) {"
         },
         "public/scripts/world-info.js": {
             "bf4401ae7bbe": "import { Fuse, lodash } from '../lib.js';",
-            "bb6002275a49": "- if (depth <= this.#startDepth) {",
+            "0b3866d494be": "- if (depth <= this.#startDepth) {",
             "bf63b06839c4": "}",
             "bb14d2b75f9c": "this.#haystackCache.set(cacheKey, result);",
             "d6cc71e2e4b2": "const regex = WorldInfoBuffer.#getWholeWordRegex(transformedString);",
@@ -1732,19 +1592,17 @@
             "8650e18dffa4": "const normalizedKeys = entry.keysecondary.map(key => normalizeWorldInf",
             "8058557e0a55": "const { start, end } = getTimedEffectWindow(this.#chat.length, Number(",
             "555cbc488b3d": "const currentIndex = Number.parseInt(String($('#world_editor_select').",
-            "45eef68f9caf": "syncWIOriginalDataKeys(data, entry.uid);",
+            "30f273001a69": "syncWIOriginalDataKeys(data, entry.uid);",
             "39aa6faa3483": "if (field === 'key' || field === 'keysecondary') {",
             "63cc20c8a393": "} else {",
-            "3c0bd038d189": "function updateEntryHeaderBadges(template, entry) {",
-            "7cdc93855728": "const filteredEntryCount = getDataArray().length;",
+            "7be59fe89b5c": "function updateEntryHeaderBadges(template, entry) {",
+            "0e1692e4fff4": "const filteredEntryCount = getDataArray().length;",
             "efbc843fd3c0": "if (requestedUid !== null && !worldInfoEditorAdapter) {",
             "56b3554e71fb": "$('#world_popup_new').off('click').on('click', async () => {",
-            "895faeec98a6": "const warning = t`Some entries will be clamped to Order 0, causing col",
             "7e224b499194": "setWIOriginalDataValue(data, entry.uid, 'insertion_order', entry.order",
             "23f5483779ec": "const targetName = await getCanonicalWorldInfoName(finalName);",
             "362575065e1b": "if (!worldInfoEditorAdapter) worldEntriesList.sortable({",
-            "e31b6f5314ec": "await worldInfoEditorAdapter?.render({ name, data, navigation, flashOn",
-            "fc9b7caf5436": "'selectiveLogic': 'extensions.selectiveLogic',",
+            "507d06fded97": "await worldInfoEditorAdapter?.render({ name, data, navigation, flashOn",
             "1db22b45cfa7": "'caseSensitive': 'case_sensitive',",
             "4df0a511c624": "'outletName': 'extensions.outlet_name',",
             "dddae53ed309": "const originalIndex = getWIOriginalDataIndex(data, uid);",
@@ -1766,7 +1624,7 @@
             "b24fc12152f9": "headerTemplate.find('input[name=\"depth\"]').css({ width: '100%', maxWid",
             "ea1f1e254ccc": "headerTemplate.find(`select[name=\"position\"] option[value=\"${entry.pos",
             "ceb634dc56e4": "entryKillSwitch: headerTemplate.find('[name=\"entryKillSwitch\"]'),",
-            "3b89201307e4": "const finishRender = trackWorldInfoEntryRender(data, entry.uid);",
+            "b64cb7772c21": "const finishRender = trackWorldInfoEntryRender(data, entry.uid);",
             "b6014cd9983f": "probabilityContainer: headerTemplate.find('.probabilityContainer'),",
             "445ad68be827": "const commentContainer = editTemplate.find('.commentContainer');",
             "28e7993070bb": "setWIOriginalDataValue(data, uid, 'extensions.selectiveLogic', data.en",
@@ -1781,22 +1639,18 @@
             "9a002b653f8f": "if (power_user.persona_description_lorebook === oldName) {",
             "b19f22fd16a1": "const releaseSaveBlock = blockWorldInfoSaves(worldInfoName);",
             "a1deb9bca9c3": "saveTarget = null;",
-            "1b1425c3c103": "} finally {",
-            "adb04c82c8be": "const snapshot = worldInfoDataSnapshots.get(data);",
+            "6be4b3a4fa4c": "} finally {",
             "ff0ccf880458": "const sanitizedWorldName = await getCanonicalWorldInfoName(worldName);",
             "f935e3e84192": "const fileName = getCharaFilename(characterId);",
             "2763f61f1307": "getCharacterLore(scanTarget),",
             "1d95b96540f5": "let newContent = '';",
             "0fcda770c270": "let allActivatedEntries = new Set();",
-            "5bcb7b7b9212": "const availableRecursionDelayLevels = world_info_recursive ? [...new S",
             "fcf32ba727ea": "const log = (...args) => {",
             "5c7d4dbf50da": "const tagKey = getTagKeyForEntity(scanTarget ? scanTarget.characterId ",
-            "e29d5745149a": "const normalizedKey = normalizeWorldInfoKey(key, substitute);",
-            "7fd9d5fa7181": "const normalizedSecondaryKeys = Array.isArray(entry.keysecondary)",
+            "144c7310800c": "const normalizedKey = normalizeWorldInfoKey(key, substitute);",
             "aab12fe63bda": "const matchSecondaryKeys = () => {",
             "8a15f0aecf77": "};",
-            "a1b5d8a6c1a0": "const verifyProbability = () => {",
-            "e298d0b9d7de": "entry.content = preSubstitutedContent.has(entry) ? preSubstitutedConte",
+            "4171353bb0c3": "const verifyProbability = () => {",
             "809af96ddd1a": "} else if (preCountedTokens.has(entry)) {",
             "d248c6f5556c": "const logNextState = (...args) => {",
             "0b19992db09e": "buffer.getDepth() >= world_info_min_activations_depth_max",
@@ -1814,25 +1668,23 @@
             "9648e1d28ab8": "caseSensitive: entry.case_sensitive ?? entry.extensions?.case_sensitiv",
             "943a9c5d7d7d": "agentBlacklisted: entry.extensions?.agent_blacklisted ?? entry.agentBl",
             "c8bb86a92952": "const sourceOriginalIndex = getWIOriginalDataIndex(sourceData, entryUi",
-            "f36edfa45d33": "targetMutation = captureWorldInfoMutation(targetData, [newUid]);",
+            "a56ded8fc96b": "targetMutation = captureWorldInfoMutation(targetData, [newUid]);",
             "fb2415056d29": "if (!sourceCommitted) sourceMutation?.rollback();",
-            "001c6c974e77": "worldInfoListViewFilter = getWorldInfoListViewFilter();",
-            "1f412abab86e": "$('#world_batch_import_embedded').on('click', importEmbeddedWorldInfoB",
+            "6b7ba3cc741c": "worldInfoListViewFilter = getWorldInfoListViewFilter();",
+            "354ea356b1d4": "$('#world_batch_import_embedded').on('click', importEmbeddedWorldInfoB",
             "3d93eea4c1ee": "showWorldEditor(worldName, { isCurrent });",
             "1bb52f0e12c0": "saveSettings();",
-            "eeb274a877e7": "$('.world_info_view_filter').on('click', function () {"
+            "ccb36c51c07b": "$('.world_info_view_filter').on('click', function () {"
         },
         "public/style.css": {
             "d62196c263ed": "--okGreen70a: rgba(239, 166, 106, 0.7);",
-            "5b82b055f492": "- background-color: var(--grey7070a);",
-            "5b82b055f492~2": "- background-color: var(--grey7070a);",
+            "f1b72dd603ee": "- background-color: var(--grey7070a);",
             "917e52d8ac45": "- -webkit-animation-duration: var(--animation-duration, 3s) !important",
             "fd1643704e22": "padding: 5px 5px 5px 14px;",
-            "f1830d4cf80b": "/* Keep chat disclosures aligned with the shell's short, low-distance ",
+            "0294df546eaa": "/* Keep chat disclosures aligned with the shell's short, low-distance ",
             "7ddacd3252b7": "-webkit-user-select: none;",
             "650352b8e1d5": "color: var(--reasoning-em-color);",
-            "5854b10294de": "color: var(--SmartThemeQuoteColor);",
-            "2e3bda4a1516": "color: var(--SmartThemeUnderlineColor);",
+            "e5b843f6efca": "color: var(--SmartThemeQuoteColor);",
             "ea0550364e85": "- /* word-wrap: break-word; */",
             "e8cd3879c230": "- /* background-color: #eeeeee; */",
             "c4cd6cad5ba8": "background: linear-gradient(90deg, transparent, var(--color-border, va",
@@ -1840,80 +1692,74 @@
             "e2b451ce95b7": "- /* max-width: 50vw; */",
             "64be7a7e05c5": "- /*     width: 20px !important;",
             "27b373482c33": "- cursor: -moz-grabbing;",
-            "99c6b30ed475": "margin: 0 auto;",
+            "9a2fcdee20bd": "margin: 0 auto;",
             "5cd786847841": "flex-wrap: nowrap;",
             "d0f7b7dd2836": "flex: 0 0 var(--bottomFormBlockSize);",
-            "71d7a338377c": "background-color: var(--color-primary, var(--sb-accent, var(--SmartThe",
-            "b7e583409f42": "#send_form.sb-generating-controls #send_but,",
+            "45440357fa6a": "background-color: var(--color-primary, var(--sb-accent, var(--SmartThe",
+            "c2a44e41f972": "#send_form.sb-generating-controls #send_but,",
             "73eb38dd3984": "- margin-left: 10px;",
-            "76d09aebf12b": "padding: 5px;",
             "d077c4296eae": "- -webkit-animation: slide calc(var(--slide-mes-x-duration, var(--anim",
-            "1f3156b8dab9": "- .swipe_picker_header {",
-            "57f9cefd3ddb": "- #HotSwapWrapper {",
-            "dc921a7743c3": "background-color: var(--color-surface, var(--black30a));",
+            "9cd1cbd2d8e4": "- .swipe_picker_header {",
+            "907956a420eb": "- #HotSwapWrapper {",
+            "9f7ef3178a62": "background-color: var(--color-surface, var(--black30a));",
             "1694e2b51479": "-webkit-backdrop-filter: var(--SmartThemeBackdropFilter);",
-            "8aba65fad300": ".text_pole::placeholder,",
-            "600b6621e1ff": "flex: 0 0 auto;",
-            "7419b820e431": "background-color: var(--color-surface, var(--black30a));",
+            "2a54862fee91": ".text_pole::placeholder,",
+            "387cb9dd5754": "flex: 0 0 auto;",
             "7ba0885b2cd6": "justify-self: center;",
             "67d131bb83c1": "min-width: calc(var(--mainFontSize) * 1.7);",
-            "4c12119f1bfd": ".floating_panel_close:hover,",
-            "79c573f78529": "- .dragClose:hover {",
+            "ec3d2f2be251": ".floating_panel_close:hover,",
             "9b6aec0491cd": "- -moz-appearance: none;",
             "cebe5d272927": "- filter: brightness(75%) grayscale(1);",
             "8c656d0e111c": "padding: 8px 10px;",
             "0afbf8fa0d9f": "background-color: var(--color-surface-hover, color-mix(in srgb, var(--",
             "4ec011d86c17": "- border-radius: 5px;",
             "f7888d639b5e": "- /*     margin-left: 4px;",
-            "ff21682c217f": "- #avatar_controls {",
-            "6015661c8f2a": "- #result_info {",
+            "cf135aa7f19b": "- #avatar_controls {",
+            "88303985b008": "- #result_info {",
             "4ffd387a6cd9": "box-shadow: 0 18px 80px rgba(2, 8, 5, 0.35);",
-            "144e83e2456e": "background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, t",
-            "a4f3b85226d2": "backdrop-filter: var(--SmartThemeBackdropFilter2x);",
+            "ad2e3e9a2878": "background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, t",
             "d423053b20fe": "padding: 5px 5px 5px 30px;",
             "7ddacd3252b7~2": "-webkit-user-select: none;",
-            "a54efe83f39b": "@media screen and (min-width: 769px) and (max-width: 1280px) and (poin",
+            "9dc7f80b5e61": "@media screen and (min-width: 769px) and (max-width: 1280px) and (poin",
             "e6ca524f8205": "margin: 7px 0 0 !important;",
             "ab7a8b9173e7": "- /*box-shadow: 0 0 5px 0 black;",
             "01f6c1837564": "display: inline-flex;",
             "1aca77703383": ".notes-link {",
-            "82af001f50c3": "- #chartokenwarning a {",
-            "cb386c8ed57f": ".card-script-sandbox-frame {",
-            "2da428d78920": "/* Backwards fill only: a held transform would leave stacking contexts",
-            "8ea55cc665ae": ".message_screenshot_popup .popup-content {",
+            "b40a0d2011a6": "- #chartokenwarning a {",
+            "3ccd1fb431a1": ".card-script-sandbox-frame {",
+            "5eac919b91f8": "/* Backwards fill only: a held transform would leave stacking contexts",
+            "745c5cd94328": ".message_screenshot_popup .popup-content {",
             "bc8ca8070815": "- #send_but,",
             "7434b0323231": "column-gap: 10px;",
-            "2987e4303da0": "- #shadow_character_popup {",
+            "227d2d88594d": "- #shadow_character_popup {",
             "6e170669d940": "margin: auto;",
-            "05ab8af12187": "#select_chat_popup [name=\"selectChatPopupHeader\"] {",
-            "c44e71e5c557": "- .swipe_picker_block .select_chat_actions {",
-            "0d8a12a84047": "@media screen and (max-width: 700px) {",
+            "5ffd17e718aa": "#select_chat_popup [name=\"selectChatPopupHeader\"] {",
+            "3c7fbdea601e": "- .swipe_picker_block .select_chat_actions {",
+            "9c16d1f63f50": "@media screen and (max-width: 700px) {",
             "36040b148624": "- -webkit-animation: none;",
             "85aaa708a52b": "body .ui-widget-content:not(.ui-autocomplete) li {",
             "1b6d1a0251d5": "body .ui-widget-content:not(.ui-autocomplete) li:hover {",
             "b8237b333baf": "- color: orange;",
             "c4cf624d6669": "-webkit-backdrop-filter: var(--SmartThemeBackdropFilter2x);",
             "6df09770a19b": "padding: 6px;",
-            "a2dd42fbcc23": "display: inline-flex;",
+            "b60a1f861b2d": "display: inline-flex;",
             "a4a8ef8b8be5": "color: var(--sb-osd-ink);",
             "c1f26b8d25d1": "background: color-mix(in srgb, var(--color-surface-strong, color-mix(i",
-            "ee3429d05f9c": "#user-settings-block h4 {",
+            "46f89ea6e127": "#user-settings-block h4 {",
             "d7a8b96f3176": "filter: none;",
             "02fe9358281a": "display: inline-flex;",
             "87cd6d71f892": "background-color: color-mix(in srgb, var(--SmartThemeBlurTintColor) 96",
             "31b6acc38315": "backdrop-filter: var(--SmartThemeBackdropFilter);",
-            "1a7aadf0a88c": "padding: 10px 10px 22px;",
-            "294cc9ab9b40": ".openai_logit_bias_value,",
-            "7bf7ee063380": ".openai_logit_bias_list,",
+            "8fa3e3d3d4f1": "padding: 10px 10px 22px;",
+            "7fc467edf341": ".openai_logit_bias_value,",
             "65e81a337bd2": "align-items: center;",
-            "6707f0018280": "color: var(--sb-warning-fg, var(--warning));",
-            "5082a2c9b36e": "max-height: var(--sb-zoomed-avatar-height) !important;",
-            "691d596f3a20": "- /* #groupMemberListPopout,",
+            "ba4b7e6fa7b7": "color: var(--sb-warning-fg, var(--warning));",
+            "14891a4ad3ec": "max-height: var(--sb-zoomed-avatar-height) !important;",
+            "d49a87787c09": "- /* #groupMemberListPopout,",
             "fb43205d06bb": "#show_more_messages,",
-            "7ec3da97dec5": "#show_more_messages {",
-            "6244178785f5": "- #user_avatar_block {",
+            "cc3546c8cf27": "#show_more_messages {",
             "fb92c4180a13": "- /* Smooth transition */",
-            "6551f5484df0": ".reasoning-tag-style-row {",
+            "3b57784babda": ".reasoning-tag-style-row {",
             "2a65157629ed": "border: 1px solid;"
         },
         "public/webfonts/NotoSans/stylesheet.css": {
@@ -1954,7 +1800,7 @@
             "3aec093ccb77": "- import urlJoin from 'url-join';"
         },
         "src/character-card-parser.js": {
-            "40a31b987113": "let v2Json = data;"
+            "98c257d0d079": "let v2Json = data;"
         },
         "src/command-line.js": {
             "d77efc11dc70": "import { APP_NAME } from './runtime.js';",
@@ -1984,28 +1830,25 @@
         "src/endpoints/backends/chat-completions.js": {
             "f5ee7a00547e": "getRelayedStatus,",
             "d0774321a973": "summarizeLlmPayloadForLog,",
-            "7e71b117312e": "const API_OPENROUTER = 'https://openrouter.ai/api/v1';",
-            "3b333fdc69da": "- * Cache for cacheable (writing) OpenRouter model IDs.",
-            "54e9e885aa2b": "function fetchBunLinkApiStream(url, options) {",
+            "40f77d9280dd": "const API_OPENROUTER = 'https://openrouter.ai/api/v1';",
+            "fdbd9376a0c4": "- * Cache for cacheable (writing) OpenRouter model IDs.",
+            "0b90fa8e2831": "function fetchBunLinkApiStream(url, options) {",
             "8266b298e745": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
-            "ba9a893c4c99": "top_k: request.body.top_k > 0 ? request.body.top_k : undefined,",
-            "7f1e48ddb2fa": "if (request.body.claude_disable_temperature) {",
+            "4f5edfc99970": "top_k: request.body.top_k > 0 ? request.body.top_k : undefined,",
+            "38b5c2ae9b2f": "if (request.body.claude_disable_temperature) {",
             "a13dfe7fa42d": "logVerboseGenerationRequest('Claude', request, requestBody);",
-            "e53eeee8149d": "let cachedVertexProjectId = null;",
-            "0476baef2972": "cachedVertexProjectId = auth.projectId ?? null;",
+            "ad301662996e": "let cachedVertexProjectId = null;",
             "a47e7db65f17": "apiKey = request.body.reverse_proxy ? request.body.proxy_password : re",
             "b6606fd6efd8": "const isGemma = model.includes('gemma');",
             "2aec10e57d8e": "const useSystemPrompt = !enableImageModality && !isGemma && request.bo",
-            "9654c1bd1cdb": "if (enableWebSearch && !enableImageModality && !isGemma && !isLearnLM ",
-            "9773f457cc7b": "const thinkingConfig = {};",
+            "627ffe377d3c": "if (enableWebSearch && !enableImageModality && !isGemma && !isLearnLM ",
             "f3885988b226": "if (shouldIncludeThoughts && useVertexAi && thinkingBudget === 0) {",
             "727ae3c6cf82": "const hops = await collectGenerateContentHops(await generateResponse.j",
-            "fc02c1944660": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.AI21);",
-            "26c3664d345d": "abortOnRequestClose(request, controller, response);",
+            "9aa0dbe944f4": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.AI21);",
             "e2324387f72e": "logVerboseGenerationRequest('AI21', request, body);",
             "92f64e8ffe9d": "console.debug('AI21 response:', summarizeLlmPayloadForLog(generateResp",
             "17925874b036": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
-            "26c3664d345d~2": "abortOnRequestClose(request, controller, response);",
+            "26c3664d345d": "abortOnRequestClose(request, controller, response);",
             "989211ae47d1": "logVerboseGenerationRequest('MistralAI', request, requestBody);",
             "31da20c4aa4e": "console.debug('MistralAI response:', summarizeLlmPayloadForLog(generat",
             "76efc9940a33": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.COHERE",
@@ -2015,66 +1858,61 @@
             "c6e8f00c57f2": "logVerboseGenerationRequest('Cohere', request, requestBody);",
             "2563e0def5fa": "forwardFetchResponse(stream, response, request, () => controller.abort",
             "9f450c19c4fa": "console.debug('Cohere response:', summarizeLlmPayloadForLog(generateRe",
-            "a8e63f3c15f7": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
-            "8f8102848ebe": "if (isThinkingModel && bodyParams.tools) {",
+            "0434e1f8777b": "if (isThinkingModel && bodyParams.tools) {",
             "4cfe7ae6165a": "- 'thinking': { type: request.body.include_reasoning ? 'enabled' : 'di",
             "35c3cec90376": "logVerboseGenerationRequest('DeepSeek', request, requestBody);",
             "c3eb43ffbda3": "console.debug('DeepSeek response:', summarizeLlmPayloadForLog(generate",
-            "c393def8618e": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
-            "26c3664d345d~3": "abortOnRequestClose(request, controller, response);",
+            "a8aad608f095": "const apiKey = request.body.reverse_proxy ? request.body.proxy_passwor",
             "a792843f2f18": "if (request.body.reasoning_effort && !['auto', 'none'].includes(reques",
             "2a5a62e1aafb": "console.debug('xAI response:', summarizeLlmPayloadForLog(generateRespo",
-            "9615cbf27f96": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.AIMLAP",
-            "26c3664d345d~4": "abortOnRequestClose(request, controller, response);",
+            "42738d0f38b7": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.AIMLAP",
             "90d2f82f244d": "logVerboseGenerationRequest('AI/ML API', request, requestBody);",
             "76c5a4e09566": "console.debug('AI/ML API response:', summarizeLlmPayloadForLog(generat",
-            "eab4b372b7d6": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.ELECTR",
-            "26c3664d345d~5": "abortOnRequestClose(request, controller, response);",
+            "ff27f6b62c3f": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.ELECTR",
             "09e4976f4201": "'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,",
             "e4115f7762fa": "logVerboseGenerationRequest('Electron Hub', request, requestBody);",
             "948efe7f1dc7": "console.debug('Electron Hub response:', summarizeLlmPayloadForLog(gene",
-            "333af4446c61": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.CHUTES",
-            "26c3664d345d~6": "abortOnRequestClose(request, controller, response);",
+            "3751c00c1fa3": "const apiKey = readSecret(request.user.directories, SECRET_KEYS.CHUTES",
             "09e4976f4201~2": "'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,",
             "d418c0e3a407": "logVerboseGenerationRequest('Chutes', request, requestBody);",
             "a74836dd4bb1": "console.debug('Chutes response:', summarizeLlmPayloadForLog(generateRe",
             "6263102efc30": "abortOnRequestClose(request, controller, response);",
-            "45887c74d8d7": "logVerboseGenerationRequest('MiniMax', request, requestBody);",
+            "ebaa7847e63c": "logVerboseGenerationRequest('MiniMax', request, requestBody);",
+            "88a5cc45406b": "console.debug('MiniMax response:', summarizeLlmPayloadForLog(generateR",
             "b0cb0346491b": "* Sends a chat completion request to Azure OpenAI.",
             "ee09b22a8927": "? toWireReasoningEffort(request.body.reasoning_effort)",
             "154cc7c9cfa5": "logVerboseGenerationRequest('Azure OpenAI', request, apiRequestBody);",
-            "37209e5edbfe": "if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RE",
+            "846c0f4f1835": "if ([CHAT_COMPLETION_SOURCES.OPENAI, CHAT_COMPLETION_SOURCES.OPENAI_RE",
             "57cfe7267190": "apiKey = readSecret(request.user.directories, SECRET_KEYS.COHERE);",
             "36f3ffb9126d": "} else if ([CHAT_COMPLETION_SOURCES.MAKERSUITE, CHAT_COMPLETION_SOURCE",
             "c07b4442397a": "console.debug('Azure Response Body:', summarizeLlmPayloadForLog(modelR",
             "0bf4904b358e": "apiKey = readSecret(request.user.directories, SECRET_KEYS.SILICONFLOW)",
-            "425aaaf7b3be": "statusResponse.send(data);",
-            "95b0421134d0": "/**",
+            "0689728df31a": "statusResponse.send(data);",
+            "d8b359cd62b9": "const getEntryTokens = (text, encode) => {",
             "29e4cf32e637": "case CHAT_COMPLETION_SOURCES.GEMINI_INTERACTIONS: return await sendGem",
             "7af7369232f6": "// Connection Manager profile requests use secret_id and may target mo",
             "123ff3012fea": "applyCustomReasoningParameters(bodyParams, request.body);",
             "1126891ef1bd": "apiKey = readSecret(request.user.directories, SECRET_KEYS.GROQ);",
             "6a17be7168b7": "apiKey = readSecret(request.user.directories, SECRET_KEYS.FIREWORKS);",
             "0bf4904b358e~2": "apiKey = readSecret(request.user.directories, SECRET_KEYS.SILICONFLOW)",
-            "f24d560d9787": "// Grok rejects 'name' on non-user messages (\"Only messages of role 'u",
-            "09e4976f4201~3": "'top_k': request.body.top_k > 0 ? request.body.top_k : undefined,",
-            "8a569746d0e6": "if (isExpectedStreamAbort(error) || request.socket.destroyed) {",
-            "ebc580eeb44d": "}",
-            "69f83298e715": "- multimodalModels.post('/workers_ai', async (req, res) => {"
+            "1545c476886c": "// Grok rejects 'name' on non-user messages (\"Only messages of role 'u",
+            "19a30303c67e": "if (isExpectedStreamAbort(error) || request.socket.destroyed) {",
+            "e3688d78a8ab": "}",
+            "61c81ec14af1": "- } catch (error) {"
         },
         "src/endpoints/backends/kobold.js": {
             "fd5a582fc5c2": "import { abortOnRequestClose, forwardFetchResponse, delay, summarizeLl",
-            "7d4905b2d621": "abortOnRequestClose(request, controller, response_generate, {",
+            "38a9e5ba37fb": "abortOnRequestClose(request, controller, response_generate, {",
             "7fdc1491a62e": "},",
             "19189b41d93b": "console.debug('Kobold request:', summarizeLlmPayloadForLog(this_settin",
-            "a5c7950bfc95": "await forwardFetchResponse(response, response_generate, request, async",
+            "ece59d130ec2": "await forwardFetchResponse(response, response_generate, request, async",
             "640ff90b4eb7": "console.debug('Endpoint response:', summarizeLlmPayloadForLog(data));",
             "ab79dc760a02": "console.debug('KoboldCpp transcription response', summarizeLlmPayloadF"
         },
         "src/endpoints/backends/text-completions.js": {
             "3c9c09d11a8f": "- import { Readable } from 'node:stream';",
             "b6b79913823c": "console.debug('Trying to connect to API', summarizeLlmPayloadForLog(re",
-            "94abb42fd2a8": "function getSafeCompletionErrorStatus(status) {",
+            "b2a66acc2f8c": "function getSafeCompletionErrorStatus(status) {",
             "d2f7a19e1f54": "console.debug('Ollama caption request:', summarizeLlmPayloadForLog(req",
             "f4e2116831a4": "console.debug('Ollama caption response:', summarizeLlmPayloadForLog(da",
             "d14b4b480b9c": "console.debug('LlamaCpp props request:', summarizeLlmPayloadForLog(req",
@@ -2082,44 +1920,33 @@
             "a18effa3e33e": "console.debug('LlamaCpp slots request:', summarizeLlmPayloadForLog(req",
             "94632755b203": "console.debug('LlamaCpp slots response:', summarizeLlmPayloadForLog(da"
         },
-        "src/endpoints/backgrounds.js": {
-            "7d68a8b925c2": "response.status(createOnly ? 201 : 200).send(filename);"
-        },
         "src/endpoints/backups.js": {
-            "d68a17851ced": "const name = request.body?.name;",
-            "3bf413bed0b2": "const name = request.body?.name;"
+            "4cebac2ca4c7": "const name = request.body?.name;"
         },
         "src/endpoints/characters.js": {
             "6485c238060c": "const { Jimp } = await loadCharacterJimp();",
             "09025bd7e446": "world: char.world ?? char.data?.extensions?.world,",
             "7aaa5849317f": "use_regex: useRegex,",
             "cc55e12ea452": "agent_blacklisted: entry.agentBlacklisted ?? false,",
-            "5e96df7010cb": "* Gets the avatar image for a character imported from a file without a",
+            "681b4b5890a1": "* Gets the avatar image for a character imported from a file without a",
             "69d38660e338": "const avatarPath = getImportAvatarPath(request.user.directories, prese",
             "3ac87513ab8a": "const characterPath = resolveCharacterAvatarPath(request.user.director",
             "9c6340b5d7aa": "const fileName = request.body.avatar_url;",
             "cf162430b310": "const avatarPath = resolveCharacterAvatarPath(request.user.directories",
-            "9648bbb53047": "const targetFile = request.body.avatar_url;",
-            "ddaae1634ed7": "* Merges the request body with the selected character and",
-            "e489f78122ee": "if (!resolveCharacterAvatarPath(request.user.directories.characters, a",
-            "fa09a60f30af": "const avatarPath = resolveCharacterAvatarPath(request.user.directories",
-            "fba5dd67b8ff": "const avatarPath = resolveCharacterAvatarPath(request.user.directories",
-            "931d2df6ca12": "const filename = resolveCharacterAvatarPath(request.user.directories.c",
-            "931d2df6ca12~2": "const filename = resolveCharacterAvatarPath(request.user.directories.c"
+            "b76de87016d3": "const targetFile = request.body.avatar_url;",
+            "931d2df6ca12": "const filename = resolveCharacterAvatarPath(request.user.directories.c"
         },
         "src/endpoints/chats.js": {
             "1e689bf6bae6": "* @property {number} [token_estimate] - The approximate number of toke",
             "bee1f05f7d4a": "* Uses a bounded stat-tuple cache when no search matcher is supplied, ",
-            "5a2a154c26e7": "if (error instanceof DestructiveChatSaveError) {",
-            "ab389cb4a809": "const chatJSON = tryReadFileSync(chatFilePath);",
+            "5a2a154c26e7": "}",
             "50917f57836c": "- try {",
             "d26a0bfa220e": "text += (`${name}: ${message}\\n\\n`);",
             "f114af690bcf": "if (!isRecognizedChatHeader(jsonData)) {",
-            "584a0c375200": "try {",
-            "df9c402c3b64": "const recoveryTarget = createChatRecoveryTarget(request, true, sanitiz",
+            "ad2fbe6f6306": "try {",
+            "378b11473a0d": "const recoveryTarget = createChatRecoveryTarget(request, true, sanitiz",
             "fd52d7959dd8": "const chatFileName = sanitize(`${id}.jsonl`);",
-            "5a2a154c26e7~2": "if (error instanceof DestructiveChatSaveError) {",
-            "1e689bf6bae6~2": "* @property {number} [token_estimate] - The approximate number of toke",
+            "5a2a154c26e7~2": "}",
             "f2a3ff04ed0e": "token_estimate: chatInfo.token_estimate,",
             "811123ce7d0c": "const chatDir = resolveCharacterChatsDirectory(request.user.directorie"
         },
@@ -2128,23 +1955,19 @@
             "8a15f0aecf77": "};"
         },
         "src/endpoints/content-manager.js": {
-            "aa200c54a8cc": "if (!hasLoggedContent) {",
+            "b7449d115128": "if (!hasLoggedContent) {",
             "c882263b1154": "combined.push(...scaffoldIndex);",
-            "9f47179c9f91": "combined.push(...contentIndex);",
+            "f549bbaa566e": "combined.push(...contentIndex);",
             "cf75a69140ac": "if (item.type === CONTENT_TYPES.CHARACTER && path.extname(filePath).to",
-            "3b05e2bc6b4f": "throw new ImportUserError('Failed to fetch lorebook metadata');",
-            "088c79e38120": "throw new ImportUserError('Project ID not found in lorebook metadata')",
             "b9a57e9fb1de": "throw new ImportUserError('Failed to download lorebook');",
             "a5ab283b72d1": "const avatarUrl = node?.avatar_url;",
-            "17c7055d1c26": "throw new ImportUserError('Failed to download character');",
             "3b823b451cb6": "const id = type === 'character' ? cleanUrl.slice(1).join('/') : ['lore",
             "09ad210d29e2": "discardUntrustedResponseBody(result);",
-            "17c7055d1c26~2": "throw new ImportUserError('Failed to download character');",
-            "694eb016bad8": "throw new ImportUserError('Failed to download character: Invalid Perch",
-            "694eb016bad8~2": "throw new ImportUserError('Failed to download character: Invalid Perch",
+            "17c7055d1c26": "throw new ImportUserError('Failed to download character');",
+            "4adef54e4f8f": "throw new ImportUserError('Failed to download character: Invalid Perch",
             "07788b0652c3": "const { Jimp, JimpMime } = await loadContentManagerJimp();",
             "168830375a81": "if (typeof request.body.url !== 'string' || !request.body.url) {",
-            "b5e35bb7deaa": "} else if (isBotbooru) {",
+            "a3e3f54cf402": "} else if (isBotbooru) {",
             "bd8f99e4fd60": "const parts = uuid.split('/');",
             "b672ab0bbd3b": "if (error instanceof ImportUserError && error.statusCode === 400) {"
         },
@@ -2152,32 +1975,24 @@
             "955299c03d91": "if (file.isFile() && !knownImageFullPaths.has(subdirFilePath) && !kept",
             "82ac041b19a7": "* @param {Set<string>} knownFiles",
             "e6f5c54e7655": "if (typeof settings?.extension_settings?.character_attachments === 'ob",
-            "e2f33e341d9c": "- } catch (error) {",
+            "f43ee1485e25": "- } catch (error) {",
             "ea3bedad6e6e": "for (const thumbnailDirectory of [this.directories.thumbnailsBg, this.",
             "438717ba858b": "const isDirectCharacterCard = path.dirname(path.resolve(pathToFile)) ="
         },
         "src/endpoints/extensions.js": {
-            "7c15b63574dd": "currentBranch,",
             "fa80bdb65bb0": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
             "68c7f89c442f": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
-            "3a084b013384": "await ensureExtensionRepo(extensionPath, global);",
+            "23d62a481a13": "await ensureExtensionRepo(extensionPath, global);",
             "753b86a2bce2": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
-            "d043d742da2b": "if (isBundledThirdPartyExtension(extensionNameSanitized)) {",
-            "3a084b013384~2": "await ensureExtensionRepo(extensionPath, global);",
+            "c86dc7394d7c": "if (isBundledThirdPartyExtension(extensionNameSanitized)) {",
             "2833f9dc8196": "if (rejectBundledThirdPartyExtension(extensionNameSanitized, response,",
-            "4394dd8b1096": "const listExtensions = (parentDirectory, { exclude, mapEntry }) => {"
-        },
-        "src/endpoints/files.js": {
-            "fc1b0a147da6": "import { Buffer } from 'node:buffer';"
+            "20724319ebe0": "const listExtensions = (parentDirectory, { exclude, mapEntry }) => {"
         },
         "src/endpoints/google.js": {
-            "6ba765588477": "- import { speak, languages } from 'google-translate-api-x';",
-            "6ace50827a0c": "const cacheKey = hashServiceAccountJson(serviceAccountJson);",
+            "4e9cb4697813": "const cacheKey = hashServiceAccountJson(serviceAccountJson);",
             "d1e8265eaf1f": "async function getAccessTokenWithExpiry(jwtToken, fetchImpl = fetch) {",
-            "91512b91cd7f": "const parsedExpiresIn = Number(data?.expires_in);",
-            "b9accd9ee8ed": "const { speak } = await import('google-translate-api-x');",
+            "36a76a2670b5": "const parsedExpiresIn = Number(data?.expires_in);",
             "c8d731c6d574": "if (error instanceof InvalidProviderParameterError) {",
-            "0568e1ebeea8": "const model = request.body.model || 'gemini-2.5-flash-image';",
             "879ad664c58a": "if (isGemini) {",
             "e34009b0da6a": "if (error instanceof InvalidProviderParameterError) {",
             "26c3664d345d": "abortOnRequestClose(request, controller, response);",
@@ -2190,8 +2005,8 @@
             "62826b4435fd": "abortOnRequestClose(request, controller, response, {"
         },
         "src/endpoints/image-metadata.js": {
-            "916a17ecef97": "const THUMBNAIL_DIMENSION_DEFAULTS = Object.freeze({",
-            "ab5564ddf472": "* Gets the configured mobile resolution for a given thumbnail type.",
+            "5b20cf3fba14": "const THUMBNAIL_DIMENSION_DEFAULTS = Object.freeze({",
+            "0f20a5003d3e": "* Gets the configured mobile resolution for a given thumbnail type.",
             "d143ec0965a1": "addedTimestamp = getAddedTimestamp(await fs.stat(filePath));",
             "17d190f0f510": "const index = await readMetadataIndexCached(userDataRoot);",
             "84c58dbab4e3": "// If cached and not modified, use cached unless thumbnail dimensions ",
@@ -2206,20 +2021,19 @@
             "6520f2150711": "const index = await readMetadataIndexCached(userDataRoot);"
         },
         "src/endpoints/images.js": {
-            "e78c85d830c8": "import { clientRelativePath, removeFileExtension, getImages, isPathUnd",
+            "0ff0c545d1ec": "import { clientRelativePath, removeFileExtension, getImages, isPathUnd",
             "cc3d43a3d385": "ensureDirectory(path.dirname(pathToNewFile));"
         },
         "src/endpoints/minimax.js": {
-            "26af82909412": "const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replac",
+            "4e51a22c212e": "const normalizedApiHost = typeof apiHost === 'string' ? apiHost.replac",
             "bdd6ce87a5cf": "const apiUrl = `${resolvedApiHost}/v1/t2a_v2`;",
             "9951b396c94b": "} else {"
         },
         "src/endpoints/moving-ui.js": {
-            "9f7bf72886a1": "import { tryWriteFileSync } from '../util.js';",
-            "31c38388f0ef": "tryWriteFileSync(filename, JSON.stringify(request.body, null, 4));"
+            "dc0fbcbe893d": "import { tryWriteFileSync } from '../util.js';"
         },
         "src/endpoints/nanogpt.js": {
-            "5ff27bbe5287": "router.post('/providers', async (_req, res) => {",
+            "b6f16ac9d0ba": "router.post('/providers', async (_req, res) => {",
             "6c82b640e836": "return res.sendStatus(502);"
         },
         "src/endpoints/novelai.js": {
@@ -2237,18 +2051,12 @@
         },
         "src/endpoints/presets.js": {
             "811b6da6fb82": "import { tryWriteFileSync } from '../util.js';",
-            "d52d13db7fdf": "function getPresetContentTypeByAPI(apiId) {",
-            "3c5fa831e2be": "const defaultPreset = findDefaultPreset(request.user.directories, { fo",
-            "92ab8c6b1c43": "const defaultPreset = findDefaultPreset(request.user.directories, { fo",
-            "6e68fd7239d9": "const result = { isDefault: false, preset: {}, tombstoneCleared: false"
+            "ec1c73da2484": "function getPresetContentTypeByAPI(apiId) {",
+            "0e38e1298f99": "const defaultPreset = findDefaultPreset(request.user.directories, { fo",
+            "caf59cfdf141": "const defaultPreset = findDefaultPreset(request.user.directories, { fo"
         },
         "src/endpoints/quick-replies.js": {
-            "9f7bf72886a1": "import { tryWriteFileSync } from '../util.js';",
-            "31c38388f0ef": "tryWriteFileSync(filename, JSON.stringify(request.body, null, 4));"
-        },
-        "src/endpoints/search.js": {
-            "13786c7907e3": "assertValidVisitUrl(urlObj);",
-            "09ad210d29e2": "discardUntrustedResponseBody(result);"
+            "dc0fbcbe893d": "import { tryWriteFileSync } from '../util.js';"
         },
         "src/endpoints/secrets.js": {
             "e0a449d80458": "LINKAPI: 'api_key_linkapi',"
@@ -2256,20 +2064,18 @@
         "src/endpoints/settings.js": {
             "a65457d93b4b": "const isBackupLoggingEnabled = !!getConfigValue('backups.chat.logging'",
             "06750b8ce50c": "/**",
-            "aba8422a55b6": "logBackupEvent('settings-backup-skipped', { handle, reason: 'missing-u",
-            "9e7985cf0854": "logBackupEvent('settings-backup-skipped', {",
-            "453d6f158044": "}, signature);",
+            "ec3d49b7524a": "logBackupEvent('settings-backup-skipped', { handle, reason: 'missing-u",
+            "c0ba75b827b9": "}, signature);",
             "3f802e86514d": "inChatAgents,",
-            "36f5576d9203": "setBoundedMapEntry(settingsResponseCache, cacheKey, { etag, body }, SE"
+            "a1d52bc6698d": "setBoundedMapEntry(settingsResponseCache, cacheKey, { etag, body }, SE"
         },
         "src/endpoints/speech.js": {
             "1c5cbb3f02c6": "const wav = await getWaveFile(audio);",
-            "73f26215e15d": "const wavefile = await loadWaveFile();",
-            "58ffcb3deae1": "const contentType = response.headers.get('content-type') || 'audio/mpe"
+            "73f26215e15d": "const wavefile = await loadWaveFile();"
         },
         "src/endpoints/sprites.js": {
             "fc1b0a147da6": "import { Buffer } from 'node:buffer';",
-            "613e28c38493": "setCachedSprites(spritesPath, name, dirStamp, sprites);"
+            "ca10981a334d": "setCachedSprites(spritesPath, name, dirStamp, sprites);"
         },
         "src/endpoints/stable-diffusion.js": {
             "43f3aab34eb3": "const getUpscalerModels = async () => {",
@@ -2277,25 +2083,20 @@
             "8a15f0aecf77": "};",
             "16fe926fc56e": "const getProgress = async () => {",
             "8a15f0aecf77~2": "};",
-            "e735bc3c9f20": "abortOnRequestClose(request, controller, response, {",
-            "9a33953564db": "abortOnRequestClose(request, controller, response, {",
-            "93a9157ad844": "abortOnRequestClose(request, controller, response, {",
+            "7dc4d7bed5e6": "abortOnRequestClose(request, controller, response, {",
+            "42b7f1d7012e": "abortOnRequestClose(request, controller, response, {",
+            "f73cd3f82e14": "abortOnRequestClose(request, controller, response, {",
             "7acf27cd54a5": "const models = getPollinationsImageModels(data);",
             "b9d4548c5c0d": "if (typeof model !== 'string' || !model.trim()) throw new Error('Inval",
             "5a6f100afb23": "} catch (error) {",
             "1bfa87db5e51": "const getClosestAspectRatio = (width, height) => {",
             "8a15f0aecf77~3": "};",
-            "19a41b1906b0": "if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {",
+            "b869c315ef3f": "if (!isProviderJobUrl(statusData?.response_url, 'queue.fal.run')) {",
             "26c3664d345d": "abortOnRequestClose(request, controller, response);",
             "dcc28d0d8494": "console.debug('Cloudflare Workers AI request:', modelPath, body);",
             "8c86b99c690a": "if (/flux-2/.test(modelPath)) {"
         },
-        "src/endpoints/thumbnails.js": {
-            "d648afcc66cb": "* @typedef {'desktop' | 'mobile'} ThumbnailPreset",
-            "2d3cc77a6dd6": "* @param {ThumbnailPreset} [preset='desktop'] - Thumbnail preset to ge"
-        },
         "src/endpoints/tokenizers.js": {
-            "0121feb8f735": "import crypto from 'node:crypto';",
             "deb1e79956b7": "* @type {import('@agnai/sentencepiece-js').SentencePieceProcessor|null",
             "57b33b38ea36": "/**",
             "df8e507acb43": "* @type {import('@agnai/web-tokenizers').Tokenizer|null} Web tokenizer",
@@ -2304,19 +2105,15 @@
             "bffc9add70e6": "* @returns { Promise<{ids: number[], count: number, estimated?: boolea",
             "4bd568ecba78": "estimated: true,",
             "6fd647727892": "if (requestModel.includes('gpt-5') || /gpt-6(?:\\.\\d+)?-/.test(requestM",
-            "6b46d55504ce": "* Counts tokens for messages with a WebTokenizer using the bounded LRU",
-            "e69901697b86": "/**"
+            "bd46a2b80a2f": "* Counts tokens for messages with a WebTokenizer using the bounded LRU",
+            "35752a1a5f25": "/**"
         },
         "src/endpoints/translate.js": {
             "5a293e8fa951": "- import { translate as bingTranslate } from 'bing-translate-api';",
             "2387febeea68": "const { translate: bingTranslate } = await import('bing-translate-api'"
         },
-        "src/endpoints/users-admin.js": {
-            "1089c5d49955": "if (!handle || handle.length > MAX_HANDLE_LENGTH) {"
-        },
         "src/endpoints/users-private.js": {
-            "4d03f121a51b": "if (error instanceof RateLimiterRes) {",
-            "7f23c44d84ec": "if (error instanceof RateLimiterRes) {"
+            "0611dd7c34cf": "if (error instanceof RateLimiterRes) {"
         },
         "src/endpoints/users-public.js": {
             "e0b6e86b393c": ".map(async user => {",
@@ -2329,8 +2126,7 @@
             "2eb19f1e573a": "const redirectTarget = REGENERATED_VECTOR_ROUTES.get(req.path);"
         },
         "src/endpoints/worldinfo.js": {
-            "15a929b3b417": "const filename = getExistingWorldInfoFilename(directories, worldInfoNa",
-            "7566fbe18d6f": "if (!isValidWorldInfoData(request.body.data)) {"
+            "61b9dc5e5184": "if (!isValidWorldInfoData(request.body.data)) {"
         },
         "src/express-common.js": {
             "ddddafa24093": "* @param {string[]} entries The list of IP patterns to validate",
@@ -2338,12 +2134,12 @@
             "a31b6a367286": "* Sets the Retry-After header based on rate limit information."
         },
         "src/git/client.js": {
-            "be10c228681f": "if (isBunRuntime()) {",
+            "93bdd19fc835": "if (isBunRuntime()) {",
             "182f10bd6367": "const [{ default: git }, { default: http }] = await Promise.all(["
         },
         "src/middleware/basicAuth.js": {
             "215efd3b4c1e": "* Also supports session-based Bearer token authentication when session",
-            "8833c3e82e74": "/**"
+            "085cb5bd429b": "/**"
         },
         "src/middleware/cacheBuster.js": {
             "cfa9ce138ed9": "- // If disabled with config, don't do anything",
@@ -2357,21 +2153,18 @@
             "f085f078dbdf": "return res.status(403).send(renderForbiddenWebpage(forbiddenTemplate, "
         },
         "src/plugin-loader.js": {
-            "80c7905a7623": "export function getLoadedServerPluginIds() {",
-            "2edfdca48d53": "warnAboutDisabledServerPlugins(pluginsPath);",
-            "8c73d5c82e89": "const files = fs.readdirSync(pluginsPath).filter(file => !isReservedPl",
+            "1a6142867098": "warnAboutDisabledServerPlugins(pluginsPath);",
             "04780575b66e": "await loadFromFile(app, pluginFilePath, exitHooks, path.dirname(plugin",
             "e211156b9902": "if (await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath))",
             "376e7894e32f": "return await loadFromFile(app, pluginFilePath, exitHooks, path.dirname",
-            "221aad657fb3": "* @param {string} pluginDirectoryPath Path to the plugin directory",
-            "ce0ed61de2f3": "async function initPlugin(app, plugin, exitHooks, pluginDirectoryPath)",
-            "e415c4e0cf0e": ".filter(file => !isReservedPluginEntry(file))"
+            "892a6f6c518e": "* @param {string} pluginDirectoryPath Path to the plugin directory",
+            "ce0ed61de2f3": "async function initPlugin(app, plugin, exitHooks, pluginDirectoryPath)"
         },
         "src/png/encode.js": {
-            "fe531291d71c": "const CRC32_MASK = 0xFFFFFFFFn;",
-            "6306b4e675e2": "- const uint8 = new Uint8Array(4);",
+            "3f06607585e2": "const CRC32_MASK = 0xFFFFFFFFn;",
+            "f0ceb4f448c3": "- const uint8 = new Uint8Array(4);",
             "e9acd730075e": "idx = writeUint32(output, idx, size);",
-            "3b2cd6f7104b": "idx = writeUint32(output, idx, getChunkCrc(nameChars, data));"
+            "9083ce6348f0": "idx = writeUint32(output, idx, getChunkCrc(nameChars, data));"
         },
         "src/prompt-converters.js": {
             "0d88efb85f5b": "function isThoughtSignaturesEnabled() {",
@@ -2386,18 +2179,17 @@
             "a8bcac7dbc43~2": "case REASONING_EFFORT.none:",
             "99fab2d4403b~3": "case REASONING_EFFORT.xhigh:",
             "a8bcac7dbc43~3": "case REASONING_EFFORT.none:",
-            "99fab2d4403b~4": "case REASONING_EFFORT.xhigh:",
             "aace31d0178e": "if (isThoughtSignaturesEnabled()) {"
         },
         "src/server-events.js": {
             "2eedb79a1d7e": "/**"
         },
         "src/server-main.js": {
-            "de18eaf7b9e6": "import './server-log-buffer.js';",
+            "8e2dff24d436": "import './server-log-buffer.js';",
             "f4e98c0c0a22": "import { APP_NAME, isBunRuntime } from './runtime.js';",
             "108ad4ae2fb6": "applyCsrfTokenHeaders(res);",
             "4b1395a056ae": "console.log(`${APP_NAME} v${version.pkgVersion}`);",
-            "b6e3e54c504d": "initRequestProxy({",
+            "1ad7e59fd09c": "initRequestProxy({",
             "b4e243cec20f": "const skipBrowserAutoLaunch = process.env.SILLYBUNNY_SKIP_BROWSER_AUTO",
             "8a15f0aecf77": "};",
             "bf63b06839c4": "}",
@@ -2410,14 +2202,13 @@
             "1045e600c83d": "- import { router as novelAiRouter } from './endpoints/novelai.js';",
             "78b1dabab8f5": "import { router as serverAdminRouter } from './endpoints/server-admin.",
             "05d0261f60f8": "return isAddressInUseError(error);",
-            "c7bb9df37853": "return `${host}:${this.#getListenPort(url)}`;",
+            "73d8db7b989d": "return `${host}:${this.#getListenPort(url)}`;",
             "22cc997ad675": "server.on('error', (error) => {",
             "22cc997ad675~2": "server.on('error', (error) => {",
-            "a16279f8cffe": "// A restart can outrun the previous process releasing the port, so wa",
+            "f56b9557b4d5": "// A restart can outrun the previous process releasing the port, so wa",
             "87d7635e01c7": "})();",
-            "0c6283aea3f5": "})();",
-            "2c0a1d3ec61e": "async #handleServerListenFail({ v6Failed, v4Failed, v6Error, v4Error, ",
-            "53c529c54299": "await reportBeforeFatal(this.cliArgs.getIPv4ListenUrl());",
+            "3404b85bb5c3": "})();",
+            "d84384ba47ad": "async #handleServerListenFail({ v6Failed, v4Failed, v6Error, v4Error, ",
             "f61ae5812cce": "await this.#handleServerListenFail(result);"
         },
         "src/transformers.js": {
@@ -2428,28 +2219,27 @@
             "80fa48f76690": "* @property {string} inChatAgents - The directory where the in-chat ag",
             "9ca7edd83674": "logSecurityAlert('Your current SillyBunny configuration is insecure (l",
             "d110eca76052": "return `session-sillybunny-${suffix}`;",
-            "3ac9ada6d63d": "* Get the session cookie expiration date for the current request.",
-            "d7c222108209": "* @returns {boolean} If the request is from a trusted proxy based on t",
-            "396c89f3d572": "} catch {",
+            "cea55f3b6a8f": "* Get the session cookie expiration date for the current request.",
+            "de31eb35067e": "* @returns {boolean} If the request is from a trusted proxy based on t",
             "634146ae1c34": "- // If there is no version in the session, it means it's an old sessi",
             "f57a816cf111": "response.set('Cache-Control', 'no-cache');",
             "a5b4b737d23a": "const isDirectPng = path.dirname(path.resolve(fullPath)) === path.reso"
         },
         "src/util.js": {
-            "286e538050e1": "- * THIS FUNCTION IS DEPRECATED AND ONLY EXISTS FOR BACKWARDS COMPATIB",
-            "2e4832015aac": "- * Returns the version of the running instance. Get the version from ",
+            "bf0f5c67328a": "- * THIS FUNCTION IS DEPRECATED AND ONLY EXISTS FOR BACKWARDS COMPATIB",
+            "aa149fce4006": "- * Returns the version of the running instance. Get the version from ",
             "335c03d4c816": "- //console.log('Finished reading the stream.');",
             "e917b9a269a7": "const logLevel = getConfigValue('logging.minLogLevel', LOG_LEVELS.INFO",
             "feca2d1cf3f2": "// Delete before re-inserting so updated keys move to most-recently-us",
             "982bce84a499": "* Retrieves the value associated with the given key and promotes it to",
-            "83a9f26645c9": "- // Remove the key from the queue",
+            "17134a3cc13e": "- // Remove the key from the queue",
             "6b9204d52096": "- this.queue = [];",
             "130d41cb8aab": "const isGoogleApi = [CHAT_COMPLETION_SOURCES.VERTEXAI, CHAT_COMPLETION",
-            "d2e7c8e6d501": "- * Writes to a file, creating it's parent directories if needed.",
-            "2a5ad0eeb500": "* Reads the first line of a file using synchronous I/O."
+            "51ef34d46c44": "- * Writes to a file, creating it's parent directories if needed.",
+            "a8ce2f725820": "* Reads the first line of a file using synchronous I/O."
         },
         "src/validator/TavernCardValidator.js": {
-            "66f7126e082c": "const v1Error = this.#lastValidationError;"
+            "73e2be35422d": "const v1Error = this.#lastValidationError;"
         },
         "src/vectors/cohere-vectors.js": {
             "19b2f3388758": "import { createSingleVectorFn } from './common.js';",
@@ -2458,7 +2248,7 @@
         "src/vectors/llamacpp-vectors.js": {
             "6f0f6507e37b": "import { createSingleVectorFn, extractOpenAIEmbeddings } from './commo",
             "28e8b3c69f85": "body: JSON.stringify({ input: texts, model: model || undefined }),",
-            "83407317742c": "return extractOpenAIEmbeddings(data, 'LlamaCpp');"
+            "5668ab9381b1": "return extractOpenAIEmbeddings(data, 'LlamaCpp');"
         },
         "src/vectors/nomicai-vectors.js": {
             "19b2f3388758": "import { createSingleVectorFn } from './common.js';",
@@ -2470,47 +2260,45 @@
         },
         "src/vectors/openai-vectors.js": {
             "30ae9948701d": "url: '',",
-            "f23a1706439d": "return extractOpenAIEmbeddings(data, 'OpenAI');",
+            "e79afa09ca7f": "return extractOpenAIEmbeddings(data, 'OpenAI');",
             "0ba4957b8308": "export const getOpenAIVector = createSingleVectorFn(getOpenAIBatchVect"
         },
         "src/vectors/vllm-vectors.js": {
             "68f823227dbe": "import { createSingleVectorFn, extractOpenAIEmbeddings } from './commo",
-            "9239918248f1": "return extractOpenAIEmbeddings(data, 'VLLM');",
-            "bb8a021e62f9": "export const getVllmVector = createSingleVectorFn(getVllmBatchVector);"
+            "f93e843f78d5": "return extractOpenAIEmbeddings(data, 'VLLM');",
+            "d2a43b8ac0b0": "export const getVllmVector = createSingleVectorFn(getVllmBatchVector);"
         },
         "tests/.eslintrc.cjs": {
             "3fd17cbe7f92": "- 'playwright',",
-            "1302741ce4c7": "playwright: {"
+            "1302741ce4c7": "},"
         },
         "tests/byaf-import.test.js": {
-            "64fadbe2c8da": "import { fileURLToPath } from 'node:url';",
-            "65295ff75c70": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u",
+            "88bd2b0a1063": "import { fileURLToPath } from 'node:url';",
             "ab2139483acf": "images: [{ path: imagePath, label: '' }],",
-            "1fd483967d66": "describe('BYAF character image paths', () => {"
+            "0f606e2ddcd5": "});"
         },
         "tests/chat-backups.test.js": {
-            "5bf025e4fd21": "import { fileURLToPath } from 'node:url';"
+            "726289ba2f98": "import { fileURLToPath } from 'node:url';"
         },
         "tests/chat-info.test.js": {
-            "5bf025e4fd21": "import { fileURLToPath } from 'node:url';",
+            "726289ba2f98": "import { fileURLToPath } from 'node:url';",
             "dd4b8c8b6fe8": "test('reports unreadable chats without breaking the remaining scan', a"
         },
         "tests/chat-integrity.test.js": {
-            "5bf025e4fd21": "import { fileURLToPath } from 'node:url';",
-            "425dde52e379": "async function saveWithIntegrity(chatData, options) {",
-            "63cd4bd1fd9d": "const savedChat = await saveWithIntegrity(newChat);",
-            "bdc5f35c281b": "test('preserves legacy leading blank lines on an unchanged save', asyn"
+            "726289ba2f98": "import { fileURLToPath } from 'node:url';",
+            "03074e1a078a": "async function saveWithIntegrity(chatData, options) {",
+            "38886c3b7a52": "test('preserves legacy leading blank lines on an unchanged save', asyn"
         },
         "tests/config-init.test.js": {
             "fa5f749f3e90": "import { fileURLToPath } from 'node:url';",
-            "7e41685c7d80": "test('enables hostWhitelist and empties cors.origin on a fresh install"
+            "159f41c36612": "});"
         },
         "tests/extensions-discover.test.js": {
             "64fadbe2c8da": "import { fileURLToPath } from 'node:url';",
             "3b7b4c4e55e0": "const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.u"
         },
         "tests/frontend/MacroEngine.e2e.js": {
-            "bae20a0eab80": "test('should remove empty comments without a matching closing block', ",
+            "0bd2f6bc708d": "test('should remove empty comments without a matching closing block', ",
             "9f848145b463": "expect(testWarnings).toHaveLength(2);",
             "fcdff5a0a6d0": "const pickMatch = /** @type {RegExpMatchArray} */ (match);",
             "63f0a2380c59": "expect(parts).toHaveLength(2);",
@@ -2526,7 +2314,7 @@
             "408e4208e3c4~5": "expect(result.errors).toHaveLength(0);"
         },
         "tests/frontend/MacroStoryString.e2e.js": {
-            "fe43c09b7637": "test.beforeEach(testSetup.awaitST);"
+            "4fa1750ceffc": "test.beforeEach(testSetup.awaitST);"
         },
         "tests/mock-server.test.js": {
             "1c75dbedd7d3": "/* eslint-disable playwright/no-duplicate-hooks */",
@@ -2537,38 +2325,35 @@
         },
         "tests/private-request-filter.test.js": {
             "3f3c07c0b627": "/* eslint-disable playwright/no-duplicate-hooks */",
-            "ae167ec812ed": "test.each([",
-            "6fd32923c59e": "describe('pooled sockets of the filter agent', () => {"
+            "097f8d4472be": "test.each([",
+            "0e1c51809fe8": "expect(mockNetConnect).not.toHaveBeenCalled();"
         },
         "tests/prompt-converters.test.js": {
-            "78a451e9dbc1": "describe('seedKimiK3PartialReasoning', () => {",
-            "205d8bff5b41": "test('none returns null', () => {",
-            "b71b7e1a472b": "test('xhigh is 95% of maxTokens (same as max)', () => {",
-            "fb42f02c4c4e": "test('new AI Studio models use Gemini 3 thinking levels', () => {",
-            "952d20f23456": "test('strips name from example dialogue system messages', () => {",
+            "d03e55eb4985": "describe('seedKimiK3PartialReasoning', () => {",
+            "8dbb4ba64515": "test('xhigh is 95% of maxTokens (same as max)', () => {",
+            "98dd9b961d59": "test('new AI Studio models use Gemini 3 thinking levels', () => {",
+            "715e6e84bc3a": "test('strips name from example dialogue system messages', () => {",
             "25e60f329a09": "for (const model of ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7",
-            "945c7a9f6593": "test('adds the thought signature bypass to Gemini 4 function calls', ("
+            "f4899138bd10": "});"
         },
         "tests/secret-inputs.test.js": {
-            "d640ec734da2": "/** @jest-environment jsdom */",
-            "b7da22b98699": "expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy"
+            "150bf6c1cf51": "/** @jest-environment jsdom */",
+            "d336964e44d7": "expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy"
         },
         "tests/util.test.js": {
-            "c781f11de507": "import { EventEmitter, once } from 'node:events';",
-            "52375eb7a0cb": "function createMockExpressRequest() {",
-            "744c43b97905": "describe('getRelayedStatus', () => {",
-            "d1090c4db40d": "test('should report the real status of a provider 401 in a header when",
-            "e707f82a5bf8": "describe('abortOnRequestClose', () => {"
+            "2b13ebfe48b5": "import { EventEmitter, once } from 'node:events';",
+            "7b6205f0b4ae": "describe('getRelayedStatus', () => {",
+            "340751ae15a1": "test('should report the real status of a provider 401 in a header when",
+            "107ae42277a4": "});"
         },
         "tests/util/mock-server.js": {
-            "af70cbf4f7ee": "* Handles models endpoint requests.",
-            "48c1dee6088d": "* Handles Interactions API requests.",
-            "71b7860488c6": "} else if (req.method === 'GET' && req.url === '/v1/models') {",
+            "a45a3edecb5d": "* Handles models endpoint requests.",
+            "309fd222971e": "* Handles Interactions API requests.",
+            "dc093275ccd1": "} else if (req.method === 'GET' && req.url === '/v1/models') {",
             "853751b3343b": "const address = this.server.address();"
         },
         "webpack.config.js": {
-            "205eaffd1be3": ".map((dirent) => {",
-            "37a28bf8b05c": "function getWebpackRoot({ forceDist = false } = {}) {",
+            "bd4923edcb3d": "function getWebpackRoot({ forceDist = false } = {}) {",
             "c9ba81a0074f": "optimization: {"
         }
     }
