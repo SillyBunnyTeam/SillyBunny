@@ -40,19 +40,6 @@
     text-transform: none;
 }
 
-.sb-model-id-picker-empty,
-.sb-model-id-picker-option {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 34px;
-    margin: 0;
-    border: 1px solid transparent;
-    border-radius: var(--sb-radius-control);
-    padding: 7px 10px;
-    text-align: start;
-    line-height: 1.3;
-}
-
 .sb-model-id-picker-empty {
     display: flex;
     align-items: center;
@@ -135,4 +122,3 @@
         text-align: center;
     }
 }
-

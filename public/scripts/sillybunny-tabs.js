@@ -895,6 +895,8 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot5: 'Slot 5 (Desktop)',
     slot6: 'Slot 6 (Desktop)',
 });
+// SillyBunny: the rules that only the settings page needs are one deferred sheet. Its link in index.html keeps its place in the cascade, so the rules keep their order among the sheets around it.
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=a48e637c6c', id: 'deferred-settings-css' });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
         { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
@@ -11280,12 +11282,35 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
     });
 }
 
+let settingsStylesheetLoad = null;
+
+/**
+ * Loads the sheet of the settings-only rules once. The page is marked busy until it applies, and sillybunny-tabs.css hides its
+ * body while it is busy. A load that fails opens the page without the rules, with a warning, and the next open tries again.
+ * @param {HTMLElement} page
+ */
+function holdSettingsUntilStyled(page) {
+    if (settingsStylesheetLoad || !window.SillyBunnyAssets?.loadStylesheetAsync) {
+        return;
+    }
+
+    page.setAttribute('aria-busy', 'true');
+    settingsStylesheetLoad = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
+        .catch(error => {
+            console.warn('Failed to load panel stylesheet:', error);
+            settingsStylesheetLoad = null;
+        })
+        .finally(() => page.removeAttribute('aria-busy'));
+}
+
 /** @param {string} shellKey @param {string|null} [tabId] */
 function openSettingsPage(shellKey, tabId = null) {
     const page = getSettingsPage();
     if (!(page instanceof HTMLElement)) {
         return;
     }
+
+    holdSettingsUntilStyled(page);
 
     const tabs = getSettingsPageTabs(shellKey);
     const resolvedTab = tabs.find(tab => tab.id === tabId)?.id

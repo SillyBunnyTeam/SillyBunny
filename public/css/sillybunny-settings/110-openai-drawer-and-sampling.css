@@ -33,10 +33,6 @@
     flex-basis: 24px;
 }
 
-.sb-sampling-panel {
-    gap: 14px;
-}
-
 .sb-sampling-sections {
     display: flex;
     flex-direction: column;
@@ -102,4 +98,3 @@
         touch-action: pan-y;
     }
 }
-

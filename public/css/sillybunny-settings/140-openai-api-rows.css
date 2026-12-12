@@ -233,4 +233,3 @@
 #openai_settings .oneline-dropdown > :is(.toggle-description, strong.toggle-description) {
     grid-column: 1 / -1;
 }
-

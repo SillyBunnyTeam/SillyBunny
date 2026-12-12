@@ -97,6 +97,68 @@
             "important": 17,
             "spacing-off-scale": 13
         },
+        "public/css/sillybunny-settings/110-openai-drawer-and-sampling.css": {
+            "important": 1,
+            "spacing-off-scale": 5
+        },
+        "public/css/sillybunny-settings/120-sampling-and-openai-mobile.css": {
+            "important": 1,
+            "spacing-off-scale": 8,
+            "spacing-off-scale-fallback": 4
+        },
+        "public/css/sillybunny-settings/130-openai-subdrawer-and-model-picker.css": {
+            "important": 1,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-settings/140-openai-api-rows.css": {
+            "important": 3,
+            "spacing-off-scale": 10
+        },
+        "public/css/sillybunny-settings/150-openai-mobile-and-formatting.css": {
+            "spacing-off-scale": 16
+        },
+        "public/css/sillybunny-settings/160-range-counters.css": {
+            "important": 1,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-settings/170-openai-mobile-overrides.css": {
+            "spacing-off-scale": 7
+        },
+        "public/css/sillybunny-settings/210-sampling-and-prompting.css": {
+            "important": 6,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-settings/220-settings-flat-sections.css": {
+            "shadow-literal": 1,
+            "important": 14,
+            "spacing-off-scale": 9
+        },
+        "public/css/sillybunny-settings/230-settings-backgrounds.css": {
+            "important": 1,
+            "focus-outline": 1,
+            "spacing-off-scale": 8
+        },
+        "public/css/sillybunny-settings/240-settings-categories-and-rows.css": {
+            "important": 1,
+            "spacing-off-scale": 9
+        },
+        "public/css/sillybunny-settings/250-settings-mobile-layout.css": {
+            "important": 4,
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-settings/260-subpage-hosts.css": {
+            "important": 1
+        },
+        "public/css/sillybunny-settings/270-connections-panel.css": {
+            "radius-literal": 2,
+            "important": 24,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-settings/280-model-picker.css": {
+            "shadow-literal": 1,
+            "important": 1,
+            "spacing-off-scale": 5
+        },
         "public/css/sillybunny-side-panel.css": {
             "shadow-literal": 1,
             "important": 59,
@@ -172,45 +234,16 @@
         "public/css/sillybunny-tabs/220-row-controls-and-expanders.css": {
             "spacing-off-scale": 1
         },
-        "public/css/sillybunny-tabs/230-sampling-and-prompting.css": {
-            "important": 6,
-            "spacing-off-scale": 4
-        },
-        "public/css/sillybunny-tabs/240-settings-flat-sections.css": {
-            "shadow-literal": 1,
-            "important": 14,
-            "spacing-off-scale": 9
-        },
-        "public/css/sillybunny-tabs/250-settings-backgrounds.css": {
-            "important": 1,
-            "focus-outline": 1,
-            "spacing-off-scale": 8
-        },
-        "public/css/sillybunny-tabs/260-settings-categories-and-rows.css": {
-            "important": 1,
-            "spacing-off-scale": 9
-        },
-        "public/css/sillybunny-tabs/270-settings-mobile-layout.css": {
-            "important": 4,
-            "spacing-off-scale": 1
-        },
         "public/css/sillybunny-tabs/280-subpage-stack.css": {
             "shadow-literal": 1,
             "important": 2,
             "spacing-off-scale": 1
         },
-        "public/css/sillybunny-tabs/290-subpage-hosts.css": {
-            "important": 1
+        "public/css/sillybunny-tabs/300-connections-help.css": {
+            "radius-literal": 1
         },
-        "public/css/sillybunny-tabs/300-connections-panel.css": {
-            "radius-literal": 3,
-            "important": 24,
-            "spacing-off-scale": 3
-        },
-        "public/css/sillybunny-tabs/310-model-picker.css": {
-            "shadow-literal": 1,
-            "important": 1,
-            "spacing-off-scale": 7
+        "public/css/sillybunny-tabs/310-model-picker-rows.css": {
+            "spacing-off-scale": 2
         },
         "public/css/sillybunny-tag-manager.css": {
             "radius-literal": 1,
@@ -273,33 +306,15 @@
         "public/css/sillybunny-theme/180-select2-dropdowns.css": {
             "spacing-off-scale": 1
         },
-        "public/css/sillybunny-theme/190-openai-drawer-and-sampling.css": {
-            "important": 1,
-            "spacing-off-scale": 6
+        "public/css/sillybunny-theme/190-sampling-panel-gap.css": {
+            "spacing-off-scale": 1
         },
-        "public/css/sillybunny-theme/200-sampling-and-openai-mobile.css": {
-            "important": 1,
-            "spacing-off-scale": 8,
-            "spacing-off-scale-fallback": 4
-        },
-        "public/css/sillybunny-theme/210-openai-subdrawer-and-model-picker.css": {
-            "important": 1,
-            "spacing-off-scale": 3
-        },
-        "public/css/sillybunny-theme/220-openai-api-rows.css": {
-            "important": 3,
-            "spacing-off-scale": 10
-        },
-        "public/css/sillybunny-theme/230-openai-mobile-and-formatting.css": {
-            "spacing-off-scale": 18
-        },
-        "public/css/sillybunny-theme/240-range-counters.css": {
-            "important": 1,
-            "spacing-off-scale": 3
+        "public/css/sillybunny-theme/230-quick-context-size.css": {
+            "spacing-off-scale": 2
         },
         "public/css/sillybunny-theme/250-accent-presets.css": {
             "shadow-literal": 4,
-            "spacing-off-scale": 5
+            "spacing-off-scale": 1
         },
         "public/css/sillybunny-theme/260-user-settings-and-subdrawers.css": {
             "important": 4,
@@ -311,7 +326,7 @@
         },
         "public/css/sillybunny-theme/280-mobile-controls.css": {
             "important": 9,
-            "spacing-off-scale": 9
+            "spacing-off-scale": 6
         },
         "public/css/sillybunny-theme/290-options-menus.css": {
             "important": 19

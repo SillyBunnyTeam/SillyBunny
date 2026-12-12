@@ -65,8 +65,8 @@ describe('switch size', () => {
         // The pane's boolean rows are the shared .sb-switch rows (createSwitchRow), so no local switch is left to drift.
         expect(conversationCss).not.toContain('.sb-conversation-switch');
 
-        const tabsCss = read('public/css/sillybunny-tabs.css');
-        expect(bodies(tabsCss, '#sb-settings-page .ds-row-switch > .ds-row-suffix')).toMatch(/width:\s*var\(--sb-switch-width\);/);
+        const settingsCss = read('public/css/sillybunny-settings.css');
+        expect(bodies(settingsCss, '#sb-settings-page .ds-row-switch > .ds-row-suffix')).toMatch(/width:\s*var\(--sb-switch-width\);/);
 
         const promptCss = read('public/css/sillybunny-prompt-editor.css');
         expect(bodies(promptCss, '.sb-prompt-editor')).toMatch(/--sb-prompt-switch-width:\s*var\(--sb-switch-width\);/);

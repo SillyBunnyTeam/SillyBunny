@@ -25,13 +25,8 @@
         min-height: 44px;
         max-height: none;
     }
-
-    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-help-toggle {
-        width: 44px;
-        min-width: 44px;
-        height: 44px;
-        flex-basis: 44px;
-    }
+}
+@media (pointer: coarse) {
 
     .sb-search-show-all,
     .sb-theme-slider-value,
@@ -60,4 +55,3 @@
         --sb-bottom-chat-mobile-persona-size: var(--sb-control-min-height);
     }
 }
-

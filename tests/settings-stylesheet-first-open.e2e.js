@@ -1,0 +1,143 @@
+/* global globalThis */
+import { expect, test } from '@playwright/test';
+import { gunzipSync } from 'node:zlib';
+import { assetRouteRegex } from './helpers/frontend-asset-url.js';
+import { protectMaintainerServer } from './helpers/maintainer-server.js';
+import { fetchJsonOrSkip } from './helpers/route-fetch.js';
+import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
+import { waitForAppReady } from './helpers/app-ready.js';
+
+// The rules that only the settings page needs are in one deferred sheet (`css/sillybunny-settings.css`). It stays out of the
+// start, and the page holds its body hidden while the sheet loads, so that no frame shows the rows without those rules. A
+// service worker would answer a held request from its cache.
+test.use({ serviceWorkers: 'block' });
+
+const SETTINGS_SHEET = assetRouteRegex('/css/sillybunny-settings.css');
+const STARTUP_TIMEOUT = 60_000;
+const HELD_FRAMES = 12;
+const SETTLE_FRAMES = 40;
+const PAGE = '#sb-settings-page';
+
+test.beforeEach(async ({ page }) => {
+    await protectMaintainerServer(page);
+    await page.route('**/api/settings/get', async route => {
+        const data = await fetchJsonOrSkip(route);
+        if (!data) return;
+        const settings = JSON.parse(data.settings);
+        settings.firstRun = false;
+        applyWelcomeSettings(settings);
+        return route.fulfill({ json: { ...data, settings: JSON.stringify(settings) } });
+    });
+    // Browser QA must not change the running instance's saved preferences.
+    await page.route('**/api/settings/save', route => {
+        const request = route.request();
+        const body = request.headers()['content-encoding'] === 'gzip' ? gunzipSync(request.postDataBuffer()) : request.postDataBuffer();
+        return route.fulfill({ json: { result: 'ok', version: JSON.parse(body.toString())._version + 1 } });
+    });
+});
+
+async function boot(page) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
+    await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: STARTUP_TIMEOUT });
+}
+
+function waitForFrames(page, count) {
+    return page.evaluate(frames => new Promise(resolve => {
+        let left = frames;
+        const tick = () => (--left > 0 ? requestAnimationFrame(tick) : resolve());
+        requestAnimationFrame(tick);
+    }), count);
+}
+
+const openSettings = page => page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
+
+/** The settings page of `openSettings()`, open and not held. */
+async function expectOpenAndStyled(page) {
+    await page.locator(`${PAGE}:not([hidden]):not([aria-busy])`).waitFor();
+    await expect(page.locator('link#deferred-settings-css')).toHaveAttribute('rel', 'stylesheet');
+    expect(await page.evaluate(() => Boolean(document.getElementById('deferred-settings-css')?.sheet))).toBe(true);
+}
+
+test('the sheet is not requested at start, and loads once when the settings page opens', async ({ page }) => {
+    const requested = [];
+    page.on('request', request => { if (SETTINGS_SHEET.test(request.url())) requested.push(request.url()); });
+    await boot(page);
+    await waitForFrames(page, SETTLE_FRAMES);
+    expect(requested, 'requests for the sheet before the page opens').toEqual([]);
+    expect(await page.locator('link#deferred-settings-css, link[data-sb-href*="sillybunny-settings"]').evaluateAll(links => links.map(link => link.rel))).not.toContain('stylesheet');
+
+    await openSettings(page);
+    await expectOpenAndStyled(page);
+    expect(requested).toHaveLength(1);
+
+    // A second open, and a switch of shell, reuse it.
+    await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
+    await page.locator(`${PAGE}:not([hidden]):not([aria-busy])`).waitFor();
+    expect(requested).toHaveLength(1);
+});
+
+test('no frame shows the settings body before the sheet applies', async ({ page }) => {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await boot(page);
+    await page.route(SETTINGS_SHEET, async route => {
+        await released;
+        await route.continue().catch(() => {});
+    });
+    await page.evaluate(() => {
+        const frames = [];
+        globalThis.__settingsFrames = { frames, stopped: false };
+        const sample = () => {
+            const body = document.querySelector('#sb-settings-page .sb-settings-body');
+            const page = document.getElementById('sb-settings-page');
+            frames.push({
+                open: Boolean(page) && !page.hidden,
+                busy: page?.getAttribute('aria-busy') === 'true',
+                shown: Boolean(body) && body.getClientRects().length > 0 && getComputedStyle(body).visibility !== 'hidden',
+                sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
+            });
+            if (!globalThis.__settingsFrames.stopped) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    });
+    await openSettings(page);
+    await page.locator(`${PAGE}:not([hidden])`).waitFor();
+    await waitForFrames(page, HELD_FRAMES);
+    const held = await page.evaluate(() => globalThis.__settingsFrames.frames.filter(frame => frame.open));
+    expect(held.length, 'frames with the page open while the sheet is held').toBeGreaterThan(0);
+    expect(held.every(frame => frame.busy && !frame.shown && !frame.sheet)).toBe(true);
+
+    release();
+    await expectOpenAndStyled(page);
+    await waitForFrames(page, SETTLE_FRAMES);
+    const frames = await page.evaluate(() => {
+        globalThis.__settingsFrames.stopped = true;
+        return globalThis.__settingsFrames.frames;
+    });
+    expect(frames.filter(frame => frame.shown).length, 'frames that show the body').toBeGreaterThan(0);
+    expect(frames.filter(frame => frame.shown && !frame.sheet), 'frames that show the body without the sheet').toEqual([]);
+});
+
+test('a sheet that fails to load opens the page without it, and the next open tries again', async ({ page }) => {
+    const warnings = [];
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
+    let attempts = 0;
+    await boot(page);
+    await page.route(SETTINGS_SHEET, route => {
+        attempts++;
+        return attempts === 1 ? route.abort() : route.continue();
+    });
+
+    await openSettings(page);
+    await page.locator(`${PAGE}:not([hidden]):not([aria-busy])`).waitFor();
+    expect(attempts).toBe(1);
+    expect(warnings.some(text => text.includes('Failed to load panel stylesheet'))).toBe(true);
+
+    await page.locator('#sb-settings-close').click();
+    await page.locator(`${PAGE}[hidden]`).waitFor({ state: 'attached' });
+    await openSettings(page);
+    await expectOpenAndStyled(page);
+    expect(attempts).toBe(2);
+});

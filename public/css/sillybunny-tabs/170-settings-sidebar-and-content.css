@@ -233,6 +233,11 @@
     padding: 0;
 }
 
+/* The rules that only the settings page needs are in a sheet that loads when the page first opens. Until it applies, the body is hidden, so no frame shows the rows without them. */
+#sb-settings-page[aria-busy='true'] .sb-settings-body {
+    visibility: hidden;
+}
+
 /* The settings page hosts the already-built shell root directly. This avoids
    rebuilding or reparenting every tab whenever Workspace and Customize switch. */
 #sb-settings-shell-host {

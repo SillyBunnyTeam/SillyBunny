@@ -1,15 +1,4 @@
 @media screen and (max-width: 768px) {
-    #openai_model_picker {
-        gap: 8px;
-    }
-
-    .sb-model-id-search-row {
-        gap: 8px;
-    }
-
-    #AdvancedFormatting > .flex-container.alignItemsBaseline {
-        gap: 8px;
-    }
 
     .sb-settings-subdrawer-toolbar {
         align-items: center;
@@ -166,4 +155,3 @@
         text-align: center;
     }
 }
-

@@ -93,56 +93,7 @@
 .sb-accent-preset[data-accent='gray'] {
     --sb-accent-swatch: #6b7280;
 }
-
 @media screen and (max-width: 768px) {
-    #range_block_openai {
-        --sb-range-counter-width: 6.5rem;
-        --sb-range-counter-height: 36px;
-    }
-
-    .quick_context_size_container {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 8px;
-        justify-content: center;
-    }
-
-    .quick_context_size {
-        width: 58px;
-        min-width: 58px;
-        max-width: 58px;
-        height: 34px;
-        min-height: 34px;
-        max-height: 34px;
-        padding: 0 2px;
-    }
-
-    .sb-shell-panel-scroller .quick_context_size_container .quick_context_size {
-        width: 58px;
-        min-width: 58px;
-        max-width: 58px;
-        height: 34px;
-        min-height: 34px;
-        max-height: 34px;
-        padding: 0 2px;
-        border-radius: var(--sb-icon-control-radius);
-        line-height: 1;
-    }
-
-    .quick_context_size span {
-        font-size: var(--sb-type-control);
-    }
-
-    .quick_context_size small {
-        font-size: var(--sb-type-caption);
-    }
-
-    #range_block_openai .range-block-range-and-counter {
-        grid-template-columns: minmax(0, 1fr) var(--sb-range-counter-width);
-        gap: 8px;
-    }
     .sb-accent-presets {
         gap: 6px;
     }
@@ -151,4 +102,3 @@
         --sb-accent-swatch-size: 24px;
     }
 }
-

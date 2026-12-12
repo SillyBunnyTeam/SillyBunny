@@ -9,6 +9,7 @@ import path from 'node:path';
 export const COMPOSED_SHEETS = Object.freeze([
     'css/sillybunny-theme.css',
     'css/sillybunny-tabs.css',
+    'css/sillybunny-settings.css',
 ]);
 
 const PART_NAME = /^(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.css$/;

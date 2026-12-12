@@ -32,18 +32,6 @@
     justify-content: space-between;
 }
 
-.sb-connections-help {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    color: var(--sb-shell-text-secondary);
-    text-decoration: none;
-}
-
 .sb-connections-help:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
@@ -334,12 +322,6 @@
         width: 44px;
         height: 44px;
     }
-
-    .sb-connections-help,
-    .sb-connections-provider .ds-row-suffix > :is(button, .menu_button, .right_menu_button) {
-        min-width: 44px;
-        min-height: 44px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -488,4 +470,3 @@ body.reduced-motion #sb-settings-page .sb-connections-panel .sb-connections-expa
         --sb-connections-icon-size: 44px;
     }
 }
-
