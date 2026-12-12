@@ -731,6 +731,10 @@ test('off-page /member-disable preserves the visible native pagination page', as
     expect(await members.evaluateAll(rows => rows.map(row => row.dataset.avatar))).toEqual(visibleBefore);
     await pagination.getByRole('button', { name: 'Previous page', exact: true }).click();
     await expect(members.first()).toHaveClass(/disabled/);
+    // A member command saves the group it changed, so the save is the one persisted payload that differs from the baseline.
+    const persisted = persistenceRequests.get(page);
+    await expect.poll(() => persisted.at(-1)?.disabled_members?.length).toBe(1);
+    persisted.length = 0;
 });
 
 test('/member-up changes and saves the group that a list click opened, with its editor never loaded', async ({ page }) => {
