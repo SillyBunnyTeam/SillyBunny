@@ -3059,10 +3059,6 @@ function initChatAvatarVariables() {
     messageAvatarSync ??= createMessageAvatarSync({
         parseAvatarSource: source => parseAvatarSource(source),
         getThumbnailUrl: (type, file) => getThumbnailUrl(type, file),
-        getOrigin: () => window.location.origin,
-        setTimeoutRef: (callback, delay) => window.setTimeout(callback, delay),
-        clearTimeoutRef: handle => window.clearTimeout(handle),
-        retryDelayMs: SB_INIT_RETRY_DELAY_MS,
     });
     window.updateSillyBunnyChatAvatars = messageAvatarSync.update;
     messageAvatarSync.start();

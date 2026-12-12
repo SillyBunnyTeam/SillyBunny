@@ -355,6 +355,16 @@ describe('message avatar sync: start', () => {
         }]);
     });
 
+    test('without a container getter, start looks for the chat in the injected document', () => {
+        const getElementById = jest.fn(() => chat);
+        const sync = createSync({ getContainer: undefined, documentRef: { getElementById, querySelectorAll: () => [], addEventListener: () => {} } });
+
+        sync.start();
+
+        expect(getElementById).toHaveBeenCalledWith('chat');
+        expect(FakeMutationObserver.instances[0].observed[0].target).toBe(chat);
+    });
+
     test('a second start updates again and does not observe a second time', () => {
         const sync = createSync();
         sync.start();

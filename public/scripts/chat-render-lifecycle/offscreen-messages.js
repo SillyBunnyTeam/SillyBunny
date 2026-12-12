@@ -286,7 +286,7 @@ function ensureAvatarPath(path) {
 export function createMessageAvatarSync({
     parseAvatarSource,
     getThumbnailUrl,
-    getContainer = () => globalThis.document?.getElementById('chat'),
+    getContainer = () => documentRef?.getElementById('chat'),
     getOrigin = () => globalThis.location?.origin ?? '',
     documentRef = globalThis.document,
     MutationObserverImpl = globalThis.MutationObserver,
