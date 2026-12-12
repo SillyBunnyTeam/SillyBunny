@@ -71,28 +71,19 @@ async function stubCharacterMutations(page) {
     await page.route('**/api/characters/save*', route => route.fulfill({ body: 'ok' }));
 }
 
-async function hasGreetingMotion(page) {
-    return page.evaluate(() => {
-        const list = document.querySelector('.alternate_greetings_list');
-        if (!list) return false;
-        return document.getAnimations().some(animation => {
-            const target = animation.effect?.target;
-            return target === list || (target instanceof Node && list.contains(target));
-        });
-    });
-}
-
 /**
  * Starts a recording in the page of the most animations at one frame that targeted `selector` (an element it matches, or with
  * `within`, one inside such an element). A transition lasts a few hundred milliseconds, and the actions of a test (`check()`, an
  * assertion that retries) can take as long, so a count that begins after the action may find the animation over. The recording
- * looks on every frame instead.
+ * looks on every frame instead, until `stopMotionWatch()` or the next call of this function.
  */
 async function watchMotion(page, selector, { within = true } = {}) {
     await page.evaluate(({ selector, within }) => {
-        const watch = { peak: 0 };
+        if (window.__sbMotionWatch) window.__sbMotionWatch.active = false;
+        const watch = { peak: 0, active: true };
         window.__sbMotionWatch = watch;
         const look = () => {
+            if (!watch.active) return;
             const count = document.getAnimations().filter(animation => {
                 const target = animation.effect?.target;
                 return target instanceof Element && (within ? target.closest(selector) !== null : target.matches(selector));
@@ -105,6 +96,16 @@ async function watchMotion(page, selector, { within = true } = {}) {
 }
 
 const motionPeak = page => page.evaluate(() => window.__sbMotionWatch.peak);
+
+/** Ends the recording and returns its peak. */
+const stopMotionWatch = page => page.evaluate(() => {
+    window.__sbMotionWatch.active = false;
+    return window.__sbMotionWatch.peak;
+});
+
+const nextFrames = (page, count) => page.evaluate(async count => {
+    for (let frame = 0; frame < count; frame++) await new Promise(requestAnimationFrame);
+}, count);
 
 /** Animations inside the editor form; unrelated app motion (e.g. loading spinners) is ignored. */
 function countEditorAnimations(page) {
@@ -332,9 +333,12 @@ test('alternate greeting additions skip motion when reduced motion is enabled', 
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
     const list = page.locator('.alternate_greetings_list');
     const count = await list.locator('.sb-greeting-row').count();
+    await watchMotion(page, '.alternate_greetings_list');
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
-    expect(await hasGreetingMotion(page)).toBe(false);
+    // Motion would start within a frame or two of the row, so the recording runs past that before it is read.
+    await nextFrames(page, 20);
+    expect(await stopMotionWatch(page)).toBe(0);
 });
 
 test('alternate greeting additions animate the greeting list', async ({ page }) => {
@@ -349,6 +353,7 @@ test('alternate greeting additions animate the greeting list', async ({ page }) 
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
     await expect.poll(() => motionPeak(page)).toBeGreaterThan(0);
+    await stopMotionWatch(page);
 });
 
 test('edit and preview transitions honor reduced motion', async ({ page }) => {
@@ -361,6 +366,7 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await watchMotion(page, '#descriptionWrapper');
     await preview.check();
     await expect.poll(() => motionPeak(page)).toBeGreaterThan(0);
+    await stopMotionWatch(page);
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -425,10 +431,8 @@ async function countQuickEditRevealFades(page) {
     await watchMotion(page, '#form_create .sb-editor-section:not([data-sb-section="essentials"])', { within: false });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await page.evaluate(async () => {
-        for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
-    });
-    return motionPeak(page);
+    await nextFrames(page, 20);
+    return stopMotionWatch(page);
 }
 
 test('leaving Quick Edit fades the revealed sections in', async ({ page }) => {
