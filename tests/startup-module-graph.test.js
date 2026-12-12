@@ -64,6 +64,7 @@ describe('startup module graph', () => {
         const { visited: eager } = getStartupModules();
         const lazy = [
             'scripts/sillybunny-data-security.js',
+            'scripts/sillybunny-tabs/persona-picker.js',
         ];
         for (const file of lazy) {
             expect(existsSync(path.join(publicRoot, file))).toBe(true);

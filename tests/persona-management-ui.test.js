@@ -211,7 +211,8 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         }));
 
         document.getElementById('sb-persona-bubble').click();
-        await loaded.flush();
+        // The first tap loads the picker module, which takes more than a few timer ticks.
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
 
         const checkboxes = [...document.querySelectorAll('#sb-persona-picker .sb-persona-picker-appendix-toggle input')];
         expect(checkboxes.map(checkbox => checkbox.value)).toEqual(['heist', 'night']);

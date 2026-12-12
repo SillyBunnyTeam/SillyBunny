@@ -810,6 +810,7 @@ export async function importTabsModule(options = {}) {
             getPersonaAppendixList: jest.fn(avatarId => power_user.persona_descriptions?.[avatarId]?.appendices ?? []),
             getPersonaActiveAppendixIds: jest.fn(() => []),
             setPersonaAppendicesActive: jest.fn(async () => {}),
+            usePersona: jest.fn(async () => {}),
         },
     };
 
