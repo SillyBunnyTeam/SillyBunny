@@ -354,20 +354,6 @@ export async function listExtensionRows(page) {
     })), EXTENSIONS_PANEL);
 }
 
-/**
- * Lets every extension apply its saved state now. The Extensions page opens an extension's drawer by writing `display: block`, and an
- * extension that keeps its own open or closed state (Bunny Preset Tools) shuts the drawer again on the next settings event. The page
- * hides the drawer's header, so a walk that found the drawer open would lose its controls to a late event. After this event the drawer
- * is shut, `expandAll()` opens it through its own toggle, and the extension then keeps it open.
- */
-async function applyExtensionState(page) {
-    await page.evaluate(async () => {
-        const { eventSource, event_types } = await import('/script.js');
-        await eventSource.emit(event_types.SETTINGS_UPDATED);
-    });
-    await frames(page);
-}
-
 /** Opens the settings subpage of one extension from the Extensions page and waits until it has built its controls. */
 export async function openExtensionSubpage(page, container) {
     const row = page.locator(`${EXTENSIONS_PANEL} [data-sb-subpage-row="${container}"]`);
@@ -377,7 +363,6 @@ export async function openExtensionSubpage(page, container) {
     await settle(page, { root: EXTENSION_DETAIL });
     // Some extensions fill their page after it opens.
     await waitForStableCount(page, `${EXTENSION_DETAIL} :is(input, select, textarea, button)`);
-    await applyExtensionState(page);
     return EXTENSION_DETAIL;
 }
 
