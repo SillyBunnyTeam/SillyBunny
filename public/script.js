@@ -411,9 +411,18 @@ import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerati
 // SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
 import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
 import {
+    CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS,
+    CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS,
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
+    CHAT_TAP_RESIZE_GRACE_MS,
+    MOBILE_CHAT_BOTTOM_PIN_MS,
+    MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS,
+    MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS,
+    MOBILE_SEND_SCROLL_IMMUNITY_MS,
+    MOBILE_SEND_SCROLL_SETTLE_MS,
+    MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS,
     captureVisibleMessageAnchor,
     createChatRenderLifecycleRolloutCache,
     createChatScrollGuard,
@@ -708,20 +717,13 @@ export const chatElement = $('#chat');
 const chatScroll = createChatScrollGuard({
     getChatElement: () => chatElement[0],
     isMobile: () => isMobile(),
+    getSettings: () => power_user,
+    scrollToBottom: (...args) => scrollChatElementToBottom(...args),
+    scrollChatToBottom: (...args) => scrollChatToBottom(...args),
 });
 const MOBILE_MESSAGE_UPDATE_DELAY_MS = 24;
 const MOBILE_MESSAGE_UPDATE_FLUSH_TIMEOUT_MS = 3000;
 const MOBILE_MEDIA_SCROLL_MAX_DELAY_MS = 300;
-const MOBILE_SEND_SCROLL_IMMUNITY_MS = 1500;
-const MOBILE_SEND_SCROLL_SETTLE_MS = 200;
-const MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS = 400;
-const MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS = 1400;
-const MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS = 500;
-const MOBILE_CHAT_BOTTOM_PIN_MS = 1500;
-const MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS = 750;
-const CHAT_TAP_RESIZE_GRACE_MS = 400;
-const CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS = 250;
-const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS, 900, 1600, 2400]);
 const SHOW_MORE_DUPLICATE_EVENT_GUARD_MS = 750;
 const SHOW_MORE_TOUCH_MOVE_CANCEL_PX = 12;
 const ENTITY_SELECTION_PULSE_CLEANUP_MS = 900;
