@@ -1159,21 +1159,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.5a). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/textgen-models.js` - clicks on Select2 multiple fields
-
-| Field | Value |
-| --- | --- |
-| File | `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
-| Area | Connections: the desktop Select2 fields of the OpenRouter providers and quantizations. |
-| Divergence reason | Select2 multiple fields toggle on every click and ignore clicks once the inline search has text, so a click could close the menu or only focus the search box. SillyBunny opens the menu on every click on the field. |
-| Target seam | `none: permanent hook` (it extends the Select2 setup that `initTextGenModels()` builds, which has no SillyBunny seam). |
-| Adapter shape | The providers Select2 setup of `textgen-models.js` adds one capture-phase `click` listener on `document`, under a `SillyBunny:` marker. For a click on a multiple field of `.openrouter_providers` or `.openrouter_quantizations`, except its remove buttons, it stops the event, opens the menu when it is closed and focuses the search box. |
-| Protecting tests | `tests/openrouter-providers.e2e.js` (Select2 providers on desktop). No test clicks the field. |
-| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`. |
-| Rollback path | Delete the capture-phase `click` listener in the providers Select2 setup of `textgen-models.js`. Clicks on a multiple field then toggle the menu as in upstream. |
-| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
-| Owner | Refactor integrator and settings owner. |
-
 ### `public/scripts/openai.js` - model ID search fields and favorites
 
 | Field | Value |
