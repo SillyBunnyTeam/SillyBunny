@@ -807,7 +807,7 @@ export async function importTabsModule(options = {}) {
             initDynamicStyles: jest.fn(),
         },
         'scripts/personas.js': {
-            getPersonaAppendixList: jest.fn(avatarId => power_user.persona_descriptions?.[avatarId]?.appendices ?? []),
+            getPersonaAppendixList: jest.fn(() => []),
             getPersonaActiveAppendixIds: jest.fn(() => []),
             setPersonaAppendicesActive: jest.fn(async () => {}),
             usePersona: jest.fn(async () => {}),

@@ -3599,7 +3599,7 @@ export function getPersonaActiveAppendixIds(avatarId) {
     return [...getActivePersonaAppendixIds(avatarId)];
 }
 
-// SillyBunny: the persona bubble and picker of the shell read the same normalised notes as the persona editor
+// SillyBunny: expose the normalised notes as copies, so a reader cannot change the stored descriptor
 export function getPersonaAppendixList(avatarId) {
     return getPersonaAppendices(avatarId).map(({ id, name, description }) => ({ id, name, description }));
 }

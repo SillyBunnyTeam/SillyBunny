@@ -225,4 +225,35 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         const chips = [...document.querySelectorAll('#sb-persona-picker .sb-persona-appendix-chip')].map(chip => chip.textContent);
         expect(chips).toEqual(['+ Night Shift']);
     });
+    test('listing the personas in the picker leaves the descriptors of the other personas as they are', async () => {
+        const descriptions = {
+            'alice.png': { title: 'Hero' },
+            // A note without an id, and no `appendices` key on the next persona: the normaliser of personas.js would store both.
+            'bob.png': { title: 'Alternate', appendices: [{ name: ' Heist ', description: 'Planning a job.', extra: true }], activeAppendices: { __default__: ['appendix-0'] } },
+            'carol.png': { title: 'Third', activeAppendices: ['legacy'] },
+        };
+        const before = structuredClone(descriptions);
+        const getPersonaAppendixList = jest.fn(() => []);
+        const getPersonaActiveAppendixIds = jest.fn(() => []);
+        loaded = await importTabsModule({
+            power_user: {
+                personas: { 'alice.png': 'Alice', 'bob.png': 'Bob', 'carol.png': 'Carol' },
+                persona_descriptions: descriptions,
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': { getPersonaAppendixList, getPersonaActiveAppendixIds } },
+        });
+
+        document.getElementById('sb-persona-bubble').click();
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+
+        const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
+        expect(options.map(option => option.querySelector('.sb-persona-option-name').textContent)).toEqual(['Alice', 'Bob', 'Carol']);
+        expect(descriptions).toEqual(before);
+        expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('bob.png');
+        expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('carol.png');
+        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Heist ']);
+        expect(options[2].querySelector('.sb-persona-appendix-chip')).toBeNull();
+    });
 });

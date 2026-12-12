@@ -1,8 +1,35 @@
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { getPersonaActiveAppendixIds, getPersonaAppendixList, setPersonaAppendicesActive, usePersona } from '../personas.js';
+import { PERSONA_APPENDICES_DEFAULT_SCOPE_KEY, PERSONA_APPENDICES_SELECTIONS_KEY } from '../sillybunny-conversation/constants.js';
+
+const LEGACY_APPENDICES_METADATA_KEY = 'persona_appendices';
 
 function quoteSlashCommandArgument(value) {
     return `"${String(value ?? '').replace(/(["\\])/g, '\\$1')}"`;
+}
+
+/**
+ * The active Scenario Notes of a persona in the list, read without writing to its descriptor. The normaliser of
+ * `personas.js` stores ids, trims names and prunes selections, and it would run for every listed persona on each open of
+ * the picker, so those edits would reach disk with the next unrelated save. A note without an id gets `appendix-<index>`
+ * here and is never stored, because Conversation Mode derives another id for it from the name.
+ * @param {any} context
+ * @param {string} avatarId
+ * @returns {{ id: string, name: string }[]}
+ */
+function readActiveNotesWithoutWriting(context, avatarId) {
+    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
+    const notes = (Array.isArray(descriptor?.appendices) ? descriptor.appendices : []).map((note, index) => ({
+        id: String(note?.id || `appendix-${index}`),
+        name: String(note?.name || `Scenario Note ${index + 1}`),
+    }));
+    const scopeKey = String(context?.groupId || context?.characters?.[context?.characterId]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
+    const stored = descriptor?.[PERSONA_APPENDICES_SELECTIONS_KEY];
+    const selections = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const legacy = context?.chatMetadata?.[LEGACY_APPENDICES_METADATA_KEY]?.[avatarId];
+    const ids = Array.isArray(selections[scopeKey]) ? selections[scopeKey] : (Array.isArray(legacy) ? legacy : []);
+    const active = new Set(ids.map(String));
+    return notes.filter(note => active.has(note.id));
 }
 
 /**
@@ -290,8 +317,14 @@ export function createPersonaPickerController({ createElement, getSelection, upd
             info.appendChild(desc);
         }
 
-        const activeNoteIds = new Set(getPersonaActiveAppendixIds(avatarId));
-        const activeAppendices = getPersonaAppendixList(avatarId).filter(note => activeNoteIds.has(note.id));
+        // The current persona is normalised at boot, so it reads like the controls and the bubble do.
+        let activeAppendices;
+        if (isActive) {
+            const activeNoteIds = new Set(getPersonaActiveAppendixIds(avatarId));
+            activeAppendices = getPersonaAppendixList(avatarId).filter(note => activeNoteIds.has(note.id));
+        } else {
+            activeAppendices = readActiveNotesWithoutWriting(context, avatarId);
+        }
         if (activeAppendices.length) {
             const chips = createElement('span', { className: 'sb-persona-option-appendices' });
             for (const appendix of activeAppendices) {
@@ -325,5 +358,5 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         picker.appendChild(option);
     }
 
-    return { toggle, refresh, close };
+    return { toggle, refresh };
 }

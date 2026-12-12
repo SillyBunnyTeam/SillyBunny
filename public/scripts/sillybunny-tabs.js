@@ -8835,7 +8835,7 @@ function buildShell(shellKey) {
                     // state, could not reach it. It is done now that the tree is attached.
                     openAllInlineDrawers(dataSecurityContent);
                     bindInlineDrawerPersistence(dataSecurityContent);
-                    // SillyBunny: this action was detached when the initial shell bindings ran.
+                    // SillyBunny: the settings split moves this button out of the document before boot code runs, so it is bound once its container is attached.
                     dataSecurityModule.bindClearCookiesAndCacheButton(dataSecurityContent, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     // SillyBunny: the upstream rows move into boxed-list groups now that every fix-up has run on them.
                     dataSecurityModule.presentDataSecurity(dataSecurityContent);

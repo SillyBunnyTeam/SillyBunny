@@ -82,13 +82,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await new Promise(resolve => setTimeout(resolve, 600));
                 await route.continue();
             });
-            expect(requests).toHaveLength(0);
+            const loadedBeforeTap = await page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\/sillybunny-tabs\/persona-picker\.js/.test(entry.name)).length);
+            expect(loadedBeforeTap).toBe(0);
 
             const bubble = page.locator('#sb-persona-bubble');
             await bubble.dispatchEvent('click');
             await bubble.dispatchEvent('click');
             // A second tap that toggled the picker would close it again as soon as the module had loaded.
-            await expect(picker).toBeVisible();
+            // The route holds the module back for 600 ms, so the first check waits longer than the default.
+            await expect(picker).toBeVisible({ timeout: 15_000 });
             await expect(picker).toHaveCount(1);
             expect(requests).toHaveLength(1);
 
