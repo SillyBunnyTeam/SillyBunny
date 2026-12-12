@@ -403,7 +403,7 @@ import {
     syncCharacterEditorFavorite,
     discardCharacterEditorForEntity,
 } from './scripts/sillybunny-character-editor.js';
-import { formatMobileStreamingPreview, getMobileStreamingBottomPinBehavior, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
+import { formatMobileStreamingPreview, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
 import { fetchResumable, registerGenerationCommitPlan, settleGenerationCommit } from './scripts/resumable-generation.js';
 import { GENERATION_PLACEHOLDER_KEY, getMessageIdentity } from './scripts/generation-commit-plan.js';
 import { createGenerationCommitPlan, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
@@ -414,7 +414,6 @@ import {
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
-    MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS,
     captureVisibleMessageAnchor,
     createChatRenderLifecycleRolloutCache,
     createChatScrollGuard,
@@ -2477,73 +2476,6 @@ export async function replaceCurrentChat() {
             await getChat();
         }
     }
-}
-
-function clearMobileStreamingBottomPinTimer() {
-    if (chatScroll.state.mobileStreamingBottomPinTimer) {
-        clearTimeout(chatScroll.state.mobileStreamingBottomPinTimer);
-        chatScroll.state.mobileStreamingBottomPinTimer = 0;
-    }
-}
-
-function requestMobileStreamingBottomPinFrame({ isFinal = false } = {}) {
-    chatScroll.state.mobileStreamingBottomPinSettle = chatScroll.state.mobileStreamingBottomPinSettle || isFinal;
-    chatScroll.state.mobileStreamingBottomPinSmooth = chatScroll.state.mobileStreamingBottomPinSmooth || !isFinal;
-
-    if (chatScroll.state.mobileStreamingBottomPinFrame) {
-        return;
-    }
-
-    chatScroll.state.mobileStreamingBottomPinFrame = requestAnimationFrame(() => {
-        chatScroll.state.mobileStreamingBottomPinFrame = 0;
-        const shouldSettle = chatScroll.state.mobileStreamingBottomPinSettle;
-        const behavior = getMobileStreamingBottomPinBehavior({
-            isFinal: shouldSettle,
-            allowSmooth: chatScroll.state.mobileStreamingBottomPinSmooth,
-        });
-        chatScroll.state.mobileStreamingBottomPinSettle = false;
-        chatScroll.state.mobileStreamingBottomPinSmooth = false;
-
-        if (!chatScroll.shouldFollowOnMobile()) {
-            return;
-        }
-
-        chatScroll.state.lastMobileStreamingBottomPinAt = Date.now();
-        chatScroll.followBottom({
-            waitForFrame: false,
-            settle: shouldSettle,
-            behavior,
-        });
-    });
-}
-
-function scheduleMobileStreamingBottomPin({ isFinal = false } = {}) {
-    if (!chatScroll.isMobileLayout()) {
-        return false;
-    }
-
-    if (isFinal) {
-        clearMobileStreamingBottomPinTimer();
-        requestMobileStreamingBottomPinFrame({ isFinal: true });
-        return true;
-    }
-
-    const now = Date.now();
-    const elapsed = now - chatScroll.state.lastMobileStreamingBottomPinAt;
-
-    if (elapsed >= MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS) {
-        requestMobileStreamingBottomPinFrame();
-        return true;
-    }
-
-    if (!chatScroll.state.mobileStreamingBottomPinTimer) {
-        chatScroll.state.mobileStreamingBottomPinTimer = setTimeout(() => {
-            chatScroll.state.mobileStreamingBottomPinTimer = 0;
-            requestMobileStreamingBottomPinFrame();
-        }, MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS - elapsed);
-    }
-
-    return false;
 }
 
 // SillyBunny: wheel routing is SillyBunny behaviour, so this file keeps only the binding.
@@ -7244,7 +7176,7 @@ class StreamingProcessor {
 
         // SillyBunny: the reader's scroll lock stops the follow unless the mobile stream pin applies.
         if (shouldPinMobileBottom && chatScroll.shouldFollowOnMobile()) {
-            scheduleMobileStreamingBottomPin({ isFinal });
+            chatScroll.streamTick({ isFinal });
         } else if (!chatScroll.state.scrollLock && (!shouldUseMobileStreamingPin || !chatScroll.isManualScrollActive())) {
             scrollChatToBottom({
                 waitForFrame: true,
