@@ -62,6 +62,12 @@
 - **Why:** Layout containment makes the ancestor the containing block of its fixed descendants, so the menu sheets stop sticking to the viewport.
 - **Guard:** `tests/mobile-shell-smoke.e2e.js` (`the composer is no container and has no layout containment, so a fixed menu sheet keeps the viewport`, in Chromium; WebKit unchecked). A containment on an ancestor of the composer is not checked.
 
+## Containment above a sortable list
+
+- **Rule:** A jQuery UI sortable list inside a box with `contain: layout` (`.ds-pref-group`) is `position: relative`, as `.ds-pref-group .ui-sortable` in `public/css/sillybunny-tabs.css` makes it. Add no other layout-contained box between a sortable list and its positioned ancestor.
+- **Why:** jQuery UI places the lifted row from the nearest positioned ancestor, but the contained box is the containing block, so the row is drawn away from the pointer by the distance between the two.
+- **Guard:** `tests/sortable-keys.e2e.js` (`a dragged sampler order row at …`, `a dragged logit bias row at …`: the lifted row's distance from the pointer, in Chromium, WebKit and Firefox)
+
 ## Writes inside a long list
 
 - **Rule:** In a list with hundreds of rows, hide rows with a class (`setHidden()` in `picker.js`) and write an existing text node's `data`. Do not insert nodes, set `hidden` or an inline `display`, or set `textContent` per row. Write the scroll position before rows change.

@@ -10,7 +10,7 @@
  *   row with Alt+ArrowUp, Alt+ArrowDown, Alt+Home and Alt+End, then runs the list's own `update` and `stop` options as a
  *   drag would, so the list saves through its own path.
  * - adoptUpstreamSortables: attaches that helper to each upstream list named in UPSTREAM_SORTABLES when its sortable is
- *   created.
+ *   created, and keeps the height of each such list for the length of a drag.
  *
  * The sortable helper reads everything from the sortable at the time of the key press (`items`, `handle`, `cancel`,
  * `disabled`, `update`, `stop`), because some lists destroy and create their sortable again on every display. A list that
@@ -369,8 +369,9 @@ const selectedTextOf = (row, selector) => row.querySelector(selector)?.selectedO
 
 /**
  * The upstream sortable lists that get the keyboard moves, matched by selector when their sortable is created. A list that
- * a drag could move but that must not move by key (`movable`) is left out of the tab order too.
- * @type {{ selector: string, options: SortableKeysOptions }[]}
+ * a drag could move but that must not move by key (`movable`) is left out of the tab order too. A list with an `axis` keeps
+ * its lifted row on that axis, as the rows of the lists that SillyBunny builds do.
+ * @type {{ selector: string, options: SortableKeysOptions, axis?: 'y' }[]}
  */
 export const UPSTREAM_SORTABLES = [
     {
@@ -403,15 +404,18 @@ export const UPSTREAM_SORTABLES = [
             name: row => valueOf(row, '.logit_bias_text, .openai_logit_bias_text'),
             key: row => globalThis.jQuery(row).data('id'),
         },
+        axis: 'y',
     },
     {
         selector: '#kobold_order, #koboldcpp_order, #llamacpp_samplers_sortable, #sampler_priority_container, #sampler_priority_container_aphrodite',
         options: { name: row => textOf(row, 'span') },
+        axis: 'y',
     },
     {
         // A sampler that is switched off is dropped from the saved order and parked at the bottom, so it does not move.
         selector: '#novel_order',
         options: { name: row => textOf(row, 'span'), movable: row => !row.classList.contains('disabled') },
+        axis: 'y',
     },
 ];
 
@@ -425,17 +429,48 @@ export function adoptUpstreamSortables(jQuery = globalThis.jQuery) {
     const prototype = jQuery?.ui?.sortable?.prototype;
     if (!prototype || patchedPrototypes.has(prototype)) return false;
 
+    const listed = new WeakSet();
+    // The inline `min-height` of a list while a drag holds its height, so that the end of the drag puts it back.
+    const held = new WeakMap();
+
     const create = prototype._create;
     prototype._create = function (...args) {
         const result = create.apply(this, args);
         try {
             const list = this.element[0];
             const entry = UPSTREAM_SORTABLES.find(({ selector }) => list.matches(selector));
-            if (entry) attachSortableKeys(list, entry.options);
+            if (entry) {
+                listed.add(list);
+                if (entry.axis) this.options.axis = entry.axis;
+                attachSortableKeys(list, entry.options);
+            }
         } catch (error) {
             console.error('Sortable keyboard moves were not attached', error);
         }
         return result;
+    };
+
+    // A lifted row leaves the flow before jQuery UI reads the scroll offset that it places the row from. A list at the end of
+    // a scrolled page then shrinks, the page clamps its scroll offset, and jQuery UI keeps the clamped value, which puts the
+    // lifted row a row's height away from the pointer. Holding the height of the list keeps the page as long as it was.
+    const mouseStart = prototype._mouseStart;
+    prototype._mouseStart = function (...args) {
+        const list = this.element[0];
+        if (listed.has(list) && !held.has(list)) {
+            held.set(list, list.style.minHeight);
+            list.style.minHeight = `${list.offsetHeight}px`;
+        }
+        return mouseStart.apply(this, args);
+    };
+
+    const clear = prototype._clear;
+    prototype._clear = function (...args) {
+        const list = this.element[0];
+        if (held.has(list)) {
+            list.style.minHeight = held.get(list);
+            held.delete(list);
+        }
+        return clear.apply(this, args);
     };
     patchedPrototypes.add(prototype);
     return true;

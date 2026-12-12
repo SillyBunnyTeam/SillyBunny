@@ -914,6 +914,36 @@ h3:not(.popup h3):not(.sb-dialog h3):not(#chat h3):not(:where(.sb-action-menu h3
     border-bottom: 0;
 }
 
+/* The lifted row is a floating surface with the shadow and corners that the group member rows use when lifted
+   (sillybunny-entity-list.css), and the gap it leaves is drawn as theirs is. The surface is opaque, so that the row under
+   the lifted one does not show through its text. */
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-helper,
+.prompt_order:not(.ui-sortable-disabled) > div.ui-sortable-helper {
+    border-bottom-color: transparent;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-layer-popover);
+    box-shadow: var(--sb-shadow-popover);
+}
+
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-placeholder {
+    position: relative;
+}
+
+/* jQuery UI hides the gap with an inline `visibility: hidden`, so the gap is drawn by a pseudo-element, which sets its own. */
+:is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-placeholder::before {
+    content: '';
+    visibility: visible;
+    position: absolute;
+    inset: 0;
+    border: 1px dashed var(--sb-shell-border);
+    border-radius: var(--sb-radius-card);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, transparent);
+}
+
+.prompt_order > .ui-sortable-placeholder::after {
+    content: none;
+}
+
 .checkbox_label {
     min-height: var(--sb-control-min-height);
     font-size: var(--sb-type-control);
@@ -6661,7 +6691,9 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
         .autoComplete-detailsWrap:not(.commandContainer > *) > .autoComplete-details,
         .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList,
         .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList,
-        .ds-pref-group
+        .ds-pref-group,
+        :is(.prompt_order, .openai_logit_bias_list, .logit_bias_list) > .ui-sortable-helper,
+        .prompt_order:not(.ui-sortable-disabled) > div.ui-sortable-helper
     ) {
         outline: 1px solid CanvasText;
         outline-offset: -1px;
