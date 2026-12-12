@@ -17,6 +17,7 @@ afterEach(() => {
 const FRAME_MS = 16;
 const VIEWPORT_SETTLE_MS = 180;
 const KEYBOARD_PX = 340;
+const MANUAL_SCROLL_MS = 1400;
 
 /**
  * A phone chat with one message. `openKeyboard` shrinks the chat by the keyboard height and sends the `visualViewport`
@@ -66,7 +67,7 @@ describe('opening the keyboard on a phone, through script.js (decision R22)', ()
         expect(geom.getScrollTop()).toBe(1500);
     });
 
-    test('with the view at the bottom, the next resize of the newest message re-pins the view to the new bottom', async () => {
+    test('with the view at the bottom, a message resize after the keyboard opens re-pins the view to the new bottom', async () => {
         const { geom, openKeyboard, growMessage } = await startKeyboardChat({ distanceFromBottom: 0, rolloutEnabled: true });
         geom.writes.length = 0;
 
@@ -94,6 +95,8 @@ describe('opening the keyboard on a phone, through script.js (decision R22)', ()
 
         fireEvent(chatEl, 'touchstart');
         fireEvent(chatEl, 'touchend');
+        // The keyboard opens 100 ms before the touch window ends and the probe comes after it, so only the viewport handler keeps the reader's place.
+        await jest.advanceTimersByTimeAsync(MANUAL_SCROLL_MS - 100);
         await openKeyboard();
         runtime.script.scrollChatToBottom();
 

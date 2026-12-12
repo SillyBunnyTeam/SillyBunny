@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { selectSampleCharacter, waitForAnimationFrames } from './chat-scroll-regression-helpers.js';
+import {
+    getChatScrollSnapshot,
+    installSyntheticLongChat,
+    openReadyChat,
+    selectSampleCharacter,
+    waitForAnimationFrames,
+} from './chat-scroll-regression-helpers.js';
 import { waitForAppReady } from './helpers/app-ready.js';
 import { protectMaintainerServer } from './helpers/maintainer-server.js';
 
@@ -24,6 +30,7 @@ test.describe.configure({ timeout: 90_000 });
 const VIEWPORT_HEIGHT = 844;
 const KEYBOARD = 300;
 const KEYBOARD_TOP = VIEWPORT_HEIGHT - KEYBOARD;
+const ANDROID_CHROME_USER_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 const SHELL_HEIGHT = '--sb-shell-viewport-height';
 const KEYBOARD_INSET = '--sb-keyboard-inset';
 
@@ -236,4 +243,58 @@ test.describe('a mobile browser that reports the keyboard through visualViewport
         await page.evaluate(inset => document.documentElement.style.setProperty('--sb-keyboard-inset', `${inset}px`), KEYBOARD);
         await expect.poll(() => bottomOf(menu)).toBeCloseTo(KEYBOARD_TOP, 0);
     });
+
+    // Decision R22. The shell shrinks the chat when the keyboard opens. At the bottom the newest message stays above the
+    // keyboard; away from the bottom the view does not move. The re-pin comes from the chat block resize observer in
+    // RossAscends-mods.js, which exists only where the browser supports `field-sizing`, with either rollout state.
+    for (const rolloutEnabled of [true, false]) {
+        test.describe(`chat view while the keyboard opens (lifecycle rollout ${rolloutEnabled ? 'on' : 'off'})`, () => {
+            // isMobile() reads the user agent. The chat block resize observer compensates for a shrinking chat only on a desktop agent.
+            test.use({ userAgent: ANDROID_CHROME_USER_AGENT });
+
+            async function openChatWithKeyboardSupport(page) {
+                await page.addInitScript((enabled) => {
+                    localStorage.setItem('sillybunny.chatRenderLifecycle.enabled', String(enabled));
+                }, rolloutEnabled);
+                await installSimulatedVisualViewport(page);
+                await openReadyChat(page);
+                await installSyntheticLongChat(page, { messageCount: 48 });
+                // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the chat load bottom lock (the last CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS entry plus CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS in chat-render-lifecycle/scroll-state.js), which no test can read.
+                await page.waitForTimeout(2800);
+                expect(await page.evaluate(() => CSS.supports('field-sizing', 'content')), 'the re-pin needs field-sizing support').toBe(true);
+            }
+
+            test('with the view at the bottom, the newest message stays above the keyboard', async ({ page }) => {
+                await openChatWithKeyboardSupport(page);
+                await page.evaluate(() => window.SillyTavern.getContext().scrollChatToBottom({ force: true }));
+                await waitForAnimationFrames(page, 4);
+                const before = await getChatScrollSnapshot(page);
+                expect(before.bottomDelta).toBeLessThanOrEqual(2);
+
+                await setSimulatedKeyboard(page, KEYBOARD);
+
+                await expect.poll(async () => (await getChatScrollSnapshot(page)).clientHeight).toBeLessThan(before.clientHeight - 100);
+                await expect.poll(async () => (await getChatScrollSnapshot(page)).bottomDelta).toBeLessThanOrEqual(2);
+            });
+
+            test('with the view above the bottom, the keyboard does not move the view', async ({ page }) => {
+                await openChatWithKeyboardSupport(page);
+                await page.evaluate(() => {
+                    const chat = document.querySelector('#chat');
+                    chat.scrollTop = chat.scrollHeight - chat.clientHeight - 600;
+                });
+                await waitForAnimationFrames(page, 4);
+                const before = await getChatScrollSnapshot(page);
+                expect(before.bottomDelta).toBeGreaterThan(500);
+
+                await setSimulatedKeyboard(page, KEYBOARD);
+
+                await expect.poll(async () => (await getChatScrollSnapshot(page)).clientHeight).toBeLessThan(before.clientHeight - 100);
+                await waitForAnimationFrames(page, 10);
+                const after = await getChatScrollSnapshot(page);
+                expect(Math.abs(after.scrollTop - before.scrollTop)).toBeLessThanOrEqual(2);
+                expect(after.bottomDelta).toBeGreaterThan(before.bottomDelta + 100);
+            });
+        });
+    }
 });
