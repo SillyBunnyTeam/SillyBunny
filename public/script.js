@@ -19860,9 +19860,14 @@ jQuery(async function () {
 
     $(window).on('beforeunload', () => {
         disposeChatMessageResizeObserver();
-        // SillyBunny: release the viewport observer of the chat scroll guard.
-        chatScroll.dispose();
         cancelTtsPlay();
+    });
+    // SillyBunny: the viewport observer holds a subscription on the shared viewport coordinator, and dispose() also removes the legacy listeners.
+    // A leave-site prompt can cancel beforeunload, and a page kept in the back/forward cache is shown again, so only a real unload releases them.
+    $(window).on('pagehide', (event) => {
+        if (!event.originalEvent?.persisted) {
+            chatScroll.dispose();
+        }
     });
 
     // SillyBunny: stop the stream on pagehide, after resumable-generation.js hands chat replies to the

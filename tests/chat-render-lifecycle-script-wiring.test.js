@@ -408,7 +408,7 @@ describe('chat render lifecycle script wiring', () => {
         expect(geom.getScrollTop()).toBe(220);
 
         await runtime.script.clearChat();
-        runtime.$(window).trigger('beforeunload');
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
         expect(window.visualViewport.removeEventListener.mock.calls.length).toBeGreaterThan(0);
     });
 
