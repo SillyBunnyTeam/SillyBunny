@@ -320,13 +320,9 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     function resetMobileChatViewportLifecycle() {
-        if (!isViewportLifecycleEnabled()) {
-            return;
-        }
-
         resetMobileViewportScrollState();
 
-        if (viewportObserver) {
+        if (isViewportLifecycleEnabled() && viewportObserver) {
             setupMobileChatViewportObserver(getMobileViewportScrollHandler());
         }
     }

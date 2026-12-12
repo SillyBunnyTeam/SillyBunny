@@ -1029,6 +1029,18 @@ describe('chat scroll guard: viewport lifecycle', () => {
         expect(heldUntil).toBeLessThanOrEqual(firedAt + FRAME_MS + VIEWPORT_SUPPRESS_MS);
     });
 
+    test('with the lifecycle off, a chat clear resets the reader state and adds no viewport listener', () => {
+        const { guard } = createViewportHarness({ distanceFromBottom: 400, viewportLifecycle: false });
+        guard.inlineEditOpened();
+        guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
+
+        guard.chatCleared();
+
+        expect(guard.isManualScrollActive()).toBe(false);
+        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
+        expect(visualViewport.addEventListener).not.toHaveBeenCalled();
+    });
+
     test('a chat clear after the observer was disposed does not start a new one', () => {
         const { guard } = createViewportHarness();
         guard.setupViewportObserver(jest.fn());

@@ -272,8 +272,7 @@ describe('mobile viewport suppression through script.js', () => {
         expect(geom.writes).toHaveLength(1);
     });
 
-    // With the lifecycle off, clearChat does not reset the reader suppression. Remove `.failing` when that is fixed.
-    test.failing('clearChat resets the reader suppression when the lifecycle is off', async () => {
+    test('clearChat resets the reader suppression when the lifecycle is off', async () => {
         const { runtime, chatEl, geom } = await startViewportChat({ rolloutEnabled: false });
 
         fireEvent(chatEl, 'touchstart');
