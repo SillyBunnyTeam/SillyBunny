@@ -115,6 +115,7 @@ scripts/extensions/guided-generations/scripts/presetUtils.js
 scripts/extensions/guided-generations/scripts/shared.js
 scripts/extensions/guided-generations/scripts/simpleSend.js
 scripts/extensions/helper-prefill.js
+scripts/extensions/in-chat-agents/agent-prompt-context.js
 scripts/extensions/in-chat-agents/agent-runner.js
 scripts/extensions/in-chat-agents/agent-store.js
 scripts/extensions/in-chat-agents/catalogue.js

@@ -87,6 +87,8 @@ internal class FirstRunFixture(root: File) {
 
     /** Runs on the IO dispatcher each time the controller reads `checkoutDir`, before it is read. */
     var onInspect: () -> Unit = {}
+    var deleteFailedCheckout: (() -> Boolean)? = null
+    var deleteCalls = 0
     val clock: Clock = Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC)
 
     /** [localNetwork] null keeps the real adapter, which has no permission to offer below API 37. */
@@ -118,6 +120,10 @@ internal class FirstRunFixture(root: File) {
         checkout = {
             onInspect()
             FileCheckoutInspector(paths.checkoutDir).status()
+        },
+        failedCheckoutDeleter = {
+            deleteCalls++
+            deleteFailedCheckout?.invoke() ?: NoFollowCheckoutDeleter(paths).delete()
         },
         setupLog = { setupLog },
         clock = clock,

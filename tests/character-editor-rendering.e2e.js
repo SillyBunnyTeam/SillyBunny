@@ -474,6 +474,16 @@ test('desktop fields share one height and Created by aligns with its section', a
     expect(layout.flat.every(width => width === '0px')).toBe(true);
 });
 
+test('the label rows of the Description and First Message fields keep the upstream ids that extensions anchor to', async ({ page }) => {
+    await bootApp(page, { writes: 'stubbed', settings: withEditorSettings });
+    for (const [id, textarea] of [['first_message_div', 'firstmessage_textarea'], ['description_div', 'description_textarea']]) {
+        const anchor = page.locator(`#form_create #${id}`);
+        await expect(anchor).toHaveCount(1);
+        await expect(anchor).toHaveClass(/ds-row-textarea__label-row/);
+        await expect(anchor.locator(`.editor_maximize[data-for="${textarea}"]`)).toHaveCount(1);
+    }
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`Metadata fields take the size of their content at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);

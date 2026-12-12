@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/chat-io-fastpath.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`).
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
 
 ## Server-written replies and the page's own save
 

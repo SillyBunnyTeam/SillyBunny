@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-import { isPathInside } from './path-containment.js';
+import { areSameCanonicalPath, isPathInside, realpathSyncWithFallback } from './path-containment.js';
 import {
     acquireServerPluginUpdateMutex,
     getServerPluginReleaseDigest,
@@ -50,7 +50,7 @@ function lstatIfPresent(targetPath) {
 
 function validateRegularDirectory(directoryPath, description) {
     const stat = fs.lstatSync(directoryPath);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || fs.realpathSync.native(directoryPath) !== directoryPath) {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSyncWithFallback(directoryPath) !== directoryPath) {
         throw new Error(`${description} must be a regular directory.`);
     }
 }
@@ -411,7 +411,7 @@ export function discardQueuedServerPluginRelease(payload) {
 }
 
 export function discardPreparedServerPluginRelease(payload) {
-    const pluginsRoot = fs.realpathSync.native(path.resolve(String(payload?.pluginsRoot ?? '')));
+    const pluginsRoot = realpathSyncWithFallback(path.resolve(String(payload?.pluginsRoot ?? '')));
     const journalPath = path.resolve(String(payload?.journalPath ?? ''));
     const record = validateRecoveryRecord(readLatestJournal(journalPath), pluginsRoot, journalPath);
     if (record.state !== 'staged' || record.transactionId !== payload?.transactionId) {
@@ -420,24 +420,36 @@ export function discardPreparedServerPluginRelease(payload) {
     cleanupTransaction(record);
 }
 
+// A journal written under another spelling of the plugins root (an 8.3 short name, another
+// letter case, a symlinked parent) holds paths in that spelling. Moving them under the current
+// root lets the exact checks below run on one spelling.
+function rebaseJournalPath(value, recordedRoot, pluginsRoot) {
+    const resolved = path.resolve(String(value ?? ''));
+    return isPathInside(recordedRoot, resolved, { allowEqual: true })
+        ? path.join(pluginsRoot, path.relative(recordedRoot, resolved))
+        : resolved;
+}
+
 function validateRecoveryRecord(record, pluginsRoot, journalPath) {
     const transactionId = String(record?.transactionId ?? '');
     const directoryName = String(record?.directoryName ?? '');
     const updatesRoot = path.join(pluginsRoot, SERVER_PLUGIN_UPDATE_DIRECTORY);
     const pluginPath = path.join(pluginsRoot, directoryName);
-    const stagingRoot = path.resolve(String(record?.stagingRoot ?? ''));
-    const releaseRoot = path.resolve(String(record?.releaseRoot ?? ''));
-    const lockPath = path.resolve(String(record?.lockPath ?? ''));
+    const recordedRoot = path.resolve(String(record?.pluginsRoot ?? '').trim());
+    const rebase = value => rebaseJournalPath(value, recordedRoot, pluginsRoot);
+    const stagingRoot = rebase(record?.stagingRoot);
+    const releaseRoot = rebase(record?.releaseRoot);
+    const lockPath = rebase(record?.lockPath);
 
     if (
         record?.schemaVersion !== 1
         || !TRANSACTION_PATTERN.test(transactionId)
         || !directoryName
         || path.dirname(pluginPath) !== pluginsRoot
-        || record.pluginsRoot !== pluginsRoot
-        || record.pluginPath !== pluginPath
+        || !areSameCanonicalPath(record.pluginsRoot, pluginsRoot)
+        || rebase(record.pluginPath) !== pluginPath
         || journalPath !== path.join(updatesRoot, `${transactionId}${JOURNAL_SUFFIX}`)
-        || record.journalPath !== journalPath
+        || rebase(record.journalPath) !== journalPath
         || !isPathInside(updatesRoot, stagingRoot)
         || !isPathInside(stagingRoot, releaseRoot)
         || lockPath !== path.join(updatesRoot, UPDATE_LOCK_NAME)
@@ -448,9 +460,9 @@ function validateRecoveryRecord(record, pluginsRoot, journalPath) {
     const recovered = { ...record, transactionId, directoryName, pluginsRoot, pluginPath, stagingRoot, releaseRoot, lockPath, journalPath };
     if (record.backupPath !== undefined) {
         const backupRoot = path.join(pluginsRoot, SERVER_PLUGIN_BACKUP_DIRECTORY);
-        const backupPath = path.resolve(String(record.backupPath));
+        const backupPath = rebase(record.backupPath);
         validateRegularDirectory(backupRoot, 'Server plugin backup directory');
-        if (record.backupRoot !== backupRoot || path.dirname(backupPath) !== backupRoot) {
+        if (rebase(record.backupRoot) !== backupRoot || path.dirname(backupPath) !== backupRoot) {
             throw new Error(`Invalid backup path in interrupted server plugin update journal: ${journalPath}.`);
         }
         recovered.backupRoot = backupRoot;
@@ -461,7 +473,7 @@ function validateRecoveryRecord(record, pluginsRoot, journalPath) {
             throw new Error(`Invalid rollback state in interrupted server plugin update journal: ${journalPath}.`);
         }
         if (record.rollbackHadLiveTarget) {
-            const failedPath = path.resolve(String(record.failedPath ?? ''));
+            const failedPath = rebase(record.failedPath);
             if (!recovered.backupRoot || path.dirname(failedPath) !== recovered.backupRoot) {
                 throw new Error(`Invalid failed release path in interrupted server plugin update journal: ${journalPath}.`);
             }
@@ -579,7 +591,7 @@ function isProcessAlive(pid) {
 }
 
 export function recoverInterruptedServerPluginUpdates(pluginsRoot) {
-    const root = fs.realpathSync.native(path.resolve(pluginsRoot));
+    const root = realpathSyncWithFallback(path.resolve(pluginsRoot));
     validateRegularDirectory(root, 'Plugins root');
     const updatesRoot = path.join(root, SERVER_PLUGIN_UPDATE_DIRECTORY);
     if (!fs.existsSync(updatesRoot)) {

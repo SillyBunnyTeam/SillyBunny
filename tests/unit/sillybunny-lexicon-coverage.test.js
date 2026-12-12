@@ -19,6 +19,8 @@ const INVENTORY_SIZE = 100;
 const ALLOWED_POSITIONS = [0, 1];
 const REMOVED_NAMES = [
     'Pura', 'Bunny Guide', 'Nahida', 'Launchpad', 'Platberlitz', 'Mobile Quick Actions', 'Paper Texture',
+    // Archived SillyBunnyTeam extensions and theme extensions.
+    'Bot Searcher', 'CSS Snippets', 'Prompt Tags', 'Prompting Lab', 'Regex Agent Themes', 'World Info Lab', 'Moonlit Echoes', 'Terminal UI',
     // Names that Conversation mode had before its conversations and chats were reworked.
     'Pals', 'New DM', 'Group DM', 'Pick a DM', 'Delete Conversation History', 'Quick-Edit DM Actions', 'Max Reply Tokens',
     'Allow Characters to Talk to Each Other', 'Character Chat Cooldown', 'New Branch', 'Rename Branch', 'Delete Branch',

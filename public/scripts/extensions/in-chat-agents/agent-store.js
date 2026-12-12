@@ -80,6 +80,7 @@ import {
  * @property {boolean} promptTransformShowNotifications
  * @property {'rewrite'|'append'} promptTransformMode
  * @property {number} promptTransformMaxTokens
+ * @property {number} promptTransformContextMessages - Recent chat messages sent with a rewrite; 0 sends none
  */
 
 /**
@@ -466,10 +467,42 @@ export function restoreScopedEnableState(before, seeded) {
     return true;
 }
 
+/** @type {Set<string>|null} */
+let autoSeededTemplateIds = null;
+
+function normalizeAutoSeededTemplateIds(savedState) {
+    const rawIds = Array.isArray(savedState?.autoSeededTemplateIds) ? savedState.autoSeededTemplateIds : [];
+    return new Set(
+        rawIds
+            .map(id => String(id ?? '').trim())
+            .filter(Boolean),
+    );
+}
+
+// Read the saved IDs on first use. A persist that runs before the boot restore would otherwise save an empty list,
+// and the next start would seed the default bundled agents that the user deleted again.
+function ensureAutoSeededTemplateIds() {
+    if (autoSeededTemplateIds === null) {
+        autoSeededTemplateIds = normalizeAutoSeededTemplateIds(extension_settings?.inChatAgents);
+    }
+    return autoSeededTemplateIds;
+}
+
+export function restoreAutoSeededTemplateIds(savedState) {
+    autoSeededTemplateIds = normalizeAutoSeededTemplateIds(savedState);
+    return autoSeededTemplateIds;
+}
+
+export function getAutoSeededTemplateIds() {
+    return ensureAutoSeededTemplateIds();
+}
+
 export function persistAgentGlobalSettings() {
+    const seededIds = ensureAutoSeededTemplateIds();
     extension_settings.inChatAgents = {
         ...(extension_settings.inChatAgents ?? {}),
         globalSettings: structuredClone(globalSettings),
+        autoSeededTemplateIds: [...seededIds],
     };
     delete extension_settings.inChatAgents.groups;
     saveSettingsDebounced();
@@ -1008,6 +1041,11 @@ export function normalizePromptTransformMaxTokens(value) {
     return Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(value)));
 }
 
+export function normalizePromptTransformContextMessages(value) {
+    const count = Math.trunc(Number(value));
+    return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
 export function normalizePreProcessMaxTokens(value) {
     if (!Number.isFinite(Number(value))) {
         return DEFAULT_AGENT_MAX_TOKENS;
@@ -1343,6 +1381,7 @@ export function createDefaultAgent() {
             promptTransformShowNotifications: true,
             promptTransformMode: 'rewrite',
             promptTransformMaxTokens: DEFAULT_AGENT_MAX_TOKENS,
+            promptTransformContextMessages: 0,
         },
         regexScripts: [],
         enabled: false,
@@ -1470,6 +1509,7 @@ export function normalizeAgent(rawAgent = {}) {
             promptTransformMaxTokens: Number.isFinite(Number(rawPostProcess.promptTransformMaxTokens))
                 ? Math.max(16, Math.min(MAX_AGENT_MAX_TOKENS, Number(rawPostProcess.promptTransformMaxTokens)))
                 : defaults.postProcess.promptTransformMaxTokens,
+            promptTransformContextMessages: normalizePromptTransformContextMessages(rawPostProcess.promptTransformContextMessages),
         },
         regexScripts: Array.isArray(rawAgent.regexScripts)
             ? rawAgent.regexScripts.map(script => normalizeRegexScript(script ?? {}))
@@ -1862,10 +1902,6 @@ export async function reorderAgentsIntoOrderSlots(orderedSubsetIds) {
  */
 export async function deleteAgent(id) {
     const deletion = agentSaveChain.then(async () => {
-        agents = agents.filter(agent => agent.id !== id);
-        deleteCachedAgentRegexScripts(id);
-        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
-
         const response = await fetch('/api/in-chat-agents/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
@@ -1876,6 +1912,9 @@ export async function deleteAgent(id) {
             throw new Error('Failed to delete agent');
         }
 
+        agents = agents.filter(agent => agent.id !== id);
+        deleteCachedAgentRegexScripts(id);
+        const scopedStateChanged = removeAgentIdFromScopedEnabledAgentIds(id);
         if (scopedStateChanged) {
             persistAgentGlobalSettings();
         }

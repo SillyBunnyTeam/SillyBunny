@@ -176,6 +176,22 @@ export function buildAgentFromTemplate(template, options = {}) {
     return agent;
 }
 
+function isRecord(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+// toolStates is merged by tool so that a tool the template adds keeps its default state.
+function mergeSavedSettings(templateSettings, savedSettings) {
+    const base = isRecord(templateSettings) ? templateSettings : {};
+    if (!isRecord(savedSettings)) return base;
+
+    const merged = { ...base, ...structuredClone(savedSettings) };
+    if (isRecord(base.toolStates) && isRecord(savedSettings.toolStates)) {
+        merged.toolStates = { ...base.toolStates, ...structuredClone(savedSettings.toolStates) };
+    }
+    return merged;
+}
+
 export function buildUpdatedAgentFromTemplate(agent, template, options = {}) {
     const updatedAgent = buildAgentFromTemplate(template, options);
     updatedAgent.id = agent.id;
@@ -184,6 +200,7 @@ export function buildUpdatedAgentFromTemplate(agent, template, options = {}) {
     updatedAgent.connectionProfile = typeof agent.connectionProfile === 'string' ? agent.connectionProfile : '';
     updatedAgent.modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride : '';
     updatedAgent.injection = { ...updatedAgent.injection, order: getAgentOrderValue(agent) };
+    updatedAgent.settings = mergeSavedSettings(updatedAgent.settings, agent.settings);
     updatedAgent.phaseLocked = false;
     return updatedAgent;
 }
@@ -218,20 +235,21 @@ export function isPathfinderAgent(agent) {
 }
 
 export async function ensureDefaultBundledAgents(context) {
+    const { autoSeededTemplateIds, persistState } = context;
     let touchedSeedState = false;
     for (const template of getDefaultBundledTemplates(context.templates)) {
         const templateId = String(template?.id ?? '').trim();
         if (!templateId) continue;
-        if (INTERNAL_BUNDLED_TEMPLATE_IDS.has(templateId) || !context.autoSeededTemplateIds.has(templateId)) {
+        if (INTERNAL_BUNDLED_TEMPLATE_IDS.has(templateId) || !autoSeededTemplateIds.has(templateId)) {
             const seededAgent = buildAgentFromTemplate(template, context);
             if (!hasMatchingAgentSnapshot(seededAgent, context.getAgents())) await context.saveAgent(seededAgent);
         }
-        if (!context.autoSeededTemplateIds.has(templateId)) {
-            context.autoSeededTemplateIds.add(templateId);
+        if (!autoSeededTemplateIds.has(templateId)) {
+            autoSeededTemplateIds.add(templateId);
             touchedSeedState = true;
         }
     }
-    if (touchedSeedState) context.persistState();
+    if (touchedSeedState) persistState();
 }
 
 export function listAgentEntries({ agents, templates, regexBundles = {} }) {
@@ -317,6 +335,7 @@ export async function restoreDefault(agentId, context) {
 }
 
 export async function resetBundledAgents(context) {
+    const { autoSeededTemplateIds, persistState } = context;
     const agents = context.getAgents().filter(agent => !isPathfinderAgent(agent));
     const missingDefaults = getDefaultBundledTemplates(context.templates)
         .filter(template => !HIDDEN_TEMPLATE_BROWSER_IDS.has(template.id))
@@ -327,9 +346,9 @@ export async function resetBundledAgents(context) {
     }
     for (const template of missingDefaults) {
         await context.saveAgent(buildAgentFromTemplate(template, context));
-        context.autoSeededTemplateIds.add(template.id);
+        autoSeededTemplateIds.add(template.id);
     }
-    if (missingDefaults.length > 0) context.persistState();
+    if (missingDefaults.length > 0) persistState();
     return { reset, added: missingDefaults.length };
 }
 
@@ -445,11 +464,12 @@ async function migrateTrackerCompanionsToAutoLoop(context) {
 
     let migrated = 0;
     for (const agent of getAgents()) {
-        const contextChanged = applyCompanionContextAccessDefaults(agent);
-        const displayChanged = applyCompanionPanelDisplayDefault(agent);
-        const loopChanged = applyTrackerCompanionAutoLoopDefaults(agent);
+        const candidate = structuredClone(agent);
+        const contextChanged = applyCompanionContextAccessDefaults(candidate);
+        const displayChanged = applyCompanionPanelDisplayDefault(candidate);
+        const loopChanged = applyTrackerCompanionAutoLoopDefaults(candidate);
         if (contextChanged || displayChanged || loopChanged) {
-            await saveAgent(agent);
+            await saveAgent(candidate);
             migrated++;
         }
     }
@@ -535,8 +555,9 @@ async function migrateLevelUpStatsContextLinks(context) {
 
     let migrated = 0;
     for (const agent of getAgents()) {
-        if (applyLevelUpStatsContextLinkDefault(agent)) {
-            await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        if (applyLevelUpStatsContextLinkDefault(candidate)) {
+            await saveAgent(candidate);
             migrated++;
         }
     }
@@ -593,13 +614,14 @@ export async function migratePathfinderAgentTools(context) {
             continue;
         }
 
-        const existingTools = Array.isArray(agent.tools) ? agent.tools : [];
+        const candidate = structuredClone(agent);
+        const existingTools = Array.isArray(candidate.tools) ? candidate.tools : [];
         const existingToolNames = new Set(existingTools.map(tool => tool?.name).filter(Boolean));
         const defaultTools = getDefaultPathfinderTools(template);
         const missingTools = defaultTools
             .filter(tool => tool?.name && !existingToolNames.has(tool.name))
             .map(tool => structuredClone(tool));
-        const toolStates = { ...(agent.settings?.toolStates || {}) };
+        const toolStates = { ...(candidate.settings?.toolStates || {}) };
         for (const tool of [...existingTools, ...missingTools]) {
             if (!tool?.name || Object.hasOwn(toolStates, tool.name)) {
                 continue;
@@ -607,13 +629,13 @@ export async function migratePathfinderAgentTools(context) {
             toolStates[tool.name] = tool.enabled !== false;
         }
 
-        agent.tools = [...existingTools, ...missingTools];
-        agent.settings = {
-            ...(agent.settings || {}),
+        candidate.tools = [...existingTools, ...missingTools];
+        candidate.settings = {
+            ...(candidate.settings || {}),
             toolStates,
         };
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -644,9 +666,10 @@ async function migrateBundledRegexScriptsToSavedAgents(context) {
             continue;
         }
 
-        agent.regexScripts = structuredClone(template.regexScripts);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.regexScripts = structuredClone(template.regexScripts);
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
+        await saveAgent(candidate);
     }
 }
 
@@ -686,9 +709,10 @@ async function migrateCyoaChoiceRegexCleanupToSavedAgents(context) {
             continue;
         }
 
-        agent.regexScripts = structuredClone(template.regexScripts);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.regexScripts = structuredClone(template.regexScripts);
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -716,9 +740,10 @@ async function migrateBundledTemplateMetadataToSavedAgents(context) {
             continue;
         }
 
-        agent.author = desiredAuthor;
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.author = desiredAuthor;
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -763,16 +788,23 @@ async function migrateBundledTrackerPromptPassesToSavedAgents(context) {
         }
 
         const mergedTemplate = mergeTemplateDefaults(template, context);
-        agent.phase = String(mergedTemplate.phase ?? 'pre');
-        agent.injection.role = Number(mergedTemplate.injection?.role ?? 1);
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
-        agent.postProcess.promptTransformEnabled = Boolean(mergedTemplate.postProcess?.promptTransformEnabled);
-        agent.postProcess.promptTransformShowNotifications = Object.hasOwn(mergedTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
-            ? Boolean(mergedTemplate.postProcess?.promptTransformShowNotifications)
-            : true;
-        agent.postProcess.promptTransformMode = mergedTemplate.postProcess?.promptTransformMode === 'append' ? 'append' : 'rewrite';
-        agent.postProcess.promptTransformMaxTokens = Number(mergedTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS;
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.phase = String(mergedTemplate.phase ?? 'pre');
+        candidate.injection = {
+            ...(candidate.injection || {}),
+            role: Number(mergedTemplate.injection?.role ?? 1),
+        };
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
+        candidate.postProcess = {
+            ...(candidate.postProcess || {}),
+            promptTransformEnabled: Boolean(mergedTemplate.postProcess?.promptTransformEnabled),
+            promptTransformShowNotifications: Object.hasOwn(mergedTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
+                ? Boolean(mergedTemplate.postProcess?.promptTransformShowNotifications)
+                : true,
+            promptTransformMode: mergedTemplate.postProcess?.promptTransformMode === 'append' ? 'append' : 'rewrite',
+            promptTransformMaxTokens: Number(mergedTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS,
+        };
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -853,8 +885,12 @@ async function migrateBundledPromptTransformImpersonateToSavedAgents(context) {
         }
 
         const desiredTemplate = mergeTemplateDefaults(template, context);
-        agent.conditions.runOnImpersonate = Boolean(desiredTemplate?.conditions?.runOnImpersonate);
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.conditions = {
+            ...(candidate.conditions || {}),
+            runOnImpersonate: Boolean(desiredTemplate?.conditions?.runOnImpersonate),
+        };
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -871,19 +907,23 @@ async function migrateBundledRegexPostDefaultsToSavedAgents(context) {
         }
 
         const desiredTemplate = mergeTemplateDefaults(template, context);
-        agent.phase = String(desiredTemplate.phase ?? 'post');
-        agent.sourceTemplateId = agent.sourceTemplateId || template.id;
+        const candidate = structuredClone(agent);
+        candidate.phase = String(desiredTemplate.phase ?? 'post');
+        candidate.sourceTemplateId = candidate.sourceTemplateId || template.id;
 
         if (desiredTemplate?.postProcess?.promptTransformEnabled) {
-            agent.postProcess.promptTransformEnabled = true;
-            agent.postProcess.promptTransformShowNotifications = Object.hasOwn(desiredTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
-                ? Boolean(desiredTemplate.postProcess.promptTransformShowNotifications)
-                : true;
-            agent.postProcess.promptTransformMode = getPromptTransformMode(desiredTemplate);
-            agent.postProcess.promptTransformMaxTokens = Number(desiredTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS;
+            candidate.postProcess = {
+                ...(candidate.postProcess || {}),
+                promptTransformEnabled: true,
+                promptTransformShowNotifications: Object.hasOwn(desiredTemplate.postProcess ?? {}, 'promptTransformShowNotifications')
+                    ? Boolean(desiredTemplate.postProcess.promptTransformShowNotifications)
+                    : true,
+                promptTransformMode: getPromptTransformMode(desiredTemplate),
+                promptTransformMaxTokens: Number(desiredTemplate.postProcess?.promptTransformMaxTokens) || DEFAULT_AGENT_MAX_TOKENS,
+            };
         }
 
-        await saveAgent(agent);
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -903,8 +943,12 @@ async function migrateLegacyPromptTransformMaxTokens() {
             continue;
         }
 
-        agent.postProcess.promptTransformMaxTokens = DEFAULT_AGENT_MAX_TOKENS;
-        await saveAgent(agent);
+        const candidate = structuredClone(agent);
+        candidate.postProcess = {
+            ...(candidate.postProcess || {}),
+            promptTransformMaxTokens: DEFAULT_AGENT_MAX_TOKENS,
+        };
+        await saveAgent(candidate);
         migratedCount++;
     }
 
@@ -954,10 +998,11 @@ async function purgeRemovedBundledAgents() {
 }
 
 /**
- * Runs every step in order. `onStepDone(step, count)` runs after each step that reports (all of the steps below,
- * but not the regex copy step), with the number of agents the step changed, which is 0 when it changed none. The
- * caller can tell the user at the moment the step ends. A step that throws ends the run, and the steps before it
- * keep their saves.
+ * Runs every step in order. `onStepDone(step, count)` runs after each step that succeeds and reports
+ * (all steps below except the regex copy step), with the number of agents the step changed (0 when none).
+ * Each step runs in its own try/catch so one failure does not block later steps. A failed version-gated
+ * step leaves its marker unwritten, and the next start retries it because the reconcile runs once per session.
+ * The call rejects with an `AggregateError` containing every step error once all steps finish.
  * The steps: `latestTemplateUpdates`, `latestTemplateDuplicates`, `cyoaChoiceRegex`, `templateCredits`,
  * `trackerPromptPass`, `regexPostDefaults`, `pathfinderTools` (only with the Pathfinder submodule on),
  * `promptTransformImpersonate`, `promptTransformTokens`, `removedBundledAgents`, `redundantDuplicates`,
@@ -966,24 +1011,42 @@ async function purgeRemovedBundledAgents() {
  * @param {(step: string, count: number) => void} onStepDone
  */
 export async function syncBundledAgents(context, onStepDone) {
-    const latestTemplates = await refreshBundledAgentsFromLatestTemplates(context);
-    onStepDone('latestTemplateUpdates', latestTemplates.updatedCount);
-    onStepDone('latestTemplateDuplicates', latestTemplates.removedCount);
+    const errors = [];
+    const runStep = async (stepFn, report) => {
+        try {
+            const result = await stepFn();
+            report?.(result);
+        } catch (error) {
+            errors.push(error);
+        }
+    };
 
-    await migrateBundledRegexScriptsToSavedAgents(context);
-    onStepDone('cyoaChoiceRegex', await migrateCyoaChoiceRegexCleanupToSavedAgents(context));
-    onStepDone('templateCredits', await migrateBundledTemplateMetadataToSavedAgents(context));
-    onStepDone('trackerPromptPass', await migrateBundledTrackerPromptPassesToSavedAgents(context));
-    onStepDone('regexPostDefaults', await migrateBundledRegexPostDefaultsToSavedAgents(context));
+    await runStep(
+        () => refreshBundledAgentsFromLatestTemplates(context),
+        (latestTemplates) => {
+            onStepDone('latestTemplateUpdates', latestTemplates.updatedCount);
+            onStepDone('latestTemplateDuplicates', latestTemplates.removedCount);
+        },
+    );
+
+    await runStep(() => migrateBundledRegexScriptsToSavedAgents(context));
+    await runStep(() => migrateCyoaChoiceRegexCleanupToSavedAgents(context), count => onStepDone('cyoaChoiceRegex', count));
+    await runStep(() => migrateBundledTemplateMetadataToSavedAgents(context), count => onStepDone('templateCredits', count));
+    await runStep(() => migrateBundledTrackerPromptPassesToSavedAgents(context), count => onStepDone('trackerPromptPass', count));
+    await runStep(() => migrateBundledRegexPostDefaultsToSavedAgents(context), count => onStepDone('regexPostDefaults', count));
 
     if (isPathfinderSubmoduleEnabled()) {
-        onStepDone('pathfinderTools', await migratePathfinderAgentTools(context));
+        await runStep(() => migratePathfinderAgentTools(context), count => onStepDone('pathfinderTools', count));
     }
 
-    onStepDone('promptTransformImpersonate', await migrateBundledPromptTransformImpersonateToSavedAgents(context));
-    onStepDone('promptTransformTokens', await migrateLegacyPromptTransformMaxTokens());
-    onStepDone('removedBundledAgents', await purgeRemovedBundledAgents());
-    onStepDone('redundantDuplicates', await removeRedundantBundledAgentDuplicates(context));
-    onStepDone('trackerAutoLoop', await migrateTrackerCompanionsToAutoLoop(context));
-    onStepDone('levelUpLinks', await migrateLevelUpStatsContextLinks(context));
+    await runStep(() => migrateBundledPromptTransformImpersonateToSavedAgents(context), count => onStepDone('promptTransformImpersonate', count));
+    await runStep(() => migrateLegacyPromptTransformMaxTokens(), count => onStepDone('promptTransformTokens', count));
+    await runStep(() => purgeRemovedBundledAgents(), count => onStepDone('removedBundledAgents', count));
+    await runStep(() => removeRedundantBundledAgentDuplicates(context), count => onStepDone('redundantDuplicates', count));
+    await runStep(() => migrateTrackerCompanionsToAutoLoop(context), count => onStepDone('trackerAutoLoop', count));
+    await runStep(() => migrateLevelUpStatsContextLinks(context), count => onStepDone('levelUpLinks', count));
+
+    if (errors.length > 0) {
+        throw new AggregateError(errors, `Bundled agent sync failed in ${errors.length} step(s)`);
+    }
 }

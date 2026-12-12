@@ -35,13 +35,8 @@
         },
         ".github/pr-auto-labels-by-branch.yml": {
             "261e1935686c": "##########################################################",
-            "a01541474f25": "🛠️ Build Changes:",
             "8f2e0f8b7e03": "- head-branch: ['^perf[/-]', '\\bperformance\\b']",
-            "a7d6effd89af": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
-        },
-        ".github/pr-auto-labels-by-files.yml": {
-            "7ce809c0bbcf": "- - \"UpdateAndStart.bat\"",
-            "c97db5b729f1": "- - \"src/electron/package.json\""
+            "b99902130f81": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
         ".github/workflows/issues-auto-manager.yml": {
             "a6c0ddd1d9af": "- # Re also listen to comments, to remove stale labels right away",
@@ -58,11 +53,9 @@
             "abda8f1e7653": "- name: Check GitHub App Configuration"
         },
         ".github/workflows/pr-auto-manager.yml": {
-            "8199495d6592": "# Allowed by a repository Actions event policy scoped to this file; Gi",
-            "eb11db4f0189": "- name: Check GitHub App Configuration",
+            "9ff5939ca696": "- name: Check GitHub App Configuration",
             "f462bd9f75d6": "uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #",
             "b5fe1f703ddd": "- \"❗ Against Release Branch\",",
-            "b70f8ce4d80b": "needs: [label-by-branches, check-merge-blocking-labels]",
             "d6d60ae3dd66": "github_token: ${{ steps.app.outputs.token || github.token }}"
         },
         ".github/workflows/pr-check-merge-conflicts.yaml": {
@@ -450,7 +443,6 @@
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",
             "1aa053b0df1a": "if (!dryRun && !isAuxiliaryGeneration) {",
             "135b29ec330c": "return await generateGroupWrapper(false, type, { quiet_prompt, force_c",
-            "0e4554a56e4d": "} = typeof getCharacterCardFieldsLazy === 'function' ? getCharacterCar",
             "340b2dbb7c95": "const promptMessage = coreChat[i].mes;",
             "24813683c434": ");",
             "04a41de221c3": "if (isCurrent()) unblockGeneration(type);",
@@ -806,8 +798,7 @@
             "91693ca42285": "if (!character || !updatedSet.has(character.avatar)) {",
             "e5dd6934c62e": "- // Keep json_data in sync",
             "9bdac2652cfa": "- // If the currently active character was updated, sync the hidden in",
-            "0ae45def1353": "- /**",
-            "589e28d3c919": "$(document).on('click', '.extensions_info .extension_block .btn_sync',"
+            "0ae45def1353": "- /**"
         },
         "public/scripts/extensions/attachments/manager.html": {
             "819d210ab22c": "</div>"
@@ -2114,7 +2105,6 @@
             "fa09a60f30af": "const avatarPath = resolveCharacterAvatarPath(request.user.directories",
             "fba5dd67b8ff": "const avatarPath = resolveCharacterAvatarPath(request.user.directories",
             "931d2df6ca12": "const filename = resolveCharacterAvatarPath(request.user.directories.c",
-            "18e66e1b6efe": "const operationTime = Date.now();",
             "931d2df6ca12~2": "const filename = resolveCharacterAvatarPath(request.user.directories.c"
         },
         "src/endpoints/chats.js": {
@@ -2449,7 +2439,6 @@
             "286e538050e1": "- * THIS FUNCTION IS DEPRECATED AND ONLY EXISTS FOR BACKWARDS COMPATIB",
             "2e4832015aac": "- * Returns the version of the running instance. Get the version from ",
             "335c03d4c816": "- //console.log('Finished reading the stream.');",
-            "d5ff03d5522c": "const resumableGeneration = getResumableGeneration(request);",
             "e917b9a269a7": "const logLevel = getConfigValue('logging.minLogLevel', LOG_LEVELS.INFO",
             "feca2d1cf3f2": "// Delete before re-inserting so updated keys move to most-recently-us",
             "982bce84a499": "* Retrieves the value associated with the given key and promotes it to",

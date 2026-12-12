@@ -39,7 +39,8 @@ class UpdateRepository(
     private val http: UpdateHttpClient = UpdateHttpClient(),
     private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
     private val sdk: Int = Build.VERSION.SDK_INT,
-    private val defaultRef: String = BuildConfig.DEFAULT_REF,
+    internal val defaultRef: String = BuildConfig.DEFAULT_REF,
+    private val channel: () -> AppUpdateChannel = { UpdateStore(context, defaultRef).channel },
     private val installedVersionCode: () -> Long? = { ApkVerifier.installedVersionCode(context) },
     private val installedSigner: () -> ByteArray? = { ApkVerifier.installedSigner(context) },
     private val archiveVerifier: (File, Long, ByteArray) -> Boolean = { apk, version, signer ->
@@ -60,8 +61,7 @@ class UpdateRepository(
             return failed(UpdateCheckFailure.INVALID_PACKAGE)
         }
         return try {
-            val branch = UpdateChannel.trackedBranch(File(context.filesDir, "SillyBunny"), defaultRef)
-            if (branch == "release") checkStable(version, signer) else checkReleases(version, signer)
+            if (channel() == AppUpdateChannel.STABLE) checkStable(version, signer) else checkReleases(version, signer)
         } catch (_: Exception) {
             failed(UpdateCheckFailure.NETWORK)
         }

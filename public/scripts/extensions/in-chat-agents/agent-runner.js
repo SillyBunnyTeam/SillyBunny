@@ -75,7 +75,8 @@ import { injectPathfinderRetrieval, PATHFINDER_RETRIEVAL_PROMPT_KEYS, runSidecar
 import { resetAutoSummaryCount, shouldAutoSummarize } from './pathfinder/auto-summary.js';
 import { buildRegexScriptRefsForAgent, cacheAgentRegexScripts, migrateLegacyRegexSnapshotsInMessages } from './regex-snapshot-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from './regex-scripts.js';
-import { getCompanionReferenceIds } from './companion/companion-shared.js';
+import { COMPANION_RESULTS_EXTRA_KEY, getCompanionReferenceIds } from './companion/companion-shared.js';
+import { buildAgentContextMacros, formatRecentChat, TRANSLATOR_TEMPLATE_ID } from './agent-prompt-context.js';
 import {
     getTrackerMetadataKey,
     getTrackerRepairPayload,
@@ -108,6 +109,10 @@ const PREPEND_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
 const IMPERSONATE_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
     'tpl-prose-polisher',
 ]);
+// A translation must be the last rewrite, or a later rewrite would edit the reply in another language.
+const FINAL_PROMPT_TRANSFORM_TEMPLATE_IDS = new Set([
+    TRANSLATOR_TEMPLATE_ID,
+]);
 const PREPEND_PROMPT_TRANSFORM_TAG_RE = /\[(?:SCENE|TIME)\|/;
 const ASSISTANT_RESPONSE_WRAPPER_RE = /^\s*<assistant_response>\s*([\s\S]*?)\s*<\/assistant_response>\s*$/i;
 const CONTEXT_INTERCEPT_OUTPUT_RE = /^\s*<context>\s*([\s\S]*?)\s*<\/context>\s*$/i;
@@ -122,6 +127,14 @@ const POST_MAIN_GENERATION_INTERCEPT_TIMING = 'post-main-generation';
 /** @type {{ generationType: string, activeAgentIds: string[], chatId: string } | null} */
 let pendingGenerationSnapshot = null;
 let internalPromptTransformDepth = 0;
+/** @type {{ chatId: string, entries: string[] } | null} Entry texts that the running main generation activated, until its reply arrives. */
+let activatedLore = null;
+/**
+ * Entry texts by the reply they were activated for, for {{active-lore}}. Keyed by message object so
+ * nothing is saved to the chat file, and a reloaded chat or an older message has none.
+ * @type {WeakMap<object, string[]>}
+ */
+const replyActivatedLore = new WeakMap();
 let isGenerationInProgress = false;
 let generationStopRequested = false;
 const deferredPostProcessingQueue = new Map();
@@ -2027,12 +2040,97 @@ function getActiveAgentsForMessage(generationType, activationSnapshot = null) {
     return getSnapshotAgents(snapshot);
 }
 
+function readGroupMembers({ groupId, groups, characters }) {
+    if (!groupId || !Array.isArray(groups) || !Array.isArray(characters)) {
+        return null;
+    }
+
+    const group = groups.find(entry => String(entry?.id) === String(groupId));
+    if (!Array.isArray(group?.members)) {
+        return null;
+    }
+
+    const mutedAvatars = new Set(group.disabled_members ?? []);
+    return group.members.flatMap(avatar => {
+        const character = characters.find(entry => entry?.avatar === avatar);
+        return character
+            ? [{
+                name: character.name,
+                muted: mutedAvatars.has(avatar),
+                description: character.description ?? character.data?.description,
+                personality: character.personality ?? character.data?.personality,
+                scenario: character.scenario ?? character.data?.scenario,
+            }]
+            : [];
+    });
+}
+
+function readAuthorsNote(messageIndex) {
+    if (!Number.isInteger(messageIndex)) {
+        return '';
+    }
+
+    return itemizedPrompts.find(item => Number(item?.mesId) === messageIndex)?.authorsNoteString ?? '';
+}
+
+// A message in the chat has the lore of the generation that produced it, or none. Text that is not
+// in the chat yet (an impersonation draft) belongs to the generation that runs now.
+function readActivatedLore(message, messageIndex) {
+    if (Number.isInteger(messageIndex)) {
+        return replyActivatedLore.get(message) ?? [];
+    }
+
+    return activatedLore?.chatId === getCurrentSnapshotChatId() ? activatedLore.entries : [];
+}
+
+function bindActivatedLoreToReply(messageIndex, generationType) {
+    const message = chat[Number(messageIndex)];
+    if (!message || message.is_user || !isAssistantPostProcessingGenerationType(generationType)) {
+        return;
+    }
+
+    if (activatedLore?.chatId === getCurrentSnapshotChatId() && activatedLore.entries.length > 0) {
+        replyActivatedLore.set(message, activatedLore.entries);
+    } else {
+        replyActivatedLore.delete(message);
+    }
+    activatedLore = null;
+}
+
+// The synthetic message of a pass over user text carries the persona name, which is not {{char}}.
+function readCharName(message, context) {
+    return (message?.is_user ? '' : String(message?.name ?? '').trim()) || context.name2;
+}
+
+function readAgentPromptSources(agent, message, generationType) {
+    let loadedContext = null;
+    const context = () => loadedContext ??= getContext() ?? {};
+
+    // Every value is read when a macro uses it, so a prompt that uses none of them pays nothing.
+    return {
+        agent,
+        chat,
+        chatMetadata: chat_metadata,
+        generationType,
+        readCompanionResults: target => getAgentExtraValue(target, COMPANION_RESULTS_EXTRA_KEY),
+        get endIndex() { return getRecentChatEndIndex(message, undefined); },
+        get userName() { return context().name1; },
+        get charName() { return readCharName(message, context()); },
+        get agents() { return getEnabledAgents(); },
+        get groupMembers() { return readGroupMembers(context()); },
+        get activatedLore() { return readActivatedLore(message, getRecentChatEndIndex(message, undefined)); },
+        get authorsNote() { return readAuthorsNote(getRecentChatEndIndex(message, undefined)); },
+        get chatCompletionSettings() { return context().mainApi === 'openai' ? context().chatCompletionSettings ?? null : null; },
+    };
+}
+
 export function buildPromptDynamicMacros(messageText = '', message = null, agent = null, generationType = 'normal') {
     const normalizedGenerationType = normalizeGenerationType(generationType);
     const assistantName = String(message?.name ?? '').trim();
     const agentName = String(agent?.name ?? '').trim();
 
     return {
+        ...buildAgentContextMacros(readAgentPromptSources(agent, message, normalizedGenerationType)),
         currentMessage: messageText,
         lastMessage: messageText,
         latestMessage: messageText,
@@ -2253,13 +2351,22 @@ function getAgentConnectionProfileLastKnown(agent) {
         : resolveConnectionProfile(agent?.connectionProfile);
 }
 
+function runsAsFinalPromptTransform(agent) {
+    return FINAL_PROMPT_TRANSFORM_TEMPLATE_IDS.has(String(agent?.sourceTemplateId ?? '').trim());
+}
+
 function getPromptTransformAgents(activeAgents) {
-    return activeAgents.filter(agent =>
+    const promptTransformAgents = activeAgents.filter(agent =>
         !isCompanionAgent(agent) &&
         (agent.phase === 'post' || agent.phase === 'both') &&
         agent.postProcess?.promptTransformEnabled &&
         String(agent.prompt ?? '').trim(),
     );
+
+    return [
+        ...promptTransformAgents.filter(agent => !runsAsFinalPromptTransform(agent)),
+        ...promptTransformAgents.filter(runsAsFinalPromptTransform),
+    ];
 }
 
 function getPromptTransformAgentsForMessage(activeAgents, generationType) {
@@ -2856,7 +2963,7 @@ function applyContextInterceptText(originalText, interceptText, preProcess = {})
     return outputText;
 }
 
-function buildPromptTransformMessages(agentPrompt, messageText, assistantName, generationType, mode) {
+function buildPromptTransformMessages(agentPrompt, messageText, assistantName, generationType, mode, recentChat = '') {
     const isImpersonate = isImpersonateGenerationType(generationType);
     const isCompanionOutput = normalizeGenerationType(generationType) === COMPANION_OUTPUT_GENERATION_TYPE;
     const targetLabel = isImpersonate
@@ -2887,9 +2994,19 @@ function buildPromptTransformMessages(agentPrompt, messageText, assistantName, g
         },
         {
             role: 'user',
-            content: `Assistant name: ${assistantName || 'Assistant'}\nGeneration type: ${generationType}\n\n${responseLabel}:\n<assistant_response>\n${currentAssistantResponse}\n</assistant_response>`,
+            content: `Assistant name: ${assistantName || 'Assistant'}\nGeneration type: ${generationType}\n\n${recentChat ? `${recentChat}\n\n` : ''}${responseLabel}:\n<assistant_response>\n${currentAssistantResponse}\n</assistant_response>`,
         },
     ];
+}
+
+// The target is the message at `messageIndex`, or else its place in the chat. Text that is not a chat message reads the whole chat.
+function getRecentChatEndIndex(message, messageIndex) {
+    if (Number.isInteger(messageIndex)) {
+        return messageIndex;
+    }
+
+    const index = chat.indexOf(message);
+    return index >= 0 ? index : undefined;
 }
 
 function buildContextInterceptMessages(agentPrompt, contextText, generationType, contextFormat, timing = PRE_GENERATION_INTERCEPT_TIMING) {
@@ -3397,6 +3514,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
         String(message?.name ?? '').trim(),
         normalizedGenerationType,
         promptTransformMode,
+        formatRecentChat(chat, getRecentChatEndIndex(message, messageIndex), agent.postProcess?.promptTransformContextMessages),
     ));
     // Taken before the read of the profile, so a Stop during the read is seen.
     const cancelRevision = agentGenerationCancelRevision;
@@ -3824,6 +3942,7 @@ function onGenerationStarted(generationType, options, dryRun) {
     generationStartedAt = Date.now();
     lastMainGenerationEndedAt = 0;
     postProcessingGenerationRunId++;
+    activatedLore = null;
     invalidateToolApprovals();
     stoppedGenerationRunId = -1;
     stoppedStreamingMessageIndexes.clear();
@@ -4344,6 +4463,12 @@ async function onMessageReceived(messageIndex, generationType) {
 
     await processReceivedMessage(numericMessageIndex, generationType);
     clearPostGenerationStateAfterCompletion();
+}
+
+// Binds the lore before post-processing starts, because that can wait past the next generation.
+async function onReplyReceived(messageIndex, generationType) {
+    bindActivatedLoreToReply(messageIndex, generationType);
+    await onMessageReceived(messageIndex, generationType);
 }
 
 let lastStreamRegexSnapshotProcessor = null;
@@ -5408,7 +5533,22 @@ function onWorldInfoEntriesLoaded(data) {
     void data;
 }
 
+// An activation counts only when it carries the origin of the generation that runs now. An event
+// without it comes from a quiet or an agent request, and its entries are not the reply's lore.
+function recordActivatedLore(entries, generationContext) {
+    const origin = getAgentGenerationContext();
+    if (internalPromptTransformDepth > 0 || !isGenerationInProgress || !Array.isArray(entries)
+        || generationContext?.runId !== origin.runId || generationContext?.chatId !== origin.chatId
+        || generationContext?.cancelRevision !== origin.cancelRevision) {
+        return;
+    }
+
+    activatedLore = { chatId: origin.chatId, entries: entries.map(entry => String(entry?.content ?? '')) };
+}
+
 function onWorldInfoActivated(entries, generationContext) {
+    recordActivatedLore(entries, generationContext);
+
     const run = pathfinderRetrievalRun;
     // Native activation is emitted after retrieval, before either prompt builder
     // reads extension prompts. Untagged events cannot identify overlapping scans.
@@ -5580,7 +5720,7 @@ export function initAgentRunner() {
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, onGenerationAfterCommands);
     eventSource.on(event_types.GENERATION_ENDED, onGenerationEnded);
     eventSource.on(event_types.GENERATION_STOPPED, onGenerationStopped);
-    eventSource.on(event_types.MESSAGE_RECEIVED, onMessageReceived);
+    eventSource.on(event_types.MESSAGE_RECEIVED, onReplyReceived);
     eventSource.on(event_types.MESSAGE_EDITED, onMessageEdited);
 
     if (event_types.STREAM_TOKEN_RECEIVED) {

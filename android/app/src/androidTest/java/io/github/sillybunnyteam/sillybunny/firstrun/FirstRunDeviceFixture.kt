@@ -281,6 +281,7 @@ internal class FirstRunScreenHost(private val dependencies: FirstRunDependencies
     val installed = AtomicInteger()
     val repairs = AtomicInteger()
     val shares = AtomicInteger()
+    val leftovers = AtomicInteger()
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
     @Volatile
@@ -331,6 +332,7 @@ internal class FirstRunScreenHost(private val dependencies: FirstRunDependencies
                 onInstalled = { installed.incrementAndGet() },
                 onRepair = { repairs.incrementAndGet() },
                 onShareLogs = { shares.incrementAndGet() },
+                onLeftoverFolders = { leftovers.incrementAndGet() },
             )
         }
     }

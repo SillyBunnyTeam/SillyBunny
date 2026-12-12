@@ -268,34 +268,6 @@ describe('server security hardening regressions', () => {
             expect(missingBranchText).toContain('<script>alert(1)</script>');
         });
 
-        test('POST /api/extensions/sync returns text/plain on 500 errors', async () => {
-            jest.spyOn(console, 'error').mockImplementation(() => {});
-            const realExistsSync = fs.existsSync.bind(fs);
-            jest.spyOn(fs, 'existsSync').mockImplementation((target) => {
-                if (String(target).includes('quick-image-gen') && String(target).endsWith('manifest.json')) {
-                    return true;
-                }
-                return realExistsSync(target);
-            });
-            const realReadFileSync = fs.readFileSync.bind(fs);
-            jest.spyOn(fs, 'readFileSync').mockImplementation((target, ...rest) => {
-                if (String(target).includes('quick-image-gen') && String(target).endsWith('manifest.json')) {
-                    throw Object.assign(new Error('sync failed'), { stderr: '<script>alert(1)</script>' });
-                }
-                return realReadFileSync(target, ...rest);
-            });
-
-            const res = await fetch(`${baseUrl}/api/extensions/sync`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ extensionName: 'quick-image-gen' }),
-            });
-            const text = await res.text();
-            expect(res.status).toBe(500);
-            expect(res.headers.get('content-type')).toMatch(/^text\/plain\b/i);
-            expect(text).toBe('<script>alert(1)</script>');
-        });
-
         test('POST /api/volcengine/generate-voice returns text/plain on 500 stream and HTTP errors', async () => {
             jest.spyOn(console, 'warn').mockImplementation(() => {});
             jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -323,6 +295,18 @@ describe('server security hardening regressions', () => {
             await httpErrRes.text();
             expect(httpErrRes.status).toBe(500);
             expect(httpErrRes.headers.get('content-type')).toMatch(/^text\/plain\b/i);
+        });
+    });
+
+    describe('removed extension sync route', () => {
+        test('POST /api/extensions/sync is not served', async () => {
+            const res = await fetch(`${baseUrl}/api/extensions/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ extensionName: 'quick-image-gen' }),
+            });
+            await res.text();
+            expect(res.status).toBe(404);
         });
     });
 

@@ -167,6 +167,29 @@ describe('plugin loader diagnostics', () => {
         expect(getLoadedServerPlugins()).toContainEqual({ id: 'short_plugin', directoryPath: longSpelling });
     });
 
+    test('records the plugin folder with the JS resolver when native realpath fails with EISDIR, so the plugin still loads', async () => {
+        const pluginsPath = createPluginsDirectory();
+        const pluginPath = path.join(pluginsPath, 'volume-plugin');
+        fs.mkdirSync(pluginPath);
+        fs.writeFileSync(path.join(pluginPath, 'index.mjs'), [
+            'export const info = { id: "volume_plugin", name: "Volume", description: "Test" };',
+            'export function init() {}',
+        ].join('\n'));
+        const resolveNative = fs.realpathSync.native;
+        jest.spyOn(fs.realpathSync, 'native').mockImplementation((target) => {
+            if (String(target) === pluginPath) {
+                throw Object.assign(new Error('EISDIR: illegal operation on a directory, realpath'), { code: 'EISDIR' });
+            }
+            return resolveNative(target);
+        });
+        const { getLoadedServerPluginIds, getLoadedServerPlugins, loadPlugins } = await importPluginLoader({ enableServerPlugins: true });
+
+        await loadPlugins(createApp(), pluginsPath);
+
+        expect(getLoadedServerPluginIds()).toContain('volume_plugin');
+        expect(getLoadedServerPlugins()).toContainEqual({ id: 'volume_plugin', directoryPath: fs.realpathSync(pluginPath) });
+    });
+
     test('continues to load dot-prefixed plugins that are not updater storage', async () => {
         const pluginsPath = createPluginsDirectory();
         const pluginPath = path.join(pluginsPath, '.custom-plugin');

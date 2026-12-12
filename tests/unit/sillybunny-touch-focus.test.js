@@ -9,21 +9,40 @@ import {
     focusAutoTarget,
     focusForTyping,
     focusOnlyTextEntry,
+    isCoarseTouchDevice,
     isTextEntryElement,
     resolveAutoFocusTarget,
     shouldSkipAutoFocus,
     showModalWithoutTextAutoFocus,
     stripTextAutofocus,
 } from '../../public/scripts/sillybunny-editor/touch-focus.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, resetDefaultViewportCoordinator, setHostKeyboardInset } from '../../public/scripts/viewport-coordinator.js';
 
-function fakeWindow({ coarse = false, fine = !coarse, hover = !coarse, maxTouchPoints = coarse ? 5 : 0 } = {}) {
+const LAYOUT_HEIGHT = 800;
+
+function fakeWindow({ coarse = false, fine = !coarse, hover = !coarse, maxTouchPoints = coarse ? 5 : 0, visibleHeight = LAYOUT_HEIGHT, offsetTop = 0 } = {}) {
+    const listeners = new Map();
     return {
+        document,
+        innerWidth: 400,
+        innerHeight: LAYOUT_HEIGHT,
+        visualViewport: { width: 400, height: visibleHeight, offsetTop, offsetLeft: 0, scale: 1 },
         navigator: { maxTouchPoints },
         matchMedia(query) {
             if (query === COARSE_POINTER_QUERY) return { matches: coarse };
             if (query === '(pointer: fine)') return { matches: fine };
             if (query === '(hover: hover)') return { matches: hover };
             return { matches: false };
+        },
+        addEventListener(type, handler) {
+            const list = listeners.get(type) ?? [];
+            list.push(handler);
+            listeners.set(type, list);
+        },
+        emit(type, event) {
+            for (const handler of listeners.get(type) ?? []) {
+                handler(event);
+            }
         },
     };
 }
@@ -53,6 +72,119 @@ describe('avoidsAutoTextFocus', () => {
 
     test('returns false when window is unavailable', () => {
         expect(avoidsAutoTextFocus(null)).toBe(false);
+        expect(isCoarseTouchDevice(null)).toBe(false);
+    });
+
+    test('unlocks auto-focus after a trusted physical key press on a touch device and reverts on touch', () => {
+        const win = fakeWindow({ coarse: true });
+        expect(isCoarseTouchDevice(win)).toBe(true);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        expect(isCoarseTouchDevice(win)).toBe(true);
+
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'mouse' });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'pen' });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('touchstart', { isTrusted: true, changedTouches: [{ touchType: 'stylus' }] });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+
+        win.emit('pointerdown', { isTrusted: true, pointerType: 'touch' });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+        expect(isCoarseTouchDevice(win)).toBe(true);
+
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'Tab', code: 'Tab', keyCode: 9, target: document.body });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+        win.emit('touchstart', { isTrusted: true, changedTouches: [{ touchType: 'direct' }] });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('ignores untrusted, IME, empty-code, hardware media, and soft-keyboard edit keys inside text inputs', () => {
+        const win = fakeWindow({ coarse: true });
+        const input = document.createElement('textarea');
+        document.body.append(input);
+        input.focus();
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        const ignoredEvents = [
+            { isTrusted: false, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body },
+            { isTrusted: true, isComposing: true, key: 'a', code: 'KeyA', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'Process', code: 'KeyA', keyCode: 229, target: input },
+            { isTrusted: true, isComposing: false, key: 'Unidentified', code: '', keyCode: 229, target: input },
+            { isTrusted: true, isComposing: false, key: 'a', code: '', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'a', code: 'Unidentified', keyCode: 65, target: input },
+            { isTrusted: true, isComposing: false, key: 'AudioVolumeUp', code: 'AudioVolumeUp', keyCode: 175, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'AudioVolumeUp', code: 'VolumeUp', keyCode: 175, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'GoBack', code: 'Escape', keyCode: 4, target: document.body },
+            { isTrusted: true, isComposing: false, key: 'Enter', code: 'Enter', keyCode: 13, target: input },
+            { isTrusted: true, isComposing: false, key: 'Backspace', code: 'Backspace', keyCode: 8, target: input },
+            { isTrusted: true, isComposing: false, key: 'Delete', code: 'Delete', keyCode: 46, target: input },
+        ];
+        for (const event of ignoredEvents) {
+            win.emit('keydown', event);
+            expect(avoidsAutoTextFocus(win)).toBe(true);
+        }
+
+        const button = document.createElement('button');
+        document.body.append(button);
+        win.emit('keydown', { isTrusted: true, isComposing: false, key: 'Enter', code: 'Enter', keyCode: 13, target: button });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+
+        win.emit('pointerdown', { isTrusted: false, pointerType: 'touch' });
+        win.emit('touchstart', { isTrusted: false });
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+});
+
+describe('avoidsAutoTextFocus while an on-screen keyboard is open', () => {
+    const typedKey = { isTrusted: true, isComposing: false, key: 'a', code: 'KeyA', keyCode: 65, target: document.body };
+
+    afterEach(() => {
+        resetDefaultViewportCoordinator();
+    });
+
+    // The first read attaches the key listeners to the window.
+    function armedWindow(options) {
+        const win = fakeWindow({ coarse: true, ...options });
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+        return win;
+    }
+
+    test('a key with a real code does not unlock when the visible viewport is shortened by a keyboard', () => {
+        const win = armedWindow({ visibleHeight: LAYOUT_HEIGHT - KEYBOARD_OPEN_MIN_HEIGHT_PX - 1 });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('a key with a real code does not unlock when the visible viewport is panned down', () => {
+        const win = armedWindow({ offsetTop: 120 });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+    });
+
+    test('the same key unlocks when the viewport shrinks by no more than a browser bar', () => {
+        const win = armedWindow({ visibleHeight: LAYOUT_HEIGHT - KEYBOARD_OPEN_MIN_HEIGHT_PX });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+
+    test('the same key unlocks when the viewport is full', () => {
+        const win = armedWindow();
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(false);
+    });
+
+    test('a host keyboard inset from the Android app also blocks the unlock', () => {
+        const win = armedWindow();
+        setHostKeyboardInset(KEYBOARD_OPEN_MIN_HEIGHT_PX + 220, { doc: document });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(true);
+
+        setHostKeyboardInset(0, { doc: document });
+        win.emit('keydown', typedKey);
+        expect(avoidsAutoTextFocus(win)).toBe(false);
     });
 });
 

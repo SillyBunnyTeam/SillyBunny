@@ -17,7 +17,7 @@
     "css/secrets.css": { "key": "20261118zk", "sha256": "7d857e993c0f65e95c70e06618844abfcf5da4b2d0f5b8d137aaa1205128a3b3" },
     "css/select2-overrides.css": { "key": "20261117zc", "sha256": "feeeb7402e8a29bbaa908fabb65f62f637b69a517a6c380a19f4942da9b08f22" },
     "css/sillybunny-background-gallery.css": { "key": "20261127a", "sha256": "7c6b571b6ac15ea06af2a0f4e246517f99eb882c65a6cee94ed8cc874291e366" },
-    "css/sillybunny-character-editor.css": { "key": "20261206a", "sha256": "cf999c62efb9f28fe55c91b3aeeccf96494d81b443831e48f3f5a80a45c430ff" },
+    "css/sillybunny-character-editor.css": { "key": "20261211a", "sha256": "677d16dea8813bd469a2882b89af477dffc758caffbbe8ebac220be985df0740" },
     "css/sillybunny-character-import.css": { "key": "20261209a", "sha256": "97365eb06eed01eef78b177cd7ed73955fe313ff3447a3b3e938908d84eccd97" },
     "css/sillybunny-character-list.css": { "key": "20261211a", "sha256": "fcfbdb1d85805225359821ff13c4444f26d5448f0dab5a8f954798636e46ba39" },
     "css/sillybunny-chat-styles.css": { "key": "20261211r2", "sha256": "96e2a4f565e02c1c64427e490adfe7ffdfa574e697e5000ec8ec474ff2c792cd" },
@@ -40,7 +40,7 @@
     "css/sillybunny-pull-to-reload.css": { "key": "20261204a", "sha256": "707d4cbab88136f3089a159b7f322a7c3ccb34bd58985e0c85bb3655c91fd27e" },
     "css/sillybunny-secrets-manager.css": { "key": "20261201a", "sha256": "bde499acae20ba2d0d3234692ce18852303c96836e9b5758008f2ff99ce4fd9f" },
     "css/sillybunny-side-panel.css": { "key": "20261122h", "sha256": "fdf8816ea28fe4896ea060280840bd04a3835607f367baac8ca87810770819e3" },
-    "css/sillybunny-tabs.css": { "key": "20261211k7", "sha256": "d5f3cc1e3b16012322b4bbf33df5b19e9a91d10cbb7a64cf2935a4f533a73ad9" },
+    "css/sillybunny-tabs.css": { "key": "20261211m1", "sha256": "017d863b55a7ea5dbb752c37b4757bdde88635a5fc681a20c84d7da50073e9e3" },
     "css/sillybunny-tag-manager.css": { "key": "20261117h", "sha256": "ecb20f3d9e4a581afc86e483b461473eafc3e549c4cbc80c8d2bfecca7687e79" },
     "css/sillybunny-theme.css": { "key": "20261211r2", "sha256": "48cb363edda3aec555a7efd16aa58d21e22b9ee56edb02d3c8d13f0d17d9c40e" },
     "css/sillybunny-windows.css": { "key": "20261204c", "sha256": "ce50cb325f84e3a20b5410a42169615f749628ff52b64ca1d28361065d0145ad" },
@@ -50,7 +50,7 @@
     "css/streaming-display.css": { "key": "20261127a", "sha256": "24835185a91e9e8e9f0f395cd265c3ed5167221a38afebe7448a1349c1cac0f6" },
     "css/toggle-dependent.css": { "key": "20261118zu", "sha256": "60e19a622fbd1fbdf459e474622d642b0e334d76171387e968fa670d93237686" },
     "css/world-info.css": { "key": "20261120a", "sha256": "69b32ea50b503a77e8c95578cf141a0a1d3648a9e2cae510da7b43e227d4d3a9" },
-    "style.css": { "key": "20261211k7", "sha256": "f89152af5e8e81984ee2ffbf6998db83bb0135964e7ed5cbc82962234e865f33" },
+    "style.css": { "key": "20261211m1", "sha256": "09aa7cf28e01d00cc05585d320dec33e324a2dde8d2d04b743b67874b3c21cec" },
     "webfonts/AdwaitaMono/stylesheet.css": { "key": "20261030a", "sha256": "f1c2fe0a1db5071038d618eda7bebb00b14402eb45eb13e29a68850a164d896b" },
     "webfonts/AdwaitaSans/stylesheet.css": { "key": "20261001a", "sha256": "783dd38548e9ac0acf0b6005425a7d5ddc9deaff96efdb7b3ba9a56ec6baf022" }
 }

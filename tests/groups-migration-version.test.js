@@ -16,7 +16,7 @@ const { migrateGroupChatsMetadataFormat, GROUPS_MIGRATION_VERSION } = await impo
  * A comment or a change of layout does not change the hash.
  */
 const PINNED_VERSION = 1;
-const PINNED_CODE_HASH = '1c9fe31f9ee80cdd7f02bed833ce07cd703c55cf23353393055a89db11509376';
+const PINNED_CODE_HASH = 'defa17c0167427eb56475775f43886621fac0d54ef3bee3452b1e6f7508c8f2c';
 
 function hashOfCode(fn) {
     const code = fn.toString().replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ').trim();

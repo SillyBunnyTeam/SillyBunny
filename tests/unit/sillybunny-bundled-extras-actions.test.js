@@ -4,7 +4,7 @@ import { BUNDLED_EXTRAS } from '../../public/scripts/sillybunny-bundled-extras.j
 import { createBundledExtrasActions } from '../../public/scripts/sillybunny-home/bundled-extras-actions.js';
 
 const extension = { id: 'deep-swipe', name: 'Deep Swipe', group: 'first-party-extensions', kind: 'extension', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Deep-Swipe' };
-const themeExtension = { id: 'terminal-ui', name: 'Terminal UI', group: 'themes', kind: 'theme-extension', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Terminal-UI' };
+const themeExtension = { id: 'fixture-theme', name: 'Fixture Theme', group: 'themes', kind: 'theme-extension', url: 'https://github.com/SillyBunnyTeam/SillyBunny-Fixture-Theme' };
 const preset = { id: 'tld', name: 'TLD', group: 'presets', kind: 'preset', url: 'https://example.com', presetName: 'TLD Card Conversion Preset (Standalone)' };
 const cssTheme = { id: 'midnight', name: 'Midnight', group: 'themes', kind: 'theme-css', url: 'https://example.com', themeName: 'Midnight' };
 
@@ -61,7 +61,7 @@ describe('the state of an extension row', () => {
     });
 
     test('is the same for a theme that is an extension', () => {
-        const { actions } = createWorld({ installed: { 'SillyBunny-Terminal-UI': true } });
+        const { actions } = createWorld({ installed: { 'SillyBunny-Fixture-Theme': true } });
 
         expect(actions.getState(themeExtension)).toEqual({ status: 'enabled', actions: ['disable', 'remove'] });
     });

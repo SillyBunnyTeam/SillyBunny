@@ -1594,8 +1594,6 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
     let updateButton = isExternal ? `<button class="btn_update menu_button displayNone" data-name="${externalId}" title="Update available"><i class="fa-solid fa-download fa-fw"></i></button>` : '';
     let moveButton = isExternal && isUserAdmin ? `<button class="btn_move menu_button" data-name="${externalId}" data-i18n="[title]Move" title="Move"><i class="fa-solid fa-folder-tree fa-fw"></i></button>` : '';
     let branchButton = isExternal && isUserAdmin ? `<button class="btn_branch menu_button" data-name="${externalId}" data-i18n="[title]Switch branch" title="Switch branch"><i class="fa-solid fa-code-branch fa-fw"></i></button>` : '';
-    // SillyBunny: capitalisation by DESIGN.md
-    let syncButton = manifest.auto_update === true && !isExternal && isUserAdmin ? `<button class="btn_sync menu_button" data-name="${externalId}" title="Sync From Upstream"><i class="fa-solid fa-arrows-rotate fa-fw"></i></button>` : '';
     let modulesInfo = '';
 
     if (isActive && Array.isArray(manifest.optional)) {
@@ -1630,7 +1628,7 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
                     ${modulesInfo}
                 </span>
                 ${isExternal ? '</a>' : ''}
-                <div class="extension_actions flex-container alignItemsCenter">${updateButton}${syncButton}${branchButton}${moveButton}${cleanButton}${reinstallButton}${deleteButton}</div>
+                <div class="extension_actions flex-container alignItemsCenter">${updateButton}${branchButton}${moveButton}${cleanButton}${reinstallButton}${deleteButton}</div>
             </div>
             <div class="extension_toggle ds-row-suffix">
                 ${toggleElement}
@@ -1935,39 +1933,6 @@ async function onUpdateClick() {
     await updateExtension(extensionName, false);
     // updateExtension eats the error, but we can at least stop the spinner
     setIconBusy(icon[0], false);
-}
-
-async function onSyncClick() {
-    const extensionName = $(this).data('name');
-    const icon = $(this).find('i');
-    setIconBusy(icon[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
-
-    try {
-        const response = await fetch('/api/extensions/sync', {
-            method: 'POST',
-            headers: getRequestHeaders(),
-            body: JSON.stringify({ extensionName }),
-        });
-
-        if (!response.ok) {
-            const text = await response.text();
-            // SillyBunny: capitalisation by DESIGN.md
-            toastr.error(text || response.statusText, t`Extension sync failed`, { timeOut: 5000 });
-            return;
-        }
-
-        const data = await response.json();
-        const versionText = data.version ? ` v${data.version}` : '';
-        const commitText = data.shortCommitHash ? ` (${data.shortCommitHash})` : '';
-        toastr.success(t`Extension ${extensionName} synced${versionText}${commitText}`, t`Reload the page to apply updates`); // SillyBunny: no trailing period, by DESIGN.md
-        requiresReload = true;
-        await showExtensionsDetails();
-    } catch (error) {
-        console.error('Extension sync error:', error);
-        toastr.error(t`Extension sync failed. See browser console for details.`);
-    } finally {
-        setIconBusy(icon[0], false);
-    }
 }
 
 /**
@@ -3021,9 +2986,9 @@ export async function initExtensions() {
     $(document).on('click', '.extensions_info .extension_block .toggle_disable', onDisableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .toggle_enable', onEnableExtensionClick);
     $(document).on('click', '.extensions_info .extension_block .btn_update', onUpdateClick);
-    $(document).on('click', '.extensions_info .extension_block .btn_sync', onSyncClick);
     $(document).on('click', '.extensions_info .extension_block .btn_delete', onDeleteClick);
     $(document).on('click', '.extensions_info .extension_block .btn_clean', onCleanClick);
+    // SillyBunny: no sync button handler, because no bundled extension syncs from an upstream repository any more.
     $(document).on('click', '.extensions_info .extension_block .btn_reinstall', onReinstallClick);
     $(document).on('click', '.extensions_info .extension_block .btn_move', onMoveClick);
     $(document).on('click', '.extensions_info .extension_block .btn_branch', onBranchClick);

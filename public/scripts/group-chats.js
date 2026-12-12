@@ -185,10 +185,28 @@ const EDITABLE_KEYS = [
     'member_models',
 ];
 
+/** The draft keys that a merge with the live group treats as one. */
+const ROSTER_KEYS = ['members', 'disabled_members', 'member_models'];
+
 /** @typedef {Record<string, any>} GroupDraft */
 
 /** @type {GroupDraft|null} */
 let editorDraft = null;
+/** SillyBunny: serializes immediate group edits so editor Save and member commands cannot overlap on /api/groups/edit. */
+let groupEditSaveQueue = Promise.resolve();
+let addingSelectedGroupGreeting = false;
+
+/**
+ * Serializes immediate group edits, continuing even if an earlier queued save rejected.
+ * @template T
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+function enqueueGroupEditSave(task) {
+    const run = groupEditSaveQueue.catch(() => {}).then(task);
+    groupEditSaveQueue = run.catch(() => {});
+    return run;
+}
 let editorFolderId = null;
 // SillyBunny: group routes share deferred-style readiness, including failed-link retries
 let groupEditorReady = Promise.resolve(true);
@@ -640,18 +658,37 @@ function buildGroupGreetingMessage(avatarId) {
         }));
     }
 
-    return message.mes ? message : null;
+    return message;
 }
 
-function getGroupGreetingMember(group, preferredAvatar = '') {
+/**
+ * The first member, preferred one first, that has a greeting once extensions have had their say.
+ * SillyBunny: upstream gives every member the event and skips a member only when the message is still empty. A group chat
+ * here starts with one greeting, so the members are tried in order and the first one that ends up with text is used.
+ * @param {Group} group
+ * @param {string} [preferredAvatar]
+ * @param {() => boolean} [isTargetOpen]
+ * @returns {Promise<{ avatarId: string, message: object }|null>}
+ */
+async function getGroupGreetingMember(group, preferredAvatar = '', isTargetOpen = () => true) {
     const members = getGroupEnabledMembers(group);
     const orderedMembers = members.includes(preferredAvatar)
         ? [preferredAvatar, ...members.filter(avatarId => avatarId !== preferredAvatar)]
         : members;
 
     for (const avatarId of orderedMembers) {
+        if (!isTargetOpen()) {
+            return null;
+        }
         const message = buildGroupGreetingMessage(avatarId);
-        if (message) {
+        if (!message) {
+            continue;
+        }
+        await applyFirstMessageSelectedEvent(message, avatarId);
+        if (!isTargetOpen()) {
+            return null;
+        }
+        if (message.mes) {
             return { avatarId, message };
         }
     }
@@ -664,9 +701,41 @@ async function emitGroupGreetingMessageEvents(messageId) {
     await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, messageId, 'first_message');
 }
 
-function addFreshGroupGreeting(group) {
-    const greeting = getGroupGreetingMember(group, selectedGroupSpeakerAvatar);
-    if (!greeting) {
+/**
+ * Lets extensions replace the text of a group greeting through CHARACTER_FIRST_MESSAGE_SELECTED, as upstream does for the
+ * first message of a group chat.
+ * SillyBunny: upstream emits it for every member; a group chat here starts with one greeting, so it is emitted for each
+ * member tried until one has text. The text also replaces the first swipe, so swiping back to it shows the same text.
+ * @param {object} message The greeting built by buildGroupGreetingMessage
+ * @param {string} avatarId Avatar of the member that the greeting belongs to
+ */
+async function applyFirstMessageSelectedEvent(message, avatarId) {
+    const eventArgs = { input: message.mes, output: '', character: characters[getCharacterIdByAvatar(avatarId)] };
+    await eventSource.emit(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, eventArgs);
+    if (eventArgs.output) {
+        // The same regex pass as the text of every other greeting that buildGroupGreetingMessage builds.
+        const output = getRegexedString(eventArgs.output, regex_placement.AI_OUTPUT);
+        message.mes = output;
+        if (Array.isArray(message.swipes)) {
+            message.swipes[0] = output;
+        }
+    }
+}
+
+/**
+ * SillyBunny: an extension can hold the greeting event open (Group Greetings asks the user to pick one). The greeting
+ * belongs to the chat that was open when it was built, so it is dropped when the group or the chat changed meanwhile.
+ * @returns {() => boolean} Whether that chat is still the open one
+ */
+function captureGreetingTarget() {
+    const groupId = selected_group;
+    const generation = getChatGeneration();
+    return () => selected_group === groupId && getChatGeneration() === generation;
+}
+
+async function addFreshGroupGreeting(group, isTargetOpen = captureGreetingTarget()) {
+    const greeting = await getGroupGreetingMember(group, selectedGroupSpeakerAvatar, isTargetOpen);
+    if (!greeting || !isTargetOpen()) {
         return -1;
     }
 
@@ -676,6 +745,9 @@ function addFreshGroupGreeting(group) {
 }
 
 async function addSelectedGroupGreeting() {
+    if (addingSelectedGroupGreeting) {
+        return;
+    }
     if (!selected_group || !selectedGroupSpeakerAvatar) {
         toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
         return;
@@ -689,17 +761,29 @@ async function addSelectedGroupGreeting() {
         return;
     }
 
-    const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
-    if (!message) {
-        toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
+    addingSelectedGroupGreeting = true;
+    try {
+        const isTargetOpen = captureGreetingTarget();
+        const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
+        if (message) {
+            await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
+        }
+        if (!isTargetOpen()) {
+            return;
+        }
+        if (!message?.mes) {
+            toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md
+            return;
+        }
 
-    const messageId = chat.length;
-    chat.push(message);
-    await saveGroupChat(selected_group, false);
-    await printMessages();
-    await emitGroupGreetingMessageEvents(messageId);
+        const messageId = chat.length;
+        chat.push(message);
+        await saveGroupChat(selected_group, false);
+        await printMessages();
+        await emitGroupGreetingMessageEvents(messageId);
+    } finally {
+        addingSelectedGroupGreeting = false;
+    }
 }
 
 function buildContextAwareGroupPrompt(speakerName, options = {}) {
@@ -1167,7 +1251,12 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
     if (group && Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
         chatElement.find('.mes').remove();
-        freshGroupGreetingMessageId = addFreshGroupGreeting(group);
+        const isTargetOpen = captureGreetingTarget();
+        freshGroupGreetingMessageId = await addFreshGroupGreeting(group, isTargetOpen);
+        // SillyBunny: abort the stale load when the user switched chats while a greeting listener held the event.
+        if (!isTargetOpen()) {
+            return false;
+        }
         metadata.tainted = true;
         updateChatMetadata(metadata, true);
         const savedFreshGroupChat = await saveGroupChat(groupId, false);
@@ -1797,9 +1886,11 @@ export function getGroupBlock(group) {
 /**
  * Updates the avatar display for a given group.
  * @param {Group} group Group object
+ * @param {object} [options]
+ * @param {boolean} [options.preview=true] SillyBunny: false leaves the editor's preview alone and updates the list row only
  */
-function updateGroupAvatar(group) {
-    $('#group_avatar_preview').empty().append(getGroupAvatar(group));
+function updateGroupAvatar(group, { preview = true } = {}) {
+    if (preview) $('#group_avatar_preview').empty().append(getGroupAvatar(group));
 
     // SillyBunny: a create-mode draft has no id, and a loose `data('id') == group.id`
     // would match the hidden #group_list_template row (undefined == null), and strip its
@@ -2435,6 +2526,7 @@ async function deleteGroup(id) {
         }
         if (String(openGroupId) === String(id)) {
             openGroupId = null;
+            closeMemberListPopout();
         }
         await clearChat();
         selected_group = null;
@@ -3198,6 +3290,8 @@ function select_group_chats(groupId, skipAnimation) {
         return false;
     });
     const loadResult = beginGroupEditorLoad(groupId ?? null);
+    // SillyBunny: the popout lists the member order of the group that was edited before
+    if (loadResult !== 'reconciled') closeMemberListPopout();
     openGroupId = groupId;
     const group = openGroupId && groups.find((x) => x.id == openGroupId);
 
@@ -3502,6 +3596,77 @@ export async function runGroupMemberActionByChid(chid, action) {
     await runGroupMemberAction(action, member);
 }
 
+/**
+ * Runs an upstream member slash command (`/member-up`, `/member-down`, `/member-remove`, `/member-enable`,
+ * `/member-disable`) on the selected group.
+ * SillyBunny: upstream changes the selected group and saves it. The explicit-save editor draft is not a path for a command,
+ * because a command that only edits the draft changes nothing until the user saves, and the draft can belong to another group.
+ * @param {number} chid Character index of the member
+ * @param {'up'|'down'|'remove'|'enable'|'disable'} action
+ * @returns {Promise<void>}
+ */
+export function runGroupMemberCommand(chid, action) {
+    const targetGroupId = selected_group;
+    const index = typeof chid === 'number' || (typeof chid === 'string' && chid.trim() !== '') ? Number(chid) : NaN;
+    if (!targetGroupId || !Number.isInteger(index)) return Promise.resolve();
+    return enqueueGroupEditSave(async () => {
+        const avatar = characters[index]?.avatar;
+        const group = groups.find(x => x.id === targetGroupId);
+        if (!avatar || !group) return;
+
+        const from = Array.isArray(group.members) ? group.members.indexOf(avatar) : -1;
+        if (from === -1) return;
+
+        const previousMembers = [...group.members];
+        const previousDisabled = Array.isArray(group.disabled_members) ? [...group.disabled_members] : group.disabled_members;
+        const previousModels = group.member_models ? structuredClone(group.member_models) : group.member_models;
+
+        const changed = action === 'up' || action === 'down'
+            ? moveGroupMember(group, from, action === 'down' ? from + 1 : from - 1)
+            : applyMemberAction(group, action, avatar);
+        if (!changed) return;
+
+        // The editor adopts the change before the save is awaited, so a Save pressed meanwhile already holds it. An editor that
+        // holds this group keeps the user's unsaved edits and adopts the rest, as a reselect does, and draws its own collage.
+        const editorOwnsGroup = isGroupEditorOwner(group.id);
+        const previousDraftRoster = editorOwnsGroup && editorDraft
+            ? Object.fromEntries(ROSTER_KEYS.map(key => [key, cloneDraftValue(editorDraft[key])]))
+            : null;
+        const adopted = editorOwnsGroup ? reconcileEditorDraft(group) : false;
+        const adoptedDraftRoster = adopted && editorDraft
+            ? Object.fromEntries(ROSTER_KEYS.map(key => [key, cloneDraftValue(editorDraft[key])]))
+            : null;
+        const updatePreview = () => updateGroupAvatar(group, { preview: !editorOwnsGroup && !editorDraft && String(openGroupId) === String(group.id) });
+        updatePreview();
+
+        try {
+            await editGroup(group.id, true, false);
+        } catch (error) {
+            group.members = previousMembers;
+            group.disabled_members = previousDisabled;
+            group.member_models = previousModels;
+            if (isGroupEditorOwner(group.id) && editorDraft && String(editorDraft.id) === String(group.id)) {
+                if (adopted && previousDraftRoster && adoptedDraftRoster) {
+                    const draftRosterUnchanged = ROSTER_KEYS.every(key => JSON.stringify(editorDraft[key]) === JSON.stringify(adoptedDraftRoster[key]));
+                    if (draftRosterUnchanged) {
+                        for (const key of ROSTER_KEYS) {
+                            editorDraft[key] = cloneDraftValue(previousDraftRoster[key]);
+                        }
+                    }
+                }
+                const liveFolder = getFolderId('groups', String(group.id));
+                rebaseGroupEditor({ ...createEditorDraft(group), _folder: liveFolder });
+                writeGroupEditorFields(editorDraft);
+                printGroupCandidates();
+                printGroupMembers();
+            }
+            updatePreview();
+            throw error;
+        }
+        await eventSource.emit(event_types.GROUP_UPDATED);
+    });
+}
+
 // SillyBunny: use DOM identity and the originating list so re-rendered controls
 // regain focus in the sheet or its HTML-only popout, never in a newer session.
 function captureGroupMemberFocus(member) {
@@ -3685,7 +3850,11 @@ function _editDraft(mutate, options = { immediate: true }) {
  * @param {GroupDraft} snapshot
  * @returns {Promise<boolean>} whether the save landed
  */
-async function saveDraft(groupId, snapshot) {
+function saveDraft(groupId, snapshot) {
+    return enqueueGroupEditSave(() => saveDraftNow(groupId, snapshot));
+}
+
+async function saveDraftNow(groupId, snapshot) {
     const group = groups.find((x) => x.id == groupId);
     if (!group || !snapshot || String(snapshot.id) !== String(groupId)) return false;
     const submittedGroup = { ...group };
@@ -3772,11 +3941,14 @@ function reconcileEditorDraft(group) {
     if (!editorDraft) return false;
     const baseline = readGroupEditorBaseline();
     let adopted = false;
+    // SillyBunny: members, disabled_members and member_models describe one roster, so an edit of any keeps all three.
+    // Merged apart, a removed member would stay in the draft's members without its disabled state or model override.
+    const rosterUntouched = ROSTER_KEYS.every(key => JSON.stringify(editorDraft[key]) === JSON.stringify(baseline?.[key]));
     for (const key of EDITABLE_KEYS) {
         const draftValue = editorDraft[key];
         const baselineValue = baseline?.[key];
         const liveValue = _draftDefaultFor(key, group);
-        const untouched = JSON.stringify(draftValue) === JSON.stringify(baselineValue);
+        const untouched = ROSTER_KEYS.includes(key) ? rosterUntouched : JSON.stringify(draftValue) === JSON.stringify(baselineValue);
         if (untouched && JSON.stringify(draftValue) !== JSON.stringify(liveValue)) {
             editorDraft[key] = cloneDraftValue(liveValue);
             adopted = true;
@@ -4469,6 +4641,23 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
 }
 
 /**
+ * Releases the open member-list popout and the watch on the editor, or null while no popout is open.
+ * SillyBunny: the popout belongs to the editor session it was opened from. It lists the draft, has no Save
+ * control, and a change made in it is lost when the page reloads, so it closes with the editor.
+ * @type {(() => void)|null}
+ */
+let releaseMemberListPopout = null;
+
+/** Closes the member-list popout at once, without the fade of its own Close control. */
+function closeMemberListPopout() {
+    const release = releaseMemberListPopout;
+    releaseMemberListPopout = null;
+    if (!release) return;
+    $('#groupMemberListPopout').stop(true);
+    release();
+}
+
+/**
  * Clones the current-members list into a floating window. This is the same list
  * node the panel renders, so the clone inherits the row markup as-is; the
  * sortable instance is not cloned with it, so the popout expects the up/down
@@ -4507,12 +4696,21 @@ function doCurMemberListPopout() {
         $('#movingDivs').append(newElement);
         // SillyBunny: the HTML clone needs native menu bindings and live tag transports.
         const tagMenus = attachGroupTagFilterMenus(newElement[0]);
-        newElement.data('sb-tag-menus', tagMenus);
         // SillyBunny: cloned controls need their own native listeners
         const popoutInput = newElement.find('[id="rm_group_members_filter"]')[0];
         mountGroupListSearch(popoutInput, true);
         bindGroupListKeyboard(newElement.find('.rm_group_members')[0], true);
-        const removePopout = () => {
+        // SillyBunny: the popout lists the draft of the editor, so it closes when the editor leaves the screen
+        const editorPanel = document.getElementById('rm_group_chats_block');
+        const editorWatch = editorPanel && typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver((entries) => {
+                if (entries.at(-1)?.isIntersecting === false) closeMemberListPopout();
+            })
+            : null;
+        editorWatch?.observe(editorPanel);
+        // SillyBunny: release the cloned filter observers, the search scope and any open picker with the popout
+        releaseMemberListPopout = () => {
+            editorWatch?.disconnect();
             tagMenus.destroy();
             groupListSearches.get(popoutInput)?.destroy();
             groupListSearches.delete(popoutInput);
@@ -4524,21 +4722,13 @@ function doCurMemberListPopout() {
         // SillyBunny: opening the popout moves the focus into it, as a side panel does.
         globalThis.SillyBunnySidePanels?.focusFloatingPanel?.(newElement[0], { prefer: '.group_member' });
         $('#groupMemberListPopoutClose').off('click').on('click', function () {
-            // SillyBunny: release the popout's search scope when closing
-            newElement.fadeOut(animation_duration, removePopout);
+            // SillyBunny: disconnect the editor observer and cloned filter/search listeners on close
+            newElement.fadeOut(animation_duration, closeMemberListPopout);
         });
     } else {
         console.debug('saw existing popout, removing');
-        // SillyBunny: release native search listeners with the cloned list
-        const popout = $('#groupMemberListPopout');
-        const input = popout.find('[id="rm_group_members_filter"]')[0];
-        popout.fadeOut(animation_duration, () => {
-            // SillyBunny: release cloned filter observers and any open picker.
-            popout.data('sb-tag-menus')?.destroy();
-            groupListSearches.get(input)?.destroy();
-            groupListSearches.delete(input);
-            popout.remove();
-        });
+        // SillyBunny: disconnect the editor observer and cloned filter/search listeners on close
+        $('#groupMemberListPopout').fadeOut(animation_duration, closeMemberListPopout);
     }
 }
 

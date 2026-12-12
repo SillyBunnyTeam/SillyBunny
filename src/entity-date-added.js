@@ -108,16 +108,7 @@ function updateStoreAsync(userRoot, entityType, callback) {
     return sidecar.updateAsync(userRoot, store => callback(getScope(store, entityType)));
 }
 
-/**
- * Reconciles persisted date-added metadata with the entities currently on disk.
- * The first reconciliation migrates filesystem timestamps; later discoveries use discovery time.
- * @param {string} userRoot User data root.
- * @param {'characters'|'groups'} entityType Entity collection to reconcile.
- * @param {{id: string, fallback: number}[]} entities Current entity IDs and migration timestamps.
- * @param {number} [now] Discovery timestamp.
- * @returns {Map<string, number>} Date-added timestamps keyed by entity ID.
- */
-export function reconcileEntityDateAdded(userRoot, entityType, entities, now = Date.now()) {
+function validateReconcileInputs(userRoot, entityType, entities) {
     if (!Array.isArray(entities)) {
         throw new TypeError('Entity date-added reconciliation requires an entity array.');
     }
@@ -127,136 +118,130 @@ export function reconcileEntityDateAdded(userRoot, entityType, entities, now = D
     if (!ENTITY_TYPES.has(entityType)) {
         throw new TypeError(`Unsupported entity date-added type: ${entityType}`);
     }
+}
 
+function tryFastReconcile(userRoot, entityType, entities) {
     // Lock-free fast path when the stat-validated cache already holds every entity and needs no mutation.
     const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const scope = getScope(cachedStore, entityType);
-        if (scope.initialized) {
-            let needsWrite = false;
-            const fastResult = new Map();
-            for (const entity of entities) {
-                if (!entity || typeof entity.id !== 'string' || !entity.id) {
-                    throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
-                }
-                const timestamp = scope.entries[entity.id];
-                if (isValidTimestamp(timestamp)) {
-                    fastResult.set(entity.id, timestamp);
-                } else {
-                    const deletedAt = scope.deleted[entity.id];
-                    const fallback = normalizeTimestamp(entity.fallback, 0);
-                    if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
-                        continue;
-                    }
-                    needsWrite = true;
-                    break;
-                }
-            }
-            if (!needsWrite) {
-                return fastResult;
-            }
+    if (!cachedStore) {
+        return null;
+    }
+    const scope = getScope(cachedStore, entityType);
+    if (!scope.initialized) {
+        return null;
+    }
+    const fastResult = new Map();
+    for (const entity of entities) {
+        if (!entity || typeof entity.id !== 'string' || !entity.id) {
+            throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
         }
+        const timestamp = scope.entries[entity.id];
+        if (isValidTimestamp(timestamp)) {
+            fastResult.set(entity.id, timestamp);
+        } else {
+            const deletedAt = scope.deleted[entity.id];
+            const fallback = normalizeTimestamp(entity.fallback, 0);
+            if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
+                continue;
+            }
+            return null;
+        }
+    }
+    return fastResult;
+}
+
+function applyReconcile(scope, entities, discoveredAt) {
+    const result = new Map();
+    const isMigration = !scope.initialized;
+
+    for (const entity of entities) {
+        if (!entity || typeof entity.id !== 'string' || !entity.id) {
+            throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
+        }
+
+        let timestamp = scope.entries[entity.id];
+        if (!isValidTimestamp(timestamp)) {
+            const deletedAt = scope.deleted[entity.id];
+            const fallback = normalizeTimestamp(entity.fallback, 0);
+            if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
+                continue;
+            }
+
+            delete scope.deleted[entity.id];
+            timestamp = isMigration
+                ? normalizeTimestamp(fallback, discoveredAt)
+                : discoveredAt;
+            scope.entries[entity.id] = timestamp;
+        }
+        result.set(entity.id, timestamp);
+    }
+
+    scope.initialized = true;
+    return result;
+}
+
+/**
+ * Reconciles persisted date-added metadata with the entities on disk.
+ * The first reconciliation migrates filesystem timestamps; later discoveries use discovery time.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection to reconcile.
+ * @param {{id: string, fallback: number}[]} entities Current entity IDs and migration timestamps.
+ * @param {number} [now] Discovery timestamp.
+ * @returns {Map<string, number>} Date-added timestamps keyed by entity ID.
+ */
+export function reconcileEntityDateAdded(userRoot, entityType, entities, now = Date.now()) {
+    validateReconcileInputs(userRoot, entityType, entities);
+    const fastResult = tryFastReconcile(userRoot, entityType, entities);
+    if (fastResult) {
+        return fastResult;
     }
 
     const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, (scope) => {
-        const result = new Map();
-        const isMigration = !scope.initialized;
-
-        for (const entity of entities) {
-            if (!entity || typeof entity.id !== 'string' || !entity.id) {
-                throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
-            }
-
-            let timestamp = scope.entries[entity.id];
-            if (!isValidTimestamp(timestamp)) {
-                const deletedAt = scope.deleted[entity.id];
-                const fallback = normalizeTimestamp(entity.fallback, 0);
-                if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
-                    continue;
-                }
-
-                delete scope.deleted[entity.id];
-                timestamp = isMigration
-                    ? normalizeTimestamp(fallback, discoveredAt)
-                    : discoveredAt;
-                scope.entries[entity.id] = timestamp;
-            }
-            result.set(entity.id, timestamp);
-        }
-
-        scope.initialized = true;
-        return result;
-    });
+    return updateStore(userRoot, entityType, scope => applyReconcile(scope, entities, discoveredAt));
 }
 
 /**
  * Non-blocking async counterpart to reconcileEntityDateAdded using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection to reconcile.
+ * @param {{id: string, fallback: number}[]} entities Current entity IDs and migration timestamps.
+ * @param {number} [now] Discovery timestamp.
+ * @returns {Promise<Map<string, number>>} Date-added timestamps keyed by entity ID.
  */
 export async function reconcileEntityDateAddedAsync(userRoot, entityType, entities, now = Date.now()) {
-    if (!Array.isArray(entities)) {
-        throw new TypeError('Entity date-added reconciliation requires an entity array.');
-    }
-
-    const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const scope = getScope(cachedStore, entityType);
-        if (scope.initialized) {
-            let needsWrite = false;
-            const fastResult = new Map();
-            for (const entity of entities) {
-                if (!entity || typeof entity.id !== 'string' || !entity.id) {
-                    throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
-                }
-                const timestamp = scope.entries[entity.id];
-                if (isValidTimestamp(timestamp)) {
-                    fastResult.set(entity.id, timestamp);
-                } else {
-                    const deletedAt = scope.deleted[entity.id];
-                    const fallback = normalizeTimestamp(entity.fallback, 0);
-                    if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
-                        continue;
-                    }
-                    needsWrite = true;
-                    break;
-                }
-            }
-            if (!needsWrite) {
-                return fastResult;
-            }
-        }
+    validateReconcileInputs(userRoot, entityType, entities);
+    const fastResult = tryFastReconcile(userRoot, entityType, entities);
+    if (fastResult) {
+        return fastResult;
     }
 
     const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStoreAsync(userRoot, entityType, (scope) => {
-        const result = new Map();
-        const isMigration = !scope.initialized;
+    return updateStoreAsync(userRoot, entityType, scope => applyReconcile(scope, entities, discoveredAt));
+}
 
-        for (const entity of entities) {
-            if (!entity || typeof entity.id !== 'string' || !entity.id) {
-                throw new TypeError('Entity date-added reconciliation requires non-empty string IDs.');
-            }
+function tryFastEnsure(userRoot, entityType, id) {
+    const cachedStore = sidecar.readCachedIfExists(userRoot);
+    if (!cachedStore) {
+        return undefined;
+    }
+    const scope = getScope(cachedStore, entityType);
+    const existing = scope.entries[id];
+    if (isValidTimestamp(existing) && !Object.hasOwn(scope.deleted, id)) {
+        return existing;
+    }
+    return undefined;
+}
 
-            let timestamp = scope.entries[entity.id];
-            if (!isValidTimestamp(timestamp)) {
-                const deletedAt = scope.deleted[entity.id];
-                const fallback = normalizeTimestamp(entity.fallback, 0);
-                if (isValidTimestamp(deletedAt) && fallback <= deletedAt) {
-                    continue;
-                }
-
-                delete scope.deleted[entity.id];
-                timestamp = isMigration
-                    ? normalizeTimestamp(fallback, discoveredAt)
-                    : discoveredAt;
-                scope.entries[entity.id] = timestamp;
-            }
-            result.set(entity.id, timestamp);
-        }
-
-        scope.initialized = true;
-        return result;
-    });
+function applyEnsure(scope, id, fallback, discoveredAt) {
+    let timestamp = scope.entries[id];
+    if (!isValidTimestamp(timestamp)) {
+        timestamp = scope.initialized
+            ? discoveredAt
+            : normalizeTimestamp(fallback, discoveredAt);
+        scope.entries[id] = timestamp;
+    }
+    delete scope.deleted[id];
+    return timestamp;
 }
 
 /**
@@ -273,27 +258,42 @@ export function ensureEntityDateAdded(userRoot, entityType, id, fallback, now = 
         throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
     }
 
-    const cachedStore = sidecar.readCachedIfExists(userRoot);
-    if (cachedStore) {
-        const scope = getScope(cachedStore, entityType);
-        const existing = scope.entries[id];
-        if (isValidTimestamp(existing) && !Object.hasOwn(scope.deleted, id)) {
-            return existing;
-        }
+    const existing = tryFastEnsure(userRoot, entityType, id);
+    if (existing !== undefined) {
+        return existing;
     }
 
     const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, (scope) => {
-        let timestamp = scope.entries[id];
-        if (!isValidTimestamp(timestamp)) {
-            timestamp = scope.initialized
-                ? discoveredAt
-                : normalizeTimestamp(fallback, discoveredAt);
-            scope.entries[id] = timestamp;
-        }
-        delete scope.deleted[id];
-        return timestamp;
-    });
+    return updateStore(userRoot, entityType, scope => applyEnsure(scope, id, fallback, discoveredAt));
+}
+
+/**
+ * Non-blocking async counterpart to ensureEntityDateAdded using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection.
+ * @param {string} id Entity ID.
+ * @param {number} fallback Filesystem timestamp used during initial migration.
+ * @param {number} [now] Timestamp used for entities discovered after migration.
+ * @returns {Promise<number>} Persisted date-added timestamp.
+ */
+export async function ensureEntityDateAddedAsync(userRoot, entityType, id, fallback, now = Date.now()) {
+    if (typeof id !== 'string' || !id) {
+        throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
+    }
+
+    const existing = tryFastEnsure(userRoot, entityType, id);
+    if (existing !== undefined) {
+        return existing;
+    }
+
+    const discoveredAt = normalizeTimestamp(now, Date.now());
+    return updateStoreAsync(userRoot, entityType, scope => applyEnsure(scope, id, fallback, discoveredAt));
+}
+
+function applyCreate(scope, id, timestamp) {
+    scope.entries[id] = timestamp;
+    delete scope.deleted[id];
+    return timestamp;
 }
 
 /**
@@ -310,11 +310,34 @@ export function createEntityDateAdded(userRoot, entityType, id, now = Date.now()
     }
 
     const timestamp = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, (scope) => {
-        scope.entries[id] = timestamp;
-        delete scope.deleted[id];
-        return timestamp;
-    });
+    return updateStore(userRoot, entityType, scope => applyCreate(scope, id, timestamp));
+}
+
+/**
+ * Non-blocking async counterpart to createEntityDateAdded using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection.
+ * @param {string} id Entity ID.
+ * @param {number} [now] Creation timestamp.
+ * @returns {Promise<number>} Persisted date-added timestamp.
+ */
+export async function createEntityDateAddedAsync(userRoot, entityType, id, now = Date.now()) {
+    if (typeof id !== 'string' || !id) {
+        throw new TypeError('Entity date-added metadata requires a non-empty string ID.');
+    }
+
+    const timestamp = normalizeTimestamp(now, Date.now());
+    return updateStoreAsync(userRoot, entityType, scope => applyCreate(scope, id, timestamp));
+}
+
+function applyPrepareMove(scope, oldId, newId, fallback, discoveredAt) {
+    const timestamp = isValidTimestamp(scope.entries[oldId])
+        ? scope.entries[oldId]
+        : normalizeTimestamp(fallback, discoveredAt);
+
+    scope.entries[newId] = timestamp;
+    delete scope.deleted[newId];
+    return timestamp;
 }
 
 /**
@@ -333,15 +356,33 @@ export function prepareEntityDateAddedMove(userRoot, entityType, oldId, newId, f
     }
 
     const discoveredAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, (scope) => {
-        const timestamp = isValidTimestamp(scope.entries[oldId])
-            ? scope.entries[oldId]
-            : normalizeTimestamp(fallback, discoveredAt);
+    return updateStore(userRoot, entityType, scope => applyPrepareMove(scope, oldId, newId, fallback, discoveredAt));
+}
 
-        scope.entries[newId] = timestamp;
-        delete scope.deleted[newId];
-        return timestamp;
-    });
+/**
+ * Non-blocking async counterpart to prepareEntityDateAddedMove using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection.
+ * @param {string} oldId Previous entity ID.
+ * @param {string} newId New entity ID.
+ * @param {number} fallback Filesystem timestamp used if the old ID was not indexed.
+ * @param {number} [now] Discovery timestamp used after migration.
+ * @returns {Promise<number>} Date-added timestamp assigned to the new ID.
+ */
+export async function prepareEntityDateAddedMoveAsync(userRoot, entityType, oldId, newId, fallback, now = Date.now()) {
+    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
+        throw new TypeError('Entity date-added moves require non-empty string IDs.');
+    }
+
+    const discoveredAt = normalizeTimestamp(now, Date.now());
+    return updateStoreAsync(userRoot, entityType, scope => applyPrepareMove(scope, oldId, newId, fallback, discoveredAt));
+}
+
+function applyRemove(scope, id, deletedAt) {
+    const timestamp = scope.entries[id];
+    delete scope.entries[id];
+    scope.deleted[id] = deletedAt;
+    return isValidTimestamp(timestamp) ? timestamp : undefined;
 }
 
 /**
@@ -358,26 +399,39 @@ export function removeEntityDateAdded(userRoot, entityType, id, now = Date.now()
     }
 
     const deletedAt = normalizeTimestamp(now, Date.now());
-    return updateStore(userRoot, entityType, (scope) => {
-        const timestamp = scope.entries[id];
-        delete scope.entries[id];
-        scope.deleted[id] = deletedAt;
-        return isValidTimestamp(timestamp) ? timestamp : undefined;
-    });
+    return updateStore(userRoot, entityType, scope => applyRemove(scope, id, deletedAt));
+}
+
+/**
+ * Non-blocking async counterpart to removeEntityDateAdded using the in-process mutex queue.
+ * @param {string} userRoot User data root.
+ * @param {'characters'|'groups'} entityType Entity collection.
+ * @param {string} id Entity ID.
+ * @param {number} [now] Deletion timestamp.
+ * @returns {Promise<number|undefined>} Removed date-added timestamp.
+ */
+export async function removeEntityDateAddedAsync(userRoot, entityType, id, now = Date.now()) {
+    if (typeof id !== 'string' || !id) {
+        throw new TypeError('Entity date-added removal requires a non-empty string ID.');
+    }
+
+    const deletedAt = normalizeTimestamp(now, Date.now());
+    return updateStoreAsync(userRoot, entityType, scope => applyRemove(scope, id, deletedAt));
 }
 
 /**
  * Merges metadata from an account import without dropping concurrent local additions.
  * @param {string} userRoot User data root.
  * @param {string|Buffer|object} value Imported metadata.
+ * @returns {Promise<void>}
  */
-export function importEntityDateAdded(userRoot, value) {
+export async function importEntityDateAdded(userRoot, value) {
     const parsed = typeof value === 'string' || Buffer.isBuffer(value)
         ? JSON.parse(value.toString())
         : value;
     const importedStore = normalizeStore(parsed);
 
-    sidecar.replace(userRoot, (current) => {
+    await sidecar.replaceAsync(userRoot, (current) => {
         for (const entityType of ENTITY_TYPES) {
             const currentScope = current[entityType];
             const importedScope = importedStore[entityType];

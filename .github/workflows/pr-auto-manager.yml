@@ -13,18 +13,24 @@ permissions:
   pull-requests: write
 
 concurrency:
-  # Label events must not cancel a size-label update before its cleanup finishes.
-  group: pr-auto-manager-${{ github.event.pull_request.number || github.ref_name }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && 'labels' || 'updates' }}
-  cancel-in-progress: true
+  # Scope label events per action and label so distinct labels do not cancel each other's comments.
+  # Keep non-mutating PR events out of the updates queue so body edits or reopens cannot evict pending label runs.
+  group: pr-auto-manager-${{ github.event.pull_request.number || github.ref_name }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('label-{0}-{1}', github.event.action, github.event.label.id || github.event.label.name) || (github.event.action == 'opened' || github.event.action == 'synchronize' || (github.event.action == 'edited' && (github.event.changes.base || github.event.changes.title))) && 'updates' || 'checks' }}
+  cancel-in-progress: false
+  # Events in one group run different jobs (a push labels by size and files, a title edit by title), so a
+  # pending run must wait its turn: the default queue cancels it when the next event arrives.
+  queue: max
 
 jobs:
   label-by-size:
     name: 🏷️ Label PR by Size
     # This job should run after all others, to prevent possible concurrency issues
-    needs: [label-by-branches, check-merge-blocking-labels, write-auto-comments]
+    # SillyBunny: the file labels are part of the labels that this job waits for.
+    needs: [label-by-branches, label-by-files, check-merge-blocking-labels, write-auto-comments]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Only needs to run when code is changed
-    if: always() && (github.event.action == 'opened' || github.event.action == 'synchronize')
+    if: always() && !cancelled() && (github.event.action == 'opened' || github.event.action == 'synchronize')
 
     # Override permissions, the labeler needs issues write access
     permissions:
@@ -103,8 +109,9 @@ jobs:
   label-by-branches:
     name: 🏷️ Label PR by Branches
     runs-on: ubuntu-latest
-    # Only label once when PR is created or when base branch is changed, to allow manual label removal
-    if: always() && (github.event.action == 'opened' || (github.event.action == 'edited' && github.event.changes.base))
+    timeout-minutes: 10
+    # Run on open, base retarget, or title edit so manual label removals survive ordinary pushes.
+    if: always() && !cancelled() && (github.event.action == 'opened' || (github.event.action == 'edited' && github.event.changes.base) || (github.event.action == 'edited' && github.event.changes.title))
 
     steps:
       - name: Check GitHub App Configuration
@@ -132,12 +139,8 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      - name: Checkout Repository
-        # Checkout
-        # https://github.com/marketplace/actions/checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Apply Labels Based on Branch Name and Target Branch
+        if: github.event.action == 'opened' || (github.event.action == 'edited' && github.event.changes.base)
         # Pull Request Labeler
         # https://github.com/marketplace/actions/labeler
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
@@ -173,12 +176,86 @@ jobs:
               }
             }
 
-  check-merge-blocking-labels:
-    name: 🚫 Check Merge Blocking Labels
+      - name: Apply Labels Based on PR Title
+        # Use addLabels only so title edits never strip branch, file, or manual labels.
+        if: github.event.action == 'opened' || (github.event.action == 'edited' && github.event.changes.title)
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.app.outputs.token || github.token }}
+          script: |
+            const title = String(context.payload.pull_request?.title ?? '');
+            const match = /^(test|chore|style|revert)(?:\([^)]+\))?!?:(?:\s+)\S/.exec(title);
+            if (!match) {
+              return;
+            }
+            const titleLabels = {
+              test: '🧪 Tests',
+              chore: '🧹 Chore',
+              style: '🎨 Style',
+              revert: '⏪ Revert',
+            };
+            const selected = titleLabels[match[1]];
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            if (!labels.some(label => label.name === selected)) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [selected] });
+            }
+
+  label-by-files:
+    name: 🏷️ Label PR by Files
     needs: [label-by-branches]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: always() && !cancelled() && (github.event.action == 'opened' || github.event.action == 'synchronize')
+
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Check GitHub App Configuration
+        id: app-config
+        env:
+          ST_BOT_CLIENT_ID: ${{ vars.ST_BOT_CLIENT_ID }}
+          ST_BOT_PRIVATE_KEY: ${{ secrets.ST_BOT_PRIVATE_KEY }}
+        run: |
+          if [ -n "$ST_BOT_CLIENT_ID" ] && [ -n "$ST_BOT_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint App Token
+        if: steps.app-config.outputs.enabled == 'true'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.ST_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.ST_BOT_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Apply Labels Based on Changed Files
+        # Keep sync-labels off because label-by-branches and maintainers also apply overlapping labels.
+        # The labeler writes the whole label set at the end of its run, so a label that someone removes while it
+        # runs comes back; the hourly scan of Check Merge Conflicts corrects a stale merge-conflict label.
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          configuration-path: .github/pr-auto-labels-by-files.yml
+          repo-token: ${{ steps.app.outputs.token || github.token }}
+
+  check-merge-blocking-labels:
+    name: 🚫 Check Merge Blocking Labels
+    needs: [label-by-branches, label-by-files]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Run, even if the previous jobs were skipped/failed
-    if: always()
+    if: always() && !cancelled() && github.event_name == 'pull_request_target'
 
     # Override permissions, as this needs to write a check
     permissions:
@@ -224,10 +301,12 @@ jobs:
 
   write-auto-comments:
     name: 💬 Post PR Comments Based on Labels
-    needs: [label-by-branches, check-merge-blocking-labels]
+    # SillyBunny: the comments follow the file labels as well as the branch labels.
+    needs: [label-by-branches, label-by-files, check-merge-blocking-labels]
     runs-on: ubuntu-latest
-    # Run, even if the previous jobs were skipped/failed
-    if: always() && (github.event_name == 'pull_request_target')
+    timeout-minutes: 10
+    # Run only on label events because actions-label-commenter is a no-op on other PR actions.
+    if: always() && !cancelled() && github.event_name == 'pull_request_target' && (github.event.action == 'labeled' || github.event.action == 'unlabeled')
 
     steps:
       - name: Check GitHub App Configuration
@@ -259,6 +338,8 @@ jobs:
         # Checkout
         # https://github.com/marketplace/actions/checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Post PR Comments Based on Labels
         # Label Commenter for PRs

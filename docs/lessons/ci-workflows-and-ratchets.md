@@ -18,7 +18,7 @@
 
 - **Rule:** A job that opens a PR or pushes a branch uses the token of `actions/create-github-app-token` (`vars.ST_BOT_CLIENT_ID`, `secrets.ST_BOT_PRIVATE_KEY`) for the checkout and for `gh`. It never uses `github.token` for this.
 - **Why:** GitHub starts no workflow for an event that `GITHUB_TOKEN` causes, except `workflow_dispatch` and `repository_dispatch`. The PR then gets none of the checks that `staging` requires.
-- **Guard:** partial: `tests/workflows-common.test.js` (every job of every workflow that pushes or opens a PR; the one `|| github.token` fallback of `sync-quick-image-gen.yml` is listed by name).
+- **Guard:** `tests/workflows-common.test.js` (every job of every workflow that pushes or opens a PR).
 
 ## Checkout ref from an expression
 

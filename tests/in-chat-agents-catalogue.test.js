@@ -400,20 +400,41 @@ describe('moved agent builders and restore', () => {
         expect(result.regexScripts).toEqual([expect.objectContaining({ id: 'inline', findRegex: '/x/g' })]);
     });
 
-    test('manual update preserves its existing small keep-list, not the startup-refresh preservation policy', async () => {
+    test('manual update keeps the saved settings over the template ones, and replaces the rest of the agent', async () => {
         const catalogue = await importCatalogue();
         const original = savedAgent({ enabled: true, favorite: true, connectionProfile: 'profile', modelOverride: 'model',
-            phaseLocked: true, settings: { custom: true }, companion: { trigger: 'manual', contextMessages: 200 }, injection: { order: 73 },
+            phaseLocked: true, settings: { custom: true, shared: 'saved' }, companion: { trigger: 'manual', contextMessages: 200 }, injection: { order: 73 },
         });
         const before = structuredClone(original);
-        const result = catalogue.buildUpdatedAgentFromTemplate(original, template({ settings: { bundled: true }, companion: { trigger: 'auto', contextMessages: 12 } }));
+        const result = catalogue.buildUpdatedAgentFromTemplate(original, template({ settings: { bundled: true, shared: 'template' }, companion: { trigger: 'auto', contextMessages: 12 } }));
 
         expect(result).toMatchObject({ id: 'saved-helper', enabled: true, favorite: true, connectionProfile: 'profile', modelOverride: 'model',
             version: 4, phaseLocked: false, prompt: 'Bundled prompt', injection: { order: 73, depth: 4 },
-            settings: { bundled: true }, companion: { trigger: 'auto', contextMessages: 12 },
+            settings: { custom: true, bundled: true, shared: 'saved' }, companion: { trigger: 'auto', contextMessages: 12 },
         });
-        expect(result.settings).not.toHaveProperty('custom');
         expect(original).toEqual(before);
+    });
+
+    test('manual update merges Pathfinder tool states per tool: saved states win, new tools get their default', async () => {
+        const catalogue = await importCatalogue();
+        const pathfinder = template({
+            id: 'tpl-pathfinder',
+            tools: [{ name: 'Pathfinder_Search', enabled: true }, { name: 'Pathfinder_Forget', enabled: false }, { name: 'Pathfinder_New', enabled: false }],
+            settings: { searchMode: 'template' },
+        });
+        const original = savedAgent({ sourceTemplateId: 'tpl-pathfinder', settings: { searchMode: 'saved', toolStates: { Pathfinder_Search: false, Pathfinder_Forget: true } } });
+        const result = catalogue.buildUpdatedAgentFromTemplate(original, pathfinder);
+
+        expect(result.settings.searchMode).toBe('saved');
+        expect(result.settings.toolStates).toEqual({ Pathfinder_Search: false, Pathfinder_Forget: true, Pathfinder_New: false });
+    });
+
+    test('manual update of an agent without saved settings takes the template settings', async () => {
+        const catalogue = await importCatalogue();
+        const original = savedAgent({ settings: undefined });
+        const result = catalogue.buildUpdatedAgentFromTemplate(original, template({ settings: { bundled: true } }));
+
+        expect(result.settings).toEqual({ bundled: true });
     });
 
     test('snapshot builder retains metadata and configuration but allocates a new off identity', async () => {

@@ -70,9 +70,8 @@ function extractFunctionSource(source, name) {
 }
 
 describe('PR 7 shell boot diet & topbar layout', () => {
-    test('initAll drops eager drag listeners, Select2 reinit, and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
+    test('initAll drops Select2 reinit and formatting drawer grouping, and sets icons-only before buildTopBar', () => {
         const initSource = extractFunctionSource(tabsSource, 'initAll');
-        expect(initSource).not.toContain('bindTopbarDragEvents()');
         expect(initSource).not.toContain('reinitSelect2AfterShell()');
         expect(initSource).not.toContain('groupAdvancedFormattingIntoDrawers()');
 
@@ -81,68 +80,6 @@ describe('PR 7 shell boot diet & topbar layout', () => {
         expect(iconsOnlyIdx).toBeGreaterThan(-1);
         expect(buildTopBarIdx).toBeGreaterThan(iconsOnlyIdx);
         expect(initSource).not.toContain('applyTopbarIconsOnlyPreference()');
-    });
-
-    test('topbar drag listeners bind only inside startTopbarDrag and unbind inside endTopbarDrag', () => {
-        const startSource = extractFunctionSource(tabsSource, 'startTopbarDrag');
-        const endSource = extractFunctionSource(tabsSource, 'endTopbarDrag');
-        expect(startSource).toContain('bindTopbarDragEvents();');
-        expect(endSource).toContain('unbindTopbarDragEvents();');
-
-        const listeners = new Map();
-        const mockWindow = {
-            addEventListener: jest.fn((type, fn, opts) => listeners.set(type, { fn, opts })),
-            removeEventListener: jest.fn(type => listeners.delete(type)),
-        };
-        const mockBody = { classList: { add: jest.fn(), remove: jest.fn() } };
-        const chatbarState = { dragging: null, dragListenersBound: false, topbarOffset: { x: 0, y: 0 }, renderedTopbarOffset: { x: 0, y: 0 } };
-        class FakeElement {}
-        const handle = new FakeElement();
-
-        const harness = new Function(
-            'window',
-            'document',
-            'HTMLElement',
-            'getChatbarState',
-            'getRenderedTopbarOffset',
-            'clampTopbarOffset',
-            'setTopbarOffset',
-            [
-                extractFunctionSource(tabsSource, 'getTopbarDragKey'),
-                extractFunctionSource(tabsSource, 'getTopbarDragPoint'),
-                extractFunctionSource(tabsSource, 'updateTopbarDrag'),
-                extractFunctionSource(tabsSource, 'endTopbarDrag'),
-                extractFunctionSource(tabsSource, 'unbindTopbarDragEvents'),
-                extractFunctionSource(tabsSource, 'bindTopbarDragEvents'),
-                extractFunctionSource(tabsSource, 'startTopbarDrag'),
-                'return { startTopbarDrag, endTopbarDrag };',
-            ].join('\n'),
-        )(
-            mockWindow,
-            { body: mockBody },
-            FakeElement,
-            () => chatbarState,
-            () => ({ x: 0, y: 0 }),
-            offset => offset,
-            offset => { chatbarState.renderedTopbarOffset = offset; },
-        );
-
-        expect(listeners.size).toBe(0);
-        harness.startTopbarDrag({
-            currentTarget: handle,
-            pointerType: 'touch',
-            pointerId: 7,
-            clientX: 20,
-            clientY: 30,
-            cancelable: true,
-            preventDefault: jest.fn(),
-        });
-        expect(listeners.has('touchmove')).toBe(true);
-        expect(listeners.get('touchmove').opts).toEqual({ passive: false });
-
-        harness.endTopbarDrag({ pointerType: 'touch', pointerId: 7 });
-        expect(listeners.size).toBe(0);
-        expect(chatbarState.dragListenersBound).toBe(false);
     });
 
     test('defers PromptEditor, ConnectionsPanel, In-Chat Agents, and BackgroundGallery at boot', () => {

@@ -39,7 +39,7 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -899,7 +899,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
         { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-prompt-editor.css?v=20261211k7', id: 'deferred-prompt-editor-css' },
     ],
@@ -912,13 +912,13 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
         { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-world-info-editor.css?v=20261211k7', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
         { href: 'css/sillybunny-editor-shell.css?v=20261211k7', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
         { href: 'css/sillybunny-persona-detail.css?v=20261211k7b', id: 'deferred-persona-detail-css' },
@@ -926,13 +926,13 @@ const SB_PANEL_STYLESHEETS = Object.freeze({
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=20261211a', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
         { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261206a', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=20261211a', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
@@ -1659,10 +1659,7 @@ const sbState = {
         windowBindingsAttached: false,
         topbarOffset: normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset)),
         renderedTopbarOffset: { x: 0, y: 0 },
-        dragging: null,
-        dragListenersBound: false,
         chatbarToggleButton: null,
-        dragHandleButton: null,
     },
     chatAvatars: {
         observer: null,
@@ -2153,7 +2150,7 @@ function setPullToReload(enabled, { persist = true } = {}) {
     if (persist) {
         safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbState.pullToReload));
     }
-    if (sbState.pullToReload && !pullToReloadRequested && avoidsAutoTextFocus()) {
+    if (sbState.pullToReload && !pullToReloadRequested && isCoarseTouchDevice()) {
         pullToReloadRequested = true;
         const load = () => import('./sillybunny-pull-to-reload.js').then(({ initPullToReload }) => initPullToReload()).catch(error => {
             pullToReloadRequested = false;
@@ -4151,7 +4148,6 @@ function setTopbarUtilityButtonIcon(button, icon, title) {
 function updateTopbarUtilityButtons() {
     const state = getChatbarState();
     const toggleButton = state.chatbarToggleButton;
-    const dragHandleButton = state.dragHandleButton;
     const isVisible = state.visible;
 
     if (toggleButton instanceof HTMLButtonElement) {
@@ -4161,18 +4157,6 @@ function updateTopbarUtilityButtons() {
             isVisible ? 'Hide top chat bar' : 'Show top chat bar',
         );
         setButtonPressed(toggleButton, isVisible);
-    }
-
-    if (dragHandleButton instanceof HTMLButtonElement) {
-        const dragTitle = isMobileViewport()
-            ? 'Drag to move the chat info bar on mobile.'
-            : 'Drag to move the chat info bar. Double-click to reset.';
-        setTopbarUtilityButtonIcon(dragHandleButton, 'fa-grip-lines', dragTitle);
-        setButtonDisabled(dragHandleButton, false);
-        if (dragHandleButton.dataset.sbDragBound !== 'true') {
-            dragHandleButton.dataset.sbDragBound = 'true';
-            dragHandleButton.addEventListener('pointerdown', startTopbarDrag);
-        }
     }
 }
 
@@ -4202,177 +4186,6 @@ function toggleChatbarVisibility() {
 
 function syncChatbarVisibilityState() {
     setChatbarVisible(getChatbarState().visible, { persist: false });
-}
-
-function getTopbarDragKey(event) {
-    if (!event) {
-        return null;
-    }
-
-    if (event.changedTouches?.length) {
-        return `touch:${event.changedTouches[0].identifier}`;
-    }
-
-    if (event.touches?.length) {
-        return `touch:${event.touches[0].identifier}`;
-    }
-
-    if (typeof event.pointerType === 'string') {
-        if (event.pointerType === 'mouse') {
-            return 'mouse';
-        }
-
-        if (Number.isFinite(event.pointerId)) {
-            return `pointer:${event.pointerId}`;
-        }
-    }
-
-    if (Number.isFinite(event.pointerId)) {
-        return `pointer:${event.pointerId}`;
-    }
-
-    if (event.type?.startsWith?.('mouse')) {
-        return 'mouse';
-    }
-
-    return null;
-}
-
-function getTopbarDragPoint(event) {
-    if (!event) {
-        return null;
-    }
-
-    if (event.changedTouches?.length) {
-        return event.changedTouches[0];
-    }
-
-    if (event.touches?.length) {
-        return event.touches[0];
-    }
-
-    if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-        return event;
-    }
-
-    return null;
-}
-
-function startTopbarDrag(event) {
-    if (!(event?.currentTarget instanceof HTMLElement)) {
-        return;
-    }
-
-    if ((event.type?.startsWith?.('mouse') || event.pointerType === 'mouse') && event.button !== 0) {
-        return;
-    }
-
-    const dragKey = getTopbarDragKey(event);
-    const point = getTopbarDragPoint(event);
-    if (!dragKey || !point) {
-        return;
-    }
-
-    const state = getChatbarState();
-    if (state.dragging?.key === dragKey) {
-        event.preventDefault();
-        return;
-    }
-
-    const startOffset = getRenderedTopbarOffset();
-    state.dragging = {
-        key: dragKey,
-        pointerId: event.pointerId,
-        originX: point.clientX,
-        originY: point.clientY,
-        startX: startOffset.x,
-        startY: startOffset.y,
-    };
-
-    document.body.classList.add('sb-topbar-dragging');
-    bindTopbarDragEvents();
-
-    if (Number.isFinite(event.pointerId)) {
-        try {
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-        } catch {
-            // Touch fallback events may not have an active pointer capture target.
-        }
-    }
-
-    if (event.cancelable) {
-        event.preventDefault();
-    }
-}
-
-function updateTopbarDrag(event) {
-    const state = getChatbarState();
-    const point = getTopbarDragPoint(event);
-
-    if (!state.dragging || !point || getTopbarDragKey(event) !== state.dragging.key) {
-        return;
-    }
-
-    setTopbarOffset({
-        x: state.dragging.startX + (point.clientX - state.dragging.originX),
-        y: state.dragging.startY + (point.clientY - state.dragging.originY),
-    }, { persist: false });
-
-    if (event.cancelable) {
-        event.preventDefault();
-    }
-}
-
-function endTopbarDrag(event) {
-    const state = getChatbarState();
-
-    if (!state.dragging || getTopbarDragKey(event) !== state.dragging.key) {
-        return;
-    }
-
-    document.body.classList.remove('sb-topbar-dragging');
-
-    const finalOffset = clampTopbarOffset(getChatbarState().renderedTopbarOffset);
-    state.dragging = null;
-    setTopbarOffset(finalOffset, { persist: true });
-
-    unbindTopbarDragEvents();
-}
-
-function unbindTopbarDragEvents() {
-    const state = getChatbarState();
-
-    if (!state.dragListenersBound) {
-        return;
-    }
-
-    state.dragListenersBound = false;
-    window.removeEventListener('pointermove', updateTopbarDrag);
-    window.removeEventListener('pointerup', endTopbarDrag);
-    window.removeEventListener('pointercancel', endTopbarDrag);
-    window.removeEventListener('mousemove', updateTopbarDrag);
-    window.removeEventListener('mouseup', endTopbarDrag);
-    window.removeEventListener('touchmove', updateTopbarDrag);
-    window.removeEventListener('touchend', endTopbarDrag);
-    window.removeEventListener('touchcancel', endTopbarDrag);
-}
-
-function bindTopbarDragEvents() {
-    const state = getChatbarState();
-
-    if (state.dragListenersBound) {
-        return;
-    }
-
-    state.dragListenersBound = true;
-    window.addEventListener('pointermove', updateTopbarDrag);
-    window.addEventListener('pointerup', endTopbarDrag);
-    window.addEventListener('pointercancel', endTopbarDrag);
-    window.addEventListener('mousemove', updateTopbarDrag);
-    window.addEventListener('mouseup', endTopbarDrag);
-    window.addEventListener('touchmove', updateTopbarDrag, { passive: false });
-    window.addEventListener('touchend', endTopbarDrag);
-    window.addEventListener('touchcancel', endTopbarDrag);
 }
 
 function getChatSidebarRefs() {
@@ -9288,7 +9101,7 @@ function interceptDrawerOpeners() {
         if (!sbState.inlineDrawerAutoClose) return;
 
         const thisDrawer = toggle.closest('.inline-drawer');
-        if (!thisDrawer) return;
+        if (!thisDrawer || thisDrawer.dataset.sbDetailOpened === 'true') return;
 
         // Only collapse if this toggle is about to OPEN (icon currently points down = closed)
         const icon = thisDrawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');

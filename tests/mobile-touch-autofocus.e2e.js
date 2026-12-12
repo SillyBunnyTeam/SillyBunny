@@ -199,6 +199,40 @@ inEngines(() => {
             expect(await readFocusLog(page)).toEqual([]);
             await page.evaluate(() => window.__sbTestDialog?.forceClose());
         });
+
+        test('a physical key press on a touch tablet unlocks dialog auto-focus and a later touch tap suppresses it again', async ({ page, baseURL }) => {
+            test.setTimeout(120000);
+            await bootTouchPage(page, baseURL);
+
+            expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+
+            const openAutofocusDialog = async (id) => {
+                await page.evaluate(async (inputId) => {
+                    const { openDialog } = await import('/scripts/sillybunny-editor/dialog.js');
+                    const wrap = document.createElement('div');
+                    const input = document.createElement('input');
+                    input.id = inputId;
+                    input.type = 'text';
+                    input.setAttribute('autofocus', '');
+                    wrap.append(input);
+                    window.__sbTabletDialog = openDialog({ title: 'Tablet Test', content: wrap });
+                }, id);
+            };
+
+            await openAutofocusDialog('sb-tablet-before-key');
+            await expect(page.locator('#sb-tablet-before-key')).not.toBeFocused();
+            await page.evaluate(() => window.__sbTabletDialog?.forceClose());
+
+            await page.keyboard.press('Tab');
+            await openAutofocusDialog('sb-tablet-after-key');
+            await expect(page.locator('#sb-tablet-after-key')).toBeFocused();
+            await page.evaluate(() => window.__sbTabletDialog?.forceClose());
+
+            await page.locator('body').tap({ position: { x: 195, y: 420 } });
+            await openAutofocusDialog('sb-tablet-after-touch');
+            await expect(page.locator('#sb-tablet-after-touch')).not.toBeFocused();
+            await page.evaluate(() => window.__sbTabletDialog?.forceClose());
+        });
     });
 
     test.describe('desktop fine-pointer devices preserve keyboard auto-focus', () => {

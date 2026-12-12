@@ -1180,6 +1180,8 @@ export function adoptEditorFields(root, { t, entryTextAreas = [] }) {
             if (preview) view.labelRow.insertBefore(preview, view.expand);
             const pane = wrapper.querySelector(':scope > .sb-preview-pane');
             if (pane) control.after(pane);
+            // Upstream extensions anchor to the id of this header (`#first_message_div`, `#description_div`).
+            if (header?.id) view.labelRow.id = header.id;
             header?.remove();
             wrapper.querySelector(':scope > .extension_token_counter')?.remove();
             wrapper.prepend(view.row);

@@ -39,7 +39,7 @@ class RuntimePaths(
     val homeDir = File(filesDir, "home")
     val statusDir = File(filesDir, "status")
     val logsDir = File(filesDir, "logs")
-    val checkoutDir = File(filesDir, "SillyBunny")
+    val checkoutDir = checkoutIn(filesDir)
     val tmpDir = File(cacheDir, "tmp")
 
     // Executables run straight from nativeLibraryDir; writable filesDir only ever holds links to them.
@@ -63,4 +63,12 @@ class RuntimePaths(
 
     /** A checkout that Repair moved aside; deleted only by explicit user action. */
     fun brokenCheckout(timestamp: String): File = File(filesDir, "SillyBunny.broken-$timestamp")
+
+    companion object {
+        /**
+         * The checkout path from [filesDir] alone. The update store, which the package-replaced receiver also
+         * runs, needs only this path and must not depend on `nativeLibraryDir`.
+         */
+        fun checkoutIn(filesDir: File): File = File(filesDir, "SillyBunny")
+    }
 }

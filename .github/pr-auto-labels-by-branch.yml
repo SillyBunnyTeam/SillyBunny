@@ -19,6 +19,10 @@
 ✨ Feature Changes:
 - head-branch: ['^feat(ure)?[/-](?!.*\badd\b)', '\bchanges?\b']
 
+# SillyBunny: the Android app has its own label, which a branch name that names android gets.
+📱 Android:
+- head-branch: ['\bandroid\b']
+
 🤖 API / Model:
 - head-branch: ['\bapi\b', '\bmodels?\b']
 
@@ -27,6 +31,9 @@
 
 🛠️ Build Changes:
 - head-branch: ['^(ci|build|actions)[/-]']
+
+🧹 Chore:
+- head-branch: ['^chore[/-]']
 
 🐋 Docker:
 - head-branch: ['\bdocker\b']
@@ -73,14 +80,23 @@ documentation:
 🚚 Refactor:
 - head-branch: ['^refactor[/-]', '\brefactor(s|ed)?\b']
 
+⏪ Revert:
+- head-branch: ['^revert[/-]']
+
 📜 STscript:
 - head-branch: ['\bstscript\b', '\bslash-commands\b']
+
+🎨 Style:
+- head-branch: ['^style[/-]']
 
 sync:
 - head-branch: ['^sync[/-]']
 
 🏷️ Tags / Folders:
 - head-branch: ['\btags\b']
+
+🧪 Tests:
+- head-branch: ['^tests?[/-]']
 
 🎙️ TTS / Voice:
 - head-branch: ['\btts\b', '\bvoice\b']

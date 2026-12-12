@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 524,
+    "totalErrors": 513,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -99,8 +99,8 @@
         "src/endpoints/chats.js": {
             "TS18047": 1,
             "TS2322": 3,
-            "TS2339": 7,
-            "TS2345": 9,
+            "TS2339": 4,
+            "TS2345": 5,
             "TS2353": 2
         },
         "src/endpoints/content-manager.js": {
@@ -124,7 +124,7 @@
             "TS2345": 1
         },
         "src/endpoints/server-admin.js": {
-            "TS2339": 8,
+            "TS2339": 4,
             "TS2345": 1
         },
         "src/endpoints/sillybunny-bundled-themes.js": {

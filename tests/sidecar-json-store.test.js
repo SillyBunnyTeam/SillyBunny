@@ -261,7 +261,7 @@ describe('sidecar JSON store', () => {
         expect(() => sidecar.readCachedIfExists(undefined)).toThrow(new TypeError(`A user root is required for ${LABEL}.`));
     });
 
-    test('replace writes the built store even when it equals the file', () => {
+    test('replaceAsync writes the built store even when it equals the file', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
         const filePath = path.join(userRoot, FILE_NAME);
@@ -273,21 +273,21 @@ describe('sidecar JSON store', () => {
         fs.utimesSync(filePath, past, past);
         const before = fs.statSync(filePath, { bigint: true });
 
-        sidecar.replace(userRoot, current => current);
+        await sidecar.replaceAsync(userRoot, current => current);
 
         const after = fs.statSync(filePath, { bigint: true });
         expect(after.ino !== before.ino || after.mtimeNs > before.mtimeNs).toBe(true);
         expect(JSON.parse(fs.readFileSync(filePath, 'utf8')).values).toEqual({ alpha: 1 });
     });
 
-    test('replace refreshes the cache with the store it wrote', () => {
+    test('replaceAsync refreshes the cache with the store it wrote', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
         sidecar.update(userRoot, (store) => {
             store.values.alpha = 1;
         });
 
-        sidecar.replace(userRoot, current => ({ ...current, values: { ...current.values, beta: 2 } }));
+        await sidecar.replaceAsync(userRoot, current => ({ ...current, values: { ...current.values, beta: 2 } }));
         const readFileSpy = jest.spyOn(fs, 'readFileSync');
 
         expect(sidecar.read(userRoot).store.values).toEqual({ alpha: 1, beta: 2 });

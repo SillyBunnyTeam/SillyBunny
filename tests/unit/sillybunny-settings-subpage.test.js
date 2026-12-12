@@ -139,6 +139,43 @@ describe('Extensions list groups', () => {
         expect(host.querySelector('[data-sb-subpage-group="user"]')).toBeNull();
     });
 
+    test('labels a row with the title alone when the toggle also holds a note, whatever element wraps the title', () => {
+        const toggle = inner => `<button class="inline-drawer-toggle inline-drawer-header">${inner}<div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div></button>`;
+        const divToggle = inner => `<div class="inline-drawer-toggle inline-drawer-header">${inner}<div class="fa-solid fa-circle-chevron-down inline-drawer-icon down"></div></div>`;
+        const wrapped = (id, header) => `<div id="${id}" class="extension_container"><div class="inline-drawer">${header}<div class="inline-drawer-content"><input type="checkbox"></div></div></div>`;
+        document.body.innerHTML = `<div id="panel"><div id="rm_extensions_block"><div class="extensions_block"><div id="extensions_settings">
+            ${wrapped('span-strong', toggle('<span class="summary-copy"><strong>Span Strong Title</strong><span class="note">Test and troubleshoot</span></span>'))}
+            ${wrapped('div-b', toggle('<div><b>Div Bold Title</b><small>a short description</small></div>'))}
+            ${wrapped('bare-strong', toggle('<strong>Bare Strong Title</strong>'))}
+            ${wrapped('upstream-b', toggle('<b data-i18n="Upstream Title">Upstream Title</b>'))}
+            ${wrapped('help-link', toggle('<b>Help Title <a href="#help"><i class="fa-solid fa-circle-question"></i>?</a></b>'))}
+            ${wrapped('link-first', toggle('<span class="summary"><a href="#help"><b>?</b></a><strong>Link First Title</strong><small>a note</small></span>'))}
+            ${wrapped('text-first', toggle('<span class="summary">Text First Title <strong>(beta)</strong></span>'))}
+            ${wrapped('font-header', toggle('<div class="flex-container flexFlowColumn"><b><span data-i18n="Font Settings">Font Settings</span></b><small data-i18n="Application font styling.">Application font styling.</small></div>'))}
+            ${wrapped('leading-icon-span', divToggle('<span class="fa-solid fa-star"></span><b>Leading Icon Title</b>'))}
+            ${wrapped('leading-button', divToggle('<div class="flex-container"><button type="button" class="menu_button"><b>+</b></button><b>Leading Button Title</b></div>'))}
+            ${wrapped('bare-text-first', divToggle('Bare Text First <strong>(beta)</strong>'))}
+            ${wrapped('wrapped-icon-heading', divToggle('<div class="flex-container"><b><i class="fa-solid fa-star"></i></b><b>Wrapped Icon Heading</b></div>'))}
+        </div></div></div></div>`;
+
+        const { rows } = buildExtensionsSubpage(document.getElementById('panel'));
+
+        expect(Object.fromEntries(rows.map(row => [row.id, row.label]))).toEqual({
+            'span-strong': 'Span Strong Title',
+            'div-b': 'Div Bold Title',
+            'bare-strong': 'Bare Strong Title',
+            'upstream-b': 'Upstream Title',
+            'help-link': 'Help Title',
+            'link-first': 'Link First Title',
+            'text-first': 'Text First Title (beta)',
+            'font-header': 'Font Settings',
+            'leading-icon-span': 'Leading Icon Title',
+            'leading-button': 'Leading Button Title',
+            'bare-text-first': 'Bare Text First (beta)',
+            'wrapped-icon-heading': 'Wrapped Icon Heading',
+        });
+    });
+
     test('hides a group while none of its rows has a section to show', () => {
         const panel = buildPanel();
         const { host, stack } = mountStack(buildExtensionsSubpage(panel).rows);

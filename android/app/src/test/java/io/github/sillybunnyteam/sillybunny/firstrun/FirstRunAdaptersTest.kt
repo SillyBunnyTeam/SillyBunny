@@ -245,6 +245,28 @@ class FirstRunAdaptersTest {
     }
 
     @Test
+    fun noFollowCheckoutDeleterDeletesNormalPartialTreeAndRefusesSymlinks() {
+        val filesDir = temporary.newFolder("app-files")
+        val paths = RuntimePaths(filesDir, temporary.newFolder("app-cache"), temporary.newFolder("app-lib"))
+        val checkout = paths.checkoutDir.apply { mkdirs() }
+        File(checkout, ".git").mkdirs()
+        File(checkout, "half.js").writeText("half")
+        val external = temporary.newFolder("external")
+        val keepFile = File(external, "keep.txt").apply { writeText("keep") }
+        Files.createSymbolicLink(File(checkout, "escape").toPath(), external.toPath())
+
+        assertTrue(NoFollowCheckoutDeleter(paths).delete())
+        assertFalse(checkout.exists())
+        assertTrue(keepFile.isFile)
+        assertEquals("keep", keepFile.readText())
+
+        Files.createSymbolicLink(checkout.toPath(), external.toPath())
+        assertFalse(NoFollowCheckoutDeleter(paths).delete())
+        assertTrue(Files.isSymbolicLink(checkout.toPath()))
+        assertTrue(keepFile.isFile)
+    }
+
+    @Test
     fun theDownloadEstimateAddsUp() {
         assertEquals(InstallDownloadEstimate.TOTAL_MAX_BYTES, InstallDownloadEstimate.CLONE_BYTES + InstallDownloadEstimate.NPM_CI_MAX_BYTES)
         assertTrue(InstallDownloadEstimate.TOTAL_MIN_BYTES <= InstallDownloadEstimate.CLONE_BYTES + InstallDownloadEstimate.NPM_CI_MIN_BYTES)

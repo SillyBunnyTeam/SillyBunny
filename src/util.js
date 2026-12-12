@@ -856,6 +856,7 @@ export async function forwardFetchResponse(from, to, request = null, onDisconnec
     }
 
     if (from.body && to.socket) {
+        // SillyBunny: resumable generations drain via forwardResumableFetchBody() so client disconnect does not abort upstream (see resumable-generations.js).
         const resumableGeneration = getResumableGeneration(request);
         if (resumableGeneration) {
             forwardResumableFetchBody(from, to, resumableGeneration, onDisconnect);

@@ -18,6 +18,12 @@ const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;]*[a-zA-Z]/;
 
 // Valid 1x1 transparent PNG bytes, so image-metadata readers parse uploads without errors.
 const MINIMAL_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+// Deterministic 3x2 RGBA PNG: red, green, blue, white, black, and half-transparent blue.
+const CAPTION_TEST_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAJUlEQVR4AQEaAOX/AP8AAP8A/wD/AAD//wD/////AAAA/wAA/4Ci9wx1JWtabAAAAABJRU5ErkJggg==';
+const CAPTION_TEST_PNG_PIXELS = Object.freeze([
+    255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+    255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 128,
+]);
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -39,6 +45,7 @@ export function buildServerLaunchSpec(runtime, {
     port,
     dataRoot,
     configPath = path.join(dataRoot, 'config.yaml'),
+    extraArgs = [],
     nodePath = process.versions?.bun ? 'node' : process.execPath,
     bunPath = process.versions?.bun ? process.execPath : 'bun',
 }) {
@@ -49,6 +56,7 @@ export function buildServerLaunchSpec(runtime, {
         '--port', String(port),
         '--dataRoot', dataRoot,
         '--configPath', configPath,
+        ...extraArgs,
     ];
 
     if (normalizedRuntime === 'node') {
@@ -64,6 +72,110 @@ export function buildServerLaunchSpec(runtime, {
         args: serverArgs,
         configPath,
     };
+}
+
+export function buildCaptionDecodeProbeSpec(runtime, {
+    nodePath = process.versions?.bun ? 'node' : process.execPath,
+    bunPath = process.versions?.bun ? process.execPath : 'bun',
+} = {}) {
+    const normalizedRuntime = resolveParityRuntime(runtime);
+    const script = 'import { verifyCaptionImageDecode } from \'./tests/util/runtime-parity-harness.js\'; await verifyCaptionImageDecode();';
+
+    if (normalizedRuntime === 'node') {
+        return {
+            command: nodePath,
+            args: ['--no-warnings', '--input-type=module', '-e', script],
+        };
+    }
+
+    return {
+        command: bunPath,
+        args: ['-e', script],
+    };
+}
+
+export async function verifyCaptionImageDecode() {
+    await import('../../src/fetch-patch.js');
+    const { getRawImage } = await import('../../src/transformers.js');
+
+    const decoded = await getRawImage(CAPTION_TEST_PNG_BASE64);
+    assert.ok(decoded, 'Expected getRawImage() to decode the valid 3x2 PNG fixture');
+    assert.equal(decoded.width, 3);
+    assert.equal(decoded.height, 2);
+    assert.equal(decoded.channels, 4);
+    assert.deepEqual(Array.from(decoded.data), CAPTION_TEST_PNG_PIXELS);
+
+    const resized = await decoded.resize(2, 2);
+    assert.equal(resized.width, 2);
+    assert.equal(resized.height, 2);
+    assert.equal(resized.channels, 4);
+    assert.equal(resized.data.length, 16);
+
+    const invalidBase64 = Buffer.from('not-an-image', 'utf8').toString('base64');
+    const rejected = await getRawImage(invalidBase64);
+    assert.equal(rejected, null, 'Expected getRawImage() to return null for non-image bytes');
+}
+
+async function runCaptionDecodeProbe(runtime, {
+    repositoryRoot = REPOSITORY_ROOT,
+    timeoutMs = DEFAULT_CHECK_TIMEOUT_MS,
+    nodePath = process.versions?.bun ? 'node' : process.execPath,
+    bunPath = process.versions?.bun ? process.execPath : 'bun',
+} = {}) {
+    const normalizedRuntime = resolveParityRuntime(runtime);
+    const { command, args } = buildCaptionDecodeProbeSpec(normalizedRuntime, { nodePath, bunPath });
+
+    await new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+            cwd: repositoryRoot,
+            detached: process.platform !== 'win32',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stderr = '';
+        let stdout = '';
+        child.stdout?.on('data', chunk => { stdout += chunk.toString(); });
+        child.stderr?.on('data', chunk => { stderr += chunk.toString(); });
+
+        let settled = false;
+        let timedOut = false;
+        const finish = error => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            if (error) {
+                reject(error);
+            } else {
+                resolve();
+            }
+        };
+
+        const timer = setTimeout(() => {
+            timedOut = true;
+            void stopServerProcessTree(child).finally(() => {
+                finish(new Error(`Caption decode probe under ${normalizedRuntime} timed out after ${timeoutMs} ms.`));
+            });
+        }, timeoutMs);
+        timer.unref?.();
+
+        child.once('error', error => {
+            finish(new Error(`Failed to run caption decode probe under ${normalizedRuntime}: ${error.message}`));
+        });
+        child.once('close', (code, signal) => {
+            if (timedOut) {
+                return;
+            }
+            if (code === 0) {
+                finish(null);
+                return;
+            }
+            const output = (stderr || stdout).trim();
+            finish(new Error(
+                `Caption decode probe under ${normalizedRuntime} failed (code=${code}, signal=${signal})${output ? `: ${output}` : ''}`,
+            ));
+        });
+    });
 }
 
 export function findFreePort() {
@@ -87,6 +199,24 @@ export function extractCookieHeader(response) {
         .map(cookie => String(cookie).split(';')[0].trim())
         .filter(Boolean)
         .join('; ');
+}
+
+export function mergeCookieHeaders(existingCookie, nextCookie) {
+    const jar = new Map();
+    for (const header of [existingCookie, nextCookie]) {
+        for (const pair of String(header || '').split(';')) {
+            const trimmed = pair.trim();
+            if (!trimmed) {
+                continue;
+            }
+            const separator = trimmed.indexOf('=');
+            if (separator <= 0) {
+                continue;
+            }
+            jar.set(trimmed.slice(0, separator).trim(), trimmed.slice(separator + 1).trim());
+        }
+    }
+    return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
 }
 
 /**
@@ -162,6 +292,37 @@ export function formatLogTail(lines, maxLines = LOG_LINES_KEPT) {
         return '(no server output captured)';
     }
     return lines.slice(-maxLines).join('\n');
+}
+
+/**
+ * Puts the log of a boot security scenario beside the main server log, named after the scenario, so that a job which
+ * collects `<main log base>*` keeps one log per scenario.
+ * @param {string} logFilePath Path of the main server log, or an empty string for no log files
+ * @param {string} scenarioId
+ * @returns {string}
+ */
+export function buildScenarioLogPath(logFilePath, scenarioId) {
+    if (!logFilePath) {
+        return '';
+    }
+    const { dir, name, ext } = path.parse(logFilePath);
+    return path.join(dir, `${name}-${scenarioId}${ext}`);
+}
+
+// The caption decode probe starts a second runtime and imports the image stack, which takes seconds to start.
+const CAPTION_PROBE_MIN_TIMEOUT_MS = 5_000;
+const CAPTION_PROBE_RESERVE_MS = 2_000;
+
+/**
+ * Returns the time the caption decode probe may use inside the time limit of its check, or null when it is too short
+ * for a probe to finish.
+ * @param {number} checkTimeoutMs
+ * @param {number} elapsedMs
+ * @returns {number | null}
+ */
+export function resolveCaptionProbeTimeoutMs(checkTimeoutMs, elapsedMs) {
+    const remainingMs = checkTimeoutMs - elapsedMs - CAPTION_PROBE_RESERVE_MS;
+    return remainingMs >= CAPTION_PROBE_MIN_TIMEOUT_MS ? remainingMs : null;
 }
 
 export function isPathInsideDirectory(parentDir, targetPath) {
@@ -256,11 +417,17 @@ async function stopServerProcessTree(child, graceTimeoutMs = 5_000) {
  *   repositoryRoot?: string,
  *   readyTimeoutMs?: number,
  *   logFilePath?: string,
+ *   configYaml?: string,
+ *   extraArgs?: string[],
+ *   readyHeaders?: Record<string, string>,
  *   nodePath?: string,
  *   bunPath?: string,
  * }} options Launch options
  * @returns {Promise<{
  *   runtime: 'bun' | 'node',
+ *   repositoryRoot: string,
+ *   nodePath: string,
+ *   bunPath: string,
  *   port: number,
  *   baseUrl: string,
  *   dataRoot: string,
@@ -275,6 +442,9 @@ async function startParityServer({
     repositoryRoot = REPOSITORY_ROOT,
     readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
     logFilePath = '',
+    configYaml = '',
+    extraArgs = [],
+    readyHeaders = {},
     nodePath = process.versions?.bun ? 'node' : process.execPath,
     bunPath = process.versions?.bun ? process.execPath : 'bun',
 }) {
@@ -284,9 +454,13 @@ async function startParityServer({
     const { command, args, configPath } = buildServerLaunchSpec(normalizedRuntime, {
         port,
         dataRoot,
+        extraArgs,
         nodePath,
         bunPath,
     });
+    if (configYaml) {
+        fs.writeFileSync(configPath, configYaml, 'utf8');
+    }
     const baseUrl = `http://127.0.0.1:${port}`;
 
     let logStream = null;
@@ -364,11 +538,16 @@ async function startParityServer({
                     + `${formatLogTail(logLines)}`,
                 );
             }
-            const ready = await fetch(`${baseUrl}/csrf-token`, { signal: AbortSignal.timeout(2_000) })
-                .then(response => response.ok, () => false);
+            const ready = await fetch(`${baseUrl}/csrf-token`, {
+                headers: readyHeaders,
+                signal: AbortSignal.timeout(2_000),
+            }).then(response => response.ok, () => false);
             if (ready) {
                 return {
                     runtime: normalizedRuntime,
+                    repositoryRoot,
+                    nodePath,
+                    bunPath,
                     port,
                     baseUrl,
                     dataRoot,
@@ -545,8 +724,8 @@ export async function startFakeUpstreamServer() {
     };
 }
 
-async function fetchCsrfSession(baseUrl) {
-    const response = await fetch(`${baseUrl}/csrf-token`);
+async function fetchCsrfSession(baseUrl, extraHeaders = {}) {
+    const response = await fetch(`${baseUrl}/csrf-token`, { headers: extraHeaders });
     assert.equal(response.status, 200, `GET /csrf-token returned ${response.status}`);
     const cookie = extractCookieHeader(response);
     const cacheControl = response.headers.get('cache-control') || '';
@@ -630,6 +809,28 @@ async function runParityChecks(server, upstream, { onCheckPass = null, checkTime
                     headers: authHeaders(),
                 });
                 assert.equal(validToken.status, 204, `POST /api/ping with valid CSRF token returned ${validToken.status}`);
+            },
+        },
+        {
+            id: 'forwarded-whitelist',
+            title: 'Forwarded IP whitelist enforcement',
+            run: async () => {
+                const blockedIndex = await fetch(`${server.baseUrl}/`, {
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(blockedIndex.status, 403, `GET / with unlisted X-Forwarded-For returned ${blockedIndex.status}`);
+                await blockedIndex.body?.cancel();
+
+                const blockedApi = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'X-Forwarded-For': '203.0.113.9' }),
+                });
+                assert.equal(blockedApi.status, 403, `POST /api/ping with unlisted X-Forwarded-For returned ${blockedApi.status}`);
+                await blockedApi.body?.cancel();
+
+                const allowedLoopback = await fetch(`${server.baseUrl}/`);
+                assert.equal(allowedLoopback.status, 200, `GET / from loopback after forwarded block returned ${allowedLoopback.status}`);
+                await allowedLoopback.body?.cancel();
             },
         },
         {
@@ -1072,6 +1273,47 @@ async function runParityChecks(server, upstream, { onCheckPass = null, checkTime
                 assert.equal(healthAfterCancel.status, 204, 'Server did not remain healthy after cancelled generations');
             },
         },
+        {
+            id: 'caption-image-decode',
+            title: 'Caption route and image decoding',
+            run: async () => {
+                const checkStartedAt = Date.now();
+                const missingImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({}),
+                });
+                assert.equal(missingImage.status, 400, `POST /api/extra/caption without image returned ${missingImage.status}`);
+                await missingImage.body?.cancel();
+
+                const invalidImage = await fetch(`${server.baseUrl}/api/extra/caption`, {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ image: Buffer.from('not-an-image', 'utf8').toString('base64') }),
+                });
+                assert.equal(invalidImage.status, 400, `POST /api/extra/caption with invalid bytes returned ${invalidImage.status}`);
+                await invalidImage.body?.cancel();
+
+                const healthAfterCaption = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: authHeaders(),
+                });
+                assert.equal(healthAfterCaption.status, 204, 'Server did not stay healthy after rejected caption requests');
+                await healthAfterCaption.body?.cancel();
+
+                const elapsedMs = Date.now() - checkStartedAt;
+                const probeTimeoutMs = resolveCaptionProbeTimeoutMs(checkTimeoutMs, elapsedMs);
+                if (probeTimeoutMs === null) {
+                    return { skipped: `caption decode probe: less than ${CAPTION_PROBE_MIN_TIMEOUT_MS} ms of the ${checkTimeoutMs} ms check limit are left for it` };
+                }
+                await runCaptionDecodeProbe(server.runtime, {
+                    repositoryRoot: server.repositoryRoot || REPOSITORY_ROOT,
+                    timeoutMs: probeTimeoutMs,
+                    nodePath: server.nodePath,
+                    bunPath: server.bunPath,
+                });
+            },
+        },
     ];
 
     return await runChecksWithLimit(checks, { checkTimeoutMs, onCheckPass });
@@ -1080,25 +1322,259 @@ async function runParityChecks(server, upstream, { onCheckPass = null, checkTime
 /**
  * Runs checks in order. A check that has not settled after `checkTimeoutMs` fails the run with its name, so a hung
  * request surfaces as a named failure instead of using up the whole job timeout.
- * @param {Array<{ id: string, title: string, run: () => Promise<void> }>} checks
- * @param {{ checkTimeoutMs?: number, onCheckPass?: ((result: { id: string, title: string, durationMs: number }) => void) | null }} [options]
- * @returns {Promise<Array<{ id: string, title: string, durationMs: number }>>}
+ * A check that returns `{ skipped: reason }` did not run all of its work. Its result carries `skipped`, so a report
+ * shows a skip, not a pass.
+ * @param {Array<{ id: string, title: string, run: () => Promise<void | { skipped: string }> }>} checks
+ * @param {{ checkTimeoutMs?: number, onCheckPass?: ((result: { id: string, title: string, durationMs: number, skipped?: string }) => void) | null }} [options]
+ * `onCheckPass` runs for every check that did not fail, skipped ones included.
+ * @returns {Promise<Array<{ id: string, title: string, durationMs: number, skipped?: string }>>}
  */
 export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS, onCheckPass = null } = {}) {
     const results = [];
     for (const check of checks) {
         const startedAt = Date.now();
-        await raceWithTimeout(check.run(), checkTimeoutMs, () => {
+        const outcome = await raceWithTimeout(check.run(), checkTimeoutMs, () => {
             throw new Error(`Parity check "${check.id}" (${check.title}) did not finish within ${checkTimeoutMs} ms.`);
         });
         const result = {
             id: check.id,
             title: check.title,
             durationMs: Date.now() - startedAt,
+            ...(typeof outcome?.skipped === 'string' ? { skipped: outcome.skipped } : {}),
         };
         results.push(result);
         onCheckPass?.(result);
     }
+    return results;
+}
+
+/**
+ * Spawns and tears down one isolated loopback server per security configuration to verify each middleware gate on a real boot.
+ * @param {{
+ *   runtime: 'bun' | 'node',
+ *   repositoryRoot?: string,
+ *   readyTimeoutMs?: number,
+ *   checkTimeoutMs?: number,
+ *   logFilePath?: string,
+ *   onCheckPass?: ((result: { id: string, title: string, durationMs: number, skipped?: string }) => void) | null,
+ * }} options `logFilePath` is the main server log; each scenario logs to a file named after it beside that log.
+ * @returns {Promise<Array<{ id: string, title: string, durationMs: number, skipped?: string }>>}
+ */
+export async function runBootSecurityChecks({
+    runtime,
+    repositoryRoot = REPOSITORY_ROOT,
+    readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
+    checkTimeoutMs = DEFAULT_CHECK_TIMEOUT_MS,
+    logFilePath = '',
+    onCheckPass = null,
+}) {
+    const basicUser = 'parity-user';
+    const basicPassword = 'parity-password';
+    const validBasicAuth = `Basic ${Buffer.from(`${basicUser}:${basicPassword}`, 'utf8').toString('base64')}`;
+    const wrongBasicAuth = `Basic ${Buffer.from(`${basicUser}:wrong-password`, 'utf8').toString('base64')}`;
+
+    const scenarios = [
+        {
+            id: 'boot-security-csrf-disabled-and-forwarded-header-ignored',
+            title: 'Boot security (--disableCsrf accepts tokenless POST; X-Forwarded-For ignored when forwarding is off)',
+            // The two settings are independent. One boot checks both to save a server start.
+            configYaml: 'whitelistMode: true\nenableForwardedWhitelist: false\n',
+            extraArgs: ['--disableCsrf'],
+            readyHeaders: {},
+            verify: async server => {
+                const tokenResponse = await fetch(`${server.baseUrl}/csrf-token`);
+                assert.equal(tokenResponse.status, 200, `GET /csrf-token with --disableCsrf returned ${tokenResponse.status}`);
+                const tokenPayload = await tokenResponse.json();
+                assert.equal(tokenPayload.token, 'disabled');
+
+                const tokenlessPost = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
+                assert.equal(tokenlessPost.status, 204, `POST /api/ping without CSRF token under --disableCsrf returned ${tokenlessPost.status}`);
+                await tokenlessPost.body?.cancel();
+
+                const indexWithForwarded = await fetch(`${server.baseUrl}/`, {
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(indexWithForwarded.status, 200, `GET / with forwarding off ignored X-Forwarded-For expected 200, got ${indexWithForwarded.status}`);
+                await indexWithForwarded.body?.cancel();
+
+                const apiWithForwarded = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: { 'X-Forwarded-For': '203.0.113.9' },
+                });
+                assert.equal(apiWithForwarded.status, 204, `POST /api/ping with forwarding off expected 204, got ${apiWithForwarded.status}`);
+                await apiWithForwarded.body?.cancel();
+            },
+        },
+        {
+            id: 'boot-security-basic-auth',
+            title: 'Boot security (Basic Auth required)',
+            // Bind listenAddress.ipv4 to 127.0.0.1 so basicAuthMode activates without opening a non-loopback socket.
+            configYaml: [
+                'listen: true',
+                'protocol:',
+                '  ipv4: true',
+                '  ipv6: false',
+                'listenAddress:',
+                '  ipv4: 127.0.0.1',
+                '  ipv6: \'[::1]\'',
+                'whitelistMode: true',
+                'basicAuthMode: true',
+                'basicAuthUser:',
+                `  username: "${basicUser}"`,
+                `  password: "${basicPassword}"`,
+                'sessionAuth:',
+                '  enabled: false',
+                '',
+            ].join('\n'),
+            extraArgs: [],
+            readyHeaders: { Authorization: validBasicAuth },
+            verify: async server => {
+                const unauthIndex = await fetch(`${server.baseUrl}/`);
+                assert.equal(unauthIndex.status, 401, `Unauthenticated GET / with basicAuthMode returned ${unauthIndex.status}`);
+                assert.ok(String(unauthIndex.headers.get('www-authenticate') || '').includes('Basic'), 'Expected WWW-Authenticate Basic challenge');
+                await unauthIndex.body?.cancel();
+
+                const unauthToken = await fetch(`${server.baseUrl}/csrf-token`);
+                assert.equal(unauthToken.status, 401, `Unauthenticated GET /csrf-token with basicAuthMode returned ${unauthToken.status}`);
+                await unauthToken.body?.cancel();
+
+                const unauthApi = await fetch(`${server.baseUrl}/api/ping`, { method: 'POST' });
+                assert.equal(unauthApi.status, 401, `Unauthenticated POST /api/ping with basicAuthMode returned ${unauthApi.status}`);
+                await unauthApi.body?.cancel();
+
+                const wrongCreds = await fetch(`${server.baseUrl}/`, {
+                    headers: { Authorization: wrongBasicAuth },
+                });
+                assert.equal(wrongCreds.status, 401, `Wrong Basic Auth credentials returned ${wrongCreds.status}`);
+                await wrongCreds.body?.cancel();
+
+                const authedIndex = await fetch(`${server.baseUrl}/`, {
+                    headers: { Authorization: validBasicAuth },
+                });
+                assert.equal(authedIndex.status, 200, `Authenticated GET / with Basic Auth returned ${authedIndex.status}`);
+                await authedIndex.body?.cancel();
+
+                const csrfSession = await fetchCsrfSession(server.baseUrl, { Authorization: validBasicAuth });
+                const authedApi = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: validBasicAuth,
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(authedApi.status, 204, `Authenticated POST /api/ping with Basic Auth returned ${authedApi.status}`);
+                await authedApi.body?.cancel();
+            },
+        },
+        {
+            id: 'boot-security-user-accounts',
+            title: 'Boot security (User accounts gate /api/)',
+            configYaml: 'enableUserAccounts: true\n',
+            extraArgs: [],
+            readyHeaders: {},
+            verify: async server => {
+                const unauthRoot = await fetch(`${server.baseUrl}/`, { redirect: 'manual' });
+                assert.equal(unauthRoot.status, 302, `Unauthenticated GET / with accounts enabled returned ${unauthRoot.status}`);
+                assert.equal(unauthRoot.headers.get('location'), '/login');
+                await unauthRoot.body?.cancel();
+
+                const csrfSession = await fetchCsrfSession(server.baseUrl);
+
+                const unauthPing = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(unauthPing.status, 403, `Unauthenticated POST /api/ping with accounts enabled returned ${unauthPing.status}`);
+                await unauthPing.body?.cancel();
+
+                const unauthMe = await fetch(`${server.baseUrl}/api/users/me`, {
+                    headers: { Cookie: csrfSession.cookie },
+                });
+                assert.equal(unauthMe.status, 403, `Unauthenticated GET /api/users/me returned ${unauthMe.status}`);
+                await unauthMe.body?.cancel();
+
+                const unauthSettings = await fetch(`${server.baseUrl}/api/settings/get`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({}),
+                });
+                assert.equal(unauthSettings.status, 403, `Unauthenticated POST /api/settings/get returned ${unauthSettings.status}`);
+                await unauthSettings.body?.cancel();
+
+                const loginResponse = await fetch(`${server.baseUrl}/api/users/login`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: csrfSession.cookie,
+                        'X-CSRF-Token': csrfSession.token,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ handle: 'default-user', password: '' }),
+                });
+                assert.equal(loginResponse.status, 200, `POST /api/users/login for default-user returned ${loginResponse.status}`);
+                const loginPayload = await loginResponse.json();
+                assert.equal(loginPayload.handle, 'default-user');
+
+                const authedCookie = mergeCookieHeaders(csrfSession.cookie, extractCookieHeader(loginResponse));
+                const authedMe = await fetch(`${server.baseUrl}/api/users/me`, {
+                    headers: { Cookie: authedCookie },
+                });
+                assert.equal(authedMe.status, 200, `Authenticated GET /api/users/me returned ${authedMe.status}`);
+                const mePayload = await authedMe.json();
+                assert.equal(mePayload.handle, 'default-user');
+
+                const authedPing = await fetch(`${server.baseUrl}/api/ping`, {
+                    method: 'POST',
+                    headers: {
+                        Cookie: authedCookie,
+                        'X-CSRF-Token': csrfSession.token,
+                    },
+                });
+                assert.equal(authedPing.status, 204, `Authenticated POST /api/ping returned ${authedPing.status}`);
+                await authedPing.body?.cancel();
+            },
+        },
+    ];
+
+    const results = [];
+    for (const scenario of scenarios) {
+        let scenarioServer = null;
+        try {
+            scenarioServer = await startParityServer({
+                runtime,
+                repositoryRoot,
+                readyTimeoutMs,
+                logFilePath: buildScenarioLogPath(logFilePath, scenario.id),
+                configYaml: scenario.configYaml,
+                extraArgs: scenario.extraArgs,
+                readyHeaders: scenario.readyHeaders,
+            });
+            const [result] = await runChecksWithLimit(
+                [{
+                    id: scenario.id,
+                    title: scenario.title,
+                    run: () => scenario.verify(scenarioServer),
+                }],
+                { checkTimeoutMs, onCheckPass },
+            );
+            results.push(result);
+        } catch (error) {
+            if (scenarioServer) {
+                error.serverLogTail = scenarioServer.getLogTail();
+            }
+            throw error;
+        } finally {
+            await scenarioServer?.stop();
+        }
+    }
+
     return results;
 }
 
@@ -1108,13 +1584,13 @@ export async function runChecksWithLimit(checks, { checkTimeoutMs = DEFAULT_CHEC
  *   runtime?: string,
  *   logFilePath?: string,
  *   readyTimeoutMs?: number,
- *   onCheckPass?: (result: { id: string, title: string, durationMs: number }) => void,
+ *   onCheckPass?: (result: { id: string, title: string, durationMs: number, skipped?: string }) => void,
  * }} [options] Suite options
  * @returns {Promise<{
  *   runtime: 'bun' | 'node',
  *   bootDurationMs: number,
  *   totalDurationMs: number,
- *   checks: Array<{ id: string, title: string, durationMs: number }>,
+ *   checks: Array<{ id: string, title: string, durationMs: number, skipped?: string }>,
  * }>}
  */
 export async function runRuntimeParitySuite({
@@ -1127,6 +1603,8 @@ export async function runRuntimeParitySuite({
     const totalStart = Date.now();
     const upstream = await startFakeUpstreamServer();
     let server = null;
+    let bootDurationMs = 0;
+    let checks = [];
 
     try {
         server = await startParityServer({
@@ -1134,13 +1612,8 @@ export async function runRuntimeParitySuite({
             readyTimeoutMs,
             logFilePath,
         });
-        const checks = await runParityChecks(server, upstream, { onCheckPass });
-        return {
-            runtime: targetRuntime,
-            bootDurationMs: server.bootDurationMs,
-            totalDurationMs: Date.now() - totalStart,
-            checks,
-        };
+        bootDurationMs = server.bootDurationMs;
+        checks = await runParityChecks(server, upstream, { onCheckPass });
     } catch (error) {
         if (server) {
             error.serverLogTail = server.getLogTail();
@@ -1150,4 +1623,18 @@ export async function runRuntimeParitySuite({
         await server?.stop();
         await upstream.close();
     }
+
+    const securityChecks = await runBootSecurityChecks({
+        runtime: targetRuntime,
+        readyTimeoutMs,
+        logFilePath,
+        onCheckPass,
+    });
+
+    return {
+        runtime: targetRuntime,
+        bootDurationMs,
+        totalDurationMs: Date.now() - totalStart,
+        checks: [...checks, ...securityChecks],
+    };
 }

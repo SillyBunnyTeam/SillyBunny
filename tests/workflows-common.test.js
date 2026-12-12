@@ -27,13 +27,6 @@ const triggersOf = workflow => Object.keys(workflow.on ?? {});
 // --- The token of a job that pushes a branch or opens a PR ---------------------------------------
 
 const APP_TOKEN = '${{ steps.app.outputs.token }}';
-// A job that falls back to the workflow's own token on purpose, with the reason.
-const TOKEN_FALLBACKS = {
-    'sync-quick-image-gen.yml#sync-quick-image-gen': {
-        token: '${{ steps.app.outputs.token || github.token }}',
-        reason: 'the app is optional there: the app-config step skips the app when it is not set up',
-    },
-};
 const PUSHES = /\bgit push\b|\bgh pr create\b/;
 const OPENS_PR_BY_ACTION = /^peter-evans\/create-pull-request@/;
 
@@ -65,7 +58,7 @@ function publishingTokens(workflowName, workflow) {
 /** Credentials of pushing jobs that are not the app token, or the listed fallback of that job. */
 function tokenViolations(all) {
     return Object.entries(all).flatMap(([name, workflow]) => publishingTokens(name, workflow)
-        .filter(({ key, token }) => token !== (TOKEN_FALLBACKS[key]?.token ?? APP_TOKEN))
+        .filter(({ token }) => token !== APP_TOKEN)
         .map(({ key, where, token }) => `${key}: ${where} is ${JSON.stringify(token)}`));
 }
 
@@ -241,7 +234,7 @@ describe('workflow files', () => {
     });
 
     describe('a job that pushes a branch or opens a PR uses the bot token', () => {
-        test('in every workflow, except the listed fallback', () => {
+        test('in every workflow', () => {
             expect(tokenViolations(workflows)).toEqual([]);
         });
 
@@ -251,17 +244,7 @@ describe('workflow files', () => {
                 'android-runtime.yml#update-lock',
                 'post-release.yml#follow-up',
                 'prepare-release.yml#prepare-release',
-                'sync-quick-image-gen.yml#sync-quick-image-gen',
             ]);
-        });
-
-        test('keeps the one fallback to github.token only where the app is optional', () => {
-            const fallbacks = publishingTokens('sync-quick-image-gen.yml', workflows['sync-quick-image-gen.yml']);
-            expect(fallbacks.length).toBeGreaterThan(0);
-            for (const { token } of fallbacks) {
-                expect(token).toBe(TOKEN_FALLBACKS['sync-quick-image-gen.yml#sync-quick-image-gen'].token);
-            }
-            expect(Object.keys(TOKEN_FALLBACKS)).toEqual(['sync-quick-image-gen.yml#sync-quick-image-gen']);
         });
 
         test('fails on a checkout, a gh step or a PR action that uses github.token', () => {
@@ -269,8 +252,8 @@ describe('workflow files', () => {
             const release = broken['post-release.yml'].jobs['follow-up'].steps;
             release.find(isCheckout).with.token = '${{ github.token }}';
             release.find(step => step.env?.GH_TOKEN).env.GH_TOKEN = '${{ secrets.GITHUB_TOKEN }}';
-            broken['sync-quick-image-gen.yml'].jobs['sync-quick-image-gen'].steps
-                .find(step => OPENS_PR_BY_ACTION.test(step.uses)).with.token = '${{ github.token }}';
+            // No workflow opens a PR through an action today, so the case is injected.
+            release.push({ name: 'Open a PR', uses: 'peter-evans/create-pull-request@0000000000000000000000000000000000000000', with: { token: '${{ github.token }}' } });
             expect(tokenViolations(broken)).toHaveLength(3);
 
             const missing = cloneWorkflows();

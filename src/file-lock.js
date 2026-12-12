@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import process from 'node:process';
 
 const require = createRequire(import.meta.url);
@@ -14,8 +15,30 @@ const WINDOWS_TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const WINDOWS_TRANSIENT_LOCK_SYSCALLS = new Set(['mkdir', 'stat', 'rmdir']);
 // Lives with the queue because an entry must go before the queue lets the next caller in; a later delete would remove that caller's entry.
 const heldLocks = new Set();
+// Tracks in-flight async lock acquire/hold/release scopes so lockFileSync never deadlocks the single JS thread in Atomics.wait against an async holder.
+const activeAsyncLockCounts = new Map();
+// Tracks queued and active async locks so unlocked cache fast paths do not bypass in-flight async writes.
+const pendingAsyncLockCounts = new Map();
 const inProcessMutexQueues = new Map();
 const syncWaitArray = new Int32Array(new SharedArrayBuffer(4));
+
+function toLockKey(lockPath) {
+    const resolved = path.resolve(lockPath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function incrementLockCount(counts, lockKey) {
+    counts.set(lockKey, (counts.get(lockKey) ?? 0) + 1);
+}
+
+function decrementLockCount(counts, lockKey) {
+    const remaining = (counts.get(lockKey) ?? 0) - 1;
+    if (remaining > 0) {
+        counts.set(lockKey, remaining);
+    } else {
+        counts.delete(lockKey);
+    }
+}
 
 function isRetryableLockError(error) {
     if (error?.code === 'ELOCKED') {
@@ -27,9 +50,9 @@ function isRetryableLockError(error) {
 }
 
 function sleepAsync(delayMs) {
+    // Keep the retry timer referenced because a process awaiting lockFileAsync exits with unsettled top-level await if it is unrefed.
     return new Promise(resolve => {
-        const timer = setTimeout(resolve, delayMs);
-        timer.unref?.();
+        setTimeout(resolve, delayMs);
     });
 }
 
@@ -63,21 +86,37 @@ function acquireInProcessMutex(queueKey) {
  * @returns {boolean}
  */
 export function isFileLockHeld(lockPath) {
-    return heldLocks.has(lockPath);
+    return heldLocks.has(toLockKey(lockPath));
+}
+
+/**
+ * Tells whether an async lock for this path is queued or active in this process.
+ * @param {string} lockPath Lock file path, as passed to the lock function.
+ * @returns {boolean}
+ */
+export function hasPendingAsyncLock(lockPath) {
+    return pendingAsyncLockCounts.has(toLockKey(lockPath));
 }
 
 /**
  * Takes the cross-process lock of a file and blocks the thread while another process holds it,
- * for at most 5 seconds. The caller makes the directory of the lock file first.
- * The lock is not reentrant: a second call from this process waits the full budget and throws ELOCKED.
+ * for at most 5 seconds by default. The caller makes the directory of the lock file first.
+ * The lock is not reentrant: a second synchronous call from this process waits the full budget and throws ELOCKED,
+ * while a synchronous call against an in-process async lock fails fast with ELOCKED.
  * @param {object} options
  * @param {string} options.filePath File to lock. proper-lockfile keys its registry on this path, so every file needs its own.
  * @param {string} options.lockPath Lock file of that file.
  * @param {number} options.stale Age in ms after which another process may take the lock over.
  * @param {number} options.update Interval in ms at which the lock file is touched.
+ * @param {number} [options.maxWaitMs] Maximum time in ms to wait on retryable lock errors; defaults to SYNC_LOCK_MAX_WAIT_MS.
  * @returns {() => void} Release callback
  */
-export function lockFileSync({ filePath, lockPath, stale, update }) {
+export function lockFileSync({ filePath, lockPath, stale, update, maxWaitMs }) {
+    if (maxWaitMs !== undefined && (typeof maxWaitMs !== 'number' || !Number.isFinite(maxWaitMs) || maxWaitMs < 0)) {
+        throw new RangeError('maxWaitMs must be a non-negative finite number.');
+    }
+    const waitBudgetMs = maxWaitMs ?? SYNC_LOCK_MAX_WAIT_MS;
+    const lockKey = toLockKey(lockPath);
     let release;
     let waitedMs = 0;
     let nextDelayMs = 5;
@@ -91,17 +130,17 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
             });
             break;
         } catch (error) {
-            if (!isRetryableLockError(error) || waitedMs >= SYNC_LOCK_MAX_WAIT_MS) {
+            if (!isRetryableLockError(error) || activeAsyncLockCounts.has(lockKey) || waitedMs >= waitBudgetMs) {
                 throw error;
             }
-            const delayMs = Math.min(nextDelayMs, SYNC_LOCK_MAX_WAIT_MS - waitedMs);
+            const delayMs = Math.min(nextDelayMs, waitBudgetMs - waitedMs);
             Atomics.wait(syncWaitArray, 0, 0, delayMs);
             waitedMs += delayMs;
             nextDelayMs = Math.min(LOCK_RETRY_DELAY_MS, nextDelayMs + 5);
         }
     }
 
-    heldLocks.add(lockPath);
+    heldLocks.add(lockKey);
     let released = false;
     return () => {
         if (released) {
@@ -111,7 +150,7 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
         try {
             release?.();
         } finally {
-            heldLocks.delete(lockPath);
+            heldLocks.delete(lockKey);
         }
     };
 }
@@ -122,7 +161,8 @@ export function lockFileSync({ filePath, lockPath, stale, update }) {
  * @param {object} options
  * @param {string} options.filePath File to lock. proper-lockfile keys its registry on this path, so every file needs its own.
  * @param {string} options.lockPath Lock file of that file.
- * @param {string} [options.directory] Directory to make once the call has its place in the queue. Leave it out for a directory that must exist already, such as the root of a user: a caller that waited in the queue while the user was purged would make the root again, and the lock then fails with ENOENT instead.
+ * @param {string} [options.directory] Directory to make once the call has its place in the queue when `createDirectory` is true. Leave it out for a directory that must exist already, such as the root of a user: a caller that waited in the queue while the user was purged would make the root again, and the lock then fails with ENOENT instead.
+ * @param {boolean} [options.createDirectory=true] Create `directory` before locking; pass false when callers must not recreate a deleted parent directory.
  * @param {string} options.queueKey Callers with the same key wait for each other in this process.
  * @param {number} options.stale Age in ms after which another process may take the lock over.
  * @param {number} options.update Interval in ms at which the lock file is touched.
@@ -134,6 +174,7 @@ export async function lockFileAsync({
     filePath,
     lockPath,
     directory,
+    createDirectory = true,
     queueKey,
     stale,
     update,
@@ -142,11 +183,20 @@ export async function lockFileAsync({
 }) {
     // Join the queue before the first await, so that callers get the lock in the order they asked
     // for it. With the directory made first, two callers could pass each other while they waited for the disk.
-    const releaseInProcess = await acquireInProcessMutex(queueKey);
+    const lockKey = toLockKey(lockPath);
+    incrementLockCount(pendingAsyncLockCounts, lockKey);
+    let releaseInProcess;
+    try {
+        releaseInProcess = await acquireInProcessMutex(queueKey);
+    } catch (error) {
+        decrementLockCount(pendingAsyncLockCounts, lockKey);
+        throw error;
+    }
+    incrementLockCount(activeAsyncLockCounts, lockKey);
 
     let releaseFileLock;
     try {
-        if (directory) {
+        if (directory && createDirectory) {
             await fs.promises.mkdir(directory, { recursive: true });
         }
         for (let attempt = 0; attempt <= retryLimit; attempt++) {
@@ -166,11 +216,13 @@ export async function lockFileAsync({
             }
         }
     } catch (error) {
+        decrementLockCount(activeAsyncLockCounts, lockKey);
+        decrementLockCount(pendingAsyncLockCounts, lockKey);
         releaseInProcess();
         throw error;
     }
 
-    heldLocks.add(lockPath);
+    heldLocks.add(lockKey);
     let released = false;
     return async () => {
         if (released) {
@@ -180,7 +232,9 @@ export async function lockFileAsync({
         try {
             await releaseFileLock?.();
         } finally {
-            heldLocks.delete(lockPath);
+            heldLocks.delete(lockKey);
+            decrementLockCount(activeAsyncLockCounts, lockKey);
+            decrementLockCount(pendingAsyncLockCounts, lockKey);
             releaseInProcess();
         }
     };
