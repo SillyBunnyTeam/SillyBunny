@@ -18,6 +18,8 @@
  *   unique enabled-member avatars in reply order (an empty list writes no replies), or null to let native routing
  *   answer. Invalid plans, and plans naming a member whose model can call tools, fall back to native routing
  *   (`finished` with status `declined`).
+ *
+ * The module also owns the speaker bar pick, through `createGroupSpeakerSelection()`.
  */
 
 /**
@@ -280,6 +282,10 @@ export function createGroupTurnRouting({ getScope }) {
 export function createGroupSpeakerSelection({ getEnabledMembers, getCharacterId, onChange }) {
     let selectedAvatar = '';
 
+    /**
+     * Sets the pick without the checks of `set`. Use it for picks that the caller already knows are valid, such as clearing.
+     * @param {string} avatar Avatar to pick, or '' for none
+     */
     function change(avatar) {
         if (selectedAvatar === avatar) {
             return;

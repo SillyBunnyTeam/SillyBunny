@@ -183,8 +183,8 @@ export const THEME_RESET_DEFAULTS = Object.freeze({
 });
 
 /**
- * The ten theme colour settings, in the order that themes apply them. `type` is the argument of `applyThemeColor()`
- * in `power-user.js`, and `selector` is the colour picker that shows the setting.
+ * The ten theme colour settings, in the order that themes apply them. `type` names the colour slot, and `selector` is
+ * the colour picker that shows the setting.
  */
 export const THEME_COLOR_PROPERTIES = Object.freeze([
     { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },

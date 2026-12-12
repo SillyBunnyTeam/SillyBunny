@@ -318,7 +318,7 @@ export const power_user = {
     italics_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeEmColor').trim()}`,
     underline_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeUnderlineColor').trim()}`,
     quote_text_color: `${getComputedStyle(document.documentElement).getPropertyValue('--SmartThemeQuoteColor').trim()}`,
-    // SillyBunny: bundled accent profiles.
+    // SillyBunny: new settings start with the seeds at the current seed version, so loading does not seed them again.
     sb_accent_profiles: getSeedAccentProfiles(),
     sb_accent_profiles_seed_version: ACCENT_PROFILE_SEED_VERSION,
     // SillyBunny: folders are separate from the upstream tag-folder settings.
@@ -1416,6 +1416,7 @@ function applyThemeColor(type) {
         document.documentElement.style.setProperty('--SmartThemeBorderColor', power_user.border_color);
     }
 
+    // SillyBunny: the contrast inks follow the colours they derive from.
     if (!type || type === 'main' || type === 'blurTint') {
         applyLandingContrastPalette();
     }

@@ -857,9 +857,12 @@ function updateGroupSpeakerControls() {
     }
 
     // A pick from another group, or of a member muted since, can no longer answer here.
-    if (getSelectedGroupSpeakerAvatar() && !members.includes(getSelectedGroupSpeakerAvatar())) {
+    const pickedAvatar = getSelectedGroupSpeakerAvatar();
+    if (pickedAvatar && !members.includes(pickedAvatar)) {
         groupSpeakerSelection.change('');
     }
+    // Read again: a listener of the change may have picked another member.
+    const selectedAvatar = getSelectedGroupSpeakerAvatar();
 
     const avatarRenderKey = JSON.stringify({
         groupId: group.id,
@@ -878,9 +881,9 @@ function updateGroupSpeakerControls() {
             // SillyBunny: capitalisation by DESIGN.md
             item.attr('title', `${character.name}: Speak Next / Now`);
             item.attr('data-avatar', avatarId);
-            item.toggleClass('selected', avatarId === getSelectedGroupSpeakerAvatar());
+            item.toggleClass('selected', avatarId === selectedAvatar);
             // SillyBunny: the chosen speaker is also a state for assistive technology, not only a colour.
-            item.attr('aria-pressed', String(avatarId === getSelectedGroupSpeakerAvatar()));
+            item.attr('aria-pressed', String(avatarId === selectedAvatar));
             item.append($('<img alt="">').attr({
                 src: getThumbnailUrl('avatar', avatarId),
                 loading: 'lazy',
@@ -893,9 +896,9 @@ function updateGroupSpeakerControls() {
 
     container.find('.group_speaker_avatar').each(function () {
         const avatarId = String($(this).data('avatar') || '');
-        $(this).toggleClass('selected', avatarId === getSelectedGroupSpeakerAvatar());
+        $(this).toggleClass('selected', avatarId === selectedAvatar);
         // SillyBunny: keeps the pressed state in step with the selected class.
-        $(this).attr('aria-pressed', String(avatarId === getSelectedGroupSpeakerAvatar()));
+        $(this).attr('aria-pressed', String(avatarId === selectedAvatar));
     });
 }
 
@@ -2060,7 +2063,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
         const selectedSpeakerChid = groupSpeakerSelection.getChid(group);
         const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
-        // Only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
+        // SillyBunny: only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
         // and quiet or Impersonate generations never reply as a member, so they all leave the pick for the next reply.
         // Impersonate still borrows the picked member's card, as it did before the pick could be kept.
         const isNewReply = !['quiet', 'swipe', 'continue', 'impersonate'].includes(type);
@@ -2221,7 +2224,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
         routedTurn?.finish('success');
 
-        // A pick made while this reply was being written is meant for the reply after it.
+        // SillyBunny: a pick made while this reply was being written is meant for the reply after it.
         if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')
             && getSelectedGroupSpeakerAvatar() === selectedSpeakerAvatar) {
             clearSelectedGroupSpeaker();
