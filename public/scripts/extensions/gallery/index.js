@@ -213,6 +213,7 @@ function getSortOrder() {
  * @param {{ onThumbnailsShown?: () => void }} [options] - `onThumbnailsShown` runs once, when the first thumbnail is in the page, or at once for a gallery with no picture.
  * @returns {Promise<void>} - Promise representing the completion of the gallery initialization.
  */
+// SillyBunny: `onThumbnailsShown` lets the caller act when the thumbnails exist, which the library does not report to the caller.
 async function initGallery(items, url, { onThumbnailsShown } = {}) {
     // Exposed defaults for future tweaking
     const thumbnailHeight = 150;
