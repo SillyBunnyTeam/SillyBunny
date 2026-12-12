@@ -1,0 +1,105 @@
+/* ------------------------------------------------------------------------------------------
+   Subpage hosts
+   ------------------------------------------------------------------------------------------
+   A stacked panel is drawn by `.sb-subpage`, so the wrapper the settings page authored for it is
+   taken out of the layout without being removed: the ids inside it stay resolvable for the code
+   that looks them up, and the sections keep their listeners. `display: contents` rather than
+   `display: none` because the sections are moved out of that wrapper into the detail page, and a
+   hidden ancestor would hide them with it after the move.
+   ------------------------------------------------------------------------------------------ */
+
+.sb-subpage-host {
+    display: grid;
+    grid-template-areas: 'page';
+    grid-template-columns: minmax(0, 1fr);
+    /* `100%` rather than `1fr`: the host's own height comes from the panel, and a fractional track
+       with a content-sized item inside it resolves to the item (45px) instead of the panel (778px). */
+    grid-template-rows: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.sb-subpage-host > .sb-subpage {
+    grid-area: page;
+}
+
+.sb-subpage-host > .sb-subpage-store {
+    display: contents;
+}
+
+/* The store's own wrapper keeps its content out of the flow while the stack presents it. Compacting
+   it rather than hiding it matters for the sections that measure themselves at build time. The hide
+   is forced because a stored section still carries the shell's own `.sb-managed` reset, whose
+   forced `display: block` would otherwise win and lay the whole legacy menu out under the list:
+   the panel then scrolls into a second, stale copy of itself. */
+.sb-subpage-store > *,
+.sb-subpage-store .sb-shell-embedded-content,
+.sb-subpage-store .drawer-content {
+    display: none !important;
+}
+
+/* Strip the frame an authored block arrives with. Inside a detail page the pill is the only box:
+   the forms, ranges and loose flex rows keep their own spacing and nothing else. */
+.sb-subpage-detail-content .sb-settings-category-body,
+.sb-subpage-detail-content .ds-pref-group {
+    margin: 0;
+}
+
+.sb-subpage-detail-content > .flex-container,
+.sb-subpage-detail-content > form,
+.sb-subpage-detail-content > div > .flex-container,
+.sb-subpage-detail-content > div > form {
+    width: 100%;
+    min-width: 0;
+    gap: 12px;
+    margin: 0;
+}
+
+/* A pill the detail pass drew around a run of rows holds rows that were authored as centred flex
+   containers: they size to their content, so inside the pill they would leave a margin on both
+   sides of every row while the pill spans the page. The pill is the frame, so its rows take
+   its width the way an authored panel's rows do. */
+.sb-subpage-detail-content .ds-pref-group > * {
+    width: 100%;
+    min-width: 0;
+}
+
+/* The wrapper a provider block arrives in centres its content, which lets a pill drawn inside it
+   shrink to its rows instead of spanning the page. The page is the frame, so the wrapper stretches
+   and the pill with it; the rows inside keep their own centring. */
+.sb-subpage-detail-content .flex-container:has(> .ds-pref-group) {
+    align-items: stretch;
+    justify-content: flex-start;
+    justify-items: stretch;
+    width: 100%;
+}
+
+.sb-subpage-detail-content .flex-container:has(> .ds-pref-group) > .ds-pref-group {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+@media screen and (max-width: 768px) {
+    .sb-subpage-host {
+        padding: 0;
+    }
+}
+
+/* SillyBunny: what the assets extension shows once an asset list is loaded sits under the section's box, a group gap away. */
+.sb-assets-section > :is(#assets_filters, #assets_menu) {
+    margin-top: var(--sb-settings-group-gap);
+}
+
+/* The extension's own sheet sizes the address field and its connect button as 85% and 15% of a line; the entry row lays them out. */
+.sb-assets-section .ds-row-entry__line > .ds-row-entry__field > #assets-json-url-field {
+    width: 100%;
+}
+
+.sb-assets-section .ds-row-suffix > #assets-connect-button {
+    width: auto;
+    margin-left: 0;
+}
+

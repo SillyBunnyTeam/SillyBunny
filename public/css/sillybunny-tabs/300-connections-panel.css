@@ -1,0 +1,491 @@
+/* ==========================================================================================
+   Connections panel
+   ------------------------------------------------------------------------------------------
+   The page answers one configuration question at a time: profile, backend, provider status,
+   provider settings, and general connection behaviour. Upstream controls are adopted in place;
+   this panel owns only the preference-group framing and mirrors.
+   ========================================================================================== */
+
+.sb-connections-panel {
+    --sb-connections-icon-size: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-settings-group-gap);
+    min-width: 0;
+}
+
+.sb-connections-panel > .sb-editor-section {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.sb-connections-panel .ds-row {
+    flex-shrink: 0;
+    align-self: stretch;
+    width: 100%;
+}
+
+.sb-connections-profile .ds-pref-group-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sb-connections-help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: var(--sb-shell-text-secondary);
+    text-decoration: none;
+}
+
+.sb-connections-help:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    .sb-connections-help:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-connections-help:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-connections-panel .ds-profile-row .sb-connection-profile-sets {
+    overflow-wrap: anywhere;
+}
+
+.sb-connections-panel #connection_profile_spinner {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.sb-connections-source-label,
+.sb-connections-field-title,
+.sb-connections-empty,
+.sb-connections-legacy {
+    display: none !important;
+}
+
+.sb-connections-panel .ds-select-row[hidden] {
+    display: none !important;
+}
+
+.sb-connections-panel #ReverseProxyWarningMessage:not(:has(> .reverse_proxy_warning:not([hidden], [style*='display: none']))) {
+    display: none !important;
+}
+
+.sb-connections-panel .ds-select-row .select2-container {
+    display: none !important;
+}
+
+.sb-connections-panel :is(#model_openai_picker_toggle, [data-sb-model-id-picker-source], #nanogpt_allowed_providers_picker, #nanogpt_ignored_providers_picker) {
+    display: none !important;
+}
+
+/* The upstream search row that holds the model ID keeps its list button inside the editable area, so the title ends before both
+   the pencil and that button. */
+#sb-settings-page .sb-connections-panel .sb-connections-model-field {
+    flex-wrap: nowrap;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.sb-connections-model-field > .ds-row-entry__title {
+    inset-inline-end: 68px;
+}
+
+/* The list and favourite buttons are added after the pencil on some sources and before it on others. */
+.sb-connections-model-field > .ds-row-entry__edit {
+    order: 1;
+    margin-inline-end: 6px;
+}
+
+.sb-connections-model-field > button {
+    order: 2;
+}
+
+/* The list and favourite buttons are targets of their own: a separator before the first sets them apart from the field and its
+   pencil, as before the buttons of any entry row. */
+.sb-connections-model-field > button:first-of-type {
+    position: relative;
+    margin-inline-start: 18px;
+}
+
+.sb-connections-model-field > button:first-of-type::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: -12px;
+    top: 50%;
+    width: 1px;
+    height: 24px;
+    background: var(--sb-shell-border);
+    transform: translateY(-50%);
+}
+
+.sb-connections-provider .ds-select-row > .ds-row-suffix > .ds-select-row__trigger {
+    flex: 0 1 auto;
+}
+
+#sb-settings-page .sb-connections-panel .ds-row-suffix > .sb-connections-icon-help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sb-shell-text);
+    text-decoration: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-icon-help > * {
+    margin: 0;
+    color: inherit;
+    font-size: var(--sb-type-control);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-icon-help:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    #sb-settings-page .sb-connections-panel .sb-connections-icon-help:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-icon-help:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-connections-provider .ds-select-row > .ds-row-entry__caption {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.sb-connections-provider .ds-row-entry__caption > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.sb-connections-provider .ds-select-row .ds-select-row__native {
+    position: absolute !important;
+    width: 1px !important;
+    min-width: 0 !important;
+    max-width: 1px !important;
+}
+
+.sb-connections-provider .ds-select-row:has(> .ds-row-entry__caption) {
+    flex-wrap: wrap;
+}
+
+.sb-connections-panel .flex-container:has(> #featherless_model_search_bar) {
+    flex-wrap: wrap;
+}
+
+.sb-connections-panel :is(#featherless_model_search_bar, #featherless_model_sort_order, #featherless_category_selection, #featherless_class_selection, #featherless_model_pagination_container) {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+}
+
+.sb-connections-panel #featherless_model_grid_toggle {
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.sb-connections-provider :is(.sb-connections-expander, .sb-connections-expander > .inline-drawer-toggle) {
+    border-radius: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander {
+    padding: 0;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander > .inline-drawer-toggle {
+    min-height: var(--sb-density-row-min-height);
+    margin: 0;
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border-bottom: 0;
+    cursor: pointer;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander > .inline-drawer-toggle > b {
+    margin: 0;
+    font-family: var(--mainFontFamily);
+    font-size: var(--sb-type-body);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--sb-shell-text);
+}
+
+/* The icon keeps the shared box, which is at least the floor; the negative margin keeps the row at its own height. */
+#sb-settings-page .sb-connections-panel .sb-connections-expander .inline-drawer-icon {
+    margin: calc(-1 * var(--sb-density-row-padding-block)) 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+    text-align: center;
+    transform: rotate(0deg);
+    transition: transform var(--sb-transition-fast);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander .inline-drawer-icon::before {
+    content: '\f078';
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander .inline-drawer-icon.up {
+    transform: rotate(180deg);
+}
+
+.sb-connections-provider .sb-connections-expander > .inline-drawer-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    #sb-settings-page .sb-connections-panel .sb-connections-expander > .inline-drawer-toggle:hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-expander > .inline-drawer-toggle:active {
+    background: var(--sb-row-active-bg);
+}
+
+.sb-connections-provider .sb-connections-expander > .inline-drawer-content {
+    margin: 0;
+    padding: 0;
+}
+
+.sb-connections-parameters:not(:has(> :not([style*='display: none']))) {
+    display: none !important;
+}
+
+.sb-connections-backend .ds-toggle-row__group--fill .sb-boolean-radio-option > span {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.sb-connections-panel .sb-profile-action-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-connections-provider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-card-gap, 12px);
+    width: 100%;
+    min-width: 0;
+}
+
+.sb-connections-provider[hidden] {
+    display: none;
+}
+
+/* The status row is a row: its text is the title and Connect and Test Message trail. Upstream draws the status as a
+   tinted pill, which the title does not take. */
+#sb-settings-page [data-sb-connections-panel] .sb-connections-connect .online_status {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+}
+
+.sb-connections-status-extra:not(:has(> :not([style*='display: none']))) {
+    display: none !important;
+}
+
+@media (pointer: coarse) {
+    #sb-settings-page .sb-connections-panel .ds-row-suffix > .sb-connections-icon-help {
+        flex-basis: 44px;
+        width: 44px;
+        height: 44px;
+    }
+
+    .sb-connections-help,
+    .sb-connections-provider .ds-row-suffix > :is(button, .menu_button, .right_menu_button) {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sb-settings-page .sb-connections-panel .sb-connections-expander .inline-drawer-icon {
+        transition: none;
+    }
+}
+
+body.reduced-motion #sb-settings-page .sb-connections-panel .sb-connections-expander .inline-drawer-icon {
+    transition: none;
+}
+
+/* ── Provider page ───────────────────────────────────────────────────────────────────────── */
+
+/* Upstream authors a block-level connector that upstream's own change function shows and hides. The
+   panel owns that decision, so the block is not a box of its own here: its children are the
+   page. */
+.sb-connections-provider > [id$='_api'],
+.sb-connections-provider > #kobold_horde {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+}
+
+/* ── Provider preference groups ─────────────────────────────────────────────────────────── */
+.sb-connections-provider > div {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-settings-group-gap);
+}
+
+#sb-settings-page .sb-connections-panel [data-sb-connections-group] {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+#sb-settings-page .sb-connections-panel [data-sb-connections-group][hidden] {
+    display: none;
+}
+
+/* jQuery writes inline display values; only its hidden state must override the layout-transparent mirror. */
+#sb-settings-page .sb-connections-mirror:not([style*='display: none']) {
+    display: contents !important;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-unit {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-unit[data-sb-connections-first] {
+    border-top: 0;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-unit[hidden] {
+    display: none;
+}
+
+#sb-settings-page .sb-connections-panel [data-sb-connections-group] .ds-row {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-unit > :not(.ds-row, .inline-drawer, .sb-connections-status-extra, :has(.ds-row, .checkbox_label)) {
+    padding: 10px var(--sb-density-row-padding-inline);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-unit > .checkbox_label {
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+}
+
+/* Units that hold several rows (#vertexai_form moves whole, drawer contents) separate them like units.
+   Outranks the mounted-shell rule that drops the border of a row after a hidden upstream label (1,6,1). */
+#sb-settings-page .sb-settings-mounted-shell .sb-connections-panel .ds-pref-group .sb-connections-unit .ds-row.ds-row[data-sb-connections-row-separator] {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-connections-panel #vertexai_form h4 {
+    padding-inline: var(--sb-density-row-padding-inline);
+}
+
+[data-sb-connections-panel] .sb-connections-provider .text_pole {
+    margin: 4px 0;
+}
+
+/* Important geometry matches the theme's logical sizes and upstream's inline model-button sizes. */
+#sb-settings-page .sb-connections-panel .sb-connections-flat-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--sb-connections-icon-size) !important;
+    inline-size: var(--sb-connections-icon-size) !important;
+    min-inline-size: var(--sb-connections-icon-size) !important;
+    max-inline-size: var(--sb-connections-icon-size) !important;
+    block-size: var(--sb-connections-icon-size) !important;
+    min-block-size: var(--sb-connections-icon-size) !important;
+    max-block-size: var(--sb-connections-icon-size) !important;
+    margin: 0;
+    padding: 0 !important;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: var(--sb-shell-text);
+    font-size: var(--sb-type-control);
+    text-shadow: none;
+    align-self: center;
+    cursor: pointer;
+}
+
+#sb-settings-page .sb-connections-panel .ds-row.ds-button-row:focus-visible,
+#sb-settings-page .sb-connections-panel .sb-connections-flat-action:focus-visible {
+    outline: none;
+    background: transparent;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-text-action {
+    flex: 0 0 auto !important;
+    inline-size: auto !important;
+    max-inline-size: none !important;
+    min-block-size: var(--sb-connections-icon-size);
+    padding: 0 8px !important;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    box-shadow: none;
+}
+
+@media (hover: hover) {
+    #sb-settings-page .sb-connections-panel .sb-connections-flat-action:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+#sb-settings-page .sb-connections-panel .sb-connections-flat-action:active {
+    background: var(--sb-flat-active-bg);
+}
+
+@media (pointer: coarse) {
+    .sb-connections-panel {
+        --sb-connections-icon-size: 44px;
+    }
+}
+

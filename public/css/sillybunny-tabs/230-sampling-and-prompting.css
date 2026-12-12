@@ -1,0 +1,481 @@
+/* SillyBunny: Backend ▸ Sampling uses the standard rows. A card holds the rows of one sampler, so it draws
+   nothing of its own but the separator below its last row; the rows inside own the inset and the other separators. */
+.sb-sampling-group {
+    min-width: 0;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-group > .ds-pref-group {
+    margin: 0;
+    padding: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-group > .ds-pref-group > .sb-sampling-control-card {
+    border-top: 0;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-control-card {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-group > .ds-pref-group > .sb-sampling-control-card:not([hidden]) ~ .sb-sampling-control-card:not([hidden]),
+#sb-settings-page .sb-sampling-panel .sb-sampling-group > .ds-pref-group > .sb-sampling-control-card:not([hidden]) ~ .sb-sampling-control-card:not([hidden]) {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+/* The block that holds a card's rows is a wrapper. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-control-card > :not(.ds-row, .ds-row-expander__header, .ds-row-expander-content, .sb-sampling-list) {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    border: 0;
+}
+
+/* Forward-sibling separators keep card rows divided without :has(~ ...); a title row stays joined to the list under it. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-row :is(.ds-row, .sb-sampling-list) {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-row :is(.ds-row, .sb-sampling-list):not([hidden], [style*='display: none']) ~ :is(.ds-row, .sb-sampling-list):not([hidden], [style*='display: none']) {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-row .ds-row:not([hidden], [style*='display: none']) + .sb-sampling-list:not([hidden], [style*='display: none']) {
+    border-top: 0;
+}
+
+/* A list is data, not a row: it takes the row inset and is scrollable inside it. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-list {
+    min-width: 0;
+    padding: 0 var(--sb-density-row-padding-inline) var(--sb-density-row-padding-block);
+}
+
+/* Upstream centres the items; in a column that scrolls, the part that overflows above the start can never be reached. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-list .prompt_order {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0;
+    max-height: 260px;
+    overflow: auto;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-list .prompt_order > div {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+/* A select with four icon buttons beside it: the title takes the width that is left, and the select and the buttons move under it together when they do not fit. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-row .ds-select-row:has(> .ds-row-suffix > .menu_button) > .ds-row-text {
+    flex: 1 1 var(--sb-row-title-min);
+    max-width: none;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-row .ds-select-row:has(> .ds-row-suffix > .menu_button) > .ds-row-suffix {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-row .ds-select-row:has(> .ds-row-suffix > .menu_button) > .ds-row-suffix > .ds-select-row__trigger {
+    flex: 0 0 auto;
+}
+
+/* The hidden native select keeps no room in the line: the shared sizing of a flexible control would give it 190px. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-row .ds-select-row .ds-select-row__native {
+    position: absolute;
+    flex: 0 0 1px;
+    width: 1px;
+    min-width: 0;
+    max-width: 1px;
+}
+
+/* Chat Completions rows for Text Completions-only samplers are insensitive rows (`.is-insensitive`, `aria-disabled`): the badge names the state and the subtitle gives the reason. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-unavailable-badge {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 28%, transparent);
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    color: var(--SmartThemeBodyColor);
+    font-size: var(--sb-type-meta);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* A parameter that is omitted from the request dims its slider. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-control-card:has(.sb-sampling-wire input[data-policy-state='omit']:checked) :is(input[type='range'], .neo-range-input) {
+    opacity: 0.35;
+    filter: grayscale(0.8);
+}
+
+#sb-settings-page .sb-sampling-panel .sb-capability-forbidden-badge {
+    padding: 3px 6px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeQuoteColor) 35%, transparent);
+    border-radius: var(--sb-radius-inner);
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
+    color: var(--SmartThemeBodyColor);
+    font-size: var(--sb-type-meta);
+    font-weight: 600;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-capability-forbidden-badge[hidden] {
+    display: none;
+}
+
+@media (pointer: fine) {
+    #sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel :is(button, select, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), .menu_button) {
+        min-height: 32px;
+    }
+}
+
+/* An expander's body holds the sampler's own block, whose heading and rule the expander header replaces. */
+#sb-settings-page .sb-sampling-panel .sb-sampling-multi-card > * {
+    min-width: 0;
+    margin: 0;
+    gap: 0;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-multi-card > * > h4:not(:has(input)),
+#sb-settings-page .sb-sampling-panel .sb-sampling-multi-card hr {
+    display: none;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-multi-card > * > .flexFlowRow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    /* Adaptive-P's wrapper also matches the generic flex-container action-row padding. */
+    min-height: 0;
+    padding: 0;
+    border-top: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-multi-card .ds-row {
+    display: flex;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-multi-card .ds-row-label {
+    min-height: 0;
+    padding: 0;
+    justify-content: flex-start;
+    text-align: start;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-multi-card :is(.ds-row, .sb-settings-row-wrapper):last-child {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-editor-panel,
+#sb-settings-page .sb-prompting-panel #ai_response_configuration,
+#sb-settings-page .sb-prompting-panel #advanced-ai-config-block,
+#sb-settings-page .sb-prompting-panel #range_block_novel,
+#sb-settings-page .sb-prompting-panel #range_block_openai {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-settings-group-gap);
+    min-width: 0;
+    width: 100%;
+}
+
+/* Bundled presets: Update stays focusable for its tooltip, but reads and acts as unavailable. */
+.menu_button.sb-preset-update-read-only {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+#sb-settings-page .sb-prompting-panel :is(.sb-prompting-group, .sb-prompting-group-body) {
+    min-width: 0;
+    width: 100%;
+}
+
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body {
+    padding: 0;
+    margin: 0;
+}
+
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body .flex-container {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .ds-pref-group.sb-prompting-group-body > :not(.ds-row, .ds-row-expander, .sb-settings-flat-header, .sb-non-chat-preset-row) {
+    padding-inline: 0;
+    border-top: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body :is(.sb-settings-row-wrapper, .sb-settings-flat-section, div:has(> .ds-row)) {
+    padding-inline: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body :is(.sb-settings-flat-header, .quick_context_size_container, .toggle-description:where(:not(.ds-row-subtitle)), .range-block:where(:not(.ds-row, .sb-settings-row-wrapper)):where(:not(:has(.ds-row, .toggle-description)))) {
+    padding-inline: var(--sb-density-row-padding-inline);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .range-block:not(.ds-row):has(.ds-row, .toggle-description) {
+    padding-inline: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .toggle-description:not(.ds-row-subtitle) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .ds-row .toggle-description {
+    padding-inline: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-row-with-help {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-row-with-help > .ds-row {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-row-with-help > :is(.toggle-description, .notes, p, small) {
+    margin: 0;
+    padding: 0 var(--sb-density-row-padding-inline) 8px;
+    border: 0;
+    box-sizing: border-box;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-row-with-help > :last-child {
+    padding-bottom: 10px;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .sb-setting-inline-help .toggle-description {
+    padding-inline: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .sb-setting-inline-help:where(:not(.ds-row)) {
+    padding-inline: var(--sb-density-row-padding-inline);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel :is(#kobold_api-presets, #novel_api-presets, #textgenerationwebui_api-presets, #openai_api-presets) > div:where(:not(.ds-row, .sb-non-chat-preset-row)) {
+    padding-inline: 0;
+}
+
+#sb-settings-page .sb-sampling-panel .sb-sampling-group > .sb-settings-flat-header,
+#sb-settings-page .sb-prompting-panel .sb-prompting-group > .sb-settings-flat-header {
+    margin-bottom: var(--sb-settings-heading-gap);
+}
+
+/* A flattened upstream drawer that Prompting boxes is a flat section, which is a flex column with its own row gap. The heading
+   margin above already carries the 6px gap to the box, so the row gap would add a second one. Whether the drawer is a column
+   depends on whether upstream's visibility pass left an inline `display: block` on it, which is not a state to rely on. */
+#sb-settings-page .sb-prompting-panel .sb-prompting-group.sb-settings-flat-section {
+    row-gap: 0;
+}
+
+/* The container owns category spacing so hidden groups leave no gaps or leading margins. */
+#sb-settings-page .sb-settings-mounted-shell .sb-sampling-panel .sb-sampling-section,
+#sb-settings-page .sb-settings-mounted-shell :is(#AdvancedFormatting, #Backgrounds),
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) #range_block_openai {
+    row-gap: var(--sb-settings-group-gap);
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) #range_block_openai[style*='display: block']:not([hidden]) {
+    /* Backend visibility writes display:block; retain its hidden state and restore the column layout. */
+    display: flex !important;
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) #range_block_openai > .sb-prompting-group {
+    padding-block-end: 0;
+}
+
+/* Upstream wrappers that hold no box at the active backend would add a second group gap above and below themselves.
+   The Chat Completions groups are moved out of #openai_settings, and Backend sets its display inline; it stays shown
+   while a control is left in it, such as one an extension adds. */
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) #respective-ranges-and-temps {
+    display: contents;
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) #advanced-ai-config-block > #openai_settings:not(:has(:is(input, select, textarea, button))) {
+    display: none !important;
+}
+
+#sb-settings-page .sb-settings-mounted-shell :is(#AdvancedFormatting, #Backgrounds).sb-managed {
+    /* The embedded drawer reset uses display:block!important, which disables category gaps. */
+    display: flex !important;
+    flex-direction: column;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel:not(.sb-editor-panel) #ai_response_configuration {
+    /* The source container retains flexNoGap, whose gap reset is important. */
+    row-gap: var(--sb-settings-group-gap) !important;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body .ds-row {
+    width: 100%;
+    margin: 0;
+    border-top: 0;
+    border-radius: 0;
+}
+
+/* The shared activatable and button row rules ship in the deferred Editor stylesheet, which this panel loads after it opens. */
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row) {
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row):not(:disabled):hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row):not(:disabled):active {
+    background: var(--sb-row-active-bg);
+}
+
+#sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) .ds-row__chevron {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row) {
+        transition: none;
+    }
+}
+
+body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) :is(.ds-row--activatable, .ds-button-row) {
+    transition: none;
+}
+
+/* Edit Prompts follows a preset block, and the block's preset row already draws the line between them. */
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel .sb-prompting-group-body > .ds-row[data-sb-edit-prompts] {
+    border-top: 0;
+}
+
+/* Bind Model to Templates follows the autosave switch and is hidden on Chat Completions, where the switch then ends the group. */
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body:has(> [name='bindModelPresetBlock'][hidden]) > [data-sb-preset-autosave] {
+    border-bottom: 0;
+}
+
+/* The linking copy blocks' `flex: 1 1 320px` basis was written for a row parent. In this column
+   group it would be a 320px height floor, and .marginTop10 sets its margin with !important. */
+#sb-settings-page .sb-prompting-panel #sb-preset-linking .sb-setting-inline-copy-center {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin-top: 0 !important;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel #sb-preset-linking :is(.sb-prompting-row-with-help > strong.toggle-description, #model_sampling_profiles_container > .toggle-description) {
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--sb-input-placeholder);
+}
+
+/* The profiles container already insets its content to the row text. */
+#sb-settings-page .sb-settings-mounted-shell .sb-prompting-panel #sb-preset-linking #model_sampling_profiles_container > .toggle-description {
+    padding-inline: 0;
+}
+
+/* The third switch row ends the group, and the profile description and buttons that follow it belong to it, so no line sits under it. */
+#sb-settings-page .sb-prompting-panel #sb-preset-linking label[for='model_sampling_profiles_enabled'] {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-prompting-panel #sb-preset-linking #model_sampling_profiles_container > .flex-container {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#sb-settings-page .sb-prompting-panel .sb-prompting-group-body .range-block:not(.ds-row) {
+    width: 100%;
+    min-height: 0;
+}
+
+/* SillyBunny: Formatting groups use the same heading + one preference-pill anatomy as Presets.
+   Without it the Advanced Formatting card wraps each body in a second tinted box with its own shadow,
+   so fields look nested and heavier than every other settings group. */
+#sb-settings-page #AdvancedFormatting > .sb-formatting-group {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+}
+
+#sb-settings-page #AdvancedFormatting > .sb-formatting-group::before {
+    content: none;
+}
+
+#sb-settings-page .sb-prompting-panel #pro-settings-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+}
+
+#sb-settings-page .sb-prompting-panel #pro-settings-block > .ds-row {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+#sb-settings-page .sb-prompting-panel #pro-settings-block .ds-row-suffix > [data-randomization-disabled] {
+    flex: 0 0 5.5em;
+    width: 5.5em;
+}
+
+#sb-settings-page .sb-prompting-panel #pro-settings-block .ds-row-suffix .neo-range-input {
+    width: 100%;
+    min-width: 0;
+}
+
+#sb-settings-page .sb-prompting-panel #common-gen-settings-block hr {
+    display: none;
+}
+
+#sb-settings-page .sb-prompting-panel #pro-settings-block > [id^='streaming_'] {
+    width: 100%;
+    margin: 0;
+}
+
+/* The order pass also marks a wrapper it emptied with `hidden`, but `.flex-container` and
+   `.flexFlowColumn` set `display` on most of them and would paint the leftover heading anyway. */
+#sb-settings-page .sb-sampling-panel [hidden],
+#sb-settings-page .sb-prompting-panel [hidden],
+#sb-settings-page #AdvancedFormatting > .sb-formatting-group[hidden],
+#sb-settings-page [data-sb-emptied-by-order] {
+    display: none !important;
+}
+

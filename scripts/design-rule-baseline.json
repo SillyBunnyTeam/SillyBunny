@@ -102,14 +102,115 @@
             "important": 59,
             "spacing-off-scale": 3
         },
-        "public/css/sillybunny-tabs.css": {
-            "radius-literal": 9,
-            "shadow-literal": 7,
-            "duration-literal": 1,
-            "important": 249,
-            "focus-outline": 1,
-            "spacing-off-scale": 122,
+        "public/css/sillybunny-tabs/020-topbar-frame.css": {
+            "important": 7
+        },
+        "public/css/sillybunny-tabs/030-universal-search.css": {
+            "important": 6,
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-tabs/040-chat-sidebar.css": {
+            "important": 2,
+            "spacing-off-scale": 8
+        },
+        "public/css/sillybunny-tabs/060-shell-root.css": {
+            "important": 20,
+            "spacing-off-scale": 3,
             "spacing-off-scale-fallback": 2
+        },
+        "public/css/sillybunny-tabs/070-shell-search-results.css": {
+            "spacing-off-scale": 7
+        },
+        "public/css/sillybunny-tabs/090-shell-callouts-and-data-security.css": {
+            "spacing-off-scale": 6
+        },
+        "public/css/sillybunny-tabs/100-composer-bar.css": {
+            "radius-literal": 2,
+            "important": 57,
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-tabs/110-bottom-chat-fold.css": {
+            "important": 1
+        },
+        "public/css/sillybunny-tabs/120-chat-dialogs.css": {
+            "important": 1,
+            "spacing-off-scale": 7
+        },
+        "public/css/sillybunny-tabs/130-persona-and-mode-menus.css": {
+            "radius-literal": 2,
+            "shadow-literal": 2,
+            "spacing-off-scale": 14
+        },
+        "public/css/sillybunny-tabs/140-embedded-drawers.css": {
+            "shadow-literal": 2,
+            "duration-literal": 1,
+            "important": 76,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-tabs/150-settings-page-frame.css": {
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-tabs/160-settings-search-entry.css": {
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-tabs/170-settings-sidebar-and-content.css": {
+            "important": 22,
+            "spacing-off-scale": 14
+        },
+        "public/css/sillybunny-tabs/190-pref-groups-and-rows.css": {
+            "spacing-off-scale": 5
+        },
+        "public/css/sillybunny-tabs/200-entry-rows.css": {
+            "radius-literal": 1,
+            "important": 3,
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-tabs/210-toggle-and-select-rows.css": {
+            "radius-literal": 1,
+            "spacing-off-scale": 2
+        },
+        "public/css/sillybunny-tabs/220-row-controls-and-expanders.css": {
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-tabs/230-sampling-and-prompting.css": {
+            "important": 6,
+            "spacing-off-scale": 4
+        },
+        "public/css/sillybunny-tabs/240-settings-flat-sections.css": {
+            "shadow-literal": 1,
+            "important": 14,
+            "spacing-off-scale": 9
+        },
+        "public/css/sillybunny-tabs/250-settings-backgrounds.css": {
+            "important": 1,
+            "focus-outline": 1,
+            "spacing-off-scale": 8
+        },
+        "public/css/sillybunny-tabs/260-settings-categories-and-rows.css": {
+            "important": 1,
+            "spacing-off-scale": 9
+        },
+        "public/css/sillybunny-tabs/270-settings-mobile-layout.css": {
+            "important": 4,
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-tabs/280-subpage-stack.css": {
+            "shadow-literal": 1,
+            "important": 2,
+            "spacing-off-scale": 1
+        },
+        "public/css/sillybunny-tabs/290-subpage-hosts.css": {
+            "important": 1
+        },
+        "public/css/sillybunny-tabs/300-connections-panel.css": {
+            "radius-literal": 3,
+            "important": 24,
+            "spacing-off-scale": 3
+        },
+        "public/css/sillybunny-tabs/310-model-picker.css": {
+            "shadow-literal": 1,
+            "important": 1,
+            "spacing-off-scale": 7
         },
         "public/css/sillybunny-tag-manager.css": {
             "radius-literal": 1,

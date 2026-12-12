@@ -1,0 +1,98 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
+import { COMPOSED_SHEETS, composeStylesheets, partsDirectoryOf } from '../../scripts/compose-stylesheets.js';
+import { run } from '../../scripts/stamp-css-cache-keys.js';
+import { isExcludedFrontendPublicPath } from '../../src/frontend-assets.js';
+
+const REPOSITORY = fileURLToPath(new URL('../../', import.meta.url));
+const SHEET = COMPOSED_SHEETS[0];
+
+let repoRoot;
+let publicRoot;
+
+function put(relativePath, text) {
+    const target = path.join(publicRoot, relativePath);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+}
+
+function read(relativePath) {
+    return fs.readFileSync(path.join(publicRoot, relativePath), 'utf8');
+}
+
+function putParts(parts) {
+    for (const [name, text] of Object.entries(parts)) {
+        put(`${partsDirectoryOf(SHEET)}/${name}`, text);
+    }
+}
+
+beforeEach(() => {
+    repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'compose-css-'));
+    publicRoot = path.join(repoRoot, 'public');
+    fs.mkdirSync(publicRoot);
+});
+
+afterEach(() => {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+});
+
+describe('the sheets of this repository', () => {
+    test('each composed sheet is the join of its parts', () => {
+        const { problems, texts } = composeStylesheets(`${REPOSITORY}public`);
+
+        // A scan that read no part would pass without checking anything.
+        expect([...texts.keys()]).toEqual([...COMPOSED_SHEETS]);
+        expect(problems.map(problem => problem.message).join('\n')).toBe('');
+    });
+
+    test('the build and the inputs hash leave the part folders out, because the page links the composed sheet', () => {
+        for (const sheet of COMPOSED_SHEETS) {
+            expect(isExcludedFrontendPublicPath(partsDirectoryOf(sheet))).toBe(true);
+            expect(isExcludedFrontendPublicPath(`${partsDirectoryOf(sheet)}/010-x.css`)).toBe(true);
+            expect(isExcludedFrontendPublicPath(sheet)).toBe(false);
+        }
+    });
+});
+
+describe('npm run stamp:css', () => {
+    function silence(callback) {
+        const originals = [console.log, console.error];
+        console.log = console.error = () => {};
+        try {
+            return callback();
+        } finally {
+            [console.log, console.error] = originals;
+        }
+    }
+
+    test('composes the sheet before it hashes it, so that a link carries the key of the composed text', () => {
+        putParts({ '010-a.css': '.a {}\n' });
+        put('index.html', `<link rel="stylesheet" href="${SHEET}">\n`);
+
+        expect(silence(() => run([], repoRoot))).toBe(0);
+
+        const key = /\?v=([0-9a-f]{10})/.exec(read('index.html'))?.[1];
+        expect(key).toBeDefined();
+        expect(silence(() => run(['--check'], repoRoot))).toBe(0);
+
+        putParts({ '010-a.css': '.a { color: red; }\n' });
+        expect(silence(() => run(['--check'], repoRoot))).toBe(1);
+        expect(silence(() => run([], repoRoot))).toBe(0);
+        expect(read('index.html')).not.toContain(key);
+    });
+
+    test('stops, and writes no key, when the sheet was edited by hand', () => {
+        putParts({ '010-a.css': '.a {}\n' });
+        put('index.html', `<link rel="stylesheet" href="${SHEET}">\n`);
+        silence(() => run([], repoRoot));
+        const stamped = read('index.html');
+        put(SHEET, `${read(SHEET)}.extra {}\n`);
+
+        expect(silence(() => run([], repoRoot))).toBe(1);
+        expect(read('index.html')).toBe(stamped);
+        expect(silence(() => run(['--check'], repoRoot))).toBe(1);
+    });
+});

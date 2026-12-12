@@ -6,7 +6,9 @@ import path from 'node:path';
 // sheet's name without `.css` (`css/sillybunny-tabs.css` is made from `css/sillybunny-tabs/010-*.css`, `020-*.css`, ...).
 // The page still links one URL, so the number of requests does not change; the parts only split the source by concept.
 // Paths are relative to `public/`.
-export const COMPOSED_SHEETS = Object.freeze([]);
+export const COMPOSED_SHEETS = Object.freeze([
+    'css/sillybunny-tabs.css',
+]);
 
 const PART_NAME = /^(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.css$/;
 const MARKER = /^\/\* part: (\S+) \*\/\n/gm;
