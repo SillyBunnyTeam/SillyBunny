@@ -1159,19 +1159,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-17, UI polish sweep (task 9.5a). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - mobile OpenRouter selects
+### `public/scripts/openai.js` - model ID search fields and favorites
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [inline select picker block: `modelIdSearchControlState`, `sb-inline-select-picker-*` classes]; `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
-| Area | Settings and mobile shell. |
-| Divergence reason | Touch browsers open Select2 search as a keyboard-only field. The OpenRouter and API model and provider selects must avoid it and keep their native select values and change handlers. |
-| Target seam | None yet. A future API settings UI helper can own reusable inline select rendering. |
-| Adapter shape | The inline picker is a thin DOM adapter around the existing `<select>` elements. It dispatches native `change` and `input` events, so the settings logic stays authoritative. |
-| Protecting tests | The OpenAI and textgen settings unit tests where they apply. Browser smoke of the OpenRouter model, provider and quantization menus on mobile, and Select2 parity on desktop. |
-| Validation | `node --check public/scripts/openai.js`, `node --check public/scripts/textgen-models.js`, `git diff --check`, mobile browser smoke of the OpenRouter model, provider and quantization menus. |
-| Rollback path | Remove the inline picker binding. Restore the Select2 and native select initialisation of the mobile branch. |
-| Last reviewed | 2026-06-02, PR #315 (mobile dropdown fix). |
+| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#model_openai_favorite_toggle`] |
+| Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
+| Divergence reason | Upstream has a datalist model ID field for Custom only, and plain selects for the other APIs. SillyBunny gives each a model ID field that filters the select's options in a datalist, a Favorites group, and a star button with one favorites list per source, and per URL for Custom. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). The field and datalist code is `none yet`: it reads the live selects. |
+| Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs come from markup, and the star buttons from this code and from `index.html`. |
+| Protecting tests | `tests/openai-custom-favorites.test.js` (Custom favorites per URL); `tests/openai-preset-utils.test.js` (favorites store). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/openrouter-picker-touch.e2e.js`, `tests/sillybunny-connections-layout.e2e.js`. |
+| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Remove the two `index.html` elements. Saved `model_favorites` stay in the settings file. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Owner | Refactor integrator and settings owner. |
+
+### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - native API selects on phones and narrow windows
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`shouldUseNativeApiSelects()`, which upstream lacks; its calls in `initOpenAIModelSearch()` and in `initOpenAI()`, where it replaces upstream's `!isMobile()` before the Select2 setup]; `public/scripts/textgen-models.js` [`shouldUseNativeApiSelects()`; its call in `initTextGenModels()`, where it replaces upstream's `!isMobile()`] |
+| Area | Connections: Select2 on the model and provider selects of the API forms. |
+| Divergence reason | Select2's search field opens the soft keyboard on touch screens. Upstream drops Select2 only when `isMobile()` is true. SillyBunny also keeps the native selects in a window of 768px or less, where the select rows open the shared picker. |
+| Target seam | `none: permanent hook` (a one-line test that both files need before their own Select2 setup). |
+| Adapter shape | Each file holds a private `shouldUseNativeApiSelects()`, `isMobile() \|\| matchMedia('(max-width: 768px)').matches`, under a `SillyBunny:` marker. The Select2 setup of `initOpenAI()` and `initTextGenModels()` runs only when it is false, and `initOpenAIModelSearch()` returns early when it is true. |
+| Protecting tests | `tests/openrouter-providers.e2e.js` (phone run without Select2); `tests/nanogpt-controls.e2e.js` (phone and desktop). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`, `tests/nanogpt-controls.e2e.js`. |
+| Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`. `initOpenAIModelSearch()` then tests `isMobile()` alone. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -2029,19 +2044,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-18, UI polish sweep (task 14.6e). |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows, model defaults and the inline model picker
+### `public/scripts/openai.js` and `public/index.html` - Logit Bias rows and model defaults
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `bindInlineSelectPickerSelect()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
-| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations, the model picker). |
+| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
+| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations). |
 | Divergence reason | The Logit Bias list keeps each row's entry object and the array its drag handler sorts, so Add must normalise the live state in place. The Moonshot default is a model that its select lists, and the Pollinations select lists its default until the catalogue loads. |
-| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `bindInlineSelectPickerSelect()`; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
-| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. An `opensInline()` guard keeps the inline model list from opening over a select that a select row adopted. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/openrouter-picker-touch.e2e.js` ("the hidden select of a row opens no second list…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
-| Validation | 2026-11-18: root and `tests/` lint; full unit run; budgets, contracts and design rules; audit of nine Sampling and Connections surfaces; settings inventory; related e2e specs. |
-| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`, and the `opensInline()` guard; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 14.6c). |
+| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
+| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
+| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/sillybunny-connections-layout.e2e.js`, `tests/sillybunny-backend-settings.e2e.js`. |
+| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions
@@ -2959,19 +2974,34 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-11-01, PR #870. |
 | Owner | Runtime and release integrator. |
 
-### `public/scripts/openai.js` - System Messages group and group search aliases
+### `public/scripts/openai.js` - Chat Completion settings drawers
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()`, which upstream lacks: `sb-openai-names` config, alias attribute in the drawer builder] |
-| Area | Presets page, Chat Completions: the group configs of `groupOpenAISettingsIntoDrawers()`. |
-| Divergence reason | The Chat Completion radio sets became groups of their own, so the group that keeps only the system message settings is titled System Messages. The settings search still finds it by its old title, "Character Names & Prompt Formatting", through an alias attribute. |
-| Target seam | `groupOpenAISettingsIntoDrawers()` group configs; `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
-| Adapter shape | Upstream has no `groupOpenAISettingsIntoDrawers()`; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. Two `SillyBunny:` markers. The `sb-openai-names` config is titled "System Messages" with a new description, and carries "Character Names & Prompt Formatting" in `searchAliases`. The drawer builder writes a config's aliases to `data-sb-search-aliases` on the group. Setting ids, inputs and stored keys are unchanged. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
-| Validation | 2026-11-15: root and `tests/` lint, unit suite, settings inventory, parity and axe of Backend ▸ Formatting, Presets and Sampling, related e2e specs. |
-| Rollback path | In the `sb-openai-names` config, restore the title "Character Names & Prompt Formatting" and its old description, and remove `searchAliases`. Remove the `data-sb-search-aliases` line in the drawer builder of `groupOpenAISettingsIntoDrawers()`; no other config in `openai.js` uses it. |
-| Last reviewed | 2026-11-15, UI polish sweep (Phase 4, wave 3 sheet). |
+| File | `public/scripts/openai.js` [`groupOpenAISettingsIntoDrawers()` and `updateOpenAISettingsGroupVisibility()`, which upstream lacks; import of `sillybunny-settings-content.js`] |
+| Area | Presets page, Chat Completions: grouping of the settings into drawers. |
+| Divergence reason | Upstream keeps the Chat Completion settings as fixed markup in `index.html`. SillyBunny groups the live blocks into drawers that keep preset-bound prompt controls together. The group titled System Messages keeps its former title, "Character Names & Prompt Formatting", as a search alias. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`OPENAI_SETTINGS_GROUPS`, `groupSettingsIntoDrawers`, `syncGroupedSettingsVisibility`); `public/scripts/sillybunny-settings-search.js` reads `data-sb-search-aliases`. |
+| Adapter shape | Upstream has no drawer grouping; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. `openai.js` imports the module and holds two one-line wrappers. The first passes `#range_block_openai`, `OPENAI_SETTINGS_GROUPS` and the `sb-openai-settings-drawer` class. The second syncs `#range_block_openai .sb-openai-settings-drawer`. Call sites keep their names. The drawers store no open state. Setting ids and inputs are unchanged. |
+| Protecting tests | `tests/unit/sillybunny-settings-drawers.test.js` (grouping, visibility, no stored state); `tests/openai-settings-drawers.test.js` (no `OpenAIDrawerState:` key); `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js`, `sillybunny-settings-search.e2e.js`. |
+| Rollback path | Remove the import, both wrappers and their calls in `openai.js`, and the drawer builders in `sillybunny-settings-content.js`. The settings return to fixed markup. `sillybunny-tabs/backend-panels.js` then finds no `.sb-openai-settings-drawer`. To drop only the alias, remove `searchAliases` of `sb-openai-names`. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/textgen-settings.js` - Text Completion settings drawers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/textgen-settings.js` [`groupTextGenSettingsIntoDrawers()`, which upstream lacks; its call in `loadTextGenSettings()`; import of `createSettingsDrawer`] |
+| Area | Sampling page, Text Completion: grouping of the sampler settings into drawers. |
+| Divergence reason | Upstream shows the Text Completion samplers and blocks as one flat list. SillyBunny groups them into collapsible drawers, as it does for Chat Completion, and keeps the live nodes, so the long list is easier to scan. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`createSettingsDrawer`). |
+| Adapter shape | Upstream has no drawer grouping; the samplers stay fixed markup in `index.html`. `groupTextGenSettingsIntoDrawers()` runs at the end of `loadTextGenSettings()`. It moves the live nodes into the five `sb-textgen-*` drawers that `createSettingsDrawer()` builds with the class `sb-textgen-settings-drawer`, keeps the toolbar first and stores no drawer state. Node identity, ids and stored keys are unchanged. |
+| Protecting tests | `tests/textgen-settings-drawers.test.js` (drawer order, plain headings, no stored state); `tests/unit/sillybunny-settings-drawers.test.js` (drawer builder). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js`. |
+| Rollback path | Delete `groupTextGenSettingsIntoDrawers()`, its call in `loadTextGenSettings()` and the import. The samplers return to the flat list. Delete `tests/textgen-settings-drawers.test.js`. The `.sb-textgen-drawers` selectors in `sillybunny-tabs/backend-panels.js` then match nothing. |
+| Last reviewed | 2026-12-12, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group
@@ -3236,12 +3266,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/openai.js` [`setCustomEndpointPreset()` `parameters` option; `bindCustomEndpointParameterFields()` and `writeCustomEndpointParameter()`, called in `onCustomizeParametersClick()`; Save handler; dropdown change, Delete and `/custom-endpoint-profile` calls; `loadCustomEndpointPresets()` fill; `syncCustomEndpointPresetSelectionBySecretId()`]; `public/scripts/extensions/shared.js` [imports; `getChatCompletionProfileRequestOverrides()` call]; `public/index.html` [Endpoint Profiles description] |
 | Area | Custom (OpenAI-compatible) endpoint profiles: the Additional Parameters (`custom_include_body`, `custom_exclude_body`, `custom_include_headers`) saved with a profile, applied when it is selected, and sent by requests through a connection profile that names it. |
 | Divergence reason | Upstream has no Custom endpoint profiles; its Additional Parameters are one set that every Custom URL uses. SillyBunny stores them with each endpoint profile (#551), so a switch of endpoint does not send one endpoint's body fields and headers (which can carry a token) to another. A connection profile request sends the values that applying the profile sets. |
-| Target seam | `public/scripts/openai-preset-utils.js`: `CUSTOM_ENDPOINT_PARAMETER_KEYS`, `pickCustomEndpointParameters()`, `fillMissingCustomEndpointParameters()`, `getCustomEndpointProfileRequestOverrides()`, `normalizeCustomEndpointPreset()`. |
+| Target seam | `public/scripts/openai-preset-utils.js`: `CUSTOM_ENDPOINT_PARAMETER_KEYS`, `pickCustomEndpointParameters()`, `fillMissingCustomEndpointParameters()`, `getCustomEndpointProfileRequestOverrides()`, `normalizeCustomEndpointPreset()`, `resolveSavedCustomEndpointSelection()`, `upsertCustomEndpointPreset()`, `resolveCustomEndpointSelectionBySecretId()`, `removeCustomEndpointPreset()`, `findCustomEndpointPresetByName()`. |
 | Adapter shape | `openai.js`: `setCustomEndpointPreset()` takes `parameters`, stores the picked values on the profile and writes them to `oai_settings`. `bindCustomEndpointParameterFields()` replaces the three upstream `input` handlers of the dialog; `writeCustomEndpointParameter()` writes each edit to `oai_settings` and the selected profile (None stores no edit; an edit after a selection change is dropped). The Save handler stores the live values. The dropdown change, Delete and `/custom-endpoint-profile` pass `parameters`. `loadCustomEndpointPresets()` fills only the selected profile and passes no `parameters` to its apply. `syncCustomEndpointPresetSelectionBySecretId()` writes the stored values of the newly selected profile (empty for None). `shared.js`: `getChatCompletionProfileRequestOverrides()` calls `getCustomEndpointProfileRequestOverrides()`. `index.html`: the Endpoint Profiles description. Each under a `SillyBunny:` marker. |
 | Protecting tests | `tests/openai-preset-utils.test.js`; `tests/openai-custom-endpoint-credentials.test.js` (Save, reload, selection, None, Delete, dialog edits, connection profile); `tests/openai-proxy-preset-wiring.test.js` (load-time apply, description text); `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`. |
-| Validation | 2026-11-21: root and `tests/` lint, the five test files, full unit suite, frontend budgets, contracts and design rules, related e2e specs, browser probes on a Bun server. Node.js boot not run (no server code changed). |
-| Rollback path | In `openai.js`, remove the `parameters` option, `parametersToApply` and its uses in `setCustomEndpointPreset()`, the `parameters:` arguments of the dropdown, Save, Delete and `/custom-endpoint-profile` calls, the `pickCustomEndpointParameters(oai_settings)` spread in Save, the `fillMissingCustomEndpointParameters()` call, `selectionChanged` and the two `Object.assign(oai_settings, ...)` calls in `syncCustomEndpointPresetSelectionBySecretId()`, and both imports. Restore the three upstream `input` handlers (write `oai_settings`, call `saveSettingsDebounced()`) in place of `bindCustomEndpointParameterFields()`. In `shared.js`, remove the marked imports and call. In `openai-preset-utils.js`, remove the keys, the three helpers, its field map and the two spreads in `normalizeCustomEndpointPreset()`. Restore the `index.html` description and the changed test expectations. The three keys are dropped from profiles at load and the next save removes them; live parameters stay; a value held only by a non-selected profile is lost. |
-| Last reviewed | 2026-11-21, PR #1006. |
+| Validation | 2026-12-12: root and `tests/` lint, the five test files, full unit suite, `npm run check:frontend-budgets`, `connection-profile-key-model-switch.e2e.js`. |
+| Rollback path | In `openai.js`, remove the `parameters` option, `parametersToApply` and its uses in `setCustomEndpointPreset()`, the `parameters:` arguments of the dropdown, Save, Delete and `/custom-endpoint-profile` calls, the `pickCustomEndpointParameters(oai_settings)` spread in Save, the `fillMissingCustomEndpointParameters()` call, the `applyParameters` check and `Object.assign(oai_settings, ...)` in `syncCustomEndpointPresetSelectionBySecretId()`, and both imports. Restore the three upstream `input` handlers (write `oai_settings`, call `saveSettingsDebounced()`) in place of `bindCustomEndpointParameterFields()`. In `shared.js`, remove the marked imports and call. In `openai-preset-utils.js`, remove the keys, the three helpers, its field map, the `Object.assign(preset, parametersToApply)` in `upsertCustomEndpointPreset()` and the two spreads in `normalizeCustomEndpointPreset()`. Restore the `index.html` description and the changed test expectations. Profiles lose the three keys at the next save; live parameters stay; a value held only by a non-selected profile is lost. |
+| Last reviewed | 2026-12-12, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | Preset/API sync owner. |
 
 ### `src/private-request-filter.js` - addresses that reach a private host in another form

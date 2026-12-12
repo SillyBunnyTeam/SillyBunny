@@ -106,13 +106,20 @@ import {
     buildReverseProxyPresetForSave,
     CUSTOM_ENDPOINT_PARAMETER_KEYS,
     fillMissingCustomEndpointParameters,
+    ensureModelFavoritesStore,
+    findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
-    getCustomEndpointFavoritesKey,
+    getModelFavoritesForSource,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
     pickCustomEndpointParameters,
+    removeCustomEndpointPreset,
+    resolveCustomEndpointSelectionBySecretId,
+    resolveSavedCustomEndpointSelection,
+    setModelFavoritesForSource,
     shouldIncludeSamplingFieldsInPreset,
+    upsertCustomEndpointPreset,
 } from './openai-preset-utils.js';
 import {
     POLICY_SCHEMA_VERSION,
@@ -131,6 +138,8 @@ import { TOOL_CALL_RECURSE_LIMIT_DEFAULT, normalizeToolCallRecurseLimit } from '
 import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
 // SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
 import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
+// SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
+import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
@@ -181,7 +190,6 @@ const default_bias_presets = {
         { id: 'e63037c7-c9d1-4724-ab2d-7756008b433b', text: ' connection', value: -25 },
     ],
 };
-const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';
 
 function hasPromptPayload(chatItem) {
     return hasTextOrArrayPayload(chatItem?.content, [
@@ -306,6 +314,7 @@ const REVERSE_PROXY_SOURCE_LABELS = {
     [chat_completion_sources.MOONSHOT]: 'Moonshot',
 };
 
+// SillyBunny: model ID fields that filter their select's options in a datalist, with favorites per source.
 const MODEL_ID_SEARCH_CONTROLS = [
     { source: chat_completion_sources.CLAUDE, setting: 'claude_model', input: '#claude_model_id', select: '#model_claude_select', dynamicGroupId: 'claude_other_models' },
     { source: chat_completion_sources.AI21, setting: 'ai21_model', input: '#ai21_model_id', select: '#model_ai21_select', dynamicGroupId: 'ai21_other_models' },
@@ -318,27 +327,7 @@ const MODEL_ID_SEARCH_CONTROLS = [
     { source: chat_completion_sources.LINKAPI, setting: 'linkapi_model', input: '#linkapi_model_id', select: '#model_linkapi_select', dynamicGroupId: 'linkapi_other_models', dynamicOnly: true },
 ];
 
-const INLINE_SELECT_PICKER_CONTROLS = [
-    { source: 'nanogpt-model', select: '#model_nanogpt_select', label: 'NanoGPT Model' },
-    // SillyBunny: capitalisation by DESIGN.md
-    { source: 'nanogpt-allowed-providers', select: '#nanogpt_allowed_providers', label: 'Allowed Providers', multiple: true },
-    { source: 'nanogpt-ignored-providers', select: '#nanogpt_ignored_providers', label: 'Ignored Providers', multiple: true },
-    { source: 'openrouter-model-chat', select: '#model_openrouter_select', label: 'OpenRouter Model' },
-    { source: 'openrouter-sort-models', select: '#openrouter_sort_models', label: 'OpenRouter Model Sorting' },
-    { source: 'openrouter-providers-chat', select: '#openrouter_providers_chat', label: 'OpenRouter Providers', multiple: true },
-    // SillyBunny: capitalisation by DESIGN.md
-    { source: 'openrouter-quantizations-chat', select: '#openrouter_quantizations_chat', label: 'OpenRouter Quantizations', multiple: true },
-    { source: 'openrouter-model-text', select: '#openrouter_model', label: 'OpenRouter Model' },
-    { source: 'openrouter-middleout', select: '#openrouter_middleout', label: 'OpenRouter Middle-Out Transform' },
-    { source: 'openrouter-providers-text', select: '#openrouter_providers_text', label: 'OpenRouter Providers', multiple: true },
-    { source: 'openrouter-quantizations-text', select: '#openrouter_quantizations_text', label: 'OpenRouter Quantizations', multiple: true },
-];
-
-// SillyBunny: touch browsers can open Select2 search as a keyboard-only field.
-// Keep mobile OpenRouter/API selects backed by native values while rendering an inline list.
 const modelIdSearchControlState = new Map();
-let modelSelectPickerDocumentListenerBound = false;
-let inlineSelectPickerObserverBound = false;
 
 const character_names_behavior = {
     NONE: -1,
@@ -2430,48 +2419,6 @@ function getCustomReasoningPresetConfig(preset = custom_reasoning_preset_types.O
     return CUSTOM_REASONING_PRESETS[preset] ?? CUSTOM_REASONING_PRESETS[custom_reasoning_preset_types.OPENAI];
 }
 
-function ensureModelFavoritesStore(settings = oai_settings) {
-    if (!settings.model_favorites || typeof settings.model_favorites !== 'object' || Array.isArray(settings.model_favorites)) {
-        settings.model_favorites = {};
-    }
-
-    return settings.model_favorites;
-}
-
-function getModelFavoritesForSource(source = oai_settings.chat_completion_source, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    if (source === chat_completion_sources.CUSTOM && favoritesKey !== source && !Object.hasOwn(favoritesStore, favoritesKey)) {
-        favoritesStore[favoritesKey] = Array.isArray(favoritesStore[source]) ? [...favoritesStore[source]] : [];
-    }
-
-    if (!Array.isArray(favoritesStore[favoritesKey])) {
-        favoritesStore[favoritesKey] = [];
-    }
-
-    favoritesStore[favoritesKey] = [...new Set(
-        favoritesStore[favoritesKey]
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-
-    return favoritesStore[favoritesKey];
-}
-
-function setModelFavoritesForSource(source, favorites, settings = oai_settings) {
-    const favoritesStore = ensureModelFavoritesStore(settings);
-    const favoritesKey = getCustomEndpointFavoritesKey(source, settings.custom_url);
-
-    favoritesStore[favoritesKey] = [...new Set(
-        (Array.isArray(favorites) ? favorites : [])
-            .filter(model => typeof model === 'string')
-            .map(model => model.trim())
-            .filter(Boolean),
-    )];
-}
-
 function isMessageStyleChatCompletions(settings = oai_settings) {
     const activeMainApi = String($('#main_api').val() || main_api || '');
 
@@ -2625,429 +2572,13 @@ function getPromptManagerSelect2DropdownParent() {
     return promptManagerPopup.length ? promptManagerPopup : getApiSelect2DropdownParent();
 }
 
-function closeModelSelectPickerMenus(exceptMenu = null) {
-    document.querySelectorAll('.sb-model-id-picker-menu').forEach(menu => {
-        if (menu !== exceptMenu) {
-            menu.hidden = true;
-            if (menu.id) document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`)?.setAttribute('aria-expanded', 'false');
-        }
-    });
-}
-
-function bindModelSelectPickerDocumentListener() {
-    if (modelSelectPickerDocumentListenerBound) {
-        return;
-    }
-
-    document.addEventListener('click', event => {
-        if (event.target instanceof Element && event.target.closest('.sb-model-id-search-row, .sb-model-id-picker-menu, .sb-inline-select-picker-control')) {
-            return;
-        }
-
-        closeModelSelectPickerMenus();
-    });
-
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.querySelector('.sb-model-id-picker-menu:not([hidden])')) {
-            // Close nested pickers before the enclosing API panel handles Escape.
-            event.preventDefault();
-            event.stopPropagation();
-            closeModelSelectPickerMenus();
-        }
-    }, true);
-
-    modelSelectPickerDocumentListenerBound = true;
-}
-
-function getModelSelectPickerOptionEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && !option.disabled) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && !child.disabled) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value });
-        }
-    }
-
-    return entries.filter(entry => entry.value);
-}
-
-function clampScrollValue(value, min, max) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function getLayoutViewportScrollAnchor() {
-    const scrollingElement = document.scrollingElement;
-
-    return {
-        left: Math.max(0, Math.round(window.scrollX || scrollingElement?.scrollLeft || 0)),
-        top: Math.max(0, Math.round(window.scrollY || scrollingElement?.scrollTop || 0)),
-    };
-}
-
-function restoreLayoutViewportScroll(anchor) {
-    if (!anchor) {
-        return;
-    }
-
-    const scrollingElement = document.scrollingElement;
-    if (scrollingElement instanceof Element) {
-        scrollingElement.scrollLeft = anchor.left;
-        scrollingElement.scrollTop = anchor.top;
-    }
-
-    if (window.scrollX !== anchor.left || window.scrollY !== anchor.top) {
-        window.scrollTo(anchor.left, anchor.top);
-    }
-}
-
-function scrollElementIntoNearestPanelScroller(element, { block = 'nearest' } = {}) {
-    if (!(element instanceof HTMLElement)) {
-        return;
-    }
-
-    const anchor = getLayoutViewportScrollAnchor();
-    const scroller = element.closest('.sb-model-id-picker-menu, .sb-shell-panel-scroller, .scrollableInner, .scrollableInnerFull');
-
-    if (!(scroller instanceof HTMLElement) || scroller.clientHeight <= 0) {
-        element.scrollIntoView({ block, inline: 'nearest' });
-        restoreLayoutViewportScroll(anchor);
-        requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-        return;
-    }
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const elementRect = element.getBoundingClientRect();
-    const topOverflow = elementRect.top - scrollerRect.top;
-    const bottomOverflow = elementRect.bottom - scrollerRect.bottom;
-    let delta = 0;
-
-    if (block === 'center') {
-        delta = topOverflow - ((scrollerRect.height - elementRect.height) / 2);
-    } else if (block === 'start') {
-        delta = topOverflow;
-    } else if (block === 'end') {
-        delta = bottomOverflow;
-    } else if (topOverflow < 0) {
-        delta = topOverflow;
-    } else if (bottomOverflow > 0) {
-        delta = bottomOverflow;
-    }
-
-    if (Math.abs(delta) > 1) {
-        scroller.scrollTop = clampScrollValue(scroller.scrollTop + delta, 0, Math.max(0, scroller.scrollHeight - scroller.clientHeight));
-    }
-
-    restoreLayoutViewportScroll(anchor);
-    requestAnimationFrame(() => restoreLayoutViewportScroll(anchor));
-}
-
-function openInlineModelSelectPicker(select, { input = null, source = select.id } = {}) {
-    const row = input instanceof HTMLInputElement && input.parentElement instanceof HTMLElement ? input.parentElement : null;
-    const menuParent = row?.parentElement;
-
-    if (!row || !menuParent) {
-        return false;
-    }
-
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.className = 'sb-model-id-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        row.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getModelSelectPickerOptionEntries(select);
-    const currentValue = select.value || input.value || '';
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    // SillyBunny: capitalisation by DESIGN.md
-    menu.setAttribute('aria-label', t`Available Models`);
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No models available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option';
-        button.textContent = entry.text;
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(entry.value === currentValue));
-        button.addEventListener('click', () => {
-            select.value = entry.value;
-            input.value = entry.value;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-            closeModelSelectPickerMenus();
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
-function getInlineSelectPickerEntries(select) {
-    const entries = [];
-
-    for (const child of select.children) {
-        if (child instanceof HTMLOptGroupElement) {
-            const groupLabel = child.label || '';
-            for (const option of child.children) {
-                if (option instanceof HTMLOptionElement && (!option.disabled || (select.multiple && option.selected))) {
-                    entries.push({ group: groupLabel, text: option.textContent.trim() || option.value, value: option.value, element: option });
-                }
-            }
-            continue;
-        }
-
-        if (child instanceof HTMLOptionElement && (!child.disabled || (select.multiple && child.selected))) {
-            entries.push({ group: '', text: child.textContent.trim() || child.value, value: child.value, element: child });
-        }
-    }
-
-    return entries;
-}
-
-function getInlineSelectPickerSelectedValues(select) {
-    return new Set(Array.from(select.selectedOptions).map(option => option.value));
-}
-
-function dispatchInlineSelectPickerChange(select) {
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    select.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-function toggleInlineSelectPickerOption(select, value) {
-    if (select.multiple) {
-        for (const option of select.options) {
-            if (option.value === value) {
-                if (!option.disabled || option.selected) {
-                    option.selected = !option.selected;
-                    // SillyBunny: match desktop OpenRouter routing priority, newest selection last.
-                    if (option.selected && select.classList.contains('openrouter_providers')) select.append(option);
-                }
-                break;
-            }
-        }
-    } else {
-        select.value = value;
-    }
-
-    dispatchInlineSelectPickerChange(select);
-}
-
-function openInlineSelectPicker(select, { source = select.id, label = select.id, multiple = select.multiple, forceOpen = false } = {}) {
-    if (!(select instanceof HTMLSelectElement) || !(select.parentElement instanceof HTMLElement) || select.disabled) {
-        return false;
-    }
-
-    const menuParent = select.parentElement;
-    let menu = menuParent.querySelector(`.sb-model-id-picker-menu[data-sb-model-id-picker-menu-source="${CSS.escape(source)}"]`);
-    if (!(menu instanceof HTMLElement)) {
-        menu = document.createElement('div');
-        menu.id = `${select.id}_menu`;
-        menu.className = 'sb-model-id-picker-menu sb-inline-select-picker-menu';
-        menu.dataset.sbModelIdPickerMenuSource = source;
-        menu.hidden = true;
-        menu.setAttribute('role', 'listbox');
-        if (multiple) {
-            menu.setAttribute('aria-multiselectable', 'true');
-        }
-        select.insertAdjacentElement('afterend', menu);
-    }
-
-    const entries = getInlineSelectPickerEntries(select);
-    const selectedValues = getInlineSelectPickerSelectedValues(select);
-    let currentGroup = null;
-
-    menu.innerHTML = '';
-    menu.setAttribute('aria-label', label);
-    menu.toggleAttribute('data-sb-inline-select-multiple', Boolean(multiple));
-
-    if (entries.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-model-id-picker-empty';
-        empty.textContent = t`No options available`;
-        menu.appendChild(empty);
-    }
-
-    for (const entry of entries) {
-        if (entry.group && entry.group !== currentGroup) {
-            currentGroup = entry.group;
-            const heading = document.createElement('div');
-            heading.className = 'sb-model-id-picker-group';
-            heading.textContent = entry.group;
-            menu.appendChild(heading);
-        }
-
-        const button = document.createElement('button');
-        const selected = selectedValues.has(entry.value);
-        button.type = 'button';
-        button.className = 'sb-model-id-picker-option sb-inline-select-picker-option';
-        button.textContent = entry.text;
-        if (select.id === 'model_nanogpt_select') {
-            const template = getNanoGptModelTemplate({ id: entry.value, text: entry.text, element: entry.element });
-            if (typeof template !== 'string') button.replaceChildren(template[0]);
-        }
-        button.dataset.value = entry.value;
-        button.setAttribute('role', 'option');
-        button.setAttribute('aria-selected', String(selected));
-        if (multiple) {
-            button.setAttribute('aria-pressed', String(selected));
-        }
-        button.addEventListener('click', () => {
-            toggleInlineSelectPickerOption(select, entry.value);
-            if (multiple) {
-                openInlineSelectPicker(select, { source, label, multiple, forceOpen: true });
-            } else {
-                closeModelSelectPickerMenus();
-            }
-        });
-        menu.appendChild(button);
-    }
-
-    bindModelSelectPickerDocumentListener();
-    const willOpen = forceOpen || menu.hidden;
-    closeModelSelectPickerMenus(menu);
-    menu.hidden = !willOpen;
-    document.getElementById(`${select.id}_picker`)?.setAttribute('aria-expanded', String(willOpen));
-
-    if (!menu.hidden) {
-        scrollElementIntoNearestPanelScroller(menu.querySelector('[aria-selected="true"]'));
-    }
-
-    return true;
-}
-
-function shouldUseInlineModelSelectPicker() {
+// SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
+// keeps the native selects. Upstream tests `isMobile()` alone.
+function shouldUseNativeApiSelects() {
     return isMobile() || window.matchMedia('(max-width: 768px)').matches;
 }
 
-function bindInlineSelectPickerSelect(select, control) {
-    if (!(select instanceof HTMLSelectElement) || select.dataset.sbInlineSelectPickerBound === 'true') {
-        return;
-    }
-
-    select.dataset.sbInlineSelectPickerBound = 'true';
-    select.classList.add('sb-inline-select-picker-control');
-
-    // SillyBunny: repaint an open provider menu after async updates without saving settings.
-    if (select.classList.contains('openrouter_providers') || ['nanogpt_allowed_providers', 'nanogpt_ignored_providers'].includes(select.id)) {
-        $(select).on('change.select2', () => {
-            const menu = document.getElementById(`${select.id}_menu`);
-            if (shouldUseInlineModelSelectPicker() && menu && !menu.hidden) {
-                openInlineSelectPicker(select, { ...control, forceOpen: true });
-            }
-        });
-    }
-
-    // SillyBunny: a select that a select row adopted is hidden and opens the row's shared picker from its trigger; this list
-    // would open over the row as a narrow popover, with "No options available" four lines high at 390px.
-    const opensInline = () => shouldUseInlineModelSelectPicker() && !select.classList.contains('ds-select-row__native');
-
-    const openPicker = event => {
-        if (!opensInline()) {
-            return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-        openInlineSelectPicker(select, control);
-    };
-
-    // SillyBunny: a touch or pen pan starts with the same pointerdown as a tap, so every pointer
-    // except the mouse waits for a clean pointerup before the picker opens.
-    let tapStart = null;
-    select.addEventListener('pointerdown', event => {
-        tapStart = null;
-        if (!opensInline()) return;
-        if (event.pointerType === 'mouse') {
-            openPicker(event);
-            return;
-        }
-        event.preventDefault();
-        if (event.isPrimary) tapStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    });
-    select.addEventListener('pointermove', event => {
-        if (tapStart?.id === event.pointerId && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > 10) {
-            tapStart = null;
-        }
-    });
-    select.addEventListener('pointercancel', () => { tapStart = null; });
-    select.addEventListener('pointerup', event => {
-        const isTap = tapStart?.id === event.pointerId;
-        tapStart = null;
-        if (isTap) openPicker(event);
-    });
-    // Native multiple selects can toggle an option on touchend despite canceled pointer events.
-    select.addEventListener('touchend', event => {
-        if (opensInline()) event.preventDefault();
-    }, { passive: false });
-    document.getElementById(`${select.id}_picker`)?.addEventListener('click', openPicker);
-    select.addEventListener('click', event => {
-        if (opensInline()) event.preventDefault();
-    });
-    select.addEventListener('keydown', event => {
-        if (!opensInline() || ![' ', 'Enter', 'ArrowDown'].includes(event.key)) {
-            return;
-        }
-
-        openPicker(event);
-    });
-}
-
-function bindInlineSelectPickerControl(control) {
-    document.querySelectorAll(control.select).forEach(select => bindInlineSelectPickerSelect(select, control));
-}
-
-function bindInlineSelectPickerControls() {
-    INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-
-    if (!inlineSelectPickerObserverBound && document.body instanceof HTMLElement) {
-        const observer = new MutationObserver(() => {
-            INLINE_SELECT_PICKER_CONTROLS.forEach(bindInlineSelectPickerControl);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        inlineSelectPickerObserverBound = true;
-    }
-}
-
-function setModelIdPickerTouchTarget(button) {
+function setFavoriteButtonTouchTarget(button) {
     if (!(button instanceof HTMLButtonElement)) {
         return;
     }
@@ -3058,72 +2589,10 @@ function setModelIdPickerTouchTarget(button) {
     button.style.setProperty('padding', '0', 'important');
 }
 
-function openModelSelectPicker(select, options = {}) {
-    if (!(select instanceof HTMLSelectElement) || select.disabled) {
-        return;
-    }
-
-    scrollElementIntoNearestPanelScroller(select);
-
-    if (shouldUseInlineModelSelectPicker() && openInlineModelSelectPicker(select, options)) {
-        return;
-    }
-
-    if (select.classList.contains('select2-hidden-accessible') && typeof $ === 'function') {
-        try {
-            $(select).select2('open');
-            return;
-        } catch {
-            // Fall back to the native picker below when Select2 is not ready.
-        }
-    }
-
-    select.focus({ preventScroll: true });
-
-    if (typeof select.showPicker === 'function') {
-        try {
-            select.showPicker();
-        } catch {
-            select.focus({ preventScroll: true });
-        }
-    }
-}
-
-function ensureOpenAIModelPickerButton() {
-    const input = document.querySelector('#openai_model_id');
-    const select = document.querySelector('#model_openai_select');
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector('#model_openai_picker_toggle');
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.id = 'model_openai_picker_toggle';
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelSelectPicker(select, { input, source: chat_completion_sources.OPENAI }));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    // SillyBunny: capitalisation by DESIGN.md
-    button.title = t`Open Model List`;
-    button.setAttribute('aria-label', t`Open Model List`);
-    button.disabled = select.disabled || select.options.length === 0;
-    setModelIdPickerTouchTarget(button);
-}
-
 function initOpenAIModelSearch() {
     const $modelSelect = $('#model_openai_select');
-    ensureOpenAIModelPickerButton();
 
-    if (shouldUseInlineModelSelectPicker() || $modelSelect.length === 0) {
+    if (shouldUseNativeApiSelects() || $modelSelect.length === 0) {
         return;
     }
 
@@ -3148,7 +2617,7 @@ function updateOpenAIModelFavoriteButton() {
     }
 
     const currentModel = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(chat_completion_sources.OPENAI).includes(currentModel);
+    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI).includes(currentModel);
     const title = currentModel.length === 0
         // SillyBunny: capitalisation by DESIGN.md
         ? t`Select a Model First`
@@ -3172,7 +2641,7 @@ function rebuildOpenAIModelSelect() {
 
     const optionMap = collectOpenAIOptionMap();
     const selectedValue = String(oai_settings.openai_model || $modelSelect.val() || default_settings.openai_model || '');
-    const favoriteOptions = getModelFavoritesForSource(chat_completion_sources.OPENAI)
+    const favoriteOptions = getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)
         .filter(Boolean)
         .map(modelId => optionMap.get(modelId) || { value: modelId, text: modelId });
     const favoriteValues = new Set(favoriteOptions.map(option => option.value));
@@ -3249,7 +2718,7 @@ function toggleOpenAIModelFavorite() {
         return;
     }
 
-    const favorites = [...getModelFavoritesForSource(chat_completion_sources.OPENAI)];
+    const favorites = [...getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)];
     const favoriteIndex = favorites.indexOf(modelId);
 
     if (favoriteIndex >= 0) {
@@ -3258,7 +2727,7 @@ function toggleOpenAIModelFavorite() {
         favorites.unshift(modelId);
     }
 
-    setModelFavoritesForSource(chat_completion_sources.OPENAI, favorites);
+    setModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI, favorites);
     rebuildOpenAIModelSelect();
     $('#model_openai_select').val(modelId).trigger('change.select2');
     updateOpenAIModelFavoriteButton();
@@ -3463,7 +2932,7 @@ function rebuildModelIdSearchControl(control, { preserveQuery = false } = {}) {
     const staticEntries = getModelIdSearchStaticEntries(control);
     const query = preserveQuery ? normalizeModelIdSearchValue(state.query).toLowerCase() : '';
     const selectedValue = normalizeModelIdSearchValue(oai_settings[control.setting] ?? input.value ?? select.value);
-    const favorites = [...getModelFavoritesForSource(control.source)].sort((left, right) => left.localeCompare(right));
+    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)].sort((left, right) => left.localeCompare(right));
     const favoriteValues = new Set(favorites);
     const dynamicOptions = getModelIdSearchDynamicOptions(control);
     const optionMap = new Map();
@@ -3589,7 +3058,7 @@ function updateModelIdSearchFavoriteButton(control) {
     }
 
     const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(control.source).includes(modelId);
+    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(oai_settings, control.source).includes(modelId);
     const title = modelId.length === 0
         // SillyBunny: capitalisation by DESIGN.md
         ? t`Enter a Model First`
@@ -3621,7 +3090,7 @@ function toggleModelIdSearchFavorite(control) {
         return;
     }
 
-    const favorites = [...getModelFavoritesForSource(control.source)];
+    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)];
     const favoriteIndex = favorites.indexOf(modelId);
 
     if (favoriteIndex >= 0) {
@@ -3632,7 +3101,7 @@ function toggleModelIdSearchFavorite(control) {
 
     oai_settings[control.setting] = modelId;
     input.value = modelId;
-    setModelFavoritesForSource(control.source, favorites);
+    setModelFavoritesForSource(oai_settings, control.source, favorites);
     getModelIdSearchState(control.source).query = '';
     rebuildModelIdSearchControl(control);
     saveSettingsDebounced();
@@ -3650,7 +3119,7 @@ function ensureModelIdSearchFavoriteButton(control) {
 
     let button = row.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
     if (button instanceof HTMLButtonElement) {
-        setModelIdPickerTouchTarget(button);
+        setFavoriteButtonTouchTarget(button);
         return;
     }
 
@@ -3661,56 +3130,8 @@ function ensureModelIdSearchFavoriteButton(control) {
     button.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i>';
     button.addEventListener('click', () => toggleModelIdSearchFavorite(control));
 
-    const pickerButton = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (pickerButton instanceof HTMLButtonElement) {
-        pickerButton.insertAdjacentElement('afterend', button);
-    } else {
-        input.insertAdjacentElement('afterend', button);
-    }
-    setModelIdPickerTouchTarget(button);
-}
-
-function openModelIdSearchSelect(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    getModelIdSearchState(control.source).query = '';
-    rebuildModelIdSearchControl(control);
-    openModelSelectPicker(select, { input, source: control.source });
-}
-
-function ensureModelIdSearchPickerButton(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector(`[data-sb-model-id-picker-source="${CSS.escape(control.source)}"]`);
-    if (!(button instanceof HTMLButtonElement)) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'menu_button menu_button_icon sb-model-id-picker-toggle';
-        button.dataset.sbModelIdPickerSource = control.source;
-        button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>';
-        button.addEventListener('click', () => openModelIdSearchSelect(control));
-        input.insertAdjacentElement('afterend', button);
-    }
-
-    // SillyBunny: capitalisation by DESIGN.md
-    button.title = t`Open Model List`;
-    button.setAttribute('aria-label', t`Open Model List`);
-    button.disabled = select.disabled || select.options.length === 0;
-    setModelIdPickerTouchTarget(button);
+    input.insertAdjacentElement('afterend', button);
+    setFavoriteButtonTouchTarget(button);
 }
 
 function initModelIdSearchControl(control) {
@@ -3722,7 +3143,6 @@ function initModelIdSearchControl(control) {
     }
 
     getModelIdSearchStaticEntries(control);
-    ensureModelIdSearchPickerButton(control);
     ensureModelIdSearchFavoriteButton(control);
 
     if (input.dataset.sbModelIdSearchBound !== 'true') {
@@ -3764,309 +3184,13 @@ function initModelIdSearchControls() {
     MODEL_ID_SEARCH_CONTROLS.forEach(initModelIdSearchControl);
 }
 
-function getOpenAISettingsDrawerStateKey(drawerId) {
-    return `${OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX}${drawerId}`;
-}
-
-function getStoredOpenAISettingsDrawerExpanded(drawerId) {
-    if (!drawerId) {
-        return null;
-    }
-
-    const storedValue = accountStorage.getItem(getOpenAISettingsDrawerStateKey(drawerId));
-    if (storedValue === null) {
-        return null;
-    }
-
-    return storedValue === 'true';
-}
-
-function setStoredOpenAISettingsDrawerExpanded(drawerId, expanded) {
-    if (!drawerId) {
-        return;
-    }
-
-    accountStorage.setItem(getOpenAISettingsDrawerStateKey(drawerId), String(Boolean(expanded)));
-}
-
-function applyOpenAISettingsDrawerExpandedState($drawer, expanded) {
-    const drawer = $drawer.get(0);
-    if (!(drawer instanceof HTMLElement)) {
-        return;
-    }
-
-    const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-    const content = drawer.querySelector(':scope > .inline-drawer-content');
-    if (!(icon instanceof HTMLElement) || !(content instanceof HTMLElement)) {
-        return;
-    }
-
-    if (expanded) {
-        icon.classList.remove('down', 'fa-circle-chevron-down');
-        icon.classList.add('up', 'fa-circle-chevron-up');
-        content.style.display = 'block';
-
-        if (!CSS.supports('field-sizing', 'content')) {
-            content.querySelectorAll('textarea.autoSetHeight').forEach(resetScrollHeight);
-        }
-    } else {
-        icon.classList.remove('up', 'fa-circle-chevron-up');
-        icon.classList.add('down', 'fa-circle-chevron-down');
-        content.style.display = 'none';
-    }
-}
-
-function bindOpenAISettingsDrawerPersistence($drawer) {
-    const drawerId = String($drawer.attr('id') || '').trim();
-    if (!drawerId || $drawer.data('sbDrawerPersistenceBound')) {
-        return;
-    }
-
-    $drawer.data('sbDrawerPersistenceBound', true);
-
-    const expanded = getStoredOpenAISettingsDrawerExpanded(drawerId);
-    if (expanded !== null) {
-        applyOpenAISettingsDrawerExpandedState($drawer, expanded);
-    }
-
-    $drawer.on('inline-drawer-toggle', function () {
-        const icon = this.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-        if (!(icon instanceof HTMLElement)) {
-            return;
-        }
-
-        setStoredOpenAISettingsDrawerExpanded(drawerId, icon.classList.contains('up'));
-    });
-}
-
-function createOpenAISettingsDrawer(id, title, description) {
-    const $drawer = $('<div>', {
-        id,
-        class: 'inline-drawer wide100p flexFlowColumn sb-openai-settings-drawer',
-    });
-    const $header = $('<div>', { class: 'inline-drawer-toggle inline-drawer-header' });
-    const $title = $('<b>').text(title);
-    const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
-        .append($title);
-    const isEditorDrawer = id === 'sb-openai-prompt-manager';
-    if (!isEditorDrawer) {
-        $title.addClass('sb-settings-category-title');
-        $label.addClass('sb-settings-category-heading');
-    }
-
-    if (id === 'sb-openai-sampling') {
-        const $helpLink = $('<a>', {
-            class: 'notes-link sb-sampling-docs-link',
-            href: 'https://docs.sillytavern.app/usage/common-settings/',
-            target: '_blank',
-            title: 'Documentation on sampling parameters.',
-            'data-i18n': '[title]Documentation on sampling parameters',
-        }).append($('<span>', {
-            name: 'samplerHelpButton',
-            class: 'note-link-span fa-solid fa-circle-question',
-        }));
-
-        $helpLink.on('click', event => event.stopPropagation());
-        $label.empty().append($('<div>', { class: 'sb-sampling-title-row' }).append($title, $helpLink));
-    }
-
-    if (description) {
-        const $description = $('<small>', { class: 'sb-group-meta' }).text(description);
-        if (!isEditorDrawer) $description.attr('data-i18n', description);
-        $label.append($description);
-    }
-
-    $header.append($label);
-    $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
-    $drawer.append($header);
-    $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-    bindOpenAISettingsDrawerPersistence($drawer);
-
-    return $drawer;
-}
-
 function groupOpenAISettingsIntoDrawers() {
-    const $rangeBlock = $('#range_block_openai');
-
-    if ($rangeBlock.length === 0 || $rangeBlock.data('sb-grouped')) {
-        return;
-    }
-
     // SillyBunny: keep preset-bound prompt controls together while preserving the live upstream nodes.
-    const groupConfigs = [
-        {
-            id: 'sb-openai-budget',
-            title: 'Generation Settings',
-            description: 'Context, response limits, swipes, and costs',
-            selectors: [
-                '#range_block_openai > .range-block:has(#openai_max_context)',
-                '#range_block_openai > .range-block:has(#openai_max_tokens)',
-                '#range_block_openai > .range-block:has(#n_openai)',
-                '#range_block_openai > .range-block:has(#openrouter_middleout)',
-                '#range_block_openai > div:has(#openrouter_max_prompt_cost)',
-                '#range_block_openai > div:has(#electronhub_max_prompt_cost)',
-                '#range_block_openai > div:has(#chutes_max_prompt_cost)',
-                '#range_block_openai > .range-block:has(#stream_toggle)',
-            ],
-        },
-        {
-            id: 'sb-openai-sampling',
-            title: 'Sampling',
-            description: 'Temperature, penalties, probability controls, seed, and logit bias',
-            selectors: [
-                '#range_block_openai > .flex-container.gap10h5v.justifyCenter:has([data-tg-samplers])',
-                '#range_block_openai > .range-block:has(#temp_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_temperature)',
-                '#range_block_openai > .range-block:has(#freq_pen_openai)',
-                '#range_block_openai > .range-block:has(#pres_pen_openai)',
-                '#range_block_openai > .range-block:has(#top_k_openai)',
-                '#range_block_openai > .range-block:has(#top_p_openai)',
-                '#range_block_openai > .range-block:has(#claude_disable_top_p)',
-                '#range_block_openai > .range-block:has(#repetition_penalty_openai)',
-                '#range_block_openai > .range-block:has(#min_p_openai)',
-                '#range_block_openai > .range-block:has(#top_a_openai)',
-                '#range_block_openai > .range-block:has(#seed_openai)',
-                '#openai_settings > .range-block:has(#openai_logit_bias_preset)',
-            ],
-        },
-        {
-            id: 'sb-openai-names',
-            // SillyBunny: the radio sets became groups of their own, so this one holds the system messages; the settings search finds it by its old title.
-            title: 'System Messages',
-            description: 'Choose how system messages and the system prompt are sent.',
-            searchAliases: ['Character Names & Prompt Formatting'],
-            selectors: [
-                '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#character_names_none)',
-                '#openai_settings > div > :is(.inline-drawer, .sb-settings-flat-section):has(#continue_postfix_none)',
-                '#openai_settings > div > .range-block:has(#squash_system_messages)',
-                '#openai_settings > div > .range-block:has(#use_sysprompt)',
-            ],
-        },
-        {
-            id: 'sb-openai-prefill',
-            title: 'Reply Prefill',
-            description: 'Set starting text for replies and adjust continuation prefill.',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#continue_prefill)',
-                '#openai_settings > div > .range-block:has(#openai_kimi_partial_prefill)',
-                '#openai_settings > div > .range-block:has(#claude_assistant_prefill)',
-            ],
-        },
-        {
-            id: 'sb-openai-request',
-            title: 'Request Options',
-            description: 'Tools, media, and reasoning',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#openai_enable_web_search)',
-                '#openai_settings > div > .range-block:has(#openai_function_calling)',
-                '#openai_settings > div > .range-block:has(#tool_reasoning_mode)',
-                '#openai_settings > div > .range-block:has(#openai_media_inlining)',
-                '#openai_settings > div > #request_images_block',
-                '#openai_settings > div > .range-block:has(#openai_show_thoughts)',
-                '#openai_settings > div > .range-block:has(#openai_auto_append_reasoning_tags)',
-                '#openai_settings > div > .flex-container:has(#openai_reasoning_effort)',
-                '#openai_settings > div > .range-block:has(#openai_reasoning_tag_style)',
-                '#openai_settings > div > .flex-container:has(#openai_verbosity)',
-            ],
-        },
-        // SillyBunny: retain Quick Prompts here; the shell moves Utility Prompts and Prompt Manager into Editor.
-        {
-            id: 'sb-openai-prompts',
-            title: 'Quick Prompts Edit / Utility Prompts',
-            description: '',
-            selectors: [
-                '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#main_prompt_quick_edit_textarea)',
-                '#range_block_openai > :is(.inline-drawer, .sb-settings-flat-section):has(#impersonation_prompt_textarea)',
-            ],
-        },
-        {
-            id: 'sb-openai-prompt-manager',
-            title: 'Prompt Manager',
-            description: 'Inspect, reorder, toggle, and edit injected prompts',
-            selectors: [
-                '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
-            ],
-        },
-    ];
-
-    const groupedBlocks = groupConfigs.map(config => ({
-        ...config,
-        blocks: config.selectors
-            .map(selector => {
-                const $block = $(selector).first();
-
-                if ($block.length > 0) {
-                    // Preserve direct event bindings while moving the settings blocks into drawers.
-                    $block.detach();
-                }
-
-                return $block;
-            })
-            .filter($block => $block.length > 0),
-    }));
-
-    $rangeBlock.empty();
-
-    groupedBlocks.forEach(group => {
-        const $drawer = createOpenAISettingsDrawer(group.id, group.title, group.description);
-        // SillyBunny: names a group had before its regrouping, for the settings search (`data-sb-search-aliases`).
-        if (group.searchAliases?.length) $drawer.attr('data-sb-search-aliases', group.searchAliases.join('|'));
-        const $content = $drawer.children('.inline-drawer-content');
-
-        group.blocks.forEach($block => $content.append($block));
-        $rangeBlock.append($drawer);
-    });
-
-    $rangeBlock.data('sb-grouped', true);
-    updateOpenAISettingsGroupVisibility();
-}
-
-/**
- * Gets the settings blocks a grouped OpenAI section holds.
- *
- * A collapsible group keeps them in its `.inline-drawer-content`. The settings page flattens the
- * group into a static section (`flattenNestedSettingsDrawers` in sillybunny-settings-content.js),
- * which lifts the blocks out of that wrapper and drops it, so they become the group's own children
- * after its heading. Reading only the wrapper finds no blocks once flattened, and every group would
- * be hidden as empty.
- * @param {HTMLElement} group
- * @returns {Element[]}
- */
-function getOpenAISettingsGroupBlocks(group) {
-    // SillyBunny: Prompting boxes the live blocks without changing their provider visibility contract.
-    const body = group.querySelector(':scope > .sb-prompting-group-body');
-    if (body) {
-        return Array.from(body.children);
-    }
-    const content = group.querySelector(':scope > .inline-drawer-content');
-    if (content) {
-        return Array.from(content.children);
-    }
-
-    return Array.from(group.children).filter(child => !child.classList.contains('sb-settings-flat-header'));
+    groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, { drawerClass: 'sb-openai-settings-drawer' });
 }
 
 function updateOpenAISettingsGroupVisibility() {
-    $('#range_block_openai .sb-openai-settings-drawer').each(function () {
-        const blocks = getOpenAISettingsGroupBlocks(this);
-        const hasVisibleContent = blocks.some(block => {
-            if (!(block instanceof HTMLElement) || getComputedStyle(block).display === 'none') {
-                return false;
-            }
-
-            if (block.hasAttribute('data-source')) {
-                return true;
-            }
-
-            const sourceChildren = Array.from(block.querySelectorAll('[data-source]'));
-            if (sourceChildren.length > 0) {
-                return sourceChildren.some(child => child instanceof HTMLElement && getComputedStyle(child).display !== 'none');
-            }
-
-            return true;
-        });
-        $(this).toggle(hasVisibleContent);
-    });
+    syncGroupedSettingsVisibility('#range_block_openai .sb-openai-settings-drawer');
 }
 
 function isKimiK3PartialPrefillActive() {
@@ -4100,14 +3224,12 @@ function scheduleOpenAIUiRefresh() {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
         updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
     });
 
     window.setTimeout(() => {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
         updateOpenAIModelFavoriteButton();
-        bindInlineSelectPickerControls();
     }, 200);
 }
 
@@ -7331,7 +6453,6 @@ function updateNanoGptProviderControls() {
             }
         }
         $(select).val(providers).trigger('change.select2');
-        $(`#${key}_picker`).text(Array.from(select.selectedOptions, option => option.text).join(', ') || t`Select providers`);
     }
     $('#nanogpt_payg_override').prop('checked', oai_settings.nanogpt_payg_override === true);
     $('#nanogpt_service_tier').val(oai_settings.nanogpt_service_tier);
@@ -10450,16 +9571,8 @@ export async function loadCustomEndpointPresets(settings) {
         custom_endpoint_presets.unshift(normalizeCustomEndpointPreset({ name: 'None' }));
     }
 
-    const savedSelectedPreset = settings.selected_custom_endpoint_preset;
     // SillyBunny: re-resolve the saved selection against the presets array so both point at the same object.
-    const savedSelectedName = savedSelectedPreset ? normalizeCustomEndpointPreset(savedSelectedPreset).name : null;
-    selected_custom_endpoint_preset = savedSelectedName
-        ? custom_endpoint_presets.find(preset => preset.name === savedSelectedName) ?? null
-        : null;
-    if (savedSelectedName && !selected_custom_endpoint_preset) {
-        selected_custom_endpoint_preset = normalizeCustomEndpointPreset(savedSelectedPreset);
-        custom_endpoint_presets.push(selected_custom_endpoint_preset);
-    }
+    selected_custom_endpoint_preset = resolveSavedCustomEndpointSelection(custom_endpoint_presets, settings.selected_custom_endpoint_preset);
 
     // SillyBunny: the live Additional Parameters belong to the selected endpoint profile. A selected profile that
     // stores none takes them, so it keeps them from then on. No other profile takes them, because that would send
@@ -10552,33 +9665,18 @@ function updateCustomEndpointKeyInput(preset, key) {
 // live ones do not stay with the profile that was selected before. A caller outside that application would change
 // the live parameters with no profile values to follow.
 export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
-    const normalizedSecretId = String(secretId ?? '').trim();
-    if (!normalizedSecretId) {
+    const selection = resolveCustomEndpointSelectionBySecretId(custom_endpoint_presets, selected_custom_endpoint_preset, secretId);
+    if (!selection) {
         return false;
     }
 
-    const matchedPreset = custom_endpoint_presets.find(preset => preset.name !== 'None' && String(preset.secretId ?? '').trim() === normalizedSecretId);
-    if (matchedPreset) {
-        const selectionChanged = matchedPreset !== selected_custom_endpoint_preset;
-        selected_custom_endpoint_preset = matchedPreset;
-        $('#custom_endpoint_preset').val(matchedPreset.name);
-        updateCustomEndpointKeyInput(matchedPreset, matchedPreset.key);
-        if (selectionChanged) {
-            Object.assign(oai_settings, pickCustomEndpointParameters(matchedPreset));
-        }
-        return true;
+    selected_custom_endpoint_preset = selection.preset;
+    $('#custom_endpoint_preset').val(selection.preset.name);
+    updateCustomEndpointKeyInput(selection.preset, selection.key);
+    if (selection.applyParameters) {
+        Object.assign(oai_settings, pickCustomEndpointParameters(selection.preset));
     }
-
-    const selectedSecretId = String(selected_custom_endpoint_preset?.secretId ?? '').trim();
-    if (selectedSecretId && selectedSecretId !== normalizedSecretId) {
-        selected_custom_endpoint_preset = custom_endpoint_presets.find(preset => preset.name === 'None') ?? normalizeCustomEndpointPreset({ name: 'None' });
-        $('#custom_endpoint_preset').val(selected_custom_endpoint_preset.name);
-        updateCustomEndpointKeyInput(selected_custom_endpoint_preset, '');
-        Object.assign(oai_settings, pickCustomEndpointParameters(selected_custom_endpoint_preset));
-        return true;
-    }
-
-    return false;
+    return true;
 }
 
 // SillyBunny: endpoint profiles also store the Additional Parameters. Without `parameters` the stored and the live
@@ -10587,19 +9685,10 @@ export function syncCustomEndpointPresetSelectionBySecretId(secretId) {
 async function setCustomEndpointPreset(name, url, key, model, { secretId = '', writeKey = true, reconnect = true, parameters = null } = {}) {
     const normalizedPreset = normalizeCustomEndpointPreset({ name, url, key, model, secretId, ...pickCustomEndpointParameters(parameters) });
     const parametersToApply = parameters ? pickCustomEndpointParameters(normalizedPreset) : {};
-    const preset = custom_endpoint_presets.find(p => p.name === normalizedPreset.name);
-    if (preset) {
-        preset.url = normalizedPreset.url;
-        preset.key = normalizedPreset.key;
-        preset.model = normalizedPreset.model;
-        preset.secretId = normalizedPreset.secretId || preset.secretId || '';
-        Object.assign(preset, parametersToApply);
-        selected_custom_endpoint_preset = preset;
-    } else {
-        const newPreset = normalizedPreset;
-        custom_endpoint_presets.push(newPreset);
-        selected_custom_endpoint_preset = newPreset;
-        appendCustomEndpointPresetOption(newPreset);
+    const { preset, created } = upsertCustomEndpointPreset(custom_endpoint_presets, normalizedPreset, parametersToApply);
+    selected_custom_endpoint_preset = preset;
+    if (created) {
+        appendCustomEndpointPresetOption(preset);
     }
 
     $('#custom_endpoint_preset_name').val(normalizedPreset.name === 'None' ? '' : normalizedPreset.name);
@@ -10682,18 +9771,11 @@ $('#save_custom_endpoint').on('click', async function () {
 
 $('#delete_custom_endpoint').on('click', async function () {
     const presetName = $('#custom_endpoint_preset_name').val();
-    const index = custom_endpoint_presets.findIndex(preset => preset.name === presetName);
+    const removal = removeCustomEndpointPreset(custom_endpoint_presets, presetName);
 
-    if (index !== -1) {
-        custom_endpoint_presets.splice(index, 1);
+    if (removal) {
         getCustomEndpointPresetOption(presetName).remove();
-
-        if (custom_endpoint_presets.length > 0) {
-            const newIndex = Math.max(0, index - 1);
-            selected_custom_endpoint_preset = custom_endpoint_presets[newIndex];
-        } else {
-            selected_custom_endpoint_preset = normalizeCustomEndpointPreset({ name: 'None' });
-        }
+        selected_custom_endpoint_preset = removal.next;
 
         await setCustomEndpointPreset(
             selected_custom_endpoint_preset.name,
@@ -10723,9 +9805,7 @@ async function runCustomEndpointPresetCallback(_, value) {
     }
 
     const name = String(value).trim();
-    // Exact match only: a fuzzy hit could silently route a profile to a different endpoint.
-    const preset = custom_endpoint_presets.find(p => p.name === name)
-        ?? (name.toLowerCase() === 'none' ? custom_endpoint_presets.find(p => p.name === 'None') : undefined);
+    const preset = findCustomEndpointPresetByName(custom_endpoint_presets, name);
 
     if (!preset) {
         toastr.warning(t`Custom endpoint profile '${name}' not found`);
@@ -11836,7 +10916,8 @@ export function initOpenAI() {
         });
     }
 
-    if (!shouldUseInlineModelSelectPicker()) {
+    // SillyBunny: `shouldUseNativeApiSelects()` also covers a window of 768px or less, where upstream tests `isMobile()` alone.
+    if (!shouldUseNativeApiSelects()) {
         $('#model_openai_select').select2({
             dropdownParent: getApiSelect2DropdownParent(),
             placeholder: t`Select a model`,
@@ -11983,7 +11064,6 @@ export function initOpenAI() {
 
     groupOpenAISettingsIntoDrawers();
     cacheOpenAIStaticModelGroups();
-    bindInlineSelectPickerControls();
     rebuildOpenAIModelSelect();
     initModelIdSearchControls();
     updateAdvancedFormattingVisibility();

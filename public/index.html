@@ -86,16 +86,16 @@
     <!-- SillyBunny: this cache key tracks fork edits to the mobile stylesheet. -->
     <link rel="stylesheet" type="text/css" href="css/mobile-styles.css?v=20261118zze" media="(max-width: 768px)">
     <!-- SillyBunny: shell stylesheet cache keys track fork CSS changes without changing upstream asset URLs. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=20261206a">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=20261212a">
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=20261206a" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=20261211a">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=20261212a">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-entity-list.css?v=20261118zza" data-sb-media="all">
     <!-- SillyBunny: the Characters/Groups list activates this deferred stylesheet on first mount. Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=20261206a" data-sb-media="all">
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261130c" media="(max-width: 768px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=20261212a" media="(max-width: 768px)">
     <!-- SillyBunny: gate mobile bottom-bar navigation styles to BOTTOM_BAR_COMPACT_QUERY so desktop skips blocking download while landscape phones stay styled. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=20261201a" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
     <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=20261201a">
@@ -3958,10 +3958,8 @@
                                 </h4>
                                 <!-- SillyBunny: capitalisation by DESIGN.md -->
                                 <label for="nanogpt_allowed_providers" data-i18n="Allowed Providers">Allowed Providers</label>
-                                <button id="nanogpt_allowed_providers_picker" type="button" class="text_pole sb-nanogpt-provider-picker sb-inline-select-picker-control sb-mobile-only-setting" aria-label="Allowed Providers" aria-haspopup="listbox" aria-expanded="false" aria-controls="nanogpt_allowed_providers_menu" aria-describedby="nanogpt_billing_warning" data-i18n="[aria-label]Allowed Providers"></button>
                                 <select id="nanogpt_allowed_providers" multiple aria-describedby="nanogpt_billing_warning"></select>
                                 <label for="nanogpt_ignored_providers" data-i18n="Ignored Providers">Ignored Providers</label>
-                                <button id="nanogpt_ignored_providers_picker" type="button" class="text_pole sb-nanogpt-provider-picker sb-inline-select-picker-control sb-mobile-only-setting" aria-label="Ignored Providers" aria-haspopup="listbox" aria-expanded="false" aria-controls="nanogpt_ignored_providers_menu" aria-describedby="nanogpt_billing_warning" data-i18n="[aria-label]Ignored Providers"></button>
                                 <select id="nanogpt_ignored_providers" multiple aria-describedby="nanogpt_billing_warning"></select>
                                 <div id="nanogpt_billing_warning" class="neutral_warning displayNone" role="status" data-i18n="Using allowed and/or ignored providers forces PAYG and adds a 5% markup.">
                                     Using allowed and/or ignored providers forces PAYG and adds a 5% markup.

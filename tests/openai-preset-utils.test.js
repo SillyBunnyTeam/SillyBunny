@@ -6,18 +6,26 @@ import {
     buildChatCompletionSamplingSettingsSnapshot,
     buildCustomEndpointPresetForSave,
     buildReverseProxyPresetForSave,
+    ensureModelFavoritesStore,
     fillMissingCustomEndpointParameters,
+    findCustomEndpointPresetByName,
     getChatCompletionConnectionPresetKeys,
     getChatCompletionSamplingProfileLookupKeys,
     getChatCompletionSamplingPresetKeys,
     getChatCompletionSamplingSettingsKeys,
     getCustomEndpointFavoritesKey,
     getCustomEndpointProfileRequestOverrides,
+    getModelFavoritesForSource,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
     pickCustomEndpointParameters,
+    removeCustomEndpointPreset,
+    resolveCustomEndpointSelectionBySecretId,
+    resolveSavedCustomEndpointSelection,
+    setModelFavoritesForSource,
     shouldIncludeConnectionFieldsInPreset,
     shouldIncludeSamplingFieldsInPreset,
+    upsertCustomEndpointPreset,
 } from '../public/scripts/openai-preset-utils.js';
 
 const settingsMap = {
@@ -575,5 +583,314 @@ describe('Custom endpoint favorites keys', () => {
     test('keeps legacy Custom key for empty endpoint URLs', () => {
         expect(getCustomEndpointFavoritesKey('custom', '')).toBe('custom');
         expect(getCustomEndpointFavoritesKey('custom', '  ///  ')).toBe('custom');
+    });
+});
+
+describe('Custom endpoint profile state changes', () => {
+    const profile = (name, extra = {}) => normalizeCustomEndpointPreset({ name, url: `https://${name}.example/v1`, model: `${name}-model`, ...extra });
+    const withNone = (...profiles) => [normalizeCustomEndpointPreset({ name: 'None' }), ...profiles];
+
+    describe('the saved selection', () => {
+        test('is no profile when nothing was saved', () => {
+            const presets = withNone(profile('Alpha'));
+
+            expect(resolveSavedCustomEndpointSelection(presets, undefined)).toBeNull();
+            expect(resolveSavedCustomEndpointSelection(presets, null)).toBeNull();
+            expect(presets).toHaveLength(2);
+        });
+
+        test('is the entry of the array with the saved name, not the saved copy', () => {
+            const presets = withNone(profile('Alpha'), profile('Beta'));
+            const saved = { ...profile('Beta'), url: 'https://stale.example/v1' };
+
+            const selected = resolveSavedCustomEndpointSelection(presets, saved);
+
+            expect(selected).toBe(presets[2]);
+            expect(selected.url).toBe('https://Beta.example/v1');
+            expect(presets).toHaveLength(3);
+        });
+
+        test('is a normalised stand-in that joins the array when no entry has the saved name', () => {
+            const presets = withNone(profile('Alpha'));
+            const saved = { name: 'Gamma', url: 'https://gamma.example/v1', key: 'k', model: 'm', custom_include_body: 'a: 1' };
+
+            const selected = resolveSavedCustomEndpointSelection(presets, saved);
+
+            expect(selected).toEqual(normalizeCustomEndpointPreset(saved));
+            expect(selected).not.toBe(saved);
+            expect(presets).toHaveLength(3);
+            expect(presets[2]).toBe(selected);
+        });
+    });
+
+    describe('saving a profile', () => {
+        test('updates the entry with the same name in place and keeps its identity', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }));
+            const existing = presets[1];
+            const incoming = normalizeCustomEndpointPreset({ name: 'Alpha', url: 'https://new.example/v1', key: 'typed', model: 'new-model' });
+
+            const result = upsertCustomEndpointPreset(presets, incoming, {});
+
+            expect(result.preset).toBe(existing);
+            expect(result.created).toBe(false);
+            expect(presets).toHaveLength(2);
+            expect(existing).toMatchObject({ url: 'https://new.example/v1', key: 'typed', model: 'new-model' });
+        });
+
+        test('keeps the secret id of the entry when the incoming profile has none, and takes a new one', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }));
+
+            upsertCustomEndpointPreset(presets, profile('Alpha'), {});
+            expect(presets[1].secretId).toBe('sec-a');
+
+            upsertCustomEndpointPreset(presets, profile('Alpha', { secretId: 'sec-b' }), {});
+            expect(presets[1].secretId).toBe('sec-b');
+        });
+
+        test('writes the Additional Parameters it is given and leaves the stored ones when it gets none', () => {
+            const presets = withNone(profile('Alpha', { custom_include_body: 'stored: 1' }));
+
+            upsertCustomEndpointPreset(presets, profile('Alpha'), {});
+            expect(presets[1].custom_include_body).toBe('stored: 1');
+
+            upsertCustomEndpointPreset(presets, profile('Alpha'), { custom_include_body: 'applied: 2' });
+            expect(presets[1].custom_include_body).toBe('applied: 2');
+        });
+
+        test('adds a profile with a new name as the incoming object itself', () => {
+            const presets = withNone(profile('Alpha'));
+            const incoming = profile('Beta');
+
+            const result = upsertCustomEndpointPreset(presets, incoming, {});
+
+            expect(result.preset).toBe(incoming);
+            expect(result.created).toBe(true);
+            expect(presets[2]).toBe(incoming);
+        });
+    });
+
+    describe('the selection by secret id', () => {
+        test('changes nothing for an empty id', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }));
+
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[1], '')).toBeNull();
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[1], '   ')).toBeNull();
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[1], undefined)).toBeNull();
+        });
+
+        test('selects the first entry that holds the id, by identity, and names its key', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }), profile('Beta', { secretId: 'sec-a' }));
+
+            const result = resolveCustomEndpointSelectionBySecretId(presets, null, ' sec-a ');
+
+            expect(result.preset).toBe(presets[1]);
+            expect(result.key).toBe(presets[1].key);
+        });
+
+        test('asks for the Additional Parameters only when the selection changes', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }), profile('Beta', { secretId: 'sec-b' }));
+
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[2], 'sec-a').applyParameters).toBe(true);
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[1], 'sec-a').applyParameters).toBe(false);
+        });
+
+        test('never selects None by id', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }));
+            presets[0].secretId = 'sec-none';
+
+            expect(resolveCustomEndpointSelectionBySecretId(presets, null, 'sec-none')).toBeNull();
+        });
+
+        test('falls back to the None entry, with an empty key, when the selected profile holds another id', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }));
+
+            const result = resolveCustomEndpointSelectionBySecretId(presets, presets[1], 'sec-unknown');
+
+            expect(result.preset).toBe(presets[0]);
+            expect(result.key).toBe('');
+            expect(result.applyParameters).toBe(true);
+        });
+
+        test('builds a None profile when the array has none', () => {
+            const presets = [profile('Alpha', { secretId: 'sec-a' })];
+
+            const result = resolveCustomEndpointSelectionBySecretId(presets, presets[0], 'sec-unknown');
+
+            expect(result.preset).toEqual(normalizeCustomEndpointPreset({ name: 'None' }));
+            expect(presets).toHaveLength(1);
+        });
+
+        test('changes nothing when no entry holds the id and the selected profile has no other id', () => {
+            const presets = withNone(profile('Alpha', { secretId: 'sec-a' }), profile('Keyless'));
+
+            expect(resolveCustomEndpointSelectionBySecretId(presets, presets[2], 'sec-unknown')).toBeNull();
+            expect(resolveCustomEndpointSelectionBySecretId(presets, null, 'sec-unknown')).toBeNull();
+        });
+    });
+
+    describe('removing a profile', () => {
+        test('finds nothing to remove for an unknown name and leaves the array alone', () => {
+            const presets = withNone(profile('Alpha'));
+
+            expect(removeCustomEndpointPreset(presets, 'Missing')).toBeNull();
+            expect(presets).toHaveLength(2);
+        });
+
+        test('selects the entry before the removed one, by identity', () => {
+            const presets = withNone(profile('Alpha'), profile('Beta'), profile('Gamma'));
+            const [none, alpha, , gamma] = presets;
+
+            const result = removeCustomEndpointPreset(presets, 'Beta');
+
+            expect(result.next).toBe(alpha);
+            expect(presets).toEqual([none, alpha, gamma]);
+        });
+
+        test('selects the entry that takes the first place when the first one goes', () => {
+            const presets = [profile('Alpha'), profile('Beta')];
+
+            const result = removeCustomEndpointPreset(presets, 'Alpha');
+
+            expect(result.next).toBe(presets[0]);
+            expect(result.next.name).toBe('Beta');
+        });
+
+        test('selects a None profile when the last entry goes', () => {
+            const presets = [profile('Alpha')];
+
+            const result = removeCustomEndpointPreset(presets, 'Alpha');
+
+            expect(presets).toEqual([]);
+            expect(result.next).toEqual(normalizeCustomEndpointPreset({ name: 'None' }));
+        });
+    });
+
+    describe('the lookup by name', () => {
+        test('matches the exact name only', () => {
+            const presets = withNone(profile('Production'));
+
+            expect(findCustomEndpointPresetByName(presets, 'Production')).toBe(presets[1]);
+            expect(findCustomEndpointPresetByName(presets, 'Prod')).toBeUndefined();
+            expect(findCustomEndpointPresetByName(presets, 'production')).toBeUndefined();
+        });
+
+        test('reads "none" in any case as the None profile', () => {
+            const presets = withNone(profile('Production'));
+
+            expect(findCustomEndpointPresetByName(presets, 'none')).toBe(presets[0]);
+            expect(findCustomEndpointPresetByName(presets, 'NONE')).toBe(presets[0]);
+        });
+
+        test('finds no None profile when the array lacks one', () => {
+            expect(findCustomEndpointPresetByName([profile('Production')], 'none')).toBeUndefined();
+        });
+    });
+});
+
+describe('Model favourites store', () => {
+    describe('ensureModelFavoritesStore', () => {
+        test('creates an empty store on settings that have none or a store of the wrong kind', () => {
+            for (const stored of [undefined, null, [], 'text', 3]) {
+                const settings = { model_favorites: stored };
+
+                const store = ensureModelFavoritesStore(settings);
+
+                expect(store).toEqual({});
+                expect(settings.model_favorites).toBe(store);
+            }
+        });
+
+        test('returns the store that settings hold, not a copy', () => {
+            const settings = { model_favorites: { openai: ['gpt-x'] } };
+
+            expect(ensureModelFavoritesStore(settings)).toBe(settings.model_favorites);
+            expect(settings.model_favorites).toEqual({ openai: ['gpt-x'] });
+        });
+    });
+
+    describe('getModelFavoritesForSource', () => {
+        const urlKey = getCustomEndpointFavoritesKey('custom', 'https://alpha.example/v1');
+
+        test('returns the bucket of a source, cleaned of blanks, non-strings and repeats, and stores the cleaned list', () => {
+            const settings = { model_favorites: { openai: ['b', '  a  ', 'b', '', 7, null, ' '] } };
+
+            const favorites = getModelFavoritesForSource(settings, 'openai');
+
+            expect(favorites).toEqual(['b', 'a']);
+            expect(settings.model_favorites.openai).toBe(favorites);
+        });
+
+        test('returns an empty bucket for a source that has none, or whose bucket is not a list', () => {
+            const settings = { model_favorites: { openai: 'not-a-list' } };
+
+            expect(getModelFavoritesForSource(settings, 'openai')).toEqual([]);
+            expect(getModelFavoritesForSource(settings, 'claude')).toEqual([]);
+            expect(Object.keys(settings.model_favorites).sort()).toEqual(['claude', 'openai']);
+        });
+
+        test('copies the legacy custom bucket into the bucket of the endpoint URL, and leaves the legacy one in place', () => {
+            const legacy = ['zeta', '  alpha  ', 'zeta'];
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: { custom: legacy } };
+
+            const favorites = getModelFavoritesForSource(settings, 'custom');
+
+            expect(favorites).toEqual(['zeta', 'alpha']);
+            expect(settings.model_favorites[urlKey]).toBe(favorites);
+            expect(favorites).not.toBe(legacy);
+            expect(settings.model_favorites.custom).toBe(legacy);
+        });
+
+        test('does not copy the legacy bucket over a bucket that the URL already has', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: { custom: ['legacy'], [urlKey]: ['own'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['own']);
+        });
+
+        test('starts the bucket of a new URL empty when there is no legacy bucket', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: {} };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual([]);
+            expect(settings.model_favorites[urlKey]).toEqual([]);
+        });
+
+        test('keeps the bucket of a Custom source with no URL under the source name', () => {
+            const settings = { custom_url: '  ', model_favorites: { custom: ['a'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['a']);
+            expect(Object.keys(settings.model_favorites)).toEqual(['custom']);
+        });
+
+        test('keeps the buckets of other URLs apart', () => {
+            const otherKey = getCustomEndpointFavoritesKey('custom', 'https://beta.example/v1');
+            const settings = { custom_url: 'https://beta.example/v1', model_favorites: { [urlKey]: ['alpha-only'], [otherKey]: ['beta-only'] } };
+
+            expect(getModelFavoritesForSource(settings, 'custom')).toEqual(['beta-only']);
+        });
+    });
+
+    describe('setModelFavoritesForSource', () => {
+        test('stores the cleaned list under the bucket of the source', () => {
+            const settings = { model_favorites: {} };
+
+            setModelFavoritesForSource(settings, 'openai', ['b', ' a ', 'b', '', 4]);
+
+            expect(settings.model_favorites).toEqual({ openai: ['b', 'a'] });
+        });
+
+        test('stores the favourites of a Custom source under the endpoint URL', () => {
+            const settings = { custom_url: 'https://alpha.example/v1', model_favorites: {} };
+
+            setModelFavoritesForSource(settings, 'custom', ['m']);
+
+            expect(settings.model_favorites).toEqual({ [getCustomEndpointFavoritesKey('custom', 'https://alpha.example/v1')]: ['m'] });
+        });
+
+        test('stores an empty list for a value that is not a list, and builds the store when settings have none', () => {
+            const settings = {};
+
+            setModelFavoritesForSource(settings, 'openai', 'not-a-list');
+
+            expect(settings.model_favorites).toEqual({ openai: [] });
+        });
     });
 });

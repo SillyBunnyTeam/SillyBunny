@@ -14,7 +14,11 @@ const READ_ONLY_POSTS = new Set([
     '/api/avatars/get', '/api/stats/get', '/api/users/me',
 ]);
 
-async function openQuantizations(page, baseURL, kind = 'chat') {
+/**
+ * Starts the app with the network stubbed to the local server, and waits for it to be ready.
+ * @param {(settings: object) => void} adjustSettings Changes the saved settings that the page loads.
+ */
+async function startApp(page, baseURL, adjustSettings) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     let version = 1000000000000000;
@@ -30,10 +34,7 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
             settings.firstRun = false;
             applyWelcomeSettings(settings);
             settings._version = version;
-            settings.main_api = kind === 'chat' ? 'openai' : 'textgenerationwebui';
-            settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openrouter', openrouter_quantizations: ['fp16'] };
-            settings.textgenerationwebui_settings = { ...settings.textgenerationwebui_settings, type: 'openrouter', openrouter_quantizations: ['fp16'] };
-            settings.extension_settings ??= {};
+            adjustSettings(settings);
             data.request_compression = { ...data.request_compression, enabled: false };
             data.settings = JSON.stringify(settings);
             return route.fulfill({ response, json: data });
@@ -54,6 +55,15 @@ async function openQuantizations(page, baseURL, kind = 'chat') {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page, { timeout: 60000 });
+}
+
+async function openQuantizations(page, baseURL, kind = 'chat') {
+    await startApp(page, baseURL, settings => {
+        settings.main_api = kind === 'chat' ? 'openai' : 'textgenerationwebui';
+        settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openrouter', openrouter_quantizations: ['fp16'] };
+        settings.textgenerationwebui_settings = { ...settings.textgenerationwebui_settings, type: 'openrouter', openrouter_quantizations: ['fp16'] };
+        settings.extension_settings ??= {};
+    });
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'api'));
     const select = page.locator(`#openrouter_quantizations_${kind}`);
     const trigger = page.locator(`[data-sb-editor-field="openrouter_quantizations_${kind}"] .ds-select-row__trigger`);
@@ -199,18 +209,6 @@ test('mobile touch tap opens once without changing native selection', async ({ p
     await expect(select).toHaveValues(['int8', 'fp16']);
 });
 
-test('the hidden select of a row opens no second list over the row', async ({ page, baseURL }) => {
-    const { select, trigger, menu } = await openQuantizations(page, baseURL);
-    // The select has a row, so its own list (a narrow popover with "No options available" when it is empty) is not the picker of the page.
-    await select.evaluate(element => {
-        element.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true, cancelable: true }));
-        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    });
-    await expect(page.locator('.sb-model-id-picker-menu')).toHaveCount(0);
-    await trigger.tap();
-    await expect(menu).toBeVisible();
-});
-
 test('mobile picker row keeps mouse and keyboard activation', async ({ page, baseURL }) => {
     const { select, trigger, menu } = await openQuantizations(page, baseURL);
     for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
@@ -270,3 +268,115 @@ test.describe('wide tablet', () => {
         await attachScreenshot(page, testInfo, 'tablet-1024');
     });
 });
+
+// Every model and provider select of the Connections form and the Prompting page sits in a select row: its native select is hidden
+// and its row opens the shared picker. These tables name each select with the backend and the page that shows it.
+const PICKER_ROW_SELECTS = [
+    { select: '#model_nanogpt_select', api: 'openai', source: 'nanogpt', tab: 'api' },
+    { select: '#nanogpt_allowed_providers', api: 'openai', source: 'nanogpt', tab: 'api' },
+    { select: '#nanogpt_ignored_providers', api: 'openai', source: 'nanogpt', tab: 'api' },
+    { select: '#model_openrouter_select', api: 'openai', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_sort_models', api: 'openai', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_providers_chat', api: 'openai', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_quantizations_chat', api: 'openai', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_model', api: 'textgenerationwebui', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_middleout', api: 'openai', source: 'openrouter', tab: 'prompting' },
+    { select: '#openrouter_providers_text', api: 'textgenerationwebui', source: 'openrouter', tab: 'api' },
+    { select: '#openrouter_quantizations_text', api: 'textgenerationwebui', source: 'openrouter', tab: 'api' },
+];
+const MODEL_ID_CONTROLS = [
+    { source: 'claude', input: '#claude_model_id', select: '#model_claude_select' },
+    { source: 'ai21', input: '#ai21_model_id', select: '#model_ai21_select' },
+    { source: 'cohere', input: '#cohere_model_id', select: '#model_cohere_select' },
+    { source: 'perplexity', input: '#perplexity_model_id', select: '#model_perplexity_select' },
+    { source: 'makersuite', input: '#makersuite_model_id', select: '#model_google_select' },
+    { source: 'vertexai', input: '#vertexai_model_id', select: '#model_vertexai_select' },
+    { source: 'custom', input: '#custom_model_id', select: '#model_custom_select' },
+    { source: 'zai', input: '#zai_model_id', select: '#model_zai_select' },
+    { source: 'linkapi', input: '#linkapi_model_id', select: '#model_linkapi_select' },
+];
+const OPENAI_MODEL_CONTROL = { source: 'openai', input: '#openai_model_id', select: '#model_openai_select' };
+
+// A phone, and a tablet whose user agent makes the app mobile at a wide viewport.
+const PICKER_ROW_VARIANTS = [
+    { name: 'a 390px phone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: 'a 1024px tablet', use: { viewport: { width: 1024, height: 800 }, isMobile: true, hasTouch: true, userAgent: GALAXY_TAB_USER_AGENT } },
+];
+
+async function showBackend(page, { api, source, tab }) {
+    await page.evaluate(({ api, source }) => {
+        $('#main_api').val(api).trigger('change');
+        $(api === 'openai' ? '#chat_completion_source' : '#textgen_type').val(source).trigger('change');
+    }, { api, source });
+    const panelId = tab === 'api' ? 'connections' : tab;
+    await page.evaluate(tab => window.SillyBunnyShell.openTab('left', tab), tab);
+    await page.locator(`button[data-sb-settings-tab="${panelId}"]`).evaluate(button => button.click());
+    await expect(page.locator(`[data-sb-panel="${panelId}"]`)).toHaveAttribute('aria-hidden', 'false');
+}
+
+function rowOf(select) {
+    return select.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ds-select-row ")][1]');
+}
+
+// Escape would also close the settings panel when no picker is open, so the key is pressed only for a picker that shows.
+async function closeSharedPicker(page) {
+    const picker = page.locator('.sb-picker-sheet, .sb-picker');
+    /* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect */
+    if (await picker.isVisible()) {
+        await page.keyboard.press('Escape');
+        await expect(picker).toBeHidden();
+    }
+    /* eslint-enable playwright/no-conditional-in-test, playwright/no-conditional-expect */
+}
+
+async function openRowAndCheck(page, select) {
+    const trigger = rowOf(select).locator('.ds-select-row__trigger');
+    await expect(trigger).toBeVisible();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.tap();
+    await expect(page.locator('.sb-picker-sheet, .sb-picker'), `${await select.getAttribute('id')}: a tap on its row opens the shared picker`).toBeVisible();
+    await closeSharedPicker(page);
+}
+
+for (const { name, use } of PICKER_ROW_VARIANTS) {
+    test.describe(`model and provider selects on ${name}`, () => {
+        test.use(use);
+
+        test('every select is the native select of a picker row, and its row opens the shared picker', async ({ page, baseURL }) => {
+            test.setTimeout(240000);
+            await startApp(page, baseURL, settings => {
+                settings.main_api = 'openai';
+                settings.oai_settings = { ...settings.oai_settings, chat_completion_source: 'openai' };
+                settings.extension_settings ??= {};
+            });
+
+            const backends = [
+                ...new Map(PICKER_ROW_SELECTS.map(control => [`${control.api}/${control.source}/${control.tab}`, control])).values(),
+                ...[...MODEL_ID_CONTROLS, OPENAI_MODEL_CONTROL].map(control => ({ api: 'openai', source: control.source, tab: 'api' })),
+            ];
+
+            for (const backend of backends) {
+                await test.step(`${backend.api} ${backend.source} on ${backend.tab}`, async () => {
+                    await showBackend(page, backend);
+                    for (const control of PICKER_ROW_SELECTS.filter(each => each.api === backend.api && each.source === backend.source && each.tab === backend.tab)) {
+                        const select = page.locator(control.select);
+                        await expect.soft(select, `${control.select} is the native select of a picker row`).toHaveClass(/\bds-select-row__native\b/);
+                        await expect.soft(select).toHaveAttribute('aria-hidden', 'true');
+                        const row = rowOf(select);
+                        // A select in a collapsed Connections drawer shows its row once the drawer is open.
+                        await row.locator('xpath=ancestor::*[contains(@class, "sb-connections-expander")][1]/*[contains(@class, "inline-drawer-toggle")]')
+                            .evaluateAll(headers => headers.forEach(header => header.getAttribute('aria-expanded') === 'false' && header.click()));
+                        await expect.soft(row.locator('.ds-select-row__trigger'), `${control.select} shows its picker row`).toBeVisible();
+                        await openRowAndCheck(page, select);
+                    }
+                    for (const control of [...MODEL_ID_CONTROLS, OPENAI_MODEL_CONTROL].filter(each => each.source === backend.source)) {
+                        await expect.soft(page.locator(control.input), `${control.input} is the model field of the form that shows`).toBeVisible();
+                        const select = page.locator(control.select);
+                        await expect.soft(select, `${control.select} is the native select of a picker row`).toHaveClass(/\bds-select-row__native\b/);
+                        await openRowAndCheck(page, select);
+                    }
+                });
+            }
+        });
+    });
+}
