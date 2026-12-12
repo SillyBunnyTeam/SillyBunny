@@ -25,7 +25,6 @@ import {
     isValidPrebuiltLibManifest,
     readPrebuiltPublicLibManifest,
     sha256Hex,
-    tryReusePrebuiltPublicLib,
     trySeedPrebuiltPublicLib,
 } from '../src/prebuilt-lib.js';
 import {
@@ -863,7 +862,7 @@ describe('prebuilt public lib.js manifest, seeding, and reproducible build', () 
         expect(releaseWorkflow).toContain('sillybunny-prebuilt-lib.tar.gz');
     });
 
-    test('readPrebuiltPublicLibManifest and tryReusePrebuiltPublicLib accept Android APK manifest schema and reject symlinked manifests', () => {
+    test('readPrebuiltPublicLibManifest and trySeedPrebuiltPublicLib accept the Android APK manifest schema and reject symlinked manifests', () => {
         const prebuiltDir = makeTempDir('sb-prebuilt-android-');
         const targetDir = makeTempDir('sb-prebuilt-android-out-');
         const bundleBuffer = Buffer.from('export const androidOk = true;\n', 'utf8');
@@ -892,18 +891,15 @@ describe('prebuilt public lib.js manifest, seeding, and reproducible build', () 
         expect(parsed.bundleBytes).toBe(bundleBuffer.byteLength);
         expect(parsed.sha256).toBe(bundleSha);
 
-        const reused = tryReusePrebuiltPublicLib({
-            cacheInfo: {
-                cacheVersion: 'v2-android-test',
-                outputDirectory: targetDir,
-                outputFile: PREBUILT_LIB_FILENAME,
-            },
+        const seeded = trySeedPrebuiltPublicLib({
+            cacheVersion: 'v2-android-test',
+            inputsHash: expectedInputsHash,
+            outputPath: path.join(targetDir, PREBUILT_LIB_FILENAME),
             prebuiltDir,
-            expectedInputsHash,
         });
-        expect(reused).toBe(true);
+        expect(seeded).toBe(true);
         expect(fs.readFileSync(path.join(targetDir, PREBUILT_LIB_FILENAME)).equals(bundleBuffer)).toBe(true);
-        expect(tryReusePrebuiltPublicLib({ cacheInfo: null, prebuiltDir, expectedInputsHash })).toBe(false);
+        expect(trySeedPrebuiltPublicLib({ cacheVersion: 'v2-android-test', inputsHash: expectedInputsHash, prebuiltDir })).toBe(false);
 
         // Symlinked manifest must be rejected via lstatSync even when its contents are valid.
         const realLstat = fs.lstatSync;
