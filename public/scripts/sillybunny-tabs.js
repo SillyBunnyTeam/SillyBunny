@@ -895,7 +895,7 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot5: 'Slot 5 (Desktop)',
     slot6: 'Slot 6 (Desktop)',
 });
-// SillyBunny: the rules that only the settings page needs are one deferred sheet. Its link in index.html keeps its place in the cascade, so the rules keep their order among the sheets around it.
+// SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
 const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=42ba3e12fa', id: 'deferred-settings-css' });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
@@ -8546,7 +8546,7 @@ function revealSettingsCategoryFor(target) {
 /** Counts search jumps, so that the delayed steps of a jump stop when a newer jump replaces it. */
 let searchJumpCount = 0;
 
-function revealSearchMatch(shellKey, match) {
+async function revealSearchMatch(shellKey, match) {
     const jump = ++searchJumpCount;
     closeAllDropdowns({ except: shellKey });
 
@@ -8576,6 +8576,11 @@ function revealSearchMatch(shellKey, match) {
     openShell(shellKey, match.tabId);
     // The search result already selects a destination, so show it past the mobile sidebar.
     if (isMobileViewport()) setSettingsMobileContentView(true);
+
+    await whenSettingsStyled();
+    if (jump !== searchJumpCount) {
+        return;
+    }
 
     // The jump finishes on timers. A page that the user opens or closes in the meantime must not be
     // undone, so each delayed step stops when the stack shows a different page than it expects.
@@ -11285,20 +11290,23 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
 let settingsStylesheetLoad = null;
 
 /**
- * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. sillybunny-tabs.css clears its
- * body while it is busy, and the body is inert, so the keyboard and assistive technology cannot reach what is not yet styled.
+ * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. Its body is transparent and inert
+ * while it is busy, so no frame shows unstyled rows and the keyboard and assistive technology cannot reach them. The frame is
+ * not held: its rules are in the served sheet.
  * A load that fails opens the page without the rules, with a warning, and the next open tries again.
  * @param {HTMLElement} page
+ * @returns {Promise<void>} Settles when the sheet has applied, failed or timed out, and never rejects.
  */
 function holdSettingsUntilStyled(page) {
     if (settingsStylesheetLoad || !window.SillyBunnyAssets?.loadStylesheetAsync) {
-        return;
+        return whenSettingsStyled();
     }
 
     const body = page.querySelector('.sb-settings-body');
     page.setAttribute('aria-busy', 'true');
     if (body) body.inert = true;
     settingsStylesheetLoad = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
+        .then(() => {})
         .catch(error => {
             console.warn('Failed to load panel stylesheet:', error);
             settingsStylesheetLoad = null;
@@ -11307,6 +11315,12 @@ function holdSettingsUntilStyled(page) {
             page.removeAttribute('aria-busy');
             if (body) body.inert = false;
         });
+    return settingsStylesheetLoad;
+}
+
+/** A search jump scrolls to a row and measures it, so it waits for the rules that size the rows. @returns {Promise<void>} */
+function whenSettingsStyled() {
+    return settingsStylesheetLoad ?? Promise.resolve();
 }
 
 /** @param {string} shellKey @param {string|null} [tabId] */
@@ -11980,6 +11994,7 @@ function getSettingsSearchContentMatches(rawQuery) {
 }
 
 async function whenSettingsTabReady(tabId) {
+    await whenSettingsStyled();
     const shellKey = sbSettingsState.activeShell;
     if (shellKey === 'characters') {
         await Promise.allSettled([characterPanelRevealPromise, characterListViewPromise]);
