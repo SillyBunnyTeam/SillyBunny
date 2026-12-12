@@ -71,12 +71,8 @@ async function createFolderInManager(page, editor, name) {
     await expect(manager).toBeVisible();
     await manager.locator('.sb-dialog__header-end').getByRole('button', { name: 'New Folder', exact: true }).click();
     const input = page.locator('.sb-custom-popover:visible, .sb-action-sheet:visible').getByRole('textbox', { name: 'New Folder', exact: true });
-    // A phone keeps the soft keyboard closed until the field is tapped, so only a wide window focuses the field itself.
-    if (page.viewportSize().width > 450) {
-        await expect(input).toBeFocused();
-    } else {
-        await expect(input).not.toBeFocused();
-    }
+    // The prompt has one field, so the tap that opened it focuses the field on a phone too.
+    await expect(input).toBeFocused();
     await input.fill(name);
     await input.press('Enter');
     await expect(manager.locator('.sb-folder-manager__folder-row')).toHaveCount(1);
