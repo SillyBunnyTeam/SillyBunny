@@ -4037,6 +4037,14 @@ body.reduced-motion .sb-search-entry {
     contain: layout style;
 }
 
+/* `contain: layout` makes the group the containing block of an absolutely positioned descendant, which is how jQuery UI draws
+   the row that a drag lifts. jQuery UI places that row from the nearest positioned ancestor and skips the group, so the lifted
+   row would sit away from the pointer by the distance between the two. A positioned list is both the containing block and the
+   ancestor that jQuery UI measures from. */
+.ds-pref-group .ui-sortable {
+    position: relative;
+}
+
 /* The group heading is the Title role (Body at 700), the description the Caption role (400), and the
    block sits one heading gap above its box; none of the two carries an icon. */
 .ds-pref-group-heading {

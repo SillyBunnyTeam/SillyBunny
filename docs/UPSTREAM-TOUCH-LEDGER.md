@@ -1049,9 +1049,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/ooc-blocks.js` (retention); `public/css/sillybunny-chat-styles.css` and `public/scripts/power-user.js` (core transparency); `src/middleware/frontend-assets.js` (JS served with `Cache-Control: no-cache`). |
 | Adapter shape | Only static boot references and settings labels and tooltips change. `script.js` never carries `?v=`. Adwaita Sans and Mono links replace Figtree; saved `Figtree` values still load as a custom Google Font. Each fork stylesheet has one cache key at every call site and in its deferred loader (`login.html` loads `css/login.css` with a key, `style.css` with none). The favicon block links `img/sillybunny/logo-{16,32,48,64}.png`; the apple-touch links keep `img/apple-icon-*`. |
 | Protecting tests | `tests/script-module-identity.test.js`; `tests/frontend-assets.test.js`; `tests/ooc-blocks.test.js`; `tests/core-message-transparency.test.js`; `tests/mobile-css-budgets.test.js`; `tests/header-icon-button-parity.e2e.js`; `tests/in-chat-agents-list.e2e.js`; `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/sillybunny-conversation-favicon-badge.test.js` (badge starts from the 32 px link); `tests/frontend-asset-middleware.test.js`. |
-| Validation | 2026-12-11: `stylesheet-cache-keys.test.js` passes; keys: theme `20261211r2`, paper theme `20261211p1`, `style.css` and tabs `20261211m1`, mobile shell and mobile navigation `20261211k7`. |
+| Validation | 2026-12-12: `stylesheet-cache-keys.test.js` passes; keys: theme `20261212a1`, paper theme `20261211p1`, `style.css` `20261211m1`, tabs `20261212m2`, mobile shell and mobile navigation `20261211k7`. |
 | Rollback path | Restore versioned `script.js` references, the earlier settings copy, and remove the transparency slider markup if cache behaviour or settings meaning regresses. Chat transparency CSS loading rolls back through `public/scripts/power-user.js`. |
-| Last reviewed | 2026-12-11, merge of `staging` (`style.css` and tabs keys). |
+| Last reviewed | 2026-12-12, merge of `fix/fw93-sampler-drag` (theme and tabs keys). |
 | Owner | Refactor integrator. |
 
 ### `public/index.html` - Custom CSS block heading for extensions

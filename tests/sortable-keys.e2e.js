@@ -5,6 +5,7 @@ import { selectBackend } from './helpers/surfaces/steps.js';
 import { settle } from './helpers/surfaces/settle.js';
 import { openPage } from './support/app/open.js';
 import { bootApp, reloadApp } from './support/app/boot.js';
+import { inEngines } from './support/engines.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -349,4 +350,144 @@ test('the NovelAI sampler lock opens and shuts with one Enter or Space, as the o
     await page.keyboard.press('Space');
     await expect(lock).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#novel_order')).toHaveClass(/ui-sortable-disabled/);
+});
+
+/**
+ * Drags `row` down by `rowsDown` rows with the mouse, in steps, and returns how far the lifted row was from the pointer at
+ * each step and how far it was from its own column.
+ *
+ * jQuery UI draws the lifted row (`.ui-sortable-helper`) as an absolutely positioned box and places it from the nearest
+ * positioned ancestor. A boxed list (`.ds-pref-group`) is also the containing block of such a box through its layout
+ * containment, so a lifted row placed from the wrong ancestor sits away from the pointer by the distance between the two.
+ * @returns {Promise<{ lifted: number, vertical: number[], horizontal: number[] }>}
+ */
+async function dragRowByMouse(page, row, rowsDown) {
+    await row.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await settle(page);
+    const box = await row.boundingBox();
+    const grabX = box.x + 20;
+    const grabY = box.y + box.height / 2;
+    const grabOffset = grabY - box.y;
+    const distance = box.height * rowsDown + 6;
+    const steps = 14;
+    await page.mouse.move(grabX, grabY);
+    await page.mouse.down();
+    const vertical = [];
+    const horizontal = [];
+    let lifted = 0;
+    for (let step = 1; step <= steps; step++) {
+        const pointerY = grabY + (distance * step) / steps;
+        // The pointer also drifts sideways, as a hand does; the lifted row stays in its column.
+        await page.mouse.move(grabX + (40 * step) / steps, pointerY);
+        const helper = await page.evaluate(() => {
+            const node = document.querySelector('.ui-sortable-helper');
+            const rect = node?.getBoundingClientRect();
+            return rect ? { top: rect.top, left: rect.left } : null;
+        });
+        if (!helper) continue;
+        lifted++;
+        vertical.push(Math.abs(helper.top + grabOffset - pointerY));
+        horizontal.push(Math.abs(helper.left - box.x));
+    }
+    await page.mouse.up();
+    return { lifted, vertical, horizontal };
+}
+
+/** How far a lifted row may be from the pointer: a drag rounds to whole pixels and the row is not a point. */
+const DRAG_TOLERANCE = 3;
+
+inEngines(() => {
+    const DRAG_LISTS = [
+        ...SAMPLER_LISTS,
+        { name: 'KoboldCpp', backend: 'koboldcpp', list: '#koboldcpp_order', key: 'id', saved: saved => saved?.textgenerationwebui_settings?.sampler_order, asSaved: order => order.map(Number) },
+        { name: 'ooba', backend: 'text-completion', list: '#sampler_priority_container', key: 'name', saved: saved => saved?.textgenerationwebui_settings?.sampler_priority },
+        { name: 'NovelAI', backend: 'novelai', list: '#novel_order', key: 'id', saved: saved => saved?.nai_settings?.order, asSaved: (order, disabled) => order.filter(id => !disabled.includes(id)).map(Number) },
+    ];
+
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        test.describe(`a dragged sampler order row at ${width}x${height}`, () => {
+            test.use({ viewport: { width, height } });
+
+            for (const { name, backend, list: selector, key, saved, prepare = async () => {}, asSaved = order => order } of DRAG_LISTS) {
+                test(`${name}: the lifted row stays under the pointer, and the saved order changes`, async ({ page, baseURL }) => {
+                    test.setTimeout(120000);
+                    const store = await loadSettings(page, baseURL);
+                    await selectBackend(page, backend);
+                    await showList(page, selector);
+                    await prepare(page);
+                    await page.locator(`[data-sampler-order-lock="${selector.slice(1)}"]`).click();
+                    await expect(page.locator(selector)).not.toHaveClass(/ui-sortable-disabled/);
+
+                    const rows = page.locator(selector).locator(':scope > div');
+                    const ids = () => rows.evaluateAll((nodes, dataKey) => nodes.map(node => node.dataset[dataKey]), key);
+                    const disabledIds = () => rows.evaluateAll((nodes, dataKey) => nodes.filter(node => node.classList.contains('disabled')).map(node => node.dataset[dataKey]), key);
+                    const before = await ids();
+
+                    const drag = await dragRowByMouse(page, rows.first(), 2);
+                    expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                    expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
+                    expect(Math.max(...drag.horizontal), `the lifted row's distance from the row's own column, per step: ${drag.horizontal.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
+
+                    const after = await ids();
+                    expect(after.indexOf(before[0]), 'the dragged row moved down').toBeGreaterThan(0);
+                    expect([...after].sort()).toEqual([...before].sort());
+                    await expect.poll(async () => saved(store.saved), { timeout: 15000 }).toEqual(asSaved(after, await disabledIds()));
+                });
+            }
+        });
+
+        test.describe(`a dragged row of a sampler order list that is scrolled at ${width}x${height}`, () => {
+            test.use({ viewport: { width, height } });
+
+            test('the lifted row stays under the pointer, and the saved order changes', async ({ page, baseURL }) => {
+                test.setTimeout(120000);
+                const store = await loadSettings(page, baseURL);
+                await selectBackend(page, 'text-completion');
+                await showList(page, '#sampler_priority_container');
+                await page.locator('[data-sampler-order-lock="sampler_priority_container"]').click();
+
+                const list = page.locator('#sampler_priority_container');
+                const rows = list.locator(':scope > div');
+                const names = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.name));
+                const before = await names();
+                // The list is a box of its own with about five rows in view, so a row far down is reached by scrolling the list.
+                await list.evaluate(node => { node.scrollTop = 130; });
+                expect(await list.evaluate(node => node.scrollTop), 'the list scrolls').toBeGreaterThan(100);
+
+                const drag = await dragRowByMouse(page, rows.nth(3), 1);
+                expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
+
+                const after = await names();
+                expect(after.indexOf(before[3]), 'the dragged row moved down').toBeGreaterThan(3);
+                await expect.poll(() => store.saved?.textgenerationwebui_settings?.sampler_priority, { timeout: 15000 }).toEqual(after);
+            });
+        });
+
+        test.describe(`a dragged logit bias row at ${width}x${height}`, () => {
+            test.use({ viewport: { width, height } });
+
+            test('the lifted row stays under the pointer, and the saved order changes', async ({ page, baseURL }) => {
+                test.setTimeout(120000);
+                const store = await loadSettings(page, baseURL);
+                await selectBackend(page, 'chat-completion');
+                await showList(page, '.openai_logit_bias_list');
+                const list = await fillLogitBiasList(page, ['one', 'two', 'three', 'four']);
+                const texts = () => list.locator('.openai_logit_bias_text').evaluateAll(nodes => nodes.map(node => node.value));
+                expect(await texts()).toEqual(['four', 'three', 'two', 'one']);
+
+                const drag = await dragRowByMouse(page, list.locator(':scope > *').first(), 2);
+                expect(drag.lifted, 'a row was lifted while the pointer moved').toBeGreaterThan(5);
+                expect(Math.max(...drag.vertical), `the lifted row's distance from the pointer, per step: ${drag.vertical.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
+                expect(Math.max(...drag.horizontal), `the lifted row's distance from the row's own column, per step: ${drag.horizontal.map(Math.round)}`).toBeLessThanOrEqual(DRAG_TOLERANCE);
+
+                const after = await texts();
+                expect(after.indexOf('four'), 'the dragged row moved down').toBeGreaterThan(0);
+                await expect.poll(async () => {
+                    const savedSettings = store.saved?.oai_settings;
+                    return savedSettings?.bias_presets?.[savedSettings.bias_preset_selected]?.map(entry => entry.text);
+                }, { timeout: 15000 }).toEqual([...after].reverse());
+            });
+        });
+    }
 });
