@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDirectRun } from './check-frontend-budgets.js';
+import { composeStylesheets } from './compose-stylesheets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(__dirname, '..');
@@ -284,9 +285,20 @@ export function run(args = process.argv.slice(2), repoRoot = defaultRepoRoot) {
         return 2;
     }
 
+    const publicRoot = path.join(repoRoot, 'public');
+
+    // The keys hash the composed sheets, so they are written first, and a sheet that cannot be composed stops the run.
+    const composed = composeStylesheets(publicRoot, { write: !check });
+    for (const problem of composed.problems) {
+        console.error(problem.message);
+    }
+    if (composed.problems.length > 0 && !check) {
+        return 1;
+    }
+
     let result;
     try {
-        result = stampCssCacheKeys(path.join(repoRoot, 'public'), { write: !check });
+        result = stampCssCacheKeys(publicRoot, { write: !check });
     } catch (error) {
         console.error(error.message);
         return 1;
@@ -300,15 +312,18 @@ export function run(args = process.argv.slice(2), repoRoot = defaultRepoRoot) {
         console.error(formatProblem(problem, repoRoot));
     }
 
+    if (composed.written.length > 0) {
+        console.log(`Composed ${composed.written.length} stylesheet(s) from their parts.`);
+    }
     if (!check) {
         console.log(`Stamped ${result.stamped} stylesheet reference(s) in ${result.files} file(s).`);
     } else if (outstanding.length > 0) {
         console.error(`${outstanding.length} stylesheet reference(s) need attention. Run \`npm run stamp:css\` to write the keys.`);
-    } else {
+    } else if (composed.problems.length === 0) {
         console.log('Stylesheet cache keys are current.');
     }
 
-    return outstanding.length > 0 ? 1 : 0;
+    return outstanding.length > 0 || composed.problems.length > 0 ? 1 : 0;
 }
 
 if (isDirectRun(process.argv[1], fileURLToPath(import.meta.url))) {
