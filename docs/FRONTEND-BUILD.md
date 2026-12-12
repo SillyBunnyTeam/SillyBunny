@@ -9,6 +9,7 @@ This document is for people who change the build, the asset server or the perfor
 - [How the Server Chooses](#how-the-server-chooses)
 - [Build](#build)
 - [Verify](#verify)
+- [Stylesheet Cache Keys](#stylesheet-cache-keys)
 - [Measure](#measure)
 - [Turn Off](#turn-off)
 
@@ -111,6 +112,17 @@ The server sets these cache headers:
 The `max-age` of hashed files follows `performance.frontendBuild.immutableMaxAge`. The server does not send a hashed file whose content differs from its name. It then serves `public/` and prints a warning.
 
 A browser without import map support gets the plain `public/` page: the page reloads once with `?sbRawFrontend=1`.
+
+---
+
+## Stylesheet Cache Keys
+
+The service worker caches the files under `public/css/`, `public/lib/`, `public/img/` and `public/webfonts/`. A link to a cached stylesheet carries a `?v=` key, so a changed sheet gets a new URL and the cache does not serve the old one. The key is the first 10 hex digits of the SHA-256 of the sheet's text.
+
+- After you change a stylesheet, run `npm run stamp:css`. It writes the key into every reference to the sheet, in HTML, CSS `@import` lines and JavaScript.
+- `npm run stamp:css -- --check` changes nothing and lists each stale, missing or unneeded key.
+- `tests/unit/stylesheet-cache-keys.test.js` fails when a key is stale.
+- Do not write or merge a key by hand. On a merge conflict in a keyed line, take one side, then run `npm run stamp:css`.
 
 ---
 

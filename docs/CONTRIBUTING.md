@@ -172,7 +172,7 @@ Run these checks on your machine before you open the PR. CI will run them after 
 
 1. Run `npm run lint` in the repository root. If you changed `tests/`, also run `npm run lint` inside `tests/`.
 2. Run the unit tests inside `tests/`. To run one file, use `npm run test:unit -- <file>`. Then run `npm run test:unit` for all files.
-3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root. If you changed `src/`, run `npm run check:server-types`.
+3. If you changed `public/`, run `npm run check:frontend-budgets` in the repository root. If you changed a stylesheet, run `npm run stamp:css` to update its `?v=` cache keys. If you changed `src/`, run `npm run check:server-types`.
 4. If you changed the backend, the startup or the structure, start the server with both `bun run start` and `npm run start:node`.
 5. If you changed the UI, run the affected end-to-end spec with `npm run test:e2e -- <spec>` inside `tests/`. Run the whole spec file, not only the tests whose titles you expect to change. The command starts its own test server. Check desktop and mobile widths, and take before and after screenshots.
 6. If you changed a bundled in-chat agent template, run `npm run agents:bump-template-versions`.
