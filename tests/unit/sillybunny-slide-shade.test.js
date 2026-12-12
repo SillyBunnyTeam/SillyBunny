@@ -3,7 +3,7 @@
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    openActionMenu: jest.fn(), closeActionMenu: jest.fn(), MOBILE_QUERY: '(max-width: 768px)', positionPopover: jest.fn(),
+    openActionMenu: jest.fn(), closeActionMenu: jest.fn(), positionPopover: jest.fn(),
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), openPicker: jest.fn() }));
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({

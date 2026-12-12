@@ -7,7 +7,7 @@ const openActionMenu = jest.fn();
 const closeActionMenu = jest.fn();
 const closePicker = jest.fn();
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    openActionMenu, closeActionMenu, MOBILE_QUERY: '(max-width: 768px)', positionPopover: jest.fn(),
+    openActionMenu, closeActionMenu, positionPopover: jest.fn(),
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker, openPicker: jest.fn() }));
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({

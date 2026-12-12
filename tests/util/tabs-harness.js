@@ -680,7 +680,6 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-home/greeting-art-boot.js': {},
         'scripts/sillybunny-color-picker.js': { initializeColorPickers: jest.fn() },
         'scripts/sillybunny-action-menu.js': {
-            MOBILE_QUERY: '(max-width: 767px)',
             openActionMenu: jest.fn(),
             openPopover: jest.fn(),
             closeActionMenu: jest.fn(),

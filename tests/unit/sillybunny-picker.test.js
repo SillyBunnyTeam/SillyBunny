@@ -42,7 +42,6 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () =
 }));
 
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(max-width: 768px)',
     positionPopover: mockPositionPopover,
 }));
 

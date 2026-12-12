@@ -406,16 +406,6 @@ export function setFolderExpanded(scope, folderId, expanded) {
     return true;
 }
 
-/** Normalizes the live settings value and persists only if it changed. */
-export function normalizeFolders() {
-    const previous = currentFolders();
-    const normalized = normalizeFoldersData(previous, createId);
-    if (isEquivalent(previous, normalized)) return false;
-    powerUser.sb_folders = normalized;
-    persistChange(null, 'normalize');
-    return true;
-}
-
 /** Removes a deleted character or group key from folder membership. */
 export function removeEntityKey(scope, key) {
     requireScope(scope);

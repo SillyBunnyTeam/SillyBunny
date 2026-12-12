@@ -258,7 +258,6 @@ async function makeRuntime({
                 getActionMenuTrigger: jest.fn(() => null),
                 positionPopover: jest.fn(),
                 getRevealScrollTop: jest.fn(() => 0),
-                MOBILE_QUERY: '(max-width: 767px)',
             },
             'scripts/sillybunny-editor/object-navigation.js': {
                 objectNavigation: { navigate: jest.fn(async () => ({ ok: true })), back: jest.fn(async () => {}) },
