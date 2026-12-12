@@ -8,6 +8,12 @@
 - **Why:** Each start-up module is one more request on every start, and the user waits for it before the first paint.
 - **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the six tab modules are not static imports), `tests/startup-module-graph.test.js` (the count of start-up modules does not grow)
 
+## The start-up budget
+
+- **Rule:** Do not raise `STARTUP_RESOURCE_LIMIT` or `MAX_EAGER_MODULES` to fit new code. Move start code into a module or stylesheet that start already loads, or load it on first use. Raise a limit only with a maintainer's approval.
+- **Why:** Every request at start slows each start for every user, a stylesheet as much as a module. A raised limit also hides the next addition.
+- **Guard:** partial: `tests/frontend-performance.e2e.js`, `tests/startup-module-graph.test.js`; nothing stops an edit of a limit.
+
 ## The bar does not import the mode
 
 - **Rule:** The mode publishes its unread count on the root element (`data-sb-conversation-unread`, `data-sb-conversation-unread-name`, event `sb:conversation-unread-changed`). The bar draws it. `sillybunny-tabs.js` imports `constants.js` and `state.js` of the mode only, never `notifications.js`.
