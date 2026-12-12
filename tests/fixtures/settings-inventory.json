@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "recorded": {"commit":"742e9f2aa","viewport":"1440x900","date":"2026-12-12"},
+  "recorded": {"commit":"14c8272c1","viewport":"1440x900","date":"2026-12-12"},
   "sections": {
     "extension:ChatCompletionTabs-drawer": {
       "root": "[data-sb-panel=\"extensions\"] .sb-subpage-detail[aria-hidden=\"false\"]",
@@ -13,10 +13,10 @@
       "root": "[data-sb-panel=\"extensions\"] .sb-subpage-detail[aria-hidden=\"false\"]",
       "controls": [
         {"identity":"label:button:back","identityKind":"label","kind":"button","name":"Back","where":"visible"},
-        {"identity":"#bpt-enable-sections","identityKind":"id","kind":"checkbox","name":"Enable collapsible prompt sections","where":"expander","keys":["extension_settings.BunnyPresetTools.enablePromptSections"],"selfSaves":true},
-        {"identity":"#bpt-enable-animated","identityKind":"id","kind":"checkbox","name":"Enable animated backgrounds","where":"expander","keys":["extension_settings.BunnyPresetTools.enableAnimatedBackgrounds"],"selfSaves":true},
-        {"identity":"#bpt-divider-patterns","identityKind":"id","kind":"text","name":"Extra divider regex patterns, comma-separated","where":"expander","lands":"none"},
-        {"identity":"#bpt-save-divider-patterns","identityKind":"id","kind":"button","name":"Save","where":"expander"}
+        {"identity":"#bpt-enable-sections","identityKind":"id","kind":"checkbox","name":"Enable collapsible prompt sections","where":"visible","keys":["extension_settings.BunnyPresetTools.enablePromptSections"],"selfSaves":true},
+        {"identity":"#bpt-enable-animated","identityKind":"id","kind":"checkbox","name":"Enable animated backgrounds","where":"visible","keys":["extension_settings.BunnyPresetTools.enableAnimatedBackgrounds"],"selfSaves":true},
+        {"identity":"#bpt-divider-patterns","identityKind":"id","kind":"text","name":"Extra divider regex patterns, comma-separated","where":"visible","lands":"none"},
+        {"identity":"#bpt-save-divider-patterns","identityKind":"id","kind":"button","name":"Save","where":"visible"}
       ]
     },
     "extension:caption_container": {
