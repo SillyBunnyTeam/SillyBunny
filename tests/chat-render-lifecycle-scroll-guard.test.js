@@ -83,6 +83,15 @@ describe('chat scroll guard: mobile layout probe', () => {
         expect(phone.guard.isMobileLayout()).toBe(true);
     });
 
+    test('a matchMedia that returns null falls back to the device check', () => {
+        installWindow({ matchMedia: () => null });
+        const desktop = createGuard({ mobile: false });
+        const phone = createGuard({ mobile: true });
+
+        expect(desktop.guard.isMobileLayout()).toBe(false);
+        expect(phone.guard.isMobileLayout()).toBe(true);
+    });
+
     test('the answer is always a boolean', () => {
         installWindow({ matchMedia: () => ({ matches: 1 }) });
         const { guard } = createGuard({ mobile: false });
