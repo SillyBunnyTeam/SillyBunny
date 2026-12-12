@@ -65,7 +65,8 @@ export async function runSettledFrames(callback, {
 }
 
 /**
- * Resolves on the next animation frame. Reads the global `requestAnimationFrame` at call time.
+ * Resolves on the next animation frame. It reads the global `requestAnimationFrame` at call time, so fake timers
+ * installed after import apply.
  * @returns {Promise<void>}
  */
 export function waitForNextFrame() {

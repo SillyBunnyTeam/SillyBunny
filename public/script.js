@@ -704,7 +704,7 @@ let isExportPopupOpen = false;
 // Saved here for performance reasons
 const messageTemplate = $('#message_template .mes');
 export const chatElement = $('#chat');
-// SillyBunny: the scroll guard answers the mobile-layout, near-bottom and render-batch questions of the chat code below. It takes accessors because `isMobile` comes from a module that imports this file.
+// SillyBunny: the scroll guard keeps the mobile-layout, near-bottom and render-batch rules of the chat scroll in one place. It reads the viewport, the device and `#chat` at each call, not at creation.
 const chatScroll = createChatScrollGuard({
     getChatElement: () => chatElement[0],
     isMobile: () => isMobile(),
@@ -2745,7 +2745,7 @@ function getMobileViewportScrollHandler() {
     };
 }
 
-// SillyBunny: the router for wheel events over the shell chrome lives in the lifecycle module. The chrome listeners in the init function below use it.
+// SillyBunny: wheel routing is SillyBunny behaviour, so this file keeps only the binding.
 const routeShellWheelToChat = createShellWheelRouter({
     getChatElement: () => chatElement[0],
     onRouted: () => clearChatLoadBottomLock(),
@@ -4991,6 +4991,7 @@ function applyMessageBlockUpdate(messageId, message, { rerenderMessage = true } 
  * @returns {Promise<void>} Resolves once the message block DOM has been repainted (including the deferred mobile flush).
  */
 export async function updateMessageBlock(messageId, message, { rerenderMessage = true } = {}) {
+    // SillyBunny: a mobile layout batches block updates to save repaints, unless a send is in progress.
     if (chatScroll.isMobileLayout() && !is_send_press) {
         await queueMobileMessageBlockUpdate(messageId, message, { rerenderMessage });
         return;
@@ -5709,6 +5710,7 @@ export function addOneMessage(mes, { type = undefined, insertAfter = null, scrol
         return chat.length - 1;
     })();
     const isTailAppend = !insertAfter && !insertBefore;
+    // SillyBunny: the near-bottom state before the append decides whether the new message pins the view.
     const tailAppendIsNearBottom = isTailAppend && scroll ? chatScroll.isNearBottom() : true;
     const shouldPinMobileBottom = isTailAppend && scroll && shouldPinMobileChatToBottom();
     const renderedWindowBeforeAdd = getRenderedChatMessageWindow();
@@ -7310,6 +7312,7 @@ class StreamingProcessor {
             iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
             androidEnabled: power_user.android_disable_stream_fade_in,
         });
+        // SillyBunny: only a mobile layout defers the stream pin to a throttled timer; other layouts scroll at each update.
         const shouldUseMobileStreamingPin = !isImpersonate && chatScroll.isMobileLayout();
         const shouldPinMobileBottom = shouldUseMobileStreamingPin && shouldPinMobileChatToBottom();
 
@@ -8465,6 +8468,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             renderedUserMessage = true;
         }
 
+        // SillyBunny: on a mobile layout, wait one frame so the browser lays out the new user message before generation continues.
         if (renderedUserMessage && chatScroll.isMobileLayout()) {
             await waitForNextFrame();
         }
@@ -14736,6 +14740,7 @@ export async function messageEdit(editMessageId) {
         $editTextArea.height(editTextArea.scrollHeight);
     }
 
+    // SillyBunny: on a mobile layout, opening the editor counts as the reader taking over the scroll.
     if (chatScroll.isMobileLayout()) {
         markMobileChatManualScroll();
     }
@@ -17654,6 +17659,7 @@ export async function swipe(event, direction, { source, repeated, message = chat
     function expandNewMessage(thisMesDiv) {
         //Only scroll if the view is not near the bottom.
         const is_animation_scroll = (chatElement.scrollTop() >= (chatElement.prop('scrollHeight') - chatElement.outerHeight()) - 10);
+        // SillyBunny: on a mobile layout, a swipe at the bottom must not let the scroll handler lock the view during the animation.
         if (is_animation_scroll && chatScroll.isMobileLayout()) {
             scrollLock = false;
             scrollLockImmunityUntil = Math.max(scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
@@ -18924,6 +18930,7 @@ jQuery(async function () {
     const chatScrollHandler = function () {
         refreshObservedChatMessageResizeViewportStates();
 
+        // SillyBunny: the load lock yields only when the view is clearly above the bottom.
         if (isChatLoadBottomLockActive() && !chatScroll.isNearBottom()) {
             // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
             if (chatElementScroll.scrollTop < chatLastBottomPinScrollTop) {
@@ -18947,6 +18954,7 @@ jQuery(async function () {
             return;
         }
 
+        // SillyBunny: autoscroll locks and resumes at the same near-bottom threshold as every other scroll decision.
         const scrollIsAtBottom = chatScroll.isNearBottom();
 
         // Resume autoscroll if the user scrolls to the bottom

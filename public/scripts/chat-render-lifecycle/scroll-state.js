@@ -113,9 +113,8 @@ const CHAT_SCROLL_BOTTOM_THRESHOLD_PX = 24;
 
 /**
  * Creates the chat scroll guard: the runtime that decides how the chat follows new text on mobile.
- * It lives in this file, not in a file of its own, because every new file of this folder is one more start-up request.
- * The caller passes accessors, not values. `script.js` creates the guard while the modules that import `script.js`
- * (`RossAscends-mods.js`, `power-user.js`) may still be evaluating, so a value read at creation time can be unset.
+ * The accessors are read at call time, not at creation, because the chat element and the device check can be unset
+ * when the guard is created.
  * @param {object} options Options.
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
  * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
@@ -154,7 +153,7 @@ export function createChatScrollGuard({ getChatElement, isMobile }) {
 
 const CHAT_SHELL_WHEEL_SURFACE_SELECTOR = '#sheld, #chat_wrapper, #form_sheld, #top-bar, #send_form';
 
-// Same one-line clamp as `utils.js`, which imports `script.js` and so cannot be imported here.
+// Local copy of the shared one-line clamp: importing the shared helper would create an import cycle.
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
 function isVerticallyScrollableElement(element) {
