@@ -99,7 +99,7 @@ describe('roleplay mode read order of persona note selections', () => {
         expect(none.personas.getPersonaActiveAppendixIds(AVATAR)).toEqual([]);
     });
 
-    test('an object-form selection is left as it is and is not saved', async () => {
+    test('an object-form selection is cleaned in memory and is not saved', async () => {
         const { personas, descriptor, mocks } = await importPair({ activeAppendices: { 'char.png': ['heist', 'heist', 'gone'] } });
 
         personas.getPersonaAppendixList(AVATAR);

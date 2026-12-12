@@ -29,15 +29,10 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
     event_types: { PERSONA_UPDATED: 'persona-updated' },
 }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
-// A double of the shared converter that keeps only what these tests rely on: a plain list becomes the default scope.
+// A double of the shared normaliser for object-form data; the conversion of a plain list is tested with the real one.
 await jest.unstable_mockModule('../public/scripts/personas.js', () => ({
     user_avatar: 'active.png',
-    normalizePersonaAppendixSelections: descriptor => {
-        if (Array.isArray(descriptor?.activeAppendices)) {
-            descriptor.activeAppendices = { __default__: [...descriptor.activeAppendices] };
-        }
-        return descriptor?.activeAppendices ?? {};
-    },
+    normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {},
 }));
 await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({ power_user: powerUser }));
 // The conversations of the test: the persona and the group decide which one a call means.
@@ -103,21 +98,6 @@ describe('Conversation persona appendix scoping', () => {
             personaId: 'target.png',
         })).toEqual(['note-b']);
         expect(targetDescriptor.activeAppendices['conv_target.png_char.png']).toEqual(['note-b']);
-    });
-
-    test('migrates the old array selection through the default scope', () => {
-        const targetDescriptor = descriptor(['note-b']);
-        powerUser.persona_descriptions['target.png'] = targetDescriptor;
-
-        expect(getActiveConversationPersonaAppendixIds('target.png', {
-            avatar: 'char.png',
-            groupId: '',
-            personaId: 'target.png',
-        })).toEqual(['note-b']);
-        expect(targetDescriptor.activeAppendices).toMatchObject({
-            __default__: ['note-b'],
-            'conv_target.png_char.png': ['note-b'],
-        });
     });
 
     test('a selection that exists for the conversation wins over the legacy keys', () => {
