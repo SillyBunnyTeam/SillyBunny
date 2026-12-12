@@ -83,27 +83,28 @@ async function hasGreetingMotion(page) {
 }
 
 /**
- * Starts a recording in the page of whether any animation targeted `selector` or something inside it. A transition lasts a few
- * hundred milliseconds, and the actions of a test (`check()`, a count assertion) can take as long, so a poll that begins after
- * the action may find the animation over. The recording looks on every frame instead.
+ * Starts a recording in the page of the most animations at one frame that targeted `selector` (an element it matches, or with
+ * `within`, one inside such an element). A transition lasts a few hundred milliseconds, and the actions of a test (`check()`, an
+ * assertion that retries) can take as long, so a count that begins after the action may find the animation over. The recording
+ * looks on every frame instead.
  */
-async function watchMotion(page, selector) {
-    await page.evaluate(selector => {
-        const watch = { seen: false };
+async function watchMotion(page, selector, { within = true } = {}) {
+    await page.evaluate(({ selector, within }) => {
+        const watch = { peak: 0 };
         window.__sbMotionWatch = watch;
         const look = () => {
-            const root = document.querySelector(selector);
-            watch.seen ||= Boolean(root) && document.getAnimations().some(animation => {
+            const count = document.getAnimations().filter(animation => {
                 const target = animation.effect?.target;
-                return target === root || (target instanceof Node && root.contains(target));
-            });
+                return target instanceof Element && (within ? target.closest(selector) !== null : target.matches(selector));
+            }).length;
+            watch.peak = Math.max(watch.peak, count);
             requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
-    }, selector);
+    }, { selector, within });
 }
 
-const sawMotion = page => page.evaluate(() => window.__sbMotionWatch.seen);
+const motionPeak = page => page.evaluate(() => window.__sbMotionWatch.peak);
 
 /** Animations inside the editor form; unrelated app motion (e.g. loading spinners) is ignored. */
 function countEditorAnimations(page) {
@@ -347,7 +348,7 @@ test('alternate greeting additions animate the greeting list', async ({ page }) 
     await watchMotion(page, '.alternate_greetings_list');
     await page.locator('#character_greetings_editor .sb-greetings-editor__add').click();
     await expect(list.locator('.sb-greeting-row')).toHaveCount(count + 1);
-    await expect.poll(() => sawMotion(page)).toBe(true);
+    await expect.poll(() => motionPeak(page)).toBeGreaterThan(0);
 });
 
 test('edit and preview transitions honor reduced motion', async ({ page }) => {
@@ -359,7 +360,7 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
     await watchMotion(page, '#descriptionWrapper');
     await preview.check();
-    await expect.poll(() => sawMotion(page)).toBe(true);
+    await expect.poll(() => motionPeak(page)).toBeGreaterThan(0);
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -421,12 +422,13 @@ async function countQuickEditRevealFades(page) {
     });
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
+    await watchMotion(page, '#form_create .sb-editor-section:not([data-sb-section="essentials"])', { within: false });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    return page.evaluate(() => document.getAnimations().filter(animation => {
-        const target = animation.effect?.target;
-        return target instanceof HTMLElement && target.matches('#form_create .sb-editor-section:not([data-sb-section="essentials"])');
-    }).length);
+    await page.evaluate(async () => {
+        for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+    });
+    return motionPeak(page);
 }
 
 test('leaving Quick Edit fades the revealed sections in', async ({ page }) => {
