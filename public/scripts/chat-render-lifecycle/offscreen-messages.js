@@ -253,3 +253,199 @@ export function createOffscreenMessageTracker({
         dispose,
     };
 }
+
+function isAbsoluteAvatarUrl(path) {
+    return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(String(path ?? ''));
+}
+
+function ensureAvatarPath(path) {
+    const normalizedPath = String(path ?? '').trim();
+    if (!normalizedPath || isAbsoluteAvatarUrl(normalizedPath)) {
+        return normalizedPath;
+    }
+
+    return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+}
+
+/**
+ * Copies the avatar of each chat message into CSS variables and `data-avatar*` attributes on the message, so the chat
+ * styles can draw the avatar from the message itself. A mutation observer on the chat container keeps new and changed
+ * avatars in step, and a `sb:chat-style-updated` event refreshes every message.
+ * @param {object} options Options.
+ * @param {typeof import('../../script.js').parseAvatarSource} options.parseAvatarSource Splits an avatar url into its kind, file and original url.
+ * @param {typeof import('../../script.js').getThumbnailUrl} options.getThumbnailUrl Builds the thumbnail url of an avatar or persona file.
+ * @param {() => Element|null} [options.getContainer] Returns the chat container. It can be missing while the page boots.
+ * @param {() => string} [options.getOrigin] Returns the origin that is cut from the front of an avatar url.
+ * @param {Document} [options.documentRef=globalThis.document] Document that holds the messages and gets the style event.
+ * @param {typeof MutationObserver} [options.MutationObserverImpl=globalThis.MutationObserver] MutationObserver constructor.
+ * @param {(callback: () => void, delay: number) => number|object} [options.setTimeoutRef=globalThis.setTimeout] Timer function.
+ * @param {(handle: number|object) => void} [options.clearTimeoutRef=globalThis.clearTimeout] Timer clear function.
+ * @param {number} [options.retryDelayMs=150] Wait before `start()` looks for a missing chat container again.
+ * @returns {{update: (root?: Element|Document) => void, start: () => void}}
+ */
+export function createMessageAvatarSync({
+    parseAvatarSource,
+    getThumbnailUrl,
+    getContainer = () => globalThis.document?.getElementById('chat'),
+    getOrigin = () => globalThis.location?.origin ?? '',
+    documentRef = globalThis.document,
+    MutationObserverImpl = globalThis.MutationObserver,
+    setTimeoutRef = globalThis.setTimeout,
+    clearTimeoutRef = globalThis.clearTimeout,
+    retryDelayMs = 150,
+}) {
+    const sourceCache = new WeakMap();
+    let observer = null;
+    let debounceTimer = 0;
+    let retryTimer = 0;
+
+    function stripAvatarOrigin(url) {
+        const normalizedUrl = String(url ?? '').trim();
+        if (!normalizedUrl) {
+            return '';
+        }
+
+        const origin = getOrigin();
+        return normalizedUrl.startsWith(origin)
+            ? normalizedUrl.slice(origin.length)
+            : normalizedUrl;
+    }
+
+    function getChatAvatarSources(rawSrc) {
+        const source = ensureAvatarPath(stripAvatarOrigin(rawSrc));
+        const avatarInfo = parseAvatarSource(source);
+        if (!avatarInfo) {
+            return { display: '', thumb: '', original: '' };
+        }
+
+        const { type, file, original } = avatarInfo;
+        const isThumbnail = Object.prototype.hasOwnProperty.call(avatarInfo, 'preset');
+        const thumb = type === 'avatar' || type === 'persona'
+            ? (isThumbnail ? source : getThumbnailUrl(type, file))
+            : ensureAvatarPath(file);
+
+        return {
+            display: source || thumb,
+            thumb: stripAvatarOrigin(thumb),
+            original: stripAvatarOrigin(ensureAvatarPath(original)),
+        };
+    }
+
+    function formatAvatarCssUrl(url) {
+        const normalizedUrl = stripAvatarOrigin(url);
+        return normalizedUrl ? `url(${JSON.stringify(normalizedUrl)})` : '';
+    }
+
+    /**
+     * Writes the avatar variables of one message, or of every message under a container.
+     * @param {Element|Document} [root] Message, container or document to update.
+     */
+    function update(root = documentRef) {
+        const messages = root instanceof HTMLElement && root.matches('.mes')
+            ? [root]
+            : Array.from(root.querySelectorAll?.('.mes') ?? []);
+
+        for (const message of messages) {
+            if (!(message instanceof HTMLElement)) {
+                continue;
+            }
+
+            const avatarImg = message.querySelector('.avatar img');
+            if (!(avatarImg instanceof HTMLImageElement)) {
+                continue;
+            }
+
+            const src = avatarImg.getAttribute('src') || avatarImg.getAttribute('data-src') || avatarImg.currentSrc;
+            const thumbnailSrc = avatarImg.getAttribute('data-thumbnail-src');
+            const originalSrc = avatarImg.getAttribute('data-original-src');
+            const cachedSources = sourceCache.get(message);
+            if (cachedSources?.src === src
+                && cachedSources.thumbnailSrc === thumbnailSrc
+                && cachedSources.originalSrc === originalSrc) {
+                continue;
+            }
+            sourceCache.set(message, { src, thumbnailSrc, originalSrc });
+
+            const srcSources = getChatAvatarSources(src);
+            const thumbnailSources = getChatAvatarSources(thumbnailSrc);
+            const originalSources = getChatAvatarSources(originalSrc);
+            const displayUrl = srcSources.display || thumbnailSources.display || originalSources.display;
+            const thumbUrl = thumbnailSources.display || srcSources.thumb || displayUrl;
+            const originalUrl = originalSources.display || srcSources.original || thumbnailSources.original || displayUrl;
+
+            if (!displayUrl && !thumbUrl && !originalUrl) {
+                continue;
+            }
+
+            message.dataset.avatarThumb = thumbUrl;
+            message.dataset.avatarOriginal = originalUrl;
+            message.dataset.avatar = displayUrl;
+            message.style.setProperty('--sb-message-avatar', formatAvatarCssUrl(displayUrl));
+            message.style.setProperty('--mes-avatar-thumb-url', formatAvatarCssUrl(thumbUrl));
+            message.style.setProperty('--mes-avatar-original-url', formatAvatarCssUrl(originalUrl));
+            message.style.setProperty('--mes-avatar-url', formatAvatarCssUrl(displayUrl));
+        }
+    }
+
+    function scheduleUpdate(delay = 80) {
+        clearTimeoutRef(debounceTimer);
+        debounceTimer = setTimeoutRef(() => {
+            debounceTimer = 0;
+            update();
+        }, delay);
+    }
+
+    function start() {
+        update();
+
+        if (observer !== null) {
+            return;
+        }
+
+        const chatContainer = getContainer();
+        if (!(chatContainer instanceof HTMLElement)) {
+            if (!retryTimer) {
+                retryTimer = setTimeoutRef(() => {
+                    retryTimer = 0;
+                    start();
+                }, retryDelayMs);
+            }
+            return;
+        }
+
+        clearTimeoutRef(retryTimer);
+        retryTimer = 0;
+
+        observer = new MutationObserverImpl(records => {
+            for (const record of records) {
+                if (record.type === 'attributes') {
+                    if (record.target instanceof Element && record.target.closest('.avatar')) {
+                        scheduleUpdate();
+                        return;
+                    }
+                    continue;
+                }
+                if (record.target === chatContainer) {
+                    scheduleUpdate();
+                    return;
+                }
+                for (const node of record.addedNodes) {
+                    if (node instanceof Element && (node.classList.contains('mes') || node.classList.contains('avatar') || node.closest('.avatar') || node.querySelector?.('.avatar'))) {
+                        scheduleUpdate();
+                        return;
+                    }
+                }
+            }
+        });
+        observer.observe(chatContainer, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['src', 'data-src', 'data-thumbnail-src', 'data-original-src'],
+        });
+
+        documentRef.addEventListener('sb:chat-style-updated', () => scheduleUpdate(0));
+    }
+
+    return { update, start };
+}

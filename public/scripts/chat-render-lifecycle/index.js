@@ -58,6 +58,7 @@ import {
     MOBILE_VIEWPORT_SETTLE_DELAY_MS,
 } from './mobile-viewport.js';
 import {
+    createMessageAvatarSync,
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
     OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
@@ -79,6 +80,7 @@ export {
     createMessageUpdateQueue,
     createDelegatedResizeObserver,
     createFrameWriteScheduler,
+    createMessageAvatarSync,
     createMobileViewportObserver,
     createOffscreenMessageTracker,
     createShellWheelRouter,

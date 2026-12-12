@@ -1,5 +1,6 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
+import { createMessageAvatarSync } from './chat-render-lifecycle/index.js';
 import { createDeferredModule, createLazyController, createLoadGate } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
@@ -1660,12 +1661,6 @@ const sbState = {
         renderedTopbarOffset: { x: 0, y: 0 },
         chatbarToggleButton: null,
     },
-    chatAvatars: {
-        observer: null,
-        debounceTimer: 0,
-        retryTimer: 0,
-        sourceCache: new WeakMap(),
-    },
     bottomChatBar: {
         chatSelect: null,
         personaBubble: null,
@@ -3058,162 +3053,19 @@ function setMessageStyle(styleId) {
     updateThemePickerUi();
 }
 
-function stripAvatarOrigin(url) {
-    const normalizedUrl = String(url ?? '').trim();
-    if (!normalizedUrl) {
-        return '';
-    }
-
-    return normalizedUrl.startsWith(window.location.origin)
-        ? normalizedUrl.slice(window.location.origin.length)
-        : normalizedUrl;
-}
-
-function isAbsoluteAvatarUrl(path) {
-    return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(String(path ?? ''));
-}
-
-function ensureAvatarPath(path) {
-    const normalizedPath = String(path ?? '').trim();
-    if (!normalizedPath || isAbsoluteAvatarUrl(normalizedPath)) {
-        return normalizedPath;
-    }
-
-    return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-}
-
-function getChatAvatarSources(rawSrc) {
-    const source = ensureAvatarPath(stripAvatarOrigin(rawSrc));
-    const avatarInfo = parseAvatarSource(source);
-    if (!avatarInfo) {
-        return { display: '', thumb: '', original: '' };
-    }
-
-    const { type, file, original } = avatarInfo;
-    const isThumbnail = Object.prototype.hasOwnProperty.call(avatarInfo, 'preset');
-    const thumb = type === 'avatar' || type === 'persona'
-        ? (isThumbnail ? source : getThumbnailUrl(type, file))
-        : ensureAvatarPath(file);
-
-    return {
-        display: source || thumb,
-        thumb: stripAvatarOrigin(thumb),
-        original: stripAvatarOrigin(ensureAvatarPath(original)),
-    };
-}
-
-function formatAvatarCssUrl(url) {
-    const normalizedUrl = stripAvatarOrigin(url);
-    return normalizedUrl ? `url(${JSON.stringify(normalizedUrl)})` : '';
-}
-
-function updateChatAvatarVariables(root = document) {
-    const messages = root instanceof HTMLElement && root.matches('.mes')
-        ? [root]
-        : Array.from(root.querySelectorAll?.('.mes') ?? []);
-
-    for (const message of messages) {
-        if (!(message instanceof HTMLElement)) {
-            continue;
-        }
-
-        const avatarImg = message.querySelector('.avatar img');
-        if (!(avatarImg instanceof HTMLImageElement)) {
-            continue;
-        }
-
-        const src = avatarImg.getAttribute('src') || avatarImg.getAttribute('data-src') || avatarImg.currentSrc;
-        const thumbnailSrc = avatarImg.getAttribute('data-thumbnail-src');
-        const originalSrc = avatarImg.getAttribute('data-original-src');
-        const cachedSources = sbState.chatAvatars.sourceCache.get(message);
-        if (cachedSources?.src === src
-            && cachedSources.thumbnailSrc === thumbnailSrc
-            && cachedSources.originalSrc === originalSrc) {
-            continue;
-        }
-        sbState.chatAvatars.sourceCache.set(message, { src, thumbnailSrc, originalSrc });
-
-        const srcSources = getChatAvatarSources(src);
-        const thumbnailSources = getChatAvatarSources(thumbnailSrc);
-        const originalSources = getChatAvatarSources(originalSrc);
-        const displayUrl = srcSources.display || thumbnailSources.display || originalSources.display;
-        const thumbUrl = thumbnailSources.display || srcSources.thumb || displayUrl;
-        const originalUrl = originalSources.display || srcSources.original || thumbnailSources.original || displayUrl;
-
-        if (!displayUrl && !thumbUrl && !originalUrl) {
-            continue;
-        }
-
-        message.dataset.avatarThumb = thumbUrl;
-        message.dataset.avatarOriginal = originalUrl;
-        message.dataset.avatar = displayUrl;
-        message.style.setProperty('--sb-message-avatar', formatAvatarCssUrl(displayUrl));
-        message.style.setProperty('--mes-avatar-thumb-url', formatAvatarCssUrl(thumbUrl));
-        message.style.setProperty('--mes-avatar-original-url', formatAvatarCssUrl(originalUrl));
-        message.style.setProperty('--mes-avatar-url', formatAvatarCssUrl(displayUrl));
-    }
-}
-
-function scheduleChatAvatarVariableUpdate(delay = 80) {
-    window.clearTimeout(sbState.chatAvatars.debounceTimer);
-    sbState.chatAvatars.debounceTimer = window.setTimeout(() => {
-        sbState.chatAvatars.debounceTimer = 0;
-        updateChatAvatarVariables();
-    }, delay);
-}
+let messageAvatarSync = null;
 
 function initChatAvatarVariables() {
-    window.updateSillyBunnyChatAvatars = updateChatAvatarVariables;
-    updateChatAvatarVariables();
-
-    if (sbState.chatAvatars.observer instanceof MutationObserver) {
-        return;
-    }
-
-    const chatContainer = document.getElementById('chat');
-    if (!(chatContainer instanceof HTMLElement)) {
-        if (!sbState.chatAvatars.retryTimer) {
-            sbState.chatAvatars.retryTimer = window.setTimeout(() => {
-                sbState.chatAvatars.retryTimer = 0;
-                initChatAvatarVariables();
-            }, SB_INIT_RETRY_DELAY_MS);
-        }
-        return;
-    }
-
-    window.clearTimeout(sbState.chatAvatars.retryTimer);
-    sbState.chatAvatars.retryTimer = 0;
-
-    const observer = new MutationObserver(records => {
-        for (const record of records) {
-            if (record.type === 'attributes') {
-                if (record.target instanceof Element && record.target.closest('.avatar')) {
-                    scheduleChatAvatarVariableUpdate();
-                    return;
-                }
-                continue;
-            }
-            if (record.target === chatContainer) {
-                scheduleChatAvatarVariableUpdate();
-                return;
-            }
-            for (const node of record.addedNodes) {
-                if (node instanceof Element && (node.classList.contains('mes') || node.classList.contains('avatar') || node.closest('.avatar') || node.querySelector?.('.avatar'))) {
-                    scheduleChatAvatarVariableUpdate();
-                    return;
-                }
-            }
-        }
+    messageAvatarSync ??= createMessageAvatarSync({
+        parseAvatarSource: source => parseAvatarSource(source),
+        getThumbnailUrl: (type, file) => getThumbnailUrl(type, file),
+        getOrigin: () => window.location.origin,
+        setTimeoutRef: (callback, delay) => window.setTimeout(callback, delay),
+        clearTimeoutRef: handle => window.clearTimeout(handle),
+        retryDelayMs: SB_INIT_RETRY_DELAY_MS,
     });
-    observer.observe(chatContainer, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['src', 'data-src', 'data-thumbnail-src', 'data-original-src'],
-    });
-
-    sbState.chatAvatars.observer = observer;
-    document.addEventListener('sb:chat-style-updated', () => scheduleChatAvatarVariableUpdate(0));
+    window.updateSillyBunnyChatAvatars = messageAvatarSync.update;
+    messageAvatarSync.start();
 }
 
 function applyShellTheme() {
