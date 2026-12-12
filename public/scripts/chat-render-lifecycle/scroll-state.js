@@ -496,6 +496,38 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         return state.scrollLock;
     }
 
+    /**
+     * Takes the follow decision of a streamed chunk. Call it when the chunk starts, before its awaits. It records
+     * whether the view was following at that moment and returns the function that scrolls once the chunk is rendered.
+     * The recorded state decides the scroll hint, and the state at the end decides whether the throttled pin applies.
+     * @param {object} options Options.
+     * @param {boolean} options.isImpersonate Whether the stream fills the send box, which never scrolls the chat on a phone layout.
+     * @param {boolean} [options.isFinal] Whether this is the last chunk. It is undefined on the others.
+     * @param {boolean} options.reducesWork Whether the platform reduces streaming DOM work.
+     * @returns {() => void} Scrolls the chat for the chunk.
+     */
+    function streamProgress({ isImpersonate, isFinal, reducesWork }) {
+        const usesMobilePin = !isImpersonate && isMobileLayout();
+        const wasFollowing = usesMobilePin && shouldPinMobileChatToBottom();
+
+        return function followChunk() {
+            // Instant intermediate pins visibly jump on a reduced-work platform, so the final chunk settles once.
+            if (!isFinal && reducesWork && usesMobilePin) {
+                return;
+            }
+
+            if (wasFollowing && shouldPinMobileChatToBottom()) {
+                scheduleMobileStreamingBottomPin({ isFinal });
+            } else if (!state.scrollLock && (!usesMobilePin || !isMobileChatManualScrollSuppressionActive())) {
+                // An intermediate chunk has no isFinal, so its hint is undefined and scrollChatToBottom reads it as true.
+                scrollChatToBottom({
+                    waitForFrame: true,
+                    isNearBottom: usesMobilePin ? wasFollowing || (isFinal && reducesWork) : true,
+                });
+            }
+        };
+    }
+
     function messageGrowing() {
         if (isMobileLayout()) {
             state.scrollLock = false;
@@ -526,6 +558,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         messageGrowing,
         streamStarted,
         isViewLocked,
+        streamProgress,
         recordBottomPin,
         attach,
         chatCleared: resetMobileChatViewportLifecycle,

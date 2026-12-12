@@ -1112,6 +1112,201 @@ describe('chat scroll guard: instances', () => {
     });
 });
 
+describe('chat scroll guard: the follow decision of a stream chunk', () => {
+    const chunk = (guard, options = {}) => guard.streamProgress({ isImpersonate: false, reducesWork: false, ...options });
+
+    test('a chunk that starts at the bottom of a phone layout pins through the throttled stream pin and requests no plain scroll', () => {
+        const { guard, bottomWrites, framedRequests } = createHarness();
+
+        chunk(guard)();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(1);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('a chunk whose own growth pushes the view more than 24 px away after the pin window falls back to the plain scroll with the hint true', () => {
+        const { guard, bottomWrites, framedRequests, moveView } = createHarness();
+        const followChunk = chunk(guard);
+        moveView(25);
+
+        followChunk();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([{ at: START_TIME, options: { waitForFrame: true, isNearBottom: true } }]);
+    });
+
+    test('a view that is 24 px away at the end still follows through the stream pin', () => {
+        const { guard, bottomWrites, framedRequests, moveView } = createHarness();
+        const followChunk = chunk(guard);
+        moveView(24);
+
+        followChunk();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(1);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('the pin window keeps the stream pin when the chunk has pushed the view away', () => {
+        const { guard, bottomWrites, framedRequests, moveView } = createHarness();
+        guard.regenerateStarted();
+        const followChunk = chunk(guard);
+        moveView(400);
+        advance(BOTTOM_PIN_MS - FRAME_MS * 2);
+
+        followChunk();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(1);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('a chunk that starts away from the bottom uses the plain scroll even when the view reaches the bottom before it ends', () => {
+        const { guard, bottomWrites, framedRequests, moveView } = createHarness({ distanceFromBottom: 400 });
+        const followChunk = chunk(guard);
+        moveView(0);
+
+        followChunk();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toHaveLength(1);
+    });
+
+    test('the hint of a plain scroll is undefined on an intermediate chunk, so the scroll reads it as true', () => {
+        const { guard, framedRequests } = createHarness({ distanceFromBottom: 400 });
+
+        chunk(guard)();
+
+        expect(framedRequests).toHaveLength(1);
+        expect(framedRequests[0].options.isNearBottom).toBeUndefined();
+    });
+
+    test.each([
+        { isFinal: true, reducesWork: false, following: false, hint: false },
+        { isFinal: true, reducesWork: true, following: false, hint: true },
+        { isFinal: true, reducesWork: false, following: true, hint: true },
+    ])('the final chunk on a phone layout passes the hint $hint (reduced work $reducesWork, following at the start $following)', ({ isFinal, reducesWork, following, hint }) => {
+        const { guard, framedRequests, moveView } = createHarness({ distanceFromBottom: following ? 0 : 400 });
+        const followChunk = chunk(guard, { isFinal, reducesWork });
+        moveView(400);
+
+        followChunk();
+
+        expect(framedRequests).toHaveLength(1);
+        expect(framedRequests[0].options.isNearBottom).toBe(hint);
+    });
+
+    test('the stream pin of a view that follows ignores the scroll lock', () => {
+        const { guard, bottomWrites, framedRequests, lockView, moveView } = createHarness();
+        guard.regenerateStarted();
+        moveView(400);
+        expect(lockView()).toBe(true);
+
+        chunk(guard)();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(1);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('a view that does not follow and is locked gets no plain scroll on a phone layout', () => {
+        const { guard, bottomWrites, framedRequests, lockView } = createHarness({ distanceFromBottom: 400, moveOnWrite: false });
+        expect(lockView()).toBe(true);
+
+        chunk(guard)();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('a manual scroll window stops the plain scroll of a chunk on a phone layout', () => {
+        const { guard, bottomWrites, framedRequests, touch } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
+
+        chunk(guard)();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([]);
+    });
+
+    test('an impersonation stream at the bottom of a phone layout scrolls the plain way and does not use the stream pin', () => {
+        const { guard, bottomWrites, framedRequests } = createHarness();
+
+        chunk(guard, { isImpersonate: true })();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([{ at: START_TIME, options: { waitForFrame: true, isNearBottom: true } }]);
+    });
+
+    test('the final chunk pins at the next frame, where an intermediate chunk inside 750 ms of the last pin waits', () => {
+        const { guard, bottomWrites } = createHarness();
+        chunk(guard)();
+        advance(FRAME_MS);
+        expect(bottomWrites).toHaveLength(1);
+
+        advance(100);
+        chunk(guard)();
+        advance(FRAME_MS);
+        expect(bottomWrites).toHaveLength(1);
+
+        chunk(guard, { isFinal: true })();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(2);
+    });
+
+    test('an impersonation stream scrolls the plain way with the hint true, also inside a manual scroll window', () => {
+        const { guard, bottomWrites, framedRequests, touch } = createHarness();
+        touch.start();
+
+        chunk(guard, { isImpersonate: true })();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([{ at: START_TIME, options: { waitForFrame: true, isNearBottom: true } }]);
+    });
+
+    test('on a platform that reduces streaming work, an intermediate chunk on a phone layout scrolls nothing and the final chunk follows', () => {
+        const { guard, bottomWrites, framedRequests } = createHarness();
+
+        chunk(guard, { reducesWork: true })();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([]);
+
+        chunk(guard, { reducesWork: true, isFinal: true })();
+        advance(FRAME_MS);
+
+        expect(bottomWrites).toHaveLength(1);
+    });
+
+    test('on a desktop layout, a chunk scrolls the plain way with the hint true, also when the platform reduces streaming work', () => {
+        const { guard, bottomWrites, framedRequests } = createHarness({ mobile: false, distanceFromBottom: 400 });
+
+        chunk(guard, { reducesWork: true })();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
+        expect(framedRequests).toEqual([{ at: START_TIME, options: { waitForFrame: true, isNearBottom: true } }]);
+    });
+
+    test('on a desktop layout, a locked view is not scrolled', () => {
+        const { guard, framedRequests, lockView } = createHarness({ mobile: false, distanceFromBottom: 400, moveOnWrite: false });
+        expect(lockView()).toBe(true);
+
+        chunk(guard)();
+
+        expect(framedRequests).toEqual([]);
+    });
+});
+
 describe('chat scroll guard: stream start', () => {
     test('a stream start clears the scroll lock and grants 500 ms of immunity against a new lock', () => {
         const { guard, lockView, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });

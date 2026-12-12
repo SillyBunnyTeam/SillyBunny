@@ -6960,9 +6960,8 @@ class StreamingProcessor {
             iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
             androidEnabled: power_user.android_disable_stream_fade_in,
         });
-        // SillyBunny: only a mobile layout defers the stream pin to a throttled timer; other layouts scroll at each update.
-        const shouldUseMobileStreamingPin = !isImpersonate && chatScroll.isMobileLayout();
-        const shouldPinMobileBottom = shouldUseMobileStreamingPin && chatScroll.shouldFollowOnMobile();
+        // SillyBunny: the scroll guard records whether the view follows now, and scrolls for this chunk once it is rendered.
+        const followChunk = chatScroll.streamProgress({ isImpersonate, isFinal, reducesWork: shouldReduceStreamingWork });
 
         if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
             for (let i = 0; i < this.swipes.length; i++) {
@@ -7130,20 +7129,7 @@ class StreamingProcessor {
             }
         }
 
-        // SillyBunny: instant intermediate pins visibly jump on reduced-work mobile platforms; settle once when streaming finishes.
-        if (shouldReduceIntermediateStreamingWork && shouldUseMobileStreamingPin) {
-            return;
-        }
-
-        // SillyBunny: the reader's scroll lock stops the follow unless the mobile stream pin applies.
-        if (shouldPinMobileBottom && chatScroll.shouldFollowOnMobile()) {
-            chatScroll.streamTick({ isFinal });
-        } else if (!chatScroll.isViewLocked() && (!shouldUseMobileStreamingPin || !chatScroll.isManualScrollActive())) {
-            scrollChatToBottom({
-                waitForFrame: true,
-                isNearBottom: shouldUseMobileStreamingPin ? shouldPinMobileBottom || (isFinal && shouldReduceStreamingWork) : true,
-            });
-        }
+        followChunk();
     }
 
     /**
