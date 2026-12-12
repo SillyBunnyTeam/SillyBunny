@@ -34,9 +34,9 @@
 
 ## Touch devices and text focus
 
-- **Rule:** On a touch device, use `public/scripts/sillybunny-editor/touch-focus.js` (`focusAutoTarget`, `showModalWithoutTextAutoFocus`, `blurActiveTextEntry`) instead of `.focus()` or `[autofocus]`. A tap that asks to type calls `focusForTyping()`, and a prompt of one field `focusOnlyTextEntry()`, in the opening call and never in `requestAnimationFrame`.
-- **Why:** Programmatic focus opens the soft keyboard on touch, and iOS opens it only for a `focus()` in the task of the tap. A physical key unlocks auto-focus.
-- **Guard:** partial: `tests/mobile-intent-focus.e2e.js` (a one-field popover takes the focus in the tap's task), `tests/mobile-touch-autofocus.e2e.js`. No test reproduces the iOS keyboard.
+- **Rule:** On a touch device, use `public/scripts/sillybunny-editor/touch-focus.js` instead of `.focus()` or `[autofocus]`: `focusAutoTarget()` for automatic focus, `focusForTyping()` for a tap that asks to type, and `focusOnlyTextEntry()` for a one-field prompt, in the opening call and never in `requestAnimationFrame`. Use `isCoarseTouchDevice()` for other touch features.
+- **Why:** Programmatic focus opens the soft keyboard on touch, and iOS opens it only for a `focus()` in the task of the tap.
+- **Guard:** partial: `tests/mobile-intent-focus.e2e.js`, `tests/mobile-touch-autofocus.e2e.js` and `tests/unit/sillybunny-touch-focus.test.js`. A floating or split iPad keyboard is not detected, and no test reproduces the iOS keyboard.
 
 ## Haptic feedback
 
