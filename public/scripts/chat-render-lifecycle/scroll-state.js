@@ -412,7 +412,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     function attach() {
-        const chatElementScroll = document.getElementById('chat');
+        const chatElementScroll = getChatElement();
         const routeShellWheelToChat = createShellWheelRouter({ getChatElement, onRouted: clearChatLoadBottomLock });
         // Touch and wheel input end the load lock, so the settle pins stop fighting the reader.
         const markMobileChatTouchScrollStart = () => {

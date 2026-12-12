@@ -749,7 +749,6 @@ export let streamingProcessor = null;
 let crop_data = undefined;
 let is_delete_mode = false;
 let fav_ch_checked = false;
-// SillyBunny: the scroll guard holds the scroll flags, upstream's scrollLock among them, so one owner decides them.
 
 export let abortStatusCheck = new AbortController();
 export let charDragDropHandler = null;
