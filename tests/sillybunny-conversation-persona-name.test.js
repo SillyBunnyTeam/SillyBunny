@@ -18,7 +18,7 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
     event_types: { PERSONA_UPDATED: 'persona-updated' },
 }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
-await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'active.png' }));
+await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'active.png', normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {} }));
 await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({
     power_user: {
         personas: {

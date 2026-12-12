@@ -68,3 +68,37 @@ test('the persona menu stays shown, in place, while a persona event renders it a
         expect(frame).toMatchObject({ present: true, visibility: 'visible', ...placed });
     }
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test.describe(`persona picker first open at ${viewport.width}px`, () => {
+        test.use({ viewport });
+
+        test('a second tap on the persona bubble while the picker module loads is dropped, and the picker opens once', async ({ page }) => {
+            await openQuietChatForSmoke(page);
+            const picker = page.locator('#sb-persona-picker');
+            const requests = [];
+            page.on('request', request => { if (/\/sillybunny-tabs\/persona-picker\.js/.test(request.url())) requests.push(request.url()); });
+            await page.route(/\/sillybunny-tabs\/persona-picker\.js/, async route => {
+                await new Promise(resolve => setTimeout(resolve, 600));
+                await route.continue();
+            });
+            const loadedBeforeTap = await page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\/sillybunny-tabs\/persona-picker\.js/.test(entry.name)).length);
+            expect(loadedBeforeTap).toBe(0);
+
+            const bubble = page.locator('#sb-persona-bubble');
+            await bubble.dispatchEvent('click');
+            await bubble.dispatchEvent('click');
+            // A second tap that toggled the picker would close it again as soon as the module had loaded.
+            // The route holds the module back for 600 ms, so the first check waits longer than the default.
+            await expect(picker).toBeVisible({ timeout: 15_000 });
+            await expect(picker).toHaveCount(1);
+            expect(requests).toHaveLength(1);
+
+            await bubble.click();
+            await expect(picker).toHaveCount(0);
+            await bubble.click();
+            await expect(picker).toBeVisible();
+            expect(requests).toHaveLength(1);
+        });
+    });
+}

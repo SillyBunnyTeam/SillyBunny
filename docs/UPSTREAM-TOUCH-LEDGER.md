@@ -1883,15 +1883,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js`; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
+| File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js` [`getPersonaAppendixScopeKey()`; `normalizePersonaAppendices()`; `normalizePersonaAppendixSelections()`; the read order in `getActivePersonaAppendixIds()`; `composePersonaDescription()`; `setActivePersonaAppendixIds()`; `activeAppendices: {}` in the descriptor creators; the getters `getPersonaActiveAppendixIds()` and `getPersonaAppendixList()`]; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
 | Area | Settings, persona state, presets, and prompt context. |
 | Divergence reason | SillyBunny adds shell settings, scoped persona behaviour, preset synchronisation, and character and group Author's Notes, and keeps upstream persisted formats. |
-| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
-| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. |
-| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
-| Validation | Focused unit tests; `node --check` on each file; `npm run lint`. |
-| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. |
-| Last reviewed | 2026-11-14, UI polish sweep (task 4.14, persona title in persona search). |
+| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-tabs/persona-picker.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
+| Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. `personas.js` exports `getPersonaActiveAppendixIds()`, `getPersonaAppendixList()` and `normalizePersonaAppendixSelections()` under `SillyBunny:` markers; the last keeps a plain-list selection as the `__default__` scope and saves it, and Conversation Mode calls it too. |
+| Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/persona-management-ui.test.js` (bubble and picker notes); `tests/unit/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `persona-management-ui.e2e.js` and `persona-picker-dismiss.e2e.js` (Chromium). |
+| Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. Un-export `normalizePersonaAppendixSelections()` and restore the copy in `sillybunny-conversation/personas.js` that migrates a plain list. |
+| Last reviewed | 2026-12-12, fix/persona-note-selection-migration (selection normaliser). |
 | Owner | Settings and conversation integrator. |
 
 ### Content/default management and server initialization
@@ -3101,12 +3101,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [delayed chat autofocus in `getChat()` and `getTemporaryChat()`]; `public/scripts/extensions/tts/index.js` [`addAudioControl()`: `#tts_media_control` class and closed `div`]; `public/index.html` [cache keys only] |
 | Area | Focus after a chat loads while a menu or picker is open; the TTS row of the wand menu. |
 | Divergence reason | After a chat loads, upstream's delayed autofocus moves focus to the message box, so an open menu, picker or greeting viewer stops answering Escape and the arrow keys. The TTS wand row starts with the play icon, so it never shows an empty icon slot. |
-| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); the persona picker's Escape handling; the `#tts_media_control` markup. |
+| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); `public/scripts/sillybunny-tabs/persona-picker.js` (Escape handling of the persona picker); the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker` or `.sbGreetingArt` (so closing the greeting picture viewer with Escape keeps focus on its opener). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/persona-picker-dismiss.e2e.js`; `tests/unit/sillybunny-action-menu.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/greeting-art.e2e.js` (delayed autofocus); `tests/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-11-17: root and `tests/` lint, full unit run, budgets, contracts and design rules, `frontend-performance.e2e.js`, related e2e specs, menu family audit. |
+| Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
-| Last reviewed | 2026-11-18, UI polish sweep (task 11.1b). |
+| Last reviewed | 2026-12-12, refactor/tabs-cookies-and-persona-picker (lazy persona picker). |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays

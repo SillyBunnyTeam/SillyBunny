@@ -51,7 +51,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
 | `src/file-stamp.js`, `src/chat-file-lock.js`, `src/chat-backup-store.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/conversation-store.js`, `src/endpoints/chats.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
 | `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
-| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
+| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/personas.js`, `public/scripts/sillybunny-conversation/personas.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
 | `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
 | `src/endpoints/backends/**`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-request-errors.js`, `src/util.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js` | [Provider connections and requests](lessons/provider-connections.md) |
 | `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
@@ -106,7 +106,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
-- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (7): migration markers, retired keys, boot-time state, saved arrays, lorebook card records
+- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (8): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
@@ -115,7 +115,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (11): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (16): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests

@@ -154,3 +154,129 @@ describe('legacy persona layout retirement', () => {
         expect(usePersona).toHaveBeenCalledWith('bob.png');
     });
 });
+
+describe('persona Scenario Notes in the bubble and the picker', () => {
+    const notes = [
+        { id: 'heist', name: 'Heist', description: 'Planning a job.' },
+        { id: 'night', name: 'Night Shift', description: 'After hours.' },
+    ];
+
+    function personaOptions(overrides) {
+        return {
+            power_user: {
+                personas: { 'alice.png': 'Alice' },
+                persona_descriptions: { 'alice.png': { title: 'Hero' } },
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': overrides },
+        };
+    }
+
+    test('the bubble title lists the notes that personas.js reports as active for the open scope', async () => {
+        let activeIds = ['night'];
+        const getPersonaActiveAppendixIds = jest.fn(() => activeIds);
+        loaded = await importTabsModule(personaOptions({
+            getPersonaAppendixList: jest.fn(() => notes),
+            getPersonaActiveAppendixIds,
+        }));
+        await loaded.flush();
+
+        const bubble = document.getElementById('sb-persona-bubble');
+        expect(bubble.getAttribute('title')).toBe('Persona: Alice + Night Shift');
+        expect(getPersonaActiveAppendixIds).toHaveBeenCalledWith('alice.png');
+
+        // The open group or character changed, so personas.js reports another selection for the same persona.
+        activeIds = ['heist', 'night'];
+        await loaded.eventSource.emit(loaded.event_types.PERSONA_UPDATED, 'alice.png');
+        await loaded.flush();
+        expect(bubble.getAttribute('title')).toBe('Persona: Alice + Heist + Night Shift');
+
+        activeIds = [];
+        await loaded.eventSource.emit(loaded.event_types.PERSONA_UPDATED, 'alice.png');
+        await loaded.flush();
+        expect(bubble.getAttribute('title')).toBe('Persona: Alice');
+    });
+
+    test('ticking a note in the picker stores it through personas.js and updates the bubble', async () => {
+        let activeIds = [];
+        const setPersonaAppendicesActive = jest.fn(async (avatarId, ids) => {
+            activeIds = ids;
+            await loaded.eventSource.emit(loaded.event_types.PERSONA_UPDATED, avatarId);
+        });
+        loaded = await importTabsModule(personaOptions({
+            getPersonaAppendixList: jest.fn(() => notes),
+            getPersonaActiveAppendixIds: jest.fn(() => activeIds),
+            setPersonaAppendicesActive,
+        }));
+
+        document.getElementById('sb-persona-bubble').click();
+        // The first tap loads the picker module, which takes more than a few timer ticks.
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+
+        const checkboxes = [...document.querySelectorAll('#sb-persona-picker .sb-persona-picker-appendix-toggle input')];
+        expect(checkboxes.map(checkbox => checkbox.value)).toEqual(['heist', 'night']);
+        checkboxes[1].checked = true;
+        checkboxes[1].dispatchEvent(new Event('change', { bubbles: true }));
+        await loaded.flush();
+
+        expect(setPersonaAppendicesActive).toHaveBeenCalledWith('alice.png', ['night']);
+        expect(document.getElementById('sb-persona-bubble').getAttribute('title')).toBe('Persona: Alice + Night Shift');
+        const chips = [...document.querySelectorAll('#sb-persona-picker .sb-persona-appendix-chip')].map(chip => chip.textContent);
+        expect(chips).toEqual(['+ Night Shift']);
+    });
+    test('the picker shows the notes that another persona selected as a plain list, and leaves its descriptor as it is', async () => {
+        const descriptions = {
+            'alice.png': { title: 'Hero' },
+            'carol.png': { title: 'Third', appendices: [{ id: 'legacy', name: 'Legacy Note', description: 'Old.' }], activeAppendices: ['legacy'] },
+        };
+        const before = structuredClone(descriptions);
+        loaded = await importTabsModule({
+            power_user: {
+                personas: { 'alice.png': 'Alice', 'carol.png': 'Carol' },
+                persona_descriptions: descriptions,
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': { getPersonaAppendixList: jest.fn(() => []), getPersonaActiveAppendixIds: jest.fn(() => []) } },
+        });
+
+        document.getElementById('sb-persona-bubble').click();
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+
+        const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
+        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Legacy Note']);
+        expect(descriptions).toEqual(before);
+    });
+    test('listing the personas in the picker leaves the descriptors of the other personas as they are', async () => {
+        const descriptions = {
+            'alice.png': { title: 'Hero' },
+            // A note without an id, and no `appendices` key on the next persona: the normaliser of personas.js would store both.
+            'bob.png': { title: 'Alternate', appendices: [{ name: ' Heist ', description: 'Planning a job.', extra: true }], activeAppendices: { __default__: ['appendix-0'] } },
+            'carol.png': { title: 'Third', activeAppendices: ['legacy'] },
+        };
+        const before = structuredClone(descriptions);
+        const getPersonaAppendixList = jest.fn(() => []);
+        const getPersonaActiveAppendixIds = jest.fn(() => []);
+        loaded = await importTabsModule({
+            power_user: {
+                personas: { 'alice.png': 'Alice', 'bob.png': 'Bob', 'carol.png': 'Carol' },
+                persona_descriptions: descriptions,
+                default_persona: 'alice.png',
+            },
+            context: { userAvatar: 'alice.png' },
+            mocks: { 'scripts/personas.js': { getPersonaAppendixList, getPersonaActiveAppendixIds } },
+        });
+
+        document.getElementById('sb-persona-bubble').click();
+        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+
+        const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
+        expect(options.map(option => option.querySelector('.sb-persona-option-name').textContent)).toEqual(['Alice', 'Bob', 'Carol']);
+        expect(descriptions).toEqual(before);
+        expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('bob.png');
+        expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('carol.png');
+        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Heist ']);
+        expect(options[2].querySelector('.sb-persona-appendix-chip')).toBeNull();
+    });
+});

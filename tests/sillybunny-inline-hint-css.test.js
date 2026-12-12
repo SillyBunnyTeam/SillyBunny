@@ -14,7 +14,7 @@ describe('inline hint', () => {
     });
 
     test('the three empty-part hints use it and carry no icon, title or action', () => {
-        expect(read('public/scripts/sillybunny-tabs.js')).toContain('className: \'sb-persona-picker-appendices-empty sb-inline-hint\'');
+        expect(read('public/scripts/sillybunny-tabs/persona-picker.js')).toContain('className: \'sb-persona-picker-appendices-empty sb-inline-hint\'');
         expect(read('public/scripts/extensions/in-chat-agents/companion/companion-panel.js')).toContain('<div class="ica--cdash-empty sb-inline-hint">No state yet.');
         const ui = read('public/scripts/extensions/in-chat-agents/companion/companion-ui.js');
         expect(ui).toContain('<div class="ica--companion-empty sb-inline-hint">No note returned.</div>');

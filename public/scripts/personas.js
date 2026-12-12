@@ -199,28 +199,39 @@ function getPersonaAppendixScopeKey() {
     return String(selected_group || characters[Number(this_chid)]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
 }
 
-function normalizePersonaAppendixSelections(descriptor) {
+// SillyBunny: a plain list is the old form of the selections. Keep it as the default scope, because an empty
+// object in its place deletes it at the next settings save.
+/**
+ * Replaces the stored note selections of a persona with a clean object of scope key to note ids.
+ * Saves settings when it converts a value that is not an object.
+ * @param {object} descriptor Persona descriptor
+ * @returns {Record<string, string[]>} The selections now stored on the descriptor
+ */
+export function normalizePersonaAppendixSelections(descriptor) {
     if (!descriptor || typeof descriptor !== 'object') {
         return {};
     }
 
     const source = descriptor[PERSONA_APPENDICES_SELECTIONS_KEY];
+    const isScoped = Boolean(source) && typeof source === 'object' && !Array.isArray(source);
+    const scopes = Array.isArray(source) ? { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: source } : (isScoped ? source : {});
     const normalized = {};
 
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-        for (const [scopeKey, activeIds] of Object.entries(source)) {
-            if (!Array.isArray(activeIds)) {
-                continue;
-            }
-
-            const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-            normalized[cleanScopeKey] = activeIds
-                .map(String)
-                .filter((id, index, array) => id && array.indexOf(id) === index);
+    for (const [scopeKey, activeIds] of Object.entries(scopes)) {
+        if (!Array.isArray(activeIds)) {
+            continue;
         }
+
+        const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
+        normalized[cleanScopeKey] = activeIds
+            .map(String)
+            .filter((id, index, array) => id && array.indexOf(id) === index);
     }
 
     descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = normalized;
+    if (typeof source !== 'undefined' && !isScoped) {
+        saveSettingsDebounced();
+    }
     return normalized;
 }
 
@@ -3597,6 +3608,11 @@ export function getPersonaDisplayAvatars(allIds, query = '') {
 // SillyBunny: expose scope-aware selections including the legacy chat fallback
 export function getPersonaActiveAppendixIds(avatarId) {
     return [...getActivePersonaAppendixIds(avatarId)];
+}
+
+// SillyBunny: expose the normalised notes as copies, so a reader cannot change the stored descriptor
+export function getPersonaAppendixList(avatarId) {
+    return getPersonaAppendices(avatarId).map(({ id, name, description }) => ({ id, name, description }));
 }
 
 // #endregion

@@ -25,6 +25,12 @@ function collectStaticModules(entrypoints) {
     return { missing, visited };
 }
 
+// Each eager module is one more request on every start (docs/lessons/startup-and-lazy-loading.md).
+const MAX_EAGER_MODULES = 445;
+const LIMIT_GUIDANCE = 'Load the new module on first use with createLazyController() or import(), as docs/lessons/startup-and-lazy-loading.md describes. '
+    + 'When a module leaves the start-up graph, lower MAX_EAGER_MODULES in this file to the new count. '
+    + 'Raise it only with the approval of a maintainer.';
+
 describe('startup module graph', () => {
     function getStartupModules() {
         const html = readFileSync(path.join(publicRoot, 'index.html'), 'utf8');
@@ -49,6 +55,26 @@ describe('startup module graph', () => {
         // Live provider exports remain available to third-party extensions at startup.
         for (const shared of ['openai.js', 'textgen-settings.js', 'kai-settings.js', 'nai-settings.js', 'server-restart-monitor.js']) {
             expect(eager.has(path.join(publicRoot, 'scripts', shared))).toBe(true);
+        }
+    });
+
+    test('the start-up module graph does not grow: each eager module is a request on every start', () => {
+        const { visited: eager } = getStartupModules();
+        const failure = eager.size > MAX_EAGER_MODULES
+            ? `The start-up graph holds ${eager.size} modules and the limit is ${MAX_EAGER_MODULES}. ${LIMIT_GUIDANCE}`
+            : '';
+        expect(failure).toBe('');
+    });
+
+    test('keeps modules that load on a user action out of the eager graph', () => {
+        const { visited: eager } = getStartupModules();
+        const lazy = [
+            'scripts/sillybunny-data-security.js',
+            'scripts/sillybunny-tabs/persona-picker.js',
+        ];
+        for (const file of lazy) {
+            expect(existsSync(path.join(publicRoot, file))).toBe(true);
+            expect(eager.has(path.join(publicRoot, file))).toBe(false);
         }
     });
 });

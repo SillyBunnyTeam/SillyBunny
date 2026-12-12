@@ -68,7 +68,7 @@ async function importGenerationAndPromptHarness({
         generateRaw,
         main_api: 'openai',
     }));
-    await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+    await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png', normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {} }));
     await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({ power_user: { persona_description: '' } }));
     await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/llm-utils.js'), () => ({
         extractProfileResponseText: res => (typeof res === 'string' ? res : res?.content ?? ''),
@@ -228,6 +228,7 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
         await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({
             getUserAvatar: jest.fn(() => ''),
+            normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {},
             user_avatar: 'user.png',
         }));
         await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({ power_user: {} }));
@@ -530,7 +531,7 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({
             selected_group: null,
         }));
-        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png', normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {} }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/dialogs.js'), () => ({
             promptConversationText: jest.fn(async () => null),
         }));
@@ -711,7 +712,7 @@ describe('conversation mode scoped connection profile', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/events.js'), () => ({ event_types, eventSource }));
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
-        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png', normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {} }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-data-browser.js'), () => ({
             conversationData,
             installConversationDataHooks: jest.fn(),

@@ -62,6 +62,12 @@
 - **Why:** Jest runs a hook only for a `describe` block that has an enabled test. When every block is skipped on a platform, `afterAll()` never runs, and other files in the same worker see another `process.cwd()`.
 - **Guard:** none: `tests/bump-version.test.js` follows the rule. Files that call `process.chdir()` (`tests/file-stamp-caches.test.js`) were not checked.
 
+## Paths from `import.meta.url`
+
+- **Rule:** Turn a file URL into a path with `fileURLToPath()`, never with `URL.pathname`.
+- **Why:** On Windows, `pathname` gives `/D:/…`, which `fs` and the Jest module resolver cannot find.
+- **Guard:** none: the failure shows on Windows only. `tests/unit/persona-appendix-selections.test.js` failed this way in Windows CI.
+
 ## Teardown of a server that a test starts
 
 - **Rule:** Read every response body to its end, and call `server.closeAllConnections()` before `server.close()` in the `finally` block or the `afterEach` hook, as `tests/perf-esm-importmap-and-frontend-build.test.js` does.
