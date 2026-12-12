@@ -288,6 +288,8 @@ export const surfaces = [
         owner: 'A',
         title: 'Side panels: Author\'s Note and CFG stacked on the left',
         root: sidePanelRoot('floatingPrompt'),
+        // The panel that opened last takes the focus, and Esc closes it first: the keyboard acts on that one.
+        keyboardRoot: sidePanelRoot('cfgConfig'),
         async open(page) {
             await openSidePanelById(page, { id: 'floatingPrompt', trigger: '#option_toggle_AN' });
             await openSidePanelById(page, { id: 'cfgConfig', trigger: '#option_toggle_CFG' });
