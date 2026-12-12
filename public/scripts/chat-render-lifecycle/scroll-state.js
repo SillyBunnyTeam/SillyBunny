@@ -1,4 +1,5 @@
 import { getMobileStreamingBottomPinBehavior } from '../mobile-streaming.js';
+import { createMobileViewportObserver } from './mobile-viewport.js';
 
 const MOBILE_CHAT_RENDER_MEDIA_QUERY = '(max-width: 1000px)';
 const MOBILE_CHAT_RENDER_BATCH_SIZE = 8;
@@ -24,8 +25,9 @@ const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LO
  * @param {() => {auto_scroll_chat_to_bottom: boolean}} options.getSettings Returns the user settings.
  * @param {(options?: {behavior?: string}) => void} options.scrollToBottom Writes the bottom scroll.
  * @param {(options?: {waitForFrame?: boolean, force?: boolean, isNearBottom?: boolean}) => void} options.scrollChatToBottom Requests a framed or forced bottom scroll.
+ * @param {() => boolean} options.isViewportLifecycleEnabled Tells whether the viewport observer of the render lifecycle is on.
  */
-export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom }) {
+export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom, isViewportLifecycleEnabled }) {
     // Public until the code that still reads the flags moves in.
     const state = {
         scrollLock: false,
@@ -310,6 +312,40 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         };
     }
 
+    let viewportObserver = null;
+
+    function disposeMobileChatViewportObserver() {
+        viewportObserver?.dispose();
+        viewportObserver = null;
+    }
+
+    function resetMobileChatViewportLifecycle() {
+        if (!isViewportLifecycleEnabled()) {
+            return;
+        }
+
+        resetMobileViewportScrollState();
+
+        if (viewportObserver) {
+            setupMobileChatViewportObserver(getMobileViewportScrollHandler());
+        }
+    }
+
+    function setupMobileChatViewportObserver(onViewportChange) {
+        if (!isViewportLifecycleEnabled()) {
+            window.visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
+            window.visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
+            return;
+        }
+
+        disposeMobileChatViewportObserver();
+        viewportObserver = createMobileViewportObserver({
+            onViewportChange,
+            onViewportSettle: onViewportChange,
+        });
+        viewportObserver.start();
+    }
+
     // ponytail: pointerup only — a touch scroll ends in pointercancel, so scrolling never arms the window.
     function isRecentChatTap() {
         return Date.now() - state.lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
@@ -402,6 +438,9 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         getViewportScrollHandler: getMobileViewportScrollHandler,
         resetViewportScrollState: resetMobileViewportScrollState,
         recordBottomPin,
+        chatCleared: resetMobileChatViewportLifecycle,
+        dispose: disposeMobileChatViewportObserver,
+        setupViewportObserver: setupMobileChatViewportObserver,
     };
 }
 

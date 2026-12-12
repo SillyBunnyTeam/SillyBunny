@@ -42,11 +42,12 @@ afterEach(() => {
 /**
  * A guard over a stub chat element and recording sinks. `distanceFromBottom` is how far the view is above the end.
  */
-function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = true, moveOnWrite = true } = {}) {
+function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = true, moveOnWrite = true, viewportLifecycle = true } = {}) {
     const chat = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 - distanceFromBottom };
     const settings = { auto_scroll_chat_to_bottom: autoScroll };
     const bottomWrites = [];
     const framedRequests = [];
+    const viewport = { lifecycle: viewportLifecycle };
     const guard = createChatScrollGuard({
         getChatElement: () => chat,
         isMobile: () => mobile,
@@ -60,12 +61,14 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
         scrollChatToBottom: (options) => {
             framedRequests.push({ at: Date.now(), options });
         },
+        isViewportLifecycleEnabled: () => viewport.lifecycle,
     });
 
     return {
         guard,
         chat,
         settings,
+        viewport,
         bottomWrites,
         framedRequests,
         moveView: (distance) => { chat.scrollTop = 1500 - distance; },
@@ -884,5 +887,165 @@ describe('chat scroll guard: tap grace and the pin position', () => {
         guard.recordBottomPin(1234);
 
         expect(guard.state.chatLastBottomPinScrollTop).toBe(1234);
+    });
+});
+
+describe('chat scroll guard: viewport lifecycle', () => {
+    const SETTLE_MS = 180;
+    let listeners;
+    let visualViewport;
+    let originalVisualViewport;
+    let guards;
+
+    beforeEach(() => {
+        originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        guards = [];
+        listeners = { scroll: new Set(), resize: new Set() };
+        visualViewport = {
+            height: 700,
+            offsetTop: 0,
+            addEventListener: jest.fn((type, listener) => listeners[type]?.add(listener)),
+            removeEventListener: jest.fn((type, listener) => listeners[type]?.delete(listener)),
+        };
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+    });
+
+    afterEach(() => {
+        // The viewport coordinator is shared by every guard, so each test must release its subscription.
+        for (const guard of guards) {
+            guard.dispose();
+        }
+        if (originalVisualViewport) {
+            Object.defineProperty(window, 'visualViewport', originalVisualViewport);
+        } else {
+            delete window.visualViewport;
+        }
+    });
+
+    const createViewportHarness = (options) => {
+        const harness = createHarness(options);
+        guards.push(harness.guard);
+        return harness;
+    };
+
+    const fireViewport = (type) => {
+        for (const listener of [...listeners[type]]) {
+            listener({ type });
+        }
+    };
+
+    test('with the lifecycle on, a viewport event calls the handler at the next frame and again after the 180 ms settle', () => {
+        const { guard } = createViewportHarness();
+        const handler = jest.fn();
+        guard.setupViewportObserver(handler);
+
+        fireViewport('resize');
+        expect(handler).not.toHaveBeenCalled();
+        advance(FRAME_MS);
+        expect(handler).toHaveBeenCalledTimes(1);
+
+        advance(SETTLE_MS - 1);
+        expect(handler).toHaveBeenCalledTimes(1);
+        advance(1);
+        expect(handler).toHaveBeenCalledTimes(2);
+    });
+
+    test('disposing the observer stops the handler and removes the listeners that the observer added', () => {
+        const { guard } = createViewportHarness();
+        const handler = jest.fn();
+        guard.setupViewportObserver(handler);
+        expect(listeners.resize.size + listeners.scroll.size).toBeGreaterThan(0);
+
+        guard.dispose();
+        fireViewport('resize');
+        fireViewport('scroll');
+        advance(FRAME_MS + SETTLE_MS);
+
+        expect(handler).not.toHaveBeenCalled();
+        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
+    });
+
+    test('disposing before any setup, or twice, does nothing', () => {
+        const { guard } = createViewportHarness();
+
+        expect(() => {
+            guard.dispose();
+            guard.dispose();
+        }).not.toThrow();
+    });
+
+    test('a second setup replaces the first observer', () => {
+        const { guard } = createViewportHarness();
+        const first = jest.fn();
+        const second = jest.fn();
+        guard.setupViewportObserver(first);
+        guard.setupViewportObserver(second);
+
+        fireViewport('scroll');
+        advance(FRAME_MS + SETTLE_MS);
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(2);
+    });
+
+    test('with the lifecycle off, the handler is bound straight to the viewport scroll and resize events as passive listeners', () => {
+        const { guard } = createViewportHarness({ viewportLifecycle: false });
+        const handler = jest.fn();
+
+        guard.setupViewportObserver(handler);
+
+        expect(visualViewport.addEventListener.mock.calls).toEqual([
+            ['scroll', handler, { passive: true }],
+            ['resize', handler, { passive: true }],
+        ]);
+        fireViewport('resize');
+        expect(handler).toHaveBeenCalledTimes(1);
+    });
+
+    test('with the lifecycle on, a chat clear resets the reader state and keeps the observer with the guard handler', () => {
+        const { guard } = createViewportHarness({ distanceFromBottom: 400 });
+        const handler = jest.fn();
+        guard.setupViewportObserver(handler);
+        guard.inlineEditOpened();
+        guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
+
+        guard.chatCleared();
+
+        expect(guard.isManualScrollActive()).toBe(false);
+        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
+
+        fireViewport('resize');
+        advance(FRAME_MS + SETTLE_MS);
+        expect(handler).not.toHaveBeenCalled();
+        expect(guard.isManualScrollActive()).toBe(false);
+
+        guard.inlineEditOpened();
+        advance(1300);
+        const firedAt = Date.now();
+        fireViewport('resize');
+        advance(FRAME_MS);
+        const heldUntil = guard.state.mobileChatManualScrollSuppressedUntil;
+        expect(heldUntil).toBeGreaterThan(firedAt + VIEWPORT_SUPPRESS_MS);
+        expect(heldUntil).toBeLessThanOrEqual(firedAt + FRAME_MS + VIEWPORT_SUPPRESS_MS);
+    });
+
+    test('a chat clear after the observer was disposed does not start a new one', () => {
+        const { guard } = createViewportHarness();
+        guard.setupViewportObserver(jest.fn());
+        guard.dispose();
+
+        guard.chatCleared();
+
+        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
+    });
+
+    test('with the lifecycle on, a chat clear before any setup only resets the reader state', () => {
+        const { guard } = createViewportHarness({ distanceFromBottom: 400 });
+        guard.inlineEditOpened();
+
+        guard.chatCleared();
+
+        expect(guard.isManualScrollActive()).toBe(false);
+        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
     });
 });

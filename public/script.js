@@ -419,7 +419,6 @@ import {
     createChatScrollGuard,
     createDelegatedResizeObserver,
     createMessageUpdateQueue,
-    createMobileViewportObserver,
     createOffscreenMessageTracker,
     createShellWheelRouter,
     createStreamWriteBuffer,
@@ -711,6 +710,7 @@ const chatScroll = createChatScrollGuard({
     getSettings: () => power_user,
     scrollToBottom: (...args) => scrollChatElementToBottom(...args),
     scrollChatToBottom: (...args) => scrollChatToBottom(...args),
+    isViewportLifecycleEnabled: () => isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT),
 });
 const MOBILE_MESSAGE_UPDATE_DELAY_MS = 24;
 const MOBILE_MESSAGE_UPDATE_FLUSH_TIMEOUT_MS = 3000;
@@ -733,7 +733,6 @@ let mobileMessageUpdateQueue = null;
 let mobileMessageUpdateFlushResolvers = [];
 let streamingVisibleWriteBuffer = null;
 let chatMessageResizeObserver = null;
-let mobileChatViewportObserver = null;
 let offscreenChatMessageTracker = null;
 const chatMessageResizeStates = new Map();
 const pendingChatMessageResizeBlocks = new Set();
@@ -2484,38 +2483,6 @@ const routeShellWheelToChat = createShellWheelRouter({
     onRouted: () => chatScroll.clearLoadLock(),
 });
 
-function disposeMobileChatViewportObserver() {
-    mobileChatViewportObserver?.dispose();
-    mobileChatViewportObserver = null;
-}
-
-function resetMobileChatViewportLifecycle() {
-    if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT)) {
-        return;
-    }
-
-    chatScroll.resetViewportScrollState();
-
-    if (mobileChatViewportObserver) {
-        setupMobileChatViewportObserver(chatScroll.getViewportScrollHandler());
-    }
-}
-
-function setupMobileChatViewportObserver(onViewportChange) {
-    if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT)) {
-        window.visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
-        window.visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
-        return;
-    }
-
-    disposeMobileChatViewportObserver();
-    mobileChatViewportObserver = createMobileViewportObserver({
-        onViewportChange,
-        onViewportSettle: onViewportChange,
-    });
-    mobileChatViewportObserver.start();
-}
-
 // SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
 const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
 globalThis.__sbResetChatRenderLifecycleRolloutCache = chatRenderLifecycleRolloutCache.reset;
@@ -3672,7 +3639,8 @@ export async function clearChat({ clearData = false } = {}) {
     // SillyBunny: a cleared chat ends the load lock, so the old load's settle pins stop until the next load starts its own lock.
     chatScroll.clearLoadLock();
     disposeChatMessageResizeObserver();
-    resetMobileChatViewportLifecycle();
+    // SillyBunny: the reader state of the old chat ends with it.
+    chatScroll.chatCleared();
     extension_prompts = {};
     if (is_delete_mode) {
         $('#dialogue_del_mes_cancel').trigger('click');
@@ -18617,7 +18585,7 @@ jQuery(async function () {
     for (const chromeId of ['top-bar', 'form_sheld']) {
         document.getElementById(chromeId)?.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
     }
-    setupMobileChatViewportObserver(markMobileViewportScroll);
+    chatScroll.setupViewportObserver(markMobileViewportScroll);
 
     const chatScrollHandler = function () {
         refreshObservedChatMessageResizeViewportStates();
@@ -19970,7 +19938,8 @@ jQuery(async function () {
 
     $(window).on('beforeunload', () => {
         disposeChatMessageResizeObserver();
-        disposeMobileChatViewportObserver();
+        // SillyBunny: release the viewport observer of the chat scroll guard.
+        chatScroll.dispose();
         cancelTtsPlay();
     });
 
