@@ -1,9 +1,10 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { fileURLToPath } from 'node:url';
 
 import { importPersonasModule } from '../util/personas-module-harness.js';
 
-const pub = relative => new URL(`../../public/${relative}`, import.meta.url).pathname;
+const pub = relative => fileURLToPath(new URL(`../../public/${relative}`, import.meta.url));
 
 const AVATAR = 'alice.png';
 
