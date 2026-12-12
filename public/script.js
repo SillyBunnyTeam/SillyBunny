@@ -13169,9 +13169,11 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
         // Focus on the textarea if not already focused on a visible text input
+        // SillyBunny: a physical key that the user presses while the timer runs unlocks the touch policy. The timer must not then take the focus from what that key opened, so the policy counts as locked when it was locked at load or is locked now.
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
         delay(debounce_timeout.short).then(() => {
             // SillyBunny: delayed chat autofocus must not steal shell navigation, restored list focus, or open the touch keyboard.
-            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
@@ -13219,9 +13221,11 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
         }
         eventSource.emit(event_types.CHAT_LOADED, { detail: { id: this_chid, character: characters[this_chid] } });
 
+        // SillyBunny: a lock at load holds for the timer, as in getChat().
+        const touchLockedAtLoad = typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus();
         delay(debounce_timeout.short).then(() => {
             // SillyBunny: delayed temporary-chat autofocus must not steal shell navigation or open the touch keyboard.
-            if ((typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
+            if (touchLockedAtLoad || (typeof avoidsAutoTextFocus === 'function' && avoidsAutoTextFocus()) || !isTemporaryChat() || document.documentElement.dataset.sbSettingsOpen === 'true') return;
             if ($(document.activeElement).is('input:visible, textarea:visible')) {
                 return;
             }
