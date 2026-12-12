@@ -56,7 +56,7 @@ await jest.unstable_mockModule('../../public/scripts/group-chats.js', () => ({
     selected_group: 'qa-group',
 }));
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
-await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave }));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave, isLeaveGuarded: () => false }));
 
 const { objectNavigation, createObjectNavigation } = await import('../../public/scripts/sillybunny-editor/object-navigation.js');
 const register = jest.spyOn(objectNavigation, 'register');
