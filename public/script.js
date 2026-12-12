@@ -3418,6 +3418,7 @@ export async function printMessages() {
     const startIndex = getChatRenderWindowStartIndex(chat.length, count);
 
     removeRenderedChatMessages();
+    // SillyBunny: the load lock pins the bottom while the batches render.
     chatScroll.chatLoadStarted();
     const rendering = redisplayChat({ startIndex, fade: false, pinBottomDuringRender: true });
     const renderVersion = chatRenderVersion;
@@ -3668,7 +3669,7 @@ export async function clearChat({ clearData = false } = {}) {
     cancelDebouncedChatSave();
     cancelDebouncedMetadataSave();
     closeMessageEditor();
-    // SillyBunny: a cleared chat ends the load lock, so a late settle pin cannot scroll the next chat.
+    // SillyBunny: a cleared chat ends the load lock, so the old load's settle pins stop until the next load starts its own lock.
     chatScroll.clearLoadLock();
     disposeChatMessageResizeObserver();
     resetMobileChatViewportLifecycle();
@@ -8114,7 +8115,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     // SillyBunny: retain continuation targets and Guided Correction regeneration context.
                 } else if (type !== 'quiet' && type !== 'swipe' && type !== 'continue' && !isImpersonate && !dryRun && !depth && chat.length && !(type === 'regenerate' && preserveLastMessage) && (!suppressUserMessage || type === 'regenerate')) {
                     if (type === 'regenerate') {
-                        // SillyBunny: a regenerate keeps the view pinned when the removed reply was at the bottom.
+                        // SillyBunny: on a mobile layout, a regenerate keeps the view pinned when the removed reply was at the bottom.
                         chatScroll.regenerateStarted();
                     }
                     const deletedMessageId = chat.length - 1;
@@ -18650,6 +18651,7 @@ jQuery(async function () {
         // SillyBunny: autoscroll locks and resumes at the same near-bottom threshold as every other scroll decision.
         const scrollIsAtBottom = chatScroll.isNearBottom();
 
+        // SillyBunny: the scroll guard owns upstream's scrollLock, so the resume and cancel lines write it there.
         // Resume autoscroll if the user scrolls to the bottom
         if (chatScroll.state.scrollLock && scrollIsAtBottom) {
             chatScroll.state.scrollLock = false;

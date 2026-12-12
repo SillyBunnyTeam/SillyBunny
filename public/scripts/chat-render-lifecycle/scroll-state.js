@@ -22,14 +22,8 @@ const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LO
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
  * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
  * @param {() => {auto_scroll_chat_to_bottom: boolean}} options.getSettings Returns the user settings.
- * @param {(options?: {behavior?: ScrollBehavior}) => void} options.scrollToBottom Writes the bottom scroll.
+ * @param {(options?: {behavior?: string}) => void} options.scrollToBottom Writes the bottom scroll.
  * @param {(options?: {waitForFrame?: boolean, force?: boolean, isNearBottom?: boolean}) => void} options.scrollChatToBottom Requests a framed or forced bottom scroll.
- * @returns {{
- *   state: Record<string, number|boolean>,
- *   isMobileLayout: () => boolean,
- *   isNearBottom: (threshold?: number) => boolean,
- *   renderBatchSize: (messageCount: number) => number,
- * }}
  */
 export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom }) {
     // Public until the code that still reads the flags moves in.
@@ -40,7 +34,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         mobileChatManualScrollSuppressedUntil: 0,
         mobileChatBottomPinUntil: 0,
         mobileStreamingBottomPinFrame: 0,
-        mobileStreamingBottomPinTimer: 0,
+        mobileStreamingBottomPinTimer: /** @type {any} */ (0),
         mobileStreamingBottomPinSettle: false,
         mobileStreamingBottomPinSmooth: false,
         lastMobileStreamingBottomPinAt: 0,
