@@ -409,7 +409,7 @@ describe('chat render lifecycle script wiring', () => {
 
         await runtime.script.clearChat();
         runtime.$(window).trigger('beforeunload');
-        expect(window.visualViewport.removeEventListener.mock.calls.length > 0).toBe(rolloutEnabled);
+        expect(window.visualViewport.removeEventListener.mock.calls.length).toBeGreaterThan(0);
     });
 
     test('off-screen message skipping CSS only skips laid-out history and never collapses it', () => {
