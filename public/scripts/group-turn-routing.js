@@ -268,3 +268,63 @@ export function createGroupTurnRouting({ getScope }) {
 
     return { api: Object.freeze({ version: 1, acquire }), startTurn, refresh };
 }
+
+/**
+ * The member the user picked on the group speaker bar to answer next. The pick is state only: the bar's markup and
+ * the events stay with the caller, which learns of each change through `onChange`.
+ * @param {object} options
+ * @param {(group: object|null|undefined) => string[]} options.getEnabledMembers Avatars of the members of a group who are not muted
+ * @param {(avatar: string) => number} options.getCharacterId Character id of an avatar, or -1 when no character has it
+ * @param {(avatar: string) => void} options.onChange Called after each change with the new pick ('' for none). The new pick is already stored, so a listener may pick again.
+ */
+export function createGroupSpeakerSelection({ getEnabledMembers, getCharacterId, onChange }) {
+    let selectedAvatar = '';
+
+    function change(avatar) {
+        if (selectedAvatar === avatar) {
+            return;
+        }
+
+        selectedAvatar = avatar;
+        onChange(avatar);
+    }
+
+    return {
+        getAvatar: () => selectedAvatar,
+        change,
+        /**
+         * Picks a member the way a click on the bar does, after checking the pick.
+         * @param {unknown} avatar Avatar of an enabled member of `group`, or '' to clear the pick
+         * @param {object|null|undefined} group The open group
+         * @returns {boolean} True if the pick was applied
+         */
+        set(avatar, group) {
+            if (typeof avatar !== 'string') {
+                return false;
+            }
+
+            if (avatar && (!getEnabledMembers(group).includes(avatar) || getCharacterId(avatar) === -1)) {
+                return false;
+            }
+
+            change(avatar);
+            return true;
+        },
+        /**
+         * @param {object|null|undefined} group The open group
+         * @returns {number} Character id of the picked member, or -1 when there is no pick. A pick of a member who is no longer enabled is cleared.
+         */
+        getChid(group) {
+            if (!selectedAvatar) {
+                return -1;
+            }
+
+            if (!getEnabledMembers(group).includes(selectedAvatar)) {
+                change('');
+                return -1;
+            }
+
+            return getCharacterId(selectedAvatar);
+        },
+    };
+}

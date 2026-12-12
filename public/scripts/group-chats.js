@@ -108,7 +108,7 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
-import { createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
+import { createGroupSpeakerSelection, createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
 // SillyBunny: group editor controller (explicit save)
 import {
     beginGroupEditorLoad,
@@ -537,7 +537,6 @@ async function runWithGroupMemberModelOverride(group, avatarId, callback) {
 }
 
 const GROUP_SPEAKER_CONTROLS_HIDDEN_KEY = 'GroupSpeakerControlsHidden';
-let selectedGroupSpeakerAvatar = '';
 let groupSpeakerControlsInitialized = false;
 let activeGroupTypingName = '';
 let groupSpeakerAvatarRenderKey = '';
@@ -565,7 +564,7 @@ function getCharacterIdByAvatar(avatarId) {
 }
 
 function getSelectedGroupSpeakerAvatar() {
-    return selectedGroupSpeakerAvatar;
+    return groupSpeakerSelection.getAvatar();
 }
 
 function getGroupEnabledMembers(group) {
@@ -576,14 +575,12 @@ function getGroupEnabledMembers(group) {
     return group.members.filter(member => !group.disabled_members?.includes(member));
 }
 
-function changeSelectedGroupSpeaker(avatarId) {
-    if (selectedGroupSpeakerAvatar === avatarId) {
-        return;
-    }
-
-    selectedGroupSpeakerAvatar = avatarId;
-    eventSource.emit(event_types.GROUP_SPEAKER_SELECTION_CHANGED, avatarId);
-}
+// SillyBunny: the speaker bar pick is plain state with its own checks, kept out of this upstream-origin file.
+const groupSpeakerSelection = createGroupSpeakerSelection({
+    getEnabledMembers: getGroupEnabledMembers,
+    getCharacterId: getCharacterIdByAvatar,
+    onChange: avatarId => eventSource.emit(event_types.GROUP_SPEAKER_SELECTION_CHANGED, avatarId),
+});
 
 /**
  * Picks who answers the next group message, the same way clicking the speaker bar does.
@@ -592,33 +589,13 @@ function changeSelectedGroupSpeaker(avatarId) {
  * @returns {boolean} True if the pick was applied
  */
 function setSelectedGroupSpeakerAvatar(avatarId) {
-    if (typeof avatarId !== 'string') {
+    const group = selected_group ? groups.find(x => x.id === selected_group) : null;
+    if (!groupSpeakerSelection.set(avatarId, group)) {
         return false;
     }
 
-    if (avatarId) {
-        const group = selected_group ? groups.find(x => x.id === selected_group) : null;
-        if (!getGroupEnabledMembers(group).includes(avatarId) || getCharacterIdByAvatar(avatarId) === -1) {
-            return false;
-        }
-    }
-
-    changeSelectedGroupSpeaker(avatarId);
     updateGroupSpeakerControls();
     return true;
-}
-
-function getSelectedGroupSpeakerChid(group) {
-    if (!selectedGroupSpeakerAvatar) {
-        return -1;
-    }
-
-    if (!getGroupEnabledMembers(group).includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
-        return -1;
-    }
-
-    return getCharacterIdByAvatar(selectedGroupSpeakerAvatar);
 }
 
 function buildGroupGreetingMessage(avatarId) {
@@ -734,7 +711,7 @@ function captureGreetingTarget() {
 }
 
 async function addFreshGroupGreeting(group, isTargetOpen = captureGreetingTarget()) {
-    const greeting = await getGroupGreetingMember(group, selectedGroupSpeakerAvatar, isTargetOpen);
+    const greeting = await getGroupGreetingMember(group, getSelectedGroupSpeakerAvatar(), isTargetOpen);
     if (!greeting || !isTargetOpen()) {
         return -1;
     }
@@ -748,14 +725,14 @@ async function addSelectedGroupGreeting() {
     if (addingSelectedGroupGreeting) {
         return;
     }
-    if (!selected_group || !selectedGroupSpeakerAvatar) {
+    if (!selected_group || !getSelectedGroupSpeakerAvatar()) {
         toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
     const group = groups.find(x => x.id === selected_group);
-    if (!getGroupEnabledMembers(group).includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
+    if (!getGroupEnabledMembers(group).includes(getSelectedGroupSpeakerAvatar())) {
+        groupSpeakerSelection.change('');
         updateGroupSpeakerControls();
         toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
         return;
@@ -764,9 +741,9 @@ async function addSelectedGroupGreeting() {
     addingSelectedGroupGreeting = true;
     try {
         const isTargetOpen = captureGreetingTarget();
-        const message = buildGroupGreetingMessage(selectedGroupSpeakerAvatar);
+        const message = buildGroupGreetingMessage(getSelectedGroupSpeakerAvatar());
         if (message) {
-            await applyFirstMessageSelectedEvent(message, selectedGroupSpeakerAvatar);
+            await applyFirstMessageSelectedEvent(message, getSelectedGroupSpeakerAvatar());
         }
         if (!isTargetOpen()) {
             return;
@@ -825,7 +802,7 @@ function clearSelectedGroupSpeaker() {
     // Unhighlight first: a listener of the change event may already pick the next speaker.
     // SillyBunny: aria-pressed follows the selected class.
     $('#group_speaker_controls .group_speaker_avatar').removeClass('selected').attr('aria-pressed', 'false');
-    changeSelectedGroupSpeaker('');
+    groupSpeakerSelection.change('');
 }
 
 function limitGroupSpeakersForControl(activatedMembers, forceSingleSpeaker) {
@@ -880,8 +857,8 @@ function updateGroupSpeakerControls() {
     }
 
     // A pick from another group, or of a member muted since, can no longer answer here.
-    if (selectedGroupSpeakerAvatar && !members.includes(selectedGroupSpeakerAvatar)) {
-        changeSelectedGroupSpeaker('');
+    if (getSelectedGroupSpeakerAvatar() && !members.includes(getSelectedGroupSpeakerAvatar())) {
+        groupSpeakerSelection.change('');
     }
 
     const avatarRenderKey = JSON.stringify({
@@ -901,9 +878,9 @@ function updateGroupSpeakerControls() {
             // SillyBunny: capitalisation by DESIGN.md
             item.attr('title', `${character.name}: Speak Next / Now`);
             item.attr('data-avatar', avatarId);
-            item.toggleClass('selected', avatarId === selectedGroupSpeakerAvatar);
+            item.toggleClass('selected', avatarId === getSelectedGroupSpeakerAvatar());
             // SillyBunny: the chosen speaker is also a state for assistive technology, not only a colour.
-            item.attr('aria-pressed', String(avatarId === selectedGroupSpeakerAvatar));
+            item.attr('aria-pressed', String(avatarId === getSelectedGroupSpeakerAvatar()));
             item.append($('<img alt="">').attr({
                 src: getThumbnailUrl('avatar', avatarId),
                 loading: 'lazy',
@@ -916,9 +893,9 @@ function updateGroupSpeakerControls() {
 
     container.find('.group_speaker_avatar').each(function () {
         const avatarId = String($(this).data('avatar') || '');
-        $(this).toggleClass('selected', avatarId === selectedGroupSpeakerAvatar);
+        $(this).toggleClass('selected', avatarId === getSelectedGroupSpeakerAvatar());
         // SillyBunny: keeps the pressed state in step with the selected class.
-        $(this).attr('aria-pressed', String(avatarId === selectedGroupSpeakerAvatar));
+        $(this).attr('aria-pressed', String(avatarId === getSelectedGroupSpeakerAvatar()));
     });
 }
 
@@ -931,8 +908,8 @@ function initGroupSpeakerControls() {
     const container = $('#group_speaker_controls');
     container.on('click', '.group_speaker_avatar', async function (event) {
         const avatarId = String($(this).data('avatar') || '');
-        const alreadySelected = selectedGroupSpeakerAvatar === avatarId;
-        changeSelectedGroupSpeaker(alreadySelected ? '' : avatarId);
+        const alreadySelected = getSelectedGroupSpeakerAvatar() === avatarId;
+        groupSpeakerSelection.change(alreadySelected ? '' : avatarId);
         updateGroupSpeakerControls();
 
         if (event.shiftKey && selected_group) {
@@ -944,12 +921,12 @@ function initGroupSpeakerControls() {
     });
 
     container.on('click', '#group_speaker_now', async function () {
-        if (!selected_group || !selectedGroupSpeakerAvatar) {
+        if (!selected_group || !getSelectedGroupSpeakerAvatar()) {
             toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
             return;
         }
 
-        const chid = getCharacterIdByAvatar(selectedGroupSpeakerAvatar);
+        const chid = getCharacterIdByAvatar(getSelectedGroupSpeakerAvatar());
         if (chid !== -1) {
             Generate('normal', { force_chid: chid });
         }
@@ -2081,8 +2058,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         const enabledMembers = getGroupEnabledMembers(group);
         let activatedMembers = [];
 
-        const selectedSpeakerChid = getSelectedGroupSpeakerChid(group);
-        const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? selectedGroupSpeakerAvatar : '';
+        const selectedSpeakerChid = groupSpeakerSelection.getChid(group);
+        const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
         // Only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
         // and quiet or Impersonate generations never reply as a member, so they all leave the pick for the next reply.
         // Impersonate still borrows the picked member's card, as it did before the pick could be kept.
@@ -2246,7 +2223,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
         // A pick made while this reply was being written is meant for the reply after it.
         if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')
-            && selectedGroupSpeakerAvatar === selectedSpeakerAvatar) {
+            && getSelectedGroupSpeakerAvatar() === selectedSpeakerAvatar) {
             clearSelectedGroupSpeaker();
         }
     } finally {
