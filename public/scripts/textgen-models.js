@@ -27,6 +27,8 @@ let tabbyModels = [];
 let llamacppModels = [];
 export let openRouterModels = [];
 
+// SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
+// keeps the native selects. Upstream tests `isMobile()` alone.
 function shouldUseNativeApiSelects() {
     return isMobile() || (window.matchMedia?.('(max-width: 768px)').matches ?? false);
 }
@@ -1228,6 +1230,7 @@ export function initTextGenModels() {
     const nanoGptProvidersSelect = $('#nanogpt_allowed_providers, #nanogpt_ignored_providers');
     void syncNanoGptProvidersForModel('', '#nanogpt_allowed_providers');
 
+    // SillyBunny: upstream initialises Select2 only when `isMobile()` is false.
     if (shouldUseNativeApiSelects()) {
         return;
     }

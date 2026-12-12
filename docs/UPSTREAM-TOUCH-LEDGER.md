@@ -1164,9 +1164,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/textgen-models.js` [document `click` handler for `.select2-selection--multiple`] |
-| Area | Connections and Sampling: the OpenRouter provider and quantization fields. |
+| Area | Connections: the desktop Select2 fields of the OpenRouter providers and quantizations. |
 | Divergence reason | Select2 multiple fields toggle on every click and ignore clicks once the inline search has text, so a click could close the menu or only focus the search box. SillyBunny opens the menu on every click on the field. |
-| Target seam | `none: permanent hook` (one capture-phase document listener, which stays in the file). |
+| Target seam | `none: permanent hook` (it extends the Select2 setup that `initTextGenModels()` builds, which has no SillyBunny seam). |
 | Adapter shape | The providers Select2 setup of `textgen-models.js` adds one capture-phase `click` listener on `document`, under a `SillyBunny:` marker. For a click on a multiple field of `.openrouter_providers` or `.openrouter_quantizations`, except its remove buttons, it stops the event, opens the menu when it is closed and focuses the search box. |
 | Protecting tests | `tests/openrouter-providers.e2e.js` (Select2 providers on desktop). No test clicks the field. |
 | Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`. |
@@ -1178,14 +1178,29 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks |
+| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#model_openai_favorite_toggle`] |
 | Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
-| Divergence reason | Upstream offers each model only through a select. SillyBunny adds a model ID field that filters the select's options in a datalist, a Favorites group, and a star button that keeps one favorites list per source, and per URL for Custom. |
+| Divergence reason | Upstream has a datalist model ID field for Custom only, and plain selects for the other APIs. SillyBunny gives each a model ID field that filters the select's options in a datalist, a Favorites group, and a star button with one favorites list per source, and per URL for Custom. |
 | Target seam | `public/scripts/openai-preset-utils.js` (`getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). The field and datalist code is `none yet`: it reads the live selects. |
-| Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs and the star buttons come from markup and from this code. |
+| Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs come from markup, and the star buttons from this code and from `index.html`. |
 | Protecting tests | `tests/openai-custom-favorites.test.js` (Custom favorites per URL); `tests/openai-preset-utils.test.js` (favorites store). |
 | Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/openrouter-picker-touch.e2e.js`, `tests/sillybunny-connections-layout.e2e.js`. |
-| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Saved `model_favorites` stay in the settings file. |
+| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Remove the two `index.html` elements. Saved `model_favorites` stay in the settings file. |
+| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Owner | Refactor integrator and settings owner. |
+
+### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - native API selects on phones and narrow windows
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`shouldUseNativeApiSelects()`, which upstream lacks; its calls in `initOpenAIModelSearch()` and in `initOpenAI()`, where it replaces upstream's `!isMobile()` before the Select2 setup]; `public/scripts/textgen-models.js` [`shouldUseNativeApiSelects()`; its call in `initTextGenModels()`, where it replaces upstream's `!isMobile()`] |
+| Area | Connections: Select2 on the model and provider selects of the API forms. |
+| Divergence reason | Select2's search field opens the soft keyboard on touch screens. Upstream drops Select2 only when `isMobile()` is true. SillyBunny also keeps the native selects in a window of 768px or less, where the select rows open the shared picker. |
+| Target seam | `none: permanent hook` (a one-line test that both files need before their own Select2 setup). |
+| Adapter shape | Each file holds a private `shouldUseNativeApiSelects()`, `isMobile() \|\| matchMedia('(max-width: 768px)').matches`, under a `SillyBunny:` marker. The Select2 setup of `initOpenAI()` and `initTextGenModels()` runs only when it is false, and `initOpenAIModelSearch()` returns early when it is true. |
+| Protecting tests | `tests/openrouter-providers.e2e.js` (phone run without Select2); `tests/nanogpt-controls.e2e.js` (phone and desktop). |
+| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`, `tests/nanogpt-controls.e2e.js`. |
+| Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`. `initOpenAIModelSearch()` then tests `isMobile()` alone. |
 | Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
 | Owner | Refactor integrator and settings owner. |
 

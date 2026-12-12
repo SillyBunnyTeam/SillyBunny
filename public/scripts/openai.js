@@ -314,6 +314,7 @@ const REVERSE_PROXY_SOURCE_LABELS = {
     [chat_completion_sources.MOONSHOT]: 'Moonshot',
 };
 
+// SillyBunny: model ID fields that filter their select's options in a datalist, with favorites per source.
 const MODEL_ID_SEARCH_CONTROLS = [
     { source: chat_completion_sources.CLAUDE, setting: 'claude_model', input: '#claude_model_id', select: '#model_claude_select', dynamicGroupId: 'claude_other_models' },
     { source: chat_completion_sources.AI21, setting: 'ai21_model', input: '#ai21_model_id', select: '#model_ai21_select', dynamicGroupId: 'ai21_other_models' },
@@ -2571,11 +2572,13 @@ function getPromptManagerSelect2DropdownParent() {
     return promptManagerPopup.length ? promptManagerPopup : getApiSelect2DropdownParent();
 }
 
-function shouldUseInlineModelSelectPicker() {
+// SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
+// keeps the native selects. Upstream tests `isMobile()` alone.
+function shouldUseNativeApiSelects() {
     return isMobile() || window.matchMedia('(max-width: 768px)').matches;
 }
 
-function setModelIdPickerTouchTarget(button) {
+function setFavoriteButtonTouchTarget(button) {
     if (!(button instanceof HTMLButtonElement)) {
         return;
     }
@@ -2589,7 +2592,7 @@ function setModelIdPickerTouchTarget(button) {
 function initOpenAIModelSearch() {
     const $modelSelect = $('#model_openai_select');
 
-    if (shouldUseInlineModelSelectPicker() || $modelSelect.length === 0) {
+    if (shouldUseNativeApiSelects() || $modelSelect.length === 0) {
         return;
     }
 
@@ -3116,7 +3119,7 @@ function ensureModelIdSearchFavoriteButton(control) {
 
     let button = row.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
     if (button instanceof HTMLButtonElement) {
-        setModelIdPickerTouchTarget(button);
+        setFavoriteButtonTouchTarget(button);
         return;
     }
 
@@ -3128,7 +3131,7 @@ function ensureModelIdSearchFavoriteButton(control) {
     button.addEventListener('click', () => toggleModelIdSearchFavorite(control));
 
     input.insertAdjacentElement('afterend', button);
-    setModelIdPickerTouchTarget(button);
+    setFavoriteButtonTouchTarget(button);
 }
 
 function initModelIdSearchControl(control) {
@@ -10920,7 +10923,8 @@ export function initOpenAI() {
         });
     }
 
-    if (!shouldUseInlineModelSelectPicker()) {
+    // SillyBunny: `shouldUseNativeApiSelects()` also covers a window of 768px or less, where upstream tests `isMobile()` alone.
+    if (!shouldUseNativeApiSelects()) {
         $('#model_openai_select').select2({
             dropdownParent: getApiSelect2DropdownParent(),
             placeholder: t`Select a model`,

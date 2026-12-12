@@ -7381,8 +7381,8 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     display: none !important;
 }
 
-/* The upstream search row that holds the model ID keeps its list button inside the editable area, so the title ends before both
-   the pencil and that button. */
+/* The upstream search row that holds the model ID keeps its favourite button inside the editable area, so the title ends before
+   both the pencil and that button. */
 #sb-settings-page .sb-connections-panel .sb-connections-model-field {
     flex-wrap: nowrap;
     width: 100%;
@@ -7394,7 +7394,7 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
     inset-inline-end: 68px;
 }
 
-/* The list and favourite buttons are added after the pencil on some sources and before it on others. */
+/* The favourite button is added after the pencil on some sources and before it on others, so the pencil goes first. */
 .sb-connections-model-field > .ds-row-entry__edit {
     order: 1;
     margin-inline-end: 6px;
@@ -7402,24 +7402,6 @@ body.reduced-motion #sb-settings-page .sb-prompting-panel:not(.sb-editor-panel) 
 
 .sb-connections-model-field > button {
     order: 2;
-}
-
-/* The list and favourite buttons are targets of their own: a separator before the first sets them apart from the field and its
-   pencil, as before the buttons of any entry row. */
-.sb-connections-model-field > button:first-of-type {
-    position: relative;
-    margin-inline-start: 18px;
-}
-
-.sb-connections-model-field > button:first-of-type::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: -12px;
-    top: 50%;
-    width: 1px;
-    height: 24px;
-    background: var(--sb-shell-border);
-    transform: translateY(-50%);
 }
 
 .sb-connections-provider .ds-select-row > .ds-row-suffix > .ds-select-row__trigger {
