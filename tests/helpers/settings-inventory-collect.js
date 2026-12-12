@@ -52,6 +52,9 @@ export function installInventoryApi({ secretNames = [], saveDelay = 1000 } = {})
     // Chrome of the pickers and menus that open over a page, and the select-row button that drives a native select.
     const OWN_CHROME = '.select2-container, .select2-dropdown, .sb-picker, .sb-action-menu, .sb-action-sheet, .ds-select-row__trigger';
     const HEADING = 'h1, h2, h3, h4, h5, h6, legend, .ds-pref-group-heading, .sb-settings-category-title, .standoutHeader';
+    // The account buttons show only with accounts switched on, and Admin Panel only for an admin, so what the page shows of them
+    // depends on the server that the run starts and not on the page. They count as hidden, and so they are never exercised.
+    const ACCOUNT_CONTROLS = '#admin_button, #logout_button';
     const GENERATED_ID = /^(?:sb-row-\d+|sb-select-row-(?:value|label|description)-\d+|sb-list-search-[a-z0-9]+|select2-.*|ui-id-\d+|toast-.*|[a-z]+-\d{10,})$/;
     // The name that the segmented controls give a group of radios counts the groups the page has built.
     const GENERATED_NAME = /^sb-segmented-\d+$/;
@@ -235,6 +238,9 @@ export function installInventoryApi({ secretNames = [], saveDelay = 1000 } = {})
     }
 
     function driverOf(el, kind, root) {
+        if (el.matches(ACCOUNT_CONTROLS)) {
+            return undefined;
+        }
         if (visible(el, root)) {
             return { element: el, via: 'self' };
         }

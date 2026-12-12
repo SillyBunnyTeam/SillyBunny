@@ -6556,8 +6556,8 @@
       "controls": [
         {"identity":"#ui_language_select","identityKind":"id","kind":"select","name":"UI Language","group":"General","where":"visible","driver":"select-row","exception":{"reason":"a change of language stores it and reloads the page, which ends the run","lands":"the browser's local storage, key \"language\""}},
         {"identity":"#account_button","identityKind":"id","kind":"button","name":"Account","group":"General","where":"visible"},
-        {"identity":"#admin_button","identityKind":"id","kind":"button","name":"Admin Panel","group":"General","where":"visible"},
-        {"identity":"#logout_button","identityKind":"id","kind":"button","name":"Logout","group":"General","where":"visible"},
+        {"identity":"#admin_button","kind":"button","where":"hidden"},
+        {"identity":"#logout_button","kind":"button","where":"hidden"},
         {"identity":"data:data-sb-editor-field=usage-stats","identityKind":"data","kind":"button","name":"Usage Stats","group":"General","where":"visible"},
         {"identity":"#clear_all_cache_button","identityKind":"id","kind":"button","name":"Browser Cache","group":"General","where":"visible"},
         {"identity":"#clear_cookies_cache_button","identityKind":"id","kind":"button","name":"Browser Cache","group":"General","where":"visible"},
