@@ -22,12 +22,13 @@ const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LO
  * @param {object} options Options.
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
  * @param {() => boolean} options.isMobile Tells whether the device is a phone or a tablet.
- * @param {() => {auto_scroll_chat_to_bottom: boolean}} options.getSettings Returns the user settings.
+ * @param {() => {auto_scroll_chat_to_bottom: boolean, waifuMode?: boolean}} options.getSettings Returns the user settings.
  * @param {(options?: {behavior?: string}) => void} options.scrollToBottom Writes the bottom scroll.
  * @param {(options?: {waitForFrame?: boolean, force?: boolean, isNearBottom?: boolean}) => void} options.scrollChatToBottom Requests a framed or forced bottom scroll.
  * @param {() => boolean} options.isViewportLifecycleEnabled Tells whether the viewport observer of the render lifecycle is on.
+ * @param {() => void} options.onChatScroll Runs first on every scroll event of the chat.
  */
-export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom, isViewportLifecycleEnabled }) {
+export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom, isViewportLifecycleEnabled, onChatScroll }) {
     // Public until the code that still reads the flags moves in.
     const state = {
         scrollLock: false,
@@ -75,7 +76,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
     function clearChatLoadBottomLock() {
         state.chatLoadBottomLockUntil = 0;
-        // leaving the load lock means user intent took over; do not let the scroll handler immediately re-arm autoscroll.
+        // The reader took over, so the scroll handler must not re-arm autoscroll at once.
         state.scrollLockImmunityUntil = 0;
 
         if (state.chatLoadBottomPinFrame) {
@@ -314,6 +315,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
     let viewportObserver = null;
     let legacyViewportHandler = null;
+    let viewportScrollHandler = null;
 
     function disposeMobileChatViewportObserver() {
         viewportObserver?.dispose();
@@ -330,7 +332,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         resetMobileViewportScrollState();
 
         if (isViewportLifecycleEnabled() && viewportObserver) {
-            setupMobileChatViewportObserver(getMobileViewportScrollHandler());
+            setupMobileChatViewportObserver(viewportScrollHandler);
         }
     }
 
@@ -350,13 +352,13 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         viewportObserver.start();
     }
 
-    // ponytail: pointerup only — a touch scroll ends in pointercancel, so scrolling never arms the window.
+    // A touch scroll ends in pointercancel, so only a tap, which ends in pointerup, starts the tap window.
     function isRecentChatTap() {
         return Date.now() - state.lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
     }
 
     function scrollLoadedChatToBottom() {
-        // previous-chat taps can leave the mobile manual-scroll guard active.
+        // A tap in the previous chat can leave the manual-scroll window open. A new load must pin, so the load clears it.
         const latestSettleDelay = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS);
         const bottomLockDurationMs = latestSettleDelay + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS;
         beginChatLoadBottomLock({ durationMs: bottomLockDurationMs });
@@ -369,7 +371,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         }
 
         scrollChatToBottom({ force: true });
-        // queue load pins through the lock, because a forced scroll queued for the next frame still runs after the lock ends.
+        // Queue the load pins through the lock. A forced scroll that waits for the next frame can run after the lock has ended.
         pinChatLoadToBottom({ waitForFrame: true });
 
         for (const delayMs of CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) {
@@ -406,6 +408,82 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         }, MOBILE_SEND_SCROLL_SETTLE_MS);
     }
 
+    function attach() {
+        const chatElementScroll = document.getElementById('chat');
+        const routeShellWheelToChat = createShellWheelRouter({ getChatElement, onRouted: clearChatLoadBottomLock });
+        // Touch and wheel input end the load lock, so the settle pins stop fighting the reader.
+        const markMobileChatTouchScrollStart = () => {
+            clearChatLoadBottomLock();
+            markMobileChatManualScroll({ touchActive: true });
+        };
+        const markMobileChatTouchScrollMove = () => {
+            clearChatLoadBottomLock();
+            markMobileChatManualScroll();
+        };
+        const markMobileChatWheelScroll = () => {
+            clearChatLoadBottomLock();
+            markMobileChatManualScroll();
+        };
+        viewportScrollHandler = getMobileViewportScrollHandler();
+
+        chatElementScroll.addEventListener('touchstart', markMobileChatTouchScrollStart, { passive: true });
+        chatElementScroll.addEventListener('touchmove', markMobileChatTouchScrollMove, { passive: true });
+        chatElementScroll.addEventListener('touchend', releaseMobileChatTouchScroll, { passive: true });
+        chatElementScroll.addEventListener('touchcancel', releaseMobileChatTouchScroll, { passive: true });
+        chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
+        // The tap time lets the resize pin ignore growth that follows a tap.
+        chatElementScroll.addEventListener('pointerup', () => { state.lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
+        // The wheel router must be non-passive, so it listens on the chrome around the chat only. The chat keeps its passive wheel listener.
+        for (const chromeId of ['top-bar', 'form_sheld']) {
+            document.getElementById(chromeId)?.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
+        }
+        setupMobileChatViewportObserver(viewportScrollHandler);
+
+        const chatScrollHandler = function () {
+            onChatScroll();
+
+            // The load lock yields only when the view is clearly above the bottom.
+            if (isChatLoadBottomLockActive() && !isNearBottom()) {
+                // Load pins only land at the bottom. A view above the last pin means that the reader or a jump took over.
+                if (chatElementScroll.scrollTop < state.chatLastBottomPinScrollTop) {
+                    clearChatLoadBottomLock();
+                } else {
+                    pinChatLoadToBottom();
+                    return;
+                }
+            }
+
+            // Waifu mode never follows the bottom, so every scroll event locks the view.
+            if (getSettings().waifuMode) {
+                state.scrollLock = true;
+                return;
+            }
+
+            if (state.mobileChatTouchScrolling || Date.now() < state.mobileChatManualScrollSuppressedUntil) {
+                markMobileChatManualScroll();
+            }
+
+            // A pin or a stream start holds the view at the bottom, so scroll events inside its window change nothing.
+            if (Date.now() < state.scrollLockImmunityUntil) {
+                return;
+            }
+
+            // Autoscroll locks and resumes at the same near-bottom threshold as every other scroll decision.
+            const scrollIsAtBottom = isNearBottom();
+
+            // Resume autoscroll if the user scrolls to the bottom
+            if (state.scrollLock && scrollIsAtBottom) {
+                state.scrollLock = false;
+            }
+
+            // Cancel autoscroll if the user scrolls up
+            if (!state.scrollLock && !scrollIsAtBottom) {
+                state.scrollLock = true;
+            }
+        };
+        chatElementScroll.addEventListener('scroll', chatScrollHandler, { passive: true });
+    }
+
     function messageGrowing() {
         if (isMobileLayout()) {
             state.scrollLock = false;
@@ -424,13 +502,9 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         renderBatchSize,
         chatLoadStarted: beginChatLoadBottomLock,
         chatLoaded: scrollLoadedChatToBottom,
-        isLoadLockActive: isChatLoadBottomLockActive,
         clearLoadLock: clearChatLoadBottomLock,
-        pinLoadToBottom: pinChatLoadToBottom,
         isRecentTap: isRecentChatTap,
         inlineEditOpened: () => markMobileChatManualScroll(),
-        markManualScroll: markMobileChatManualScroll,
-        releaseTouchScroll: releaseMobileChatTouchScroll,
         isManualScrollActive: isMobileChatManualScrollSuppressionActive,
         isAutoScrollSuppressed: shouldSuppressMobileChatAutoScroll,
         regenerateStarted: () => requestMobileChatBottomPin(),
@@ -439,12 +513,10 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         streamTick: scheduleMobileStreamingBottomPin,
         userSentMessage: keepSendScrollAnchored,
         messageGrowing,
-        getViewportScrollHandler: getMobileViewportScrollHandler,
-        resetViewportScrollState: resetMobileViewportScrollState,
         recordBottomPin,
+        attach,
         chatCleared: resetMobileChatViewportLifecycle,
         dispose: disposeMobileChatViewportObserver,
-        setupViewportObserver: setupMobileChatViewportObserver,
     };
 }
 

@@ -1422,7 +1422,7 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         expect(remoteHttpsRes.deletedCaches).toEqual([]);
     });
 
-    test('enforces DOMContentLoaded boot gate, head prefetch, corrected avatar lazy-loading, flanking wheel scope, scoped observers, and lazy bundled extensions', () => {
+    test('enforces DOMContentLoaded boot gate, head prefetch, corrected avatar lazy-loading, scoped observers, and lazy bundled extensions', () => {
         // 0. <head> boot prefetch uses no-store CSRF headers matching script.js and preloads lib.js before script.js.
         expect(indexHtmlSource).toContain('window.__sbBootPrefetch = {');
         expect(indexHtmlSource).toContain('cache: \'no-store\'');
@@ -1446,10 +1446,6 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
         expect(evaluateLoading(100, 90)).toBe('lazy');
         expect(evaluateLoading(100, 91)).toBe('eager');
         expect(evaluateLoading(100, 99)).toBe('eager');
-
-        // 3. Wheel listener attached strictly to flanking #top-bar and #form_sheld, never document.
-        expect(scriptSource).not.toContain('document.addEventListener(\'wheel\', routeShellWheelToChat');
-        expect(scriptSource).toContain('for (const chromeId of [\'top-bar\', \'form_sheld\'])');
 
         // 4. Streaming setFirstSwipe defaults isFinal = true; offscreen hljs avoids sync getBoundingClientRect, respects nohighlight, and flushes on beforeprint.
         expect(scriptSource).toContain('setFirstSwipe(messageId, { isFinal = true } = {})');

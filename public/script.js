@@ -420,7 +420,6 @@ import {
     createDelegatedResizeObserver,
     createMessageUpdateQueue,
     createOffscreenMessageTracker,
-    createShellWheelRouter,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,
@@ -711,6 +710,7 @@ const chatScroll = createChatScrollGuard({
     scrollToBottom: (...args) => scrollChatElementToBottom(...args),
     scrollChatToBottom: (...args) => scrollChatToBottom(...args),
     isViewportLifecycleEnabled: () => isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.MOBILE_VIEWPORT),
+    onChatScroll: () => refreshObservedChatMessageResizeViewportStates(),
 });
 const MOBILE_MESSAGE_UPDATE_DELAY_MS = 24;
 const MOBILE_MESSAGE_UPDATE_FLUSH_TIMEOUT_MS = 3000;
@@ -2476,12 +2476,6 @@ export async function replaceCurrentChat() {
         }
     }
 }
-
-// SillyBunny: wheel routing is SillyBunny behaviour, so this file keeps only the binding.
-const routeShellWheelToChat = createShellWheelRouter({
-    getChatElement: () => chatElement[0],
-    onRouted: () => chatScroll.clearLoadLock(),
-});
 
 // SillyBunny: the rollout cache lives in the lifecycle module. The global lets a console session drop the cached storage value without a reload, because a localStorage change in the same tab raises no storage event.
 const chatRenderLifecycleRolloutCache = createChatRenderLifecycleRolloutCache();
@@ -18558,79 +18552,8 @@ jQuery(async function () {
         });
     }
 
-    const chatElementScroll = document.getElementById('chat');
-    // SillyBunny: touch and wheel input end the chat-load lock, so the settle pins stop fighting the reader.
-    const markMobileChatTouchScrollStart = () => {
-        chatScroll.clearLoadLock();
-        chatScroll.markManualScroll({ touchActive: true });
-    };
-    const markMobileChatTouchScrollMove = () => {
-        chatScroll.clearLoadLock();
-        chatScroll.markManualScroll();
-    };
-    const markMobileChatWheelScroll = () => {
-        chatScroll.clearLoadLock();
-        chatScroll.markManualScroll();
-    };
-    const markMobileViewportScroll = chatScroll.getViewportScrollHandler();
-
-    chatElementScroll.addEventListener('touchstart', markMobileChatTouchScrollStart, { passive: true });
-    chatElementScroll.addEventListener('touchmove', markMobileChatTouchScrollMove, { passive: true });
-    chatElementScroll.addEventListener('touchend', chatScroll.releaseTouchScroll, { passive: true });
-    chatElementScroll.addEventListener('touchcancel', chatScroll.releaseTouchScroll, { passive: true });
-    chatElementScroll.addEventListener('wheel', markMobileChatWheelScroll, { passive: true });
-    // SillyBunny: the tap time lets the resize pin ignore growth that follows a tap.
-    chatElementScroll.addEventListener('pointerup', () => { chatScroll.state.lastChatPointerUpAt = Date.now(); }, { passive: true, capture: true });
-    // SillyBunny: attach non-passive wheel routing only to flanking shell chrome so #chat stays compositor-scrolled.
-    for (const chromeId of ['top-bar', 'form_sheld']) {
-        document.getElementById(chromeId)?.addEventListener('wheel', routeShellWheelToChat, { passive: false, capture: true });
-    }
-    chatScroll.setupViewportObserver(markMobileViewportScroll);
-
-    const chatScrollHandler = function () {
-        refreshObservedChatMessageResizeViewportStates();
-
-        // SillyBunny: the load lock yields only when the view is clearly above the bottom.
-        if (chatScroll.isLoadLockActive() && !chatScroll.isNearBottom()) {
-            // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
-            if (chatElementScroll.scrollTop < chatScroll.state.chatLastBottomPinScrollTop) {
-                chatScroll.clearLoadLock();
-            } else {
-                chatScroll.pinLoadToBottom();
-                return;
-            }
-        }
-
-        // SillyBunny: waifu mode never follows the bottom, so every scroll event locks the view.
-        if (power_user.waifuMode) {
-            chatScroll.state.scrollLock = true;
-            return;
-        }
-
-        if (chatScroll.state.mobileChatTouchScrolling || Date.now() < chatScroll.state.mobileChatManualScrollSuppressedUntil) {
-            chatScroll.markManualScroll();
-        }
-
-        // SillyBunny: ignore scroll events while a pin or a stream start holds the view at the bottom.
-        if (Date.now() < chatScroll.state.scrollLockImmunityUntil) {
-            return;
-        }
-
-        // SillyBunny: autoscroll locks and resumes at the same near-bottom threshold as every other scroll decision.
-        const scrollIsAtBottom = chatScroll.isNearBottom();
-
-        // SillyBunny: the scroll guard owns upstream's scrollLock, so the resume and cancel lines write it there.
-        // Resume autoscroll if the user scrolls to the bottom
-        if (chatScroll.state.scrollLock && scrollIsAtBottom) {
-            chatScroll.state.scrollLock = false;
-        }
-
-        // Cancel autoscroll if the user scrolls up
-        if (!chatScroll.state.scrollLock && !scrollIsAtBottom) {
-            chatScroll.state.scrollLock = true;
-        }
-    };
-    chatElementScroll.addEventListener('scroll', chatScrollHandler, { passive: true });
+    // SillyBunny: the scroll guard binds the #chat listeners, the shell wheel routing and the viewport observer, and owns the scroll handler.
+    chatScroll.attach();
 
     $(document).on('click', '.mes', function () {
         //when a 'delete message' parent div is clicked

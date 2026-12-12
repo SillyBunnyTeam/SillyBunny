@@ -33,6 +33,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    document.body.innerHTML = '';
     window.requestAnimationFrame = originalRequestAnimationFrame;
     window.matchMedia = originalMatchMedia;
     jest.restoreAllMocks();
@@ -42,12 +43,26 @@ afterEach(() => {
 /**
  * A guard over a stub chat element and recording sinks. `distanceFromBottom` is how far the view is above the end.
  */
-function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = true, moveOnWrite = true, viewportLifecycle = true } = {}) {
-    const chat = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 - distanceFromBottom };
-    const settings = { auto_scroll_chat_to_bottom: autoScroll };
+function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = true, waifuMode = false, moveOnWrite = true, viewportLifecycle = false, attach = true } = {}) {
+    const geometry = { scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 - distanceFromBottom };
+    const chat = document.createElement('div');
+    chat.id = 'chat';
+    for (const property of ['scrollHeight', 'clientHeight', 'scrollTop']) {
+        Object.defineProperty(chat, property, {
+            configurable: true,
+            get: () => geometry[property],
+            set: (value) => { geometry[property] = value; },
+        });
+    }
+    // `attach` finds the chat by its id, so each harness replaces the one before it.
+    document.body.innerHTML = '';
+    document.body.append(chat);
+    const settings = { auto_scroll_chat_to_bottom: autoScroll, waifuMode };
     const bottomWrites = [];
     const framedRequests = [];
     const viewport = { lifecycle: viewportLifecycle };
+    const guardRef = { current: null };
+    const onChatScroll = jest.fn();
     const guard = createChatScrollGuard({
         getChatElement: () => chat,
         isMobile: () => mobile,
@@ -57,12 +72,19 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
             if (moveOnWrite) {
                 chat.scrollTop = chat.scrollHeight - chat.clientHeight;
             }
+            guardRef.current?.recordBottomPin(chat.scrollTop);
         },
         scrollChatToBottom: (options) => {
             framedRequests.push({ at: Date.now(), options });
         },
         isViewportLifecycleEnabled: () => viewport.lifecycle,
+        onChatScroll,
     });
+    guardRef.current = guard;
+    if (attach) {
+        guard.attach();
+    }
+    const fire = (type) => chat.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true }));
 
     return {
         guard,
@@ -72,6 +94,16 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
         bottomWrites,
         framedRequests,
         moveView: (distance) => { chat.scrollTop = 1500 - distance; },
+        onChatScroll,
+        touch: {
+            start: () => fire('touchstart'),
+            move: () => fire('touchmove'),
+            end: () => fire('touchend'),
+            cancel: () => fire('touchcancel'),
+            wheel: () => fire('wheel'),
+            pointerUp: () => fire('pointerup'),
+            scroll: () => fire('scroll'),
+        },
     };
 }
 
@@ -79,14 +111,14 @@ const advance = (ms) => jest.advanceTimersByTime(ms);
 
 describe('chat scroll guard: manual scroll on a mobile layout', () => {
     test('a touch suppresses auto scroll wherever the view is, until 1400 ms after the release', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         advance(5000);
         expect(guard.isManualScrollActive()).toBe(true);
         expect(guard.isAutoScrollSuppressed()).toBe(true);
 
-        guard.releaseTouchScroll();
+        touch.end();
         expect(guard.state.mobileChatTouchScrolling).toBe(false);
         advance(MANUAL_SCROLL_MS - 1);
         expect(guard.isManualScrollActive()).toBe(true);
@@ -103,23 +135,37 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
     ])('after a release, a view $distance px above the bottom is suppressed: $suppressed', ({ distance, suppressed }) => {
         const { guard } = createHarness({ distanceFromBottom: distance });
 
-        guard.markManualScroll();
+        guard.inlineEditOpened();
 
         expect(guard.isAutoScrollSuppressed()).toBe(suppressed);
         expect(guard.isManualScrollActive()).toBe(true);
     });
 
-    test('a second mark does not shorten the window', () => {
+    test('a second mark moves the end of the window to 1400 ms after itself', () => {
         const { guard } = createHarness({ distanceFromBottom: 400 });
 
-        guard.markManualScroll();
+        guard.inlineEditOpened();
         advance(1000);
-        guard.markManualScroll({ suppressMs: 100 });
-        advance(MANUAL_SCROLL_MS - 1000 - 1);
+        guard.inlineEditOpened();
+        advance(MANUAL_SCROLL_MS - 1);
 
         expect(guard.isManualScrollActive()).toBe(true);
         advance(1);
         expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('a touch move, a wheel and a touch start each open the 1400 ms window', () => {
+        for (const gesture of ['start', 'move', 'wheel']) {
+            const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+            touch[gesture]();
+            if (gesture === 'start') {
+                touch.end();
+            }
+            advance(MANUAL_SCROLL_MS - 1);
+            expect(guard.isManualScrollActive()).toBe(true);
+            advance(1);
+            expect(guard.isManualScrollActive()).toBe(false);
+        }
     });
 
     test('a mark closes the bottom pin window, the streaming pin and the send immunity', () => {
@@ -129,7 +175,7 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
         guard.streamTick();
         expect(guard.state.mobileStreamingBottomPinFrame).not.toBe(0);
 
-        guard.markManualScroll();
+        guard.inlineEditOpened();
 
         expect(guard.state.mobileChatBottomPinUntil).toBe(0);
         expect(guard.state.scrollLockImmunityUntil).toBe(0);
@@ -148,45 +194,92 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
     });
 
     test('a desktop layout ignores marks, and a release only clears the touch flag', () => {
-        const { guard } = createHarness({ mobile: false, distanceFromBottom: 400 });
+        const { guard, touch } = createHarness({ mobile: false, distanceFromBottom: 400 });
         guard.state.mobileChatTouchScrolling = true;
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
         expect(guard.isManualScrollActive()).toBe(false);
         expect(guard.isAutoScrollSuppressed()).toBe(false);
 
-        guard.releaseTouchScroll();
+        touch.end();
         expect(guard.state.mobileChatTouchScrolling).toBe(false);
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
     });
 
     test('a touch release on a mobile layout opens the 1400 ms window', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
         guard.state.mobileChatTouchScrolling = true;
 
-        guard.releaseTouchScroll();
+        touch.end();
 
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
     });
 });
 
-describe('chat scroll guard: viewport scroll handler and reset', () => {
+/**
+ * Replaces `window.visualViewport` with a stub that keeps its listeners, so that a test can fire viewport events.
+ */
+function installViewportStub() {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const listeners = { scroll: new Set(), resize: new Set() };
+    const visualViewport = {
+        height: 700,
+        offsetTop: 0,
+        addEventListener: jest.fn((type, listener) => listeners[type]?.add(listener)),
+        removeEventListener: jest.fn((type, listener) => listeners[type]?.delete(listener)),
+    };
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+
+    return {
+        listeners,
+        visualViewport,
+        count: () => listeners.resize.size + listeners.scroll.size,
+        fire(type) {
+            for (const listener of [...listeners[type]]) {
+                listener({ type });
+            }
+        },
+        restore() {
+            if (original) {
+                Object.defineProperty(window, 'visualViewport', original);
+            } else {
+                delete window.visualViewport;
+            }
+        },
+    };
+}
+
+describe('chat scroll guard: viewport scroll handler and chat clear', () => {
+    let viewportStub;
+
+    beforeEach(() => {
+        viewportStub = installViewportStub();
+    });
+
+    afterEach(() => {
+        viewportStub.restore();
+    });
+
+    // With the lifecycle off, the handler is bound straight to the viewport events, so a test sees every call at once.
+    const createHandlerHarness = (options) => createHarness({ distanceFromBottom: 400, viewportLifecycle: false, ...options });
+
     test('does nothing while no manual scroll is active', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
+        const { guard } = createHandlerHarness();
 
-        guard.getViewportScrollHandler()();
+        viewportStub.fire('resize');
+        viewportStub.fire('scroll');
 
+        expect(guard.isManualScrollActive()).toBe(false);
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
     });
 
     test('holds an active suppression for 500 ms from the event', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
-        const onViewportChange = guard.getViewportScrollHandler();
-        guard.markManualScroll();
+        const { guard } = createHandlerHarness();
+        guard.inlineEditOpened();
         advance(1300);
 
-        onViewportChange();
+        viewportStub.fire('resize');
 
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + 1300 + VIEWPORT_SUPPRESS_MS);
         advance(VIEWPORT_SUPPRESS_MS - 1);
@@ -195,33 +288,33 @@ describe('chat scroll guard: viewport scroll handler and reset', () => {
         expect(guard.isManualScrollActive()).toBe(false);
     });
 
+    test('never shortens a suppression that has more than 500 ms left', () => {
+        const { guard } = createHandlerHarness();
+        guard.inlineEditOpened();
+        advance(100);
+
+        viewportStub.fire('scroll');
+
+        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
+    });
+
     test('does not start a new suppression after the old one ended', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
-        const onViewportChange = guard.getViewportScrollHandler();
-        guard.markManualScroll();
+        const { guard } = createHandlerHarness();
+        guard.inlineEditOpened();
         advance(MANUAL_SCROLL_MS);
 
-        onViewportChange();
+        viewportStub.fire('resize');
 
         expect(guard.isManualScrollActive()).toBe(false);
     });
 
-    test('keeps the touch active and marks the window while a finger is down', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
-        guard.state.mobileChatTouchScrolling = true;
-
-        guard.getViewportScrollHandler()();
-
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + VIEWPORT_SUPPRESS_MS);
-    });
-
-    test('the reset clears the touch, the window, the pin window and the streaming pin', () => {
-        const { guard } = createHarness();
-        guard.markManualScroll({ touchActive: true });
+    test('a chat clear clears the touch, the window, the pin window and the streaming pin', () => {
+        const { guard, touch } = createHandlerHarness({ distanceFromBottom: 0 });
+        touch.start();
         guard.state.mobileChatBottomPinUntil = START_TIME + 1000;
         guard.state.mobileStreamingBottomPinSettle = true;
 
-        guard.resetViewportScrollState();
+        guard.chatCleared();
 
         expect(guard.state.mobileChatTouchScrolling).toBe(false);
         expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
@@ -280,8 +373,8 @@ describe('chat scroll guard: bottom pin window and the follow decision', () => {
     });
 
     test('an open window lifts the suppression, and the window ends at exactly 1500 ms', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
-        guard.markManualScroll({ suppressMs: 5000 });
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
         expect(guard.isAutoScrollSuppressed()).toBe(true);
 
         guard.state.mobileChatBottomPinUntil = START_TIME + BOTTOM_PIN_MS;
@@ -303,7 +396,7 @@ describe('chat scroll guard: bottom pin window and the follow decision', () => {
         expect(desktop.guard.shouldFollowOnMobile()).toBe(false);
 
         const manual = createHarness();
-        manual.guard.markManualScroll({ touchActive: true });
+        manual.touch.start();
         expect(manual.guard.shouldFollowOnMobile()).toBe(false);
     });
 
@@ -347,11 +440,11 @@ describe('chat scroll guard: following the bottom on mobile', () => {
     });
 
     test('the 200 ms write is skipped when a touch closed the pin window first', () => {
-        const { guard, bottomWrites } = createHarness();
+        const { guard, bottomWrites, touch } = createHarness();
         guard.followBottom({ settle: true });
         advance(FRAME_MS);
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         advance(SEND_SETTLE_MS);
 
         expect(bottomWrites).toHaveLength(2);
@@ -543,10 +636,10 @@ describe('chat scroll guard: streaming pin on mobile', () => {
     });
 
     test('a touch cancels the pending pin', () => {
-        const { guard, bottomWrites } = createHarness();
+        const { guard, bottomWrites, touch } = createHarness();
         guard.streamTick();
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         advance(2000);
 
         expect(bottomWrites).toHaveLength(0);
@@ -557,7 +650,7 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         guard.streamTick();
         expect(guard.state.mobileStreamingBottomPinFrame).not.toBe(0);
 
-        guard.resetViewportScrollState();
+        guard.chatCleared();
         advance(FRAME_MS * 2);
 
         expect(guard.state.mobileStreamingBottomPinFrame).toBe(0);
@@ -565,12 +658,12 @@ describe('chat scroll guard: streaming pin on mobile', () => {
     });
 
     test('a touch cancels the deferred timer', () => {
-        const { guard, bottomWrites } = createHarness();
+        const { guard, bottomWrites, touch } = createHarness();
         guard.streamTick();
         advance(FRAME_MS);
         guard.streamTick();
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         advance(2000);
 
         expect(bottomWrites).toHaveLength(1);
@@ -609,10 +702,19 @@ describe('chat scroll guard: chat load lock', () => {
         expect(guard.state.scrollLock).toBe(false);
         expect(guard.state.chatLoadBottomLockUntil).toBe(START_TIME + LOAD_LOCK_MS);
         expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + LOAD_LOCK_MS);
-        advance(LOAD_LOCK_MS - 1);
-        expect(guard.isLoadLockActive()).toBe(true);
-        advance(1);
-        expect(guard.isLoadLockActive()).toBe(false);
+    });
+
+    test('a scroll event keeps pinning until the lock ends at 2650 ms, and not after', () => {
+        const { guard, bottomWrites, chat, touch } = createHarness({ mobile: false });
+        guard.chatLoadStarted();
+
+        for (const [elapsed, pinned] of [[LOAD_LOCK_MS - 1, true], [LOAD_LOCK_MS, false]]) {
+            advance(elapsed - (Date.now() - START_TIME));
+            chat.scrollHeight += 600;
+            bottomWrites.length = 0;
+            touch.scroll();
+            expect(bottomWrites.length > 0).toBe(pinned);
+        }
     });
 
     test('a started lock pins at once and a later start never shortens it', () => {
@@ -640,14 +742,14 @@ describe('chat scroll guard: chat load lock', () => {
 
     test('clearing the lock ends it, drops the immunity and cancels the queued frame', () => {
         const { guard, bottomWrites } = createHarness({ mobile: false });
-        guard.chatLoadStarted();
-        bottomWrites.length = 0;
-        guard.pinLoadToBottom({ waitForFrame: true });
+        guard.chatLoaded();
+        advance(FRAME_MS);
+        advance(LOAD_SETTLE_DELAYS_MS[0] - FRAME_MS);
         expect(guard.state.chatLoadBottomPinFrame).not.toBe(0);
+        bottomWrites.length = 0;
 
         guard.clearLoadLock();
 
-        expect(guard.isLoadLockActive()).toBe(false);
         expect(guard.state.scrollLockImmunityUntil).toBe(0);
         expect(guard.state.chatLoadBottomPinFrame).toBe(0);
         advance(FRAME_MS * 2);
@@ -656,8 +758,8 @@ describe('chat scroll guard: chat load lock', () => {
 
     test('a frame queued by a cleared lock does not pin for the next lock', () => {
         const { guard, bottomWrites } = createHarness({ mobile: false });
-        guard.chatLoadStarted();
-        guard.pinLoadToBottom({ waitForFrame: true });
+        guard.chatLoaded();
+        advance(LOAD_SETTLE_DELAYS_MS[0]);
         guard.clearLoadLock();
         guard.chatLoadStarted({ durationMs: 5000 });
         bottomWrites.length = 0;
@@ -667,38 +769,53 @@ describe('chat scroll guard: chat load lock', () => {
         expect(bottomWrites).toHaveLength(0);
     });
 
-    test('a load pin without a lock does nothing and reports it', () => {
-        const { guard, bottomWrites } = createHarness({ mobile: false });
+    test('a scroll event with no lock leaves the view alone', () => {
+        const { bottomWrites, chat, touch } = createHarness({ mobile: false });
+        chat.scrollHeight += 600;
 
-        expect(guard.pinLoadToBottom()).toBe(false);
-        expect(guard.pinLoadToBottom({ waitForFrame: true })).toBe(false);
+        touch.scroll();
         advance(FRAME_MS * 2);
 
         expect(bottomWrites).toHaveLength(0);
     });
 
-    test('a load pin inside the lock clears the scroll lock and writes, at once or at the frame', () => {
-        const { guard, bottomWrites } = createHarness({ mobile: false });
+    test('a scroll event inside the lock pins a view that sits at or below the last pin, and clears the lock for a view above it', () => {
+        const { guard, bottomWrites, chat, touch } = createHarness({ mobile: false });
         guard.chatLoadStarted();
         bottomWrites.length = 0;
+        chat.scrollHeight += 600;
+
+        touch.scroll();
+        expect(bottomWrites).toHaveLength(1);
+
+        chat.scrollTop -= 700;
+        bottomWrites.length = 0;
+        touch.scroll();
+        expect(bottomWrites).toHaveLength(0);
+
+        chat.scrollHeight += 600;
+        touch.scroll();
+        advance(FRAME_MS * 2);
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a scroll event that pins clears the scroll lock', () => {
+        const { guard, chat, touch } = createHarness({ mobile: false });
+        guard.chatLoadStarted();
+        chat.scrollHeight += 600;
         guard.state.scrollLock = true;
 
-        expect(guard.pinLoadToBottom()).toBe(true);
-        expect(bottomWrites).toHaveLength(1);
-        expect(guard.state.scrollLock).toBe(false);
+        touch.scroll();
 
-        guard.pinLoadToBottom({ waitForFrame: true });
-        guard.pinLoadToBottom({ waitForFrame: true });
-        advance(FRAME_MS);
-        expect(bottomWrites).toHaveLength(2);
+        expect(guard.state.scrollLock).toBe(false);
     });
 
     test('a frame that runs after the lock ended does not write', () => {
         const { guard, bottomWrites } = createHarness({ mobile: false });
-        guard.chatLoadStarted({ durationMs: 10 });
+        guard.chatLoaded();
+        advance(LOAD_SETTLE_DELAYS_MS[0]);
         bottomWrites.length = 0;
 
-        guard.pinLoadToBottom({ waitForFrame: true });
         guard.state.chatLoadBottomLockUntil = Date.now();
         advance(FRAME_MS);
 
@@ -809,10 +926,10 @@ describe('chat scroll guard: send and growth', () => {
     });
 
     test('with settle, a touch before 200 ms cancels the second scroll on mobile', () => {
-        const { guard, framedRequests } = createHarness();
+        const { guard, framedRequests, touch } = createHarness();
         guard.userSentMessage({ settle: true });
 
-        guard.markManualScroll({ touchActive: true });
+        touch.start();
         advance(SEND_SETTLE_MS);
 
         expect(framedRequests).toHaveLength(1);
@@ -892,22 +1009,12 @@ describe('chat scroll guard: tap grace and the pin position', () => {
 
 describe('chat scroll guard: viewport lifecycle', () => {
     const SETTLE_MS = 180;
-    let listeners;
-    let visualViewport;
-    let originalVisualViewport;
+    let viewportStub;
     let guards;
 
     beforeEach(() => {
-        originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
         guards = [];
-        listeners = { scroll: new Set(), resize: new Set() };
-        visualViewport = {
-            height: 700,
-            offsetTop: 0,
-            addEventListener: jest.fn((type, listener) => listeners[type]?.add(listener)),
-            removeEventListener: jest.fn((type, listener) => listeners[type]?.delete(listener)),
-        };
-        Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+        viewportStub = installViewportStub();
     });
 
     afterEach(() => {
@@ -915,58 +1022,63 @@ describe('chat scroll guard: viewport lifecycle', () => {
         for (const guard of guards) {
             guard.dispose();
         }
-        if (originalVisualViewport) {
-            Object.defineProperty(window, 'visualViewport', originalVisualViewport);
-        } else {
-            delete window.visualViewport;
-        }
+        viewportStub.restore();
     });
 
     const createViewportHarness = (options) => {
-        const harness = createHarness(options);
+        const harness = createHarness({ distanceFromBottom: 400, viewportLifecycle: true, ...options });
         guards.push(harness.guard);
         return harness;
     };
 
-    const fireViewport = (type) => {
-        for (const listener of [...listeners[type]]) {
-            listener({ type });
+    /** Milliseconds from now until `isActive` turns false, found by stepping the fake clock. */
+    const millisecondsWhile = (isActive, limit = 5000) => {
+        let elapsed = 0;
+        while (isActive() && elapsed < limit) {
+            advance(1);
+            elapsed += 1;
         }
+        return elapsed;
     };
 
-    test('with the lifecycle on, a viewport event calls the handler at the next frame and again after the 180 ms settle', () => {
+    test('with the lifecycle on, a viewport event extends an active suppression at the next frame and again after the 180 ms settle', () => {
         const { guard } = createViewportHarness();
-        const handler = jest.fn();
-        guard.setupViewportObserver(handler);
+        guard.inlineEditOpened();
+        advance(1300);
 
-        fireViewport('resize');
-        expect(handler).not.toHaveBeenCalled();
-        advance(FRAME_MS);
-        expect(handler).toHaveBeenCalledTimes(1);
+        viewportStub.fire('resize');
 
-        advance(SETTLE_MS - 1);
-        expect(handler).toHaveBeenCalledTimes(1);
-        advance(1);
-        expect(handler).toHaveBeenCalledTimes(2);
+        const heldFor = millisecondsWhile(() => guard.isManualScrollActive());
+        expect(heldFor).toBeGreaterThan(SETTLE_MS + VIEWPORT_SUPPRESS_MS);
+        expect(heldFor).toBeLessThanOrEqual(FRAME_MS + SETTLE_MS + VIEWPORT_SUPPRESS_MS);
     });
 
-    test('disposing the observer stops the handler and removes the listeners that the observer added', () => {
+    test('with the lifecycle on, the event does nothing before the next frame', () => {
         const { guard } = createViewportHarness();
-        const handler = jest.fn();
-        guard.setupViewportObserver(handler);
-        expect(listeners.resize.size + listeners.scroll.size).toBeGreaterThan(0);
+        guard.inlineEditOpened();
+        advance(1300);
+
+        viewportStub.fire('scroll');
+
+        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
+    });
+
+    test('disposing the observer ends the extension and removes the listeners that the observer added', () => {
+        const { guard } = createViewportHarness();
+        expect(viewportStub.count()).toBeGreaterThan(0);
+        guard.inlineEditOpened();
+        advance(1300);
 
         guard.dispose();
-        fireViewport('resize');
-        fireViewport('scroll');
-        advance(FRAME_MS + SETTLE_MS);
+        viewportStub.fire('resize');
+        viewportStub.fire('scroll');
 
-        expect(handler).not.toHaveBeenCalled();
-        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
+        expect(millisecondsWhile(() => guard.isManualScrollActive())).toBe(MANUAL_SCROLL_MS - 1300);
+        expect(viewportStub.count()).toBe(0);
     });
 
-    test('disposing before any setup, or twice, does nothing', () => {
-        const { guard } = createViewportHarness();
+    test('disposing before the attach, or twice, does nothing', () => {
+        const { guard } = createViewportHarness({ attach: false });
 
         expect(() => {
             guard.dispose();
@@ -974,38 +1086,17 @@ describe('chat scroll guard: viewport lifecycle', () => {
         }).not.toThrow();
     });
 
-    test('a second setup replaces the first observer', () => {
-        const { guard } = createViewportHarness();
-        const first = jest.fn();
-        const second = jest.fn();
-        guard.setupViewportObserver(first);
-        guard.setupViewportObserver(second);
-
-        fireViewport('scroll');
-        advance(FRAME_MS + SETTLE_MS);
-
-        expect(first).not.toHaveBeenCalled();
-        expect(second).toHaveBeenCalledTimes(2);
-    });
-
     test('with the lifecycle off, the handler is bound straight to the viewport scroll and resize events as passive listeners', () => {
-        const { guard } = createViewportHarness({ viewportLifecycle: false });
-        const handler = jest.fn();
+        createViewportHarness({ viewportLifecycle: false });
 
-        guard.setupViewportObserver(handler);
-
-        expect(visualViewport.addEventListener.mock.calls).toEqual([
-            ['scroll', handler, { passive: true }],
-            ['resize', handler, { passive: true }],
+        expect(viewportStub.visualViewport.addEventListener.mock.calls).toEqual([
+            ['scroll', expect.any(Function), { passive: true }],
+            ['resize', expect.any(Function), { passive: true }],
         ]);
-        fireViewport('resize');
-        expect(handler).toHaveBeenCalledTimes(1);
     });
 
-    test('with the lifecycle on, a chat clear resets the reader state and keeps the observer with the guard handler', () => {
-        const { guard } = createViewportHarness({ distanceFromBottom: 400 });
-        const handler = jest.fn();
-        guard.setupViewportObserver(handler);
+    test('with the lifecycle on, a chat clear resets the reader state and the observer keeps extending a new suppression', () => {
+        const { guard } = createViewportHarness();
         guard.inlineEditOpened();
         guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
 
@@ -1013,87 +1104,250 @@ describe('chat scroll guard: viewport lifecycle', () => {
 
         expect(guard.isManualScrollActive()).toBe(false);
         expect(guard.state.mobileChatBottomPinUntil).toBe(0);
-
-        fireViewport('resize');
-        advance(FRAME_MS + SETTLE_MS);
-        expect(handler).not.toHaveBeenCalled();
-        expect(guard.isManualScrollActive()).toBe(false);
 
         guard.inlineEditOpened();
         advance(1300);
-        const firedAt = Date.now();
-        fireViewport('resize');
-        advance(FRAME_MS);
-        const heldUntil = guard.state.mobileChatManualScrollSuppressedUntil;
-        expect(heldUntil).toBeGreaterThan(firedAt + VIEWPORT_SUPPRESS_MS);
-        expect(heldUntil).toBeLessThanOrEqual(firedAt + FRAME_MS + VIEWPORT_SUPPRESS_MS);
+        viewportStub.fire('resize');
+        const heldFor = millisecondsWhile(() => guard.isManualScrollActive());
+        expect(heldFor).toBeGreaterThan(SETTLE_MS + VIEWPORT_SUPPRESS_MS);
+    });
+
+    test('with the lifecycle on, a chat clear before the attach only resets the reader state', () => {
+        const { guard } = createViewportHarness({ attach: false });
+        guard.inlineEditOpened();
+
+        guard.chatCleared();
+
+        expect(guard.isManualScrollActive()).toBe(false);
+        expect(viewportStub.count()).toBe(0);
     });
 
     test('with the lifecycle off, a chat clear resets the reader state and adds no viewport listener', () => {
-        const { guard } = createViewportHarness({ distanceFromBottom: 400, viewportLifecycle: false });
+        const { guard } = createViewportHarness({ viewportLifecycle: false });
         guard.inlineEditOpened();
         guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
+        viewportStub.visualViewport.addEventListener.mockClear();
 
         guard.chatCleared();
 
         expect(guard.isManualScrollActive()).toBe(false);
         expect(guard.state.mobileChatBottomPinUntil).toBe(0);
-        expect(visualViewport.addEventListener).not.toHaveBeenCalled();
+        expect(viewportStub.visualViewport.addEventListener).not.toHaveBeenCalled();
     });
 
-    test('with the lifecycle off, disposing removes the two listeners that the setup added', () => {
+    test('with the lifecycle off, disposing removes the two listeners that the attach added', () => {
         const { guard } = createViewportHarness({ viewportLifecycle: false });
-        const handler = jest.fn();
-        guard.setupViewportObserver(handler);
+        const added = viewportStub.visualViewport.addEventListener.mock.calls.map(call => [...call]);
 
         guard.dispose();
 
-        expect(visualViewport.removeEventListener.mock.calls).toEqual([
-            ['scroll', handler, { passive: true }],
-            ['resize', handler, { passive: true }],
-        ]);
-        fireViewport('resize');
-        expect(handler).not.toHaveBeenCalled();
+        expect(viewportStub.visualViewport.removeEventListener.mock.calls).toEqual(added);
+        expect(viewportStub.count()).toBe(0);
     });
 
     test('disposing twice with the lifecycle off removes the listeners once', () => {
         const { guard } = createViewportHarness({ viewportLifecycle: false });
-        guard.setupViewportObserver(jest.fn());
 
         guard.dispose();
         guard.dispose();
 
-        expect(visualViewport.removeEventListener).toHaveBeenCalledTimes(2);
+        expect(viewportStub.visualViewport.removeEventListener).toHaveBeenCalledTimes(2);
     });
 
     test('a chat clear after the lifecycle was switched off adds no legacy listener', () => {
         const { guard, viewport } = createViewportHarness();
-        guard.setupViewportObserver(jest.fn());
         viewport.lifecycle = false;
-        visualViewport.addEventListener.mockClear();
+        viewportStub.visualViewport.addEventListener.mockClear();
 
         guard.chatCleared();
 
-        expect(visualViewport.addEventListener).not.toHaveBeenCalled();
+        expect(viewportStub.visualViewport.addEventListener).not.toHaveBeenCalled();
     });
 
     test('a chat clear after the observer was disposed does not start a new one', () => {
         const { guard } = createViewportHarness();
-        guard.setupViewportObserver(jest.fn());
         guard.dispose();
 
         guard.chatCleared();
 
-        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
+        expect(viewportStub.count()).toBe(0);
+    });
+});
+
+describe('chat scroll guard: the attached listeners', () => {
+    test('the #chat listeners are bound in a fixed order with their options', () => {
+        const added = [];
+        const chat = document.createElement('div');
+        chat.id = 'chat';
+        const topBar = document.createElement('div');
+        topBar.id = 'top-bar';
+        const formSheld = document.createElement('div');
+        formSheld.id = 'form_sheld';
+        document.body.append(chat, topBar, formSheld);
+        for (const element of [chat, topBar, formSheld]) {
+            const original = element.addEventListener.bind(element);
+            element.addEventListener = (type, listener, options) => {
+                added.push([element.id, type, options]);
+                return original(type, listener, options);
+            };
+        }
+        const guard = createChatScrollGuard({
+            getChatElement: () => chat,
+            isMobile: () => true,
+            getSettings: () => ({ auto_scroll_chat_to_bottom: true }),
+            scrollToBottom: () => {},
+            scrollChatToBottom: () => {},
+            isViewportLifecycleEnabled: () => false,
+            onChatScroll: () => {},
+        });
+
+        guard.attach();
+
+        expect(added).toEqual([
+            ['chat', 'touchstart', { passive: true }],
+            ['chat', 'touchmove', { passive: true }],
+            ['chat', 'touchend', { passive: true }],
+            ['chat', 'touchcancel', { passive: true }],
+            ['chat', 'wheel', { passive: true }],
+            ['chat', 'pointerup', { passive: true, capture: true }],
+            ['top-bar', 'wheel', { passive: false, capture: true }],
+            ['form_sheld', 'wheel', { passive: false, capture: true }],
+            ['chat', 'scroll', { passive: true }],
+        ]);
     });
 
-    test('with the lifecycle on, a chat clear before any setup only resets the reader state', () => {
-        const { guard } = createViewportHarness({ distanceFromBottom: 400 });
-        guard.inlineEditOpened();
+    test('a missing chrome element is skipped', () => {
+        const chat = document.createElement('div');
+        chat.id = 'chat';
+        document.body.append(chat);
+        const guard = createChatScrollGuard({
+            getChatElement: () => chat,
+            isMobile: () => true,
+            getSettings: () => ({ auto_scroll_chat_to_bottom: true }),
+            scrollToBottom: () => {},
+            scrollChatToBottom: () => {},
+            isViewportLifecycleEnabled: () => false,
+            onChatScroll: () => {},
+        });
 
-        guard.chatCleared();
+        expect(() => guard.attach()).not.toThrow();
+    });
+
+    test.each(['start', 'move', 'wheel'])('a touch %s ends the chat-load lock, so the settle pins stop', (gesture) => {
+        const { guard, bottomWrites, touch } = createHarness({ mobile: false });
+        guard.chatLoaded();
+        advance(FRAME_MS);
+
+        touch[gesture]();
+        bottomWrites.length = 0;
+        advance(5000);
+
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a touch end or cancel does not end the chat-load lock', () => {
+        const { guard, bottomWrites, touch } = createHarness({ mobile: false });
+        guard.chatLoaded();
+        advance(FRAME_MS);
+
+        touch.end();
+        touch.cancel();
+        bottomWrites.length = 0;
+        advance(LOAD_SETTLE_DELAYS_MS[1] + FRAME_MS);
+
+        expect(bottomWrites.length).toBeGreaterThan(0);
+    });
+
+    test('a touch end and a touch cancel each release the touch', () => {
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+
+        touch.start();
+        touch.cancel();
+        advance(MANUAL_SCROLL_MS - 1);
+        expect(guard.isManualScrollActive()).toBe(true);
+        advance(1);
+        expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('a pointer up starts the tap window of 400 ms', () => {
+        const { guard, touch } = createHarness();
+        expect(guard.isRecentTap()).toBe(false);
+
+        touch.pointerUp();
+        advance(TAP_GRACE_MS - 1);
+        expect(guard.isRecentTap()).toBe(true);
+        advance(1);
+        expect(guard.isRecentTap()).toBe(false);
+    });
+
+    test('a scroll event at the bottom inside the lock does not pin again', () => {
+        const { guard, bottomWrites, touch } = createHarness({ mobile: false });
+        guard.chatLoadStarted();
+        bottomWrites.length = 0;
+
+        touch.scroll();
+
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a scroll event that pins inside the lock ends the handler, so it does not lock the view', () => {
+        const { guard, chat, touch } = createHarness({ moveOnWrite: false });
+        guard.chatLoadStarted();
+        guard.inlineEditOpened();
+        chat.scrollHeight += 600;
+
+        touch.scroll();
+
+        expect(guard.state.scrollLock).toBe(false);
+    });
+
+    test('waifu mode locks the view on every scroll event, also at the bottom with no immunity', () => {
+        const { guard, touch } = createHarness({ mobile: false, waifuMode: true });
+
+        touch.scroll();
+
+        expect(guard.state.scrollLock).toBe(true);
+    });
+
+    test('a scroll event inside a manual-scroll window extends the window to 1400 ms after the event', () => {
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
+        touch.end();
+        advance(1000);
+
+        touch.scroll();
+
+        advance(MANUAL_SCROLL_MS - 1);
+        expect(guard.isManualScrollActive()).toBe(true);
+        advance(1);
+        expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('a scroll event after the manual-scroll window ended does not open a new one', () => {
+        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
+        touch.end();
+        advance(MANUAL_SCROLL_MS);
+
+        touch.scroll();
 
         expect(guard.isManualScrollActive()).toBe(false);
-        expect(listeners.resize.size + listeners.scroll.size).toBe(0);
+    });
+
+    test('every scroll event calls onChatScroll first', () => {
+        const { bottomWrites, onChatScroll, guard, touch, chat } = createHarness({ mobile: false });
+        guard.chatLoadStarted();
+        bottomWrites.length = 0;
+        chat.scrollHeight += 600;
+        let writesWhenCalled = null;
+        onChatScroll.mockImplementation(() => {
+            writesWhenCalled = bottomWrites.length;
+        });
+
+        touch.scroll();
+
+        expect(onChatScroll).toHaveBeenCalledTimes(1);
+        expect(writesWhenCalled).toBe(0);
+        expect(bottomWrites).toHaveLength(1);
     });
 });
