@@ -1174,12 +1174,6 @@ export function syncClassicScrollbars(root = document.documentElement) {
 }
 
 /**
- * Prefix of the stored expanded state of a Chat Completion settings drawer. The key is the prefix and the drawer id, and the
- * value is `'true'` or `'false'`.
- */
-export const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';
-
-/**
  * The drawers that the Chat Completion settings are grouped into, in reading order. Each entry names the upstream blocks that
  * the drawer takes, by selector. `searchAliases` lists the former titles of a group, so the settings search still finds it.
  * `samplingDocsLink` adds the sampling documentation link to the heading. `categoryHeading` marks the heading as a settings
@@ -1289,84 +1283,15 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
 ].map(group => Object.freeze({ ...group, selectors: Object.freeze(group.selectors) })));
 
 /**
- * @typedef {object} DrawerPersistence
- * @property {string} keyPrefix Stored under this prefix and the drawer id; the value is `'true'` when the drawer is expanded.
- * @property {{ getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }} storage
- * @property {(textarea: Element) => void} resetScrollHeight Resizes a text area that grows with its text.
- */
-
-/**
- * Applies the expanded or collapsed look of a drawer, the way the drawer toggle does.
- * @param {JQuery} $drawer
- * @param {boolean} expanded
- * @param {(textarea: Element) => void} resetScrollHeight Resizes a text area that grows with its text.
- */
-function applyDrawerExpandedState($drawer, expanded, resetScrollHeight) {
-    const drawer = $drawer.get(0);
-    if (!(drawer instanceof HTMLElement)) {
-        return;
-    }
-
-    const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-    const content = drawer.querySelector(':scope > .inline-drawer-content');
-    if (!(icon instanceof HTMLElement) || !(content instanceof HTMLElement)) {
-        return;
-    }
-
-    if (expanded) {
-        icon.classList.remove('down', 'fa-circle-chevron-down');
-        icon.classList.add('up', 'fa-circle-chevron-up');
-        content.style.display = 'block';
-
-        if (!CSS.supports('field-sizing', 'content')) {
-            content.querySelectorAll('textarea.autoSetHeight').forEach(resetScrollHeight);
-        }
-    } else {
-        icon.classList.remove('up', 'fa-circle-chevron-up');
-        icon.classList.add('down', 'fa-circle-chevron-down');
-        content.style.display = 'none';
-    }
-}
-
-/**
- * Restores the stored state of a drawer and stores each later toggle.
- * @param {JQuery} $drawer
- * @param {DrawerPersistence} persistence
- */
-function bindDrawerPersistence($drawer, { keyPrefix, storage, resetScrollHeight }) {
-    const drawerId = String($drawer.attr('id') || '').trim();
-    if (!drawerId || $drawer.data('sbDrawerPersistenceBound')) {
-        return;
-    }
-
-    $drawer.data('sbDrawerPersistenceBound', true);
-
-    const storedValue = storage.getItem(`${keyPrefix}${drawerId}`);
-    if (storedValue !== null) {
-        applyDrawerExpandedState($drawer, storedValue === 'true', resetScrollHeight);
-    }
-
-    $drawer.on('inline-drawer-toggle', function () {
-        const icon = this.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
-        if (!(icon instanceof HTMLElement)) {
-            return;
-        }
-
-        storage.setItem(`${keyPrefix}${drawerId}`, String(icon.classList.contains('up')));
-    });
-}
-
-/**
  * Builds a collapsed inline drawer with a header and an empty content box.
  * @param {{ id: string, title: string, description?: string, samplingDocsLink?: boolean, categoryHeading?: boolean }} group
  * @param {object} options
  * @param {string} options.drawerClass Class that marks the drawer, so its visibility can be synced.
- * @param {DrawerPersistence} [options.persistence] Stores the expanded state of the drawer. Without it the drawer keeps no state.
  * @returns {JQuery} The drawer.
  */
 export function createSettingsDrawer(group, options) {
     const { id, title, description } = group;
-    const { drawerClass, persistence } = options;
+    const { drawerClass } = options;
     const $drawer = $('<div>', {
         id,
         class: `inline-drawer wide100p flexFlowColumn ${drawerClass}`,
@@ -1407,9 +1332,6 @@ export function createSettingsDrawer(group, options) {
     $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
     $drawer.append($header);
     $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-    if (persistence) {
-        bindDrawerPersistence($drawer, persistence);
-    }
 
     return $drawer;
 }

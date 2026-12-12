@@ -1,11 +1,10 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
-import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-    OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX,
     OPENAI_SETTINGS_GROUPS,
     createSettingsDrawer,
     groupSettingsIntoDrawers,
@@ -18,24 +17,10 @@ beforeAll(() => {
     (0, globalThis.eval)(readFileSync(pub('lib/jquery-3.5.1.min.js'), 'utf8'));
 });
 
-beforeEach(() => {
-    // jsdom has no `CSS`; a stored open state asks it whether the engine sizes text areas by their text.
-    globalThis.CSS = { supports: () => true };
-});
-
 afterEach(() => {
     document.body.replaceChildren();
-    delete globalThis.CSS;
+    jest.restoreAllMocks();
 });
-
-function createStorage(initial = {}) {
-    const values = new Map(Object.entries(initial));
-    return {
-        getItem: jest.fn(key => (values.has(key) ? values.get(key) : null)),
-        setItem: jest.fn((key, value) => { values.set(key, String(value)); }),
-        values,
-    };
-}
 
 function mountBlock() {
     document.body.innerHTML = `
@@ -71,13 +56,12 @@ const GROUPS = [
 function group(container, options = {}) {
     groupSettingsIntoDrawers(container, GROUPS, {
         drawerClass: 'test-drawer',
-        persistence: { keyPrefix: 'TestDrawerState:', storage: createStorage(), resetScrollHeight: jest.fn() },
         ...options,
     });
 }
 
 describe('the Chat Completion drawer groups', () => {
-    test('keep the drawer ids and the stored-state prefix that saved settings name', () => {
+    test('keep the drawer ids that the settings search, the backend panels and the CSS read', () => {
         expect(OPENAI_SETTINGS_GROUPS.map(each => each.id)).toEqual([
             'sb-openai-budget',
             'sb-openai-sampling',
@@ -87,7 +71,6 @@ describe('the Chat Completion drawer groups', () => {
             'sb-openai-prompts',
             'sb-openai-prompt-manager',
         ]);
-        expect(OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX).toBe('OpenAIDrawerState:');
     });
 
     test('mark every heading as a settings category except the Prompt Manager one', () => {
@@ -172,46 +155,18 @@ describe('groupSettingsIntoDrawers', () => {
     });
 });
 
-describe('the stored state of a drawer', () => {
-    test('opens a drawer that was stored as expanded, and closes one stored as collapsed', () => {
-        const storage = createStorage({
-            'TestDrawerState:g-one': 'true',
-            'TestDrawerState:g-two': 'false',
-        });
-
-        group(mountBlock(), { persistence: { keyPrefix: 'TestDrawerState:', storage, resetScrollHeight: jest.fn() } });
-
-        const open = document.getElementById('g-one');
-        expect(open.querySelector(':scope > .inline-drawer-content').style.display).toBe('block');
-        expect(open.querySelector(':scope > .inline-drawer-header .inline-drawer-icon').classList.contains('up')).toBe(true);
-        const closed = document.getElementById('g-two');
-        expect(closed.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
-        expect(closed.querySelector(':scope > .inline-drawer-header .inline-drawer-icon').classList.contains('down')).toBe(true);
-    });
-
-    test('writes the state when the toggle event fires, under the prefix and the drawer id', () => {
-        const storage = createStorage();
-        group(mountBlock(), { persistence: { keyPrefix: 'TestDrawerState:', storage, resetScrollHeight: jest.fn() } });
+describe('the open state of a drawer', () => {
+    test('is kept nowhere: building the drawers and toggling one reads and writes no storage', () => {
+        const reads = jest.spyOn(Storage.prototype, 'getItem');
+        const writes = jest.spyOn(Storage.prototype, 'setItem');
+        group(mountBlock());
         const drawer = document.getElementById('g-one');
-        const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
 
-        icon.classList.replace('down', 'up');
-        globalThis.$(drawer).trigger('inline-drawer-toggle');
-        expect(storage.setItem).toHaveBeenLastCalledWith('TestDrawerState:g-one', 'true');
-
-        icon.classList.replace('up', 'down');
-        globalThis.$(drawer).trigger('inline-drawer-toggle');
-        expect(storage.setItem).toHaveBeenLastCalledWith('TestDrawerState:g-one', 'false');
-    });
-
-    test('keeps no state when the grouping has no persistence', () => {
-        group(mountBlock(), { persistence: undefined });
-        const drawer = document.getElementById('g-one');
         drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon').classList.replace('down', 'up');
+        globalThis.$(drawer).trigger('inline-drawer-toggle');
 
-        expect(() => globalThis.$(drawer).trigger('inline-drawer-toggle')).not.toThrow();
-
-        expect(globalThis.$(drawer).data('sbDrawerPersistenceBound')).toBeUndefined();
+        expect(reads).not.toHaveBeenCalled();
+        expect(writes).not.toHaveBeenCalled();
         expect(drawer.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
     });
 });
@@ -255,12 +210,6 @@ describe('createSettingsDrawer', () => {
         expect(link.getAttribute('href')).toBe('https://docs.sillytavern.app/usage/common-settings/');
         expect(drawer.querySelector('.sb-sampling-title-row b').textContent).toBe('Sampling');
         expect(onHeaderClick).not.toHaveBeenCalled();
-    });
-
-    test('binds no persistence without the persistence option', () => {
-        const $drawer = createSettingsDrawer({ id: 'x-text', title: 'Text', description: '' }, { drawerClass: 'd' });
-
-        expect($drawer.data('sbDrawerPersistenceBound')).toBeUndefined();
     });
 });
 

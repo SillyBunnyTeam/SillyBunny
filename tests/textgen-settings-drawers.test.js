@@ -78,14 +78,12 @@ describe('the Text Completion settings drawers', () => {
         expect(block.querySelector('#sb-textgen-sampling .sb-sampling-title-row .sb-sampling-docs-link')).not.toBeNull();
     });
 
-    test('keep no expanded state, so a stored Chat Completion value opens nothing and a toggle writes nothing', async () => {
+    test('keep no open state, so building them and toggling one touch no account storage key', async () => {
         loaded = await importStoryModeRuntime({
             keepReal: ['scripts/textgen-settings.js'],
             fetch: jest.fn(async () => ({ ok: true, status: 200, json: async () => [] })),
         });
         const { accountStorage } = loaded.state;
-        accountStorage.setItem('OpenAIDrawerState:sb-textgen-sampling', 'true');
-        accountStorage.setItem('sb-textgen-sampling', 'true');
         accountStorage.getItem.mockClear();
         accountStorage.setItem.mockClear();
         document.body.innerHTML = SETTINGS_MARKUP;
@@ -93,15 +91,12 @@ describe('the Text Completion settings drawers', () => {
         await textgen.loadTextGenSettings({}, {});
 
         const drawer = document.getElementById('sb-textgen-sampling');
-        expect(drawer.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
-        expect(drawer.querySelector('.inline-drawer-icon').classList.contains('down')).toBe(true);
-
         drawer.querySelector('.inline-drawer-icon').classList.replace('down', 'up');
         $(drawer).trigger('inline-drawer-toggle');
 
         expect(accountStorage.getItem).not.toHaveBeenCalled();
         expect(accountStorage.setItem).not.toHaveBeenCalled();
-        expect($(drawer).data('sbDrawerPersistenceBound')).toBeUndefined();
+        expect(drawer.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
     });
 
     test('are built once', async () => {

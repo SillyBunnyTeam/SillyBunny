@@ -139,7 +139,7 @@ import { LINKAPI_ENDPOINT, getLinkApiRequestFormat } from './linkapi-utils.js';
 // SillyBunny: the KoboldCpp Chat Completion state and model list live in the KoboldCpp module to keep this file close to upstream.
 import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-koboldcpp-models.js';
 // SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
-import { OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX, OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
+import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
@@ -3186,14 +3186,7 @@ function initModelIdSearchControls() {
 
 function groupOpenAISettingsIntoDrawers() {
     // SillyBunny: keep preset-bound prompt controls together while preserving the live upstream nodes.
-    groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, {
-        drawerClass: 'sb-openai-settings-drawer',
-        persistence: {
-            keyPrefix: OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX,
-            storage: accountStorage,
-            resetScrollHeight,
-        },
-    });
+    groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, { drawerClass: 'sb-openai-settings-drawer' });
 }
 
 function updateOpenAISettingsGroupVisibility() {
