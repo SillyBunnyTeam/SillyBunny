@@ -9,8 +9,8 @@
  *
  * Sections are relocated with `appendChild`, which preserves node identity, so event handlers,
  * jQuery data, and SillyTavern's own settings bindings survive the move. The split clones nothing
- * and authors no markup. Only the drawer builders at the end of this file author markup (the
- * drawer frames that group the Chat Completion settings), and they too move live nodes.
+ * and authors no markup. The drawer builders author the frames of grouped settings drawers and
+ * move live nodes into them.
  */
 
 export const SB_USER_SETTINGS_CONTAINER_IDS = Object.freeze({
@@ -1181,13 +1181,14 @@ export const OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX = 'OpenAIDrawerState:';
 
 /**
  * The drawers that the Chat Completion settings are grouped into, in reading order. Each entry names the upstream blocks that
- * the drawer takes, by selector. `searchAliases` lists the titles a group had before a regrouping, for the settings search.
- * `samplingDocsLink` adds the sampling documentation link to the heading, and `editorDrawer` keeps the heading of a group that
- * the shell moves into the Editor plain.
+ * the drawer takes, by selector. `searchAliases` lists the former titles of a group, so the settings search still finds it.
+ * `samplingDocsLink` adds the sampling documentation link to the heading. `categoryHeading` marks the heading as a settings
+ * category and lets the description be translated; a group without it keeps a plain heading.
  */
 export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     {
         id: 'sb-openai-budget',
+        categoryHeading: true,
         title: 'Generation Settings',
         description: 'Context, response limits, swipes, and costs',
         selectors: [
@@ -1203,6 +1204,7 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     },
     {
         id: 'sb-openai-sampling',
+        categoryHeading: true,
         title: 'Sampling',
         description: 'Temperature, penalties, probability controls, seed, and logit bias',
         samplingDocsLink: true,
@@ -1224,7 +1226,8 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     },
     {
         id: 'sb-openai-names',
-        // The radio sets became groups of their own, so this one holds the system messages; the settings search finds it by its old title.
+        categoryHeading: true,
+        // This group holds only the system message settings. The settings search finds it by its former title.
         title: 'System Messages',
         description: 'Choose how system messages and the system prompt are sent.',
         searchAliases: ['Character Names & Prompt Formatting'],
@@ -1237,6 +1240,7 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     },
     {
         id: 'sb-openai-prefill',
+        categoryHeading: true,
         title: 'Reply Prefill',
         description: 'Set starting text for replies and adjust continuation prefill.',
         selectors: [
@@ -1247,6 +1251,7 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     },
     {
         id: 'sb-openai-request',
+        categoryHeading: true,
         title: 'Request Options',
         description: 'Tools, media, and reasoning',
         selectors: [
@@ -1262,9 +1267,10 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
             '#openai_settings > div > .flex-container:has(#openai_verbosity)',
         ],
     },
-    // Quick Prompts stay in Prompting; the shell moves Utility Prompts and Prompt Manager into Editor.
+    // Only the quick prompts stay in Prompting. The other prompt groups belong to the Editor page.
     {
         id: 'sb-openai-prompts',
+        categoryHeading: true,
         title: 'Quick Prompts Edit / Utility Prompts',
         description: '',
         selectors: [
@@ -1276,12 +1282,18 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
         id: 'sb-openai-prompt-manager',
         title: 'Prompt Manager',
         description: 'Inspect, reorder, toggle, and edit injected prompts',
-        editorDrawer: true,
         selectors: [
             '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
         ],
     },
 ].map(group => Object.freeze({ ...group, selectors: Object.freeze(group.selectors) })));
+
+/**
+ * @typedef {object} DrawerPersistence
+ * @property {string} keyPrefix Stored under this prefix and the drawer id; the value is `'true'` when the drawer is expanded.
+ * @property {{ getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }} storage
+ * @property {(textarea: Element) => void} resetScrollHeight Resizes a text area that grows with its text.
+ */
 
 /**
  * Applies the expanded or collapsed look of a drawer, the way the drawer toggle does.
@@ -1319,9 +1331,9 @@ function applyDrawerExpandedState($drawer, expanded, resetScrollHeight) {
 /**
  * Restores the stored state of a drawer and stores each later toggle.
  * @param {JQuery} $drawer
- * @param {{ stateKeyPrefix: string, storage: { getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }, resetScrollHeight: (textarea: Element) => void }} options
+ * @param {DrawerPersistence} persistence
  */
-function bindDrawerPersistence($drawer, { stateKeyPrefix, storage, resetScrollHeight }) {
+function bindDrawerPersistence($drawer, { keyPrefix, storage, resetScrollHeight }) {
     const drawerId = String($drawer.attr('id') || '').trim();
     if (!drawerId || $drawer.data('sbDrawerPersistenceBound')) {
         return;
@@ -1329,7 +1341,7 @@ function bindDrawerPersistence($drawer, { stateKeyPrefix, storage, resetScrollHe
 
     $drawer.data('sbDrawerPersistenceBound', true);
 
-    const storedValue = storage.getItem(`${stateKeyPrefix}${drawerId}`);
+    const storedValue = storage.getItem(`${keyPrefix}${drawerId}`);
     if (storedValue !== null) {
         applyDrawerExpandedState($drawer, storedValue === 'true', resetScrollHeight);
     }
@@ -1340,24 +1352,21 @@ function bindDrawerPersistence($drawer, { stateKeyPrefix, storage, resetScrollHe
             return;
         }
 
-        storage.setItem(`${stateKeyPrefix}${drawerId}`, String(icon.classList.contains('up')));
+        storage.setItem(`${keyPrefix}${drawerId}`, String(icon.classList.contains('up')));
     });
 }
 
 /**
  * Builds a collapsed inline drawer with a header and an empty content box.
- * @param {{ id: string, title: string, description?: string, samplingDocsLink?: boolean, editorDrawer?: boolean }} group
+ * @param {{ id: string, title: string, description?: string, samplingDocsLink?: boolean, categoryHeading?: boolean }} group
  * @param {object} options
  * @param {string} options.drawerClass Class that marks the drawer, so its visibility can be synced.
- * @param {boolean} [options.categoryHeadings] Mark the heading as a settings category and let the description be translated. Off for the Text Completion drawers.
- * @param {string} [options.stateKeyPrefix] Stores the expanded state of the drawer under this prefix. Without it the drawer keeps no state.
- * @param {{ getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }} [options.storage] Needed with `stateKeyPrefix`.
- * @param {(textarea: Element) => void} [options.resetScrollHeight] Needed with `stateKeyPrefix`.
+ * @param {DrawerPersistence} [options.persistence] Stores the expanded state of the drawer. Without it the drawer keeps no state.
  * @returns {JQuery} The drawer.
  */
 export function createSettingsDrawer(group, options) {
     const { id, title, description } = group;
-    const { drawerClass, categoryHeadings = false, stateKeyPrefix, storage, resetScrollHeight } = options;
+    const { drawerClass, persistence } = options;
     const $drawer = $('<div>', {
         id,
         class: `inline-drawer wide100p flexFlowColumn ${drawerClass}`,
@@ -1366,7 +1375,7 @@ export function createSettingsDrawer(group, options) {
     const $title = $('<b>').text(title);
     const $label = $('<div>', { class: 'flex-container flexFlowColumn' })
         .append($title);
-    const isCategory = categoryHeadings && !group.editorDrawer;
+    const isCategory = Boolean(group.categoryHeading);
     if (isCategory) {
         $title.addClass('sb-settings-category-title');
         $label.addClass('sb-settings-category-heading');
@@ -1398,8 +1407,8 @@ export function createSettingsDrawer(group, options) {
     $header.append($('<div>', { class: 'fa-solid fa-circle-chevron-down inline-drawer-icon down' }));
     $drawer.append($header);
     $drawer.append($('<div>', { class: 'inline-drawer-content', style: 'display:none' }));
-    if (stateKeyPrefix) {
-        bindDrawerPersistence($drawer, { stateKeyPrefix, storage, resetScrollHeight });
+    if (persistence) {
+        bindDrawerPersistence($drawer, persistence);
     }
 
     return $drawer;
@@ -1409,7 +1418,7 @@ export function createSettingsDrawer(group, options) {
  * Moves the live settings blocks of a container into drawers, once. Blocks keep their identity, so their direct event
  * bindings survive. A group that matches no block still gets its drawer, and the visibility sync hides it.
  * @param {JQuery} $container The block that holds the settings.
- * @param {readonly { id: string, title: string, description?: string, searchAliases?: string[], selectors: readonly string[] }[]} groups
+ * @param {readonly { id: string, title: string, description?: string, searchAliases?: readonly string[], selectors: readonly string[] }[]} groups
  * @param {Parameters<typeof createSettingsDrawer>[1]} options
  */
 export function groupSettingsIntoDrawers($container, groups, options) {

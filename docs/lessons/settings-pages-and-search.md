@@ -28,7 +28,7 @@
 
 ## Former names of a regrouped settings group
 
-- **Rule:** When a regrouping or a rename changes the title of a settings group, put the former title in the group's `data-sb-search-aliases` (names joined by `|`). Set it from `searchAliases` in the group's entry in `sillybunny-settings-content.js`, which `groupSettingsIntoDrawers()` also does for `OPENAI_SETTINGS_GROUPS`.
+- **Rule:** When a regrouping or a rename changes the title of a settings group, put the former title in the group's `data-sb-search-aliases` (names joined by `|`). Set it from `searchAliases` in the group's entry in `sillybunny-settings-content.js`; `groupSettingsIntoDrawers()` writes it for `OPENAI_SETTINGS_GROUPS`.
 - **Why:** Search matches the titles that exist, so a user who types the old name finds nothing.
 - **Guard:** partial: `tests/unit/sillybunny-settings-content.test.js` (`Search aliases of regrouped settings`) and `tests/unit/sillybunny-settings-search.test.js` (`a group name keeps all of its rows, and so does a name it had before`) cover the present groups; a new regrouping without an alias fails no test.
 

@@ -78,20 +78,30 @@ describe('the Text Completion settings drawers', () => {
         expect(block.querySelector('#sb-textgen-sampling .sb-sampling-title-row .sb-sampling-docs-link')).not.toBeNull();
     });
 
-    test('keep no expanded state, so a toggle writes nothing and a stored value opens nothing', async () => {
-        const stored = jest.spyOn(Storage.prototype, 'setItem');
-        const read = jest.spyOn(Storage.prototype, 'getItem');
-        const { block } = await loadDrawers();
-        stored.mockClear();
-        read.mockClear();
+    test('keep no expanded state, so a stored Chat Completion value opens nothing and a toggle writes nothing', async () => {
+        loaded = await importStoryModeRuntime({
+            keepReal: ['scripts/textgen-settings.js'],
+            fetch: jest.fn(async () => ({ ok: true, status: 200, json: async () => [] })),
+        });
+        const { accountStorage } = loaded.state;
+        accountStorage.setItem('OpenAIDrawerState:sb-textgen-sampling', 'true');
+        accountStorage.setItem('sb-textgen-sampling', 'true');
+        accountStorage.getItem.mockClear();
+        accountStorage.setItem.mockClear();
+        document.body.innerHTML = SETTINGS_MARKUP;
+        const textgen = await import('../public/scripts/textgen-settings.js');
+        await textgen.loadTextGenSettings({}, {});
 
-        const drawer = block.querySelector('#sb-textgen-sampling');
+        const drawer = document.getElementById('sb-textgen-sampling');
+        expect(drawer.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
+        expect(drawer.querySelector('.inline-drawer-icon').classList.contains('down')).toBe(true);
+
         drawer.querySelector('.inline-drawer-icon').classList.replace('down', 'up');
         $(drawer).trigger('inline-drawer-toggle');
 
-        expect(stored).not.toHaveBeenCalled();
+        expect(accountStorage.getItem).not.toHaveBeenCalled();
+        expect(accountStorage.setItem).not.toHaveBeenCalled();
         expect($(drawer).data('sbDrawerPersistenceBound')).toBeUndefined();
-        expect(read.mock.calls.filter(([key]) => String(key).includes('sb-textgen'))).toEqual([]);
     });
 
     test('are built once', async () => {

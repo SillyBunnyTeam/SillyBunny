@@ -71,9 +71,7 @@ const GROUPS = [
 function group(container, options = {}) {
     groupSettingsIntoDrawers(container, GROUPS, {
         drawerClass: 'test-drawer',
-        stateKeyPrefix: 'TestDrawerState:',
-        storage: createStorage(),
-        resetScrollHeight: jest.fn(),
+        persistence: { keyPrefix: 'TestDrawerState:', storage: createStorage(), resetScrollHeight: jest.fn() },
         ...options,
     });
 }
@@ -90,6 +88,10 @@ describe('the Chat Completion drawer groups', () => {
             'sb-openai-prompt-manager',
         ]);
         expect(OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX).toBe('OpenAIDrawerState:');
+    });
+
+    test('mark every heading as a settings category except the Prompt Manager one', () => {
+        expect(OPENAI_SETTINGS_GROUPS.filter(each => !each.categoryHeading).map(each => each.id)).toEqual(['sb-openai-prompt-manager']);
     });
 
     test('keep the former title of System Messages for the settings search', () => {
@@ -177,7 +179,7 @@ describe('the stored state of a drawer', () => {
             'TestDrawerState:g-two': 'false',
         });
 
-        group(mountBlock(), { storage });
+        group(mountBlock(), { persistence: { keyPrefix: 'TestDrawerState:', storage, resetScrollHeight: jest.fn() } });
 
         const open = document.getElementById('g-one');
         expect(open.querySelector(':scope > .inline-drawer-content').style.display).toBe('block');
@@ -189,7 +191,7 @@ describe('the stored state of a drawer', () => {
 
     test('writes the state when the toggle event fires, under the prefix and the drawer id', () => {
         const storage = createStorage();
-        group(mountBlock(), { storage });
+        group(mountBlock(), { persistence: { keyPrefix: 'TestDrawerState:', storage, resetScrollHeight: jest.fn() } });
         const drawer = document.getElementById('g-one');
         const icon = drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
 
@@ -202,23 +204,21 @@ describe('the stored state of a drawer', () => {
         expect(storage.setItem).toHaveBeenLastCalledWith('TestDrawerState:g-one', 'false');
     });
 
-    test('keeps no state when the grouping has no prefix', () => {
-        const storage = createStorage({ 'undefinedg-one': 'true' });
-
-        group(mountBlock(), { stateKeyPrefix: undefined, storage });
+    test('keeps no state when the grouping has no persistence', () => {
+        group(mountBlock(), { persistence: undefined });
         const drawer = document.getElementById('g-one');
         drawer.querySelector(':scope > .inline-drawer-header .inline-drawer-icon').classList.replace('down', 'up');
-        globalThis.$(drawer).trigger('inline-drawer-toggle');
 
-        expect(storage.getItem).not.toHaveBeenCalled();
-        expect(storage.setItem).not.toHaveBeenCalled();
+        expect(() => globalThis.$(drawer).trigger('inline-drawer-toggle')).not.toThrow();
+
+        expect(globalThis.$(drawer).data('sbDrawerPersistenceBound')).toBeUndefined();
         expect(drawer.querySelector(':scope > .inline-drawer-content').style.display).toBe('none');
     });
 });
 
 describe('createSettingsDrawer', () => {
     test('marks a Chat Completion heading as a settings category and translates its description', () => {
-        const $drawer = createSettingsDrawer({ id: 'x-names', title: 'Names', description: 'Pick one' }, { drawerClass: 'test-drawer', categoryHeadings: true });
+        const $drawer = createSettingsDrawer({ id: 'x-names', title: 'Names', description: 'Pick one', categoryHeading: true }, { drawerClass: 'test-drawer' });
 
         const drawer = $drawer.get(0);
         expect(drawer.querySelector('b').classList.contains('sb-settings-category-title')).toBe(true);
@@ -226,8 +226,8 @@ describe('createSettingsDrawer', () => {
         expect(drawer.querySelector('.sb-group-meta').getAttribute('data-i18n')).toBe('Pick one');
     });
 
-    test('keeps the heading of an editor drawer plain', () => {
-        const $drawer = createSettingsDrawer({ id: 'x-editor', title: 'Editor', description: 'Edit it', editorDrawer: true }, { drawerClass: 'test-drawer', categoryHeadings: true });
+    test('keeps the heading of a group without the flag plain', () => {
+        const $drawer = createSettingsDrawer({ id: 'x-editor', title: 'Editor', description: 'Edit it' }, { drawerClass: 'test-drawer' });
 
         const drawer = $drawer.get(0);
         expect(drawer.querySelector('b').classList.contains('sb-settings-category-title')).toBe(false);
@@ -257,12 +257,9 @@ describe('createSettingsDrawer', () => {
         expect(onHeaderClick).not.toHaveBeenCalled();
     });
 
-    test('keeps no stored state without a prefix', () => {
-        const storage = createStorage({ 'undefinedx-text': 'true' });
+    test('binds no persistence without the persistence option', () => {
+        const $drawer = createSettingsDrawer({ id: 'x-text', title: 'Text', description: '' }, { drawerClass: 'd' });
 
-        const $drawer = createSettingsDrawer({ id: 'x-text', title: 'Text', description: '' }, { drawerClass: 'd', storage });
-
-        expect(storage.getItem).not.toHaveBeenCalled();
         expect($drawer.data('sbDrawerPersistenceBound')).toBeUndefined();
     });
 });

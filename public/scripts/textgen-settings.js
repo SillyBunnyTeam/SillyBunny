@@ -721,6 +721,7 @@ export async function loadTextGenSettings(data, loadedSettings) {
         }
     });
 
+    // SillyBunny: upstream leaves the samplers in one flat list; this moves the live nodes into drawers.
     groupTextGenSettingsIntoDrawers();
 }
 
@@ -2070,8 +2071,7 @@ export function getTextSamplingParameterViewModel(parameterId) {
 
 // SillyBunny: upstream keeps the Text Completion samplers in one flat list; the drawers group the live nodes.
 /**
- * Groups Text Completion settings into collapsible drawers, mirroring
- * the Chat Completions UI pattern from groupSettingsIntoDrawers().
+ * Groups Text Completion settings into collapsible drawers.
  */
 function groupTextGenSettingsIntoDrawers() {
     const $settingsBlock = $('#textgenerationwebui_api-settings');

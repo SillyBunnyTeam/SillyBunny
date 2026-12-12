@@ -3734,10 +3734,11 @@ function groupOpenAISettingsIntoDrawers() {
     // SillyBunny: keep preset-bound prompt controls together while preserving the live upstream nodes.
     groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, {
         drawerClass: 'sb-openai-settings-drawer',
-        categoryHeadings: true,
-        stateKeyPrefix: OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX,
-        storage: accountStorage,
-        resetScrollHeight,
+        persistence: {
+            keyPrefix: OPENAI_SETTINGS_DRAWER_STATE_KEY_PREFIX,
+            storage: accountStorage,
+            resetScrollHeight,
+        },
     });
 }
 
@@ -10360,7 +10361,6 @@ async function runCustomEndpointPresetCallback(_, value) {
     }
 
     const name = String(value).trim();
-    // Exact match only: a fuzzy hit could silently route a profile to a different endpoint.
     const preset = findCustomEndpointPresetByName(custom_endpoint_presets, name);
 
     if (!preset) {

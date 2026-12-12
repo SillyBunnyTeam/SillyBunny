@@ -570,7 +570,7 @@ export function getCustomEndpointFavoritesKey(source, url) {
 
 /**
  * Gets the store of favourite models that the settings hold, and creates it when it is missing or of the wrong kind.
- * The store maps a favourites key (see `getCustomEndpointFavoritesKey`) to a list of model ids.
+ * The store maps a favourites key to a list of model ids.
  *
  * @param {Record<string, any>} settings Live OpenAI settings, changed in place
  * @returns {Record<string, string[]>} The store, which is `settings.model_favorites` itself
@@ -623,7 +623,7 @@ export function getModelFavoritesForSource(settings, source) {
 }
 
 /**
- * Stores the cleaned favourite models of a source, under the same key that `getModelFavoritesForSource` reads.
+ * Stores the cleaned favourite models of a source under its favourites key.
  *
  * @param {Record<string, any>} settings Live OpenAI settings, changed in place
  * @param {string} source Chat Completion source
