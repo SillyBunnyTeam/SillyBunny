@@ -213,12 +213,18 @@ test('the hidden select of a row opens no second list over the row', async ({ pa
 
 test('mobile picker row keeps mouse and keyboard activation', async ({ page, baseURL }) => {
     const { select, trigger, menu } = await openQuantizations(page, baseURL);
+    await trigger.tap();
+    await expect(menu).toBeVisible();
+    // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
+    await expect(menu.getByRole('combobox')).not.toBeFocused();
+    await expect(menu.getByRole('heading')).toBeFocused();
+    await menu.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(menu).toBeHidden();
     for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp']) {
         await trigger.press(key);
         await expect(menu).toBeVisible();
-        // Coarse-pointer touch skips search-input auto-focus so opening a picker never pops the soft keyboard.
-        await expect(menu.getByRole('combobox')).not.toBeFocused();
-        await expect(menu.getByRole('heading')).toBeFocused();
+        // A trusted physical key press tells the app that a keyboard is attached, so the search field takes focus again.
+        await expect(menu.getByRole('combobox')).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
         await expect(trigger).toBeFocused();
