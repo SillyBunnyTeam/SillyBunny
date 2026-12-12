@@ -196,34 +196,10 @@ describe('chat scroll guard: render batch size', () => {
     });
 });
 
-describe('chat scroll guard: scroll flags', () => {
-    test('the flags start at their idle values', () => {
+describe('chat scroll guard: scroll lock', () => {
+    test('a new guard does not lock the view', () => {
         const { guard } = createGuard();
 
-        expect(guard.state).toEqual({
-            scrollLock: false,
-            scrollLockImmunityUntil: 0,
-            mobileChatTouchScrolling: false,
-            mobileChatManualScrollSuppressedUntil: 0,
-            mobileChatBottomPinUntil: 0,
-            mobileStreamingBottomPinFrame: 0,
-            mobileStreamingBottomPinTimer: 0,
-            mobileStreamingBottomPinSettle: false,
-            mobileStreamingBottomPinSmooth: false,
-            lastMobileStreamingBottomPinAt: 0,
-            chatLoadBottomLockUntil: 0,
-            chatLoadBottomPinFrame: 0,
-            chatLastBottomPinScrollTop: 0,
-            lastChatPointerUpAt: 0,
-        });
-    });
-
-    test('each guard owns its own flags', () => {
-        const first = createGuard().guard;
-        const second = createGuard().guard;
-
-        first.state.scrollLock = true;
-
-        expect(second.state.scrollLock).toBe(false);
+        expect(guard.isViewLocked()).toBe(false);
     });
 });

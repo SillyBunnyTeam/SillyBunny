@@ -6943,8 +6943,7 @@ class StreamingProcessor {
         }
         hideSwipeButtons({ hideCounters: true });
         // SillyBunny: a new stream resumes autoscroll, and the scroll handler ignores scroll events for 500 ms while the new message grows.
-        chatScroll.state.scrollLock = false;
-        chatScroll.state.scrollLockImmunityUntil = Date.now() + 500;
+        chatScroll.streamStarted();
         scrollStartedStreamingMessageThroughLifecycle();
         return messageId;
     }
@@ -7140,7 +7139,7 @@ class StreamingProcessor {
         // SillyBunny: the reader's scroll lock stops the follow unless the mobile stream pin applies.
         if (shouldPinMobileBottom && chatScroll.shouldFollowOnMobile()) {
             chatScroll.streamTick({ isFinal });
-        } else if (!chatScroll.state.scrollLock && (!shouldUseMobileStreamingPin || !chatScroll.isManualScrollActive())) {
+        } else if (!chatScroll.isViewLocked() && (!shouldUseMobileStreamingPin || !chatScroll.isManualScrollActive())) {
             scrollChatToBottom({
                 waitForFrame: true,
                 isNearBottom: shouldUseMobileStreamingPin ? shouldPinMobileBottom || (isFinal && shouldReduceStreamingWork) : true,

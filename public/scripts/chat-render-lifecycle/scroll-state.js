@@ -29,7 +29,6 @@ const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LO
  * @param {() => void} options.onChatScroll Runs first on every scroll event of the chat.
  */
 export function createChatScrollGuard({ getChatElement, isMobile, getSettings, scrollToBottom, scrollChatToBottom, isViewportLifecycleEnabled, onChatScroll }) {
-    // Public until the code that still reads the flags moves in.
     const state = {
         scrollLock: false,
         scrollLockImmunityUntil: 0,
@@ -484,6 +483,15 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         chatElementScroll.addEventListener('scroll', chatScrollHandler, { passive: true });
     }
 
+    function streamStarted() {
+        state.scrollLock = false;
+        state.scrollLockImmunityUntil = Date.now() + 500;
+    }
+
+    function isViewLocked() {
+        return state.scrollLock;
+    }
+
     function messageGrowing() {
         if (isMobileLayout()) {
             state.scrollLock = false;
@@ -496,7 +504,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     return {
-        state,
         isMobileLayout,
         isNearBottom,
         renderBatchSize,
@@ -513,6 +520,8 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         streamTick: scheduleMobileStreamingBottomPin,
         userSentMessage: keepSendScrollAnchored,
         messageGrowing,
+        streamStarted,
+        isViewLocked,
         recordBottomPin,
         attach,
         chatCleared: resetMobileChatViewportLifecycle,

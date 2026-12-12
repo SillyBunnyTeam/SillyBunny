@@ -61,11 +61,12 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
     const bottomWrites = [];
     const framedRequests = [];
     const viewport = { lifecycle: viewportLifecycle };
+    const layout = { mobile };
     const guardRef = { current: null };
     const onChatScroll = jest.fn();
     const guard = createChatScrollGuard({
         getChatElement: () => chat,
-        isMobile: () => mobile,
+        isMobile: () => layout.mobile,
         getSettings: () => settings,
         scrollToBottom: (options) => {
             bottomWrites.push({ at: Date.now(), behavior: options?.behavior ?? 'auto' });
@@ -85,6 +86,39 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
         guard.attach();
     }
     const fire = (type) => chat.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true }));
+    const touch = {
+        start: () => fire('touchstart'),
+        move: () => fire('touchmove'),
+        end: () => fire('touchend'),
+        cancel: () => fire('touchcancel'),
+        wheel: () => fire('wheel'),
+        pointerUp: () => fire('pointerup'),
+        scroll: () => fire('scroll'),
+    };
+    // A scroll event from far above the bottom locks the view unless an immunity window is open. Both probes leave the view where it was.
+    const probeScroll = () => {
+        const saved = chat.scrollTop;
+        chat.scrollTop = 0;
+        touch.scroll();
+        chat.scrollTop = saved;
+    };
+    const lockView = () => {
+        probeScroll();
+        return guard.isViewLocked();
+    };
+    // Stepping the clock until the probe locks the view finds the end of the immunity window.
+    const immuneFor = (limit = 5000) => {
+        let elapsed = 0;
+        while (elapsed < limit) {
+            probeScroll();
+            if (guard.isViewLocked()) {
+                return elapsed;
+            }
+            advance(1);
+            elapsed += 1;
+        }
+        return elapsed;
+    };
 
     return {
         guard,
@@ -95,19 +129,24 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
         framedRequests,
         moveView: (distance) => { chat.scrollTop = 1500 - distance; },
         onChatScroll,
-        touch: {
-            start: () => fire('touchstart'),
-            move: () => fire('touchmove'),
-            end: () => fire('touchend'),
-            cancel: () => fire('touchcancel'),
-            wheel: () => fire('wheel'),
-            pointerUp: () => fire('pointerup'),
-            scroll: () => fire('scroll'),
-        },
+        layout,
+        touch,
+        lockView,
+        immuneFor,
     };
 }
 
 const advance = (ms) => jest.advanceTimersByTime(ms);
+
+/** Milliseconds from now until `isActive` turns false, found by stepping the fake clock. */
+const millisecondsWhile = (isActive, limit = 5000) => {
+    let elapsed = 0;
+    while (isActive() && elapsed < limit) {
+        advance(1);
+        elapsed += 1;
+    }
+    return elapsed;
+};
 
 describe('chat scroll guard: manual scroll on a mobile layout', () => {
     test('a touch suppresses auto scroll wherever the view is, until 1400 ms after the release', () => {
@@ -119,7 +158,6 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
         expect(guard.isAutoScrollSuppressed()).toBe(true);
 
         touch.end();
-        expect(guard.state.mobileChatTouchScrolling).toBe(false);
         advance(MANUAL_SCROLL_MS - 1);
         expect(guard.isManualScrollActive()).toBe(true);
         expect(guard.isAutoScrollSuppressed()).toBe(true);
@@ -168,19 +206,36 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
         }
     });
 
-    test('a mark closes the bottom pin window, the streaming pin and the send immunity', () => {
-        const { guard } = createHarness();
+    test('a mark closes the bottom pin window', () => {
+        const { guard, moveView } = createHarness();
         guard.regenerateStarted();
-        guard.state.scrollLockImmunityUntil = START_TIME + 5000;
-        guard.streamTick();
-        expect(guard.state.mobileStreamingBottomPinFrame).not.toBe(0);
+        moveView(400);
+        expect(guard.shouldFollowOnMobile()).toBe(true);
 
         guard.inlineEditOpened();
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
-        expect(guard.state.scrollLockImmunityUntil).toBe(0);
-        expect(guard.state.mobileStreamingBottomPinFrame).toBe(0);
-        expect(guard.state.mobileStreamingBottomPinTimer).toBe(0);
+        expect(guard.isAutoScrollSuppressed()).toBe(true);
+    });
+
+    test('a mark closes the streaming pin that was queued', () => {
+        const { guard, bottomWrites } = createHarness();
+        guard.streamTick();
+
+        guard.inlineEditOpened();
+        advance(2000);
+
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a mark ends the send immunity', () => {
+        const { guard, moveView, immuneFor } = createHarness();
+        guard.userSentMessage();
+        moveView(400);
+
+        guard.inlineEditOpened();
+        advance(MANUAL_SCROLL_MS);
+
+        expect(immuneFor()).toBe(0);
     });
 
     test('the inline edit counts as a manual scroll', () => {
@@ -193,27 +248,47 @@ describe('chat scroll guard: manual scroll on a mobile layout', () => {
         expect(guard.isManualScrollActive()).toBe(false);
     });
 
-    test('a desktop layout ignores marks, and a release only clears the touch flag', () => {
+    test('a desktop layout ignores marks', () => {
         const { guard, touch } = createHarness({ mobile: false, distanceFromBottom: 400 });
-        guard.state.mobileChatTouchScrolling = true;
 
         touch.start();
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
+        touch.end();
+        guard.inlineEditOpened();
+
         expect(guard.isManualScrollActive()).toBe(false);
         expect(guard.isAutoScrollSuppressed()).toBe(false);
+    });
+
+    test('a touch that ends after the layout turned to desktop does not leave the touch flag set', () => {
+        const { guard, touch, layout } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
+        layout.mobile = false;
 
         touch.end();
-        expect(guard.state.mobileChatTouchScrolling).toBe(false);
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
+        layout.mobile = true;
+        advance(MANUAL_SCROLL_MS);
+
+        expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('a manual scroll that began on a mobile layout counts for nothing once the layout is desktop', () => {
+        const { guard, touch, layout } = createHarness({ distanceFromBottom: 400 });
+        touch.start();
+        expect(guard.isManualScrollActive()).toBe(true);
+        expect(guard.isAutoScrollSuppressed()).toBe(true);
+
+        layout.mobile = false;
+
+        expect(guard.isManualScrollActive()).toBe(false);
+        expect(guard.isAutoScrollSuppressed()).toBe(false);
     });
 
     test('a touch release on a mobile layout opens the 1400 ms window', () => {
         const { guard, touch } = createHarness({ distanceFromBottom: 400 });
-        guard.state.mobileChatTouchScrolling = true;
 
         touch.end();
 
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
+        expect(millisecondsWhile(() => guard.isManualScrollActive())).toBe(MANUAL_SCROLL_MS);
     });
 });
 
@@ -271,7 +346,6 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
         viewportStub.fire('scroll');
 
         expect(guard.isManualScrollActive()).toBe(false);
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
     });
 
     test('holds an active suppression for 500 ms from the event', () => {
@@ -281,11 +355,7 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
 
         viewportStub.fire('resize');
 
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + 1300 + VIEWPORT_SUPPRESS_MS);
-        advance(VIEWPORT_SUPPRESS_MS - 1);
-        expect(guard.isManualScrollActive()).toBe(true);
-        advance(1);
-        expect(guard.isManualScrollActive()).toBe(false);
+        expect(millisecondsWhile(() => guard.isManualScrollActive())).toBe(VIEWPORT_SUPPRESS_MS);
     });
 
     test('never shortens a suppression that has more than 500 ms left', () => {
@@ -295,7 +365,7 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
 
         viewportStub.fire('scroll');
 
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
+        expect(millisecondsWhile(() => guard.isManualScrollActive())).toBe(MANUAL_SCROLL_MS - 100);
     });
 
     test('does not start a new suppression after the old one ended', () => {
@@ -308,81 +378,115 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
         expect(guard.isManualScrollActive()).toBe(false);
     });
 
-    test('a chat clear clears the touch, the window, the pin window and the streaming pin', () => {
-        const { guard, touch } = createHandlerHarness({ distanceFromBottom: 0 });
+    test('a chat clear ends a touch and the manual-scroll window', () => {
+        const { guard, touch } = createHandlerHarness();
         touch.start();
-        guard.state.mobileChatBottomPinUntil = START_TIME + 1000;
-        guard.state.mobileStreamingBottomPinSettle = true;
 
         guard.chatCleared();
 
-        expect(guard.state.mobileChatTouchScrolling).toBe(false);
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
-        expect(guard.state.mobileStreamingBottomPinSettle).toBe(false);
+        expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('a chat clear closes the bottom pin window', () => {
+        const { guard, touch, moveView } = createHandlerHarness({ distanceFromBottom: 0 });
+        touch.start();
+        touch.end();
+        expect(guard.regenerateStarted()).toBe(true);
+        moveView(400);
+
+        guard.chatCleared();
+
+        expect(guard.shouldFollowOnMobile()).toBe(false);
+    });
+
+    test('a chat clear drops the settle of a queued final streaming pin', () => {
+        const { guard, bottomWrites } = createHandlerHarness({ distanceFromBottom: 0 });
+        guard.streamTick({ isFinal: true });
+
+        guard.chatCleared();
+        advance(FRAME_MS * 2);
+        expect(bottomWrites).toHaveLength(0);
+
+        guard.streamTick();
+        advance(FRAME_MS);
+        expect(bottomWrites.map(write => write.behavior)).toEqual(['smooth']);
+        advance(SEND_SETTLE_MS * 2);
+        expect(bottomWrites).toHaveLength(1);
     });
 });
 
 describe('chat scroll guard: bottom pin window and the follow decision', () => {
+    /** The view is moved above the bottom, so only an open pin window makes the follow decision true. */
+    const pinWindowFor = (guard, moveView) => {
+        moveView(400);
+        return millisecondsWhile(() => guard.shouldFollowOnMobile());
+    };
+
     test('a regenerate opens a 1500 ms window when the view is near the bottom', () => {
-        const { guard } = createHarness();
+        const { guard, moveView } = createHarness();
 
         expect(guard.regenerateStarted()).toBe(true);
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + BOTTOM_PIN_MS);
+        expect(pinWindowFor(guard, moveView)).toBe(BOTTOM_PIN_MS);
     });
 
-    test('a regenerate opens no window when the view is above the bottom, or on a desktop layout', () => {
-        const far = createHarness({ distanceFromBottom: 400 });
-        const desktop = createHarness({ mobile: false });
+    test('a regenerate opens no window when the view is above the bottom', () => {
+        const { guard, moveView } = createHarness({ distanceFromBottom: 400 });
 
-        expect(far.guard.regenerateStarted()).toBe(false);
-        expect(desktop.guard.regenerateStarted()).toBe(false);
+        expect(guard.regenerateStarted()).toBe(false);
 
-        expect(far.guard.state.mobileChatBottomPinUntil).toBe(0);
-        expect(desktop.guard.state.mobileChatBottomPinUntil).toBe(0);
+        expect(pinWindowFor(guard, moveView)).toBe(0);
+    });
+
+    test('a regenerate opens no window on a desktop layout', () => {
+        const { guard, moveView, layout } = createHarness({ mobile: false });
+
+        expect(guard.regenerateStarted()).toBe(false);
+
+        layout.mobile = true;
+        expect(pinWindowFor(guard, moveView)).toBe(0);
     });
 
     test('a regenerate opens no window while a finger is down', () => {
-        const { guard } = createHarness();
-        guard.state.mobileChatTouchScrolling = true;
+        const { guard, touch } = createHarness();
+        touch.start();
 
         expect(guard.regenerateStarted()).toBe(false);
     });
 
-    test('a second window request never shortens the first', () => {
-        const { guard } = createHarness();
+    test('a second window request moves the end of the window to 1500 ms after itself', () => {
+        const { guard, moveView } = createHarness();
         guard.regenerateStarted();
         advance(100);
 
         guard.regenerateStarted();
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + 100 + BOTTOM_PIN_MS);
+        expect(pinWindowFor(guard, moveView)).toBe(BOTTOM_PIN_MS);
     });
 
     test('a shorter window request after a longer one keeps the longer one', () => {
         const { guard, moveView } = createHarness({ distanceFromBottom: 400, moveOnWrite: false });
         guard.chatLoaded();
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + LOAD_LOCK_MS + SEND_SETTLE_MS);
 
         moveView(0);
         advance(100);
         expect(guard.regenerateStarted()).toBe(true);
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + LOAD_LOCK_MS + SEND_SETTLE_MS);
+        expect(pinWindowFor(guard, moveView)).toBe(LOAD_LOCK_MS + SEND_SETTLE_MS - 100);
     });
 
-    test('an open window lifts the suppression, and the window ends at exactly 1500 ms', () => {
-        const { guard, touch } = createHarness({ distanceFromBottom: 400 });
+    test('an open window lifts the suppression of a manual scroll that has not ended', () => {
+        const { guard, touch, moveView } = createHarness();
         touch.start();
-        expect(guard.isAutoScrollSuppressed()).toBe(true);
+        touch.end();
+        advance(1000);
+        expect(guard.regenerateStarted()).toBe(true);
+        moveView(400);
 
-        guard.state.mobileChatBottomPinUntil = START_TIME + BOTTOM_PIN_MS;
+        advance(MANUAL_SCROLL_MS - 1000 - 1);
+
+        expect(guard.isManualScrollActive()).toBe(true);
         expect(guard.isAutoScrollSuppressed()).toBe(false);
-        advance(BOTTOM_PIN_MS - 1);
-        expect(guard.isAutoScrollSuppressed()).toBe(false);
-        advance(1);
-        expect(guard.isAutoScrollSuppressed()).toBe(true);
     });
 
     test('the follow decision needs the setting, a mobile layout and no manual scroll', () => {
@@ -400,13 +504,9 @@ describe('chat scroll guard: bottom pin window and the follow decision', () => {
         expect(manual.guard.shouldFollowOnMobile()).toBe(false);
     });
 
-    test('the follow decision holds above the bottom only inside the pin window', () => {
+    test('above the bottom, the follow decision is false without a window', () => {
         const { guard } = createHarness({ distanceFromBottom: 400 });
-        expect(guard.shouldFollowOnMobile()).toBe(false);
 
-        guard.state.mobileChatBottomPinUntil = START_TIME + BOTTOM_PIN_MS;
-        expect(guard.shouldFollowOnMobile()).toBe(true);
-        advance(BOTTOM_PIN_MS);
         expect(guard.shouldFollowOnMobile()).toBe(false);
     });
 });
@@ -426,17 +526,6 @@ describe('chat scroll guard: following the bottom on mobile', () => {
         advance(1);
         expect(bottomWrites).toHaveLength(3);
         expect(bottomWrites[2].at).toBe(START_TIME + SEND_SETTLE_MS);
-    });
-
-    test('the 200 ms write needs the pin window to be open after that moment, not at it', () => {
-        const { guard, bottomWrites } = createHarness();
-        guard.followBottom({ settle: true });
-        advance(FRAME_MS);
-
-        guard.state.mobileChatBottomPinUntil = START_TIME + SEND_SETTLE_MS;
-        advance(SEND_SETTLE_MS);
-
-        expect(bottomWrites).toHaveLength(2);
     });
 
     test('the 200 ms write is skipped when a touch closed the pin window first', () => {
@@ -461,32 +550,51 @@ describe('chat scroll guard: following the bottom on mobile', () => {
         expect(bottomWrites).toEqual([{ at: START_TIME + 1000, behavior: 'smooth' }]);
     });
 
-    test('opens the pin window, clears the lock and the manual window, and grants 1500 ms of immunity', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400 });
-        guard.state.scrollLock = true;
-        guard.state.mobileChatManualScrollSuppressedUntil = START_TIME + 5000;
-        guard.state.scrollLockImmunityUntil = START_TIME + 9000;
+    test('opens a 1500 ms pin window', () => {
+        const { guard, moveView } = createHarness({ distanceFromBottom: 400, moveOnWrite: false });
 
         guard.followBottom({ waitForFrame: false });
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + BOTTOM_PIN_MS);
-        expect(guard.state.scrollLock).toBe(false);
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + 9000);
+        moveView(400);
+        expect(millisecondsWhile(() => guard.shouldFollowOnMobile())).toBe(BOTTOM_PIN_MS);
+    });
 
-        const second = createHarness();
-        second.guard.followBottom({ waitForFrame: false });
-        expect(second.guard.state.scrollLockImmunityUntil).toBe(START_TIME + SEND_IMMUNITY_MS);
+    test('clears the scroll lock', () => {
+        const { guard, lockView } = createHarness({ moveOnWrite: false });
+        expect(lockView()).toBe(true);
+
+        guard.followBottom({ waitForFrame: false });
+
+        expect(guard.isViewLocked()).toBe(false);
+    });
+
+    test('ends a manual-scroll window', () => {
+        const { guard } = createHarness({ distanceFromBottom: 400 });
+        guard.inlineEditOpened();
+
+        guard.followBottom({ waitForFrame: false });
+
+        expect(guard.isManualScrollActive()).toBe(false);
+    });
+
+    test('grants 1500 ms of immunity against a lock from a scroll event', () => {
+        const { guard, immuneFor } = createHarness({ moveOnWrite: false, distanceFromBottom: 400 });
+
+        guard.followBottom({ waitForFrame: false });
+
+        expect(immuneFor()).toBe(SEND_IMMUNITY_MS);
     });
 
     test('does nothing on a desktop layout', () => {
-        const { guard, bottomWrites } = createHarness({ mobile: false });
+        const { guard, bottomWrites, layout, moveView } = createHarness({ mobile: false });
 
         guard.followBottom({ settle: true });
         advance(1000);
 
         expect(bottomWrites).toHaveLength(0);
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
+        layout.mobile = true;
+        moveView(400);
+        expect(guard.shouldFollowOnMobile()).toBe(false);
     });
 });
 
@@ -500,7 +608,6 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         advance(FRAME_MS);
         expect(bottomWrites).toHaveLength(1);
         expect(bottomWrites[0].behavior).toBe('smooth');
-        expect(guard.state.lastMobileStreamingBottomPinAt).toBe(bottomWrites[0].at);
     });
 
     test('a tick inside 750 ms waits for a timer that fires 750 ms after the last pin and then asks for a frame', () => {
@@ -512,7 +619,6 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         frameRequests.length = 0;
 
         expect(guard.streamTick()).toBe(false);
-        expect(guard.state.mobileStreamingBottomPinTimer).not.toBe(0);
 
         advance(firstPinAt + STREAM_INTERVAL_MS - Date.now() - 1);
         expect(frameRequests).toEqual([]);
@@ -531,25 +637,25 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         const { guard, bottomWrites } = createHarness();
         guard.streamTick();
         advance(FRAME_MS);
-        advance(elapsed - (Date.now() - guard.state.lastMobileStreamingBottomPinAt));
+        const lastPinAt = bottomWrites[0].at;
+        advance(elapsed - (Date.now() - lastPinAt));
 
         expect(guard.streamTick()).toBe(!deferred);
 
-        expect(guard.state.mobileStreamingBottomPinTimer !== 0).toBe(deferred);
         advance(FRAME_MS * 2);
         expect(bottomWrites).toHaveLength(2);
     });
 
-    test('a second deferred tick does not queue a second timer', () => {
-        const { guard } = createHarness();
+    test('two deferred ticks queue one pin', () => {
+        const { guard, bottomWrites } = createHarness();
         guard.streamTick();
         advance(FRAME_MS);
         guard.streamTick();
-        const timer = guard.state.mobileStreamingBottomPinTimer;
-
         guard.streamTick();
 
-        expect(guard.state.mobileStreamingBottomPinTimer).toBe(timer);
+        advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
+
+        expect(bottomWrites).toHaveLength(2);
     });
 
     test('the final tick drops the deferred pin, pins at the next frame with auto behavior and settles after 200 ms', () => {
@@ -557,11 +663,9 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         guard.streamTick();
         advance(FRAME_MS);
         guard.streamTick();
-        expect(guard.state.mobileStreamingBottomPinTimer).not.toBe(0);
         bottomWrites.length = 0;
 
         guard.streamTick({ isFinal: true });
-        expect(guard.state.mobileStreamingBottomPinTimer).toBe(0);
         advance(FRAME_MS);
 
         expect(bottomWrites.map(write => write.behavior)).toEqual(['auto']);
@@ -599,6 +703,21 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         expect(bottomWrites.map(write => write.behavior)).toEqual(['smooth']);
         advance(SEND_SETTLE_MS * 2);
         expect(bottomWrites).toHaveLength(1);
+    });
+
+    test('a deferred tick can be deferred after a final tick dropped the earlier timer', () => {
+        const { guard, bottomWrites } = createHarness();
+        guard.streamTick();
+        advance(FRAME_MS);
+        guard.streamTick();
+        guard.streamTick({ isFinal: true });
+        advance(FRAME_MS * 2 + SEND_SETTLE_MS + 100);
+        const writesBefore = bottomWrites.length;
+
+        expect(guard.streamTick()).toBe(false);
+        advance(STREAM_INTERVAL_MS + FRAME_MS * 2);
+
+        expect(bottomWrites).toHaveLength(writesBefore + 1);
     });
 
     test('a deferred tick can be deferred again after its timer has fired', () => {
@@ -645,15 +764,13 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         expect(bottomWrites).toHaveLength(0);
     });
 
-    test('a viewport reset cancels a queued pin frame, which would otherwise write near the bottom', () => {
+    test('a chat clear cancels a queued pin frame, which would otherwise write near the bottom', () => {
         const { guard, bottomWrites } = createHarness();
         guard.streamTick();
-        expect(guard.state.mobileStreamingBottomPinFrame).not.toBe(0);
 
         guard.chatCleared();
         advance(FRAME_MS * 2);
 
-        expect(guard.state.mobileStreamingBottomPinFrame).toBe(0);
         expect(bottomWrites).toHaveLength(0);
     });
 
@@ -677,7 +794,8 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         advance(FRAME_MS);
 
         expect(bottomWrites).toHaveLength(0);
-        expect(guard.state.lastMobileStreamingBottomPinAt).toBe(0);
+        settings.auto_scroll_chat_to_bottom = true;
+        expect(guard.streamTick()).toBe(true);
     });
 
     test('does nothing on a desktop layout', () => {
@@ -693,15 +811,13 @@ describe('chat scroll guard: streaming pin on mobile', () => {
 });
 
 describe('chat scroll guard: chat load lock', () => {
-    test('the lock lasts 2650 ms and clears the scroll lock', () => {
-        const { guard } = createHarness({ mobile: false });
-        guard.state.scrollLock = true;
+    test('a load start clears the scroll lock', () => {
+        const { guard, lockView } = createHarness({ mobile: false, moveOnWrite: false });
+        expect(lockView()).toBe(true);
 
         guard.chatLoadStarted();
 
-        expect(guard.state.scrollLock).toBe(false);
-        expect(guard.state.chatLoadBottomLockUntil).toBe(START_TIME + LOAD_LOCK_MS);
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + LOAD_LOCK_MS);
+        expect(guard.isViewLocked()).toBe(false);
     });
 
     test('a scroll event keeps pinning until the lock ends at 2650 ms, and not after', () => {
@@ -718,42 +834,59 @@ describe('chat scroll guard: chat load lock', () => {
     });
 
     test('a started lock pins at once and a later start never shortens it', () => {
-        const { guard, bottomWrites } = createHarness({ mobile: false });
+        const { guard, bottomWrites, chat, touch } = createHarness({ mobile: false });
 
         guard.chatLoadStarted();
         expect(bottomWrites).toHaveLength(1);
 
         advance(100);
         guard.chatLoadStarted({ durationMs: 10 });
-        expect(guard.state.chatLoadBottomLockUntil).toBe(START_TIME + LOAD_LOCK_MS);
-
-        guard.chatLoadStarted({ durationMs: 5000 });
-        expect(guard.state.chatLoadBottomLockUntil).toBe(START_TIME + 100 + 5000);
+        advance(LOAD_LOCK_MS - 100 - 1);
+        chat.scrollHeight += 600;
+        bottomWrites.length = 0;
+        touch.scroll();
+        expect(bottomWrites.length).toBeGreaterThan(0);
     });
 
-    test('a lock start keeps a longer immunity that is already set', () => {
-        const { guard } = createHarness({ mobile: false });
-        guard.state.scrollLockImmunityUntil = START_TIME + 9000;
-
+    test('a later start with a longer duration extends the lock from itself', () => {
+        const { guard, bottomWrites, chat, touch } = createHarness({ mobile: false });
         guard.chatLoadStarted();
+        advance(100);
+        guard.chatLoadStarted({ durationMs: 5000 });
 
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + 9000);
+        advance(4999);
+        chat.scrollHeight += 600;
+        bottomWrites.length = 0;
+        touch.scroll();
+        expect(bottomWrites.length).toBeGreaterThan(0);
+
+        advance(1);
+        chat.scrollHeight += 600;
+        bottomWrites.length = 0;
+        touch.scroll();
+        expect(bottomWrites).toHaveLength(0);
     });
 
-    test('clearing the lock ends it, drops the immunity and cancels the queued frame', () => {
+    test('clearing the lock stops the queued settle frame and the later settle timers', () => {
         const { guard, bottomWrites } = createHarness({ mobile: false });
         guard.chatLoaded();
-        advance(FRAME_MS);
-        advance(LOAD_SETTLE_DELAYS_MS[0] - FRAME_MS);
-        expect(guard.state.chatLoadBottomPinFrame).not.toBe(0);
+        advance(LOAD_SETTLE_DELAYS_MS[0]);
         bottomWrites.length = 0;
 
         guard.clearLoadLock();
-
-        expect(guard.state.scrollLockImmunityUntil).toBe(0);
-        expect(guard.state.chatLoadBottomPinFrame).toBe(0);
         advance(FRAME_MS * 2);
+        advance(5000);
+
         expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('clearing the lock ends the immunity of the load', () => {
+        const { guard, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
+        guard.chatLoadStarted();
+
+        guard.clearLoadLock();
+
+        expect(immuneFor()).toBe(0);
     });
 
     test('a frame queued by a cleared lock does not pin for the next lock', () => {
@@ -799,36 +932,25 @@ describe('chat scroll guard: chat load lock', () => {
         expect(bottomWrites).toHaveLength(0);
     });
 
-    test('a scroll event that pins clears the scroll lock', () => {
-        const { guard, chat, touch } = createHarness({ mobile: false });
+    test('a scroll event that pins inside the lock clears the scroll lock', () => {
+        const { guard, chat, settings, touch } = createHarness({ mobile: false, moveOnWrite: false });
         guard.chatLoadStarted();
+        settings.waifuMode = true;
+        touch.scroll();
+        expect(guard.isViewLocked()).toBe(true);
         chat.scrollHeight += 600;
-        guard.state.scrollLock = true;
 
         touch.scroll();
 
-        expect(guard.state.scrollLock).toBe(false);
+        expect(guard.isViewLocked()).toBe(false);
     });
 
-    test('a frame that runs after the lock ended does not write', () => {
-        const { guard, bottomWrites } = createHarness({ mobile: false });
-        guard.chatLoaded();
-        advance(LOAD_SETTLE_DELAYS_MS[0]);
-        bottomWrites.length = 0;
-
-        guard.state.chatLoadBottomLockUntil = Date.now();
-        advance(FRAME_MS);
-
-        expect(bottomWrites).toHaveLength(0);
-    });
-
-    test('a loaded chat forces a bottom scroll, locks for 2650 ms and pins at the frame', () => {
+    test('a loaded chat forces a bottom scroll and pins at the frame', () => {
         const { guard, bottomWrites, framedRequests } = createHarness({ mobile: false, distanceFromBottom: 400 });
 
         guard.chatLoaded();
 
         expect(framedRequests).toEqual([{ at: START_TIME, options: { force: true } }]);
-        expect(guard.state.chatLoadBottomLockUntil).toBe(START_TIME + LOAD_LOCK_MS);
         expect(bottomWrites).toHaveLength(1);
         advance(FRAME_MS);
         expect(bottomWrites).toHaveLength(2);
@@ -862,67 +984,61 @@ describe('chat scroll guard: chat load lock', () => {
     });
 
     test('on a mobile layout a loaded chat clears the manual window and opens a pin window as long as the lock plus 200 ms', () => {
-        const { guard } = createHarness({ distanceFromBottom: 400, moveOnWrite: false });
-        guard.state.mobileChatManualScrollSuppressedUntil = START_TIME + 5000;
+        const { guard, moveView } = createHarness({ distanceFromBottom: 400, moveOnWrite: false });
+        guard.inlineEditOpened();
 
         guard.chatLoaded();
 
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(0);
-        expect(guard.state.mobileChatBottomPinUntil).toBe(START_TIME + LOAD_LOCK_MS + SEND_SETTLE_MS);
+        expect(guard.isManualScrollActive()).toBe(false);
+        moveView(400);
+        expect(millisecondsWhile(() => guard.shouldFollowOnMobile())).toBe(LOAD_LOCK_MS + SEND_SETTLE_MS);
     });
 
     test('on a desktop layout a loaded chat opens no pin window', () => {
-        const { guard } = createHarness({ mobile: false });
+        const { guard, layout, moveView } = createHarness({ mobile: false });
 
         guard.chatLoaded();
 
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
+        layout.mobile = true;
+        moveView(400);
+        expect(guard.shouldFollowOnMobile()).toBe(false);
     });
 });
 
 describe('chat scroll guard: send and growth', () => {
-    test('on mobile a send clears the scroll lock, grants 1500 ms of immunity and asks for a framed scroll', () => {
-        const { guard, framedRequests } = createHarness();
-        guard.state.scrollLock = true;
+    test('on mobile a send clears the scroll lock and asks for a framed scroll', () => {
+        const { guard, framedRequests, lockView } = createHarness({ moveOnWrite: false });
+        expect(lockView()).toBe(true);
 
         guard.userSentMessage();
 
-        expect(guard.state.scrollLock).toBe(false);
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + SEND_IMMUNITY_MS);
+        expect(guard.isViewLocked()).toBe(false);
         expect(framedRequests).toEqual([{ at: START_TIME, options: { waitForFrame: true } }]);
     });
 
-    test('a send does not shorten the immunity', () => {
-        const { guard } = createHarness();
-        guard.state.scrollLockImmunityUntil = START_TIME + 9000;
+    test('on mobile a send grants 1500 ms of immunity', () => {
+        const { guard, immuneFor } = createHarness({ moveOnWrite: false, distanceFromBottom: 400 });
 
         guard.userSentMessage();
 
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + 9000);
+        expect(immuneFor()).toBe(SEND_IMMUNITY_MS);
     });
 
-    test('with settle, the mobile send scrolls again after 200 ms while the immunity lasts', () => {
-        const { guard, framedRequests } = createHarness();
+    test('with settle, the mobile send scrolls again after 200 ms while the immunity lasts and clears a scroll lock that waifu mode set meanwhile', () => {
+        const { guard, framedRequests, settings, touch } = createHarness();
         guard.userSentMessage({ settle: true });
-
-        advance(SEND_SETTLE_MS - 1);
+        advance(100);
+        settings.waifuMode = true;
+        touch.scroll();
+        expect(guard.isViewLocked()).toBe(true);
+        advance(SEND_SETTLE_MS - 100 - 1);
         expect(framedRequests).toHaveLength(1);
-        guard.state.scrollLock = true;
+
         advance(1);
 
         expect(framedRequests).toHaveLength(2);
         expect(framedRequests[1]).toEqual({ at: START_TIME + SEND_SETTLE_MS, options: { waitForFrame: true } });
-        expect(guard.state.scrollLock).toBe(false);
-    });
-
-    test('with settle, the mobile second scroll needs the immunity to last past that moment, not to end at it', () => {
-        const { guard, framedRequests } = createHarness();
-        guard.userSentMessage({ settle: true });
-
-        guard.state.scrollLockImmunityUntil = START_TIME + SEND_SETTLE_MS;
-        advance(SEND_SETTLE_MS);
-
-        expect(framedRequests).toHaveLength(1);
+        expect(guard.isViewLocked()).toBe(false);
     });
 
     test('with settle, a touch before 200 ms cancels the second scroll on mobile', () => {
@@ -944,38 +1060,64 @@ describe('chat scroll guard: send and growth', () => {
         expect(framedRequests).toHaveLength(1);
     });
 
-    test('on a desktop layout a send leaves the flags alone and scrolls again after 200 ms', () => {
-        const { guard, framedRequests } = createHarness({ mobile: false });
-        guard.state.scrollLock = true;
+    test('on a desktop layout a send leaves the scroll lock alone and scrolls again after 200 ms', () => {
+        const { guard, framedRequests, lockView } = createHarness({ mobile: false, moveOnWrite: false });
+        expect(lockView()).toBe(true);
 
         guard.userSentMessage({ settle: true });
-
-        expect(guard.state.scrollLock).toBe(true);
-        expect(guard.state.scrollLockImmunityUntil).toBe(0);
         advance(SEND_SETTLE_MS);
+
         expect(framedRequests).toHaveLength(2);
-        expect(guard.state.scrollLock).toBe(true);
+        expect(guard.isViewLocked()).toBe(true);
     });
 
-    test('a growing message at the bottom grants the mobile immunity and clears the scroll lock', () => {
-        const { guard } = createHarness();
-        guard.state.scrollLock = true;
-        guard.state.scrollLockImmunityUntil = START_TIME + 100;
+    test('on a desktop layout a send grants no immunity', () => {
+        const { guard, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
+
+        guard.userSentMessage();
+
+        expect(immuneFor()).toBe(0);
+    });
+
+    test('a growing message at the bottom clears the scroll lock and grants the mobile immunity', () => {
+        const { guard, lockView, immuneFor } = createHarness({ moveOnWrite: false, distanceFromBottom: 400 });
+        expect(lockView()).toBe(true);
 
         guard.messageGrowing();
 
-        expect(guard.state.scrollLock).toBe(false);
-        expect(guard.state.scrollLockImmunityUntil).toBe(START_TIME + SEND_IMMUNITY_MS);
+        expect(guard.isViewLocked()).toBe(false);
+        expect(immuneFor()).toBe(SEND_IMMUNITY_MS);
     });
 
     test('a growing message on a desktop layout changes nothing', () => {
-        const { guard } = createHarness({ mobile: false });
-        guard.state.scrollLock = true;
+        const { guard, lockView, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
+        expect(lockView()).toBe(true);
 
         guard.messageGrowing();
 
-        expect(guard.state.scrollLock).toBe(true);
-        expect(guard.state.scrollLockImmunityUntil).toBe(0);
+        expect(guard.isViewLocked()).toBe(true);
+        expect(immuneFor()).toBe(0);
+    });
+});
+
+describe('chat scroll guard: stream start', () => {
+    test('a stream start clears the scroll lock and grants 500 ms of immunity against a new lock', () => {
+        const { guard, lockView, immuneFor } = createHarness({ mobile: false, moveOnWrite: false, distanceFromBottom: 400 });
+        expect(lockView()).toBe(true);
+
+        guard.streamStarted();
+
+        expect(guard.isViewLocked()).toBe(false);
+        expect(immuneFor()).toBe(500);
+    });
+
+    test('the immunity of a stream start replaces a longer one instead of keeping it', () => {
+        const { guard, immuneFor } = createHarness({ moveOnWrite: false, distanceFromBottom: 400 });
+        guard.userSentMessage();
+
+        guard.streamStarted();
+
+        expect(immuneFor()).toBe(500);
     });
 });
 
@@ -984,8 +1126,8 @@ describe('chat scroll guard: tap grace and the pin position', () => {
         { elapsed: TAP_GRACE_MS - 1, recent: true },
         { elapsed: TAP_GRACE_MS, recent: false },
     ])('a pointer up $elapsed ms ago is a recent tap: $recent', ({ elapsed, recent }) => {
-        const { guard } = createHarness();
-        guard.state.lastChatPointerUpAt = Date.now();
+        const { guard, touch } = createHarness();
+        touch.pointerUp();
 
         advance(elapsed);
 
@@ -998,12 +1140,21 @@ describe('chat scroll guard: tap grace and the pin position', () => {
         expect(guard.isRecentTap()).toBe(false);
     });
 
-    test('the sink records the last pin position', () => {
-        const { guard } = createHarness();
-
+    test('the sink records the last pin position, which the scroll handler compares with the view', () => {
+        const { guard, bottomWrites, chat, touch } = createHarness({ mobile: false, moveOnWrite: false });
+        guard.chatLoadStarted();
         guard.recordBottomPin(1234);
+        chat.scrollHeight += 600;
+        bottomWrites.length = 0;
 
-        expect(guard.state.chatLastBottomPinScrollTop).toBe(1234);
+        chat.scrollTop = 1235;
+        touch.scroll();
+        expect(bottomWrites).toHaveLength(1);
+
+        chat.scrollTop = 1233;
+        bottomWrites.length = 0;
+        touch.scroll();
+        expect(bottomWrites).toHaveLength(0);
     });
 });
 
@@ -1031,16 +1182,6 @@ describe('chat scroll guard: viewport lifecycle', () => {
         return harness;
     };
 
-    /** Milliseconds from now until `isActive` turns false, found by stepping the fake clock. */
-    const millisecondsWhile = (isActive, limit = 5000) => {
-        let elapsed = 0;
-        while (isActive() && elapsed < limit) {
-            advance(1);
-            elapsed += 1;
-        }
-        return elapsed;
-    };
-
     test('with the lifecycle on, a viewport event extends an active suppression at the next frame and again after the 180 ms settle', () => {
         const { guard } = createViewportHarness();
         guard.inlineEditOpened();
@@ -1051,16 +1192,6 @@ describe('chat scroll guard: viewport lifecycle', () => {
         const heldFor = millisecondsWhile(() => guard.isManualScrollActive());
         expect(heldFor).toBeGreaterThan(SETTLE_MS + VIEWPORT_SUPPRESS_MS);
         expect(heldFor).toBeLessThanOrEqual(FRAME_MS + SETTLE_MS + VIEWPORT_SUPPRESS_MS);
-    });
-
-    test('with the lifecycle on, the event does nothing before the next frame', () => {
-        const { guard } = createViewportHarness();
-        guard.inlineEditOpened();
-        advance(1300);
-
-        viewportStub.fire('scroll');
-
-        expect(guard.state.mobileChatManualScrollSuppressedUntil).toBe(START_TIME + MANUAL_SCROLL_MS);
     });
 
     test('disposing the observer ends the extension and removes the listeners that the observer added', () => {
@@ -1098,12 +1229,10 @@ describe('chat scroll guard: viewport lifecycle', () => {
     test('with the lifecycle on, a chat clear resets the reader state and the observer keeps extending a new suppression', () => {
         const { guard } = createViewportHarness();
         guard.inlineEditOpened();
-        guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
 
         guard.chatCleared();
 
         expect(guard.isManualScrollActive()).toBe(false);
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
 
         guard.inlineEditOpened();
         advance(1300);
@@ -1125,13 +1254,11 @@ describe('chat scroll guard: viewport lifecycle', () => {
     test('with the lifecycle off, a chat clear resets the reader state and adds no viewport listener', () => {
         const { guard } = createViewportHarness({ viewportLifecycle: false });
         guard.inlineEditOpened();
-        guard.state.mobileChatBottomPinUntil = START_TIME + 5000;
         viewportStub.visualViewport.addEventListener.mockClear();
 
         guard.chatCleared();
 
         expect(guard.isManualScrollActive()).toBe(false);
-        expect(guard.state.mobileChatBottomPinUntil).toBe(0);
         expect(viewportStub.visualViewport.addEventListener).not.toHaveBeenCalled();
     });
 
@@ -1298,7 +1425,7 @@ describe('chat scroll guard: the attached listeners', () => {
 
         touch.scroll();
 
-        expect(guard.state.scrollLock).toBe(false);
+        expect(guard.isViewLocked()).toBe(false);
     });
 
     test('waifu mode locks the view on every scroll event, also at the bottom with no immunity', () => {
@@ -1306,7 +1433,7 @@ describe('chat scroll guard: the attached listeners', () => {
 
         touch.scroll();
 
-        expect(guard.state.scrollLock).toBe(true);
+        expect(guard.isViewLocked()).toBe(true);
     });
 
     test('a scroll event inside a manual-scroll window extends the window to 1400 ms after the event', () => {
