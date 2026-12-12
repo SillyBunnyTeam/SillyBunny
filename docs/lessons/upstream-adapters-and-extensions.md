@@ -103,3 +103,10 @@
 - **Rule:** Write `extension_settings.inChatAgents` only in `public/scripts/extensions/in-chat-agents/agent-store.js`. Other code reads it or calls the store.
 - **Why:** A second writer keeps its own copy of `globalSettings` or `autoSeededTemplateIds`, and the next `persistAgentGlobalSettings()` overwrites it.
 - **Guard:** partial: `tests/in-chat-agents-store.test.js` parses `public/script.js` and `public/scripts/**` for writes, `delete`, `Object.assign()` and array mutators, also through a variable, bracket access or `getContext().extensionSettings`. It does not follow an object passed to another function, a write of the whole settings object, or a key imported from another file.
+
+## An extension that restores its own drawer state
+
+- **Rule:** Code that sets the open state of an extension's drawer from the extension's saved state skips a drawer with `data-sb-detail-opened="true"`. The Extensions page opens such a drawer as the body of its subpage and hides its header.
+- **Why:** The saved state shuts the drawer on the next settings event, and nothing on the page can open it again.
+- **Guard:** `tests/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).
+
