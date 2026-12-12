@@ -411,12 +411,9 @@ import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerati
 // SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
 import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
 import {
-    CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS,
-    CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS,
     CHAT_RENDER_LIFECYCLE_ROUTE,
     CHAT_SCROLL_ACTION,
     CHAT_SCROLL_INTENT,
-    CHAT_TAP_RESIZE_GRACE_MS,
     MOBILE_CHAT_BOTTOM_PIN_MS,
     MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS,
     MOBILE_CHAT_VIEWPORT_SCROLL_SUPPRESS_MS,
@@ -761,10 +758,6 @@ let is_delete_mode = false;
 let fav_ch_checked = false;
 // SillyBunny: the scroll guard holds the scroll flags, upstream's scrollLock among them, so one owner decides them.
 
-// ponytail: pointerup only — a touch scroll ends in pointercancel, so scrolling never arms the window.
-function isRecentChatTap() {
-    return Date.now() - chatScroll.state.lastChatPointerUpAt < CHAT_TAP_RESIZE_GRACE_MS;
-}
 export let abortStatusCheck = new AbortController();
 export let charDragDropHandler = null;
 export let chatDragDropHandler = null;
@@ -2491,57 +2484,6 @@ export async function replaceCurrentChat() {
     }
 }
 
-function isChatLoadBottomLockActive() {
-    return Date.now() < chatScroll.state.chatLoadBottomLockUntil;
-}
-
-function clearChatLoadBottomLock() {
-    chatScroll.state.chatLoadBottomLockUntil = 0;
-    // SillyBunny: leaving the load lock means user intent took over; do not let the scroll handler immediately re-arm autoscroll.
-    chatScroll.state.scrollLockImmunityUntil = 0;
-
-    if (chatScroll.state.chatLoadBottomPinFrame) {
-        cancelAnimationFrame(chatScroll.state.chatLoadBottomPinFrame);
-        chatScroll.state.chatLoadBottomPinFrame = 0;
-    }
-}
-
-function pinChatLoadToBottom({ waitForFrame = false } = {}) {
-    if (!isChatLoadBottomLockActive()) {
-        return false;
-    }
-
-    const pin = () => {
-        if (!isChatLoadBottomLockActive()) {
-            return;
-        }
-
-        chatScroll.state.scrollLock = false;
-        scrollChatElementToBottom();
-    };
-
-    if (waitForFrame) {
-        if (!chatScroll.state.chatLoadBottomPinFrame) {
-            chatScroll.state.chatLoadBottomPinFrame = requestAnimationFrame(() => {
-                chatScroll.state.chatLoadBottomPinFrame = 0;
-                pin();
-            });
-        }
-
-        return true;
-    }
-
-    pin();
-    return true;
-}
-
-function beginChatLoadBottomLock({ durationMs = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS } = {}) {
-    chatScroll.state.chatLoadBottomLockUntil = Math.max(chatScroll.state.chatLoadBottomLockUntil, Date.now() + durationMs);
-    chatScroll.state.scrollLock = false;
-    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, chatScroll.state.chatLoadBottomLockUntil);
-    pinChatLoadToBottom();
-}
-
 function markMobileChatManualScroll({ touchActive = false, suppressMs = MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS } = {}) {
     if (!chatScroll.isMobileLayout()) {
         return;
@@ -2737,7 +2679,7 @@ function getMobileViewportScrollHandler() {
 // SillyBunny: wheel routing is SillyBunny behaviour, so this file keeps only the binding.
 const routeShellWheelToChat = createShellWheelRouter({
     getChatElement: () => chatElement[0],
-    onRouted: () => clearChatLoadBottomLock(),
+    onRouted: () => chatScroll.clearLoadLock(),
 });
 
 function disposeMobileChatViewportObserver() {
@@ -2998,7 +2940,7 @@ async function applyChatMessageResizeAction(element, entry, metadata) {
     if (shouldApplyChatBottomScrollAction(action)) {
         // SillyBunny: coalesce media resize pins with the shared bottom-scroll rAF lane.
         // ponytail: growth right after a completed tap is user-caused, not late media; pinning then drags the view. Keyboard-toggled details still pin, and late media landing inside the 400 ms window won't.
-        if (!isRecentChatTap()) {
+        if (!chatScroll.isRecentTap()) {
             scrollChatToBottom({ waitForFrame: true, isNearBottom: true });
         }
         requestAnimationFrame(() => refreshChatMessageResizeState(element, metadata, entry));
@@ -3674,7 +3616,7 @@ export async function printMessages() {
     const startIndex = getChatRenderWindowStartIndex(chat.length, count);
 
     removeRenderedChatMessages();
-    beginChatLoadBottomLock();
+    chatScroll.chatLoadStarted();
     const rendering = redisplayChat({ startIndex, fade: false, pinBottomDuringRender: true });
     const renderVersion = chatRenderVersion;
     await rendering;
@@ -3690,7 +3632,7 @@ export async function printMessages() {
 
 function scrollLoadedChatToBottomThroughLifecycle() {
     if (!isChatRenderLifecycleRolloutEnabled(CHAT_RENDER_LIFECYCLE_ROUTE.INITIAL_LOAD)) {
-        scrollLoadedChatToBottom();
+        chatScroll.chatLoaded();
         return;
     }
 
@@ -3699,31 +3641,7 @@ function scrollLoadedChatToBottomThroughLifecycle() {
     });
 
     if (shouldApplyChatBottomScrollAction(action)) {
-        scrollLoadedChatToBottom();
-    }
-}
-
-function scrollLoadedChatToBottom() {
-    // SillyBunny: previous-chat taps can leave the mobile manual-scroll guard active.
-    const latestSettleDelay = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS);
-    const bottomLockDurationMs = latestSettleDelay + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS;
-    beginChatLoadBottomLock({ durationMs: bottomLockDurationMs });
-    chatScroll.state.scrollLock = false;
-    chatScroll.state.scrollLockImmunityUntil = Math.max(chatScroll.state.scrollLockImmunityUntil, chatScroll.state.chatLoadBottomLockUntil);
-
-    if (chatScroll.isMobileLayout()) {
-        chatScroll.state.mobileChatManualScrollSuppressedUntil = 0;
-        requestMobileChatBottomPin({ requireNearBottom: false, durationMs: bottomLockDurationMs + MOBILE_SEND_SCROLL_SETTLE_MS });
-    }
-
-    scrollChatToBottom({ force: true });
-    // SillyBunny: queue load pins through the lock, because a forced scroll queued for the next frame still runs after the lock ends.
-    pinChatLoadToBottom({ waitForFrame: true });
-
-    for (const delayMs of CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS) {
-        setTimeout(() => {
-            pinChatLoadToBottom({ waitForFrame: true });
-        }, delayMs);
+        chatScroll.chatLoaded();
     }
 }
 
@@ -3754,7 +3672,7 @@ async function renderRedisplayChatMessagesLegacy({ messages, startIndex, batchSi
         chatElement[0].appendChild(fragment);
 
         if (pinBottomDuringRender) {
-            beginChatLoadBottomLock();
+            chatScroll.chatLoadStarted();
         }
 
         if (shouldYieldBetweenBatches && offset + batchSize < messages.length) {
@@ -3776,7 +3694,7 @@ async function renderRedisplayChatMessagesThroughLifecycle({ messages, startInde
         insertFragment: fragment => chatElement[0].appendChild(fragment),
         waitForNextFrame,
         markLastMessage: true,
-        afterBatch: pinBottomDuringRender ? () => beginChatLoadBottomLock() : undefined,
+        afterBatch: pinBottomDuringRender ? () => chatScroll.chatLoadStarted() : undefined,
     });
 
     return renderedMessageIds;
@@ -3948,7 +3866,8 @@ export async function clearChat({ clearData = false } = {}) {
     cancelDebouncedChatSave();
     cancelDebouncedMetadataSave();
     closeMessageEditor();
-    clearChatLoadBottomLock();
+    // SillyBunny: a cleared chat ends the load lock, so a late settle pin cannot scroll the next chat.
+    chatScroll.clearLoadLock();
     disposeChatMessageResizeObserver();
     resetMobileChatViewportLifecycle();
     extension_prompts = {};
@@ -6111,12 +6030,12 @@ function scrollChatElementToBottom({ behavior = 'auto' } = {}) {
     const element = chatElement[0];
     if (behavior === 'smooth' && typeof element?.scrollTo === 'function') {
         element.scrollTo({ top: position, behavior });
-        chatScroll.state.chatLastBottomPinScrollTop = position;
+        chatScroll.recordBottomPin(position);
         return;
     }
 
     chatElement.scrollTop(position);
-    chatScroll.state.chatLastBottomPinScrollTop = element.scrollTop;
+    chatScroll.recordBottomPin(element.scrollTop);
 }
 
 /**
@@ -18892,16 +18811,17 @@ jQuery(async function () {
     }
 
     const chatElementScroll = document.getElementById('chat');
+    // SillyBunny: touch and wheel input end the chat-load lock, so the settle pins stop fighting the reader.
     const markMobileChatTouchScrollStart = () => {
-        clearChatLoadBottomLock();
+        chatScroll.clearLoadLock();
         markMobileChatManualScroll({ touchActive: true });
     };
     const markMobileChatTouchScrollMove = () => {
-        clearChatLoadBottomLock();
+        chatScroll.clearLoadLock();
         markMobileChatManualScroll();
     };
     const markMobileChatWheelScroll = () => {
-        clearChatLoadBottomLock();
+        chatScroll.clearLoadLock();
         markMobileChatManualScroll();
     };
     const markMobileViewportScroll = getMobileViewportScrollHandler();
@@ -18923,12 +18843,12 @@ jQuery(async function () {
         refreshObservedChatMessageResizeViewportStates();
 
         // SillyBunny: the load lock yields only when the view is clearly above the bottom.
-        if (isChatLoadBottomLockActive() && !chatScroll.isNearBottom()) {
+        if (chatScroll.isLoadLockActive() && !chatScroll.isNearBottom()) {
             // SillyBunny: load pins only ever land at the bottom; sitting above the last pin means the user (or a jump) took over.
             if (chatElementScroll.scrollTop < chatScroll.state.chatLastBottomPinScrollTop) {
-                clearChatLoadBottomLock();
+                chatScroll.clearLoadLock();
             } else {
-                pinChatLoadToBottom();
+                chatScroll.pinLoadToBottom();
                 return;
             }
         }
