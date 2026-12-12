@@ -758,15 +758,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; `pagehide` handler] |
+| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler] |
 | Area | Generation lifecycle and chat persistence. |
-| Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking with no duration, and one stopped in its text would be lost on reload. |
+| Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking, and one stopped in its text would be lost on reload. A stream that another run, chat or swipe replaced stops writing. |
 | Target seam | `none yet`: the steps use private `StreamingProcessor` state. `public/scripts/generation-lifecycle/` keeps the stop decision. |
-| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. `pagehide` calls only `onStopStreaming()`. |
+| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. The `generate()` loop returns when `#isCurrent()` fails, not only on `isStopped` or an abort. `pagehide` calls only `onStopStreaming()`. |
 | Protecting tests | `tests/story-mode-request-controls.test.js` (Stop during reasoning; chat change after Stop); `tests/server-generation-commit.e2e.js` (Stop during reasoning); `tests/generation-lifecycle-wiring.test.js`; `tests/pathfinder-streaming-origin.test.js`; `tests/resumable-generation-frontend.test.js`. |
 | Validation | 2026-10-29: root and `tests/` lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js` on a Bun server at 1440x900 and 390x844. |
 | Rollback path | Remove the `finalizeStoppedMessage()` call from `stopGeneration()` and the method. A stopped reply is then unsaved and stays in the thinking state. `#isOriginMessage()` can stay. Saved chats need no change. |
-| Last reviewed | 2026-10-29, Stop during streamed reasoning fix. |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (loop guard). |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - temporary response lengths
@@ -1232,6 +1232,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-14: root and `tests/` lint, `npm run test:unit` in `tests/`, `check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, 16 e2e specs that open the model pickers or load the three files. |
 | Rollback path | Restore the twelve templates of the three files from `refs/remotes/upstream/release`, with the imports they need, such as `DOMPurify` in `textgen-models.js` and `strip()` in `horde.js`. This reopens markup injection from catalogue fields. Delete `tests/unit/select2-model-templates.test.js` with them. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 4.16). |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`chutesSortBy`, `appendElectronHubOptions`, `electronHubSortBy`, `electronHubGroupByVendor`; their calls in `saveModelList()`] |
+| Area | Chat Completion model lists of Chutes and Electron Hub. |
+| Divergence reason | This file keeps the sort, group and append helpers that SillyTavern had before #5536. Upstream (`82b64a45c`) replaced them with `sortModelsBy()`, `groupModelsByVendor()` and the shared `sort_models` and `group_models` settings. This file has not taken that change; history does not say why. |
+| Target seam | `none yet` |
+| Adapter shape | The four helpers equal upstream's before #5536 and have not changed since the first SillyBunny commit. `saveModelList()` calls them with `chutes_sort_models`, `electronhub_sort_models` and `electronhub_group_models`. A sync that takes #5536 replaces helpers, calls and per-source settings together. |
+| Protecting tests | None. No test loads these helpers. |
+| Validation | 2026-12-12: root and `tests/` lint, unit suite, `check:frontend-budgets`; no browser run. |
+| Rollback path | Replace the four helpers and their calls with upstream's `sortModelsBy()` and `groupModelsByVendor()`, and move the three per-source settings to the shared ones so saved presets keep working. |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (marker added). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` - impersonate first-person defaults
