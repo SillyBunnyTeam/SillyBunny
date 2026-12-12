@@ -499,9 +499,9 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     /**
      * Takes the follow decision of a streamed chunk. Call it when the chunk starts, before its awaits. It records
      * whether the view was following at that moment and returns the function that scrolls once the chunk is rendered.
-     * The recorded state decides the scroll hint, and the state at the end decides whether the throttled pin applies.
+     * The pin applies only when the view followed at the start and still follows at the end; otherwise the recorded state sets the scroll hint.
      * @param {object} options Options.
-     * @param {boolean} options.isImpersonate Whether the stream fills the send box, which never scrolls the chat on a phone layout.
+     * @param {boolean} options.isImpersonate Whether the stream fills the send box, which does not use the throttled phone pin.
      * @param {boolean} [options.isFinal] Whether this is the last chunk. It is undefined on the others.
      * @param {boolean} options.reducesWork Whether the platform reduces streaming DOM work.
      * @returns {() => void} Scrolls the chat for the chunk.
@@ -519,7 +519,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
             if (wasFollowing && shouldPinMobileChatToBottom()) {
                 scheduleMobileStreamingBottomPin({ isFinal });
             } else if (!state.scrollLock && (!usesMobilePin || !isMobileChatManualScrollSuppressionActive())) {
-                // An intermediate chunk has no isFinal, so its hint is undefined and scrollChatToBottom reads it as true.
+                // An intermediate chunk leaves the hint unset on purpose, so it always asks for the scroll.
                 scrollChatToBottom({
                     waitForFrame: true,
                     isNearBottom: usesMobilePin ? wasFollowing || (isFinal && reducesWork) : true,

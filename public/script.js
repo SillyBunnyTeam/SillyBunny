@@ -6960,7 +6960,7 @@ class StreamingProcessor {
             iosEnabled: power_user.ios_webkit_disable_stream_fade_in,
             androidEnabled: power_user.android_disable_stream_fade_in,
         });
-        // SillyBunny: the scroll guard records whether the view follows now, and scrolls for this chunk once it is rendered.
+        // SillyBunny: the follow decision needs the scroll state from before the awaits below, because the render can push the view away from the bottom, and it acts only after the chunk is rendered.
         const followChunk = chatScroll.streamProgress({ isImpersonate, isFinal, reducesWork: shouldReduceStreamingWork });
 
         if (!isImpersonate && !isContinue && Array.isArray(this.swipes) && this.swipes.length > 0) {
@@ -7129,6 +7129,7 @@ class StreamingProcessor {
             }
         }
 
+        // SillyBunny: the follow runs only after the chunk is rendered, with the scroll state that the guard recorded before the awaits.
         followChunk();
     }
 
