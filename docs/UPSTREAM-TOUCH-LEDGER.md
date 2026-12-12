@@ -758,15 +758,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; `pagehide` handler] |
+| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler] |
 | Area | Generation lifecycle and chat persistence. |
-| Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking with no duration, and one stopped in its text would be lost on reload. |
+| Divergence reason | SillyBunny finishes and saves a reply that Stop interrupts. Stop clears `streamingProcessor` before `Generate()` reaches `onFinishStreaming()`, so a reply stopped in reasoning would stay on Thinking, and one stopped in its text would be lost on reload. A stream that another run, chat or swipe replaced stops writing. |
 | Target seam | `none yet`: the steps use private `StreamingProcessor` state. `public/scripts/generation-lifecycle/` keeps the stop decision. |
-| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. `pagehide` calls only `onStopStreaming()`. |
+| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()`, without awaiting. The method removes `extra[GENERATION_PLACEHOLDER_KEY]`, applies pending reasoning, calls `reasoningHandler.finish()`, then `syncMesToSwipe()`, `updateMessageBlock()` and `saveChatConditional()`. It does not emit `MESSAGE_RECEIVED`. `#isOriginMessage()` stops it when the chat or the message changes. The `generate()` loop returns when `#isCurrent()` fails, not only on `isStopped` or an abort. `pagehide` calls only `onStopStreaming()`. |
 | Protecting tests | `tests/story-mode-request-controls.test.js` (Stop during reasoning; chat change after Stop); `tests/server-generation-commit.e2e.js` (Stop during reasoning); `tests/generation-lifecycle-wiring.test.js`; `tests/pathfinder-streaming-origin.test.js`; `tests/resumable-generation-frontend.test.js`. |
 | Validation | 2026-10-29: root and `tests/` lint, focused and full unit suites, frontend budgets, `server-generation-commit.e2e.js` on a Bun server at 1440x900 and 390x844. |
 | Rollback path | Remove the `finalizeStoppedMessage()` call from `stopGeneration()` and the method. A stopped reply is then unsaved and stays in the thinking state. `#isOriginMessage()` can stay. Saved chats need no change. |
-| Last reviewed | 2026-10-29, Stop during streamed reasoning fix. |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (loop guard). |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - temporary response lengths
@@ -1232,6 +1232,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-11-14: root and `tests/` lint, `npm run test:unit` in `tests/`, `check:frontend-budgets`, `check:frontend-contracts`, `check:design-rules`, 16 e2e specs that open the model pickers or load the three files. |
 | Rollback path | Restore the twelve templates of the three files from `refs/remotes/upstream/release`, with the imports they need, such as `DOMPurify` in `textgen-models.js` and `strip()` in `horde.js`. This reopens markup injection from catalogue fields. Delete `tests/unit/select2-model-templates.test.js` with them. |
 | Last reviewed | 2026-11-14, UI polish sweep (task 4.16). |
+| Owner | UI overhaul integrator. |
+
+### `public/scripts/openai.js` - Chutes and Electron Hub model sort and group helpers
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`chutesSortBy`, `appendElectronHubOptions`, `electronHubSortBy`, `electronHubGroupByVendor`; their calls in `saveModelList()`] |
+| Area | Chat Completion model lists of Chutes and Electron Hub. |
+| Divergence reason | This file keeps the sort, group and append helpers that SillyTavern had before #5536. Upstream (`82b64a45c`) replaced them with `sortModelsBy()`, `groupModelsByVendor()` and the shared `sort_models` and `group_models` settings. This file has not taken that change; history does not say why. |
+| Target seam | `none yet` |
+| Adapter shape | The four helpers equal upstream's before #5536 and have not changed since the first SillyBunny commit. `saveModelList()` calls them with `chutes_sort_models`, `electronhub_sort_models` and `electronhub_group_models`. A sync that takes #5536 replaces helpers, calls and per-source settings together. |
+| Protecting tests | None. No test loads these helpers. |
+| Validation | 2026-12-12: root and `tests/` lint, unit suite, `check:frontend-budgets`; no browser run. |
+| Rollback path | Replace the four helpers and their calls with upstream's `sortModelsBy()` and `groupModelsByVendor()`, and move the three per-source settings to the shared ones so saved presets keep working. |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (marker added). |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/openai.js` - impersonate first-person defaults
@@ -2052,11 +2067,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Release policy, packaging, launch, CI ratchets, container smoke tests, test runner configuration, project identity. |
 | Divergence reason | SillyBunny carries fork branch policy, branding, Bun-first and Node-compatible launch paths, constrained installs, release automation and container defaults. Fork CI adds typecheck and coverage ratchets, E2E smoke and nightly legs, Docker smoke, launcher path legs and a byte-for-byte check of derived art. |
 | Target seam | `.github/workflows/`; launcher scripts; `scripts/dependency-state.js`; `scripts/check-server-typecheck.js`; `scripts/check-unit-coverage.js`; `scripts/report-e2e-client-coverage.js`; `scripts/docker-smoke.js`; `tsconfig.server.json`; `tests/util/v8-coverage-compact-test-runner.js`; `tests/util/v8-coverage-compact-reporter.js`; `tests/eslint-support-guards.cjs`; `src/runtime.js`; Docker entrypoints. |
-| Adapter shape | Upstream-compatible commands and contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR/nightly E2E smoke and browser matrix jobs (`ubuntu-24.04` in `pr-checks.yml`, `nightly.yml`, `e2e-chromium-shards.yml`), Windows PR unit tests (both fetch the full history), runtime parity (`tests/runtime-parity.js`), launcher legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` exclude `/assets-src`, `/docs` and `/screenshots` (`SillyBunny:` comment); `.dockerignore` also drops `Update-Instructions.txt`. `tests/package.json` adds `@bcoe/v8-coverage`, `jest-circus`, `test:unit:coverage`, `test:parity` and `test:e2e:smoke`. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, `testRunner` and compact reporter. `tests/.eslintrc.cjs` bans `async` `waitForFunction()` predicates and has one override that extends `tests/eslint-support-guards.cjs`. `tests/sample.e2e.js` asserts zero boot console/`pageerror` events after a `bootApp()` start. `package.json` adds `release-notes:sync` and `release-notes:check` (`scripts/release-notes.js`). |
+| Adapter shape | Upstream-compatible commands and contracts stay. Fork runtime selection, metadata, branding, CI ratchets (`check:server-types`, `check:unit-coverage`, `report:e2e-coverage`), PR/nightly E2E smoke and browser matrix jobs (`ubuntu-24.04` in `pr-checks.yml`, `nightly.yml`, `e2e-chromium-shards.yml`), Windows PR unit tests (both fetch the full history), runtime parity (`tests/runtime-parity.js`), launcher legs (`bootstrap-smoke.yml`), Docker smoke and release gates live in the named files. `.gitignore` ignores `/coverage/`. `.dockerignore` and `.npmignore` exclude `/assets-src`, `/docs` and `/screenshots` (`SillyBunny:` comment); `.dockerignore` also drops `Update-Instructions.txt`. `tests/package.json` adds `@bcoe/v8-coverage`, `diff-sequences`, `jest-circus`, `test:unit:coverage`, `test:parity` and `test:e2e:smoke`. `tests/jest.config.json` sets `workerIdleMemoryLimit: "512MB"`, V8 `collectCoverageFrom`, `testRunner` and compact reporter. `tests/.eslintrc.cjs` bans `async` `waitForFunction()` predicates and has one override that extends `tests/eslint-support-guards.cjs`. `tests/sample.e2e.js` asserts zero boot console/`pageerror` events after a `bootApp()` start. `package.json` adds `release-notes:sync` and `release-notes:check` (`scripts/release-notes.js`). |
 | Protecting tests | `tests/sillybunny-launcher-smol.test.js`; `tests/perf-cross-platform-launchers.test.js`; `tests/launcher-path-legs.test.js`; `tests/start-node-bat-syntax.test.js`; `tests/bootstrap-installer.test.js`; `tests/dependency-state.test.js`; `tests/pr-checks-workflow.test.js`; `tests/nightly-workflow.test.js`; `tests/release-workflows.test.js`; `tests/docker-smoke.test.js`. |
 | Validation | 2026-12-12: `tests/pr-checks-workflow.test.js` (full history for the unit jobs), `tests/unit/upstream-markers.test.js`; lint guards, ledger and lessons format tests. |
 | Rollback path | Revert each launcher, workflow, ratchet script, test runner config (`.gitignore`, `tsconfig.server.json`, `tests/package.json`, `tests/jest.config.json`, `tests/.eslintrc.cjs`, `tests/sample.e2e.js`) or packaging adapter independently. User data and upstream application formats stay. |
-| Last reviewed | 2026-12-12, `test/marker-check` (full history for the unit jobs). |
+| Last reviewed | 2026-12-12, `test/marker-keys-stable` (`diff-sequences` for the marker check). |
 | Owner | Release integrator. |
 
 ### Bundled defaults and install-time content

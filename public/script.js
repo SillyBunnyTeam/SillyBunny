@@ -7904,6 +7904,7 @@ class StreamingProcessor {
                 if (!this.timeToFirstToken) {
                     this.timeToFirstToken = now - this.createdAt.getTime();
                 }
+                // SillyBunny: end the stream when #isCurrent() fails, not only when it is stopped or aborted: a stream whose run, chat, message or swipe has been replaced must not keep writing into the chat.
                 if (!this.#isCurrent()) {
                     this.setFirstSwipe(this.messageId);
                     this.isStopped = true;

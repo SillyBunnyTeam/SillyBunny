@@ -58,6 +58,6 @@
 
 ## Changed blocks of a file that SillyTavern has
 
-- **Rule:** Put a `SillyBunny:` comment in each changed block of such a file or just above it. Changes up to six lines apart are one block. The baseline of unmarked blocks only shrinks: never add an entry, and rebuild it only after a sync.
-- **Why:** A sync keeps only a divergence that a person can find, and a block without a marker is lost in a merge that has no conflict.
+- **Rule:** Put a `SillyBunny:` comment in or just above each changed block of such a file; changes up to six unchanged lines apart are one block. The baseline only shrinks: add no entry; rebuild it only after a sync. Find blocks with `blocksOfFile`, not `git diff`.
+- **Why:** A sync keeps only a divergence a person can find. Git aligns the same texts differently between git versions, so its keys failed the nightly.
 - **Guard:** partial: `tests/unit/upstream-markers.test.js` (needs the full history in CI); JSON and Markdown files are exempt, and nothing checks the ledger entry.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,7 @@ import {
     BASELINE_PATH,
     UPSTREAM_RECORD_PATH,
     WRITE_SWITCH,
+    blocksOfFile,
     buildBaseline,
     compareToBaseline,
     formatBaseline,
@@ -16,7 +18,6 @@ import {
     isMarkerLine,
     listBlocks,
     listChangedFiles,
-    parseBlocks,
     readBaseline,
     readUpstreamCommit,
     shrinkBaseline,
@@ -32,9 +33,6 @@ import { dropAmbientGitVariables, isolatedGitEnv } from '../util/isolated-git-en
 // To only drop the entries that a marker or an edit made stale (what a failure of this test asks for):
 //   WRITE_UPSTREAM_MARKER_BASELINE=shrink npm run test:unit -- upstream-markers
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-/** A unified diff of one file, as `git diff -U3` prints it. */
-const diffOf = (file, ...hunks) => `diff --git a/${file} b/${file}\nindex 1111111..2222222 100644\n--- a/${file}\n+++ b/${file}\n${hunks.join('\n')}\n`;
 
 describe('what counts as a marker', () => {
     test.each([
@@ -62,50 +60,75 @@ describe('what counts as a marker', () => {
     });
 });
 
-describe('the blocks of a diff', () => {
-    const marked = diffOf('public/a.js', '@@ -10,3 +10,4 @@ function a() {\n   one();\n+    // SillyBunny: why\n+    two();\n   three();\n   four();');
+describe('the blocks of a file', () => {
+    /** The text of a file of these lines. */
+    const text = (...lines) => `${lines.join('\n')}\n`;
+    const filler = count => Array.from({ length: count }, (_, index) => `keep${index}();`);
+    const upstream = text('one();', ...filler(8), 'two();');
 
-    test('a hunk with a marker among its added lines is marked, with the line of its first change', () => {
-        expect(parseBlocks(marked)).toEqual([{ file: 'public/a.js', line: 11, key: expect.stringMatching(/^[0-9a-f]{12}$/), marked: true, excerpt: '// SillyBunny: why' }]);
+    test('a block with a marker among its added lines is marked, with the line of its first change', () => {
+        const ours = text('one();', '// SillyBunny: why', 'added();', ...filler(8), 'two();');
+
+        expect(blocksOfFile('public/a.js', upstream, ours)).toEqual([{ file: 'public/a.js', line: 2, key: expect.stringMatching(/^[0-9a-f]{12}$/), marked: true, excerpt: '// SillyBunny: why' }]);
     });
 
-    test('a hunk without a marker is unmarked, and a deletion has one too', () => {
-        const diff = diffOf('src/b.js', '@@ -5,4 +5,3 @@\n a\n-removed();\n b\n c', '@@ -20,3 +19,4 @@\n x\n+added();\n y\n z');
+    test('a block without a marker is unmarked, and a deletion is one too', () => {
+        const ours = text('one();', ...filler(8).slice(1), 'two();', 'added();');
 
-        expect(parseBlocks(diff)).toEqual([
-            expect.objectContaining({ file: 'src/b.js', line: 6, marked: false, excerpt: '- removed();' }),
-            expect.objectContaining({ file: 'src/b.js', line: 20, marked: false, excerpt: 'added();' }),
+        expect(blocksOfFile('src/b.js', upstream, ours)).toEqual([
+            expect.objectContaining({ file: 'src/b.js', line: 2, marked: false, excerpt: '- keep0();' }),
+            expect.objectContaining({ file: 'src/b.js', line: 10, marked: false, excerpt: 'added();' }),
         ]);
     });
 
-    test('a marker that is only in a removed line, or only in a context line, does not mark the hunk', () => {
-        const diff = diffOf('src/b.js', '@@ -5,4 +5,4 @@\n // SillyBunny: in a context line\n-old();\n+new();\n b\n c');
+    test('a marker that is only in a removed line, or only in an unchanged line, does not mark the block', () => {
+        const before = text('// SillyBunny: in an unchanged line', 'old();', '// SillyBunny: in a removed line');
+        const ours = text('// SillyBunny: in an unchanged line', 'new();');
 
-        expect(parseBlocks(diff).map(block => block.marked)).toEqual([false]);
+        expect(blocksOfFile('src/b.js', before, ours).map(block => block.marked)).toEqual([false]);
     });
 
-    test('the key follows the text of the change, not its place, and two equal blocks get two keys', () => {
-        const hunk = '@@ -1,2 +1,2 @@\n-a();\n+b();\n c';
-        const [first] = parseBlocks(diffOf('src/b.js', hunk));
-        const moved = parseBlocks(diffOf('src/b.js', '@@ -40,2 +44,2 @@\n-a();\n+b();\n c'));
-        const twice = parseBlocks(diffOf('src/b.js', hunk, '@@ -9,2 +9,2 @@\n-a();\n+b();\n c'));
+    test('changes six unchanged lines apart are one block, and seven apart are two', () => {
+        const apart = count => blocksOfFile('src/b.js', text('a();', ...filler(count), 'b();'), text('a2();', ...filler(count), 'b2();'));
 
-        expect(moved[0].key).toBe(first.key);
-        expect(moved[0].line).toBe(44);
-        expect(twice.map(block => block.key)).toEqual([first.key, `${first.key}~2`]);
+        expect(apart(6)).toHaveLength(1);
+        expect(apart(7)).toHaveLength(2);
     });
 
-    test('a line break of a checkout with CRLF does not change the key', () => {
-        const lf = parseBlocks(diffOf('src/b.js', '@@ -1,2 +1,2 @@\n-a();\n+b();\n c'));
-        const crlf = parseBlocks(diffOf('src/b.js', '@@ -1,2 +1,2 @@\r\n-a();\r\n+b();\r\n c').replace(/\n/g, '\r\n'));
+    test('the key follows the text of the change, not its place or the order of its lines, and two equal blocks get two keys', () => {
+        const [first] = blocksOfFile('src/b.js', text('a();', 'c();'), text('b();', 'd();', 'c();'));
+        const [moved] = blocksOfFile('src/b.js', text('x();', ...filler(20), 'a();', 'c();'), text('x();', ...filler(20), 'd();', 'b();', 'c();'));
+        const twice = blocksOfFile('src/b.js', text('a();', ...filler(20), 'a();'), text('b();', ...filler(20), 'b();'));
 
-        expect(crlf.map(block => block.key)).toEqual(lf.map(block => block.key));
+        expect(moved.key).toBe(first.key);
+        expect(moved.line).toBeGreaterThan(first.line);
+        expect(twice.map(block => block.key)).toEqual([twice[0].key, `${twice[0].key}~2`]);
     });
 
-    test('an added line that looks like a file header does not start a file', () => {
-        const diff = diffOf('src/b.js', '@@ -1,1 +1,2 @@\n a\n++++ b/other.js');
+    test('a line break of a checkout with CRLF, whitespace inside a line and blank lines do not change the blocks', () => {
+        const ours = text('one();', 'added();', ...filler(8), 'two();');
+        const plain = blocksOfFile('src/b.js', upstream, ours);
 
-        expect(parseBlocks(diff).map(block => block.file)).toEqual(['src/b.js']);
+        expect(blocksOfFile('src/b.js', upstream, ours.replace(/\n/g, '\r\n'))).toEqual(plain);
+        expect(blocksOfFile('src/b.js', upstream, text('', 'one();', '', 'added();', ...filler(8), '', 'two();'))).toEqual(plain.map(block => ({ ...block, line: 4 })));
+        expect(blocksOfFile('src/b.js', upstream, upstream.replace('one();', '    one( );\t'))).toEqual([]);
+        expect(blocksOfFile('src/b.js', upstream, `\n${upstream}\n\n`)).toEqual([]);
+    });
+
+    // Git 2.53 and git 2.56 aligned this closing brace in two ways with the same options, and the two ways gave two keys.
+    test('a closing brace that a new return statement could stand before or after is one block with the added lines only', () => {
+        const before = text('        } else {', '            warn(name);', '        }', '    }', '}');
+        const ours = text('        } else {', '            warn(name);', '            return false;', '        }', '', '        return true;', '    }', '}');
+        const expectedKey = createHash('sha1').update(JSON.stringify([[], ['return false;', 'return true;']])).digest('hex').slice(0, 12);
+
+        expect(blocksOfFile('public/a.js', before, ours)).toEqual([{ file: 'public/a.js', line: 3, key: expectedKey, marked: false, excerpt: 'return false;' }]);
+    });
+
+    test('lines that repeat do not move a change: a block that moves its text elsewhere keeps its key', () => {
+        const before = text('function f() {', '    return 1;', '}', 'function g() {', '    return 2;', '}');
+        const ours = text('function f() {', '    return 1;', '}', 'function g() {', '    log();', '    return 2;', '}');
+
+        expect(blocksOfFile('src/b.js', before, ours)).toEqual([expect.objectContaining({ line: 5, excerpt: 'log();' })]);
     });
 });
 
@@ -200,6 +223,24 @@ describe('a repository with a SillyTavern commit and changes of SillyBunny', () 
 
     test('an unchanged tree has no blocks', () => {
         expect(listBlocks(root, commit, EXEMPT)).toEqual([]);
+    });
+
+    test('the blocks do not depend on the diff settings of the repository or of the git version', () => {
+        write('public/scripts/chat.js', read('public/scripts/chat.js').replace('b2();', 'b2();\n    extra();'));
+        const blocks = listBlocks(root, commit, EXEMPT);
+        git('config', 'diff.algorithm', 'minimal');
+        git('config', 'diff.indentHeuristic', 'true');
+        git('config', 'diff.context', '9');
+        git('config', 'diff.ignoreBlankLines', 'false');
+        const changed = listBlocks(root, commit, EXEMPT);
+        git('config', '--unset', 'diff.algorithm');
+        git('config', '--unset', 'diff.indentHeuristic');
+        git('config', '--unset', 'diff.context');
+        git('config', '--unset', 'diff.ignoreBlankLines');
+        reset();
+
+        expect(blocks).toHaveLength(1);
+        expect(changed).toEqual(blocks);
     });
 
     test('an unmarked change in a file of public/, one of src/ and one of a workflow each fail, with the file and the line', () => {
