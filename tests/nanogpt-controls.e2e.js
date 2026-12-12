@@ -139,7 +139,14 @@ async function openPicker(page, mobile, id) {
 
 async function closePicker(page, mobile, id) {
     const menu = pickerSurface(page, mobile);
-    await expect(menu.locator('.sb-picker__search')).toBeFocused();
+    if (mobile) {
+        // A coarse pointer keeps the soft keyboard closed, so a picker focuses its heading, not its search field, until
+        // a physical key press unlocks auto-focus. The Escape below is such a key, which makes the target depend on
+        // earlier pickers in the test. Only focus inside the sheet is stable, and Escape needs it to close the sheet.
+        await expect(menu.locator(':focus')).toHaveCount(1);
+    } else {
+        await expect(menu.locator('.sb-picker__search')).toBeFocused();
+    }
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(rowTrigger(page, id)).toHaveAttribute('aria-expanded', 'false');
