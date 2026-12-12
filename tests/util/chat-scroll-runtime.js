@@ -1,3 +1,4 @@
+/* global globalThis */
 import { expect, jest } from '@jest/globals';
 import { CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY } from '../../public/scripts/chat-render-lifecycle/index.js';
 import { importScriptModule } from './script-harness.js';
@@ -206,6 +207,57 @@ function trackRealTimers() {
     };
 }
 
+/**
+ * Replaces `ResizeObserver` and `IntersectionObserver` with fakes that record what they observe. A test drives a
+ * resize with `instance.trigger(entries)`.
+ * @returns {{resizeInstances: any[], intersectionInstances: any[], restore: () => void}}
+ */
+export function installFakeObservers() {
+    const resizeInstances = [];
+    const intersectionInstances = [];
+    const origResizeObserver = globalThis.ResizeObserver;
+    const origIntersectionObserver = globalThis.IntersectionObserver;
+
+    class FakeResizeObserver {
+        constructor(callback) {
+            this.callback = callback;
+            this.observed = new Set();
+            this.disconnected = false;
+            resizeInstances.push(this);
+        }
+        observe(target) { this.observed.add(target); }
+        unobserve(target) { this.observed.delete(target); }
+        disconnect() { this.observed.clear(); this.disconnected = true; }
+        trigger(entries) { this.callback(entries, this); }
+    }
+    class FakeIntersectionObserver {
+        constructor(callback) {
+            this.callback = callback;
+            this.observed = new Set();
+            this.disconnected = false;
+            intersectionInstances.push(this);
+        }
+        observe(target) { this.observed.add(target); }
+        unobserve(target) { this.observed.delete(target); }
+        disconnect() { this.observed.clear(); this.disconnected = true; }
+    }
+    globalThis.ResizeObserver = FakeResizeObserver;
+    window.ResizeObserver = FakeResizeObserver;
+    globalThis.IntersectionObserver = FakeIntersectionObserver;
+    window.IntersectionObserver = FakeIntersectionObserver;
+
+    return {
+        resizeInstances,
+        intersectionInstances,
+        restore() {
+            globalThis.ResizeObserver = origResizeObserver;
+            window.ResizeObserver = origResizeObserver;
+            globalThis.IntersectionObserver = origIntersectionObserver;
+            window.IntersectionObserver = origIntersectionObserver;
+        },
+    };
+}
+
 let activeRuntime = null;
 
 /**
@@ -223,6 +275,7 @@ let activeRuntime = null;
  * @param {boolean} [options.stream=false] `oai_settings.stream_openai`.
  * @param {boolean} [options.runReady=true] Runs the init function of `script.js`, which binds the `#chat` listeners.
  * @param {boolean} [options.installVisualViewport=false] Installs a `window.visualViewport` stub.
+ * @param {boolean} [options.installObservers=false] Installs fake resize and intersection observers (`resizeInstances` in the result).
  * @param {Array<[string, string, any]>|null} [options.recordListeners=null] Receives `[elementId, type, options]` for every `addEventListener` on `#chat`, `#top-bar` and `#form_sheld`.
  */
 export async function createChatScrollRuntime({
@@ -236,6 +289,7 @@ export async function createChatScrollRuntime({
     stream = false,
     runReady = true,
     installVisualViewport = false,
+    installObservers = false,
     recordListeners = null,
 } = {}) {
     cleanupChatScrollRuntime();
@@ -252,6 +306,7 @@ export async function createChatScrollRuntime({
     }
 
     const realTimers = trackRealTimers();
+    const fakeObservers = installObservers ? installFakeObservers() : null;
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = jest.fn((query) => ({
         matches: narrowViewport && query === '(max-width: 1000px)',
@@ -281,6 +336,7 @@ export async function createChatScrollRuntime({
         cleanup() {
             realTimers.release();
             loaded?.cleanup();
+            fakeObservers?.restore();
             window.matchMedia = originalMatchMedia;
             if (installVisualViewport) {
                 Object.defineProperty(window, 'visualViewport', { configurable: true, value: originalVisualViewport });
@@ -344,7 +400,7 @@ export async function createChatScrollRuntime({
         script.setOnlineStatus('connected');
 
         realTimers.finishInit();
-        return { ...loaded, visualViewportListeners };
+        return { ...loaded, visualViewportListeners, resizeInstances: fakeObservers?.resizeInstances ?? [] };
     } catch (error) {
         cleanupChatScrollRuntime();
         throw error;

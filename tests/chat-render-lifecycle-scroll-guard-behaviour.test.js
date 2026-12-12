@@ -549,6 +549,18 @@ describe('chat scroll guard: streaming pin on mobile', () => {
         expect(bottomWrites).toHaveLength(0);
     });
 
+    test('a viewport reset cancels a queued pin frame, which would otherwise write near the bottom', () => {
+        const { guard, bottomWrites } = createHarness();
+        guard.streamTick();
+        expect(guard.state.mobileStreamingBottomPinFrame).not.toBe(0);
+
+        guard.resetViewportScrollState();
+        advance(FRAME_MS * 2);
+
+        expect(guard.state.mobileStreamingBottomPinFrame).toBe(0);
+        expect(bottomWrites).toHaveLength(0);
+    });
+
     test('a touch cancels the deferred timer', () => {
         const { guard, bottomWrites } = createHarness();
         guard.streamTick();
@@ -636,6 +648,19 @@ describe('chat scroll guard: chat load lock', () => {
         expect(guard.state.scrollLockImmunityUntil).toBe(0);
         expect(guard.state.chatLoadBottomPinFrame).toBe(0);
         advance(FRAME_MS * 2);
+        expect(bottomWrites).toHaveLength(0);
+    });
+
+    test('a frame queued by a cleared lock does not pin for the next lock', () => {
+        const { guard, bottomWrites } = createHarness({ mobile: false });
+        guard.chatLoadStarted();
+        guard.pinLoadToBottom({ waitForFrame: true });
+        guard.clearLoadLock();
+        guard.chatLoadStarted({ durationMs: 5000 });
+        bottomWrites.length = 0;
+
+        advance(FRAME_MS * 2);
+
         expect(bottomWrites).toHaveLength(0);
     });
 
