@@ -354,6 +354,20 @@ export async function listExtensionRows(page) {
     })), EXTENSIONS_PANEL);
 }
 
+/**
+ * Lets every extension apply its saved state now. The Extensions page opens an extension's drawer by writing `display: block`, and an
+ * extension that keeps its own open or closed state (Bunny Preset Tools) shuts the drawer again on the next settings event. The page
+ * hides the drawer's header, so a walk that found the drawer open would lose its controls to a late event. After this event the drawer
+ * is shut, `expandAll()` opens it through its own toggle, and the extension then keeps it open.
+ */
+async function applyExtensionState(page) {
+    await page.evaluate(async () => {
+        const { eventSource, event_types } = await import('/script.js');
+        await eventSource.emit(event_types.SETTINGS_UPDATED);
+    });
+    await frames(page);
+}
+
 /** Opens the settings subpage of one extension from the Extensions page and waits until it has built its controls. */
 export async function openExtensionSubpage(page, container) {
     const row = page.locator(`${EXTENSIONS_PANEL} [data-sb-subpage-row="${container}"]`);
@@ -363,6 +377,7 @@ export async function openExtensionSubpage(page, container) {
     await settle(page, { root: EXTENSION_DETAIL });
     // Some extensions fill their page after it opens.
     await waitForStableCount(page, `${EXTENSION_DETAIL} :is(input, select, textarea, button)`);
+    await applyExtensionState(page);
     return EXTENSION_DETAIL;
 }
 
@@ -438,10 +453,17 @@ const ACTION = { timeout: 4000 };
 /** The picker shows an option written in brackets (`[ None ]`) without them; the native option keeps its text. */
 const shownLabel = label => label.replace(/^\[\s*([^[\]]+?)\s*\]$/, '$1');
 
+const MAX_SHOW_MORE_CLICKS = 20;
+
 async function pickFromPicker(page, label, occurrence) {
     const shown = shownLabel(label);
     const option = page.locator('.sb-picker:visible .sb-picker__option, .sb-picker-sheet:visible .sb-picker__option')
         .filter({ has: page.locator('.sb-picker__label', { hasText: new RegExp(`^\\s*${shown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }) });
+    // A long list is paged: a row that is not on the first page exists only after Show More has added its page.
+    const more = page.locator('.sb-picker:visible .sb-picker__more:not(.is-hidden), .sb-picker-sheet:visible .sb-picker__more:not(.is-hidden)');
+    for (let clicks = 0; clicks < MAX_SHOW_MORE_CLICKS && await option.count() <= occurrence && await more.count() > 0; clicks++) {
+        await more.first().click(ACTION);
+    }
     await option.nth(occurrence).click(ACTION);
 }
 
@@ -516,6 +538,10 @@ export async function roundTrip(page, recorder, control, via, ctx) {
             }
             undo = async () => {
                 const next = await remark(page, ctx, control.identity);
+                // A page can offer the current value only while it is current (Cohere adds its saved model, which its list does not hold).
+                if (back && !(await page.evaluate(() => window.__sbInventory.selectOptions())).some(option => option.value === original)) {
+                    throw new Error(`the page stops offering the value ${JSON.stringify(original)} once another is chosen, so it cannot be put back`);
+                }
                 if (back && (next === 'self' || back.label !== '')) {
                     await chooseOption(page, next, withOccurrence(options, back));
                 } else {
