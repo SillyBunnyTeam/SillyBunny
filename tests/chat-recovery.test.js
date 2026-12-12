@@ -16,7 +16,6 @@ import {
     parseChatJsonl,
     readChatJsonlStrict,
     rekeyChatRecoveryState,
-    reverseChatRecoveryRekey,
     seedLatestChatSnapshot,
     writeLatestChatSnapshot,
 } from '../src/chat-recovery.js';
@@ -509,38 +508,28 @@ describe('snapshot and recovery operations', () => {
 });
 
 describe('rekeyChatRecoveryState', () => {
-    test('moves recovery state and reverses without losing prior destination state', () => {
+    test('moves recovery state over the prior destination state', () => {
         const source = characterTarget('character-one', 'old.jsonl');
         const destination = characterTarget('character-one', 'new.jsonl');
         const sourceData = chatData('source');
-        const destinationData = chatData('destination');
         writeLatestChatSnapshot(source, sourceData);
-        writeLatestChatSnapshot(destination, destinationData);
+        writeLatestChatSnapshot(destination, chatData('destination'));
         markChatDeleted(destination);
 
-        const token = rekeyChatRecoveryState(source, destination);
+        rekeyChatRecoveryState(source, destination);
 
         expect(isChatRecoverable(source)).toBe(false);
         expect(isChatRecoverable(destination)).toBe(true);
         expect(fs.readFileSync(getChatRecoveryPaths(destination).latestPath)).toEqual(sourceData);
-
-        reverseChatRecoveryRekey(token);
-        expect(isChatRecoverable(source)).toBe(true);
-        expect(isChatRecoverable(destination)).toBe(false);
-        expect(fs.readFileSync(getChatRecoveryPaths(source).latestPath)).toEqual(sourceData);
-        expect(fs.readFileSync(getChatRecoveryPaths(destination).latestPath)).toEqual(destinationData);
-        expect(() => reverseChatRecoveryRekey(token)).toThrow('Invalid or already reversed');
     });
 
-    test('refuses to reverse over recovery state changed after the rekey', () => {
+    test('leaves the state alone when the source and the destination are the same chat', () => {
         const source = characterTarget('character-one', 'old.jsonl');
-        const destination = characterTarget('character-one', 'new.jsonl');
-        const changedData = chatData('changed');
-        writeLatestChatSnapshot(source, chatData('source'));
-        const token = rekeyChatRecoveryState(source, destination);
-        writeLatestChatSnapshot(destination, changedData);
+        const sourceData = chatData('source');
+        writeLatestChatSnapshot(source, sourceData);
 
-        expect(() => reverseChatRecoveryRekey(token)).toThrow('state changed after rekey');
-        expect(fs.readFileSync(getChatRecoveryPaths(destination).latestPath)).toEqual(changedData);
+        rekeyChatRecoveryState(source, source);
+
+        expect(fs.readFileSync(getChatRecoveryPaths(source).latestPath)).toEqual(sourceData);
     });
 });

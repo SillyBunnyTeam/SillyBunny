@@ -46,7 +46,6 @@ const LATEST_SNAPSHOT_META_CACHE_MAX = 512;
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 // The validator decodes one line at a time. A decoder that strips a BOM would strip it from the start of every line, so this one keeps it, and the validator removes the BOM at the start of the file by hand. A BOM at the start of a later line then makes JSON.parse refuse that line, as in parseChatJsonl(), which decodes the whole file at once.
 const lineUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const rekeyTransactions = new WeakMap();
 /** @type {Set<string>} */
 const tombstonesMayExist = new Set();
 /** @type {Map<string, number>} */
@@ -1271,13 +1270,6 @@ function applyRecoveryState(target, state) {
     }
 }
 
-function recoveryStatesEqual(left, right) {
-    return left.length === right.length && left.every((data, index) => {
-        const other = right[index];
-        return data === null ? other === null : Buffer.isBuffer(other) && data.equals(other);
-    });
-}
-
 function rollbackRecoveryStates(source, destination, sourceState, destinationState, cause) {
     try {
         applyRecoveryState(source, sourceState);
@@ -1294,77 +1286,20 @@ export function rekeyChatRecoveryState(sourceTarget, destinationTarget) {
     if (source.type !== destination.type || source.owner !== destination.owner || source.recoveryDirectory !== destination.recoveryDirectory) {
         throw new TypeError('Chat recovery state can only be rekeyed within the same owner and backup directory.');
     }
-
-    const token = Object.freeze({
-        sourceId: source.id,
-        destinationId: destination.id,
-    });
     if (source.id === destination.id) {
-        rekeyTransactions.set(token, { used: false, noop: true });
-        return token;
+        return;
     }
 
     const release = acquireRecoveryStateLock(source);
     try {
         const sourceState = captureRecoveryState(source);
         const destinationState = captureRecoveryState(destination);
-        const emptyState = sourceState.map(() => null);
-
         try {
             applyRecoveryState(destination, sourceState);
-            applyRecoveryState(source, emptyState);
+            applyRecoveryState(source, sourceState.map(() => null));
         } catch (error) {
             rollbackRecoveryStates(source, destination, sourceState, destinationState, error);
         }
-
-        rekeyTransactions.set(token, {
-            used: false,
-            noop: false,
-            source,
-            destination,
-            sourceState,
-            destinationState,
-            expectedSourceState: emptyState,
-            expectedDestinationState: sourceState,
-        });
-        return token;
-    } finally {
-        release();
-    }
-}
-
-export function reverseChatRecoveryRekey(token) {
-    const transaction = rekeyTransactions.get(token);
-    if (!transaction || transaction.used) {
-        throw new TypeError('Invalid or already reversed chat recovery rekey token.');
-    }
-    if (transaction.noop) {
-        transaction.used = true;
-        return;
-    }
-
-    const release = acquireRecoveryStateLock(transaction.source);
-    try {
-        const currentSourceState = captureRecoveryState(transaction.source);
-        const currentDestinationState = captureRecoveryState(transaction.destination);
-        if (!recoveryStatesEqual(currentSourceState, transaction.expectedSourceState)
-            || !recoveryStatesEqual(currentDestinationState, transaction.expectedDestinationState)) {
-            throw new Error('Chat recovery state changed after rekey; refusing to overwrite it.');
-        }
-
-        try {
-            applyRecoveryState(transaction.source, transaction.sourceState);
-            applyRecoveryState(transaction.destination, transaction.destinationState);
-        } catch (error) {
-            rollbackRecoveryStates(
-                transaction.source,
-                transaction.destination,
-                currentSourceState,
-                currentDestinationState,
-                error,
-            );
-        }
-        transaction.used = true;
     } finally {
         release();
     }
