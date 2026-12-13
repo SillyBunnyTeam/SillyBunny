@@ -3,7 +3,7 @@ import { createStatusPage } from '../../../sillybunny-editor/status-page.js';
 import { t } from '../../../i18n.js';
 import { createAgentPage, pageElement } from './settings-page.js';
 import { createCompanionsPageController } from './companions-page-controller.js';
-import { companionSummary } from './companion-labels.js';
+import { companionSummary } from './agent-labels.js';
 
 export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
     const page = createAgentPage({ host, title: t`Companions Overview`, onClose });

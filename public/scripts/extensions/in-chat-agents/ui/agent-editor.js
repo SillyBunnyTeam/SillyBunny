@@ -21,12 +21,11 @@ import { confirmEditorLeave } from '../../../sillybunny-editor/navigation.js';
 import { confirmDestructiveAction } from '../../../sillybunny-delete-confirm.js';
 import { openActionMenu } from '../../../sillybunny-action-menu.js';
 import { createAgentEditorController } from './agent-editor-controller.js';
-import { agentDestructiveActionCopy, agentSaveErrorCopy } from './agent-copy.js';
 import { createAgentEditorState, getAgentEditorVisibility } from './agent-editor-model.js';
 import { createAgentEditorDialogs } from './agent-editor-dialogs.js';
 import { createSegmentedControl, setSegmentedControlValue } from '../../../sillybunny-segmented-control.js';
 import { createAgentEditorProperties } from './agent-editor-properties.js';
-import { companionLabels } from './companion-labels.js';
+import { agentDestructiveActionCopy, agentSaveErrorCopy, companionLabels } from './agent-labels.js';
 import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 import { getVisibleViewportRect, subscribeViewport } from '../../../viewport-coordinator.js';
 

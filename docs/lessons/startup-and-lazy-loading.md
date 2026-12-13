@@ -6,7 +6,13 @@
 
 - **Rule:** Import a module statically at start only when the first page of every user needs it. Load the rest on first use with `createLazyController()` or `import()`. Put a helper that start code or a lazy module needs into a module that start loads already (`mergeBackgroundFolders()` in `sillybunny-folders.js`, spinners in `sillybunny-editor/status-page.js`).
 - **Why:** Each start-up module is one more request on every start, and the user waits for it before the first paint.
-- **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the five tab modules are not static imports), `tests/sillybunny-conversation-startup.test.js` (the Conversation Mode start modules)
+- **Guard:** partial: `tests/frontend-performance.e2e.js` (`STARTUP_RESOURCE_LIMIT` sits a few requests above a repeat start), `tests/perf-viewport-template-tabs-split.test.js` (the six tab modules are not static imports), `tests/startup-module-graph.test.js` (the count of start-up modules does not grow)
+
+## The start-up budget
+
+- **Rule:** Do not raise `STARTUP_RESOURCE_LIMIT` or `MAX_EAGER_MODULES` to fit new code. Move start code into a module or stylesheet that start already loads, or load it on first use. Raise a limit only with a maintainer's approval.
+- **Why:** Every request at start slows each start for every user, a stylesheet as much as a module. A raised limit also hides the next addition.
+- **Guard:** partial: `tests/frontend-performance.e2e.js`, `tests/startup-module-graph.test.js`; nothing stops an edit of a limit.
 
 ## The bar does not import the mode
 

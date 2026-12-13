@@ -21,7 +21,7 @@ import { mountAgentSettings } from './settings-page.js';
 import { mountCompanionsPage } from './companions-page.js';
 import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
-import { agentDestructiveActionCopy } from './agent-copy.js';
+import { agentDestructiveActionCopy } from './agent-labels.js';
 
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
