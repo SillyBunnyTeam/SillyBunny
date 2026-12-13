@@ -42,7 +42,7 @@
 
 - **Rule:** The scroll guard in `public/scripts/chat-render-lifecycle/scroll-state.js` owns every chat scroll flag, upstream's `scrollLock` among them. Other code calls its methods and never reads or writes a flag.
 - **Why:** Two files that wrote the same flag changed each other's timing, and no search showed every writer.
-- **Guard:** `tests/chat-render-lifecycle-scroll-guard-behaviour.test.js` (the flags are seen only through the methods, with a stepped fake clock)
+- **Guard:** partial: `tests/chat-render-lifecycle-scroll-guard-behaviour.test.js` covers the guard through its methods with a fake clock. No test prevents another file from adding a second scroll flag.
 
 ## Listeners that share scroll flags
 
