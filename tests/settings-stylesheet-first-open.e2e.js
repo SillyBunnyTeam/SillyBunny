@@ -213,7 +213,7 @@ async function measureJumpLanding(browser, baseURL, { prewarm, delay }) {
         await openSettings(page);
         await expectOpenAndStyled(page);
         await page.locator('#sb-settings-close').click();
-        await page.locator(`${PAGE}[hidden]`).waitFor();
+        await expect(page.locator(PAGE)).toBeHidden();
     }
     await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
     await page.locator('#sb-universal-search input').fill('Character Expressions');
