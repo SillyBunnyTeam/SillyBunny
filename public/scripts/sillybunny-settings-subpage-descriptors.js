@@ -19,80 +19,231 @@
 import { createButtonRow, createEntryRow, createPrefGroup, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
 
 /**
- * Descriptions of the extensions SillyBunny ships (built-in, core and bundled), keyed by the
- * container each one mounts its settings in. A container that is not listed here belongs to an
- * extension the user installed.
- */
-const SB_SYSTEM_EXTENSION_DESCRIPTIONS = new Map([
-    ['sbdbg-settings', 'Inspect console logs, network requests, and page elements, and create diagnostic reports.'],
-    ['bpt-settings', 'Organize prompts into collapsible sections, search them, and use video backgrounds.'],
-    ['expressions_container', 'Show character sprites that change to match the emotions in their messages'],
-    ['ChatCompletionTabs-drawer', 'Adds Parameters and Prompts tabs to the older Chat Completion layout.'],
-    ['ChatCompletionTabs-container', 'Adds Parameters and Prompts tabs to the older Chat Completion layout.'],
-    ['translation_container', 'Translate chat messages manually or automatically using your chosen translation service'],
-    ['extension_settings_guided-generations', 'Guide replies, rewrites, and impersonation with instructions from the message box.'],
-    ['caption_container', 'Generate text descriptions for images in your chats'],
-    ['sd_container', 'Generate character portraits, scenes, and backgrounds with your chosen image service.'],
-    ['extension_settings_in_chat_agents_pathfinder', 'Let an AI agent search and update lorebooks and summarize your chat.'],
-    ['qig-settings', 'Generate images from prompts or chat scenes, with style presets and a gallery.'],
-    ['qr_container', 'Create buttons that insert or send saved text, or run commands'],
-    ['regex_container', 'Find and replace text in messages and prompts using regular expressions.'],
-    ['summarize_container', 'Create and update a chat summary to use in the AI\'s prompt'],
-    ['tts_container', 'Read chat messages aloud using your chosen voices and speech provider.'],
-    ['vectors_container', 'Find relevant messages, file passages, and lorebook entries for the AI\'s prompt.'],
-]);
-
-/**
- * The Font Awesome (Free, solid) glyph that leads the row of each extension SillyBunny ships, by container. An extension
- * with no entry here is listed without an icon, and a user-installed extension never has one.
- */
-const SB_SYSTEM_EXTENSION_ICONS = new Map([
-    ['sbdbg-settings', 'fa-bug'],
-    ['bpt-settings', 'fa-layer-group'],
-    ['expressions_container', 'fa-face-smile'],
-    ['ChatCompletionTabs-drawer', 'fa-window-restore'],
-    ['ChatCompletionTabs-container', 'fa-window-restore'],
-    ['translation_container', 'fa-language'],
-    ['extension_settings_guided-generations', 'fa-compass'],
-    ['caption_container', 'fa-closed-captioning'],
-    ['sd_container', 'fa-image'],
-    ['extension_settings_in_chat_agents_pathfinder', 'fa-book-open'],
-    ['qig-settings', 'fa-images'],
-    ['qr_container', 'fa-bolt'],
-    ['regex_container', 'fa-asterisk'],
-    ['summarize_container', 'fa-file-lines'],
-    ['tts_container', 'fa-volume-high'],
-    ['vectors_container', 'fa-magnifying-glass'],
-]);
-
-/**
- * The containers of the extensions SillyBunny ships as its own, whose settings pages get the shared rows.
+ * Metadata for every extension SillyBunny ships (built-in, core and bundled), keyed by the
+ * container each one mounts its settings in. A container absent from this map belongs to a
+ * user-installed extension.
  *
- * It is a list of ids and not "everything with a description": Bunny Preset Tools and Chat Completion Tabs
- * ship in the `third-party` folder and Quick Image Gen is vendored, so all three keep the markup they were
- * authored with, and an extension the user installs is never in it. Pathfinder (`in-chat-agents`) draws
- * its whole page itself, with mode cards, numbered steps and its own stylesheet, so it is not listed.
+ * `builtIn` marks containers whose detail pages receive the shared rows. Bunny Preset Tools and
+ * Chat Completion Tabs ship in `third-party`, Quick Image Gen is vendored, and Pathfinder draws
+ * its own layout, so all four keep their own markup.
+ *
+ * `areas.left` names subtrees the extension lays out on its own schedule; `areas.entriesOnly` names
+ * subtrees where only text fields become floating rows; `toggledSelects` lists selects whose row
+ * follows the select's display; `titledByTooltip` lists controls whose only name is their tooltip.
  */
-const SB_BUILT_IN_EXTENSION_CONTAINERS = new Set([
-    'sbdbg-settings',
-    'expressions_container',
-    'translation_container',
-    'extension_settings_guided-generations',
-    'caption_container',
-    'sd_container',
-    'qr_container',
-    'regex_container',
-    'summarize_container',
-    'tts_container',
-    'vectors_container',
+const SB_SYSTEM_EXTENSIONS = new Map([
+    ['sbdbg-settings', {
+        description: 'Inspect console logs, network requests, and page elements, and create diagnostic reports.',
+        icon: 'fa-bug',
+        builtIn: true,
+    }],
+    ['bpt-settings', {
+        description: 'Organize prompts into collapsible sections, search them, and use video backgrounds.',
+        icon: 'fa-layer-group',
+        builtIn: false,
+    }],
+    ['expressions_container', {
+        description: 'Show character sprites that change to match the emotions in their messages',
+        icon: 'fa-face-smile',
+        builtIn: true,
+    }],
+    ['ChatCompletionTabs-drawer', {
+        description: 'Adds Parameters and Prompts tabs to the older Chat Completion layout.',
+        icon: 'fa-window-restore',
+        builtIn: false,
+    }],
+    ['ChatCompletionTabs-container', {
+        description: 'Adds Parameters and Prompts tabs to the older Chat Completion layout.',
+        icon: 'fa-window-restore',
+        builtIn: false,
+    }],
+    ['translation_container', {
+        description: 'Translate chat messages manually or automatically using your chosen translation service',
+        icon: 'fa-language',
+        builtIn: true,
+        toggledSelects: ['deepl_api_endpoint'],
+        titledByTooltip: ['deepl_api_endpoint'],
+    }],
+    ['extension_settings_guided-generations', {
+        description: 'Guide replies, rewrites, and impersonation with instructions from the message box.',
+        icon: 'fa-compass',
+        builtIn: true,
+    }],
+    ['caption_container', {
+        description: 'Generate text descriptions for images in your chats',
+        icon: 'fa-closed-captioning',
+        builtIn: true,
+    }],
+    ['sd_container', {
+        description: 'Generate character portraits, scenes, and backgrounds with your chosen image service.',
+        icon: 'fa-image',
+        builtIn: true,
+    }],
+    ['extension_settings_in_chat_agents_pathfinder', {
+        description: 'Let an AI agent search and update lorebooks and summarize your chat.',
+        icon: 'fa-book-open',
+        builtIn: false,
+    }],
+    ['qig-settings', {
+        description: 'Generate images from prompts or chat scenes, with style presets and a gallery.',
+        icon: 'fa-images',
+        builtIn: false,
+    }],
+    ['qr_container', {
+        description: 'Create buttons that insert or send saved text, or run commands',
+        icon: 'fa-bolt',
+        builtIn: true,
+        areas: { left: '#qr--global, #qr--chat, #qr--character, #qr--editor > :not(#qr--set-settings)' },
+    }],
+    ['regex_container', {
+        description: 'Find and replace text in messages and prompts using regular expressions.',
+        icon: 'fa-asterisk',
+        builtIn: true,
+        // The script rows are shared entity rows that the extension's own adapter builds. Bulk Edit is a toggle button whose
+        // checkbox is hidden state, not a switch for a row.
+        areas: { left: '.regex-script-label, label[for="regex_bulk_edit"]' },
+    }],
+    ['summarize_container', {
+        description: 'Create and update a chat summary to use in the AI\'s prompt',
+        icon: 'fa-file-lines',
+        builtIn: true,
+    }],
+    ['tts_container', {
+        description: 'Read chat messages aloud using your chosen voices and speech provider.',
+        icon: 'fa-volume-high',
+        builtIn: true,
+    }],
+    ['vectors_container', {
+        description: 'Find relevant messages, file passages, and lorebook entries for the AI\'s prompt.',
+        icon: 'fa-magnifying-glass',
+        builtIn: true,
+    }],
 ]);
+
+/**
+ * Selects that the extension shows and hides itself with `.toggle()`, so their rows follow the select's own display.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_EXTENSION_TOGGLED_SELECTS = Object.freeze(new Set(
+    [...SB_SYSTEM_EXTENSIONS.values()].flatMap(entry => entry.toggledSelects ?? []),
+));
+
+/**
+ * Controls whose only name is their tooltip, which the row shows as its title.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_EXTENSION_TITLED_BY_TOOLTIP = Object.freeze(new Set(
+    [...SB_SYSTEM_EXTENSIONS.values()].flatMap(entry => entry.titledByTooltip ?? []),
+));
+
+/**
+ * @param {string} containerId
+ * @returns {{left?: string, entriesOnly?: string}}
+ */
+export function getExtensionAreas(containerId) {
+    return SB_SYSTEM_EXTENSIONS.get(containerId)?.areas ?? {};
+}
 
 /**
  * @param {string} containerId
  * @returns {boolean}
  */
 export function isBuiltInExtensionContainer(containerId) {
-    return SB_BUILT_IN_EXTENSION_CONTAINERS.has(containerId);
+    return Boolean(SB_SYSTEM_EXTENSIONS.get(containerId)?.builtIn);
+}
+
+/**
+ * @param {Node|null|undefined} node
+ * @returns {string}
+ */
+export function readSettingsText(node) {
+    return node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+/**
+ * Hides a leftover upstream block whose controls moved into a group. `[hidden]` alone loses to the
+ * `display` of flex/grid utility classes, so the order pass's own marker hides it as well.
+ * @param {Element|null|undefined} node
+ * @param {{clearProviderAttrs?: boolean, moveToGroupSection?: boolean}} [options]
+ */
+export function retireSettingsNode(node, { clearProviderAttrs = false, moveToGroupSection = false } = {}) {
+    if (!(node instanceof HTMLElement)) return;
+    if (clearProviderAttrs) {
+        // The provider rules show and hide whatever carries these, and would show the emptied node again.
+        node.removeAttribute('data-source');
+        node.removeAttribute('data-source-mode');
+    }
+    node.hidden = true;
+    node.dataset.sbEmptiedByOrder = 'true';
+    if (moveToGroupSection) {
+        // A hidden node in front of the rows would still give the first visible row a separator above it, so it leaves the box.
+        const section = node.parentElement?.matches('.sb-prompting-group-body') ? node.parentElement.parentElement : null;
+        if (section?.matches('.sb-prompting-group')) section.append(node);
+    }
+}
+
+/**
+ * Builds a boxed-list preference group that the settings normalizer leaves alone.
+ * @param {object} options
+ * @param {string} options.field
+ * @param {string} options.title
+ * @param {string} [options.description]
+ * @param {string} [options.id]
+ * @param {string} [options.className]
+ * @param {string} [options.category]
+ * @param {Node} [options.headerSuffix]
+ * @param {{title?: Element|null, description?: Element|null}} [options.source]
+ * @param {boolean} [options.translated=false]
+ * @param {string[]} [options.searchAliases=[]]
+ */
+export function createSettingsGroup({
+    field,
+    title,
+    description,
+    id,
+    className = '',
+    category = '',
+    headerSuffix,
+    source = null,
+    translated = false,
+    searchAliases = [],
+}) {
+    const group = createPrefGroup({ title, subtitle: description, field, id, headerSuffix });
+    const { section } = group;
+    if (className) section.classList.add(className);
+    section.dataset.sbPresentation = 'manual';
+    if (category) section.dataset.sbCategory = category;
+    if (searchAliases.length) section.setAttribute('data-sb-search-aliases', searchAliases.join('|'));
+
+    const heading = section.querySelector('.ds-pref-group-heading');
+    const subtitle = section.querySelector('.ds-pref-group-subtitle');
+    if (source) {
+        for (const [target, caption, text] of [[heading, source.title, title], [subtitle, source.description, description]]) {
+            if (!target) continue;
+            if (caption) moveCaption(target, caption, { keepSource: true });
+            else if (text) target.dataset.i18n = text;
+        }
+    } else if (translated) {
+        if (heading && title) heading.dataset.i18n = title;
+        if (subtitle && description) subtitle.dataset.i18n = description;
+    }
+    return group;
+}
+
+/**
+ * Carries help links from an upstream caption into a row title; icon-only links take `helpLabel`.
+ * @param {Element|null|undefined} target
+ * @param {Element|null|undefined} source
+ * @param {string} [helpLabel='Help']
+ */
+export function adoptHeadingLinks(target, source, helpLabel = 'Help') {
+    if (!(target instanceof HTMLElement) || !(source instanceof Element)) return;
+    for (const link of source.querySelectorAll('a[href]')) {
+        target.append(' ', link);
+        if (!link.textContent?.trim() && !link.hasAttribute('aria-label')) {
+            link.setAttribute('aria-label', helpLabel);
+        }
+    }
 }
 
 /** The Extensions list's groups, in the order they are shown. */
@@ -126,7 +277,7 @@ export function buildExtensionsSubpage(panel) {
     };
 }
 
-const textOf = node => node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+const textOf = readSettingsText;
 
 /**
  * Turns one of the page's upstream action buttons into a button row that opens a window. The button keeps its node, so the
@@ -332,15 +483,16 @@ function collectExtensionRows(body) {
             continue;
         }
 
-        const description = SB_SYSTEM_EXTENSION_DESCRIPTIONS.get(container.id);
+        const meta = SB_SYSTEM_EXTENSIONS.get(container.id);
+        const description = meta?.description;
         rows.push({
             id: container.id || `extension-${rows.length}`,
             label,
             description,
             descriptionKey: description,
-            group: description ? SB_EXTENSION_GROUPS.system : SB_EXTENSION_GROUPS.user,
-            icon: description ? SB_SYSTEM_EXTENSION_ICONS.get(container.id) : undefined,
-            builtIn: isBuiltInExtensionContainer(container.id),
+            group: meta ? SB_EXTENSION_GROUPS.system : SB_EXTENSION_GROUPS.user,
+            icon: meta?.icon,
+            builtIn: Boolean(meta?.builtIn),
             source: () => container,
             isAvailable: () => !isContainerEmpty(container),
         });

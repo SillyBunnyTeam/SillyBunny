@@ -41,7 +41,14 @@ import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCapt
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
 import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
-import { findDrawerTitleElement, readDrawerTitle } from './sillybunny-settings-subpage-descriptors.js';
+import {
+    adoptHeadingLinks,
+    findDrawerTitleElement,
+    getExtensionAreas,
+    readDrawerTitle,
+    SB_EXTENSION_TITLED_BY_TOOLTIP,
+    SB_EXTENSION_TOGGLED_SELECTS,
+} from './sillybunny-settings-subpage-descriptors.js';
 
 const SB_CUSTOMIZE_TABS = new Set(['appearance', 'interface', 'messages', 'data-security', 'logs', 'console-logs']);
 
@@ -394,10 +401,7 @@ export function adoptFieldRow(row, { keepWrapper = false, keepLinks = false, man
         if (subtitle.dataset.sbCopyPlaceholder) newSubtitle.dataset.sbCopyPlaceholder = subtitle.dataset.sbCopyPlaceholder;
     }
     if (keepLinks && caption instanceof HTMLElement) {
-        for (const link of label.querySelectorAll('a[href]')) {
-            caption.append(' ', link);
-            if (!link.textContent?.trim() && !link.hasAttribute('aria-label')) link.setAttribute('aria-label', t`Help`);
-        }
+        adoptHeadingLinks(caption, label, t`Help`);
     }
     sbRowControllers.set(built.row, built);
     const carriesState = top.id || top.getAttributeNames().some(name => name.startsWith('data-') || name === 'style');
@@ -1592,35 +1596,6 @@ const SB_EXT_MAX_TITLE_LENGTH = 90;
 /** Plain labels that wrap a checkbox and its text are switches too, where the extension did not use `checkbox_label`. */
 const SB_EXT_SWITCH_LABELS = '.checkbox_label, label:has(> input[type="checkbox"])';
 
-/**
- * Areas of an extension's page that the extension builds and lays out from script, per container.
- * `left` is left as the extension draws it, because it rebuilds those rows on its own schedule and
- * styles their parts by position. `entriesOnly` is a page of rows that each provider lays out with a
- * stylesheet of its own: there only the text fields are adopted, because a floating row sits in any
- * of those layouts and the other rows would fight them.
- * @type {ReadonlyMap<string, {left?: string, entriesOnly?: string}>}
- */
-const SB_EXT_AREAS = new Map([
-    ['qr_container', { left: '#qr--global, #qr--chat, #qr--character, #qr--editor > :not(#qr--set-settings)' }],
-    // The script rows are shared entity rows that the extension's own adapter builds. Bulk Edit is a toggle button whose
-    // checkbox is hidden state, not a switch for a row.
-    ['regex_container', { left: '.regex-script-label, label[for="regex_bulk_edit"]' }],
-]);
-
-/**
- * Selects that the extension shows and hides itself with `.toggle()`, so their rows follow the select's own display. The
- * row cannot be left out of this: the extension never sees it.
- * @type {ReadonlySet<string>}
- */
-const SB_EXT_TOGGLED_SELECTS = new Set(['deepl_api_endpoint']);
-
-/**
- * Controls whose only name is their tooltip, which the row shows as its title. A control with a label of its own does not
- * need an entry here.
- * @type {ReadonlySet<string>}
- */
-const SB_EXT_TITLED_BY_TOOLTIP = new Set(['deepl_api_endpoint']);
-
 /** @type {WeakMap<HTMLElement, {sync?: () => void}>} */
 const sbExtensionControllers = new WeakMap();
 
@@ -1878,7 +1853,7 @@ function adoptExtensionField(control, kind, found) {
             emptyText: t`No Results`,
             suffix: actions,
             mapItem: describeOption,
-            followsHidden: SB_EXT_TOGGLED_SELECTS.has(control.id),
+            followsHidden: SB_EXTENSION_TOGGLED_SELECTS.has(control.id),
         });
         carryHint(row.row, hint);
     } else if (kind === 'textarea') {
@@ -1935,7 +1910,7 @@ export function normalizeExtensionSettings(scope) {
 
     // Switches come from the row pass of the other pages; a tooltip becomes the subtitle and a row
     // without one stays a title, because this page has no copy to put under it.
-    const { left: leftAreas = '', entriesOnly = '' } = SB_EXT_AREAS.get(scope.id) ?? {};
+    const { left: leftAreas = '', entriesOnly = '' } = getExtensionAreas(scope.id);
     normalizeBackendSettingsRows(scope, {
         labels: SB_EXT_SWITCH_LABELS,
         controls: 'input[type="range"]',
@@ -1973,7 +1948,7 @@ export function normalizeExtensionSettings(scope) {
             leave('beside other controls');
             continue;
         }
-        const tooltip = SB_EXT_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(getTitleAttributeText(control)) : '';
+        const tooltip = SB_EXTENSION_TITLED_BY_TOOLTIP.has(control.id) ? normalizeFieldTitle(getTitleAttributeText(control)) : '';
         const found = resolveFieldLabel(control) ?? (tooltip ? { title: tooltip, nodes: [], source: 'aria-label' } : null);
         if (!found) {
             leave('no label or placeholder');

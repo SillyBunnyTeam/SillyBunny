@@ -3,6 +3,7 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createButtonRow, createEntryRow, createPropertyRow, createSpinRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createProfileRow, createSelectRow } from './sillybunny-editor/select-row.js';
 import { adoptButtonRows, adoptFieldRow, bindDependentSets, readRowTitle, unwrapLoneSelects } from './sillybunny-settings-presentation.js';
+import { adoptHeadingLinks, readSettingsText as textOf, retireSettingsNode } from './sillybunny-settings-subpage-descriptors.js';
 import { createServerRequestSettings } from './sillybunny-server-request-settings.js';
 
 /**
@@ -16,24 +17,7 @@ import { createServerRequestSettings } from './sillybunny-server-request-setting
  * `refreshPresets()`, which updates the page's groups and its search index after a group came or went.
  */
 
-const textOf = node => node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
-
-/**
- * Hides what is left of an upstream block whose controls moved into rows. `[hidden]` alone loses to the `display` of the
- * flex classes these nodes carry, so the order pass's own marker hides them as well.
- * @param {Element|null|undefined} node
- */
-function retire(node) {
-    if (!(node instanceof HTMLElement)) return;
-    // The provider rules show and hide whatever carries these, and would show the emptied node again.
-    node.removeAttribute('data-source');
-    node.removeAttribute('data-source-mode');
-    node.hidden = true;
-    node.dataset.sbEmptiedByOrder = 'true';
-    // A hidden node in front of the rows would still give the first visible row a separator above it, so it leaves the box.
-    const section = node.parentElement?.matches('.sb-prompting-group-body') ? node.parentElement.parentElement : null;
-    if (section?.matches('.sb-prompting-group')) section.append(node);
-}
+const retire = node => retireSettingsNode(node, { clearProviderAttrs: true, moveToGroupSection: true });
 
 /**
  * Moves the translation key and the content of an upstream caption into a row's title or subtitle.
@@ -50,17 +34,7 @@ function carry(target, source) {
     moveCaption(target, source, { keepSource: true });
 }
 
-/**
- * Carries the help links of an upstream caption into a row's title; a link that holds only an icon is named "Help".
- * @param {Element|null|undefined} title
- * @param {Element|null|undefined} source
- */
-function carryLinks(title, source) {
-    for (const link of source?.querySelectorAll('a[href]') ?? []) {
-        title?.append(' ', link);
-        if (!link.textContent?.trim() && !link.hasAttribute('aria-label')) link.setAttribute('aria-label', t`Help`);
-    }
-}
+const carryLinks = (title, source) => adoptHeadingLinks(title, source, t`Help`);
 
 /**
  * A group that only appears while a Chat Completions backend is off keeps hiding its rows through the upstream attribute that
