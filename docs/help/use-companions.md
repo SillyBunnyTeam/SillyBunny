@@ -2,7 +2,7 @@
 description: Add a companion that writes notes about each reply, and read its notes
 ---
 
-A *companion* is an agent that writes a note after each reply. It never changes the reply itself. For example, a companion can keep track of relationships, or suggest where your plot could go next.
+A *companion* is an agent that writes a note after each reply. It never changes the reply itself, so it cannot disturb your story. Think of it as a commentator who sits next to your chat. One companion can keep track of relationships, another can check your story for continuity mistakes, and another can suggest where your plot could go next.
 
 ## Steps
 
@@ -13,11 +13,11 @@ A *companion* is an agent that writes a note after each reply. It never changes 
 5. Send a message in a Roleplay chat.
 6. Open the **Companion Panel** next to the chat to read the note.
 
-To run every companion on the last message, open **Agents Menu ▸ Companions Overview**, then select **Run All on Last Message**.
+To run every companion on the last message, open **Agents Menu ▸ Companions Overview**, then select **Run All on Last Message**. The same page shows you the recent notes of all your companions.
 
-> **Note:** Companions run on every reply. We recommend setting **Companion Connection Profile** in **Agents Menu ▸ Settings** to a fast, low-priced model.
+> **Note:** Companions run on every reply. We recommend setting **Companion Connection Profile** in **Agents Menu ▸ Settings** to a fast, low-priced model. Your main model then stays free for the story.
 
 ## Troubleshooting
 
 - If you see **Companions Unavailable**, you are in Conversation. Companions only work in Roleplay.
-- In a narrow window, the **Companion Panel** will open above the message box.
+- In a narrow window, the **Companion Panel** opens above the message box.

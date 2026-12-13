@@ -1,19 +1,20 @@
-<p>You can run a model on your own computer and connect SillyBunny to it. A <em>local model</em> does not charge you for each request. Its speed and its size will depend on your memory and your graphics card.</p>
+<p>You can run a model on your own computer and connect SillyBunny to it. A <em>local model</em> does not charge you for each request, and your chats never leave your machine. In exchange, your memory and your graphics card limit how large and how fast the model can be. A local model can still refuse a request or make mistakes, just like an online one.</p>
 <h4>Before You Start</h4>
-<p>Install a model server, then start it with a model of your choice. SillyBunny does not install the server for you. Take note of the URL that the server shows.</p>
+<p>Install a model server, then start it with a model of your choice. SillyBunny does not install the server for you, and we cannot help with its setup. Take note of the URL that the server shows when it starts.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Connections</strong>.</li>
 <li>Set <strong>Backend Type</strong> to <strong>Text Completions</strong>.</li>
 <li>Select <strong>Source</strong>, then select your server. For example, select <strong>KoboldCpp</strong>, <strong>llama.cpp</strong>, or <strong>Ollama</strong>.</li>
-<li>Type the URL of your server. The box shows an example, such as <code>http://127.0.0.1:5001</code> for KoboldCpp.</li>
+<li>Type the URL of your server. The box shows an example for each Source, such as <code>http://127.0.0.1:5001</code> for KoboldCpp.</li>
 <li>Select <strong>Connect</strong>.</li>
-<li>Open <strong>Backend ▸ Presets</strong>, then set <strong>Context (tokens)</strong> to the context size of your server.</li>
+<li>Open <strong>Backend ▸ Presets</strong>, then set <strong>Context (tokens)</strong> to the context size that you gave your server. The two values need to match, or your server will cut off part of your prompt.</li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A server that uses the OpenAI format will also work with <strong>Chat Completions</strong>. Select the Source <strong>Custom (OpenAI-compatible)</strong>, then type the URL.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A server that speaks the OpenAI format also works with <strong>Chat Completions</strong>. Select the Source <strong>Custom (OpenAI-compatible)</strong>, then type the URL. LM Studio is one example.</p></div>
+<p>Most local models expect their prompt in a specific format. Once you connect, select the Instruct Template and the Context Template that match your model. The page of your model usually tells you which ones to use.</p>
 <h4>Troubleshooting</h4>
 <ul>
 <li>Check that your server is running, and that the URL and the port are both correct.</li>
-<li>If SillyBunny runs in Docker, type <code>host.docker.internal</code> in the URL instead of <code>127.0.0.1</code>.</li>
-<li>If your replies have a broken format, select the Instruct Template and the Context Template that match your model.</li>
+<li>If SillyBunny runs in Docker, type <code>host.docker.internal</code> in the URL instead of <code>127.0.0.1</code>. Inside Docker, <code>127.0.0.1</code> points at the container, not at your computer.</li>
+<li>If your model writes your lines for you or repeats role names, your templates do not match your model. Select a different Instruct Template.</li>
 </ul>

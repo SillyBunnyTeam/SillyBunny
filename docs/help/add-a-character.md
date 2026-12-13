@@ -24,4 +24,4 @@ To write your own card:
 ## Troubleshooting
 
 - If a Character Card's images do not show properly, turn on **Save External Media on Import**. You can find it in **Customize ▸ Messages ▸ Character Handling**.
-- Longer, more detailed cards leave less room for the chat history - remember that models are limited by *Context Size*. SillyBunny will send the character card fields with each new Assistant message.
+- Longer, more detailed cards leave less room for the chat history - remember that models are limited by *Context Size*. SillyBunny will send the character card fields with every new request.

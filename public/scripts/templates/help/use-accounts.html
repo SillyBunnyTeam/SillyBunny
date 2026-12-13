@@ -1,6 +1,6 @@
-<p>With <em>accounts</em>, each person logs in and gets separate characters, chats, and settings. Accounts are off by default.</p>
+<p>With <em>accounts</em>, each person logs in and gets separate characters, chats, and settings. Turn accounts on when you share one SillyBunny server with family or friends. SillyBunny starts with accounts off, because most people run it for themselves.</p>
 <h4>Before You Start</h4>
-<p>Back up your data first. We also recommend reading the <a href="https://docs.sillytavern.app/administration/multi-user/">SillyTavern Multi-User page</a>. A password only gives basic privacy, and the server keeps the data as plain text.</p>
+<p>Back up your data first. We also recommend reading the <a href="https://docs.sillytavern.app/administration/multi-user/">SillyTavern Multi-User page</a>. A password only gives basic privacy. The server stores every chat as plain text, so whoever runs the server can read it.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>config.yaml Editor</strong>.</li>
@@ -9,9 +9,10 @@
 <li>Once the page loads again, open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>Admin Panel</strong>.</li>
 <li>Select <strong>New User</strong>. Type a name, a handle, and a password, then select <strong>Create</strong>.</li>
 </ol>
-<p>To set your own password, select <strong>Account</strong>, then select <strong>Change Password</strong>.</p>
+<p>To set your own password, select <strong>Account</strong>, then select <strong>Change Password</strong>. We recommend doing this first.</p>
+<p>An admin can create accounts, turn them off, and reset their passwords in <strong>Admin Panel</strong>. A normal user cannot update SillyBunny, edit <code>config.yaml</code>, or install an extension for everyone.</p>
 <h4>Troubleshooting</h4>
 <ul>
-<li>If you forget a password, select <strong>Forgot password?</strong> on the login page. The server will write a recovery code in its console.</li>
+<li>If you forget a password, select <strong>Forgot password?</strong> on the login page. The server writes a recovery code in its console.</li>
 <li>Only an admin can see <strong>Admin Panel</strong> and <strong>config.yaml Editor</strong>. The first account, <code>default-user</code>, is an admin.</li>
 </ul>

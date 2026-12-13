@@ -1,4 +1,4 @@
-<p>The <strong>Formatting</strong> tab controls how SillyBunny counts tokens, where a reply stops, and how it cleans up the text of a reply.</p>
+<p>The <strong>Formatting</strong> tab controls what happens around a reply: how SillyBunny counts tokens, where a reply stops, and how SillyBunny tidies up the text before you see it. The defaults suit most setups. Come here when replies run on too long, end in half a sentence, or show reasoning that you would rather hide.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Formatting</strong>.</li>
@@ -8,17 +8,17 @@
 <thead><tr><th>Group</th><th>What it holds</th></tr></thead>
 <tbody>
 <tr><td><strong>Tokenizer &amp; Padding</strong></td><td>How SillyBunny counts tokens. This group does not show with <strong>Chat Completions</strong>.</td></tr>
-<tr><td><strong>Stopping Strings</strong></td><td>Text that stops a reply, such as <strong>Custom Stopping Strings</strong></td></tr>
-<tr><td><strong>Reply Prefix</strong></td><td><strong>Start Reply With</strong>, the text that each reply starts with</td></tr>
-<tr><td><strong>Text Cleanup</strong></td><td><strong>Collapse Consecutive Newlines</strong>, <strong>Trim Incomplete Sentences</strong></td></tr>
-<tr><td><strong>Reasoning</strong></td><td>How SillyBunny finds and shows the reasoning of a model</td></tr>
-<tr><td><strong>Add to Prompts</strong></td><td>How much reasoning SillyBunny sends back to your model</td></tr>
-<tr><td><strong>Rendering</strong></td><td>How messages show in the chat</td></tr>
+<tr><td><strong>Stopping Strings</strong></td><td><strong>Custom Stopping Strings</strong> ends a reply as soon as your model writes one of your chosen texts.</td></tr>
+<tr><td><strong>Reply Prefix</strong></td><td><strong>Start Reply With</strong> puts your own text at the start of every reply, which steers how your model begins.</td></tr>
+<tr><td><strong>Text Cleanup</strong></td><td><strong>Collapse Consecutive Newlines</strong> removes empty lines. <strong>Trim Incomplete Sentences</strong> removes a half-finished sentence from the end of a reply.</td></tr>
+<tr><td><strong>Reasoning</strong></td><td>How SillyBunny finds the reasoning of a model, and whether it shows the reasoning opened or folded away.</td></tr>
+<tr><td><strong>Add to Prompts</strong></td><td>How much earlier reasoning SillyBunny sends back to your model.</td></tr>
+<tr><td><strong>Rendering</strong></td><td>Text that SillyBunny shows as plain text instead of Markdown.</td></tr>
 </tbody>
 </table></div>
-<p>For more, read the <a href="https://docs.sillytavern.app/usage/core-concepts/advancedformatting/">SillyTavern Advanced Formatting page</a>.</p>
+<p>For more detail, read the <a href="https://docs.sillytavern.app/usage/core-concepts/advancedformatting/">SillyTavern Advanced Formatting page</a>.</p>
 <h4>Troubleshooting</h4>
 <ul>
 <li><strong>Trim Incomplete Sentences</strong> cannot repair a reply that stopped at the length limit. Raise your reply length instead.</li>
-<li>Token counts are only estimates when the tokenizer does not match your model.</li>
+<li>Token counts are only estimates when the tokenizer does not match your model, so leave a little room below the limit of your model.</li>
 </ul>

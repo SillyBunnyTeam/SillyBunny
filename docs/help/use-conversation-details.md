@@ -2,7 +2,7 @@
 description: Change the members, chats, media, behaviour, and prompts of one conversation
 ---
 
-**Details** holds everything about one conversation. SillyBunny will save each change as soon as you make it.
+**Details** holds everything about one conversation: who is in it, what you shared, and how the character behaves. If you want one character to act differently from the others, this is where you set it. SillyBunny saves each change as soon as you make it.
 
 ## Steps
 
@@ -20,7 +20,9 @@ description: Change the members, chats, media, behaviour, and prompts of one con
 | **Behaviour** | **Messaging First**, **Characters React**, images, and reminders |
 | **Advanced** | **System Prompt**, Author's Note, **Lorebook Override**, and the memory of the chat |
 
+The **Advanced** page gives you the most control. **System Prompt** adds your own instructions for this conversation only. The memory section lets you see what the character remembers of a long chat, refresh it, or clear it.
+
 ## Troubleshooting
 
-- On a phone, **Details** will open from the bottom of your screen.
+- On a phone, **Details** opens from the bottom of your screen.
 - The settings for all conversations are not here. Open **Main Menu** in the conversation list, then select **Preferences**.

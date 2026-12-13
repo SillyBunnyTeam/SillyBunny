@@ -1,17 +1,18 @@
-<p>A model can start to repeat itself in a long chat. It copies what it sees in the chat history, so each repeat makes the next one more likely.</p>
+<p>A model can start to repeat itself in a long chat. It imitates what it sees in the chat history, so each repeat makes the next one more likely. This is why repetition gets worse over time, and why the best fix is to clean the history rather than to change a setting.</p>
 <h4>Possible Causes</h4>
 <ul>
-<li>The penalties for repeated words are too low.</li>
-<li>The temperature is too low.</li>
-<li>Your chat history already has repeated lines, and your model copies them.</li>
+<li>Your chat history already holds repeated lines, and your model copies them.</li>
+<li>You set the penalties for repeated words too low.</li>
+<li>You set the temperature too low, so your model always picks the safest words.</li>
 </ul>
 <h4>Troubleshooting Steps</h4>
 <ol>
 <li>Edit the last few messages and remove the repeated lines. This is the most effective step, so try it first.</li>
 <li>Swipe or regenerate the last reply.</li>
 <li>Open <strong>Backend ▸ Sampling</strong>.</li>
-<li>Under <strong>Penalties &amp; Repetition</strong>, raise <strong>Frequency Penalty</strong> or <strong>Repetition Penalty</strong> by a small amount.</li>
+<li>Under <strong>Penalties &amp; Repetition</strong>, raise <strong>Frequency Penalty</strong> or <strong>Repetition Penalty</strong> by a small amount. A large jump makes replies strange.</li>
 <li>Under <strong>Sampling</strong>, raise <strong>Temperature</strong> by a small amount.</li>
 </ol>
 <p>To let SillyBunny retry a bad reply automatically, open <strong>Customize ▸ Messages</strong>, then turn on <strong>Auto-swipe</strong>.</p>
+<p>Vary your own messages, too. A model mirrors you, so short and similar messages invite short and similar replies.</p>
 <p>For a guide to each setting, read <a href="https://rentry.org/samplersettings">Geechan's guide to sampler settings</a>.</p>

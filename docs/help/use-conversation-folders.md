@@ -2,7 +2,7 @@
 description: Organise your conversations in named, coloured folders
 ---
 
-*Folders* group your conversations in the list. A conversation can only be in one folder at a time. Each of your personas has folders of its own.
+*Folders* group your conversations in the list. You could keep one folder for friends, one for a story, and one for work. Each folder gets its own colour and its own heading, and you can close a folder to get it out of the way. A conversation can only sit in one folder at a time. Each of your personas has folders of its own.
 
 ## Steps
 
@@ -17,6 +17,6 @@ To rename, colour, or delete a folder, open the menu on its heading. To change m
 
 ## Troubleshooting
 
-- When you delete a folder, its conversations will return to **Conversations**. SillyBunny does not delete them.
-- A favourite only shows in **Favorites**. It will return to its folder when you select **Remove From Favorites**.
+- When you delete a folder, its conversations return to **Conversations**. SillyBunny does not delete them.
+- A favourite only shows in **Favorites**. It returns to its folder when you select **Remove From Favorites**.
 - A persona can have up to 50 folders.

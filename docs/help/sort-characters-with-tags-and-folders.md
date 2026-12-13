@@ -2,11 +2,11 @@
 description: Organise your characters with tags and folders, and change the list order
 ---
 
-*Tags* and *folders* keep your character library tidy. A character can have many tags, but only one folder. **Sort** changes the order of your list.
+A character library grows quickly, and *tags* and *folders* keep it tidy. A tag is a label, such as a genre or a setting, and a character can have as many as you like. A folder is a single home for a character. Use tags to filter your list, and folders to group it. **Sort** changes the order of your list, and it works alongside both.
 
 ## Steps
 
-To change the order, open **Characters**, select **Sort**, then select an order.
+To change the order, open **Characters**, select **Sort**, then select an order. You can sort by name, by date, by your favourites, or by how recently you chatted.
 
 To add a tag to a character:
 
@@ -20,10 +20,10 @@ To put characters in a folder:
 2. Select **New Folder**, then type a name.
 3. Select **Add**, then select your characters.
 
-To change many characters at once, select **More…**, then select **Select**. Pick your characters, then select **Tag** or **Move to Folder**.
+To change many characters at once, select **More…**, then select **Select**. Pick your characters, then select **Tag** or **Move to Folder**. This saves you from opening each character one by one.
 
 ## Troubleshooting
 
 - To rename or delete tags, select **More…**, then select **Manage Tags**.
-- When you delete a folder, SillyBunny will keep the characters that were inside it.
-- If characters are missing from your list, select **More…**, then select **Clear All Filters**.
+- When you delete a folder, SillyBunny keeps the characters that were inside it.
+- If characters are missing from your list, a filter is probably active. Select **More…**, then select **Clear All Filters**.

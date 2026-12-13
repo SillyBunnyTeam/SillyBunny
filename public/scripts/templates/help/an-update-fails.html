@@ -1,21 +1,21 @@
-<p><strong>Update &amp; Restart</strong> will only update when it is safe to do so. When it stops, <strong>App Status</strong> shows you the cause.</p>
+<p><strong>Update &amp; Restart</strong> only updates when it can do so without any risk to your install. When it stops, it has found something that it does not want to overwrite. <strong>App Status</strong> tells you what.</p>
 <h4>Possible Causes</h4>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>Message</th><th>Cause</th></tr></thead>
 <tbody>
 <tr><td><strong>This folder is not a Git checkout</strong></td><td>You did not install this copy with the installer or with Git</td></tr>
 <tr><td><strong>Git is not available in this environment.</strong></td><td>The server has no Git</td></tr>
-<tr><td><strong>Local changes are present</strong></td><td>Files of the program changed on your server</td></tr>
+<tr><td><strong>Local changes are present</strong></td><td>Someone changed files of the program on your server</td></tr>
 <tr><td><strong>This branch has diverged from upstream</strong></td><td>Your copy has commits that the official version does not have</td></tr>
 </tbody>
 </table></div>
 <h4>Troubleshooting Steps</h4>
 <ol>
 <li>Open <strong>Customize ▸ Data &amp; Security</strong>, then read the message under <strong>App Status</strong>.</li>
-<li>For local changes, turn on <strong>Auto-Stash Local Changes Before Pulling</strong>, then select <strong>Update &amp; Restart</strong> again.</li>
+<li>For local changes, turn on <strong>Auto-Stash Local Changes Before Pulling</strong>, then select <strong>Update &amp; Restart</strong> again. SillyBunny sets your changes aside, updates, and puts them back.</li>
 <li>If Git is missing, install Git on the server, then start SillyBunny again.</li>
-<li>If the folder is not a Git checkout, back up your data first. Then install SillyBunny again with the installer.</li>
+<li>If the folder is not a Git checkout, back up your data first. Then install SillyBunny again with the installer, and restore your backup.</li>
 <li>If the branch diverged, repair it with Git outside SillyBunny.</li>
 </ol>
 <p>Only an admin can update. If you are not an admin, log in as one first.</p>
-<p>For more, read the <a href="https://docs.sillytavern.app/installation/updating/">SillyTavern updating page</a>.</p>
+<p>For more detail, read the <a href="https://docs.sillytavern.app/installation/updating/">SillyTavern updating page</a>.</p>

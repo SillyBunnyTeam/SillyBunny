@@ -1,18 +1,19 @@
-<p>The <em>prompt editor</em> shows the instructions that SillyBunny sends to your model. With <strong>Chat Completions</strong>, it is a list of prompts that you can turn on, turn off, reorder, and edit.</p>
+<p>The <em>prompt editor</em> shows the instructions that SillyBunny sends to your model, in the order that it sends them. With <strong>Chat Completions</strong>, it is a list of prompts that you can turn on, turn off, reorder, and edit. This is where a preset does its work, and where you can make a preset your own. A prompt near the end of the list usually has more influence on the reply than one near the start.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Editor</strong>.</li>
-<li>To turn a prompt on or off, use the switch on its row.</li>
+<li>To turn a prompt on or off, use the switch on its row. Your model does not receive a prompt that you turn off.</li>
 <li>To change the order, drag a row. You can also press <kbd>Alt</kbd>+<kbd>↑</kbd> or <kbd>Alt</kbd>+<kbd>↓</kbd>.</li>
 <li>To change the text, select a prompt, then edit <strong>Prompt Content</strong>.</li>
 <li>To add a prompt of your own, select <strong>Add Prompt</strong>.</li>
 <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save.</li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> SillyBunny saves the list in your selected preset. For more about each field, read the <a href="https://docs.sillytavern.app/usage/prompts/prompt-manager/">SillyTavern Prompt Manager page</a>.</p></div>
+<p>Some rows stand for parts that SillyBunny fills in for you, such as the character description, your persona, World Info, and the chat history. You can move those rows, but their content comes from elsewhere.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> SillyBunny saves the list in your selected preset. For more detail about each field, read the <a href="https://docs.sillytavern.app/usage/prompts/prompt-manager/">SillyTavern Prompt Manager page</a>.</p></div>
 <h4>Troubleshooting</h4>
 <ul>
 <li>You can only reorder rows while <strong>Sort</strong> is <strong>Prompt Order</strong> and the search field is empty.</li>
-<li>If the header shows <strong>Read-only</strong>, the preset is built in. Save it with a new name first.</li>
-<li>With <strong>Text Completions</strong>, the editor will show the <strong>System Prompt</strong>, the <strong>Instruct Template</strong>, and the <strong>Context Template</strong> instead.</li>
+<li>If the header shows <strong>Read-only</strong>, you cannot change that built-in preset. Save it with a new name first.</li>
+<li>With <strong>Text Completions</strong>, the editor shows the <strong>System Prompt</strong>, the <strong>Instruct Template</strong>, and the <strong>Context Template</strong> instead.</li>
 <li><strong>Characters ▸ Editor</strong> is a different tab. It edits your characters.</li>
 </ul>

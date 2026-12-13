@@ -1,12 +1,12 @@
-<p><em>Pathfinder</em> is an agent that reads your lorebooks during a chat. It can find entries, add new facts, and write summaries of your chat.</p>
+<p><em>Pathfinder</em> is an agent that reads your lorebooks during a chat. A normal lorebook waits for a keyword. Pathfinder instead thinks about what the scene needs and looks it up, so it can find an entry even when nobody says its keyword. It can also write new entries as your story unfolds, and keep summaries of a long chat. Pathfinder turns a lorebook into a memory that grows with your story.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Customize ▸ Extensions</strong>, then select <strong>Pathfinder</strong>.</li>
 <li>Turn on <strong>Enable Pathfinder for This Chat</strong>.</li>
-<li>Under <strong>Select Lorebooks</strong>, select the books that Pathfinder is allowed to use.</li>
-<li>Under <strong>Choose How Pathfinder Works</strong>, select a mode:<ul><li><strong>Tool Mode</strong>, if your model supports tool calls</li><li><strong>Predictive Pipeline</strong>, for any model</li></ul></li>
+<li>Under <strong>Select Lorebooks</strong>, select the lorebooks that Pathfinder may read and change.</li>
+<li>Under <strong>Choose How Pathfinder Works</strong>, select a mode:<ul><li><strong>Tool Mode</strong>, if your model supports tool calls. Your model decides for itself when to search or write.</li><li><strong>Predictive Pipeline</strong>, for any model. Pathfinder searches before each reply.</li></ul></li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Pathfinder sends more requests with each reply. If you turn on both modes, it will use more tokens.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Pathfinder sends more requests with each reply. If you turn on both modes, it uses more tokens. You can make Pathfinder ask you before it changes a lorebook.</p></div>
 <h4>Troubleshooting</h4>
 <ul>
 <li>If you see <strong>Pathfinder is disabled in In-Chat Agents settings</strong>, open <strong>Backend ▸ Agents ▸ Agents Menu ▸ Settings</strong>. Under <strong>Advanced</strong>, turn on <strong>Enable Pathfinder Submodule</strong>.</li>

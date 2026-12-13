@@ -2,7 +2,7 @@
 description: Select one or more messages and delete them
 ---
 
-You can delete a single message, or many messages at once. You cannot undo this, so be cautious!
+You can delete a single message, or many messages at once. This helps when a chat took a wrong turn and you want to rewind it, or when a few bad replies clutter the history. Your model no longer reads a message once you delete it. You cannot undo this, so be cautious!
 
 ## Steps
 
@@ -19,6 +19,8 @@ In Roleplay:
 3. Select **Delete**, then confirm.
 
 Press <kbd>Esc</kbd> to stop without deleting anything.
+
+If you would rather keep the original chat, branch it first. A branch gives you a copy to experiment with.
 
 ## Troubleshooting
 

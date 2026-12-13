@@ -1,17 +1,17 @@
-<p>A Text Completions model requires its prompt in a specific format. The <em>Instruct Template</em> sets that format. <strong>Chat Completions</strong> does not use these templates at all.</p>
+<p>A Text Completions model expects its prompt in a specific format, with special markers around each turn. The <em>Instruct Template</em> adds those markers. The <em>Context Template</em> arranges your character, your persona, and your World Info inside the prompt. Get these right, and a local model behaves. Get them wrong, and even a good model writes nonsense. <strong>Chat Completions</strong> does not use these templates at all, because the service formats the prompt for you.</p>
 <h4>Before You Start</h4>
-<p>Find out which format your model uses. The page of the model will usually name it, for example ChatML, Llama 3, or Mistral.</p>
+<p>Find out which format your model uses. The page of the model usually names it, for example ChatML, Llama 3, or Mistral.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Presets</strong>.</li>
 <li>Under <strong>Instruct Template</strong>, turn on <strong>Enable Instruct Mode</strong>.</li>
 <li>Select the template that matches your model.</li>
 <li>Under <strong>Context Template</strong>, select the template with the same name.</li>
-<li>Under <strong>System Prompt</strong>, select a system prompt of your choice.</li>
+<li>Under <strong>System Prompt</strong>, select a system prompt of your choice. This holds the main instructions for your model.</li>
 </ol>
-<p>For more about templates, read the <a href="https://docs.sillytavern.app/usage/core-concepts/instructmode/">SillyTavern Instruct Mode page</a>.</p>
+<p>For more detail about templates, read the <a href="https://docs.sillytavern.app/usage/core-concepts/instructmode/">SillyTavern Instruct Mode page</a>.</p>
 <h4>Troubleshooting</h4>
 <ul>
-<li>If your model writes your lines, repeats role names, or ignores instructions, the template is wrong. Try a different one.</li>
+<li>If your model writes your lines, repeats role names, or ignores instructions, the template does not match. Try a different one.</li>
 <li>If you cannot see these groups, your <strong>Backend Type</strong> is not <strong>Text Completions</strong>.</li>
 </ul>

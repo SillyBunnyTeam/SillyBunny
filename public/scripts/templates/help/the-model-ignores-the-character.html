@@ -1,16 +1,17 @@
-<p>When replies do not match your character, your model usually did not get the card, or other instructions were stronger than the card.</p>
+<p>When replies do not match your character, your model usually never received the card, or other instructions spoke louder than the card. Before you rewrite the character, look at what SillyBunny actually sends. The prompt almost always shows you the cause.</p>
 <h4>Possible Causes</h4>
 <ul>
 <li>Your preset has the prompts for the character card turned off.</li>
-<li>Your context size is small, and a long chat pushes the card out.</li>
-<li>Your agents add instructions that go against the card.</li>
+<li>You set a small context size, and a long chat pushes the card out.</li>
+<li>Your agents add instructions that contradict the card.</li>
 <li>You are in Conversation, which uses its own prompt instead of your Roleplay preset.</li>
 </ul>
 <h4>Troubleshooting Steps</h4>
 <ol>
-<li>Check what SillyBunny actually sends. Open the <strong>Extensions</strong> menu of the message box, select <strong>Inspect Prompts</strong>, then send a message.</li>
+<li>Check what SillyBunny sends. Open the <strong>Extensions</strong> menu of the message box, select <strong>Inspect Prompts</strong>, then send a message. SillyBunny shows you the full prompt before it goes out.</li>
 <li>Open <strong>Backend ▸ Editor</strong>. Make sure that the prompts for the character, such as <strong>Char Description</strong>, are on.</li>
 <li>Open <strong>Backend ▸ Presets</strong> and raise <strong>Context Size (tokens)</strong>, or start a new chat.</li>
 <li>Open <strong>Backend ▸ Agents</strong> and turn off your agents, then try again.</li>
 </ol>
 <div class="sbHelpNote" role="note"><p><strong>Note:</strong> <strong>Prefer Char. Prompt</strong> and <strong>Prefer Char. Instructions</strong> let the prompts of a card replace the prompts of your preset. You can find them in <strong>Customize ▸ Messages ▸ Character Handling</strong>.</p></div>
+<p>A model also follows examples more closely than descriptions. If your character sounds wrong, edit its first message and its examples of dialogue to show the voice that you want.</p>

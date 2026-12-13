@@ -1,4 +1,4 @@
-<p>SillyBunny keeps all of your data in one folder, on the computer that runs the server. Your browser keeps no data.</p>
+<p>SillyBunny keeps all of your data in one folder, on the computer that runs the server. Your browser keeps nothing. This means that you can open SillyBunny from any device and find the same characters and chats. It also means that a copy of this one folder is a complete backup.</p>
 <h4>How It Works</h4>
 <p>The <em>data folder</em> is <code>data</code>, inside the SillyBunny folder. Each user has a folder inside it. If you do not use accounts, your folder is <code>default-user</code>.</p>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
@@ -15,7 +15,8 @@
 <tr><td><code>secrets.json</code></td><td>Your API keys</td></tr>
 </tbody>
 </table></div>
-<p><code>config.yaml</code>, in the SillyBunny folder, holds the settings of the server. The value <code>dataRoot</code> in it sets the data folder.</p>
-<p>With Docker, the data folder is <code>docker/data</code>, and <code>config.yaml</code> is in <code>docker/config</code>.</p>
+<p><code>config.yaml</code>, in the SillyBunny folder, holds the settings of the server. The value <code>dataRoot</code> in it sets the data folder, in case you want to keep your data somewhere else.</p>
+<p>With Docker, the data folder is <code>docker/data</code>, and <code>config.yaml</code> sits in <code>docker/config</code>.</p>
+<p>The Android app keeps its data in its own private storage on your device.</p>
 <h4>Where to Find It</h4>
-<p>To edit <code>config.yaml</code> inside the program, open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>config.yaml Editor</strong>. Only an admin can see it. Most changes will apply after a restart.</p>
+<p>To edit <code>config.yaml</code> inside the program, open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>config.yaml Editor</strong>. Only an admin can see it. Most changes apply after a restart.</p>

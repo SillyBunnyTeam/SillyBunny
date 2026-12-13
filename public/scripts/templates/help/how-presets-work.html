@@ -1,7 +1,7 @@
-<p>A <em>preset</em> tells your model how to write. It does not hold your character, your persona, or your chat.</p>
+<p>A <em>preset</em> tells your model how to write. It does not hold your character, your persona, or your chat. Once you know which part of SillyBunny supplies which part of the prompt, you know where to look when a reply goes wrong.</p>
 <h4>How It Works</h4>
-<p>SillyBunny builds each prompt from five parts: your preset, the character card, your persona, World Info, and the chat history.</p>
-<p>What a preset holds will depend on your backend type:</p>
+<p>SillyBunny builds each prompt from five parts: your preset, the character card, your persona, World Info, and the chat history. The preset supplies the instructions and the rules. The other four supply the content.</p>
+<p>What a preset holds depends on your backend type:</p>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>Backend type</th><th>What the preset holds</th></tr></thead>
 <tbody>
@@ -9,8 +9,8 @@
 <tr><td><strong>Text Completions</strong></td><td>Your sampling settings only</td></tr>
 </tbody>
 </table></div>
-<p>With <strong>Text Completions</strong>, the System Prompt, the Instruct Template, and the Context Template are separate. You select each one on its own.</p>
-<p><strong>Preset API/Sampler Linking</strong> decides what changes when you select a preset. A preset can also change your model and your sampling settings.</p>
+<p>With <strong>Text Completions</strong>, the System Prompt, the Instruct Template, and the Context Template stand apart from the preset. You select each one on its own.</p>
+<p><strong>Preset API/Sampler Linking</strong> decides what else changes when you select a preset. A preset can bring its own model and its own sampling settings along, or leave yours alone. Leave yours alone if you switch presets often and want to keep one model.</p>
 <h4>Where to Find It</h4>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>Tab</th><th>What it holds</th></tr></thead>
@@ -21,3 +21,4 @@
 <tr><td><strong>Backend ▸ Formatting</strong></td><td>Token counts, stopping strings, and text cleanup</td></tr>
 </tbody>
 </table></div>
+<p>Two settings in <strong>Backend ▸ Presets</strong> matter more than any other. <strong>Context Size (tokens)</strong> sets how much your model reads, and <strong>Max Response Length (tokens)</strong> sets how much it writes.</p>

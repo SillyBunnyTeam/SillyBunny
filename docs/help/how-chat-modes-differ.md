@@ -2,7 +2,7 @@
 description: Compare Roleplay mode with Conversation mode, and see what each one can do
 ---
 
-SillyBunny has two *chat modes*. Roleplay is the classic character chat that you may know from SillyTavern. Conversation looks and works like a messenger app.
+SillyBunny has two *chat modes*, and each one suits a different kind of chat. Roleplay is the classic character chat that you may know from SillyTavern: long, story-like replies with narration. Conversation looks and works like a messenger app: short messages, typing pauses, and characters that have a life of their own. You do not have to pick one for good. Both modes use the same characters, and you can switch whenever you like.
 
 ## How It Works
 
@@ -13,9 +13,11 @@ SillyBunny has two *chat modes*. Roleplay is the classic character chat that you
 | Only in this mode | Swipes, **Continue**, **Impersonate**, checkpoints, **Temporary Chat** | Reactions, **Insert Emoji**, status, **Messaging First**, pins, folders, **Details** |
 | Chat list | **Chat History** | The conversation list |
 
-Conversation uses its own prompt, and sends the last 32 messages to your model. A conversation always requires a character.
+Choose Roleplay when you want full control over the story, and when you use presets, agents, or group scenes. Choose Conversation when you want a casual, day-to-day chat with a character who can react to you, and even message you first.
 
-The two modes keep their chats apart. **Chat History** will not show your conversations. When you switch modes, SillyBunny deletes nothing.
+Conversation uses its own prompt, and it sends the last 32 messages to your model. Your Roleplay preset does not apply there. A conversation always requires a character.
+
+The two modes keep their chats apart. **Chat History** does not show your conversations, and the conversation list does not show your Roleplay chats. When you switch modes, SillyBunny deletes nothing.
 
 ## Where to Find It
 
