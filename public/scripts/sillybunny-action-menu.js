@@ -633,6 +633,17 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return isActionMenuOpen(trigger); } };
     }
     closeActionMenu({ animate: false, restoreFocus: false });
+    let resolvedInitialFocus = false;
+    let cachedInitialFocus = null;
+    const getInitialFocus = typeof initialFocus === 'function'
+        ? () => {
+            if (!resolvedInitialFocus) {
+                resolvedInitialFocus = true;
+                cachedInitialFocus = initialFocus();
+            }
+            return cachedInitialFocus;
+        }
+        : null;
     if (isMobileLayout()) {
         const frame = createSheet();
         if (titleLabel && titleInput) {
@@ -644,14 +655,14 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.subtitle.hidden = true;
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus, onClose, trackTrigger };
+        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
         frame.controller.open();
         // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
-        if (avoidsAutoTextFocus()) {
-            focusOnlyTextEntry(content, initialFocus?.());
+        if (avoidsAutoTextFocus() && getInitialFocus) {
+            focusOnlyTextEntry(content, getInitialFocus());
         }
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
     }
@@ -672,7 +683,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
     const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus, onClose, bounds, trackTrigger };
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, trackTrigger };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -682,15 +693,13 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         easing: MOTION_EASE_OUT_CUBIC,
         styles: { 'transform-origin': origin },
     });
-    const initialTarget = initialFocus ? (avoidsAutoTextFocus() ? initialFocus() : undefined) : null;
-    if (initialTarget) {
-        focusOnlyTextEntry(content, initialTarget);
+    if (avoidsAutoTextFocus() && getInitialFocus) {
+        focusOnlyTextEntry(content, getInitialFocus());
     }
     requestAnimationFrame(() => {
         // The focus that a one-field prompt took above stays where it is.
         if (open?.popover === popover && !popover.contains(document.activeElement)) {
-            const target = initialTarget !== undefined ? initialTarget : initialFocus?.();
-            focusAutoTarget(target, { fallback: popover });
+            focusAutoTarget(getInitialFocus?.(), { fallback: popover });
         }
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };

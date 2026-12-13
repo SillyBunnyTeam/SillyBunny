@@ -132,7 +132,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
     });
 });
 
-/** Mounts #sb-test-popover and records document.activeElement in window.__sbFocusInTap inside the click task. */
+/** Mounts #sb-test-popover and stores the active element's id or tag name in window.__sbFocusInTap inside the click task. */
 async function addPopoverButton(page, fields) {
     await page.evaluate(async fields => {
         const { openPopover } = await import('/scripts/sillybunny-action-menu.js');

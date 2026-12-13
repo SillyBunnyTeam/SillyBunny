@@ -138,7 +138,7 @@ function deferred() {
 describe('character and group editor destinations', () => {
     test('registers both editor and list destinations and binds top-level clearing once', () => {
         expect(registrations.map(([kind]) => kind)).toEqual(['character-editor', 'group-editor', 'character-list', 'group-list', 'world-info', 'persona-editor']);
-        expect(bindings).toEqual([['[data-sb-character-tab], [data-sb-settings-tab]:not([aria-selected="true"])']]);
+        expect(bindings).toEqual([['[data-sb-character-tab]:not([aria-selected="true"]), [data-sb-settings-tab]:not([aria-selected="true"])']]);
         expect(characterEditor.exists('Alice.png')).toBe(true);
         expect(characterEditor.exists('deleted.png')).toBe(false);
         expect(groupEditor.exists('qa-group')).toBe(true);
@@ -505,13 +505,30 @@ describe('character and group editor destinations', () => {
         expect(window.toastr.error).toHaveBeenCalledWith('This item could not be opened');
     });
 
-    test.each(['data-sb-character-tab', 'data-sb-settings-tab'])('%s clicks clear the origin so Back uses the list fallback', async attribute => {
+    test.each([
+        '[data-sb-character-tab="characters"]',
+        '[data-sb-settings-tab="editor"]',
+    ])('unselected %s clicks clear the origin so Back uses the list fallback', async selector => {
         await objectNavigation.navigate(target, { from });
-        document.querySelector(`[${attribute}]`).click();
+        document.querySelector(selector).click();
         const fallback = jest.fn();
         expect(await objectNavigation.back({ current: target, fallback })).toEqual({ ok: false, reason: 'empty' });
         expect(fallback).toHaveBeenCalledTimes(1);
         expect(openGroupEditor).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        '[data-sb-character-tab="editor"]',
+        '[data-sb-settings-tab="editor"]',
+    ])('already-selected %s clicks preserve the origin for Back', async selector => {
+        await objectNavigation.navigate(target, { from });
+        const tabButton = document.querySelector(selector);
+        tabButton.setAttribute('aria-selected', 'true');
+        tabButton.click();
+        const fallback = jest.fn();
+        expect(await objectNavigation.back({ current: target, fallback })).toEqual({ ok: true });
+        expect(openGroupEditor).toHaveBeenCalledWith('qa-group', { switchChat: false, isCurrent: expect.any(Function) });
+        expect(fallback).not.toHaveBeenCalled();
     });
 
     test('cancelled leave guards keep the group open and do not call either destination', async () => {

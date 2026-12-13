@@ -115,8 +115,8 @@ objectNavigation.setNotify((reason, target) => {
     }
 });
 
-// Clicking the already-selected Settings tab keeps the Back origin alive when returning from the mobile sidebar.
-objectNavigation.bindTopLevelClear('[data-sb-character-tab], [data-sb-settings-tab]:not([aria-selected="true"])');
+// Clicking an already-selected top-level tab keeps the Back origin alive (for example when returning from the mobile sidebar).
+objectNavigation.bindTopLevelClear('[data-sb-character-tab]:not([aria-selected="true"]), [data-sb-settings-tab]:not([aria-selected="true"])');
 
 async function revealCharacterListRow(list, avatar, isCurrent) {
     const snapshot = {

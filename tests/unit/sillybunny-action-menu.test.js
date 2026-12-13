@@ -376,6 +376,45 @@ describe('a closed bottom sheet leaves nothing behind', () => {
         expect(document.querySelector('.sb-action-sheet')).toBeNull();
         expect(content.isConnected).toBe(false);
     });
+
+    test('openPopover defers initialFocus until the frame on a fine pointer and calls it once', () => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+        const content = document.createElement('form');
+        const input = document.createElement('input');
+        content.append(input);
+        const initialFocus = jest.fn(() => input);
+
+        openPopover({ trigger: trigger(), content, title: 'Create', initialFocus });
+
+        expect(initialFocus).not.toHaveBeenCalled();
+        for (const runFrame of frames.splice(0)) runFrame();
+        expect(initialFocus).toHaveBeenCalledTimes(1);
+        expect(document.activeElement).toBe(input);
+    });
+
+    test.each([
+        ['popover', false],
+        ['sheet', true],
+    ])('openPopover calls initialFocus once on a coarse pointer in %s layout even when it returns undefined', (_label, isMobile) => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+        mobileMatches = isMobile;
+        window.matchMedia = query => ({
+            matches: query.includes('pointer: coarse') ? true : mobileMatches,
+            addEventListener: jest.fn(),
+        });
+        const content = document.createElement('form');
+        const first = document.createElement('input');
+        const second = document.createElement('input');
+        content.append(first, second);
+        const initialFocus = jest.fn(() => undefined);
+
+        openPopover({ trigger: trigger(), content, title: 'Create', initialFocus });
+        for (const runFrame of frames.splice(0)) runFrame();
+
+        expect(initialFocus).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('popover placement inside its bounds', () => {
