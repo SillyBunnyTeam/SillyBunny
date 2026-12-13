@@ -27,7 +27,7 @@ const SECONDARY_CLICK_SELECTS = {
 const SECONDARY_CLICK_IN_SELECTION_MODE = {
     check: 'menu',
     kind: 'secondary-click-acts',
-    decision: 'docs/DESIGN.md Selection Mode; decision-log 2026-12-12 (K-7): a secondary click in selection mode opens no menu. The decision also has it toggle the item; `selection-mode.js` (`handleContextMenu`) swallows it instead and toggles nothing, so the click, the Menu key and Shift+F10 change nothing on these rows.',
+    decision: 'docs/DESIGN.md Selection Mode, Secondary click while selecting; decision-log 2026-12-13 (K-7): once selection mode is active, a secondary click or the Menu key on an item does nothing (`selection-mode.js`, `handleContextMenu`), so the click, the Menu key and Shift+F10 open no menu and change nothing on these rows.',
 };
 
 /** @type {Readonly<Record<string, ReadonlyArray<{ check: string, kind: string, decision: string }>>>} */
