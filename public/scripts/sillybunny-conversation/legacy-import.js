@@ -65,7 +65,7 @@ function readJson(key) {
 
 /**
  * @param {string} avatar
- * @returns {object} A legacy conversation record built from what `localStorage` held for one character.
+ * @returns {object} Old-store record (`branches`, `activeBranchId`) built from `localStorage` for `avatar`.
  */
 export function buildLegacyConversation(avatar) {
     const now = Date.now();

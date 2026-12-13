@@ -52,6 +52,6 @@
 
 ## Names of the old conversation format
 
-- **Rule:** Keep the stored names of the old format (`branches`, `activeBranchId`, `threadAvatar`, `branchId`, `legacyThreadPersonaAssignments`, `partner_avatar`, `role: 'partner'`, `sb_conv_thread_`, `_branch_`, `conversation_branch_id`, report `threads`) in legacy readers, migration, browser import, Data Maid, and fixtures. Outside legacy readers, use the new terms.
-- **Why:** The migration and cleanup match old data by these names, so a rename makes old settings and localStorage fail to import.
+- **Rule:** Keep the stored names of the old format (`branches`, `activeBranchId`, `threadAvatar`, `branchId`, `legacyThreadPersonaAssignments`, `partner_avatar`, `role: 'partner'`, `sb_conv_thread_`, `_branch_`, `conversation_branch_id`, report `threads`) in legacy readers, migration, browser import, Data Maid, and fixtures. Outside these legacy paths, use the new terms.
+- **Why:** Migration reads old settings and localStorage by these names, and Data Maid scans `branches` so legacy media is not flagged as loose.
 - **Guard:** partial: `tests/conversation-legacy.test.js`, `tests/conversation-migration.test.js`, `tests/sillybunny-conversation-legacy-import.test.js` read old-format fixtures. No test stops a paired rename of both source and fixtures, or a key no fixture reads.
