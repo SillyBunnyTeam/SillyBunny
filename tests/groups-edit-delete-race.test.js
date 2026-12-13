@@ -16,7 +16,7 @@ process.env[diskCacheEnvironmentKey] = 'false';
 process.chdir(repoRoot);
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
 
-// The real sidecar module, kept so that a test can hold its lock. The wrappers tell the test when a route has reached its sidecar call.
+// Keep the real sidecar module so the wrappers below can delegate to it while signalling when a route reaches its sidecar call.
 const realDateAdded = await import('../src/entity-date-added.js');
 const reached = new Map();
 function reachedPromise(name) {

@@ -11,13 +11,6 @@ let chatMetadata;
 let extensionSettings;
 let extensionPrompts;
 let eventSource;
-let saveSettingsDebounced;
-let runSidecarRetrieval;
-let getWorldInfoPrompt;
-let callGenericPopup;
-let confirmToolCall;
-let toolAction;
-let tools;
 
 function deferred() {
     let resolve;
@@ -60,13 +53,6 @@ beforeEach(async () => {
     chatMetadata = {};
     extensionSettings = {};
     extensionPrompts = {};
-    saveSettingsDebounced = jest.fn();
-    runSidecarRetrieval = jest.fn();
-    getWorldInfoPrompt = jest.fn(async () => ({ worldInfoString: '' }));
-    callGenericPopup = jest.fn(async () => 2);
-    confirmToolCall = jest.fn(async () => true);
-    toolAction = jest.fn(async () => 'tool result');
-    tools = new Map();
     const handlers = new Map();
     eventSource = {
         on(event, handler) {
@@ -124,7 +110,7 @@ beforeEach(async () => {
         itemizedPrompts: [],
         normalizeContentText: value => String(value ?? ''),
         saveChatDebounced: jest.fn(),
-        saveSettingsDebounced,
+        saveSettingsDebounced: jest.fn(),
         setAgentGenerationContextProvider: jest.fn(),
         stopGeneration: jest.fn(),
         streamingProcessor: null,
@@ -153,16 +139,16 @@ beforeEach(async () => {
     jest.unstable_mockModule('../public/scripts/popup.js', () => ({
         POPUP_RESULT: { CUSTOM2: 2 },
         POPUP_TYPE: { TEXT: 1 },
-        callGenericPopup,
+        callGenericPopup: jest.fn(async () => 2),
     }));
     jest.unstable_mockModule('../public/scripts/tool-calling.js', () => ({
         ToolManager: {
             RECURSE_LIMIT: 5,
-            registerFunctionTool: tool => tools.set(tool.name, tool),
-            unregisterFunctionTool: name => tools.delete(name),
+            registerFunctionTool: jest.fn(),
+            unregisterFunctionTool: jest.fn(),
         },
     }));
-    jest.unstable_mockModule('../public/scripts/world-info.js', () => ({ getWorldInfoPrompt }));
+    jest.unstable_mockModule('../public/scripts/world-info.js', () => ({ getWorldInfoPrompt: jest.fn(async () => ({ worldInfoString: '' })) }));
     jest.unstable_mockModule('../public/scripts/reasoning.js', () => ({ removeReasoningFromString: value => value }));
     jest.unstable_mockModule('../public/scripts/power-user.js', () => ({ power_user: {} }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/profile-utils.js', () => ({
@@ -170,7 +156,7 @@ beforeEach(async () => {
         getConnectionProfileModelName: () => '',
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/tool-action-registry.js', () => ({
-        getToolAction: () => toolAction,
+        getToolAction: () => jest.fn(async () => 'tool result'),
         getToolFormatter: () => null,
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/tree-store.js', () => ({
@@ -197,11 +183,11 @@ beforeEach(async () => {
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/tool-confirmation.js', () => ({
         shouldConfirmToolCall: () => true,
-        confirmToolCall,
+        confirmToolCall: jest.fn(async () => true),
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/sidecar-retrieval.js', () => ({
         PATHFINDER_RETRIEVAL_PROMPT_KEYS: ['pathfinder_sidecar_retrieval'],
-        runSidecarRetrieval,
+        runSidecarRetrieval: jest.fn(),
         injectPathfinderRetrieval: jest.fn(),
     }));
     jest.unstable_mockModule('../public/scripts/extensions/in-chat-agents/pathfinder/auto-summary.js', () => ({

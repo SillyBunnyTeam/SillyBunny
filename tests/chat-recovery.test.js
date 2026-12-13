@@ -532,4 +532,35 @@ describe('rekeyChatRecoveryState', () => {
 
         expect(fs.readFileSync(getChatRecoveryPaths(source).latestPath)).toEqual(sourceData);
     });
+
+    test('rolls back both source and destination states when clearing the source fails mid-rekey', () => {
+        const source = characterTarget('character-one', 'old.jsonl');
+        const destination = characterTarget('character-one', 'new.jsonl');
+        const sourceData = chatData('source');
+        const destinationData = chatData('destination');
+        writeLatestChatSnapshot(source, sourceData);
+        writeLatestChatSnapshot(destination, destinationData);
+        markChatDeleted(destination);
+
+        const sourceLatestPath = getChatRecoveryPaths(source).latestPath;
+        const realUnlinkSync = fs.unlinkSync.bind(fs);
+        const unlinkSpy = jest.spyOn(fs, 'unlinkSync').mockImplementation((targetPath) => {
+            if (targetPath === sourceLatestPath) {
+                throw new Error('simulated unlink failure');
+            }
+            return realUnlinkSync(targetPath);
+        });
+
+        try {
+            expect(() => rekeyChatRecoveryState(source, destination)).toThrow('simulated unlink failure');
+        } finally {
+            unlinkSpy.mockRestore();
+        }
+
+        expect(isChatRecoverable(source)).toBe(true);
+        expect(fs.readFileSync(sourceLatestPath)).toEqual(sourceData);
+        expect(isChatRecoverable(destination)).toBe(false);
+        expect(fs.readFileSync(getChatRecoveryPaths(destination).latestPath)).toEqual(destinationData);
+        expect(fs.existsSync(getChatRecoveryPaths(destination).tombstonePath)).toBe(true);
+    });
 });

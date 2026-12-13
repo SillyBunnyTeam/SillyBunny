@@ -708,6 +708,9 @@ describe('downloading a chat', () => {
         });
     }
 
+    const originalCreateObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const originalRevokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
     const installUrl = () => {
         created = [];
         clicks = [];
@@ -721,7 +724,20 @@ describe('downloading a chat', () => {
         });
     };
 
+    const flushRevokeTimer = () => new Promise(resolve => setTimeout(resolve, 0));
+
     afterEach(() => {
+        if (originalCreateObjectUrlDescriptor) {
+            Object.defineProperty(URL, 'createObjectURL', originalCreateObjectUrlDescriptor);
+        } else {
+            delete URL.createObjectURL;
+        }
+        if (originalRevokeObjectUrlDescriptor) {
+            Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectUrlDescriptor);
+        } else {
+            delete URL.revokeObjectURL;
+        }
+        jest.useRealTimers();
         jest.restoreAllMocks();
         delete window.toastr;
     });
@@ -745,6 +761,7 @@ describe('downloading a chat', () => {
         expect(document.querySelector('a[download]')).toBeNull();
         expect(ui.status.textContent).toBe('Download started.');
         expect(window.toastr.success).toHaveBeenCalledWith('Download started.');
+        await flushRevokeTimer();
     });
 
     test('text export keeps spoken messages with their display text and leaves system messages out', async () => {
@@ -754,6 +771,7 @@ describe('downloading a chat', () => {
         expect(created[0].type).toBe('text/plain;charset=utf-8');
         expect(await readBlob(created[0])).toBe('Alice: Hello there\n\nYou: Hi (shown)');
         expect(clicks[0].download).toBe('abc123.txt');
+        await flushRevokeTimer();
     });
 
     test('a file that is not valid JSONL reports the failure for text export and downloads nothing', () => {
@@ -776,6 +794,7 @@ describe('downloading a chat', () => {
         downloadChat(ctx, ui, { file_id: 'bad' }, '{broken', 'jsonl');
         expect(await readBlob(created[0])).toBe('{broken');
         expect(ui.status.textContent).toBe('Download started.');
+        await flushRevokeTimer();
     });
 
     test('the object URL is released after the click, not before', () => {
