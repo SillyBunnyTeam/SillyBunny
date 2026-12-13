@@ -63,7 +63,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | Any visible label or caption, `public/locales/*.json`, an accessible name or a row role | [Label, copy and button-form checks](lessons/copy-and-label-checks.md)<br>[Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) |
 | `public/scripts/sillybunny-editor/dialog.js`, `public/scripts/popup.js`, `public/css/sillybunny-windows.css` | [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) |
 | `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-message-actions.js`, a menu that opens on a key | [Menus, popovers and pickers](lessons/menus-and-pickers.md) |
-| `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js` | [Lists, row handlers and editors](lessons/lists-and-editors.md) |
+| `public/scripts/sillybunny-editor/reorder-menu.js`, `public/scripts/sillybunny-editor/list-shell.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-world-info-editor.js`, `public/scripts/sillybunny-prompt-editor.js` | [Lists, row handlers and editors](lessons/lists-and-editors.md) |
 | `src/generation-commit.js`, `public/scripts/server-generations.js`, `public/scripts/sillybunny-temporary-chat*.js`, `src/endpoints/chats.js`, `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js` | [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) |
 | `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
 | `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
@@ -125,9 +125,9 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (12): Popup adapters, dialog pages, Window rows
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (6): popovers, pickers, glyph boxes, context-menu key, secondary click
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (7): toast rules, timeouts, toastr calls, colours
-- [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (7): page frame, scrollbars, one switch, search index
+- [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (8): page frame, scrollbars, one switch, search index, document Escape
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (17): adopted controls, hover text, extension rows, sprites
-- [Lists, row handlers and editors](lessons/lists-and-editors.md) (12): row handlers, keyboard moves, editor headers
+- [Lists, row handlers and editors](lessons/lists-and-editors.md) (13): row handlers, keyboard moves, editor headers, focus after selection
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (7): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
 - [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) (12): patches, landing replies, deleted targets, automatic messages

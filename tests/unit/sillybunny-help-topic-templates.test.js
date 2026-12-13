@@ -15,16 +15,16 @@ const readTemplate = id => readFileSync(new URL(`${id}.html`, TEMPLATE_DIRECTORY
 const SLOT_SUFFIX = {
     'Before You Start': 'BEFORE-YOU-START',
     'Steps': 'STEPS',
-    'If It Does Not Work': 'IF-IT-DOES-NOT-WORK',
+    'Troubleshooting': 'TROUBLESHOOTING',
     'How It Works': 'HOW-IT-WORKS',
     'Where to Find It': 'WHERE-TO-FIND-IT',
     'Possible Causes': 'POSSIBLE-CAUSES',
-    'What to Do': 'WHAT-TO-DO',
+    'Troubleshooting Steps': 'TROUBLESHOOTING-STEPS',
 };
 const FIXED_HEADINGS = {
-    task: ['Before You Start', 'Steps', 'If It Does Not Work'],
+    task: ['Before You Start', 'Steps', 'Troubleshooting'],
     concept: ['How It Works', 'Where to Find It'],
-    problem: ['Possible Causes', 'What to Do'],
+    problem: ['Possible Causes', 'Troubleshooting Steps'],
 };
 
 /** @returns {{ heading: string | null, nodes: Element[] }[]} The parts of a template: the first paragraph, then each h4 with what follows it. */
@@ -99,7 +99,7 @@ describe('Help topic templates', () => {
             '   - Inner.',
             '2. Two.',
             '',
-            '## If It Does Not Work',
+            '## Troubleshooting',
             '',
             '| A | B |',
             '|---|---|',

@@ -6793,6 +6793,8 @@ function buildUniversalSearchRow() {
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
             const s = getUniversalSearchState();
+            // A window opened over the open search (F1, for one) owns Escape: this capture listener would otherwise take it first.
+            if (event.target instanceof Element && event.target.closest('dialog[open]') && !s.root?.contains(event.target)) return;
             if (s.expanded || event.target === s.input) {
                 event.preventDefault();
                 clearUniversalSearch({ blur: true });

@@ -195,6 +195,7 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     async function showInPane(target, { focus }) {
         view = target;
         const key = getNavigationKey(target);
+        const used = document.activeElement;
         if (editor.isOpen && editor.selectedKey === key) {
             renderPane();
         } else {
@@ -203,6 +204,9 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         markCurrent();
         if (focus) {
             focusPane();
+        } else if (used instanceof HTMLElement && used.isConnected && document.activeElement !== used) {
+            // The list editor focuses the first button of a newly selected detail, which would pull focus off the sidebar row.
+            used.focus({ preventScroll: true });
         }
     }
 
