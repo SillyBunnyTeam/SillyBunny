@@ -4,8 +4,8 @@
  * paints it, so a selector that the stylesheet renames makes the lookup throw with that selector, and the rule has to be
  * named again here.
  *
- * A theme has one tone, light or dark, which the app sets from the blur tint of the theme (`applyLandingContrastPalette`
- * in `power-user.js`). A theme is therefore resolved in its own tone only.
+ * A theme has one tone, light or dark, which the app sets from the blur tint of the theme (`computeSurfaceTone()` in
+ * `sillybunny-theme-css.js`). A theme is therefore resolved in its own tone only.
  */
 
 import { readFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ const THEME_COLOUR_PROPERTIES = Object.freeze({
     '--SmartThemeBorderColor': 'border_color',
 });
 
-/** The surface tone turns light above this relative luminance of the blur tint (`applyLandingContrastPalette`). */
+/** The surface tone turns light above this relative luminance of the blur tint (`computeSurfaceTone()` in `sillybunny-theme-css.js`). */
 const LIGHT_SURFACE_LUMINANCE = 0.36;
 
 /** WCAG 2.2 success criterion 1.4.3, for text. */
