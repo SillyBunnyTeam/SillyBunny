@@ -1891,7 +1891,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/persona-avatar-source-sync.test.js`; `tests/persona-management-ui.test.js` (bubble and picker notes); `tests/unit/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/sillybunny-conversation-persona-runtime.test.js`; `tests/preset-api-sync-lifecycle.test.js`; `tests/preset-save-deleted-default.test.js`; `tests/openai-preset-utils.test.js`; `tests/sillybunny-settings-search.e2e.js` (persona title). |
 | Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `persona-management-ui.e2e.js` and `persona-picker-dismiss.e2e.js` (Chromium). |
 | Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. Un-export `normalizePersonaAppendixSelections()` and restore the copy in `sillybunny-conversation/personas.js` that migrates a plain list. |
-| Last reviewed | 2026-12-12, fix/persona-note-selection-migration (selection normaliser). |
+| Last reviewed | 2026-12-13, `refactor/tabs-cookies-and-persona-picker` (selection normaliser). |
 | Owner | Settings and conversation integrator. |
 
 ### Content/default management and server initialization

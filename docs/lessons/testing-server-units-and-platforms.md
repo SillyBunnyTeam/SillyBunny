@@ -66,7 +66,7 @@
 
 - **Rule:** Turn a file URL into a path with `fileURLToPath()`, never with `URL.pathname`.
 - **Why:** On Windows, `pathname` gives `/D:/…`, which `fs` and the Jest module resolver cannot find.
-- **Guard:** none: the failure shows on Windows only. `tests/unit/persona-appendix-selections.test.js` failed this way in Windows CI.
+- **Guard:** none: the failure shows on Windows only.
 
 ## Teardown of a server that a test starts
 
