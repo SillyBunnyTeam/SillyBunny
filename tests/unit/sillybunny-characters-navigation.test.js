@@ -138,7 +138,7 @@ function deferred() {
 describe('character and group editor destinations', () => {
     test('registers both editor and list destinations and binds top-level clearing once', () => {
         expect(registrations.map(([kind]) => kind)).toEqual(['character-editor', 'group-editor', 'character-list', 'group-list', 'world-info', 'persona-editor']);
-        expect(bindings).toEqual([['[data-sb-character-tab], [data-sb-settings-tab]']]);
+        expect(bindings).toEqual([['[data-sb-character-tab], [data-sb-settings-tab]:not([aria-selected="true"])']]);
         expect(characterEditor.exists('Alice.png')).toBe(true);
         expect(characterEditor.exists('deleted.png')).toBe(false);
         expect(groupEditor.exists('qa-group')).toBe(true);

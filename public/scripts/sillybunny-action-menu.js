@@ -12,7 +12,7 @@ import { MENU_LAYER_CLOSED_EVENT, hostOverlayLayer, isChildLayerOf } from './sil
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetSwipeClose, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
 import { HOST_KEYBOARD_INSET_EVENT, getVisibleViewportRect } from './viewport-coordinator.js';
-import { focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, focusAutoTarget, focusOnlyTextEntry, resolveAutoFocusTarget, shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
 
 /** @deprecated Use MENU_SHEET_QUERY or LAYOUT_MOBILE_QUERY from sillybunny-editor/breakpoints.js. */
 export const MOBILE_QUERY = MENU_SHEET_QUERY;
@@ -650,7 +650,9 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         }
         frame.controller.open();
         // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
-        focusOnlyTextEntry(content, initialFocus?.());
+        if (avoidsAutoTextFocus()) {
+            focusOnlyTextEntry(content, initialFocus?.());
+        }
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
     }
 
@@ -680,10 +682,16 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         easing: MOTION_EASE_OUT_CUBIC,
         styles: { 'transform-origin': origin },
     });
-    focusOnlyTextEntry(content, initialFocus?.());
+    const initialTarget = initialFocus ? (avoidsAutoTextFocus() ? initialFocus() : undefined) : null;
+    if (initialTarget) {
+        focusOnlyTextEntry(content, initialTarget);
+    }
     requestAnimationFrame(() => {
         // The focus that a one-field prompt took above stays where it is.
-        if (open?.popover === popover && !popover.contains(document.activeElement)) focusAutoTarget(initialFocus?.(), { fallback: popover });
+        if (open?.popover === popover && !popover.contains(document.activeElement)) {
+            const target = initialTarget !== undefined ? initialTarget : initialFocus?.();
+            focusAutoTarget(target, { fallback: popover });
+        }
     });
     return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
 }

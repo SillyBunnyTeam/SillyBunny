@@ -115,7 +115,8 @@ objectNavigation.setNotify((reason, target) => {
     }
 });
 
-objectNavigation.bindTopLevelClear('[data-sb-character-tab], [data-sb-settings-tab]');
+// Clicking the already-selected Settings tab keeps the Back origin alive when returning from the mobile sidebar.
+objectNavigation.bindTopLevelClear('[data-sb-character-tab], [data-sb-settings-tab]:not([aria-selected="true"])');
 
 async function revealCharacterListRow(list, avatar, isCurrent) {
     const snapshot = {

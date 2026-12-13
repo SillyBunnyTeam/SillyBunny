@@ -570,6 +570,8 @@ describe('object navigation top-level clear', () => {
 });
 
 describe('confirmActiveEditorLeave', () => {
+    let guardClickListener = null;
+
     function registerSession({ open = true, active = true, dirty = true } = {}) {
         const session = {
             isOpen: () => open,
@@ -578,7 +580,13 @@ describe('confirmActiveEditorLeave', () => {
             discard: jest.fn(),
             flushDraft: jest.fn(),
         };
+        const addSpy = guardClickListener ? null : jest.spyOn(document, 'addEventListener');
         cleanups.push(registerEditorNavigation({ session, isActive: () => active, close: jest.fn() }));
+        if (addSpy) {
+            const clickCall = addSpy.mock.calls.find(([type, , capture]) => type === 'click' && (capture === true || capture?.capture === true));
+            if (clickCall) guardClickListener = clickCall[1];
+            addSpy.mockRestore();
+        }
         return session;
     }
 
@@ -641,6 +649,56 @@ describe('confirmActiveEditorLeave', () => {
             registerSession({ open: false });
             registerSession({ active: false });
             expect(isLeaveGuarded({ isTrusted: true, target: element })).toBe(false);
+        });
+
+        test('preserves origin on Cancel and clears on Discard replay when capture listeners are wired together, and ignores the already-selected tab', async () => {
+            const session = registerSession();
+            expect(typeof guardClickListener).toBe('function');
+            cleanups.push(objectNavigation.register('test-dest', { open: async () => true }));
+            const addSpy = jest.spyOn(document, 'addEventListener');
+            cleanups.push(objectNavigation.bindTopLevelClear('[data-sb-character-tab], [data-sb-settings-tab]:not([aria-selected="true"])'));
+            const clearClickListener = addSpy.mock.calls.find(([type, , capture]) => type === 'click' && capture === true)?.[1];
+            addSpy.mockRestore();
+            expect(typeof clearClickListener).toBe('function');
+            await objectNavigation.navigate({ kind: 'test-dest', id: 'item' }, { from: { kind: 'origin', id: 'start' } });
+
+            const selectedTab = document.createElement('button');
+            selectedTab.dataset.sbSettingsTab = 'editor';
+            selectedTab.setAttribute('aria-selected', 'true');
+            document.body.append(selectedTab);
+            selectedTab.click();
+            expect(objectNavigation.depth).toBe(1);
+
+            const otherTab = tab();
+            otherTab.setAttribute('aria-selected', 'false');
+            const fireTrustedCapture = () => {
+                const event = {
+                    isTrusted: true,
+                    target: otherTab,
+                    preventDefault: jest.fn(),
+                    stopPropagation: jest.fn(),
+                    stopImmediatePropagation: jest.fn(),
+                };
+                // Simulate clearClickListener running before guardClickListener (the harder ordering).
+                clearClickListener(event);
+                guardClickListener(event);
+                return event;
+            };
+
+            session.isDirty.mockClear();
+            popupShow.mockResolvedValueOnce(0);
+            const cancelEvent = fireTrustedCapture();
+            for (let turn = 0; turn < 6; turn++) await Promise.resolve();
+            expect(cancelEvent.preventDefault).toHaveBeenCalledTimes(1);
+            // Both capture listeners share one WeakMap isLeaveGuarded lookup; confirmEditorLeave then re-checks once.
+            expect(session.isDirty).toHaveBeenCalledTimes(2);
+            expect(objectNavigation.depth).toBe(1);
+
+            popupShow.mockResolvedValueOnce(2);
+            fireTrustedCapture();
+            for (let turn = 0; turn < 6; turn++) await Promise.resolve();
+            expect(session.discard).toHaveBeenCalledTimes(1);
+            expect(objectNavigation.depth).toBe(0);
         });
     });
 
