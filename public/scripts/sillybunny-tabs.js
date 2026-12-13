@@ -41,7 +41,7 @@ import { createEntryRow, createSwitchRow } from './sillybunny-editor/rows.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusForTyping, isCoarseTouchDevice } from './sillybunny-editor/touch-focus.js';
 import { presentMarkdownEngineRow } from './sillybunny-markdown-engine-row.js';
 import {
     animateIn,
@@ -129,7 +129,6 @@ let appearanceModule = null;
 // universal search, chat management/search, and importer UI until first activation.
 let samplingPanelController = null;
 let backendPanelsController = null;
-let importerUiController = null;
 let chatActionsSearchController = null;
 let universalSearchController = null;
 
@@ -174,19 +173,16 @@ function loadBackendPanelsController() {
     return backendPanelsLoader.load();
 }
 
-const importerUiLoader = createLazyController(new URL('./sillybunny-tabs/importer-ui.js', import.meta.url), module => {
-    importerUiController = module.createImporterUiController({
+const importerUiLoader = createLazyController(new URL('./sillybunny-tabs/importer-ui.js', import.meta.url), module => (
+    module.createImporterUiController({
         createElement,
-        getImporterState,
-        getImporterRefs,
         setButtonDisabled,
         setServerAdminPill,
-        handleSillyTavernFolderImport,
-        handleSillyTavernExtensionSync,
-        handleSillyTavernZipImport,
-    });
-    return importerUiController;
-});
+        setServerAdminMessage,
+        wait,
+        waitForAuthorizedRequestHeaders,
+    })
+));
 
 function loadImporterUiController() {
     return importerUiLoader.load();
@@ -1757,11 +1753,6 @@ const sbState = {
         boundEventSource: null,
         windowBindingsAttached: false,
         outsideClickBound: false,
-    },
-    importer: {
-        refs: null,
-        busy: false,
-        report: null,
     },
 };
 
@@ -7240,51 +7231,6 @@ function updatePromptingPanel(panel) {
     void loadBackendPanelsController().then(panels => panels.updatePromptingPanel(panel)).catch(error => logHeldPageFailure('Prompting panel', error));
 }
 
-function getImporterState() {
-    return sbState.importer;
-}
-
-function getImporterRefs() {
-    return getImporterState().refs;
-}
-
-async function requestUserPrivateAction(endpoint, { body = {}, useFormData = false } = {}) {
-    const buildRequest = async () => {
-        const requestHeaders = await waitForAuthorizedRequestHeaders();
-        const headers = useFormData
-            ? (() => {
-                const multipartHeaders = { ...requestHeaders };
-                delete multipartHeaders['Content-Type'];
-                delete multipartHeaders['content-type'];
-                return multipartHeaders;
-            })()
-            : requestHeaders;
-
-        return {
-            method: 'POST',
-            headers,
-            body: useFormData ? body : JSON.stringify(body),
-        };
-    };
-
-    const response = await fetchWithCsrfRetry(endpoint, buildRequest, { refreshCsrfToken });
-
-    const text = await response.text();
-    let data = null;
-
-    try {
-        data = text ? JSON.parse(text) : {};
-    } catch {
-        data = { message: text };
-    }
-
-    if (!response.ok) {
-        throw new Error(data?.error || data?.message || text || `Request failed with status ${response.status}.`);
-    }
-
-    return data;
-}
-
 function setServerAdminPill(element, label, tone = 'neutral') {
     if (!(element instanceof HTMLElement)) {
         return;
@@ -7318,194 +7264,6 @@ function updateFormattingGroupVisibility(formatting) {
         return;
     }
     void loadBackendPanelsController().then(panels => panels.updateFormattingGroupVisibility(formatting)).catch(error => logHeldPageFailure('Formatting panel', error));
-}
-
-function setSillyTavernImportBusy(isBusy) {
-    if (importerUiController) {
-        importerUiController.setSillyTavernImportBusy(isBusy);
-        return;
-    }
-    getImporterState().busy = Boolean(isBusy);
-}
-
-function renderSillyTavernExtensionSyncReport(reportData = null) {
-    if (importerUiController) {
-        importerUiController.renderSillyTavernExtensionSyncReport(reportData);
-        return;
-    }
-    getImporterState().report = reportData;
-}
-
-function logSillyTavernExtensionSyncReport(reportData) {
-    importerUiController?.logSillyTavernExtensionSyncReport(reportData);
-}
-
-async function handleSillyTavernFolderImport() {
-    const refs = getImporterRefs();
-
-    if (!refs?.pathInput || getImporterState().busy) {
-        return;
-    }
-
-    const sourcePath = refs.pathInput.value.trim();
-
-    if (!sourcePath) {
-        setServerAdminMessage(refs.note, 'Paste the path to your SillyTavern folder or user data folder first.', 'warn');
-        toastr.warning('Paste a SillyTavern folder path first', 'Import SillyTavern');
-        focusAutoTarget(refs.pathInput);
-        return;
-    }
-
-    const response = await openAlert({
-        heading: 'Import data from this folder into the current SillyBunny account?',
-        body: `${sourcePath}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
-        responses: [
-            { id: 'cancel', label: t`Cancel` },
-            { id: 'import', label: 'Import', appearance: 'destructive' },
-        ],
-    });
-    if (response !== 'import') {
-        return;
-    }
-
-    setSillyTavernImportBusy(true);
-    renderSillyTavernExtensionSyncReport(null);
-    setServerAdminMessage(refs.note, 'Importing folder data… This may take a moment for larger libraries.');
-
-    try {
-        const result = await requestUserPrivateAction('/api/users/import-sillytavern/folder', {
-            body: { sourcePath },
-        });
-
-        setServerAdminMessage(refs.note, result?.message || 'Folder import finished. Reloading…', 'good');
-        toastr.success(result?.message || 'Folder import finished. Reloading…', 'Import SillyTavern');
-        await wait(700);
-        location.reload();
-    } catch (error) {
-        console.error('Failed to import SillyTavern folder.', error);
-        setServerAdminMessage(refs.note, error.message || 'Failed to import from that folder path.', 'danger');
-        toastr.error(error.message || 'Failed to import from that folder path', 'Import SillyTavern');
-    } finally {
-        setSillyTavernImportBusy(false);
-    }
-}
-
-async function handleSillyTavernExtensionSync() {
-    const refs = getImporterRefs();
-
-    if (!refs?.pathInput || getImporterState().busy) {
-        return;
-    }
-
-    const sourcePath = refs.pathInput.value.trim();
-
-    if (!sourcePath) {
-        setServerAdminMessage(refs.note, 'Paste the path to your existing SillyTavern folder before syncing extensions.', 'warn');
-        toastr.warning('Paste a SillyTavern folder path first', 'Sync Extensions');
-        focusAutoTarget(refs.pathInput);
-        return;
-    }
-
-    const response = await openAlert({
-        heading: 'Sync third-party extensions from this SillyTavern folder into the current SillyBunny account?',
-        body: `${sourcePath}\n\nMatching extension folders will be replaced. SillyBunny will show a detailed report instead of reloading immediately.`,
-        responses: [
-            { id: 'cancel', label: t`Cancel` },
-            { id: 'sync', label: t`Sync`, appearance: 'destructive' },
-        ],
-    });
-    if (response !== 'sync') {
-        return;
-    }
-
-    setSillyTavernImportBusy(true);
-    renderSillyTavernExtensionSyncReport(null);
-    setServerAdminMessage(refs.note, 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.');
-
-    try {
-        const result = await requestUserPrivateAction('/api/users/import-sillytavern/extensions', {
-            body: { sourcePath },
-        });
-        const warningCount = Number(result?.warningCount ?? 0) || 0;
-        const failedCount = Number(result?.failedCount ?? 0) || 0;
-        const needsAttention = warningCount + failedCount > 0;
-        const gitMetadataSkippedCount = Number(result?.gitMetadataSkippedCount ?? 0) || 0;
-        const message = needsAttention
-            ? `${result?.message || 'Extension sync finished with warnings.'} If something still looks broken after a reload, contact purachina with the report below.`
-            : `${result?.message || 'Extension sync finished.'} Reload when you are ready to activate the synced extensions.${gitMetadataSkippedCount > 0 ? ` Git metadata was skipped on ${gitMetadataSkippedCount} extension${gitMetadataSkippedCount === 1 ? '' : 's'} to avoid permission issues, so built-in update tooling may need a reinstall later.` : ''}`;
-        const tone = failedCount > 0 ? 'danger' : warningCount > 0 ? 'warn' : 'good';
-
-        renderSillyTavernExtensionSyncReport(result);
-        logSillyTavernExtensionSyncReport(result);
-        setServerAdminMessage(refs.note, message, tone);
-
-        if (failedCount > 0) {
-            toastr.error(result?.message || 'Some extensions could not be synced', 'Sync Extensions');
-        } else if (warningCount > 0) {
-            toastr.warning(result?.message || 'Extension sync finished with warnings', 'Sync Extensions');
-        } else {
-            toastr.success(result?.message || 'Extension sync finished', 'Sync Extensions');
-        }
-    } catch (error) {
-        console.error('Failed to sync SillyTavern third-party extensions.', error);
-        setServerAdminMessage(refs.note, error.message || 'Failed to sync third-party extensions from that folder.', 'danger');
-        toastr.error(error.message || 'Failed to sync third-party extensions from that folder', 'Sync Extensions');
-    } finally {
-        setSillyTavernImportBusy(false);
-    }
-}
-
-async function handleSillyTavernZipImport(file) {
-    const refs = getImporterRefs();
-
-    if (!(file instanceof File) || getImporterState().busy || !refs) {
-        return;
-    }
-
-    const response = await openAlert({
-        heading: 'Import this SillyTavern backup ZIP into the current SillyBunny account?',
-        body: `${file.name}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
-        responses: [
-            { id: 'cancel', label: t`Cancel` },
-            { id: 'import', label: 'Import', appearance: 'destructive' },
-        ],
-    });
-    if (response !== 'import') {
-        if (refs.zipFileInput instanceof HTMLInputElement) {
-            refs.zipFileInput.value = '';
-        }
-
-        return;
-    }
-
-    const formData = new FormData();
-    formData.append('avatar', file, file.name);
-
-    setSillyTavernImportBusy(true);
-    renderSillyTavernExtensionSyncReport(null);
-    setServerAdminMessage(refs.note, 'Importing backup ZIP… This may take a moment for larger libraries.');
-
-    try {
-        const result = await requestUserPrivateAction('/api/users/import-sillytavern/zip', {
-            body: formData,
-            useFormData: true,
-        });
-
-        setServerAdminMessage(refs.note, result?.message || 'Backup ZIP imported. Reloading…', 'good');
-        toastr.success(result?.message || 'Backup ZIP imported. Reloading…', 'Import SillyTavern');
-        await wait(700);
-        location.reload();
-    } catch (error) {
-        console.error('Failed to import SillyTavern backup ZIP.', error);
-        setServerAdminMessage(refs.note, error.message || 'Failed to import that backup ZIP.', 'danger');
-        toastr.error(error.message || 'Failed to import that backup ZIP', 'Import SillyTavern');
-    } finally {
-        if (refs.zipFileInput instanceof HTMLInputElement) {
-            refs.zipFileInput.value = '';
-        }
-
-        setSillyTavernImportBusy(false);
-    }
 }
 
 async function injectSillyTavernImportCard(host, dataSecurityModule) {
