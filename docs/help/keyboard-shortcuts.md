@@ -1,8 +1,8 @@
 ---
-description: Every keyboard shortcut for navigation, chat, editors, lists and text formatting
+description: Every keyboard shortcut for navigation, chat, editors, lists, and text formatting
 ---
 
-To see this list in the program, press <kbd>Ctrl</kbd>+<kbd>?</kbd> or open **Home ▸ Main Menu ▸ Keyboard Shortcuts**. On an Apple computer, use <kbd>⌘</kbd> as an alternative to <kbd>Ctrl</kbd>, except for the formatting keys.
+To see this list inside SillyBunny, press <kbd>Ctrl</kbd>+<kbd>?</kbd> or open **Home ▸ Main Menu ▸ Keyboard Shortcuts**. On an Apple computer, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>, except for the formatting keys.
 
 ## General
 
@@ -16,7 +16,7 @@ To see this list in the program, press <kbd>Ctrl</kbd>+<kbd>?</kbd> or open **Ho
 | Search | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Switch Mode | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
 
-These keys do not work while you type in a text field. <kbd>Ctrl</kbd>+<kbd>M</kbd> is the exception.
+These keys will not work while you type in a text field. <kbd>Ctrl</kbd>+<kbd>M</kbd> is the only exception.
 
 ## Chat
 
@@ -41,7 +41,7 @@ These keys do not work while you type in a text field. <kbd>Ctrl</kbd>+<kbd>M</k
 | Move a row up or down | <kbd>Alt</kbd>+<kbd>↑</kbd>, <kbd>Alt</kbd>+<kbd>↓</kbd> |
 | Move a row to the start or the end | <kbd>Alt</kbd>+<kbd>Home</kbd>, <kbd>Alt</kbd>+<kbd>End</kbd> |
 
-You can move a row only in a list that you can reorder. You cannot move a row during a search.
+You can only move a row in a list that you can reorder. You cannot move a row during a search.
 
 ## Formatting
 
@@ -53,4 +53,4 @@ You can move a row only in a list that you can reorder. You cannot move a row du
 | Inline Code | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
 | Strikethrough | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>~</kbd> |
 
-The formatting keys work in a message box when **Markdown Hotkeys** is on. Find it in **Customize ▸ Interface ▸ Typing**.
+The formatting keys will work in a message box once you turn on **Markdown Hotkeys**. You can find it in **Customize ▸ Interface ▸ Typing**.

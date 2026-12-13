@@ -1,14 +1,14 @@
 ---
-description: Change the fields, greetings and tags of a character card, then save
+description: Change the fields, greetings, and tags of a character card
 ---
 
-The character editor changes every field of a card. Your changes apply to the next message that you send.
+The *character editor* lets you change every field of a Character Card. Your changes will apply from the next message that you send.
 
 ## Steps
 
 1. Open **Characters**.
-2. On the row of the character, select **Edit**. The **Editor** tab opens.
-3. Change the fields that you want. The table below shows the sections.
+2. On the row of your character, select **Edit**. The **Editor** tab will open.
+3. Change any fields that you would like. The table below shows where each field is.
 4. Select **Save**.
 
 | Section | What it holds |
@@ -18,11 +18,11 @@ The character editor changes every field of a card. Your changes apply to the ne
 | **Advanced Fields** | Main Prompt, Post-History Instructions, Character's Note, Talkativeness, Examples of dialogue |
 | **Greetings** | First message, Alternate Greetings, Group-Only Greetings |
 | **Metadata** | Creator's Notes, Created by, Character Version, Tags to Embed |
-| **Related** | The lorebooks, groups and personas that the character has |
+| **Related** | The lorebooks, groups, and personas that belong to the character |
 
-> **Note:** The number after **Tokens:** shows how much of the prompt a field uses. Talkativeness applies only in a group chat.
+> **Note:** The number after **Tokens:** shows how much of your prompt a field uses. Talkativeness only applies in a group chat.
 
 ## Troubleshooting
 
-- If you leave the editor with changes that are not saved, SillyBunny asks you first. Select **Save** to keep them.
-- **Backend ▸ Editor** is a different tab. It edits prompts, not characters.
+- If you leave the editor with unsaved changes, SillyBunny will ask you first. Select **Save** to keep them.
+- **Backend ▸ Editor** is a different tab. It edits your prompts, not your characters.

@@ -1,12 +1,12 @@
 ---
-description: Bring your characters, chats, themes and settings from SillyTavern into SillyBunny
+description: Bring your characters, chats, themes, and settings over from SillyTavern
 ---
 
-SillyBunny reads the data of SillyTavern. You can import a full SillyTavern setup from its folder or from a backup ZIP.
+SillyBunny can read the data of SillyTavern. You can import a whole SillyTavern setup from its folder, or from a backup ZIP.
 
 ## Before You Start
 
-Back up your SillyBunny data. A full import replaces the files that have the same name.
+Back up your SillyBunny data first. A full import will replace any files that have the same name.
 
 ## Steps
 
@@ -19,14 +19,14 @@ To import from a folder on the same computer:
 To import from a backup:
 
 1. In SillyTavern, download a backup of your data.
-2. In SillyBunny, select **Import Backup ZIP** and choose the file.
+2. In SillyBunny, select **Import Backup ZIP**, then choose the file.
 
-SillyBunny loads the page again when the import is complete.
+SillyBunny will reload the page once the import is complete.
 
-To bring your third-party extensions too, select **Sync Extensions**.
+To bring your third-party extensions along too, select **Sync Extensions**.
 
 ## Troubleshooting
 
-- If you see **Multiple SillyTavern user folders were found.**, type the path of one user folder.
+- If you see **Multiple SillyTavern user folders were found.**, type the path of one user folder instead.
 - If you use accounts, only an admin can import from a folder. Every account can import a backup ZIP.
-- SillyTavern has no conversations. Your imported chats show in Roleplay.
+- SillyTavern has no conversations. Your imported chats will show in Roleplay.

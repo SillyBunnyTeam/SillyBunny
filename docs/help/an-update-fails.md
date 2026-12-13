@@ -1,8 +1,8 @@
 ---
-description: Update & Restart shows an error and does not update SillyBunny
+description: Update & Restart shows an error and does not update. How do I update?
 ---
 
-**Update & Restart** updates only when it is safe. When it stops, **App Status** shows the cause.
+**Update & Restart** will only update when it is safe to do so. When it stops, **App Status** shows you the cause.
 
 ## Possible Causes
 
@@ -15,12 +15,12 @@ description: Update & Restart shows an error and does not update SillyBunny
 
 ## Troubleshooting Steps
 
-1. Open **Customize ▸ Data & Security**, and read the message under **App Status**.
+1. Open **Customize ▸ Data & Security**, then read the message under **App Status**.
 2. For local changes, turn on **Auto-Stash Local Changes Before Pulling**, then select **Update & Restart** again.
 3. If Git is missing, install Git on the server, then start SillyBunny again.
-4. If the folder is not a Git checkout, back up your data. Then install SillyBunny again with the installer.
+4. If the folder is not a Git checkout, back up your data first. Then install SillyBunny again with the installer.
 5. If the branch diverged, repair it with Git outside SillyBunny.
 
-Only an admin can update. If you are not an admin, log in as one.
+Only an admin can update. If you are not an admin, log in as one first.
 
 For more, read the [SillyTavern updating page](https://docs.sillytavern.app/installation/updating/).

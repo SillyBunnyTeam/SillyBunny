@@ -1,8 +1,8 @@
 ---
-description: Select one or more messages and delete them in Roleplay or in Conversation
+description: Select one or more messages and delete them
 ---
 
-You can delete one message or many messages at one time. You cannot undo this.
+You can delete a single message, or many messages at once. You cannot undo this, so be cautious!
 
 ## Steps
 
@@ -15,12 +15,12 @@ In Conversation:
 In Roleplay:
 
 1. Open **Chat Actions**, then select **Delete messages**.
-2. Select the messages. Hold <kbd>Shift</kbd> and select a second message to select all messages between the two.
+2. Select your messages. Hold <kbd>Shift</kbd> and select a second message to select everything between the two.
 3. Select **Delete**, then confirm.
 
-Press <kbd>Esc</kbd> to stop without a deletion.
+Press <kbd>Esc</kbd> to stop without deleting anything.
 
 ## Troubleshooting
 
 - On a phone, touch and hold a message to open its menu.
-- To delete a full chat or a conversation, see the related topics below.
+- To delete a whole chat or a conversation, see the related topics below.

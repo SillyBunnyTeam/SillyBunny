@@ -1,17 +1,17 @@
-<p>Prompt caching lets a provider reuse the start of your prompt. This reduces the cost of long chats. Only an admin sees the setting, and it applies only to <strong>Chat Completions</strong>.</p>
+<p><em>Prompt caching</em> lets a provider reuse the start of your prompt, which lowers the cost of long chats. Only an admin can see the setting, and it only applies to <strong>Chat Completions</strong>.</p>
 <h4>Before You Start</h4>
-<p>Make sure that the start of your prompt does not change between messages. A random macro or a lorebook entry before the chat history changes it. Then the cache does not help, and you pay more.</p>
+<p>Make sure that the start of your prompt stays the same between messages. A random macro or a lorebook entry before the chat history will change it. The cache then does not help, and you will pay more instead of less.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Presets</strong>.</li>
 <li>Under <strong>Prompt Caching</strong>, turn on <strong>Enable Prompt Caching</strong>.</li>
-<li>If you want a longer cache time, turn on <strong>Extended Cache TTL</strong>. The cache then stays for one hour, not five minutes.</li>
+<li>If you would like a longer cache time, turn on <strong>Extended Cache TTL</strong>. The cache will then stay for one hour instead of five minutes.</li>
 </ol>
-<p>SillyBunny saves the change immediately. It applies to your next message.</p>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A provider charges more to write a cache than to read a prompt. Caching saves money only when you send many messages before the cache expires.</p></div>
+<p>SillyBunny saves the change immediately. It will apply from your next message.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A provider charges more to write a cache than to read a prompt. Caching only saves you money when you send many messages before the cache expires.</p></div>
 <h4>Troubleshooting</h4>
 <ul>
-<li>Caching works with Claude models direct, through OpenRouter, NanoGPT and Electron Hub. It also works with Gemini models through OpenRouter.</li>
-<li>OpenAI models cache prompts by themselves. They do not need this setting.</li>
+<li>Caching works with Claude models directly, and through OpenRouter, NanoGPT, and Electron Hub. It also works with Gemini models through OpenRouter.</li>
+<li>OpenAI models cache prompts on their own. They do not require this setting.</li>
 <li>If a row is dimmed, an environment variable of the server sets its value.</li>
 </ul>

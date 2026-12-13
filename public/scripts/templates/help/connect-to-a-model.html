@@ -1,23 +1,23 @@
-<p>SillyBunny does not contain a model. Connect it to a model service before you chat. If you do not know which service to use, start with OpenRouter.</p>
+<p>SillyBunny does not come with a model of its own. Before you can chat, you will need to connect it to a <em>model service</em>: an online provider, or a server on your own computer. If you are not sure which service to pick, we recommend OpenRouter to get you started.</p>
 <h4>Before You Start</h4>
 <ul>
-<li>For a hosted service, get an API key from the service. Most hosted services charge for each request.</li>
-<li>For a model on your own computer, start its server first. A local server usually needs no key.</li>
+<li>For an online service, get an API key from the service first. Most online services will charge you for each request.</li>
+<li>For a model on your own computer, start its server first. A local server usually does not require a key.</li>
 </ul>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Connections</strong>, or press <kbd>Ctrl</kbd>+<kbd>U</kbd>.</li>
 <li>Select a <strong>Backend Type</strong>. If you are not sure, keep <strong>Chat Completions</strong>.</li>
-<li>Select <strong>Source</strong>, then select your service.</li>
-<li>Under <strong>Connection</strong>, paste your API key. For a local server, type its URL.</li>
-<li>Select <strong>Connect</strong>. The status line shows <strong>Valid</strong> when the connection works.</li>
-<li>Under <strong>Model</strong>, select the model that you want. If the list is empty, type the ID of the model.</li>
+<li>Select <strong>Source</strong>, then select your service from the list.</li>
+<li>Under <strong>Connection</strong>, paste your API key. For a local server, type its URL instead.</li>
+<li>Select <strong>Connect</strong>. The status line will show <strong>Valid</strong> once the connection works.</li>
+<li>Under <strong>Model</strong>, select the model that you want to chat with. If the list is empty, type the ID of the model.</li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> With OpenRouter, you can select <strong>Authorize</strong> and skip the key. SillyBunny then gets a key from your OpenRouter account.</p></div>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> SillyBunny hides your key after you select <strong>Connect</strong>. <strong>Test Message</strong> sends a real request, and a hosted service can charge you for it.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> With OpenRouter, you can select <strong>Authorize</strong> and skip the key entirely. SillyBunny will then get a key from your OpenRouter account.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> SillyBunny hides your key after you select <strong>Connect</strong>. <strong>Test Message</strong> sends a real request, so an online service can charge you for it.</p></div>
 <h4>Troubleshooting</h4>
 <ul>
 <li>If <strong>Missing key</strong> shows, paste your key again, then select <strong>Connect</strong>.</li>
-<li>If the status line does not show <strong>Valid</strong>, make sure that the key and the URL are correct.</li>
-<li>If the message box shows <strong>Not connected to API!</strong>, select <strong>Show Me</strong>. SillyBunny opens <strong>Connections</strong>, and your message stays in the box.</li>
+<li>If the status line does not show <strong>Valid</strong>, check that your key and your URL are both correct.</li>
+<li>If the message box shows <strong>Not connected to API!</strong>, select <strong>Show Me</strong>. SillyBunny will open <strong>Connections</strong> for you, and your message will stay in the box.</li>
 </ul>

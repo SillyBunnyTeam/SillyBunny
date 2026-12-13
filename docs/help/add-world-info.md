@@ -1,17 +1,17 @@
 ---
-description: Create a lorebook and add an entry that the model gets when a keyword shows in the chat
+description: Create a lorebook and add an entry that your model gets when a keyword comes up
 ---
 
-World Info holds facts about your world in books that are called lorebooks. SillyBunny sends an entry to the model when one of its keywords shows in the chat.
+*World Info* holds facts about your world in books called *lorebooks*. SillyBunny will send an entry to your model whenever one of its keywords comes up in the chat.
 
 ## Steps
 
 1. Open **Characters ▸ World Info**.
-2. Select **Worlds/Lorebooks**, then select **New**. Type a name for the book.
+2. Select **Worlds/Lorebooks**, then select **New**. Type a name for your book.
 3. Select **New Entry**.
 4. Type a name in **Entry Title/Memo**.
 5. Type one or more words in **Primary Keywords**.
-6. Type the fact in the content box. SillyBunny sends this text to the model as you wrote it.
+6. Type the fact in the content box. SillyBunny will send this text to your model exactly as you wrote it.
 
 To send an entry with every message, set its status to **Constant**.
 

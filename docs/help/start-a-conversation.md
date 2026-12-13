@@ -1,22 +1,22 @@
 ---
-description: Start a messenger-style conversation with one character in Conversation mode
+description: Start a messenger-style conversation with one character
 ---
 
-A conversation is a messenger-style chat with a character. You get one conversation with each character for each persona.
+A *conversation* is a messenger-style chat with a character. You get one conversation with each character, for each of your personas.
 
 ## Before You Start
 
-Add a character. A conversation needs one.
+Add a character first. A conversation requires one.
 
 ## Steps
 
 1. Select **Mode** in the top bar, then select **Conversation**.
 2. In the header of the conversation list, select **New**.
 3. Select **New Conversation**.
-4. Select a character. Type in the search field to find one faster.
+4. Select a character. You can type in the search field to find one faster.
 5. Type your message, then press <kbd>Enter</kbd>.
 
 ## Troubleshooting
 
-- If you select a character that already has a conversation, SillyBunny opens that conversation.
-- **Chat History** does not show conversations. They stay in the conversation list.
+- If you select a character that already has a conversation, SillyBunny will open that conversation.
+- **Chat History** does not show your conversations. They stay in the conversation list.

@@ -1,8 +1,8 @@
 ---
-description: Search, mute, mark as read, add to favourites and reorder your conversations
+description: Search, mute, favourite, reorder, and mark your conversations as read
 ---
 
-The conversation list shows every conversation of your persona, with the newest first. Each persona has its own list.
+The *conversation list* shows every conversation of your persona, with the newest first. Each of your personas has a list of its own.
 
 ## Steps
 
@@ -15,12 +15,12 @@ The conversation list shows every conversation of your persona, with the newest 
     - **Details**
     - **Delete**
 
-To find a conversation, type its name in the search field. To move a conversation to a different section, drag it.
+To find a conversation, type its name in the search field. To move a conversation to a different section, drag it there.
 
 To mark every conversation as read, open **Main Menu**, then select **Mark All as Read**.
 
 ## Troubleshooting
 
 - You cannot drag a conversation during a search. Clear the search field first.
-- A muted conversation still shows its unread count.
+- A muted conversation will still show its unread count.
 - To see the conversations of a different persona, select the persona button, then select **Switch Persona…**.

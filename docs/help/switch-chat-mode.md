@@ -1,8 +1,8 @@
 ---
-description: Change between Roleplay and Conversation from the top bar or with a key
+description: Switch between Roleplay and Conversation from the top bar or with a key
 ---
 
-You can change between Roleplay and Conversation at any time. SillyBunny keeps the chats of both modes.
+You can switch between Roleplay and Conversation at any time. SillyBunny will keep the chats of both modes safe.
 
 ## Steps
 
@@ -13,5 +13,5 @@ To switch faster, press <kbd>Ctrl</kbd>+<kbd>M</kbd>. On an Apple computer, pres
 
 ## Troubleshooting
 
-- On Home, no mode is active. **Mode** shows the mode that you used last.
-- If you select **Roleplay** and have no Roleplay chat, SillyBunny opens **Characters**. Select a character to start.
+- On Home, no mode is active. **Mode** will show the mode that you used last.
+- If you select **Roleplay** and you have no Roleplay chat yet, SillyBunny will open **Characters**. Select a character to get started.

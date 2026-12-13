@@ -1,12 +1,12 @@
 ---
-description: The data folder, the folder of each user, the settings file and where your API keys are
+description: Find the data folder, the folder of each user, the settings file, and your API keys
 ---
 
-SillyBunny keeps all your data in one folder on the computer that runs the server. Your browser keeps no data.
+SillyBunny keeps all of your data in one folder, on the computer that runs the server. Your browser keeps no data.
 
 ## How It Works
 
-The data folder is `data`, inside the SillyBunny folder. Each user has a folder inside it. If you do not use accounts, your folder is `default-user`.
+The *data folder* is `data`, inside the SillyBunny folder. Each user has a folder inside it. If you do not use accounts, your folder is `default-user`.
 
 | In your folder | What it holds |
 |---|---|
@@ -26,4 +26,4 @@ With Docker, the data folder is `docker/data`, and `config.yaml` is in `docker/c
 
 ## Where to Find It
 
-To edit `config.yaml` in the program, open **Customize ▸ Data & Security**, then select **config.yaml Editor**. Only an admin sees it. Most changes apply after a restart.
+To edit `config.yaml` inside the program, open **Customize ▸ Data & Security**, then select **config.yaml Editor**. Only an admin can see it. Most changes will apply after a restart.

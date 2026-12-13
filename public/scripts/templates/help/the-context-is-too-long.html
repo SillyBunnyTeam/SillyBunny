@@ -1,14 +1,14 @@
-<p>Each model can read a limited number of tokens. This limit is its context. When your prompt is larger, SillyBunny or the service shows an error.</p>
+<p>Each model can only read a limited number of tokens. This limit is its <em>context</em>. When your prompt is larger than that, SillyBunny or your service will show an error.</p>
 <h4>Possible Causes</h4>
 <ul>
-<li><strong>Mandatory prompts exceed the context size.</strong> Your preset, character and persona are too large for the context size that you set.</li>
+<li><strong>Mandatory prompts exceed the context size.</strong> Your preset, character, and persona are too large for the context size that you set.</li>
 <li><strong>Pre-generation intercepts exceed the context size.</strong> Your agents add too much text.</li>
-<li>The service refuses the request, because the context size that you set is larger than the model permits.</li>
+<li>The service refuses the request, because the context size that you set is larger than your model allows.</li>
 </ul>
 <h4>Troubleshooting Steps</h4>
 <ol>
 <li>Open <strong>Backend ▸ Presets</strong>.</li>
 <li>Under <strong>Generation Settings</strong>, set <strong>Context Size (tokens)</strong> to the context of your model. With <strong>Text Completions</strong>, the name is <strong>Context (tokens)</strong>.</li>
-<li>If the error stays, make the prompt smaller:<ul><li>Turn off prompts that you do not need in <strong>Backend ▸ Editor</strong>.</li><li>Turn off agents in <strong>Backend ▸ Agents</strong>.</li><li>Make the character card shorter.</li><li>Decrease <strong>Context %</strong> in the <strong>Global Settings</strong> of World Info.</li></ul></li>
+<li>If the error stays, make your prompt smaller:<ul><li>Turn off prompts that you do not need in <strong>Backend ▸ Editor</strong>.</li><li>Turn off agents in <strong>Backend ▸ Agents</strong>.</li><li>Make your character card shorter.</li><li>Lower <strong>Context %</strong> in the <strong>Global Settings</strong> of World Info.</li></ul></li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> When a chat is long, SillyBunny drops the oldest messages first. It does not make a summary of them unless an extension does this.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> When a chat gets long, SillyBunny drops the oldest messages first. It will not summarise them unless an extension does this for you.</p></div>

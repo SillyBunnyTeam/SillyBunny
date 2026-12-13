@@ -1,8 +1,8 @@
 ---
-description: Start a conversation with two or more characters in Conversation mode
+description: Start a conversation with two or more characters
 ---
 
-A conversation group puts two or more characters in one conversation. The members answer one after another.
+A *conversation group* puts two or more characters into one conversation. The members will answer one after another.
 
 ## Steps
 
@@ -11,12 +11,12 @@ A conversation group puts two or more characters in one conversation. The member
 3. Select two or more characters.
 4. Select **Create Group**.
 
-To give the group a name and a picture, open **Details ▸ General**, then select **Edit Details**. To add a character later, select **Add Member** in **Details**.
+To give your group a name and a picture, open **Details ▸ General**, then select **Edit Details**. To add a character later, select **Add Member** in **Details**.
 
 > **Note:** Type `@` and a name to make that member answer first.
 
 ## Troubleshooting
 
-- **Create Group** stays off until you select two characters.
-- Members talk to each other only when **Messaging First** is on for the group.
-- This group is different from a Roleplay group in **Characters ▸ Groups**.
+- **Create Group** stays off until you select at least two characters.
+- Members will only talk to each other while **Messaging First** is on for the group.
+- This group is separate from a Roleplay group in **Characters ▸ Groups**.

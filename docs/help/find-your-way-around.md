@@ -1,8 +1,8 @@
 ---
-description: The top bar, Home, Backend, Customize and Characters, and what each one holds
+description: Learn what the top bar, Home, Backend, Customize, and Characters each hold
 ---
 
-The top bar is always in view. It opens every area of SillyBunny.
+The *top bar* is always in view. You can reach every area of SillyBunny from it.
 
 ## How It Works
 
@@ -10,19 +10,19 @@ The top bar is always in view. It opens every area of SillyBunny.
 |---|---|---|
 | **Backend** | <kbd>Ctrl</kbd>+<kbd>U</kbd> | Connections, Sampling, Presets, Editor, Formatting, Agents |
 | **Customize** | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Appearance, Extensions, Interface, Messages, Data & Security, Logs |
-| **Search** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | A search of every setting, character, group, persona and World Info book |
+| **Search** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | A search of every setting, character, group, persona, and World Info book |
 | **Mode** | <kbd>Ctrl</kbd>+<kbd>M</kbd> | Roleplay and Conversation |
 | **Home** | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Assistants, Recent Chats, Getting Started, Help, Bundled Extras |
 | **Characters** | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Characters, Groups, Editor, World Info, Persona, Import |
 
-On an Apple computer, use <kbd>⌘</kbd> as an alternative to <kbd>Ctrl</kbd>.
+On an Apple computer, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
 
-**Backend** and **Characters** each have a tab with the name Editor. The tab in **Backend** edits prompts. The tab in **Characters** edits a character.
+**Backend** and **Characters** each have a tab named Editor. The tab in **Backend** edits your prompts. The tab in **Characters** edits a character.
 
-The title in the centre of the top bar takes you back to your chat. **Home** closes the chat and shows the Home page.
+The title in the centre of the top bar will take you back to your chat. **Home** closes your chat and shows the Home page.
 
 ## Where to Find It
 
-On Home, **Main Menu** holds **Preferences**, **Keyboard Shortcuts**, **Help** and **About SillyBunny**.
+On Home, **Main Menu** holds **Preferences**, **Keyboard Shortcuts**, **Help**, and **About SillyBunny**.
 
-In a narrow window, the top bar shows icons without labels. Quick Access buttons that do not fit move into a menu.
+In a narrow window, the top bar will show icons without labels. Any Quick Access buttons that do not fit will move into a menu.
