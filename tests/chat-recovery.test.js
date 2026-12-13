@@ -537,15 +537,21 @@ describe('rekeyChatRecoveryState', () => {
         const source = characterTarget('character-one', 'old.jsonl');
         const destination = characterTarget('character-one', 'new.jsonl');
         const sourceData = chatData('source');
+        const sourceQuarantineData = Buffer.from('corrupt-source-quarantine', 'utf8');
         const destinationData = chatData('destination');
         writeLatestChatSnapshot(source, sourceData);
+        const sourcePaths = getChatRecoveryPaths(source);
+        fs.writeFileSync(sourcePaths.quarantinePaths[0], sourceQuarantineData);
         writeLatestChatSnapshot(destination, destinationData);
         markChatDeleted(destination);
 
-        const sourceLatestPath = getChatRecoveryPaths(source).latestPath;
         const realUnlinkSync = fs.unlinkSync.bind(fs);
+        let sourceLatestUnlinked = false;
         const unlinkSpy = jest.spyOn(fs, 'unlinkSync').mockImplementation((targetPath) => {
-            if (targetPath === sourceLatestPath) {
+            if (targetPath === sourcePaths.latestPath) {
+                sourceLatestUnlinked = true;
+            }
+            if (targetPath === sourcePaths.quarantinePaths[0]) {
                 throw new Error('simulated unlink failure');
             }
             return realUnlinkSync(targetPath);
@@ -557,10 +563,14 @@ describe('rekeyChatRecoveryState', () => {
             unlinkSpy.mockRestore();
         }
 
+        expect(sourceLatestUnlinked).toBe(true);
         expect(isChatRecoverable(source)).toBe(true);
-        expect(fs.readFileSync(sourceLatestPath)).toEqual(sourceData);
+        expect(fs.readFileSync(sourcePaths.latestPath)).toEqual(sourceData);
+        expect(fs.readFileSync(sourcePaths.quarantinePaths[0])).toEqual(sourceQuarantineData);
+        const destinationPaths = getChatRecoveryPaths(destination);
         expect(isChatRecoverable(destination)).toBe(false);
-        expect(fs.readFileSync(getChatRecoveryPaths(destination).latestPath)).toEqual(destinationData);
-        expect(fs.existsSync(getChatRecoveryPaths(destination).tombstonePath)).toBe(true);
+        expect(fs.readFileSync(destinationPaths.latestPath)).toEqual(destinationData);
+        expect(fs.existsSync(destinationPaths.tombstonePath)).toBe(true);
+        expect(fs.existsSync(destinationPaths.quarantinePaths[0])).toBe(false);
     });
 });

@@ -3352,7 +3352,7 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
     const context = getContext();
     const CMRS = context?.ConnectionManagerRequestService;
     const requestAbortController = new AbortController();
-    const runAllowedRequest = requestFn => runAsInternalPromptTransform(requestFn, requestAbortController.signal);
+    const runInternalRequest = requestFn => runAsInternalPromptTransform(requestFn, requestAbortController.signal);
     // The controller is registered before the first await, so a Stop during the read of the profile reaches this request.
     activeAgentRequestAbortControllers.add(requestAbortController);
 
@@ -3366,13 +3366,13 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
                 throw new Error(`${describePromptTransformTarget(profileId, 'profile')} is set, but Connection Manager is unavailable.`);
             }
 
-            return await runAllowedRequest(
+            return await runInternalRequest(
                 () => requestProfilePromptTransform(CMRS, profileId, promptMessages, maxTokens, modelOverride, requestAbortController.signal),
             );
         }
 
         if (canUseMainChatCompletionHelper(context)) {
-            return await runAllowedRequest(
+            return await runInternalRequest(
                 () => requestMainChatCompletionPromptTransform(context, promptMessages, maxTokens, options, requestAbortController.signal),
             );
         }
@@ -3389,7 +3389,7 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
         }
 
         try {
-            return await runAllowedRequest(async () => ({
+            return await runInternalRequest(async () => ({
                 output: await generateQuietPrompt({
                     quietPrompt,
                     quietName: 'In-Chat Agent',

@@ -1121,11 +1121,12 @@ describe('Dockerfile command inventory alignment', () => {
     test('parseDockerfileApkPackages handles flags before add and ignores Dockerfile and shell comments', () => {
         const sample = [
             'FROM oven/bun:1.4.4-alpine',
-            'RUN echo "keep # quoted" && apk -U --no-cache add \\',
+            'RUN echo "keep # quoted" && apk -U --no-cache -X https://dl-cdn.alpinelinux.org/alpine/edge/main add \\',
             '    # comment inside continuation',
             '    git \\',
             '    tini # nodejs',
             'RUN echo ok # && apk add npm',
+            'RUN echo ok;# apk add shadow',
         ].join('\n');
 
         const packages = parseDockerfileApkPackages(sample);
@@ -1133,6 +1134,7 @@ describe('Dockerfile command inventory alignment', () => {
         expect(packages.has('tini')).toBe(true);
         expect(packages.has('nodejs')).toBe(false);
         expect(packages.has('npm')).toBe(false);
+        expect(packages.has('shadow')).toBe(false);
     });
 
     test('assertDockerfileInstallsRequiredPackages names each missing package and passes the repository Dockerfile', () => {
@@ -1157,6 +1159,24 @@ describe('Dockerfile command inventory alignment', () => {
         } finally {
             process.exitCode = previousExitCode;
             errorSpy.mockRestore();
+        }
+    });
+
+    test('main runs the smoke check with forwarded options when the Dockerfile satisfies required packages', async () => {
+        const runSmoke = jest.fn(async () => {});
+        const previousExitCode = process.exitCode;
+        try {
+            await main(['sillybunny:test', '--container-port', '4555', '--timeout-ms', '9000'], {
+                readDockerfile: () => fs.readFileSync(dockerfilePath, 'utf8'),
+                runSmoke,
+            });
+            expect(runSmoke).toHaveBeenCalledWith('sillybunny:test', expect.objectContaining({
+                containerPort: 4555,
+                startupTimeoutMs: 9000,
+            }));
+            expect(process.exitCode).toBe(EXIT.ok);
+        } finally {
+            process.exitCode = previousExitCode;
         }
     });
 

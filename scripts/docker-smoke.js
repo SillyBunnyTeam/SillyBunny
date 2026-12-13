@@ -255,7 +255,7 @@ function stripShellComment(line) {
         }
         if (ch === '\'' || ch === '"') {
             quote = ch;
-        } else if (ch === '#' && (index === 0 || /\s/.test(line[index - 1]))) {
+        } else if (ch === '#' && (index === 0 || /[\s;|&()]/.test(line[index - 1]))) {
             return line.slice(0, index);
         }
     }
@@ -286,7 +286,7 @@ export function parseDockerfileApkPackages(dockerfileContent) {
         const commandLine = stripShellComment(trimmed.replace(/^RUN\s+/i, ''));
         const segments = commandLine.split(/&&|\|\||;/);
         for (const segment of segments) {
-            const match = /\bapk\b(?:\s+--?[a-zA-Z0-9-]+(?:=\S+)?)*\s+add\b(.*)$/.exec(segment);
+            const match = /\bapk\b(?:\s+(?:(?:-[pX]|--(?:root|repository|repositories-file|keys-dir|cache-dir|arch|wait|timeout|cache-max-age))\s+\S+|--?[a-zA-Z0-9-]+(?:=\S+)?))*\s+add\b(.*)$/.exec(segment);
             if (!match) {
                 continue;
             }
@@ -326,7 +326,7 @@ export function findMissingDockerfilePackages(dockerfileContent, commands = REQU
 }
 
 /**
- * Fails before Docker runs when the final stage of the Dockerfile omits an explicit apk package
+ * Throws when the final stage of the Dockerfile omits an explicit apk package
  * for a required command, even if the base image happens to ship it.
  * @param {string} dockerfileContent
  * @param {typeof REQUIRED_IMAGE_COMMANDS} [commands]

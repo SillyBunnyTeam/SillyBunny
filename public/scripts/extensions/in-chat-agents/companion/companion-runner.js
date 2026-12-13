@@ -1899,7 +1899,6 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
     await emitCompanionResultsUpdated(messageIndex, agent.id);
     if (!isTargetCurrent()) {
         restoreCompanionResult(message, agent.id, previousResult);
-        if (isTargetCurrent()) await emitCompanionResultsUpdated(messageIndex, agent.id);
         return previousResult;
     }
     const { changed, result } = await runSingleCompanionAgent(agent, messageIndex, 'normal', cancelRevision, {
