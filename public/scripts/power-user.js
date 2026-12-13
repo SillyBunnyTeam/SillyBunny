@@ -1443,7 +1443,7 @@ function applyThemeColor(type) {
     applyAccentContrastPalette();
 }
 
-// SillyBunny: upstream has no palette presets or custom accent pickers, so this helper resyncs every colour picker outside initial load.
+// SillyBunny: upstream sets colour pickers inline on load and has no palette presets or custom accent pickers, so initial load and preset switches share this helper.
 function syncThemeColorPickersFromState() {
     for (const { key, selector } of THEME_COLOR_PROPERTIES) {
         $(selector).attr('color', power_user[key]);
@@ -5290,7 +5290,7 @@ jQuery(async () => {
         toastr.info(t`Theme reset to default Libadwaita Dark`, 'SillyBunny palette'); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
     });
 
-    // Accent color presets
+    // SillyBunny: upstream has no accent presets.
     $(document).on('click', '.sb-accent-preset', function () {
         const accent = $(this).data('accent');
         const [quoteColor, underlineColor] = Object.hasOwn(ACCENT_PRESET_COLORS, accent) ? ACCENT_PRESET_COLORS[accent] : [];

@@ -339,7 +339,7 @@ const getAccentProfileKey = profile => profile.name.toLocaleLowerCase();
  * @param {{profiles: unknown, seedVersion: unknown}} saved The saved profiles and their seed version.
  * @returns {{profiles: object[], seedVersion: number, changed: boolean}} The profiles and seed version to store;
  * `changed` is true when `profiles` was not an array, an entry was dropped, a seed was added, or `seedVersion` differed
- * from `ACCENT_PROFILE_SEED_VERSION` (in-place field normalisation on kept entries keeps `changed` false).
+ * from `ACCENT_PROFILE_SEED_VERSION` (field normalisation on kept entries keeps `changed` false).
  */
 export function normalizeAccentProfiles({ profiles, seedVersion }) {
     const sourceProfiles = Array.isArray(profiles) ? profiles : [];
