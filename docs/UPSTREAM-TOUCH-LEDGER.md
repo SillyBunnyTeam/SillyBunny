@@ -1163,15 +1163,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#model_openai_favorite_toggle`] |
+| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#claude_model_id`, `#ai21_model_id`, `#makersuite_model_id`, `#vertexai_model_id`, `#perplexity_model_id`, `#cohere_model_id`, `#zai_model_id`, `#linkapi_model_id`, `#model_openai_favorite_toggle`] |
 | Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
 | Divergence reason | Upstream has a datalist model ID field for Custom only, and plain selects for the other APIs. SillyBunny gives each a model ID field that filters the select's options in a datalist, a Favorites group, and a star button with one favorites list per source, and per URL for Custom. |
 | Target seam | `public/scripts/openai-preset-utils.js` (`getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). The field and datalist code is `none yet`: it reads the live selects. |
 | Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs come from markup, and the star buttons from this code and from `index.html`. |
 | Protecting tests | `tests/openai-custom-favorites.test.js` (Custom favorites per URL); `tests/openai-preset-utils.test.js` (favorites store). |
 | Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/openrouter-picker-touch.e2e.js`, `tests/sillybunny-connections-layout.e2e.js`. |
-| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Remove the two `index.html` elements. Saved `model_favorites` stay in the settings file. |
-| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Remove those ten `index.html` elements (`custom_model_id` is upstream). Saved `model_favorites` stay in the settings file. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - native API selects on phones and narrow windows
@@ -1186,7 +1186,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/openrouter-providers.e2e.js` (phone run without Select2); `tests/nanogpt-controls.e2e.js` (phone and desktop). |
 | Validation | 2026-12-12: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`, `tests/nanogpt-controls.e2e.js`. |
 | Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`. `initOpenAIModelSearch()` then tests `isMobile()` alone. |
-| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -2056,7 +2056,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
 | Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/sillybunny-connections-layout.e2e.js`, `tests/sillybunny-backend-settings.e2e.js`. |
 | Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
-| Last reviewed | 2026-12-12, `refactor/remove-inline-model-pickers`. |
+| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions
@@ -2985,7 +2985,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | Upstream has no drawer grouping; it keeps these settings as fixed markup in `index.html`, such as the Character Names Behavior radios. `openai.js` imports the module and holds two one-line wrappers. The first passes `#range_block_openai`, `OPENAI_SETTINGS_GROUPS` and the `sb-openai-settings-drawer` class. The second syncs `#range_block_openai .sb-openai-settings-drawer`. Call sites keep their names. The drawers store no open state. Setting ids and inputs are unchanged. |
 | Protecting tests | `tests/unit/sillybunny-settings-drawers.test.js` (grouping, visibility, no stored state); `tests/openai-settings-drawers.test.js` (no `OpenAIDrawerState:` key); `tests/sillybunny-backend-settings.e2e.js` (System Messages group, old title in search); `tests/sillybunny-settings-consistency.e2e.js` (Prompting group titles). |
 | Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `sillybunny-backend-settings.e2e.js`, `sillybunny-settings-search.e2e.js`. |
-| Rollback path | Remove the import, both wrappers and their calls in `openai.js`, and the drawer builders in `sillybunny-settings-content.js`. The settings return to fixed markup. `sillybunny-tabs/backend-panels.js` then finds no `.sb-openai-settings-drawer`. To drop only the alias, remove `searchAliases` of `sb-openai-names`. |
+| Rollback path | Remove the import, both wrappers and their calls in `openai.js`, plus `OPENAI_SETTINGS_GROUPS`, `groupSettingsIntoDrawers` and `syncGroupedSettingsVisibility` in `sillybunny-settings-content.js` (keep `createSettingsDrawer` for `textgen-settings.js`). The settings return to fixed markup. To drop only the alias, remove `searchAliases` of `sb-openai-names`. |
 | Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
 | Owner | UI overhaul integrator. |
 
@@ -2995,7 +2995,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/textgen-settings.js` [`groupTextGenSettingsIntoDrawers()`, which upstream lacks; its call in `loadTextGenSettings()`; import of `createSettingsDrawer`] |
 | Area | Sampling page, Text Completion: grouping of the sampler settings into drawers. |
-| Divergence reason | Upstream shows the Text Completion samplers and blocks as one flat list. SillyBunny groups them into collapsible drawers, as it does for Chat Completion, and keeps the live nodes, so the long list is easier to scan. |
+| Divergence reason | Upstream shows the Text Completion samplers and blocks as one flat list. SillyBunny groups them into drawers, as it does for Chat Completion, and keeps the live nodes, so the long list is easier to scan. |
 | Target seam | `public/scripts/sillybunny-settings-content.js` (`createSettingsDrawer`). |
 | Adapter shape | Upstream has no drawer grouping; the samplers stay fixed markup in `index.html`. `groupTextGenSettingsIntoDrawers()` runs at the end of `loadTextGenSettings()`. It moves the live nodes into the five `sb-textgen-*` drawers that `createSettingsDrawer()` builds with the class `sb-textgen-settings-drawer`, keeps the toolbar first and stores no drawer state. Node identity, ids and stored keys are unchanged. |
 | Protecting tests | `tests/textgen-settings-drawers.test.js` (drawer order, plain headings, no stored state); `tests/unit/sillybunny-settings-drawers.test.js` (drawer builder). |
