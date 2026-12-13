@@ -22,6 +22,8 @@ async function addSet(page) {
         api.createQuickReply('Popout focus set', 'Second reply', { message: 'two' });
         api.addGlobalSet('Popout focus set');
         api.settings.save();
+        // Each quick reply queues a save of its set. When the save ends, the set draws its buttons again and removes the one that has the focus, so the popout must open after it.
+        await api.getSetByName('Popout focus set').save();
     });
     await expect(page.locator('#qr--bar')).toBeAttached();
 }
