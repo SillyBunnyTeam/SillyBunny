@@ -144,6 +144,7 @@ const TOPIC_TITLES = () => ({
     'update-sillybunny': t`Update SillyBunny`,
     'where-your-data-is-kept': t`Where Your Data Is Kept`,
     'use-accounts': t`Turn On User Accounts`,
+    'use-the-android-app': t`Use the Android App`,
 
     'fix-a-connection-problem': t`A Connection Error Appears`,
     'a-message-does-not-send': t`A Message Does Not Send`,

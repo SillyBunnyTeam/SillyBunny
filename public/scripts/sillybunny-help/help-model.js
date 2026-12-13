@@ -236,6 +236,7 @@ export const HELP_MODEL = [
             topic('update-sillybunny', 'task', ['an-update-fails', 'back-up-and-restore-your-data'], { target: 'data-security' }),
             topic('where-your-data-is-kept', 'concept', ['back-up-and-restore-your-data', 'use-accounts']),
             topic('use-accounts', 'task', ['where-your-data-is-kept', 'import-from-sillytavern'], { target: 'data-security' }),
+            topic('use-the-android-app', 'task', ['back-up-and-restore-your-data', 'use-sillybunny-on-a-phone']),
         ],
     },
     {

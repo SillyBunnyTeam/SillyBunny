@@ -69,6 +69,7 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
     'update-sillybunny': { text: 'Get the newest version of SillyBunny from inside the program', written: true },
     'where-your-data-is-kept': { text: 'The data folder, the folder of each user, the settings file and where your API keys are', written: true },
     'use-accounts': { text: 'Give each person on your server a separate login, with separate data', written: true },
+    'use-the-android-app': { text: 'Install SillyBunny on an Android phone or tablet, update it, and keep your data safe', written: true },
     'fix-a-connection-problem': { text: 'What a red error about a model request means, and how to correct it', written: true },
     'a-message-does-not-send': { text: 'Why the Send button does nothing, and how to send your message', written: true },
     'replies-are-empty-or-cut-off': { text: 'A reply is empty or stops in the middle of a sentence', written: true },

@@ -98,6 +98,7 @@ const TOPICS_BY_SECTION = [
         ['update-sillybunny', 'Update SillyBunny', 'task', 'data-security'],
         ['where-your-data-is-kept', 'Where Your Data Is Kept', 'concept', null],
         ['use-accounts', 'Turn On User Accounts', 'task', 'data-security'],
+        ['use-the-android-app', 'Use the Android App', 'task', null],
     ]],
     ['troubleshooting', 'Troubleshooting', [
         ['fix-a-connection-problem', 'A Connection Error Appears', 'problem', null],
@@ -169,7 +170,7 @@ describe('Help model', () => {
         const shape = getHelpSections().map(entry => [entry.id, entry.title, entry.topics.map(item => [item.id, item.title, item.type, item.target])]);
 
         expect(shape).toEqual(TOPICS_BY_SECTION);
-        expect(allTopics()).toHaveLength(78);
+        expect(allTopics()).toHaveLength(79);
     });
 
     test('gives group headings to the sections of more than seven topics only', () => {

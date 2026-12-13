@@ -4965,7 +4965,9 @@
             "useGroupScoring": null,
             "automationId": "",
             "extensions": {
-                "sb_topic": []
+                "sb_topic": [
+                    "use-the-android-app"
+                ]
             }
         },
         "97": {
