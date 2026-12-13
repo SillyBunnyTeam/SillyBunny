@@ -6,7 +6,7 @@ import { createSelectionMode } from '../selection-mode.js';
 import { createStatusPage } from '../status-page.js';
 
 // The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
 
 /**
  * Resolves when the row sheet applies. A failed load resolves too, so the manager opens unstyled instead of not at all.

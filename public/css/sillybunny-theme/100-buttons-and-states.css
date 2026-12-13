@@ -1,0 +1,299 @@
+@media (pointer: coarse) {
+    :is(.menu_button, .menu_button_icon, .right_menu_button, .drawer-icon.closedIcon) {
+        min-inline-size: var(--sb-mobile-touch-target);
+    }
+
+    :is(.text_pole, select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible))) {
+        min-height: var(--sb-mobile-touch-target);
+        min-inline-size: var(--sb-mobile-touch-target);
+        max-inline-size: 100%;
+    }
+
+    select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)) {
+        height: var(--sb-mobile-touch-target);
+    }
+
+    .checkbox_label {
+        min-height: var(--sb-mobile-touch-target);
+        min-inline-size: var(--sb-mobile-touch-target);
+        gap: 8px;
+    }
+
+    .sb-boolean-radio-option,
+    .sb-boolean-radio-option > span,
+    .sb-segmented-control--compact .sb-boolean-radio-option > span,
+    .floating_prompt_radio_group label {
+        min-height: var(--sb-mobile-touch-target);
+        min-inline-size: var(--sb-mobile-touch-target);
+    }
+}
+
+/* libadwaita button hover: a secondary (raised) button deepens to 15%, a flat button fills 7%; no accent ring or lift. */
+@media (hover: hover) {
+    .menu_button:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover,
+    .menu_button_icon:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
+        transform: none;
+        background: var(--sb-raised-hover-bg);
+        box-shadow: none;
+    }
+
+    .right_menu_button:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover,
+    .drawer-icon.closedIcon:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
+        transform: none;
+        background: var(--sb-flat-hover-bg);
+        box-shadow: none;
+    }
+
+    /* A generated :focus-visible copy of the hover rule would reset the ring. A rule with the same
+       selectors replaces that copy, so the ring stays. */
+    .menu_button:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible,
+    .menu_button_icon:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
+        background: var(--sb-raised-hover-bg);
+        box-shadow: var(--sb-focus-ring-inset);
+    }
+
+    .right_menu_button:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
+        background: var(--sb-flat-hover-bg);
+        box-shadow: var(--sb-focus-ring-inset);
+    }
+}
+
+:root[data-sb-compact-mode='true'] .sb-shell-panel-scroller .menu_button:where(:not(.sb-status-page__action)),
+:root[data-sb-compact-mode='true'] .sb-shell-panel-scroller .menu_button_icon:where(:not(.sb-status-page__action)),
+:root[data-sb-compact-mode='true'] .sb-shell-panel-scroller button.menu_button:where(:not(.sb-status-page__action)),
+:root[data-sb-compact-mode='true'] .sb-shell-panel-scroller button.menu_button_icon:where(:not(.sb-status-page__action)) {
+    padding: 6px 10px;
+    line-height: 1.2;
+}
+
+.menu_button:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.menu_button_icon:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.right_menu_button:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active {
+    transform: scale(0.97);
+    transition: transform var(--sb-transition-fast);
+}
+
+.menu_button:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.menu_button_icon:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active {
+    background: var(--sb-raised-active-bg);
+}
+
+.right_menu_button:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.drawer-icon.closedIcon:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active {
+    background: var(--sb-flat-active-bg);
+}
+
+:is(.menu_button, .menu_button_icon, .right_menu_button):is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not([aria-current='false']):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    position: relative;
+    background: var(--sb-state-active-bg);
+    border-color: var(--sb-state-active-border);
+    color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 82%, var(--SmartThemeBodyColor));
+    /* Flat selected state: the ::after dot below is the non-colour cue, so no bottom stripe or drop shadow. */
+    box-shadow: inset 0 0 0 1px var(--sb-state-active-shadow);
+}
+
+.menu_button_icon:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(.disabled):not(.is-disabled):not([disabled])::after,
+.right_menu_button:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(.disabled):not(.is-disabled):not([disabled])::after,
+.menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(.disabled):not(.is-disabled):not([disabled])::after,
+.menu_button:has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child):is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(.disabled):not(.is-disabled):not([disabled])::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: var(--sb-radius-pill);
+    background: currentColor;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--sb-state-active-bg) 86%, transparent);
+    pointer-events: none;
+}
+
+:is(.menu_button, .menu_button_icon, .right_menu_button):is(.is-busy, [aria-busy='true']) {
+    position: relative;
+    opacity: 0.82;
+    cursor: progress;
+    background: var(--sb-state-busy-bg);
+    border-color: var(--sb-state-busy-border);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-color-warning) 28%, transparent);
+}
+
+:is(.menu_button, .menu_button_icon, .right_menu_button):is(.disabled, .is-disabled, [disabled], [aria-disabled='true']):not(.is-busy):not([aria-busy='true']) {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* A disabled suggested button is the accent at the disabled opacity, 50% and 40% under prefers-contrast: more.
+   A destructive response keeps its own fill. */
+.menu_button:is(.menu_button_primary, .popup-button-ok, .suggested-action, .is-suggested):not(.is-destructive):is(.disabled, .is-disabled, [disabled], [aria-disabled='true']):not(.is-busy):not([aria-busy='true']) {
+    background: var(--color-primary, var(--sb-accent));
+    color: var(--sb-on-solid-accent);
+    opacity: var(--sb-disabled-opacity);
+}
+
+:is(.menu_button, .menu_button_icon, .right_menu_button):is(.is-busy, [aria-busy='true'])::after {
+    content: '';
+    position: absolute;
+    right: 7px;
+    bottom: 5px;
+    left: 7px;
+    block-size: 2px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--sb-color-warning) 82%, var(--SmartThemeBodyColor));
+    pointer-events: none;
+}
+
+/* One inset ring, same geometry as the global :focus-visible rule. */
+:is(.menu_button, .menu_button_icon, .right_menu_button):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* Quick Image Gen draws its own outline on these buttons. The ring above would be a second one. */
+#qig-settings .menu_button:focus-visible {
+    box-shadow: none;
+}
+
+:is(.qig-popup, .qig-native-review) .menu_button:focus-visible {
+    outline: none;
+}
+
+:is(.menu_button, .menu_button_icon, .right_menu_button):is(.disabled, .is-disabled, [disabled]):not(.is-busy):not([aria-busy='true'])::after {
+    display: none;
+}
+
+.menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+.menu_button_icon:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+.right_menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+.menu_button_icon:has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child),
+.menu_button_icon:not(:has(> :is(span, small, b, strong))):has(> input[hidden] + :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):last-child),
+.menu_button:not(.sb-server-action):not(.api_button):not(.openrouter_authorize):not(#bg_selection_mode_button):has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child),
+.menu_button:not(.sb-server-action):not(.api_button):not(.openrouter_authorize):not(#bg_selection_mode_button):not(:has(> :is(span, small, b, strong))):has(> input[hidden] + :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):last-child),
+.right_menu_button:has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child) {
+    /*
+     * SillyBunny: sized by a minimum rather than a fixed square. The :only-child test above sees
+     * element children only, so a button whose label is a bare text node -- the common
+     * third-party shape, e.g. <button class="menu_button"><i class="fa-solid fa-x"></i>Open</button>
+     * -- matched this rule and had its label squashed out of a 38px box. A genuinely icon-only
+     * button still lands exactly on the square, because its content never reaches the minimum.
+     * The hardcoded :not() exclusions on the selectors above are older, per-case patches for the
+     * same over-match. The block axis is a minimum too: a narrow container can wrap such a label
+     * onto a second line, and a fixed height would push it outside the border.
+     */
+    width: auto;
+    inline-size: auto;
+    height: auto;
+    block-size: auto;
+    min-width: var(--sb-control-icon-physical-size);
+    min-inline-size: var(--sb-control-icon-physical-size);
+    min-height: var(--sb-control-icon-physical-size);
+    min-block-size: var(--sb-control-icon-physical-size);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 0 6px !important;
+    margin: 0;
+    border-radius: var(--sb-icon-control-radius);
+    box-sizing: border-box;
+    line-height: 1;
+    text-align: center;
+    overflow: visible;
+}
+
+/*
+ * SillyBunny: the rule above is sized by a minimum so a bare-text label can grow the pill. An
+ * :empty element has no children at all, not even a text node, so it can never carry such a label
+ * -- re-pin the square for those three selectors. aspect-ratio is the load-bearing one:
+ * connection-manager's mobile rule sets the block axis from a width-derived percentage that never
+ * resolves there, and it outweighs anything this sheet can say, so with height: auto and nothing
+ * else holding the box up the button collapses to the height of the glyph's line box.
+ */
+.menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+.menu_button_icon:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+.right_menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty {
+    max-width: var(--sb-control-icon-physical-size);
+    max-inline-size: var(--sb-control-icon-physical-size);
+    max-height: var(--sb-control-icon-physical-size);
+    max-block-size: var(--sb-control-icon-physical-size);
+    aspect-ratio: 1 / 1;
+}
+
+.menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty::before,
+.menu_button_icon:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty::before,
+.right_menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty::before {
+    line-height: 1;
+}
+
+/* `.is-plain` opts a Popup OK response out of the suggested fill and keeps the class, which extensions query. */
+.menu_button.popup-button-ok.is-plain {
+    color: var(--SmartThemeBodyColor);
+    box-shadow: none;
+}
+
+/* Mirrors the base .menu_button enabled-state :not() chain so the accent fill keeps winning on specificity. */
+.menu_button.menu_button_primary:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']),
+.menu_button.popup-button-ok:not(.is-plain):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 88%, white 12%);
+    color: var(--sb-on-accent);
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 30%, transparent);
+    text-shadow: none;
+}
+
+/* Destructive Popup actions keep Destructive Red instead of inheriting suggested-action blue. */
+.menu_button:is(.popup-button-ok, .popup-button-custom).is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    background: var(--sb-color-danger);
+    color: var(--sb-on-solid-accent);
+    border-color: transparent;
+    box-shadow: none;
+}
+
+@media (hover: hover) {
+    .menu_button.menu_button_primary:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover,
+    .menu_button.popup-button-ok:not(.is-plain):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
+        background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 82%, white 18%);
+        border-color: transparent;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 34%, transparent);
+    }
+
+    .menu_button:is(.popup-button-ok, .popup-button-custom).is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
+        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    .menu_button.menu_button_primary:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible,
+    .menu_button.popup-button-ok:not(.is-plain):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
+        background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 82%, white 18%);
+        border-color: transparent;
+        box-shadow: var(--sb-focus-ring-inset);
+    }
+
+    .menu_button:is(.popup-button-ok, .popup-button-custom).is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
+        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
+        border-color: transparent;
+        box-shadow: var(--sb-focus-ring-inset);
+    }
+}
+
+.menu_button.menu_button_primary:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.menu_button.popup-button-ok:not(.is-plain):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active,
+.menu_button.menu_button_primary:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']).active,
+.menu_button.popup-button-ok:not(.is-plain):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']).active {
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 82%, white 18%);
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 34%, transparent);
+}
+
+/* A solid accent or destructive fill takes the ring outside, one pixel off the edge: inset, the ring is the fill's own
+   colour drawn on itself. The :is() argument with two classes and the :not() chain lift this to eight classes, above
+   the inset rules for these buttons, which sit at seven. */
+.menu_button:is(.menu_button_primary, .popup-button-ok, .suggested-action, .is-suggested, .red_button, .redWarningBG, .is-destructive:is(.popup-button-ok, .popup-button-custom, .sb-dialog__response)):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+

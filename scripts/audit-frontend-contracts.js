@@ -17,6 +17,7 @@ const defaultTargets = Object.freeze({
     css: [
         'public/css/sillybunny-theme.css',
         'public/css/sillybunny-tabs.css',
+        'public/css/sillybunny-settings.css',
         'public/css/sillybunny-mobile-shell.css',
     ],
 });

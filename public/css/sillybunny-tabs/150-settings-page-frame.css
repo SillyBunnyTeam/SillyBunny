@@ -1,0 +1,140 @@
+/* ── Settings page ──────────────────────────────────────────────────────── */
+
+#sb-settings-page {
+    position: fixed;
+    inset: var(--sb-topbar-layout-offset) 0 0;
+    z-index: var(--sb-z-overlay);
+    display: flex;
+    align-items: stretch;
+    background: var(--sb-layer-canvas);
+    transform-origin: center 40%;
+    contain: style;
+}
+
+#sb-settings-page.sb-settings-page--opening,
+#sb-settings-page.sb-settings-page--closing {
+    will-change: transform, opacity;
+}
+
+/* Closed state keeps the page in the render tree so reopening reuses the cached layout of
+   the hosted panels instead of laying out every panel again on the first animation frame.
+   No `content-visibility: hidden` on `#sb-settings-page` itself: on this root Chromium kept
+   the closed styles after `hidden` was removed, so the page opened invisible until an
+   unrelated style recalc. Applying it to `#sb-settings-inner` skips closed-subtree style
+   and layout work while leaving the animated root unaffected. */
+#sb-settings-page[hidden] {
+    display: flex;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#sb-settings-page[hidden] > #sb-settings-inner {
+    content-visibility: hidden;
+}
+
+/* Native floating portraits sit above settings. Keep their position and open state while
+   concealing them until the settings page has finished its closing animation. */
+body > #sb-settings-page:not([hidden]) ~ .zoomed_avatar[forchar] {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#sb-settings-inner {
+    display: grid;
+    grid-template-columns: var(--sb-split-sidebar-width) 1fr;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+#sb-settings-sidebar {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    background: var(--sb-layer-canvas);
+    border-right: 1px solid var(--sb-shell-border);
+    flex-shrink: 0;
+}
+
+#sb-settings-sidebar-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    min-height: 60px;
+    height: auto;
+    border-bottom: 1px solid var(--sb-shell-border);
+    gap: 6px;
+    box-sizing: border-box;
+    /* Sidebar rail tone, not the shell header bar: the settings page must read as its own
+       surface rather than continuing the top bar. */
+    background-color: var(--sb-sidebar-bg);
+}
+
+#sb-settings-sidebar-title {
+    flex: 1;
+    padding-inline: 6px;
+    font-size: var(--sb-type-title);
+    font-weight: 700;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--sb-shell-text);
+}
+
+.sb-settings-search-toggle-btn {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    color: var(--sb-shell-text-secondary);
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-settings-search-toggle-btn:hover {
+        background: var(--sb-flat-hover-bg);
+        color: var(--sb-shell-text);
+    }
+}
+
+.sb-settings-search-toggle-btn:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-settings-search-toggle-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-settings-search-toggle-btn[aria-expanded='true'] {
+    color: var(--sb-accent);
+    background: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+}
+
+#sb-settings-search-row {
+    flex-shrink: 0;
+    overflow: hidden;
+    max-height: 0;
+    padding: 0 10px;
+    transition: max-height var(--sb-transition), padding var(--sb-transition);
+}
+
+#sb-settings-search-row.is-expanded {
+    max-height: 72px;
+    padding: 12px 10px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sb-settings-search-row {
+        transition: none;
+    }
+}
+

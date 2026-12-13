@@ -9,7 +9,7 @@ import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
 
 export const SIDE_PANEL_STYLESHEET = {
-    href: 'css/sillybunny-side-panel.css?v=20261122h',
+    href: 'css/sillybunny-side-panel.css?v=fdf8816ea2',
     id: 'deferred-side-panel-css',
 };
 

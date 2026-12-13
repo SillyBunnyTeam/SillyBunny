@@ -11,7 +11,8 @@ const readSource = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'ut
 
 const tabsSource = readSource('public', 'scripts', 'sillybunny-tabs.js');
 const scriptSource = readSource('public', 'script.js');
-const tabsCss = readSource('public', 'css', 'sillybunny-tabs.css');
+// The settings-only rules are in a second sheet, which the settings page loads when it opens.
+const tabsCss = readSource('public', 'css', 'sillybunny-tabs.css') + readSource('public', 'css', 'sillybunny-settings.css');
 const themeCss = readSource('public', 'css', 'sillybunny-theme.css');
 
 const listeners = new Map();

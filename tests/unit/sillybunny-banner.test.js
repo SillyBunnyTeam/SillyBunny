@@ -2,6 +2,7 @@
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 import { createBanner, loadBannerStyles } from '../../public/scripts/sillybunny-editor/banner.js';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
@@ -342,7 +343,7 @@ describe('loadBannerStyles', () => {
             const loadStylesheetAsync = jest.fn().mockResolvedValueOnce(undefined);
             window.SillyBunnyAssets = { loadStylesheetAsync };
             await expect(loadBannerStyles()).resolves.toBeUndefined();
-            expect(loadStylesheetAsync).toHaveBeenCalledWith('css/sillybunny-editor-shell.css?v=20261205a', { id: 'deferred-editor-shell-css' });
+            expect(loadStylesheetAsync).toHaveBeenCalledWith(stylesheetHref('css/sillybunny-editor-shell.css'), { id: 'deferred-editor-shell-css' });
 
             loadStylesheetAsync.mockRejectedValueOnce(new Error('network error'));
             await expect(loadBannerStyles()).resolves.toBeUndefined();

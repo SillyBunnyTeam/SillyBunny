@@ -1,0 +1,126 @@
+/* The composer's own measures: clamps against the bottom bar size, which the density tokens do not cover. The action size keeps the pointer floor. */
+:root[data-sb-compact-mode='true'] {
+    --sb-chat-composer-gap: 6px;
+    --sb-chat-composer-edge-gap: 6px;
+    --sb-message-icon-size: clamp(20px, calc(var(--bottomFormBlockSize, 34px) * 0.68), 26px);
+    --sb-composer-action-size: max(var(--sb-density-floor), clamp(30px, calc(var(--bottomFormBlockSize, 34px) * 0.88), 34px));
+    --sb-composer-send-width: var(--sb-composer-action-size);
+    --sb-composer-action-icon-size: clamp(12px, calc(var(--bottomFormIconSize, 18px) * 0.7), 15px);
+}
+
+/* Coarse forms: the floor is 44px, and the control and the field are exactly that. The row, the icon control and the message hit size reach it through the floor in their formulas. */
+@media (pointer: coarse) {
+    :root {
+        --sb-density-floor: var(--sb-mobile-touch-target);
+        --sb-control-min-height: var(--sb-density-floor);
+        --sb-field-min-height: var(--sb-density-floor);
+    }
+}
+
+@supports (color: rgb(from black r g b / 1)) {
+    :root {
+        --sb-chat-surface-base: rgb(from var(--sb-chat-surface-source) r g b / calc(var(--sb-page-overlay-opacity) * 0.96));
+        --sb-fixed-surface-base: rgb(from var(--sb-chat-surface-source) r g b / 0.98);
+        --sb-composer-surface-base: rgb(from var(--sb-chat-surface-source) r g b / calc(var(--sb-composer-surface-opacity) * 0.96));
+        --sb-layer-view: rgb(from var(--sb-layer-view-source) r g b / 1);
+        --sb-chat-view-bg: rgb(from var(--sb-layer-view-source) r g b / calc(min(1, alpha / 0.9) * var(--sb-page-overlay-opacity)));
+        --sb-layer-bottombar: rgb(from var(--sb-layer-bottombar-source) r g b / 1);
+        --sb-layer-window: rgb(from var(--sb-layer-window-source) r g b / 1);
+        --sb-sidebar-bg: rgb(from var(--sb-sidebar-bg-source) r g b / 1);
+        --sb-page-bg: rgb(from var(--sb-page-bg-source) r g b / 1);
+        --sb-layer-canvas: rgb(from var(--sb-layer-canvas-source) r g b / 1);
+        --sb-layer-headerbar: rgb(from var(--sb-layer-headerbar-source) r g b / 1);
+        --sb-layer-drawer: rgb(from var(--sb-layer-drawer-source) r g b / 1);
+        --sb-layer-popover: rgb(from var(--sb-layer-popover-source) r g b / 1);
+        --sb-layer-dialog: rgb(from var(--sb-layer-dialog-source) r g b / 1);
+        --sb-layer-toast: rgb(from var(--sb-layer-toast-source) r g b / 1);
+        /* libadwaita's card shadow takes fixed strengths, whatever the alpha of the theme's shadow colour. */
+        --sb-shadow-card:
+            0 0 0 1px rgb(from var(--SmartThemeShadowColor) r g b / 3%),
+            0 1px 3px 1px rgb(from var(--SmartThemeShadowColor) r g b / 7%),
+            0 2px 6px 2px rgb(from var(--SmartThemeShadowColor) r g b / 3%);
+    }
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        --sb-spring-dialog: linear(0, 0.096, 0.299, 0.533, 0.737, 0.897, 1, 1.059, 1.081, 1.079, 1.065, 1.046, 1.028, 1.013, 1.003, 0.997, 0.994, 0.993, 0.994, 0.996, 0.997, 0.998, 0.999, 1, 1);
+        --sb-spring-sheet: linear(0, 0.063, 0.207, 0.371, 0.529, 0.669, 0.779, 0.863, 0.924, 0.964, 0.989, 1.005, 1.012, 1.014, 1.014, 1.012, 1.01, 1.008, 1.005, 1.004, 1.002, 1.001, 1.001, 1, 1);
+        --sb-spring-navigation: linear(0, 0.076, 0.227, 0.382, 0.528, 0.648, 0.742, 0.814, 0.867, 0.905, 0.933, 0.953, 0.967, 0.977, 0.984, 0.989, 0.993, 0.995, 0.996, 0.998, 0.998, 0.999, 0.999, 0.999, 1);
+    }
+}
+
+/* The shell always runs as clean-minimal; legacy shell tokens map onto the layer ladder. */
+:root[data-sb-theme='clean-minimal'] {
+    --sb-shell-surface: var(--sb-layer-drawer);
+    --sb-shell-main-bg: var(--sb-layer-canvas);
+    --sb-shell-nav-bg: var(--sb-layer-headerbar);
+    --sb-shell-header-bg: var(--sb-layer-headerbar);
+    --sb-shell-header-glow: transparent;
+    --sb-shell-tab-active-bg: var(--sb-flat-selected-bg);
+    --sb-shell-border: color-mix(in srgb, var(--SmartThemeBorderColor) 70%, transparent);
+    --sb-shell-shadow: var(--sb-shadow-dialog);
+    --sb-topbar-surface-bg: var(--sb-layer-headerbar);
+    --sb-chatbar-surface-bg: var(--sb-layer-headerbar);
+    --sb-card-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 98%, transparent);
+    --sb-button-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    --sb-button-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    --sb-input-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 96%, transparent);
+    --sb-ambient-a: transparent;
+    --sb-ambient-b: transparent;
+}
+
+/* libadwaita light-style standalone status colours; the dark defaults live in style.css. */
+:root[data-sb-surface-tone='light'] {
+    --color-success: #007c3d;
+    --color-danger: #c30000;
+    --color-warning: #905400;
+    /* libadwaita light: white View, header bars, bottom bars and popovers, which the 1px shade line separates; a #ebebed
+       sidebar; the toast layer, which tooltips and the press-and-hold label use, stays dark (#505053). */
+    --sb-layer-canvas-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 93.3%, var(--SmartThemeBodyColor) 6.7%);
+    --sb-layer-headerbar-source: var(--SmartThemeChatTintColor);
+    --sb-layer-bottombar-source: var(--SmartThemeChatTintColor);
+    --sb-page-bg-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 86%, var(--SmartThemeBodyColor) 14%);
+    --sb-layer-drawer-source: var(--SmartThemeBlurTintColor);
+    --sb-layer-popover-source: var(--SmartThemeChatTintColor);
+    --sb-layer-dialog-source: var(--SmartThemeBlurTintColor);
+    --sb-layer-toast-source: color-mix(in srgb, var(--SmartThemeBodyColor) 86%, white 14%);
+    --sb-layer-toast-fg: #ffffff;
+    /* The rail leans a touch further toward the body colour in light mode so it separates from a
+       white View; mirrors the Conversation rail's light value. */
+    --sb-sidebar-bg-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 93%, var(--SmartThemeBodyColor) 7%);
+    --sb-dialog-backdrop-alpha: 0.14;
+    --sb-card-fill: var(--sb-layer-view);
+    --sb-shadow-dialog-highlight: 0 0 #0000;
+    --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    --sb-focus-ring: color-mix(in srgb, var(--sb-accent) 85%, transparent);
+    --sb-toggle-raised-bg: #fff;
+}
+
+/* The stronger strengths of the Layer Ladder. Borders are the body colour at 50%, as the list and editor edges are, so a
+   theme's own border colour, which can lie close to the surface colour, cannot weaken them. */
+@media (prefers-contrast: more) {
+    :root,
+    :root[data-sb-theme='clean-minimal'],
+    :root[data-sb-surface-tone='light'] {
+        --sb-disabled-opacity: 0.4;
+        --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 90%, transparent);
+        --sb-shell-border: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
+        --sb-input-border: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
+        --sb-selection-check-outline: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
+        --sb-selection-check-outline-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent);
+        --sb-toggle-raised-shadow: inset 0 0 0 1px var(--sb-shell-border), 0 1px 3px 1px rgb(0 0 6 / 7%), 0 2px 6px 2px rgb(0 0 6 / 3%);
+        --sb-shadow-dialog-highlight: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent);
+        --sb-popover-ring: var(--SmartThemeBorderColor);
+        --sb-shadow-card:
+            0 0 0 1px var(--SmartThemeBorderColor),
+            0 1px 3px 1px color-mix(in srgb, var(--SmartThemeShadowColor) 20%, transparent),
+            0 2px 6px 2px color-mix(in srgb, var(--SmartThemeShadowColor) 8%, transparent);
+    }
+}
+
+:root[data-sb-surface-tone='light'] #chat .mes .mes_button,
+:root[data-sb-surface-tone='light'] #chat .mes .extraMesButtons > div {
+    filter: none;
+}
+

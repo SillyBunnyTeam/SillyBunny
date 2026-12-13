@@ -1,0 +1,124 @@
+/* ── Model ID picker ──────────────────────────────────────────────────────────────────────── */
+
+/* The model ID picker and inline multi-select picker insert a styled menu as a flow sibling of
+   their search row. These styles sit outside the max-width: 768px block of
+   sillybunny-mobile-shell.css so that the menu is styled at every width. These base rules
+   apply at all widths; the mobile sheet overrides only the dvh-based max-height. */
+.sb-model-id-picker-menu,
+.sb-inline-select-picker-menu {
+    width: 100%;
+    max-height: min(320px, 60vh);
+    max-height: min(320px, 60dvh);
+    margin-top: 8px;
+    padding: 6px;
+    overflow: auto;
+    border: 0;
+    border-radius: var(--sb-radius-overlay);
+    background: var(--sb-layer-popover, var(--sb-layer-drawer));
+    box-shadow: var(--sb-shadow-popover);
+    -webkit-overflow-scrolling: touch;
+}
+
+/* The picker binds on phones and tablets; desktop Select2 hides the native control. */
+.sb-inline-select-picker-control {
+    cursor: pointer;
+}
+
+/* The picker scrolls options; native-select gestures scroll the surrounding panel. */
+.sb-inline-select-picker-control[multiple] {
+    overflow: hidden;
+}
+
+/* Keep the model, provider, and quantization menus on the same libadwaita-style option vocabulary
+   at every width. The menu option reserves a real checkmark column so long labels never run beneath it. */
+.sb-model-id-picker-group {
+    padding: 8px 10px 4px;
+    color: var(--sb-muted-fg, var(--SmartThemeEmColor));
+    font-size: var(--sb-type-caption);
+    font-weight: var(--sb-weight-label, 700);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.sb-model-id-picker-empty {
+    display: flex;
+    align-items: center;
+    color: var(--sb-muted-fg, var(--SmartThemeEmColor));
+}
+
+.sb-model-id-picker-option {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    overflow-wrap: anywhere;
+}
+
+.sb-model-id-picker-option:focus-visible {
+    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 28%, var(--sb-shell-border) 72%);
+    background: var(--sb-flat-hover-bg);
+    outline: none;
+}
+
+@media (hover: hover) {
+    .sb-model-id-picker-option:hover {
+        border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 28%, var(--sb-shell-border) 72%);
+        background: var(--sb-flat-hover-bg);
+        outline: none;
+    }
+}
+
+.sb-model-id-picker-option[aria-selected='true'] {
+    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 36%, var(--sb-shell-border) 64%);
+    background: var(--sb-flat-selected-bg);
+    font-weight: var(--sb-weight-title, 700);
+}
+
+.sb-inline-select-picker-menu[data-sb-inline-select-multiple] .sb-inline-select-picker-option {
+    gap: 8px;
+}
+
+.sb-inline-select-picker-menu[data-sb-inline-select-multiple] .sb-inline-select-picker-option::before {
+    content: '';
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 38%, transparent);
+    border-radius: var(--sb-radius-inner);
+    background: color-mix(in srgb, var(--sb-surface-elevated) 82%, transparent);
+}
+
+.sb-inline-select-picker-menu[data-sb-inline-select-multiple] .sb-inline-select-picker-option[aria-selected='true']::before {
+    border-color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 74%, var(--sb-shell-border) 26%);
+    background: var(--color-primary, var(--sb-accent));
+    box-shadow: inset 0 0 0 3px var(--sb-surface-elevated);
+}
+
+/* Theme flex rules must not reveal a closed inline picker. */
+.sb-model-id-picker-menu[hidden],
+.sb-inline-select-picker-menu[hidden] {
+    display: none !important;
+}
+
+/* ── Mobile ──────────────────────────────────────────────────────────────────────────────── */
+
+@media screen and (max-width: 768px) {
+    #sb-settings-page [data-sb-connections-panel] .sb-connections-connect {
+        flex-wrap: wrap;
+    }
+
+    #sb-settings-page [data-sb-connections-panel] .sb-connections-connect .online_status {
+        flex: 1 1 100%;
+        justify-content: center;
+        order: -1;
+    }
+
+    #sb-settings-page [data-sb-connections-panel] .sb-connections-connect :is(.api_button, .api_loading, #test_api_button) {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        text-align: center;
+    }
+}

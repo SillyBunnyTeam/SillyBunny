@@ -173,7 +173,7 @@ describe('drop targets', () => {
 });
 
 describe('shell tokens: row fills, one disabled strength, the switch thumb', () => {
-    const cssFiles = ['theme', 'tabs', 'editor-shell', 'entity-list', 'character-list', 'prompt-editor', 'world-info-editor', 'character-editor', 'persona-detail', 'conversation'];
+    const cssFiles = ['theme', 'tabs', 'settings', 'editor-shell', 'entity-list', 'character-list', 'prompt-editor', 'world-info-editor', 'character-editor', 'persona-detail', 'conversation'];
 
     test('a row that activates hovers at 3% and presses at 8% of the body colour; flat buttons keep 7% and 16%', () => {
         expect(themeCss).toMatch(/--sb-row-hover-bg:\s*color-mix\(in srgb, var\(--SmartThemeBodyColor\) 3%, transparent\);/);

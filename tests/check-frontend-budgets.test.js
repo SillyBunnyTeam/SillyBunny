@@ -155,7 +155,7 @@ describe('frontend static asset and CSS hazard budgets', () => {
         }
         expect(budgetFailures).toEqual(expect.arrayContaining([
             expect.stringContaining(`Blocking stylesheet count 17 exceeds budget ${FRONTEND_BUDGETS.blockingStylesheetCount}.`),
-            expect.stringContaining('Blocking stylesheet bytes 2048.0 KiB exceed budget 1024.0 KiB.'),
+            expect.stringContaining(`Blocking stylesheet bytes 2048.0 KiB exceed budget ${(FRONTEND_BUDGETS.blockingStylesheetBytes / 1024).toFixed(1)} KiB.`),
             expect.stringContaining(`Width-media stylesheet count 5 exceeds budget ${FRONTEND_BUDGETS.widthMediaStylesheetCount}.`),
             expect.stringContaining('Width-media stylesheet bytes 130.0 KiB exceed budget 125.0 KiB.'),
             expect.stringContaining(`Imported stylesheet count 20 exceeds budget ${FRONTEND_BUDGETS.importedStylesheetCount}.`),
