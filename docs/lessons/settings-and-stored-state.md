@@ -1,6 +1,6 @@
 # Settings, stored keys and boot-time state
 
-**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
+**Read this when you change:** `src/endpoints/groups.js` (`migrateGroupChatsMetadataFormat()`), `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/sillybunny-chat-mode-memory.js`, `public/scripts/sillybunny-splash-preferences.js`, `public/script.js` (`rememberBootSurface()`), `public/scripts/power-user.js`, `public/scripts/personas.js` (`normalizePersonaAppendixSelections()`), `public/scripts/sillybunny-conversation/personas.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js`.
 
 ## Version of a migration marker
 
@@ -43,3 +43,9 @@
 - **Rule:** Find the card record of an entry of an imported lorebook with `findCardRecordIndex()` in `public/scripts/world-info-character-book.js`. A card ID can equal the UID of another entry, so a search of `originalData.entries` by card ID is wrong.
 - **Why:** A write then changes the record of another entry, and the character card keeps old text.
 - **Guard:** partial: `tests/world-info-character-book.test.js` (the lookup); nothing finds a new search by card ID.
+
+## One normaliser for a stored value that two modes read
+
+- **Rule:** A stored shape has one conversion. A reader that may write calls the shared normaliser (`normalizePersonaAppendixSelections()` for `activeAppendices`, which keeps a plain list as the `__default__` scope). A reader that must not write converts the same shapes without writing.
+- **Why:** The first reader to run drops what the second would have migrated, and the user's selection is gone.
+- **Guard:** partial: `tests/unit/persona-appendix-selections.test.js` (a plain list survives the start-up of roleplay mode and is read by Conversation Mode), `tests/persona-management-ui.test.js` (the picker shows a plain list without writing); nothing finds a new reader with its own shape check
