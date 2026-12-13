@@ -901,10 +901,6 @@ export function reportDocument(document, file) {
         if ((unit.kind === 'paragraph' || unit.kind === 'note') && sentences.filter(sentence => !sentence.text.startsWith('(')).length > LIMITS.paragraphSentences) {
             add(unit.line, `A paragraph of more than ${LIMITS.paragraphSentences} sentences: "${excerpt(stripMarks(unit.text))}"`);
         }
-        const outsideAtoms = unit.text.replace(new RegExp(`${ATOM_START}[^${ATOM_END}]*${ATOM_END}`, 'g'), '');
-        if (outsideAtoms.includes(';')) {
-            add(unit.line, `A semicolon, which Simplified Technical English does not allow: "${excerpt(stripMarks(unit.text))}"`);
-        }
     }
     return findings.sort((a, b) => a.line - b.line);
 }

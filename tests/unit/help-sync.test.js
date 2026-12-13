@@ -359,9 +359,8 @@ describe('help-sync: the report', () => {
         expect(report('One. Two. Three. Four. Five. Six. Seven.')[0]).toMatch(/more than 6 sentences/);
     });
 
-    test('reports a semicolon outside typed text', () => {
-        expect(report('One; two.')[0]).toMatch(/semicolon/);
-        expect(report('Type `a; b` now.')).toEqual([]);
+    test('accepts a semicolon', () => {
+        expect(report('One; two.')).toEqual([]);
     });
 
     test('skips an unwritten part', () => {
@@ -645,7 +644,7 @@ describe('help-sync: the files of the repository', () => {
             exec('--scaffold');
             fs.writeFileSync(path.join(directory, 'docs/help/one.md'), source(`${'word '.repeat(30)}now; and more.`));
             expect(exec('--report')).toBe(0);
-            expect(logs.mock.calls.flat().join('\n')).toMatch(/docs\/help\/one\.md:5: 33 words[\s\S]*semicolon/);
+            expect(logs.mock.calls.flat().join('\n')).toMatch(/docs\/help\/one\.md:5: 33 words/);
         });
 
         test('refuses an unknown option', () => {

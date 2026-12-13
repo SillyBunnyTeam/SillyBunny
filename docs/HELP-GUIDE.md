@@ -1,6 +1,6 @@
 # Writing Help Topics
 
-This guide is for anyone who wants to write text inside SillyBunny's Help window. Read this before you start writing a topic.
+This guide is for anyone who wants to write a Help Topic inside SillyBunny's Help window. Read this before you start writing a topic.
 
 ## What Help Is
 
@@ -10,7 +10,7 @@ The text of each topic is stored in an individual Markdown file: `docs/help/<top
 
 We follow GNOME Help for our Help handbook's design. If you are not sure how a page should look, read up on GNOME Help's design: <https://help.gnome.org/>.
 
-## Writing a new Topic
+## Writing A New Topic
 
 1. Read the provided brief for the section of your topic, if applicable. The brief gives facts to cover, the path in the program and the related topics.
 2. Tell a maintainer you want to write a specific topic or make edits to an existing one. You can write up anything that's missing or correct any existing information for us.
@@ -82,10 +82,10 @@ You cannot use images, other HTML, other heading levels, code blocks, or links t
 
 ## Style Guide
 
-- **Voice.** Use Simplified Technical English in a neutral, but encouraging tone. Do not write as Reisen, Tewi or another character.
+- **Voice.** Use Simplified Technical English in a warm and encouraging tone. Do not write as Reisen, Tewi or another character.
 - **Names.** Write each name exactly as the program shows it. Copy it from the program, with its capital letters.
 - **Spelling.** Use British English, as the program does ("colour", "organise").
-- **Verbosity.** Say less with more. You should only write as much information as is necessary for a topic, while not leaving out any important details or information.
+- **Verbosity.** Say more with less. You should only write as much information as is necessary for a topic, while not leaving out any important details or information.
 - **Features from SillyTavern.** SillyTavern already documents many features. For these, write a short text and link to the SillyTavern page.
 - **No screenshots.** Screenshots easily become outdated with new updates.
 - **No abbreviations of Latin words.** Do not write "e.g.", "i.e.", "etc." or "vs.". Write "for example", "that is", "and others" or "against".
@@ -108,7 +108,6 @@ A few more rules from the standard that are worth keeping in mind:
 - Write instructions as commands: "Select **Connect**."
 - If there is a condition, put it first: "If the list is empty, select **Refresh**."
 - Use the active voice.
-- Avoid semicolons.
 
 For the word counts, text in parentheses counts as one word, and so does a word with hyphens. A name in bold, a key and typed text also count as one word each.
 
@@ -122,7 +121,7 @@ Once you have written your topic, run these commands in the root folder of Silly
 |---|---|
 | `npm run help:sync` | Converts your file into the files that SillyBunny shows. Run it after each change. |
 | `npm run help:check` | Finds errors, such as formatting that is not allowed, wrong headings, or "e.g.". You need to fix each error that it shows. |
-| `npm run help:report` | Shows long sentences, long paragraphs and semicolons. This is only advice, and it does not stop your work. |
+| `npm run help:report` | Shows long sentences and long paragraphs. This is only advice, and it does not stop your work. |
 
 Then open SillyBunny, press <kbd>F1</kbd> and read your topic in the Help window. We also suggest making the window narrow, so that you can see your topic the way a phone shows it.
 
