@@ -8935,7 +8935,7 @@ function buildShell(shellKey) {
                     await injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
                     // Without the split there is no Data & Security container to adopt, so the card
-                    // leads the server groups rather than going missing, while the clear-cookies button stays in the document.
+                    // leads the server groups rather than going missing. The clear-cookies button stays in the document.
                     dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     await injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
                 }

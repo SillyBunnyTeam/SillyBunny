@@ -3104,9 +3104,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); `public/scripts/sillybunny-tabs/persona-picker.js` (Escape handling of the persona picker); the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker` or `.sbGreetingArt` (so closing the greeting picture viewer with Escape keeps focus on its opener). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/persona-picker-dismiss.e2e.js`; `tests/unit/sillybunny-action-menu.test.js`; `tests/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/greeting-art.e2e.js` (delayed autofocus); `tests/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-12-12: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). |
+| Validation | 2026-12-13: root and `tests/` lint, full unit run, budgets, `frontend-performance.e2e.js` (Chromium), `persona-picker-dismiss.e2e.js` (Chromium, WebKit). |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
-| Last reviewed | 2026-12-12, refactor/tabs-cookies-and-persona-picker (lazy persona picker). |
+| Last reviewed | 2026-12-13, `refactor/tabs-cookies-and-persona-picker` (lazy persona picker). |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays

@@ -263,7 +263,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
     test('listing the personas in the picker leaves the descriptors of the other personas as they are', async () => {
         const descriptions = {
             'alice.png': { title: 'Hero' },
-            // A note without an id, padded/null selection entries, and no `appendices` key on the next persona: the normaliser of personas.js would store both.
+            // A note without an id, padded or null selection entries, and no `appendices` key on the next persona: the normaliser of personas.js would rewrite all of them.
             'bob.png': { title: 'Alternate', appendices: [{ name: ' Heist ', description: 'Planning a job.', extra: true }], activeAppendices: { __default__: [null, ' appendix-0 '] } },
             'carol.png': { title: 'Third', activeAppendices: ['legacy'] },
         };
