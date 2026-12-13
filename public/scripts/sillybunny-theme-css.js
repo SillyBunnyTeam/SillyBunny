@@ -199,7 +199,6 @@ export const THEME_COLOR_PROPERTIES = Object.freeze([
     Object.freeze({ key: 'border_color', selector: '#border-color-picker', type: 'border' }),
 ]);
 
-/** Theme page palette presets setting the ten colours, blur strength and shadow width. */
 export const PALETTE_PRESETS = Object.freeze({
     'forest-dusk': Object.freeze({
         label: 'Forest Dusk',
@@ -340,7 +339,7 @@ const getAccentProfileKey = profile => profile.name.toLocaleLowerCase();
  * @param {{profiles: unknown, seedVersion: unknown}} saved The saved profiles and their seed version.
  * @returns {{profiles: object[], seedVersion: number, changed: boolean}} The profiles and seed version to store;
  * `changed` is true when `profiles` was not an array, an entry was dropped, a seed was added, or `seedVersion` differed
- * from `ACCENT_PROFILE_SEED_VERSION` (trim-only normalisation keeps `changed` false).
+ * from `ACCENT_PROFILE_SEED_VERSION` (in-place field normalisation on kept entries keeps `changed` false).
  */
 export function normalizeAccentProfiles({ profiles, seedVersion }) {
     const sourceProfiles = Array.isArray(profiles) ? profiles : [];

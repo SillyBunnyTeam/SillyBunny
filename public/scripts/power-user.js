@@ -87,7 +87,7 @@ import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
 import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
-// SillyBunny: palette tables, contrast calculations and accent profile normalisation live in sillybunny-theme-css.js.
+// SillyBunny: keep fork theme tables, contrast calculations, Custom CSS helpers and accent-profile cleanup out of this upstream-origin file.
 import {
     ACCENT_PRESET_COLORS,
     ACCENT_PROFILE_SEED_VERSION,
@@ -1442,7 +1442,7 @@ function applyThemeColor(type) {
     applyAccentContrastPalette();
 }
 
-// SillyBunny: sync upstream and custom accent pickers using THEME_COLOR_PROPERTIES.
+// SillyBunny: upstream has no palette presets or custom accent pickers, so this helper resyncs every colour picker outside initial load.
 function syncThemeColorPickersFromState() {
     for (const { key, selector } of THEME_COLOR_PROPERTIES) {
         $(selector).attr('color', power_user[key]);
@@ -1472,7 +1472,7 @@ function applyAccentColors(quoteColor, underlineColor) {
     saveSettingsDebounced();
 }
 
-// SillyBunny: apply a named palette preset from PALETTE_PRESETS.
+// SillyBunny: upstream has no built-in one-click palette presets.
 function applySillyBunnyPalettePreset(presetId) {
     const preset = Object.hasOwn(PALETTE_PRESETS, presetId) ? PALETTE_PRESETS[presetId] : null;
 
@@ -2185,7 +2185,7 @@ export async function loadPowerUserSettings(settings, data) {
         saveSettingsDebounced();
     }
 
-    // SillyBunny: drop invalid accent profiles and seed bundled ones for older seed versions.
+    // SillyBunny: power_user defaults start at ACCENT_PROFILE_SEED_VERSION, so legacy settings lacking that key must reset to 0 before normalising or seeding is skipped.
     if (!hasAccentProfileSeedVersion) {
         power_user.sb_accent_profiles_seed_version = 0;
     }
@@ -5291,7 +5291,8 @@ jQuery(async () => {
 
     // Accent color presets
     $(document).on('click', '.sb-accent-preset', function () {
-        const [quoteColor, underlineColor] = ACCENT_PRESET_COLORS[$(this).data('accent')] ?? [];
+        const accent = $(this).data('accent');
+        const [quoteColor, underlineColor] = Object.hasOwn(ACCENT_PRESET_COLORS, accent) ? ACCENT_PRESET_COLORS[accent] : [];
 
         if (quoteColor && underlineColor) {
             applyAccentColors(quoteColor, underlineColor);

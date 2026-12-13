@@ -108,7 +108,7 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
-// SillyBunny: group speaker selection and turn routing live in group-turn-routing.js.
+// SillyBunny: keep fork speaker-bar selection and extension turn routing out of this upstream-origin file.
 import { createGroupSpeakerSelection, createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
 // SillyBunny: group editor controller (explicit save)
 import {
@@ -2063,7 +2063,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         const enabledMembers = getGroupEnabledMembers(group);
         let activatedMembers = [];
 
-        // SillyBunny: read the speaker bar pick from groupSpeakerSelection.
+        // SillyBunny: upstream has no speaker bar; resolve its pick before native activation and routing.
         const selectedSpeakerChid = groupSpeakerSelection.getChid(group);
         const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
         // SillyBunny: only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,

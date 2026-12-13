@@ -326,6 +326,9 @@ describe('palette and accent data', () => {
             expect(typeof pair[1]).toBe('string');
             expect(Object.isFrozen(pair)).toBe(true);
         }
+        expect(Object.isFrozen(ACCENT_PRESET_COLORS)).toBe(true);
+        expect(Object.isFrozen(THEME_COLOR_PROPERTIES)).toBe(true);
+        expect(Object.isFrozen(PALETTE_PRESETS)).toBe(true);
         expect(THEME_COLOR_PROPERTIES.every(Object.isFrozen)).toBe(true);
         expect(Object.values(PALETTE_PRESETS).every(preset => Object.isFrozen(preset) && Object.isFrozen(preset.values))).toBe(true);
     });
