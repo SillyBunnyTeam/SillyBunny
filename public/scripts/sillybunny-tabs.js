@@ -16,14 +16,18 @@ import {
     readFiniteViewportNumber,
     resolveViewportBounds as resolveViewportBoundsFromSnapshot,
 } from './mobile-shell-lifecycle/viewport-bounds.js';
-import { initializeMobileBottomBar, syncMobileBottomBar } from './sillybunny-mobile-bottom-bar.js';
+import {
+    createBottomChatBarController,
+    createComposerControlPlacementController,
+    initializeMobileBottomBar,
+    syncMobileBottomBar,
+} from './sillybunny-mobile-bottom-bar.js';
 import { HOME_STATE_CHANGED_EVENT, initHomeState, isHomeActive } from './sillybunny-home-state.js';
 import { CHAT_MODE_CHANGED_EVENT, getLastChatMode, initChatModeMemory, recordChatMode } from './sillybunny-chat-mode-memory.js';
 import { initBootMarks } from './sillybunny-boot-marks.js';
 import { initSplashPreferences } from './sillybunny-splash-preferences.js';
 import { initRetiredKeys } from './sillybunny-retired-keys.js';
 import { power_user } from './power-user.js';
-import { getPersonaActiveAppendixIds, getPersonaAppendixList } from './personas.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initializeMessageActions } from './sillybunny-message-actions.js';
 import { initializeToastMotion } from './sillybunny-toast-motion.js';
@@ -199,7 +203,7 @@ const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tab
             topbarLabelCustomText: sbState.topbarLabel.customText,
             compactMode: sbState.compactMode,
             pullToReload: sbState.pullToReload,
-            bottomChatBarVisible: sbState.bottomChatBar.visible,
+            bottomChatBarVisible: getBottomChatBarState().visible,
             topbarIconsOnlyDesktop: sbState.topbarIconsOnly.desktop,
         }),
         constants: {
@@ -226,7 +230,7 @@ const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tab
         setTopbarCustomText,
         setCompactMode,
         setPullToReload,
-        setBottomChatBarVisible,
+        setBottomChatBarVisible: (shouldShow, options) => bottomChatBarController.setVisible(shouldShow, options),
         setTopbarIconsOnly,
         setContentClamp,
         syncContentClampInput,
@@ -293,7 +297,7 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         setSearchStatusText,
         refreshChatbarState,
         scheduleChatbarRefresh,
-        scheduleBottomChatBarRefresh,
+        scheduleBottomChatBarRefresh: (delay, options) => bottomChatBarController.scheduleRefresh(delay, options),
         scrollElementIntoManagedView,
         SB_CHAT_SEARCH_MARK_SELECTOR,
         SB_CHATBAR_SEARCH_DEBOUNCE,
@@ -344,8 +348,8 @@ function loadUniversalSearchController() {
 
 const personaPickerLoader = createLazyController(new URL('./sillybunny-tabs/persona-picker.js', import.meta.url), module => module.createPersonaPickerController({
     createElement,
-    getSelection: getCurrentPersonaSelection,
-    updateBubble: updatePersonaBubble,
+    getSelection: context => bottomChatBarController.getCurrentPersonaSelection(context),
+    updateBubble: bubble => bottomChatBarController.updatePersonaBubble(bubble),
 }));
 const personaPickerGate = createLoadGate();
 let personaPickerRequestGen = 0;
@@ -1129,8 +1133,6 @@ const SB_MOBILE_ACTION_DEBOUNCE_MS = 140;
 let sbInlineDrawerPersistenceObserver = null;
 let sbInlineDrawerPersistenceQueued = false;
 let sbChatScriptModulePromise = null;
-let sbComposerControlsObserver = null;
-let sbComposerControlsSyncQueued = false;
 let sbStorageFlushTimer = 0;
 let sbStorageFlushEventsBound = false;
 let sbMessageActionEventsBound = false;
@@ -1805,29 +1807,59 @@ const sbState = {
         renderedTopbarOffset: { x: 0, y: 0 },
         chatbarToggleButton: null,
     },
-    bottomChatBar: {
-        chatSelect: null,
-        personaBubble: null,
-        searchField: null,
-        searchInput: null,
-        searchStatus: null,
-        searchToggleButton: null,
-        collapseToggleButton: null,
-        secondaryRow: null,
-        scrollTopButton: null,
-        scrollBottomButton: null,
-        managerButton: null,
-        massDeleteButton: null,
-        autoNameButton: null,
-        secondaryOpen: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatSecondaryOpen), true),
-        visible: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), true),
-        searchOpen: false,
-        bindingRetryTimer: 0,
-        boundEventSource: null,
-        windowBindingsAttached: false,
-        outsideClickBound: false,
-    },
 };
+
+const composerControlPlacementController = createComposerControlPlacementController({
+    isMobileViewport,
+});
+
+const bottomChatBarController = createBottomChatBarController({
+    createElement,
+    debounceAction,
+    isMobileViewport,
+    safeSetItem,
+    storageKeys: {
+        bottomChatSecondaryOpen: SB_STORAGE_KEYS.bottomChatSecondaryOpen,
+        bottomChatBarVisible: SB_STORAGE_KEYS.bottomChatBarVisible,
+    },
+    initialSecondaryOpen: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatSecondaryOpen), true),
+    initialVisible: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), true),
+    getFitScaleState: () => ({
+        bottomBarScale: sbState.bottomBarScale,
+        desktopButtonScale: sbState.desktopButtonScale,
+        compactMode: sbState.compactMode,
+    }),
+    getChatSearchQuery: () => getChatbarState().searchQuery,
+    setChatSearchQuery,
+    setButtonDisabled,
+    setButtonPressed,
+    getSillyTavernContext,
+    getChatUiContext,
+    loadChatFilesForContext,
+    isChatFilesCacheStale: () => Boolean(sbChatFilesCache.stale),
+    invalidateChatFilesCache,
+    bindChatFilesCacheInvalidation,
+    handleChatListWindowReturn,
+    describeChatName,
+    formatChatSelectorLabel,
+    openChatById,
+    scrollCurrentChatToTop,
+    scrollCurrentChatToBottom,
+    handleChatManagerClick,
+    handleNewChat,
+    handleMassDeleteChats,
+    handleAutoNameChat,
+    handleRenameChat,
+    handleDeleteChat,
+    togglePersonaPicker,
+    dismissPersonaPicker,
+    cancelPendingPersonaPickerLoad: () => { personaPickerRequestGen += 1; },
+    refreshPersonaPicker: () => { personaPickerLoader.current?.refresh(); },
+});
+
+function getBottomChatBarState() {
+    return bottomChatBarController.getState();
+}
 
 // The attribute is written when the module loads, before the shell exists, so a Window or a settings page that opens first is already laid out the user's way.
 applyContentClampPreference();
@@ -2019,7 +2051,7 @@ function restorePersistedTopbarState() {
     sbState.compactMode = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), sbState.compactMode);
     sbState.contentClamp = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), sbState.contentClamp);
     sbState.topbarIconsOnly.desktop = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopTopbarIconsOnly), sbState.topbarIconsOnly.desktop);
-    sbState.bottomChatBar.visible = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), sbState.bottomChatBar.visible);
+    bottomChatBarController.restoreVisible(normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), getBottomChatBarState().visible));
 }
 
 function migrateLegacyNavigationState() {
@@ -2067,7 +2099,7 @@ function setBottomBarScale(value, { persist = true } = {}) {
     sbState.bottomBarScale = nextScale;
     document.documentElement.style.setProperty('--sb-bottom-bar-scale', scaleFactor);
     if (prevScale !== nextScale) {
-        invalidateBottomChatBarFitCache();
+        bottomChatBarController.invalidateFitCache();
     }
 
     if (persist) {
@@ -2085,7 +2117,7 @@ function setDesktopButtonScale(value, { persist = true } = {}) {
     sbState.desktopButtonScale = nextScale;
     document.documentElement.style.setProperty('--sb-desktop-button-scale', scaleFactor);
     if (prevScale !== nextScale) {
-        invalidateBottomChatBarFitCache();
+        bottomChatBarController.invalidateFitCache();
     }
 
     if (persist) {
@@ -2109,154 +2141,6 @@ function setMobileButtonScale(value, { persist = true } = {}) {
     updateThemePickerUi();
 }
 
-function moveElementBefore(element, parent, referenceNode) {
-    if (!(element instanceof HTMLElement) || !(parent instanceof HTMLElement)) {
-        return;
-    }
-
-    if (referenceNode instanceof Node) {
-        if (element.parentElement === parent && element.nextElementSibling === referenceNode) {
-            return;
-        }
-
-        parent.insertBefore(element, referenceNode);
-        return;
-    }
-
-    if (element.parentElement === parent && element.nextSibling === null) {
-        return;
-    }
-
-    parent.appendChild(element);
-}
-
-function moveElementToStart(element, parent) {
-    if (!(element instanceof HTMLElement) || !(parent instanceof HTMLElement)) {
-        return;
-    }
-
-    if (element.parentElement === parent && element.previousElementSibling === null) {
-        return;
-    }
-
-    parent.insertBefore(element, parent.firstChild);
-}
-
-function moveElementAfter(element, referenceElement, parent) {
-    if (!(element instanceof HTMLElement)
-        || !(referenceElement instanceof HTMLElement)
-        || !(parent instanceof HTMLElement)) {
-        return;
-    }
-
-    if (element.parentElement === parent && element.previousElementSibling === referenceElement) {
-        return;
-    }
-
-    parent.insertBefore(element, referenceElement.nextSibling);
-}
-
-/*
- * Everything upstream (plus the bundled palette button) ships in #rightSendForm. The phone
- * composer sizes that rail for exactly two buttons, so anything else there is third-party.
- */
-const SB_COMPOSER_NATIVE_RIGHT_RAIL_IDS = Object.freeze([
-    'stscript_continue',
-    'stscript_pause',
-    'stscript_stop',
-    'mes_stop',
-    'mes_impersonate',
-    'mes_continue',
-    'sb_prose_polisher_but',
-    'send_but',
-    'qig-input-btn',
-]);
-
-const SB_COMPOSER_ADOPTED_ATTRIBUTE = 'data-sb-composer-adopted';
-
-/**
- * Relocates third-party composer buttons between the rails. The right rail is a fixed two-button
- * grid column with no overflow, so extension buttons there used to be hidden outright on phones;
- * the left rail already scrolls, so it can hold any number of them. Desktop keeps them where the
- * extension put them.
- */
-function placeComposerExtensionButtons(leftForm, rightForm) {
-    const mobile = isMobileViewport();
-
-    if (mobile) {
-        for (const child of Array.from(rightForm.children)) {
-            if (!(child instanceof HTMLElement) || SB_COMPOSER_NATIVE_RIGHT_RAIL_IDS.includes(child.id)) {
-                continue;
-            }
-
-            child.setAttribute(SB_COMPOSER_ADOPTED_ATTRIBUTE, 'right');
-            leftForm.appendChild(child);
-        }
-
-        return;
-    }
-
-    for (const child of Array.from(leftForm.querySelectorAll(`:scope > [${SB_COMPOSER_ADOPTED_ATTRIBUTE}='right']`))) {
-        child.removeAttribute(SB_COMPOSER_ADOPTED_ATTRIBUTE);
-        rightForm.appendChild(child);
-    }
-}
-
-function placeComposerControls() {
-    const leftForm = document.getElementById('leftSendForm');
-    const rightForm = document.getElementById('rightSendForm');
-
-    if (!(leftForm instanceof HTMLElement) || !(rightForm instanceof HTMLElement)) {
-        return;
-    }
-
-    const paletteButton = document.getElementById('qig-input-btn');
-    const optionsButton = document.getElementById('options_button');
-    const wandButton = document.getElementById('extensionsMenuButton');
-    const sendButton = document.getElementById('send_but');
-
-    moveElementToStart(optionsButton, leftForm);
-
-    if (optionsButton instanceof HTMLElement && optionsButton.parentElement === leftForm) {
-        moveElementAfter(wandButton, optionsButton, leftForm);
-    } else {
-        moveElementToStart(wandButton, leftForm);
-    }
-
-    moveElementBefore(paletteButton, rightForm, sendButton);
-    placeComposerExtensionButtons(leftForm, rightForm);
-}
-
-function queueComposerControlPlacement() {
-    if (sbComposerControlsSyncQueued) {
-        return;
-    }
-
-    sbComposerControlsSyncQueued = true;
-    window.requestAnimationFrame(() => {
-        sbComposerControlsSyncQueued = false;
-        placeComposerControls();
-    });
-}
-
-function bindComposerControlPlacement() {
-    const leftForm = document.getElementById('leftSendForm');
-    const rightForm = document.getElementById('rightSendForm');
-
-    if (!(leftForm instanceof HTMLElement) || !(rightForm instanceof HTMLElement)) {
-        return;
-    }
-
-    if (!(sbComposerControlsObserver instanceof MutationObserver)) {
-        sbComposerControlsObserver = new MutationObserver(() => queueComposerControlPlacement());
-    }
-
-    sbComposerControlsObserver.disconnect();
-    sbComposerControlsObserver.observe(leftForm, { childList: true });
-    sbComposerControlsObserver.observe(rightForm, { childList: true });
-    queueComposerControlPlacement();
-}
-
 function setCompactMode(enabled, { persist = true } = {}) {
     const nextEnabled = Boolean(enabled);
     sbState.compactMode = nextEnabled;
@@ -2268,8 +2152,8 @@ function setCompactMode(enabled, { persist = true } = {}) {
         safeSetItem(SB_STORAGE_KEYS.compactMode, String(nextEnabled));
     }
 
-    queueComposerControlPlacement();
-    invalidateBottomChatBarFitCache();
+    composerControlPlacementController.queue();
+    bottomChatBarController.invalidateFitCache();
     updateThemePickerUi();
 }
 
@@ -4710,169 +4594,6 @@ function setChatSearchQuery(value, { source = null } = {}) {
     scheduleChatSearchHighlight({ scrollToFirst: true });
 }
 
-function createBottomChatButton({ icon, title, className = '' }, onClick) {
-    const button = createElement('button', {
-        className: `sb-bottom-chat-btn ${className}`.trim(),
-        attrs: {
-            type: 'button',
-            title,
-            'aria-label': title,
-        },
-    });
-
-    button.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
-    button.addEventListener('click', debounceAction(onClick));
-
-    return button;
-}
-
-function createBottomChatSearchField() {
-    const field = createElement('label', {
-        id: 'sb-bottom-chat-search-field',
-        className: 'sb-bottom-chat-search-field',
-        attrs: {
-            title: 'Search all messages in this chat, including hidden messages',
-        },
-    });
-    const icon = createElement('i', {
-        className: 'fa-solid fa-magnifying-glass',
-        attrs: {
-            'aria-hidden': 'true',
-        },
-    });
-    const input = createElement('input', {
-        id: 'sb-bottom-chat-search',
-        className: 'text_pole',
-        attrs: {
-            type: 'search',
-            placeholder: 'Search chat…',
-            'aria-label': 'Search All Messages in This Chat',
-            autocomplete: 'off',
-            spellcheck: 'false',
-        },
-    });
-    const status = createElement('small', { className: 'sb-chatbar-search-status sb-bottom-chat-search-status' });
-
-    input.value = getChatbarState().searchQuery;
-    status.hidden = true;
-    field.append(icon, input, status);
-    input.addEventListener('input', () => setChatSearchQuery(input.value, { source: input }));
-
-    return { field, input, status };
-}
-
-function setBottomChatButtonIcon(button, iconClass) {
-    if (!(button instanceof HTMLElement)) {
-        return;
-    }
-
-    const icon = button.querySelector('i');
-    if (icon instanceof HTMLElement) {
-        icon.className = `fa-solid ${iconClass}`;
-    }
-}
-
-function syncBottomChatBarSecondaryState() {
-    const bottomChatBarState = getBottomChatBarState();
-    const container = document.getElementById('sb-bottom-chat-bar');
-    const isOpen = Boolean(bottomChatBarState.secondaryOpen);
-    const isHiddenOnMobile = !isOpen && isMobileViewport();
-
-    container?.classList.toggle('sb-bottom-chat-secondary-collapsed', !isOpen);
-
-    if (bottomChatBarState.secondaryRow instanceof HTMLElement) {
-        bottomChatBarState.secondaryRow.hidden = isHiddenOnMobile;
-    }
-
-    const button = bottomChatBarState.collapseToggleButton;
-    if (button instanceof HTMLElement) {
-        const title = isOpen ? 'Hide Chat Actions' : 'Show Chat Actions';
-
-        button.title = title;
-        button.setAttribute('aria-label', title);
-        button.setAttribute('aria-expanded', String(isOpen));
-        setBottomChatButtonIcon(button, isOpen ? 'fa-chevron-up' : 'fa-chevron-down');
-    }
-}
-
-function syncBottomChatBarSearchState({ focusInput = false } = {}) {
-    const bottomChatBarState = getBottomChatBarState();
-    const container = document.getElementById('sb-bottom-chat-bar');
-    const isOpen = Boolean(bottomChatBarState.searchOpen);
-    const isMobileHidden = !isOpen && isMobileViewport();
-
-    container?.classList.toggle('sb-bottom-chat-search-open', isOpen);
-    bottomChatBarState.scheduleFit?.();
-
-    if (bottomChatBarState.searchField instanceof HTMLElement) {
-        bottomChatBarState.searchField.hidden = isMobileHidden;
-    }
-
-    if (bottomChatBarState.searchInput instanceof HTMLElement) {
-        if (isMobileHidden) {
-            bottomChatBarState.searchInput.setAttribute('tabindex', '-1');
-        } else {
-            bottomChatBarState.searchInput.removeAttribute('tabindex');
-        }
-    }
-
-    const button = bottomChatBarState.searchToggleButton;
-    if (button instanceof HTMLElement) {
-        const title = isOpen ? 'Hide Chat Search' : 'Search Chat';
-
-        button.title = title;
-        button.setAttribute('aria-label', title);
-        setButtonPressed(button, isOpen);
-    }
-
-    if (focusInput && isOpen && bottomChatBarState.searchInput instanceof HTMLInputElement) {
-        const chatSearchInput = bottomChatBarState.searchInput;
-        if (avoidsAutoTextFocus()) {
-            // iOS opens the keyboard only for a focus inside the tap handler.
-            if (focusForTyping(chatSearchInput)) chatSearchInput.select();
-        } else {
-            window.requestAnimationFrame(() => {
-                chatSearchInput.focus({ preventScroll: true });
-                chatSearchInput.select();
-            });
-        }
-    }
-}
-
-function setBottomChatSecondaryOpen(open, { focusSearch = false } = {}) {
-    const bottomChatBarState = getBottomChatBarState();
-    const searchInput = bottomChatBarState.searchInput;
-
-    bottomChatBarState.secondaryOpen = Boolean(open);
-    safeSetItem(SB_STORAGE_KEYS.bottomChatSecondaryOpen, String(bottomChatBarState.secondaryOpen));
-    if (!bottomChatBarState.secondaryOpen) {
-        bottomChatBarState.searchOpen = false;
-        if (searchInput instanceof HTMLElement && searchInput === document.activeElement) {
-            searchInput.blur();
-        }
-    } else if (focusSearch) {
-        bottomChatBarState.searchOpen = true;
-    }
-
-    syncBottomChatBarSecondaryState();
-    syncBottomChatBarSearchState({ focusInput: focusSearch });
-}
-
-function setBottomChatSearchOpen(open, { focusInput = false } = {}) {
-    const bottomChatBarState = getBottomChatBarState();
-    const searchInput = bottomChatBarState.searchInput;
-
-    bottomChatBarState.searchOpen = Boolean(open);
-    if (bottomChatBarState.searchOpen && !bottomChatBarState.secondaryOpen) {
-        bottomChatBarState.secondaryOpen = true;
-    } else if (!bottomChatBarState.searchOpen && searchInput instanceof HTMLElement && searchInput === document.activeElement) {
-        searchInput.blur();
-    }
-
-    syncBottomChatBarSecondaryState();
-    syncBottomChatBarSearchState({ focusInput });
-}
-
 function initChatSearchObserver() {
     const chatRoot = document.getElementById('chat');
 
@@ -5770,7 +5491,7 @@ window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
     applyTopbarIconsOnlyPreference();
     updateTopBarBrand();
     // Crossing the breakpoint also decides which rail third-party composer buttons belong in.
-    queueComposerControlPlacement();
+    composerControlPlacementController.queue();
 });
 
 document.addEventListener('click', (e) => {
@@ -8139,656 +7860,6 @@ function applyMobileShellUiState() {
     if (search.expanded) renderUniversalSearchResults(search.input?.value ?? '');
 }
 
-function buildBottomChatBar() {
-    const container = document.getElementById('sb-bottom-chat-bar');
-    if (!(container instanceof HTMLElement)) {
-        return;
-    }
-
-    container.replaceChildren();
-
-    // Persona bubble
-    const personaBubble = createElement('button', {
-        id: 'sb-persona-bubble',
-        attrs: { type: 'button', title: 'Switch Persona' },
-    });
-    personaBubble.addEventListener('click', (e) => {
-        e.stopPropagation();
-        togglePersonaPicker();
-    });
-    updatePersonaBubble(personaBubble);
-
-    const chatSelect = createElement('select', {
-        id: 'sb-bottom-chat-select',
-        attrs: { title: 'Switch Chat' },
-    });
-    chatSelect.addEventListener('change', () => {
-        void openChatById(chatSelect.value);
-    });
-    const refreshStaleChatSelect = () => {
-        if (sbChatFilesCache.stale) {
-            scheduleBottomChatBarRefresh(0, { refreshStale: true });
-        }
-    };
-    chatSelect.addEventListener('pointerdown', refreshStaleChatSelect, { passive: true });
-    chatSelect.addEventListener('focus', refreshStaleChatSelect, { passive: true });
-
-    const collapseToggleBtn = createBottomChatButton({ icon: 'fa-chevron-up', title: 'Hide Chat Actions', className: 'sb-bottom-chat-collapse-toggle' }, () => {
-        setBottomChatSecondaryOpen(!getBottomChatBarState().secondaryOpen);
-    });
-    collapseToggleBtn.setAttribute('aria-controls', 'sb-bottom-chat-secondary-row');
-    collapseToggleBtn.setAttribute('aria-expanded', 'true');
-
-    const search = createBottomChatSearchField();
-    const searchToggleBtn = createBottomChatButton({ icon: 'fa-magnifying-glass', title: 'Search Chat', className: 'sb-bottom-chat-search-toggle' }, () => {
-        const shouldOpen = !getBottomChatBarState().searchOpen;
-        setBottomChatSearchOpen(shouldOpen, { focusInput: shouldOpen });
-    });
-    searchToggleBtn.setAttribute('aria-controls', 'sb-bottom-chat-search-field');
-    const navCluster = createElement('div', { className: 'sb-bottom-chat-nav-actions' });
-    const managementCluster = createElement('div', { className: 'sb-bottom-chat-management-actions' });
-    const secondaryRow = createElement('div', {
-        id: 'sb-bottom-chat-secondary-row',
-        className: 'sb-bottom-chat-secondary-row',
-        attrs: {
-            'aria-label': 'Chat Actions',
-        },
-    });
-
-    const topBtn = createBottomChatButton({ icon: 'fa-arrow-up', title: 'Go to Top of Chat' }, scrollCurrentChatToTop);
-    const bottomBtn = createBottomChatButton({ icon: 'fa-arrow-down', title: 'Go to Bottom of Chat' }, scrollCurrentChatToBottom);
-    const chatManagerBtn = createBottomChatButton({ icon: 'fa-address-book', title: 'View chat files' }, handleChatManagerClick);
-    const newBtn = createBottomChatButton({ icon: 'fa-plus', title: 'New Chat' }, handleNewChat);
-    const massDeleteBtn = createBottomChatButton({ icon: 'fa-list-check', title: 'Mass Delete Chats' }, () => { void handleMassDeleteChats(); });
-    const autoNameBtn = createBottomChatButton({ icon: 'fa-wand-magic-sparkles', title: 'Ask the LLM to name this chat' }, () => { void handleAutoNameChat(); });
-    const renameBtn = createBottomChatButton({ icon: 'fa-pencil', title: 'Rename Chat' }, () => { void handleRenameChat(); });
-    const hideBtn = createBottomChatButton({ icon: 'fa-eye-slash', title: 'Hide Bottom Chat Bar' }, () => {
-        setBottomChatBarVisible(false);
-    });
-    const deleteBtn = createBottomChatButton({ icon: 'fa-trash', title: 'Delete chat' }, () => { void handleDeleteChat(); });
-
-    navCluster.append(topBtn, bottomBtn);
-    managementCluster.append(chatManagerBtn, newBtn, massDeleteBtn, autoNameBtn, renameBtn, searchToggleBtn, hideBtn, deleteBtn);
-    secondaryRow.append(managementCluster);
-    const overflowBtn = createBottomChatButton({ icon: 'fa-ellipsis-vertical', title: getBottomChatOverflowLabel(), className: 'sb-bottom-chat-overflow' }, () => {});
-    overflowBtn.hidden = true;
-    overflowBtn.setAttribute('aria-haspopup', 'menu');
-    // A click with no detail comes from the keyboard, which the menu needs to know to take focus.
-    overflowBtn.addEventListener('click', event => openBottomChatOverflowMenu(overflowBtn, event.detail === 0));
-    container.append(personaBubble, chatSelect, search.field, navCluster, collapseToggleBtn, secondaryRow, overflowBtn);
-
-    // Store references for refresh and late context binding retries.
-    Object.assign(getBottomChatBarState(), {
-        chatSelect,
-        personaBubble,
-        searchField: search.field,
-        searchInput: search.input,
-        searchStatus: search.status,
-        searchToggleButton: searchToggleBtn,
-        collapseToggleButton: collapseToggleBtn,
-        secondaryRow,
-        scrollTopButton: topBtn,
-        scrollBottomButton: bottomBtn,
-        managerButton: chatManagerBtn,
-        massDeleteButton: massDeleteBtn,
-        autoNameButton: autoNameBtn,
-        hideButton: hideBtn,
-        overflowButton: overflowBtn,
-    });
-    observeBottomChatBarFit(container);
-    syncBottomChatBarSecondaryState();
-    syncBottomChatBarSearchState();
-    setBottomChatBarVisible(sbState.bottomChatBar.visible, { persist: false });
-
-    // Defer initial persona bubble update in case user_avatar isn't ready yet
-    setTimeout(() => updatePersonaBubble(personaBubble), 100);
-
-    const bottomChatBarState = getBottomChatBarState();
-    if (!bottomChatBarState.outsideClickBound) {
-        document.addEventListener('click', (e) => {
-            // Only a click of the user dismisses the menu: the app clicks the message box itself a moment after a chat loads.
-            if (!e.isTrusted) {
-                return;
-            }
-            const bubble = bottomChatBarState.personaBubble;
-            const clickedBubble = bubble instanceof HTMLElement && (e.target === bubble || bubble.contains(e.target));
-            if (clickedBubble) {
-                return;
-            }
-            const picker = document.getElementById('sb-persona-picker');
-            if (picker) {
-                if (!picker.contains(e.target)) {
-                    dismissPersonaPicker();
-                }
-                return;
-            }
-            // Cancel an in-flight lazy picker load when the user clicks outside before it mounts.
-            personaPickerRequestGen++;
-        });
-        bottomChatBarState.outsideClickBound = true;
-    }
-
-    bindBottomChatBarEvents();
-    scheduleBottomChatBarRefresh(0);
-}
-
-function getBottomChatOverflowLabel() {
-    return t`Chat Actions`;
-}
-
-function getBottomChatFoldableButtons() {
-    // DOM order is the order the hand learns, and the last button leaves first. The clusters are looked up in the whole
-    // document because the phone layout moves them into the chat sheet.
-    return [...document.querySelectorAll('.sb-bottom-chat-nav-actions > .sb-bottom-chat-btn, .sb-bottom-chat-management-actions > .sb-bottom-chat-btn')];
-}
-
-function invalidateBottomChatBarFitCache() {
-    const fitState = getBottomChatBarState();
-    fitState.widthCache = null;
-    fitState.scheduleFit?.();
-}
-
-function measureBottomChatBarThresholds(bar, buttons, overflow, cacheKey) {
-    const fitState = getBottomChatBarState();
-    bar.classList.remove('sb-bottom-chat-search-folded');
-    for (const button of buttons) {
-        button.hidden = false;
-    }
-    overflow.hidden = true;
-
-    const barStyle = getComputedStyle(bar);
-    const barGap = Number.parseFloat(barStyle.columnGap) || 0;
-    const barPad = (Number.parseFloat(barStyle.paddingInlineStart) || 0)
-        + (Number.parseFloat(barStyle.paddingInlineEnd) || 0);
-    const personaW = fitState.personaBubble?.getBoundingClientRect().width || 0;
-    const selectMinW = fitState.chatSelect instanceof HTMLElement
-        ? (Number.parseFloat(getComputedStyle(fitState.chatSelect).minWidth) || 160)
-        : 160;
-    const searchMinW = fitState.searchField instanceof HTMLElement
-        ? (Number.parseFloat(getComputedStyle(fitState.searchField).minWidth) || 140)
-        : 140;
-    const navCluster = bar.querySelector('.sb-bottom-chat-nav-actions');
-    const navCount = navCluster ? navCluster.querySelectorAll(':scope > .sb-bottom-chat-btn').length : 0;
-    const navStyle = navCluster ? getComputedStyle(navCluster) : null;
-    const clusterGap = navStyle ? (Number.parseFloat(navStyle.columnGap) || 0) : 0;
-    const navRule = navStyle
-        ? ((Number.parseFloat(navStyle.paddingInlineEnd) || 0) + (Number.parseFloat(navStyle.borderInlineEndWidth) || 0))
-        : 0;
-    const sampleBtn = buttons.find(button => !button.classList.contains('sb-bottom-chat-search-toggle'));
-    const defaultBtnW = sampleBtn?.getBoundingClientRect().width || sampleBtn?.offsetWidth || 28;
-    const buttonWidths = buttons.map(button => (
-        button.classList.contains('sb-bottom-chat-search-toggle')
-            ? defaultBtnW
-            : (button.getBoundingClientRect().width || button.offsetWidth || defaultBtnW)
-    ));
-    const searchToggleIdx = buttons.findIndex(button => button.classList.contains('sb-bottom-chat-search-toggle'));
-    const overflowW = defaultBtnW;
-
-    const widthFor = (folded, keep) => {
-        const items = [];
-        if (personaW > 0) items.push(personaW);
-        if (!folded) {
-            items.push(selectMinW, searchMinW);
-        } else {
-            items.push(fitState.searchOpen ? searchMinW : selectMinW);
-        }
-        const navKept = Math.min(keep, navCount);
-        if (navKept > 0) {
-            let navW = (navKept - 1) * clusterGap + (folded ? 0 : navRule);
-            for (let i = 0; i < navKept; i += 1) navW += buttonWidths[i];
-            items.push(navW);
-        }
-        let mgmtCount = 0;
-        let mgmtW = 0;
-        for (let i = navCount; i < keep; i += 1) {
-            if (!folded && i === searchToggleIdx) continue;
-            mgmtW += buttonWidths[i];
-            mgmtCount += 1;
-        }
-        if (mgmtCount > 1) mgmtW += (mgmtCount - 1) * clusterGap;
-        items.push(mgmtW);
-        if (keep < buttons.length) items.push(overflowW);
-        return Math.ceil(barPad + items.reduce((sum, width) => sum + width, 0) + Math.max(0, items.length - 1) * barGap);
-    };
-
-    const cache = {
-        key: cacheKey,
-        unfolded: widthFor(false, buttons.length),
-        folded: Array.from({ length: buttons.length + 1 }, (_, keep) => widthFor(true, keep)),
-    };
-    fitState.widthCache = cache;
-    return cache;
-}
-
-// The cache key holds the settings that script knows about. A theme, a custom CSS rule or a font scale can change the width
-// of a button without any of them, so the buttons report their own width changes. A button that folds reports no size, and
-// the size it has when it comes back is the one it had, so neither counts as a change.
-function observeBottomChatBarButtons(buttons) {
-    if (typeof ResizeObserver !== 'function') {
-        return;
-    }
-
-    const fitState = getBottomChatBarState();
-    if (!fitState.buttonObserver) {
-        const lastWidths = new WeakMap();
-        fitState.buttonObserver = new ResizeObserver(entries => {
-            let widthChanged = false;
-            for (const entry of entries) {
-                const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.target.offsetWidth;
-                if (!(width > 0)) {
-                    continue;
-                }
-                const previous = lastWidths.get(entry.target);
-                lastWidths.set(entry.target, width);
-                if (previous !== undefined && previous !== width) {
-                    widthChanged = true;
-                }
-            }
-            if (widthChanged) {
-                invalidateBottomChatBarFitCache();
-            }
-        });
-    }
-
-    for (const button of buttons) {
-        fitState.buttonObserver.observe(button);
-    }
-}
-
-// SillyBunny: the bottom bar keeps one row (DESIGN.md, Header Bars and Toolbars). CSS shrinks the picker to its floor; this
-// decides the next two steps from what overflows: first the search field folds into its icon, then the trailing buttons
-// move into the overflow menu one at a time. Thresholds are measured in one read pass per scale and reused across resizes.
-function fitBottomChatBar() {
-    const bar = document.getElementById('sb-bottom-chat-bar');
-    const fitState = getBottomChatBarState();
-    const overflow = fitState.overflowButton;
-    if (!(bar instanceof HTMLElement) || !(overflow instanceof HTMLElement)) {
-        return;
-    }
-
-    const buttons = getBottomChatFoldableButtons();
-    let searchFolded = false;
-    let keep = buttons.length;
-    const apply = () => {
-        bar.classList.toggle('sb-bottom-chat-search-folded', searchFolded);
-        buttons.forEach((button, index) => {
-            const nextHidden = index >= keep;
-            if (button.hidden !== nextHidden) button.hidden = nextHidden;
-        });
-        const nextOverflowHidden = keep >= buttons.length;
-        if (overflow.hidden !== nextOverflowHidden) overflow.hidden = nextOverflowHidden;
-    };
-
-    if (document.documentElement.dataset.sbMobileUiMode === 'mobile') {
-        apply();
-        return;
-    }
-
-    const clientWidth = bar.clientWidth;
-    if (clientWidth <= 0) {
-        return;
-    }
-
-    observeBottomChatBarButtons(buttons);
-
-    const rootInlineStyle = document.documentElement.style;
-    const fontScale = rootInlineStyle?.getPropertyValue?.('--fontScale')?.trim() ?? '';
-    const mainFontSize = rootInlineStyle?.getPropertyValue?.('--mainFontSize')?.trim() ?? '';
-    const cacheKey = `${sbState.bottomBarScale}:${sbState.desktopButtonScale}:${sbState.compactMode}:${Boolean(fitState.searchOpen)}:${buttons.length}:${fontScale}:${mainFontSize}`;
-    const cache = fitState.widthCache?.key === cacheKey
-        ? fitState.widthCache
-        : measureBottomChatBarThresholds(bar, buttons, overflow, cacheKey);
-
-    if (clientWidth < cache.unfolded) {
-        searchFolded = true;
-        while (keep > 0 && cache.folded[keep] > clientWidth) {
-            keep -= 1;
-        }
-    }
-    apply();
-}
-
-function observeBottomChatBarFit(bar) {
-    const fitState = getBottomChatBarState();
-    if (fitState.fitObserver) {
-        return;
-    }
-
-    const schedule = () => {
-        if (fitState.fitFrame) {
-            return;
-        }
-        fitState.fitFrame = window.requestAnimationFrame(() => {
-            fitState.fitFrame = 0;
-            fitBottomChatBar();
-        });
-    };
-    fitState.scheduleFit = schedule;
-    fitState.fitObserver = new ResizeObserver(schedule);
-    fitState.fitObserver.observe(bar);
-    new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sb-mobile-ui-mode'] });
-    schedule();
-}
-
-function openBottomChatOverflowMenu(trigger, keyboard) {
-    const items = getBottomChatFoldableButtons().filter(button => button.hidden).map(button => ({
-        label: button.getAttribute('aria-label') || button.title,
-        icon: button.querySelector('i')?.className ?? '',
-        disabled: button.disabled || button.classList.contains('is-disabled'),
-        danger: Boolean(button.querySelector('.fa-trash')),
-        onSelect: () => button.click(),
-    }));
-    openActionMenu({ trigger, title: getBottomChatOverflowLabel(), keyboard, alignment: 'end', sections: [{ items }] });
-}
-
-function scheduleBottomChatBarRefresh(delay = 0, { refreshStale = false } = {}) {
-    sbState.bottomChatBarRefreshStale = Boolean(sbState.bottomChatBarRefreshStale || refreshStale);
-    window.clearTimeout(sbState.bottomChatBarRefreshTimer || 0);
-    sbState.bottomChatBarRefreshTimer = window.setTimeout(() => {
-        sbState.bottomChatBarRefreshTimer = 0;
-        const shouldRefreshStale = Boolean(sbState.bottomChatBarRefreshStale);
-        sbState.bottomChatBarRefreshStale = false;
-        void refreshBottomChatSelect({ refreshStale: shouldRefreshStale });
-    }, delay);
-}
-
-// The entries are written only when they differ from what the picker holds, so a refresh that finds the same chats changes
-// nothing in the page.
-function writeBottomChatOptions(select, entries) {
-    const unchanged = select.options.length === entries.length && entries.every((entry, index) => {
-        const option = select.options[index];
-        return option.value === entry.value && option.textContent === entry.label && option.selected === entry.selected;
-    });
-    if (unchanged) {
-        return;
-    }
-
-    select.replaceChildren(...entries.map(entry => {
-        const option = document.createElement('option');
-        option.value = entry.value;
-        option.textContent = entry.label;
-        option.selected = entry.selected;
-        return option;
-    }));
-}
-
-async function refreshBottomChatSelect({ refreshStale = false } = {}) {
-    const chatSelect = sbState.bottomChatBar?.chatSelect;
-    if (!(chatSelect instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    const chatContext = getChatUiContext();
-
-    setButtonDisabled(sbState.bottomChatBar?.searchInput, !chatContext.hasChat);
-    setButtonDisabled(sbState.bottomChatBar?.searchToggleButton, !chatContext.hasChat);
-    setButtonDisabled(sbState.bottomChatBar?.scrollTopButton, !chatContext.hasChat);
-    setButtonDisabled(sbState.bottomChatBar?.scrollBottomButton, !chatContext.hasChat);
-    setButtonDisabled(sbState.bottomChatBar?.managerButton, !chatContext.canBrowseChats);
-    setButtonDisabled(sbState.bottomChatBar?.massDeleteButton, !chatContext.canBrowseChats);
-    setButtonDisabled(sbState.bottomChatBar?.autoNameButton, !chatContext.hasChat);
-
-    if (!chatContext.context) {
-        return;
-    }
-
-    const currentChatName = chatContext.chatId;
-    const current = { value: '', label: describeChatName(currentChatName) || 'No chat selected', selected: true };
-
-    // The picker shows the current chat at once, before its list arrives, unless it already shows it.
-    const showsCurrentChat = [...chatSelect.selectedOptions].some(option => (currentChatName !== '' && option.value === currentChatName)
-        || (option.value === '' && option.textContent === current.label));
-    if (!chatContext.canBrowseChats || !showsCurrentChat) {
-        writeBottomChatOptions(chatSelect, [current]);
-    }
-
-    if (!chatContext.canBrowseChats) {
-        sbState.bottomChatBarRefreshAttempts = 0;
-        return;
-    }
-
-    if (!getBottomChatBarState().visible && !isMobileViewport()) {
-        return;
-    }
-
-    try {
-        const result = await loadChatFilesForContext(chatContext, { refreshStale });
-        if (!result.ok) {
-            const attempts = Number(sbState.bottomChatBarRefreshAttempts ?? 0);
-            if (attempts < 30) {
-                sbState.bottomChatBarRefreshAttempts = attempts + 1;
-                scheduleBottomChatBarRefresh(250 + Math.random() * 50);
-            }
-            return;
-        }
-
-        const chats = result.files;
-        const entries = chats.filter(chat => chat.fileName).map(chat => ({
-            value: chat.fileName,
-            label: formatChatSelectorLabel(chat.fileName, chat.tokenEstimate),
-            selected: chat.fileName === currentChatName,
-        }));
-
-        if (!chats.some(chat => chat.fileName === currentChatName)) {
-            entries.unshift(current);
-        }
-
-        writeBottomChatOptions(chatSelect, entries);
-        sbState.bottomChatBarRefreshAttempts = 0;
-    } catch {
-        const attempts = Number(sbState.bottomChatBarRefreshAttempts ?? 0);
-        if (attempts < 30) {
-            sbState.bottomChatBarRefreshAttempts = attempts + 1;
-            scheduleBottomChatBarRefresh(250 + Math.random() * 50);
-        }
-    }
-}
-
-function updatePersonaBubble(bubble) {
-    if (!(bubble instanceof HTMLElement)) {
-        bubble = document.getElementById('sb-persona-bubble');
-    }
-    if (!bubble) {
-        return;
-    }
-
-    const { context, currentAvatarId, currentName } = getCurrentPersonaSelection();
-    const avatarUrl = currentAvatarId
-        ? (context?.getThumbnailUrl?.('persona', currentAvatarId) || `/User Avatars/${currentAvatarId}`)
-        : '';
-
-    if (avatarUrl) {
-        bubble.style.backgroundImage = `url("${avatarUrl}")`;
-    } else {
-        bubble.style.backgroundImage = 'none';
-    }
-    const activeNoteIds = new Set(getPersonaActiveAppendixIds(currentAvatarId));
-    const activeNoteNames = getPersonaAppendixList(currentAvatarId).filter(note => activeNoteIds.has(note.id)).map(note => note.name);
-    bubble.setAttribute('title', `Persona: ${[currentName, ...activeNoteNames].join(' + ')}`);
-}
-
-function getCurrentPersonaSelection(context = getSillyTavernContext()) {
-    const personas = context?.powerUserSettings?.personas ?? {};
-    const currentAvatarId = String(context?.userAvatar ?? '').trim();
-    const currentName = personas[currentAvatarId] || context?.name1 || 'You';
-
-    return {
-        context,
-        personas,
-        currentAvatarId,
-        currentName,
-    };
-}
-
-function getBottomChatBarState() {
-    return sbState.bottomChatBar;
-}
-
-function setBottomChatBarVisible(shouldShow, { persist = true } = {}) {
-    const nextVisible = Boolean(shouldShow);
-    const bottomChatBarState = getBottomChatBarState();
-    bottomChatBarState.visible = nextVisible;
-
-    const container = document.getElementById('sb-bottom-chat-bar');
-    if (container instanceof HTMLElement) {
-        container.classList.toggle('displayNone', !nextVisible);
-    }
-
-    if (!nextVisible) {
-        dismissPersonaPicker();
-    }
-
-    if (persist) {
-        safeSetItem(SB_STORAGE_KEYS.bottomChatBarVisible, String(nextVisible));
-    }
-
-    for (const input of document.querySelectorAll('[data-sb-bottom-bar-visible-input]')) {
-        if (input instanceof HTMLInputElement) {
-            input.checked = nextVisible;
-        }
-    }
-
-    const optionIcon = document.querySelector('#option_toggle_bottom_bar i');
-    const optionSpan = document.querySelector('#option_toggle_bottom_bar span');
-    if (optionIcon instanceof HTMLElement) {
-        optionIcon.className = `fa-lg fa-solid ${nextVisible ? 'fa-eye-slash' : 'fa-eye'}`;
-    }
-    if (optionSpan instanceof HTMLElement) {
-        optionSpan.textContent = nextVisible ? 'Hide Bottom Bar' : 'Show Bottom Bar';
-        optionSpan.setAttribute('data-i18n', nextVisible ? 'Hide Bottom Bar' : 'Show Bottom Bar');
-    }
-
-    if (nextVisible) {
-        scheduleBottomChatBarRefresh(0);
-    }
-}
-
-function toggleBottomChatBarVisibility() {
-    setBottomChatBarVisible(!getBottomChatBarState().visible);
-}
-
-function scheduleBottomChatBarBindingRetry(delay = 240) {
-    const bottomChatBarState = getBottomChatBarState();
-
-    window.clearTimeout(bottomChatBarState.bindingRetryTimer);
-    bottomChatBarState.bindingRetryTimer = window.setTimeout(() => {
-        bindBottomChatBarEvents();
-    }, delay);
-}
-
-function bindBottomChatBarWindowEvents() {
-    const bottomChatBarState = getBottomChatBarState();
-
-    if (bottomChatBarState.windowBindingsAttached) {
-        return;
-    }
-
-    // A resize changes the layout of the bar and not the chats it lists, so it does not load the list again.
-    const syncWithWindow = () => {
-        syncBottomChatBarSecondaryState();
-        syncBottomChatBarSearchState();
-        window.requestAnimationFrame(() => updatePersonaBubble(bottomChatBarState.personaBubble));
-    };
-    const refreshWithContext = () => {
-        syncWithWindow();
-        handleChatListWindowReturn();
-        if (bottomChatBarState.boundEventSource) {
-            scheduleBottomChatBarRefresh(0);
-        } else {
-            bindBottomChatBarEvents();
-        }
-    };
-
-    window.addEventListener('pageshow', refreshWithContext, { passive: true });
-    window.addEventListener('focus', refreshWithContext, { passive: true });
-    window.addEventListener('resize', syncWithWindow, { passive: true });
-    window.addEventListener('sb:chat-list-mutated', () => {
-        invalidateChatFilesCache();
-        scheduleBottomChatBarRefresh(0);
-    });
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
-            refreshWithContext();
-        }
-    });
-
-    bottomChatBarState.windowBindingsAttached = true;
-}
-
-function bindBottomChatBarEvents() {
-    const bottomChatBarState = getBottomChatBarState();
-    const personaBubble = bottomChatBarState.personaBubble;
-    const context = getSillyTavernContext();
-    const eventSource = context?.eventSource;
-    const eventTypes = context?.eventTypes ?? context?.event_types;
-
-    const toggleOption = document.getElementById('option_toggle_bottom_bar');
-    if (toggleOption instanceof HTMLElement && !toggleOption.dataset.sbBound) {
-        toggleOption.addEventListener('click', (event) => {
-            event.preventDefault();
-            toggleBottomChatBarVisibility();
-        });
-        toggleOption.dataset.sbBound = 'true';
-    }
-
-    bindBottomChatBarWindowEvents();
-
-    if (!eventSource || !eventTypes) {
-        scheduleBottomChatBarRefresh(0);
-        window.requestAnimationFrame(() => updatePersonaBubble(personaBubble));
-        scheduleBottomChatBarBindingRetry();
-        return;
-    }
-
-    window.clearTimeout(bottomChatBarState.bindingRetryTimer);
-
-    if (bottomChatBarState.boundEventSource === eventSource) {
-        scheduleBottomChatBarRefresh(0);
-        window.requestAnimationFrame(() => updatePersonaBubble(personaBubble));
-        return;
-    }
-
-    bindChatFilesCacheInvalidation(eventSource, eventTypes);
-
-    const refresh = () => scheduleBottomChatBarRefresh(0);
-    const refreshPersona = () => {
-        window.requestAnimationFrame(() => {
-            updatePersonaBubble(bottomChatBarState.personaBubble);
-            personaPickerLoader.current?.refresh();
-        });
-    };
-    const events = [
-        eventTypes.APP_READY,
-        eventTypes.CHAT_CHANGED,
-        eventTypes.CHAT_LOADED,
-        eventTypes.CHAT_CREATED,
-        eventTypes.CHAT_RENAMED,
-        eventTypes.GROUP_CHAT_CREATED,
-        eventTypes.CHAT_DELETED,
-        eventTypes.GROUP_CHAT_DELETED,
-    ].filter(Boolean);
-    const personaEvents = [
-        eventTypes.PERSONA_CHANGED,
-        eventTypes.PERSONA_UPDATED,
-        eventTypes.APP_READY,
-        eventTypes.CHAT_CHANGED,
-        eventTypes.CHAT_LOADED,
-        eventTypes.SETTINGS_UPDATED,
-    ].filter(Boolean);
-
-    for (const eventName of new Set(events)) {
-        eventSource.on(eventName, refresh);
-    }
-
-    for (const eventName of new Set(personaEvents)) {
-        eventSource.on(eventName, refreshPersona);
-    }
-
-    bottomChatBarState.boundEventSource = eventSource;
-    scheduleBottomChatBarRefresh(0);
-    refreshPersona();
-}
-
 /**
  * The upstream Options button (☰) is a bare `div`: it gets a button role, a name and a tooltip, and its sheet on a phone
  * takes the same name.
@@ -8920,7 +7991,7 @@ function initAll() {
     setBottomBarScale(sbState.bottomBarScale, { persist: false });
     setDesktopButtonScale(sbState.desktopButtonScale, { persist: false });
     setMobileButtonScale(sbState.mobileButtonScale, { persist: false });
-    bindComposerControlPlacement();
+    composerControlPlacementController.bind();
     nameChatActionsButton();
     adoptComposerMenus();
     adoptLegacyPopup();
@@ -8933,14 +8004,14 @@ function initAll() {
     initRetiredKeys({ eventSource, eventTypes: event_types, accountStorage, storage: window.localStorage });
     initBootMarks({ eventSource, eventTypes: event_types });
     bindHomeState();
-    buildBottomChatBar();
+    bottomChatBarController.build();
     // SillyBunny: user input ends the ⬇ scroll-to-bottom ladder so a mid-ladder flick is not snapped back.
     getChatScrollElement()?.addEventListener('wheel', cancelPendingBottomChatScroll, { passive: true });
     getChatScrollElement()?.addEventListener('touchstart', cancelPendingBottomChatScroll, { passive: true });
     // Refresh again after the current JS task, because APP_READY may have already
     // fired before this listener was registered, so the initial call in
-    // buildBottomChatBar() may have found no active chat yet.
-    scheduleBottomChatBarRefresh(0);
+    // bottomChatBarController.build() may have found no active chat yet.
+    bottomChatBarController.scheduleRefresh(0);
     bindChatbarEvents();
     bindBodyStateClassObservers();
     bindMessageActionExtensionEvents();

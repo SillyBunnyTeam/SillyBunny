@@ -120,6 +120,8 @@ describe('Characters tab shell', () => {
                     MOTION_SLOW: 250,
                     MOTION_POPOVER_CLOSE: 150,
                     MOTION_EASE_OUT_CUBIC: 'linear',
+                    MOTION_EASE_OUT_QUAD: 'linear',
+                    originFrom: jest.fn(() => '50% 50%'),
                     SPRING_SHEET: {},
                 },
             },

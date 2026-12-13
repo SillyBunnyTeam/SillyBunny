@@ -631,9 +631,8 @@ export async function importTabsModule(options = {}) {
             isIOSWebKitPlatform: jest.fn(() => false),
             isLegacyIOSWebKitPlatform: jest.fn(() => false),
         },
-        'scripts/sillybunny-mobile-bottom-bar.js': {
-            initializeMobileBottomBar: jest.fn(),
-            syncMobileBottomBar: jest.fn(),
+        'scripts/sillybunny-android-bridge.js': {
+            initAndroidHostBridge: jest.fn(),
         },
         'scripts/sillybunny-splash-setting.js': {
             createSplashCharacterRow: jest.fn(() => {
