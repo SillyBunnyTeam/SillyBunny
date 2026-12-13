@@ -590,8 +590,7 @@ describe('message avatar sync: the observer', () => {
     });
 
     test('clearTimeoutRef is skipped when no timer is active and clears zero-based injected handles', () => {
-        let nextHandle = 0;
-        const setTimeoutRef = jest.fn(() => nextHandle++);
+        const setTimeoutRef = jest.fn(() => 0);
         const clearTimeoutRef = jest.fn();
         let container = null;
         const sync = createSync({
@@ -605,6 +604,15 @@ describe('message avatar sync: the observer', () => {
         expect(setTimeoutRef).toHaveBeenCalledTimes(1);
         expect(clearTimeoutRef).not.toHaveBeenCalled();
 
+        sync.dispose();
+        expect(clearTimeoutRef).toHaveBeenCalledTimes(1);
+        expect(clearTimeoutRef).toHaveBeenCalledWith(0);
+
+        clearTimeoutRef.mockClear();
+        sync.dispose();
+        expect(clearTimeoutRef).not.toHaveBeenCalled();
+
+        sync.start();
         container = chat;
         sync.start();
         expect(clearTimeoutRef).toHaveBeenCalledTimes(1);
@@ -617,11 +625,11 @@ describe('message avatar sync: the observer', () => {
 
         observer.deliver([childRecord(chat)]);
         expect(clearTimeoutRef).toHaveBeenCalledTimes(1);
-        expect(clearTimeoutRef).toHaveBeenCalledWith(1);
+        expect(clearTimeoutRef).toHaveBeenCalledWith(0);
 
         clearTimeoutRef.mockClear();
         sync.dispose();
         expect(clearTimeoutRef).toHaveBeenCalledTimes(1);
-        expect(clearTimeoutRef).toHaveBeenCalledWith(2);
+        expect(clearTimeoutRef).toHaveBeenCalledWith(0);
     });
 });
