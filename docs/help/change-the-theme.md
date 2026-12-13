@@ -2,7 +2,7 @@
 description: Change SillyBunny's colours with a theme, an accent colour, or your own colours
 ---
 
-A *theme* sets SillyBunny's colours, and this can be modified extensively. We include 56 themes by default, in both light and dark variants, so feel free to experiment and make SillyBunny your own! You can also adjust any theme and save it as its own theme file, or import a custom theme that someone else shared.
+A *theme* sets SillyBunny's colours, and you can modify it extensively. We include 56 themes by default, in both light and dark variants, so feel free to experiment and make SillyBunny your own! You can also adjust any theme and save it as its own theme file, or import a custom theme that someone else shared.
 
 ## Steps
 

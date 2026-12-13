@@ -2,7 +2,7 @@
 description: Add or remove an emoji reaction on a message
 ---
 
-You can put emoji reactions on any message in a conversation, whether you or a character wrote it. Keep in mind that characters see your recent reactions, so a reaction can be a quick way to answer without typing!
+You can add emoji reactions on any message in a conversation, whether you or a character wrote it. Keep in mind that characters see your recent reactions, so a reaction can be a quick way to answer without typing!
 
 ## Steps
 

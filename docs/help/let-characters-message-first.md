@@ -2,7 +2,7 @@
 description: Let a character send you a message when you have been quiet for a while
 ---
 
-With **Messaging First**, a character writes to you when you've been quiet for a while. It can make a character feel more alive: it might check in on you, share a thought, or pick up where you left off. Please note that it starts turned off in every new conversation. Keep in mind, too, that each message a character starts is a request to your model.
+With **Messaging First**, a character writes to you when you've been quiet for a while. It can make a character feel more alive: they might check in on you, share a thought, or pick up where you left off. Please note that this setting is turned off by default in every new conversation. Keep in mind, too, that each message a character starts is a request to your model.
 
 ## Before You Start
 

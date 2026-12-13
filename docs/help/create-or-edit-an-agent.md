@@ -1,8 +1,8 @@
 ---
-description: Make an agent from a template, from scratch, or with AI, and edit an agent
+description: Make an agent from a template, from scratch, or with AI
 ---
 
-You can make an agent from one of our templates, write one yourself, or describe what you want and let your model write it for you. If you're new to agents, we suggest starting with a template: add one, see what it does, then adjust it to your taste. You can share an agent with others as a file, too.
+You can create a new agent from one of our included templates, write one yourself, or describe what you want and let your model write an agent file for you. If you're new to agents, we suggest starting with a template: add one, see what it does, then adjust it to your taste. You can share an agent with others as a file, too.
 
 ## Steps
 
@@ -22,7 +22,7 @@ To copy, export, or delete an agent, open the menu on its row. **Run on Last Mes
 
 ## Troubleshooting
 
-- If a row shows **Update available**, we improved its template. Open the menu on the row, then select the update.
+- If a row shows **Update available**, we've since updated the template file. Open the menu on the row, then select the update.
 - If you'd like to undo your changes to a bundled agent, open the menu on its row, then select **Restore Default…**.
 - If you'd like to change many agents at once, open **Agents Menu**, then select **Select**.
 - If you'd like one agent to use its own model, set **Connection Profile** in its editor.

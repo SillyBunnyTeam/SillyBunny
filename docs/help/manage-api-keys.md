@@ -1,5 +1,5 @@
 ---
-description: Save, switch, rename, and delete a Source's API keys
+description: Manage, save, switch, rename, or delete a Source's API keys
 ---
 
 You can save more than one API key for each Source. This can be useful if you have a personal key and a shared one, or if you'd like to keep your spending on separate accounts. SillyBunny uses whichever key shows **Active**, and you can switch between your keys in two clicks.
@@ -16,7 +16,7 @@ Open **Backend ▸ Connections**, then select the **Source** that your key belon
 4. To change a label, open **Actions**, then select **Rename**.
 5. To remove a key, open **Actions**, then select **Delete**. Be careful, as you can't undo this!
 
-> **Note:** Please never put a key in a chat message or in a character card. Anyone who gets your chat or your card can read it there, and can then spend your credits.
+> **Note:** Please never put a key in a chat message or in a character card. Anyone who gains access to your chat or your card can read it there, and can then spend your credits. It's for this reason that we recommend setting a spending limit on each key, so a malicious user cannot drain your bank account.
 
 ## Troubleshooting
 

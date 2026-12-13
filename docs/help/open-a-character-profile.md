@@ -2,7 +2,7 @@
 description: See the status, daily routine, and talkativeness of a character
 ---
 
-A *profile* shows a character's status and its daily routine. To explain: in Conversation, characters have a life of their own. A character can be at work, asleep, or free to chat, and its status decides how quickly it answers you. Note that the status and the routine belong to the character, so they're the same in every conversation that you have with it.
+A *profile* shows a character's status and its daily routine. In Conversation mode, you can define a schedule for your characters to simulate them having a life of their own. You can simulate a character being at work, asleep, or available to chat, and its status decides how quickly it answers you. Note that the status and the routine belong to the character, so they're the same in every conversation that you have with it.
 
 ## Steps
 

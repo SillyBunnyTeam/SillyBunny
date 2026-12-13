@@ -2,7 +2,7 @@
 description: Search every setting, character, group, persona, and World Info book from one box
 ---
 
-SillyBunny has a lot of settings, and you don't need to remember where each one lives. Search finds a setting for you by its name, then takes you straight to it. It also finds your characters, groups, personas, and World Info books, so feel free to use it to jump anywhere.
+SillyBunny has a lot of settings, and you don't need to remember where each one resides. Global search finds a setting for you by its name, then takes you straight to it. It also filters through your characters, groups, personas, and World Info books, so feel free to use it to jump anywhere.
 
 ## Steps
 

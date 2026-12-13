@@ -1,8 +1,8 @@
 ---
-description: Bring your characters, chats, themes, and settings over from SillyTavern
+description: Import your characters, chats, themes, and settings over from SillyTavern
 ---
 
-SillyBunny is a fork of SillyTavern, and it reads the same data. This means you can bring a whole SillyTavern setup with you: your characters, chats, presets, lorebooks, themes, and settings. Don't worry about your SillyTavern install, as nothing changes there. Feel free to keep using both!
+SillyBunny is a fork of SillyTavern, and it reads and writes the same data. This means you can bring a whole SillyTavern setup with you, including your characters, chats, presets, lorebooks, themes, and settings. Don't worry about your SillyTavern install, as exporting and importing does not affect it. Feel free to keep using both!
 
 ## Before You Start
 
@@ -28,5 +28,5 @@ If you'd like to bring your third-party extensions along too, select **Sync Exte
 ## Troubleshooting
 
 - If you see **Multiple SillyTavern user folders were found.**, type one user folder's path instead.
-- Please note that if you use accounts, only an admin can import from a folder. Every account can import a backup ZIP.
-- Keep in mind that SillyTavern has no conversations. Your imported chats show in Roleplay.
+- Please note that if you use multi-user accounts, only an admin account can import from a folder. Every account can import a backup ZIP.
+- Keep in mind that SillyTavern has no modes outside Roleplay. Your imported chats will collectively show there.

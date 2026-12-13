@@ -1,8 +1,8 @@
 ---
-description: Search, mute, favourite, reorder, and mark your conversations as read
+description: Search, mute, favourite, reorder, or mark your conversations as read
 ---
 
-The *conversation list* shows all of your persona's conversations, with the newest first. Each row shows the character, the last message, and a badge that counts your unread messages. Note that each of your personas has a list of its own, so different personas can know different characters.
+The *conversation list* shows all of your persona's conversations, with the newest first. Each row shows the character, the last message, and a badge that counts your unread messages. Note that each of your personas has a list of its own, so different personas can know different characters and conversations.
 
 ## Steps
 
@@ -10,7 +10,7 @@ The *conversation list* shows all of your persona's conversations, with the newe
 2. Pick an action:
     - **Mark as Read** or **Mark as Unread**
     - **Add to Favorites**, which moves the conversation to the **Favorites** section at the top
-    - **Mute**, which stops the sound and the popup for new messages
+    - **Mute**, which stops the sound and the popup notification for new messages
     - **Move to Folder…**
     - **Details**
     - **Delete**
@@ -24,5 +24,5 @@ The persona button at the top of the list sets your own status. Keep in mind tha
 ## Troubleshooting
 
 - Please note that you can't drag a conversation during a search. Clear the search field first.
-- A muted conversation still shows its unread count. To explain: mute only silences it.
+- A muted conversation still shows its unread count. Muting a conversation only silences it.
 - If you'd like to see a different persona's conversations, select the persona button, then select **Switch Persona…**.

@@ -1,8 +1,8 @@
 ---
-description: A red error about my model shows. What does it mean, and how do I fix it?
+description: I see a red notice. What does it mean, and how do I fix it?
 ---
 
-A red notice shows when your model service refuses a request, or doesn't answer at all. The notice carries the service's message, with a short hint from us about what to do. Please note that most of these errors come from the service and not from SillyBunny. The number in the message tells you which kind you have.
+A red notice shows when your model service refuses a request, or doesn't answer at all. The notice carries the service's message, with a short hint about what to do. Please note that most of these errors come from the service and not from SillyBunny itself. The number in the message tells you which kind you have.
 
 ## Possible Causes
 
@@ -11,7 +11,7 @@ A red notice shows when your model service refuses a request, or doesn't answer 
 | 401 or 403 | The service didn't accept your API key. You may have mistyped it, it may have expired, or your account may lack permission for the model. |
 | 404 | The service couldn't find the address or the model. |
 | 429 | You sent too many requests in a short time, or you ran out of credits. |
-| 500 and higher | The service itself has a problem. Don't worry, as you did nothing wrong. |
+| 500 and higher | The service itself has a problem. This is usually out of your control. |
 
 ## Troubleshooting Steps
 

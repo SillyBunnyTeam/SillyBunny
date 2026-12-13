@@ -14,7 +14,7 @@ A *group chat* puts two or more characters into one Roleplay chat. The character
 
 If you'd like to choose who speaks next, select a picture in the bar above the message box.
 
-> **Note:** **Group reply strategy** decides who replies after your message. To explain: **Natural order** picks characters by who you mention and by their Talkativeness. **List order** goes through the members one by one. **Manual** waits for you to choose a speaker.
+> **Note:** **Group reply strategy** decides who replies after your message. **Natural order** picks characters by who you mention and by their Talkativeness. **List order** goes through the members one by one. **Manual** waits for you to choose a speaker.
 
 Each character has a Talkativeness value in the character editor, which sets how often that character joins in. Feel free to raise it for a chatty character, and lower it for a quiet one.
 

@@ -1,5 +1,5 @@
 ---
-description: My model repeats the same words, sentences, or actions. How do I stop it?
+description: My model keeps repeating the same words, sentences, or actions. How do I stop it?
 ---
 
 A model can start to repeat itself in a long chat. To explain: it imitates what it sees in the chat history, so each repeat makes the next one more likely. This is why repetition tends to get worse over time, and why we suggest cleaning the history before you change a setting.

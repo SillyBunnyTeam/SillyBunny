@@ -1,12 +1,12 @@
 ---
-description: Add an extension to SillyBunny from its Git address
+description: Add a third-party extension to SillyBunny from its Git address
 ---
 
-An *extension* adds a feature to SillyBunny that we didn't build in ourselves. The community has written extensions for almost everything: new looks, new tools, and whole new ways to chat. You install one from its Git repository's address. Extensions made for SillyTavern should work here too, although please note that we can't promise that every one does.
+An *extension* adds or changes a feature to SillyBunny that we didn't build in ourselves. The community has written extensions for almost everything you can think of: new looks, new tools, and whole new ways to chat. You install one from its Git repository's address. Extensions made for SillyTavern are designed to be compatible with SillyBunny, although please note that we can't promise that every one does. UI modifications are the most likely place you'll see one fail.
 
 ## Before You Start
 
-Copy the extension's address. It starts with `https://`, and it typically points to GitHub. Please only install extensions that you trust! To explain: an extension runs inside SillyBunny, so it can read your chats, your characters, and your settings.
+Copy the extension's address. It starts with `https://`, and it typically points to GitHub. **Only install extensions from sources you trust!** An extension runs directly inside SillyBunny, so it has the ability to read your chats, your characters, and your settings. We are not responsible for any damage caused by a third-party extension.
 
 ## Steps
 
@@ -25,4 +25,4 @@ For more detail about extensions, read the [SillyTavern Extensions page](https:/
 - If you see **Only valid HTTP and HTTPS URLs are allowed.**, check the address.
 - If you see **Directory already exists**, you already have the extension. Update it instead.
 - Please note that only an admin can see **Install for all users**.
-- Before you look elsewhere, feel free to check **Home ▸ Bundled Extras**. We list the extensions that we recommend there, and you can install each one with a single button.
+- Before you look elsewhere, feel free to check **Home ▸ Bundled Extras**. We list a few extensions that we recommend there, and you can install each one with a single button.

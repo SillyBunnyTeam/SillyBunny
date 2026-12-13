@@ -15,7 +15,7 @@ You'll need to create or import your lorebook first.
 3. Under **Primary Lorebook**, pick your lorebook.
 4. If you'd like more lorebooks, pick them under **Additional Lorebooks**.
 
-> **Note:** When you export the character, the card carries the primary lorebook with it. Be mindful that it leaves the additional lorebooks behind. If you plan to share the character, we suggest putting everything it needs in the primary lorebook.
+> **Note:** When you export the character, the character card carries the primary lorebook with it. Be mindful that it leaves any additional lorebooks behind. If you plan to share the character, we suggest putting everything it needs in the primary lorebook.
 
 Many cards that you import already come with a lorebook inside them. SillyBunny offers to import that lorebook when you open the card.
 

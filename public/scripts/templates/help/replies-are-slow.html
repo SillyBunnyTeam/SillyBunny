@@ -1,4 +1,4 @@
-<p>A reply's speed depends on your model, your prompt's size, the reply's length, and how many agents you run. Please note that SillyBunny itself adds very little. We suggest finding out which part takes the time before you change anything.</p>
+<p>A model's reply speed depends on your model, your context size, the reply's length, and how many agents you run. Please note that SillyBunny itself adds very little to the model prompt on its own. We suggest finding out which part takes the time before you change anything.</p>
 <h4>Possible Causes</h4>
 <ul>
 <li>Your model is slow, or the service is busy.</li>
@@ -6,6 +6,7 @@
 <li>Your prompt or your reply is very long.</li>
 <li>Your agents send more requests before and after each reply.</li>
 <li>A reasoning model thinks before it writes.</li>
+<li>Your context size is too large. Larger context sizes can significantly slow responses down if they are not cached into memory.</li>
 </ul>
 <h4>Troubleshooting Steps</h4>
 <ol>
@@ -14,5 +15,6 @@
 <li>For a reasoning model, lower <strong>Reasoning Effort</strong>.</li>
 <li>Open <strong>Backend ▸ Agents</strong>, then turn off any agents that you don't need. If you'd rather keep them, you can give your agents a faster model instead.</li>
 <li>Try a faster model.</li>
+<li>Enable Prompt Caching in <strong>Backend ▸ Presets</strong>; this helps models keep your prior context into memory when writing a new response.</li>
 </ol>
 <p>If you'd like to see how long each reply takes, turn on <strong>Message Timer</strong> in <strong>Customize ▸ Appearance ▸ Visual Toggles</strong>. It can help you measure whether a change made a difference.</p>

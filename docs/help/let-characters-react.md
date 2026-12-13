@@ -15,4 +15,4 @@ The reaction shows under your message. Note that the character decides for itsel
 
 - Please note that a character only reacts when it answers one of your messages, and it won't react every time.
 - A group member that doesn't answer doesn't react.
-- Keep in mind that the setting applies to one conversation. Turn it on in each conversation where you'd like it.
+- Keep in mind that the setting only applies to one conversation. Turn it on in each conversation where you'd like it.

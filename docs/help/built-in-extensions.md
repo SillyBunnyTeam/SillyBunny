@@ -11,7 +11,7 @@ SillyBunny comes bundled with these extensions, so you don't need to install the
 | **Bunny Preset Tools** | Sorts your prompts into sections that you can fold, lets you search them, and adds video backgrounds |
 | **Character Expressions** | Shows an expression sprite of the character that changes with the emotion of each message, determined by a model classifier |
 | **Chat Translation** | Automatically or hand translate your chat messages |
-| **Guided Generations** | Lets you guide or rewrite a reply or your own next message with personal instructions. You can access these controls in the bottom chat bar by default |
+| **Guided Generations** | Lets you guide or rewrite a reply or your own next message with in-chat instructions. You can access these controls in the bottom chat bar by default |
 | **Image Captioning** | Describes a picture in text, so text-only models can understand what it shows |
 | **Image Generation** | Generate pictures of characters, scenes, and backgrounds with an image service of your choice |
 | **Pathfinder** | Lets an agent search and update your lorebooks automatically |

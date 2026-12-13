@@ -2,7 +2,7 @@
 description: Delete one chat, many chats, or a whole conversation
 ---
 
-A conversation holds one or more *chats*. You can delete a single chat and keep the rest, or delete the whole conversation with everything in it. Please note that you can't undo either one, so be careful! If you only want a fresh start, consider a new chat instead, as it leaves your old messages alone.
+A conversation holds one or more *chats* per character. You can delete a single chat and keep the rest, or delete the whole conversation with everything in it. Please note that you can't undo either one, so be careful! If you only want a fresh start, consider a new chat instead, as it leaves your old messages alone.
 
 ## Steps
 
@@ -22,7 +22,7 @@ To delete a conversation:
 1. Right-click the conversation in the list.
 2. Select **Delete**, then confirm. Be mindful that this removes all of its chats and its reminders.
 
-> **Note:** Don't worry about the character, as SillyBunny doesn't delete it along with its conversation. You can start a new conversation with the same character at any time.
+> **Note:** Don't worry about accidentally deleting your character, as characters are managed separately. You can start a new conversation with the same character at any time.
 
 ## Troubleshooting
 

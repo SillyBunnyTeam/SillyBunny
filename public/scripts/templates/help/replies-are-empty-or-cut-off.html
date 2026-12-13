@@ -1,4 +1,4 @@
-<p>Your model may only write a set number of tokens for each reply. If you notice a reply that stops in the middle of a sentence, it has most likely hit that limit. An empty reply typically comes from a reasoning model. To explain: it thinks before it writes, its thinking counts against the same limit, and it ran out before it reached the answer.</p>
+<p>Your model may only write a set number of tokens for each reply. If you notice a reply that stops in the middle of a sentence, it has most likely hit that limit. An empty reply typically comes from a reasoning model. Because reasoning models think before they reply, its thinking counts against the same limit, so it can run out before it is able to write the actual response.</p>
 <h4>Possible Causes</h4>
 <ul>
 <li>The reply reached <strong>Max Response Length (tokens)</strong>.</li>
@@ -12,6 +12,6 @@
 <li>For a reasoning model, lower <strong>Reasoning Effort</strong>, or raise the length limit well above what you want the reply to be.</li>
 <li>If you'd like to finish a reply that stopped, open <strong>Chat Actions</strong>, then select <strong>Continue</strong>. Your model should pick up where it left off.</li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Be mindful that a higher limit leaves less room for your chat history, so don't raise it further than you need.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Be mindful that a higher limit has the potential to leave less room for your chat history, so don't raise it further than you need.</p></div>
 <p>If you'd like SillyBunny to continue short replies automatically, open <strong>Customize ▸ Messages</strong>, then turn on <strong>Auto-Continue</strong>.</p>
 <p>If you only want to hide a half-finished last sentence, turn on <strong>Trim Incomplete Sentences</strong> in <strong>Backend ▸ Formatting</strong>.</p>
