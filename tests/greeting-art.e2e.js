@@ -121,6 +121,16 @@ inEngines(() => {
         }
     }));
 
+    /**
+     * Waits until the focus steps that the chat loads started have run. The app moves the focus to the composer a debounce after each load
+     * ends, and a chat that opens from Home loads twice, so the composer having the focus does not mean that the last step is over. The
+     * timers of the page that have the same delay run in the order in which they were started, so a timer that is started now ends after those.
+     */
+    const waitForComposerFocusStep = page => page.evaluate(async () => {
+        const { debounce_timeout } = await import('/scripts/constants.js');
+        await new Promise(resolve => setTimeout(resolve, debounce_timeout.short));
+    });
+
     /** Opens a chat from a card on Home and waits until that chat is loaded for good and shows its greeting. */
     async function openFromHome(page, key, way) {
         await openChatFromHome(page, HOME_WAYS[way](cardOf(page, key)), way === 'Temporary Chat' ? { temporary: true } : { avatar: CARD_AVATARS[key] });
@@ -833,6 +843,8 @@ inEngines(() => {
         for (const [way, press] of [
             ['mouse', async button => button.click()],
             ['keyboard', async (button, page) => {
+                // A focus step that runs between the focus and the key would send the Enter to the composer.
+                await waitForComposerFocusStep(page);
                 await button.focus();
                 await page.keyboard.press('Enter');
             }],
