@@ -27,5 +27,17 @@
         "file": "public/scripts/openai.js",
         "text": "This model supports vision",
         "reason": "Upstream wording (a tooltip that no locale translates) on lines that SillyBunny touched only to give the icon an accessible name."
+    },
+    {
+        "file": "public/scripts/sillybunny-settings-content.js",
+        "text": "Choose how system messages and the system prompt are sent.",
+        "role": "caption",
+        "reason": "Existing wording that moved unchanged out of `openai.js`, where the rule skipped it as upstream-origin text. Rewording it is for the maintainers."
+    },
+    {
+        "file": "public/scripts/sillybunny-settings-content.js",
+        "text": "Set starting text for replies and adjust continuation prefill.",
+        "role": "caption",
+        "reason": "Existing wording that moved unchanged out of `openai.js`, where the rule skipped it as upstream-origin text. Rewording it is for the maintainers."
     }
 ]

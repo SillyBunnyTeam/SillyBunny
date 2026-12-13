@@ -27,7 +27,6 @@ const POPUP_LAYER_SELECTOR = [
     '.sb-action-sheet:not([hidden])',
     '.sb-picker:not([hidden])',
     '.sb-action-popover:not([hidden])',
-    '.sb-model-id-picker-menu:not([hidden])',
     '#sb-persona-picker',
     '#sb-mode-menu.is-open',
     '[data-sb-menu-sheet]:not([hidden])',
