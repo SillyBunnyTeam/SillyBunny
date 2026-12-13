@@ -281,14 +281,14 @@ function ensureAvatarPath(path) {
  * @param {(callback: () => void, delay: number) => number|object} [options.setTimeoutRef=globalThis.setTimeout] Timer function.
  * @param {(handle: number|object) => void} [options.clearTimeoutRef=globalThis.clearTimeout] Timer clear function.
  * @param {number} [options.retryDelayMs=150] Wait before `start()` looks for a missing chat container again.
- * @returns {{update: (root?: Element|Document) => void, start: () => void}}
+ * @returns {{update: (root?: Element|Document) => void, start: () => void, dispose: () => void}}
  */
 export function createMessageAvatarSync({
     parseAvatarSource,
     getThumbnailUrl,
+    documentRef = globalThis.document,
     getContainer = () => documentRef?.getElementById('chat'),
     getOrigin = () => globalThis.location?.origin ?? '',
-    documentRef = globalThis.document,
     MutationObserverImpl = globalThis.MutationObserver,
     setTimeoutRef = globalThis.setTimeout,
     clearTimeoutRef = globalThis.clearTimeout,
@@ -298,6 +298,8 @@ export function createMessageAvatarSync({
     let observer = null;
     let debounceTimer = 0;
     let retryTimer = 0;
+    let styleListenerAttached = false;
+    const onChatStyleUpdated = () => scheduleUpdate(0);
 
     function stripAvatarOrigin(url) {
         const normalizedUrl = String(url ?? '').trim();
@@ -444,8 +446,28 @@ export function createMessageAvatarSync({
             attributeFilter: ['src', 'data-src', 'data-thumbnail-src', 'data-original-src'],
         });
 
-        documentRef.addEventListener('sb:chat-style-updated', () => scheduleUpdate(0));
+        if (!styleListenerAttached) {
+            documentRef?.addEventListener('sb:chat-style-updated', onChatStyleUpdated);
+            styleListenerAttached = true;
+        }
     }
 
-    return { update, start };
+    function dispose() {
+        observer?.disconnect();
+        observer = null;
+        if (debounceTimer) {
+            clearTimeoutRef(debounceTimer);
+            debounceTimer = 0;
+        }
+        if (retryTimer) {
+            clearTimeoutRef(retryTimer);
+            retryTimer = 0;
+        }
+        if (styleListenerAttached) {
+            documentRef?.removeEventListener?.('sb:chat-style-updated', onChatStyleUpdated);
+            styleListenerAttached = false;
+        }
+    }
+
+    return { update, start, dispose };
 }

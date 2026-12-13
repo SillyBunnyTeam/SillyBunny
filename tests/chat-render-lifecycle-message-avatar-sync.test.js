@@ -13,11 +13,16 @@ class FakeMutationObserver {
     constructor(callback) {
         this.callback = callback;
         this.observed = [];
+        this.disconnected = false;
         FakeMutationObserver.instances.push(this);
     }
 
     observe(target, options) {
         this.observed.push({ target, options });
+    }
+
+    disconnect() {
+        this.disconnected = true;
     }
 
     deliver(records) {
@@ -44,10 +49,10 @@ const parseAvatarSource = jest.fn((source) => {
 const getThumbnailUrl = jest.fn((type, file) => `/thumbnail?type=${type}&file=${encodeURIComponent(file)}`);
 
 let chat;
-let styleListeners;
+let activeSyncs;
 
 function createSync(overrides = {}) {
-    return createMessageAvatarSync({
+    const sync = createMessageAvatarSync({
         parseAvatarSource,
         getThumbnailUrl,
         getContainer: () => chat,
@@ -57,6 +62,8 @@ function createSync(overrides = {}) {
         retryDelayMs: RETRY_MS,
         ...overrides,
     });
+    activeSyncs.push(sync);
+    return sync;
 }
 
 function addMessage({ src = null, thumbnail = null, original = null, withImage = true } = {}) {
@@ -93,16 +100,11 @@ beforeEach(() => {
     FakeMutationObserver.instances = [];
     parseAvatarSource.mockClear();
     getThumbnailUrl.mockClear();
-    styleListeners = [];
-    const addEventListener = document.addEventListener.bind(document);
-    jest.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
-        if (type === 'sb:chat-style-updated') styleListeners.push(listener);
-        return addEventListener(type, listener, options);
-    });
+    activeSyncs = [];
 });
 
 afterEach(() => {
-    for (const listener of styleListeners) document.removeEventListener('sb:chat-style-updated', listener);
+    for (const sync of activeSyncs) sync.dispose();
     jest.useRealTimers();
     jest.restoreAllMocks();
     document.body.innerHTML = '';
@@ -427,11 +429,12 @@ describe('message avatar sync: the observer', () => {
 
     function startObserved() {
         const message = addMessage({ src: '/characters/A.png' });
-        createSync({ documentRef: document }).start();
+        const sync = createSync({ documentRef: document });
+        sync.start();
         const observer = FakeMutationObserver.instances[0];
         const updates = jest.spyOn(document, 'querySelectorAll');
         updates.mockClear();
-        return { message, observer, updates };
+        return { sync, message, observer, updates };
     }
 
     test('an attribute change inside an avatar updates the messages after 80 ms', () => {
@@ -536,5 +539,19 @@ describe('message avatar sync: the observer', () => {
         jest.advanceTimersByTime(1);
         expect(updates).toHaveBeenCalledTimes(1);
         expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('dispose disconnects the observer, clears pending timers, and removes the style listener', () => {
+        const { sync, message, observer, updates } = startObserved();
+        message.querySelector('img').setAttribute('src', '/characters/B.png');
+        observer.deliver([childRecord(chat)]);
+
+        sync.dispose();
+
+        expect(observer.disconnected).toBe(true);
+        expect(jest.getTimerCount()).toBe(0);
+        document.dispatchEvent(new Event('sb:chat-style-updated'));
+        jest.advanceTimersByTime(DEBOUNCE_MS);
+        expect(updates).not.toHaveBeenCalled();
     });
 });

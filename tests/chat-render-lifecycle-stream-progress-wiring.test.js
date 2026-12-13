@@ -131,17 +131,20 @@ describe.each([true, false])('a stream chunk that grows the chat, through script
 });
 
 describe.each([true, false])('a stream on a platform that reduces streaming work, through script.js (rollout=%s)', (rolloutEnabled) => {
-    test('an intermediate chunk on a phone layout writes no scroll, and the final chunk follows', async () => {
-        const { geom, stream, growBeforeScroll, finish } = await startStream({ rolloutEnabled, reduceWork: true });
+    test('an intermediate chunk on a phone layout writes no scroll, and the final chunk follows even after off-bottom growth', async () => {
+        const { geom, stream, finish } = await startStream({ rolloutEnabled, reduceWork: true });
         await jest.advanceTimersByTimeAsync(BOTTOM_PIN_WINDOW_MS + FRAME_MS * 4);
         geom.setScrollTop(geom.bottom());
-        growBeforeScroll({ growth: 0 });
         geom.writes.length = 0;
 
         stream.push('Hello world');
         await jest.advanceTimersByTimeAsync(FRAME_MS * 3);
 
         expect(geom.writes).toEqual([]);
+
+        // Simulate the intermediate reduced-work chunk growing the transcript past the bottom threshold before the final chunk arrives.
+        geom.setScrollHeight(2000 + GROWTH_PX);
+        expect(geom.getScrollTop()).toBeLessThan(geom.bottom());
 
         await finish();
 

@@ -56,7 +56,7 @@ async function startKeyboardChat({ distanceFromBottom, rolloutEnabled }) {
     return { runtime, chatEl, geom, openKeyboard, growMessage };
 }
 
-describe('opening the keyboard on a phone, through script.js (decision R22)', () => {
+describe('opening the keyboard on a phone, through script.js', () => {
     test.each([true, false])('the viewport events alone never move the chat (rollout=%s)', async (rolloutEnabled) => {
         const { geom, openKeyboard } = await startKeyboardChat({ distanceFromBottom: 0, rolloutEnabled });
         geom.writes.length = 0;

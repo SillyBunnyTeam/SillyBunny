@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-import { createShellWheelRouter } from '../public/scripts/chat-render-lifecycle/index.js';
+import { createShellWheelRouter } from '../public/scripts/chat-render-lifecycle/scroll-state.js';
 
 const SHELL_MARKUP = `
     <div id="top-bar"></div>

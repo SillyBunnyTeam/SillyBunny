@@ -244,7 +244,7 @@ test.describe('a mobile browser that reports the keyboard through visualViewport
         await expect.poll(() => bottomOf(menu)).toBeCloseTo(KEYBOARD_TOP, 0);
     });
 
-    // Decision R22. The shell shrinks the chat when the keyboard opens. At the bottom the newest message stays above the
+    // The shell shrinks the chat when the keyboard opens. At the bottom the newest message stays above the
     // keyboard; away from the bottom the view does not move. The re-pin comes from the chat block resize observer in
     // RossAscends-mods.js, which exists only where the browser supports `field-sizing`, with either rollout state.
     for (const rolloutEnabled of [true, false]) {

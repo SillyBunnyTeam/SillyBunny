@@ -21,7 +21,6 @@ import {
 } from './scroll-intent.js';
 import {
     createChatScrollGuard,
-    createShellWheelRouter,
 } from './scroll-state.js';
 import {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,
@@ -83,7 +82,6 @@ export {
     createMessageAvatarSync,
     createMobileViewportObserver,
     createOffscreenMessageTracker,
-    createShellWheelRouter,
     createStreamWriteBuffer,
     getChatHistoryPageSize,
     getChatRenderWindowStartIndex,

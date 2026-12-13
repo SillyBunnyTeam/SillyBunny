@@ -54,7 +54,6 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
             set: (value) => { geometry[property] = value; },
         });
     }
-    // `attach` finds the chat by its id, so each harness replaces the one before it.
     document.body.innerHTML = '';
     document.body.append(chat);
     const settings = { auto_scroll_chat_to_bottom: autoScroll, waifuMode };
@@ -391,15 +390,24 @@ describe('chat scroll guard: viewport scroll handler and chat clear', () => {
     });
 
     test('a chat clear closes the bottom pin window', () => {
-        const { guard, touch, moveView } = createHandlerHarness({ distanceFromBottom: 0 });
-        touch.start();
-        touch.end();
+        const { guard, moveView } = createHandlerHarness({ distanceFromBottom: 0 });
         expect(guard.regenerateStarted()).toBe(true);
         moveView(400);
+        expect(guard.shouldFollowOnMobile()).toBe(true);
 
         guard.chatCleared();
 
         expect(guard.shouldFollowOnMobile()).toBe(false);
+    });
+
+    test('a chat clear cancels a queued frame pin before the next animation frame runs', () => {
+        const { guard, bottomWrites } = createHandlerHarness({ distanceFromBottom: 0 });
+        guard.followBottom({ immediate: false, waitForFrame: true, settle: false });
+
+        guard.chatCleared();
+        advance(FRAME_MS * 2);
+
+        expect(bottomWrites).toEqual([]);
     });
 
     test('a chat clear drops the settle of a queued final streaming pin', () => {
@@ -1557,6 +1565,10 @@ describe('chat scroll guard: the attached listeners', () => {
                 return original(type, listener, options);
             };
         }
+        const documentWheelListeners = [];
+        const docAddSpy = jest.spyOn(document, 'addEventListener').mockImplementation((type, listener, options) => {
+            if (type === 'wheel') documentWheelListeners.push(options);
+        });
         const guard = createChatScrollGuard({
             getChatElement: () => chat,
             isMobile: () => true,
@@ -1568,7 +1580,10 @@ describe('chat scroll guard: the attached listeners', () => {
         });
 
         guard.attach();
+        guard.attach();
+        docAddSpy.mockRestore();
 
+        expect(documentWheelListeners).toEqual([]);
         expect(added).toEqual([
             ['chat', 'touchstart', { passive: true }],
             ['chat', 'touchmove', { passive: true }],
@@ -1624,11 +1639,11 @@ describe('chat scroll guard: the attached listeners', () => {
         expect(bottomWrites.length).toBeGreaterThan(0);
     });
 
-    test('a touch end and a touch cancel each release the touch', () => {
+    test.each(['end', 'cancel'])('a touch %s releases the touch', (release) => {
         const { guard, touch } = createHarness({ distanceFromBottom: 400 });
 
         touch.start();
-        touch.cancel();
+        touch[release]();
         advance(MANUAL_SCROLL_MS - 1);
         expect(guard.isManualScrollActive()).toBe(true);
         advance(1);

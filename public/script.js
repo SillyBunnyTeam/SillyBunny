@@ -702,7 +702,7 @@ let isExportPopupOpen = false;
 // Saved here for performance reasons
 const messageTemplate = $('#message_template .mes');
 export const chatElement = $('#chat');
-// SillyBunny: upstream's scroll code and the mobile scroll rules wrote the same scroll flags from two files. One guard now owns them (scrollLock, the chat-load lock, manual-scroll and pin windows), the #chat and shell wheel listeners and the viewport observer. It reads the viewport, the device and `#chat` at each call, not at creation.
+// SillyBunny: one scroll guard owns upstream's scrollLock, the mobile scroll flags (chat-load lock, manual-scroll and pin windows), the #chat and shell wheel listeners, and the viewport observer so every scroll rule shares one state. It reads the viewport, the device and `#chat` at each call, not at creation.
 const chatScroll = createChatScrollGuard({
     getChatElement: () => chatElement[0],
     isMobile: () => isMobile(),
@@ -5795,6 +5795,7 @@ function scrollChatElementToBottom({ behavior = 'auto' } = {}) {
     }
 
     const element = chatElement[0];
+    // SillyBunny: record the landed bottom pin position so the chat-load lock can tell reader scroll-up from layout growth.
     if (behavior === 'smooth' && typeof element?.scrollTo === 'function') {
         element.scrollTo({ top: position, behavior });
         chatScroll.recordBottomPin(position);
@@ -6941,7 +6942,7 @@ class StreamingProcessor {
             this.markUIGenStarted();
         }
         hideSwipeButtons({ hideCounters: true });
-        // SillyBunny: a new stream resumes autoscroll, and the scroll handler ignores scroll events for 500 ms while the new message grows.
+        // SillyBunny: a new stream resumes autoscroll and opens its scroll-lock immunity window while the new message grows.
         chatScroll.streamStarted();
         scrollStartedStreamingMessageThroughLifecycle();
         return messageId;
@@ -14379,9 +14380,7 @@ export async function messageEdit(editMessageId) {
     }
 
     // SillyBunny: on a mobile layout, opening the editor counts as the reader taking over the scroll.
-    if (chatScroll.isMobileLayout()) {
-        chatScroll.inlineEditOpened();
-    }
+    chatScroll.inlineEditOpened();
 
     // SillyBunny: empty() briefly collapses the message, and near the chat bottom the browser clamps
     // scrollTop to the shorter scrollHeight; the refilled editor never scrolls back. Undo only that clamp.

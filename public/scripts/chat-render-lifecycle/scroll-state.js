@@ -16,9 +16,12 @@ const CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS = 250;
 const CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS = Object.freeze([80, 250, MOBILE_CHAT_LOAD_SCROLL_SETTLE_MS, 900, 1600, 2400]);
 
 /**
- * Creates the chat scroll guard: the runtime that decides how the chat follows new text on mobile.
+ * Creates the chat scroll guard that owns chat scroll flags, load and streaming follow rules, and the `#chat`,
+ * shell wheel, and viewport listeners on desktop and mobile.
  * The accessors are read at call time, not at creation, because the chat element and the device check can be unset
  * when the guard is created.
+ * `dispose()` tears down the viewport observer and legacy `visualViewport` listeners (`#chat` and chrome listeners
+ * stay for the lifetime of the page).
  * `isManualScrollActive()` and `isViewLocked()` are read-only probes of the scroll state for tests. Production code asks the decision methods instead.
  * @param {object} options Options.
  * @param {() => HTMLElement|null|undefined} options.getChatElement Returns the `#chat` element.
@@ -37,7 +40,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         mobileChatManualScrollSuppressedUntil: 0,
         mobileChatBottomPinUntil: 0,
         mobileStreamingBottomPinFrame: 0,
-        mobileStreamingBottomPinTimer: /** @type {any} */ (0),
+        mobileStreamingBottomPinTimer: /** @type {ReturnType<typeof setTimeout> | number} */ (0),
         mobileStreamingBottomPinSettle: false,
         mobileStreamingBottomPinSmooth: false,
         lastMobileStreamingBottomPinAt: 0,
@@ -76,7 +79,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
     function clearChatLoadBottomLock() {
         state.chatLoadBottomLockUntil = 0;
-        // The reader took over, so the scroll handler must not re-arm autoscroll at once.
+        // The reader took over, so drop immunity and let the next scroll event lock autoscroll.
         state.scrollLockImmunityUntil = 0;
 
         if (state.chatLoadBottomPinFrame) {
@@ -207,7 +210,11 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         }
 
         if (waitForFrame) {
-            requestAnimationFrame(pin);
+            requestAnimationFrame(() => {
+                if (Date.now() < state.mobileChatBottomPinUntil) {
+                    pin();
+                }
+            });
         }
 
         if (settle) {
@@ -309,6 +316,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         };
     }
 
+    let attached = false;
     let viewportObserver = null;
     let legacyViewportHandler = null;
     let viewportScrollHandler = null;
@@ -337,6 +345,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     function setupMobileChatViewportObserver(onViewportChange) {
+        disposeMobileChatViewportObserver();
         if (!isViewportLifecycleEnabled()) {
             window.visualViewport?.addEventListener('scroll', onViewportChange, { passive: true });
             window.visualViewport?.addEventListener('resize', onViewportChange, { passive: true });
@@ -344,7 +353,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
             return;
         }
 
-        disposeMobileChatViewportObserver();
         viewportObserver = createMobileViewportObserver({
             onViewportChange,
             onViewportSettle: onViewportChange,
@@ -362,8 +370,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         const latestSettleDelay = Math.max(...CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS);
         const bottomLockDurationMs = latestSettleDelay + CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS;
         beginChatLoadBottomLock({ durationMs: bottomLockDurationMs });
-        state.scrollLock = false;
-        state.scrollLockImmunityUntil = Math.max(state.scrollLockImmunityUntil, state.chatLoadBottomLockUntil);
 
         if (isMobileLayout()) {
             state.mobileChatManualScrollSuppressedUntil = 0;
@@ -409,7 +415,14 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
     }
 
     function attach() {
+        if (attached) {
+            return;
+        }
         const chatElementScroll = getChatElement();
+        if (!chatElementScroll) {
+            return;
+        }
+        attached = true;
         const routeShellWheelToChat = createShellWheelRouter({ getChatElement, onRouted: clearChatLoadBottomLock });
         // Touch and wheel input end the load lock, so the settle pins stop fighting the reader.
         const markMobileChatTouchScrollStart = () => {
@@ -442,7 +455,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         const chatScrollHandler = function () {
             onChatScroll();
 
-            // The load lock yields only when the view is clearly above the bottom.
             if (isChatLoadBottomLockActive() && !isNearBottom()) {
                 // Load pins only land at the bottom. A view above the last pin means that the reader or a jump took over.
                 if (chatElementScroll.scrollTop < state.chatLastBottomPinScrollTop) {
