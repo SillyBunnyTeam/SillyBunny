@@ -308,7 +308,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-async function loadSearchJump({ deferStylesheet = false } = {}) {
+async function loadSearchJump({ deferStylesheet = false, mobile = false, reducedMotion = mobile } = {}) {
     jest.useFakeTimers();
     const extDom = DEFAULT_TABS_DOM
         .replace(
@@ -330,11 +330,15 @@ async function loadSearchJump({ deferStylesheet = false } = {}) {
 
     loadedShell = await importTabsModule({ dom: extDom });
     const origMatchMedia = window.matchMedia;
-    window.matchMedia = query => (
-        /prefers-reduced-motion:\s*reduce/i.test(String(query))
-            ? { matches: false, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
-            : origMatchMedia(query)
-    );
+    window.matchMedia = query => {
+        if (/prefers-reduced-motion:\s*reduce/i.test(String(query))) {
+            return { matches: reducedMotion, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+        }
+        if (mobile && /max-width:\s*768px/i.test(String(query))) {
+            return { matches: true, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+        }
+        return origMatchMedia(query);
+    };
     const scrolled = [];
     const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = function recordScroll() {
@@ -541,5 +545,57 @@ describe('Search jumps into the Extensions list', () => {
         expect(page.hasAttribute('aria-busy')).toBe(false);
         expect(body.inert).toBe(false);
         expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('tapping mobile Back while the settings sheet is still loading cancels the pending search jump', async () => {
+        const { scrolled, openRowId, jumpTo, sheetLoads, advance } = await loadSearchJump({ deferStylesheet: true, mobile: true });
+        const page = document.getElementById('sb-settings-page');
+
+        jumpTo('regex_container');
+        expect(sheetLoads).toHaveLength(1);
+        expect(page.classList.contains('sb-settings-page--content')).toBe(true);
+        document.getElementById('sb-settings-back').click();
+        expect(page.classList.contains('sb-settings-page--content')).toBe(false);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(500);
+
+        expect(openRowId()).toBeNull();
+        expect(scrolled).toEqual([]);
+    });
+
+    test('a left:world-info search jump redirects to Characters and waits for the settings sheet before scrolling', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
+        const target = document.createElement('div');
+        target.id = 'sb-world-info-jump-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('left', 'world-info', '#sb-world-info-jump-target');
+        expect(sheetLoads).toHaveLength(1);
+        advance(500);
+        expect(scrolled).toEqual([]);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(100);
+        expect(scrolled).toContain(target);
+    });
+
+    test('a Characters search jump on a mobile viewport shows the content view past the sidebar', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true, mobile: true });
+        const page = document.getElementById('sb-settings-page');
+        const target = document.createElement('div');
+        target.id = 'sb-characters-mobile-jump-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('characters', 'import', '#sb-characters-mobile-jump-target');
+        expect(sheetLoads).toHaveLength(1);
+        expect(page.classList.contains('sb-settings-page--content')).toBe(true);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(100);
+        expect(scrolled).toContain(target);
     });
 });

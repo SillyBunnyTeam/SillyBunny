@@ -205,9 +205,9 @@ function compareWithDisk(sheet, onDisk, expected, parts) {
  * @param {{ write?: boolean, sheets?: readonly string[] }} [options] `write` rewrites stale sheets once every sheet
  *   validates cleanly. It writes nothing to disk when any sheet was edited by hand or has a part fault. `sheets` is
  *   `COMPOSED_SHEETS`, and a test names others.
- * @returns {{ problems: ComposeProblem[], written: string[], texts: Map<string, string> }} `problems` are those that remain
- *   after a write, `written` lists the sheets that a write changed, and `texts` holds the composed text of each sheet whose
- *   parts have no fault.
+ * @returns {{ problems: ComposeProblem[], written: string[], texts: Map<string, string> }} `problems` holds blocking
+ *   faults on a write (or all faults on a check), `written` lists the sheets that a write changed, and `texts` holds
+ *   the composed text of each sheet whose parts have no fault.
  */
 export function composeStylesheets(publicRoot, { write = false, sheets = COMPOSED_SHEETS } = {}) {
     const root = path.resolve(publicRoot);

@@ -8560,9 +8560,9 @@ async function revealSearchMatch(shellKey, match) {
         openCharacterPanelTab(match.tabId);
     } else {
         openShell(shellKey, match.tabId);
-        // The search result already selects a destination, so show it past the mobile sidebar.
-        if (isMobileViewport()) setSettingsMobileContentView(true);
     }
+    // The search result already selects a destination, so show it past the mobile sidebar.
+    if (isMobileViewport()) setSettingsMobileContentView(true);
 
     const jump = ++searchJumpCount;
     const targetShell = sbSettingsState.activeShell;

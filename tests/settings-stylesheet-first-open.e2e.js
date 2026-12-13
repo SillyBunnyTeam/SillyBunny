@@ -240,7 +240,7 @@ async function measureJumpLanding(browser, baseURL, { prewarm, delay }) {
             };
         });
     } finally {
-        await targetHandle?.dispose();
+        await targetHandle?.dispose().catch(() => {});
         await context.close();
     }
 }
