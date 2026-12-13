@@ -1,13 +1,12 @@
-/* global setOpenRouterProviders, syncOpenRouterProvidersForModel, bindInlineSelectPickerSelect */
+/* global setOpenRouterProviders, syncOpenRouterProvidersForModel */
+/* eslint-disable playwright/no-conditional-in-test, playwright/no-conditional-expect -- A phone drives the native select and a desktop drives Select2. */
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const models = readFileSync(new URL('../public/scripts/textgen-models.js', import.meta.url), 'utf8');
-const openai = readFileSync(new URL('../public/scripts/openai.js', import.meta.url), 'utf8');
 const tierCode = readFileSync(new URL('../public/scripts/service-tiers.js', import.meta.url), 'utf8').replaceAll('export ', '');
 const providerCode = models.slice(models.indexOf('const OPENROUTER_PROVIDER_WARNING_SELECTORS'), models.indexOf('let nanoGptProvidersRequest')).replaceAll('export ', '');
-const pickerCode = openai.slice(openai.indexOf('function getInlineSelectPickerEntries('), openai.indexOf('function bindInlineSelectPickerControl('));
 const desktopCode = models.slice(models.indexOf('    providersSelect.select2({'), models.indexOf('    nanoGptProvidersSelect.select2({'));
 
 for (const mobile of [false, true]) {
@@ -22,14 +21,10 @@ for (const mobile of [false, true]) {
             const getRequestHeaders = () => ({});
             const isMobile = () => ${mobile};
             const t = strings => strings[0];
-            const bindModelSelectPickerDocumentListener = () => {};
-            const closeModelSelectPickerMenus = () => {};
-            const scrollElementIntoNearestPanelScroller = () => {};
             window.pending = [];
             window.fetch = (url, options) => new Promise(resolve => pending.push({ url, options, resolve }));
             ${tierCode}
             ${providerCode}
-            ${pickerCode}
             const providersSelect = $('.openrouter_providers');
             const select2Defaults = {};
             if (!isMobile()) {
@@ -47,12 +42,10 @@ for (const mobile of [false, true]) {
             for (const mode of ['text', 'chat']) {
                 const selector = `#openrouter_providers_${mode}`;
                 setOpenRouterProviders(selector, ['Zeta', 'Missing']);
-                bindInlineSelectPickerSelect(document.querySelector(selector), {});
             }
             window.loading = Promise.all(['text', 'chat'].map(mode => syncOpenRouterProvidersForModel('test/old', `#openrouter_providers_${mode}`)));
         });
-        if (mobile) await page.locator('#openrouter_providers_chat').press('Enter');
-        else await page.evaluate(() => $('#openrouter_providers_chat').select2('open'));
+        if (!mobile) await page.evaluate(() => $('#openrouter_providers_chat').select2('open'));
         expect(await page.evaluate(() => window.pending.length)).toBe(1);
         // A saved preset or user change during loading must win over the earlier selection.
         await page.evaluate(() => {
@@ -72,17 +65,17 @@ for (const mobile of [false, true]) {
         expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Missing', 'Zeta']);
         await expect(page.locator('img')).toHaveCount(0);
         expect(await page.evaluate(() => window.changes)).toBe(0);
-        const menu = page.locator(mobile ? '#openrouter_providers_chat_menu' : '#select2-openrouter_providers_chat-results');
-        await expect(menu.getByRole('option', { name: 'Alpha', exact: true })).toBeVisible();
-        await menu.getByRole('option', { name: 'Alpha', exact: true }).click();
-        expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Missing', 'Zeta', 'Alpha']);
-        const remove = mobile
-            ? menu.getByRole('option', { name: 'Missing', exact: true })
-            : page.locator('#openrouter_providers_chat + .select2 .select2-selection__choice[title="Missing"] .select2-selection__choice__remove');
-        await remove.click();
-        expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Zeta', 'Alpha']);
+        // Only a desktop has Select2 to choose and remove providers with; a phone keeps the native select and runs the catalogue sync alone.
+        if (!mobile) {
+            const menu = page.locator('#select2-openrouter_providers_chat-results');
+            await expect(menu.getByRole('option', { name: 'Alpha', exact: true })).toBeVisible();
+            await menu.getByRole('option', { name: 'Alpha', exact: true }).click();
+            expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Missing', 'Zeta', 'Alpha']);
+            await page.locator('#openrouter_providers_chat + .select2 .select2-selection__choice[title="Missing"] .select2-selection__choice__remove').click();
+            expect(await page.evaluate(() => Array.from(document.querySelector('#openrouter_providers_chat').selectedOptions, option => option.value))).toEqual(['Zeta', 'Alpha']);
+            expect(await page.evaluate(() => window.changes)).toBeGreaterThan(0);
+        }
         const changes = await page.evaluate(() => window.changes);
-        expect(changes).toBeGreaterThan(0);
 
         // Failed refreshes retain the last catalogue; newer model availability wins.
         await page.evaluate(() => {

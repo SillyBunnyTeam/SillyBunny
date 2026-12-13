@@ -33,8 +33,6 @@
     .sb-persona-option,
     .sb-persona-picker-manage,
     .sb-persona-picker-appendix-toggle,
-    .sb-model-id-picker-empty,
-    .sb-model-id-picker-option,
     :is(.sb-dialog.sb-chat-mass-delete, .sb-dialog__page.sb-chat-mass-delete) .sb-chat-delete-presets .menu_button,
     .sb-chat-history-cleanup-actions .menu_button,
     #sb-settings-page .ds-row-suffix :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select),
