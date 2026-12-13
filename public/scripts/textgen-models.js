@@ -30,7 +30,7 @@ export let openRouterModels = [];
 // SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
 // keeps the native selects. Upstream tests `isMobile()` alone.
 function shouldUseNativeApiSelects() {
-    return isMobile() || (window.matchMedia?.('(max-width: 768px)').matches ?? false);
+    return isMobile() || (window.matchMedia?.('(max-width: 768px)')?.matches ?? false);
 }
 
 // SillyBunny: share in-flight catalogue requests, not a hardcoded provider list.

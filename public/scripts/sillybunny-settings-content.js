@@ -1221,7 +1221,6 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     {
         id: 'sb-openai-names',
         categoryHeading: true,
-        // Search keeps the former "Character Names & Prompt Formatting" title as an alias so existing queries still match.
         title: 'System Messages',
         description: 'Choose how system messages and the system prompt are sent.',
         searchAliases: ['Character Names & Prompt Formatting'],
