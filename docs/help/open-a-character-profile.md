@@ -21,5 +21,5 @@ A profile shows the status of a character and its daily routine. The status and 
 ## If It Does Not Work
 
 - If a character does not answer, look at its status. Set it to **Automatic** or **Online**.
-- To get an answer from a character that is **Offline**, open the **+** menu of the message box and select **Force a Reply**.
+- To get an answer from a character that is **Offline**, open **Add to Message** in the message box and select **Force a Reply**.
 - A status that you set stays until you select **Automatic** again.

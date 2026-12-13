@@ -8,9 +8,9 @@ SillyBunny includes these extensions. You do not install them. Most of them are 
 
 | Extension | What it does |
 |---|---|
-| **Bunny Debugger** | Shows logs and network requests, and makes diagnostic reports |
 | **Bunny Preset Tools** | Adds prompt sections, prompt search and video backgrounds |
 | **Character Expressions** | Shows a picture of the character that matches the emotion of a message |
+| **Chat Completion Tabs** | Adds Parameters and Prompts tabs to the older Chat Completions layout |
 | **Chat Translation** | Translates messages |
 | **Guided Generations** | Lets you guide or rewrite a reply from the message box |
 | **Image Captioning** | Describes a picture in text for the model |

@@ -11,7 +11,7 @@ The **Formatting** tab controls how SillyBunny counts tokens, where a reply stop
 
 | Group | What it holds |
 |---|---|
-| **Tokenizer & Padding** | How SillyBunny counts tokens. Keep **Best match (recommended)**. |
+| **Tokenizer & Padding** | How SillyBunny counts tokens. This group does not show with **Chat Completions**. |
 | **Stopping Strings** | Text that stops a reply, such as **Custom Stopping Strings** |
 | **Reply Prefix** | **Start Reply With**, the text that each reply starts with |
 | **Text Cleanup** | **Collapse Consecutive Newlines**, **Trim Incomplete Sentences** |

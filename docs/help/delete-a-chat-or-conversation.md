@@ -8,7 +8,7 @@ A conversation holds one or more chats. You can delete one chat, or the conversa
 
 To delete the open chat:
 
-1. Open the menu in the header of the conversation.
+1. In the header of the conversation, open **Conversation Menu**.
 2. Select **Delete Chat**, then confirm.
 
 To delete many chats:

@@ -23,4 +23,4 @@ You can change the size and the layout of the interface. The settings are on two
 ## If It Does Not Work
 
 - On a phone, SillyBunny hides the settings that apply only to a wide window, such as **Quick Access Shortcuts**.
-- If a panel moved off the screen, go to **Interface ▸ MovingUI** and select **Reset Panels**.
+- If a panel moved off the screen, go to **Interface ▸ MovingUI** and select **Reset**.
