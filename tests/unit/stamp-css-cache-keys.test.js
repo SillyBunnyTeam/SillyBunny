@@ -176,7 +176,6 @@ describe('stampCssCacheKeys', () => {
         expect(read('css/mid.css')).not.toBe(before.mid);
         expect(read('css/top.css')).not.toBe(before.top);
         expect(read('index.html')).not.toBe(before.html);
-        // The key of each sheet is the hash of the bytes that are on disk after the write.
         expect(read('css/mid.css')).toContain(`leaf.css?v=${keyOfText(read('css/leaf.css'))}`);
         expect(read('css/top.css')).toContain(`mid.css?v=${keyOfText(read('css/mid.css'))}`);
         expect(read('index.html')).toContain(`css/top.css?v=${keyOfText(read('css/top.css'))}`);
@@ -273,6 +272,24 @@ describe('stampCssCacheKeys', () => {
         put('css/self.css', '@import url(self.css);\n');
 
         expect(() => check()).toThrow('@import cycle: css/self.css -> css/self.css');
+    });
+
+    test('leaves earlier files untouched on disk when a later sheet has an @import cycle', () => {
+        put('css/ok.css', '.ok {}\n');
+        put('css/a.css', '@import url(b.css);\n');
+        put('css/b.css', '@import url(a.css);\n');
+        put('a-first.html', '<link href="css/ok.css">\n');
+
+        expect(() => stamp()).toThrow(/@import cycle/);
+        expect(read('a-first.html')).toBe('<link href="css/ok.css">\n');
+    });
+
+    test('skips composed part directories during reference scanning', () => {
+        put('css/sillybunny-theme/010-part.css', '@import url(nonexistent.css);\n');
+        put('css/ok.css', '.ok {}\n');
+        put('index.html', `<link href="css/ok.css?v=${keyOfText('.ok {}\n')}">\n`);
+
+        expect(check().problems).toEqual([]);
     });
 
     test('a reference to a sheet that does not exist is reported, and a write cannot repair it', () => {

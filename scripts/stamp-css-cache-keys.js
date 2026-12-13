@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDirectRun } from './check-frontend-budgets.js';
-import { composeStylesheets } from './compose-stylesheets.js';
+import { COMPOSED_SHEETS, composeStylesheets, hashText, partsDirectoryOf } from './compose-stylesheets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(__dirname, '..');
 
-const KEY_LENGTH = 10;
-
 // Vendored and third-party code keeps its own references.
 const SKIPPED_DIRECTORIES = new Set(['lib', 'third-party', 'quick-image-gen', 'node_modules']);
+// Composed part directories are source inputs to compose-stylesheets.js, not served stylesheets.
+const COMPOSED_PART_DIRECTORIES = new Set(COMPOSED_SHEETS.map(partsDirectoryOf));
 
 // A key helps only where a cache holds the sheet: public/sw.js serves these paths stale-while-revalidate, keyed by the full
 // URL (`SB_STALE_WHILE_REVALIDATE_PREFIXES` there), and the server sends every other .css as `no-cache`. A test compares
@@ -31,7 +30,7 @@ const NOT_AFTER_SELECTOR_OPERATOR = '(?<!\\[\\s*[\\w:-]+\\s*[\\^$*~|]?=\\s*)';
 const SHEET_PATH_IN_SCRIPT = '(?:\\.{0,2}\\/)?(?:[\\w.-]+\\/)+[\\w.-]+\\.css';
 const SHEET_PATH_IN_HTML = '(?:\\.{0,2}\\/)?(?:[\\w.-]+\\/)*[\\w.-]+\\.css';
 
-// Every pattern captures `quote`, `path` and an optional `query`, with the `d` flag so that the spans of `path` are known.
+// The `d` flag exposes match indices so only the query span after `path` is replaced.
 const REFERENCE_PATTERNS = Object.freeze({
     css: /@import\s*(?:url\(\s*)?(?<quote>["']?)(?<path>[^"'()\s?;]+\.css)(?<query>\?[^"'()\s;]*)?\k<quote>/gid,
     script: new RegExp(`${NOT_AFTER_SELECTOR_OPERATOR}(?<quote>["'])(?<path>${SHEET_PATH_IN_SCRIPT})(?<query>\\?[^"'\\s]*)?\\k<quote>`, 'gd'),
@@ -62,15 +61,17 @@ function toPosix(value) {
     return value.split(path.sep).join('/');
 }
 
-function listSourceFiles(directory) {
+function listSourceFiles(root, directory = root) {
     const files = [];
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const entryPath = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-            if (!SKIPPED_DIRECTORIES.has(entry.name)) {
-                files.push(...listSourceFiles(path.join(directory, entry.name)));
+            const relativeDir = toPosix(path.relative(root, entryPath));
+            if (!SKIPPED_DIRECTORIES.has(entry.name) && !COMPOSED_PART_DIRECTORIES.has(relativeDir)) {
+                files.push(...listSourceFiles(root, entryPath));
             }
         } else if (FILE_KINDS[path.extname(entry.name)] && !entry.name.endsWith('.min.js')) {
-            files.push(path.join(directory, entry.name));
+            files.push(entryPath);
         }
     }
     return files.sort();
@@ -108,11 +109,6 @@ function blankCssComments(text) {
     return text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '));
 }
 
-// A sheet saved with CRLF on Windows must get the key of the LF file that git commits.
-function hashText(text) {
-    return crypto.createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex').slice(0, KEY_LENGTH);
-}
-
 function readFile(publicRoot, filePath) {
     const kind = FILE_KINDS[path.extname(filePath)];
     const text = fs.readFileSync(filePath, 'utf8');
@@ -148,7 +144,6 @@ function readFile(publicRoot, filePath) {
     return { filePath, isSheet: kind === 'css', text, references };
 }
 
-// What a write does with a reference: a cached sheet gets its key, and a sheet that no cache holds gets none.
 function isKeyed(reference) {
     return reference.sheet !== null && reference.cached && (reference.query === undefined || KEY_QUERY.test(reference.query));
 }
@@ -210,6 +205,7 @@ export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
     }
 
     const problems = [];
+    const pendingWrites = [];
     let references = 0;
     let stamped = 0;
     let files = 0;
@@ -249,9 +245,13 @@ export function stampCssCacheKeys(publicRoot, { write = false } = {}) {
         if (needsKey) {
             files++;
             if (write) {
-                fs.writeFileSync(file.filePath, text);
+                pendingWrites.push({ filePath: file.filePath, text });
             }
         }
+    }
+
+    for (const { filePath, text } of pendingWrites) {
+        fs.writeFileSync(filePath, text);
     }
 
     return { problems, references, stamped, files, keys };

@@ -96,6 +96,35 @@ describe('npm run stamp:css', () => {
         expect(read('index.html')).toBe(stamped);
         expect(silence(() => run(['--check'], repoRoot))).toBe(1);
     });
+
+    test('treats CSS inserted above the Body hash header as a hand edit and refuses to overwrite it', () => {
+        putParts({ '010-a.css': '.a {}\n' });
+        put('index.html', `<link rel="stylesheet" href="${SHEET}">\n`);
+        silence(() => run([], repoRoot));
+        const edited = `.top-edit {}\n${read(SHEET)}`;
+        put(SHEET, edited);
+
+        const result = composeStylesheets(publicRoot, { write: true });
+        expect(result.problems.map(problem => problem.kind)).toEqual(['edited']);
+        expect(result.written).toEqual([]);
+        expect(read(SHEET)).toBe(edited);
+    });
+
+    test('writes no sheet when a later composed sheet was edited by hand', () => {
+        const secondSheet = COMPOSED_SHEETS[1];
+        putParts({ '010-a.css': '.a {}\n' });
+        put(`${partsDirectoryOf(secondSheet)}/010-b.css`, '.b {}\n');
+        silence(() => run([], repoRoot));
+        const originalFirst = read(SHEET);
+
+        putParts({ '010-a.css': '.a { color: red; }\n' });
+        put(secondSheet, `${read(secondSheet)}.hand-edit {}\n`);
+
+        const result = composeStylesheets(publicRoot, { write: true });
+        expect(result.problems.map(problem => problem.kind)).toEqual(['edited']);
+        expect(result.written).toEqual([]);
+        expect(read(SHEET)).toBe(originalFirst);
+    });
 });
 
 describe('the settings sheet', () => {
