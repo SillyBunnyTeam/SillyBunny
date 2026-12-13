@@ -1,0 +1,371 @@
+.popup {
+    box-shadow: var(--sb-shadow-dialog);
+}
+
+.mes {
+    transition: background-color var(--sb-transition-fast), border-color var(--sb-transition-fast);
+}
+
+#chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+    inline-size: var(--avatar-base-width);
+    min-inline-size: var(--avatar-base-width);
+    flex: 0 0 var(--avatar-base-width);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    text-align: center;
+}
+
+#chat .last_mes:not(.smallSysMes) .mesAvatarWrapper {
+    padding-bottom: var(--avatar-base-height);
+}
+
+#chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar {
+    inline-size: var(--avatar-base-width);
+    block-size: var(--avatar-base-height);
+    min-inline-size: var(--avatar-base-width);
+    min-block-size: var(--avatar-base-height);
+    max-inline-size: var(--avatar-base-width);
+    max-block-size: var(--avatar-base-height);
+    flex: 0 0 var(--avatar-base-height);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden !important;
+    box-sizing: border-box;
+}
+
+/* libadwaita avatar button, matching #sb-persona-bubble: no scale, a neutral ring marks hover. */
+#chat .mes .mesAvatarWrapper .avatar {
+    transition: box-shadow var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #chat .mes .mesAvatarWrapper .avatar:hover {
+        box-shadow: 0 0 0 2px var(--sb-flat-active-bg);
+    }
+}
+
+#chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    max-inline-size: 100%;
+    max-block-size: 100%;
+    object-fit: cover;
+    object-position: center;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+}
+
+#chat .mes .mesAvatarWrapper > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
+    inline-size: max-content;
+    max-inline-size: 100%;
+    min-block-size: calc(var(--mainFontSize) * var(--sb-message-meta-line-height));
+    padding: 0 2px;
+    box-sizing: border-box;
+    line-height: var(--sb-message-meta-line-height);
+    white-space: nowrap;
+}
+
+#chat .mes .mesAvatarWrapper > .mesIDDisplay {
+    background: transparent !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#chat .mes .mesAvatarWrapper > :is(.mes_timer, .tokenCounterDisplay):empty {
+    display: none;
+}
+
+#chat .mes .mes_buttons,
+#chat .mes .extraMesButtons {
+    align-items: center;
+    gap: 3px;
+    min-block-size: var(--sb-message-hit-size);
+    padding: 0;
+}
+
+#chat .mes .mes_button,
+#chat .mes .extraMesButtons > div {
+    inline-size: var(--sb-message-hit-size);
+    block-size: var(--sb-message-hit-size);
+    min-inline-size: var(--sb-message-hit-size);
+    min-block-size: var(--sb-message-hit-size);
+    max-inline-size: var(--sb-message-hit-size);
+    max-block-size: var(--sb-message-hit-size);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--sb-message-hit-size);
+    padding: 0;
+    border-radius: var(--sb-icon-control-radius);
+    box-sizing: border-box;
+    line-height: var(--sb-message-hit-size);
+    text-align: center;
+    font-size: var(--sb-message-glyph-size);
+}
+
+#chat .mes .mes_button:is(.fa, .fa-solid, .fa-regular, .fa-brands),
+#chat .mes .extraMesButtons > div:is(.fa, .fa-solid, .fa-regular, .fa-brands),
+#chat .mes .mes_button > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg),
+#chat .mes .extraMesButtons > div > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg) {
+    font-size: var(--sb-message-glyph-size);
+    line-height: 1;
+}
+
+#chat .mes[is_system="true"] .mes_hide,
+#chat .mes:not([is_system="true"]) .mes_unhide {
+    display: none !important;
+}
+
+#chat .mes .mes_delete {
+    color: var(--sb-color-danger);
+}
+
+/* Touch browsers keep :hover after a tap, so the fill is limited to real pointers plus :active. */
+@media (hover: hover) {
+    #chat .mes .mes_delete:hover {
+        color: color-mix(in srgb, var(--sb-color-danger) 80%, white);
+        background: color-mix(in srgb, var(--sb-color-danger) 12%, transparent);
+    }
+}
+
+#chat .mes .mes_delete:active {
+    color: color-mix(in srgb, var(--sb-color-danger) 80%, white);
+    background: color-mix(in srgb, var(--sb-color-danger) 16%, transparent);
+}
+
+#chat .mes .mes_view_agent_changes {
+    width: var(--sb-message-hit-size) !important;
+    inline-size: var(--sb-message-hit-size) !important;
+    height: var(--sb-message-hit-size) !important;
+    block-size: var(--sb-message-hit-size) !important;
+    min-width: var(--sb-message-hit-size) !important;
+    min-inline-size: var(--sb-message-hit-size) !important;
+    min-height: var(--sb-message-hit-size) !important;
+    min-block-size: var(--sb-message-hit-size) !important;
+    max-width: var(--sb-message-hit-size) !important;
+    max-inline-size: var(--sb-message-hit-size) !important;
+    max-height: var(--sb-message-hit-size) !important;
+    max-block-size: var(--sb-message-hit-size) !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 var(--sb-message-hit-size) !important;
+    padding: 0 !important;
+    border-radius: var(--sb-icon-control-radius);
+    aspect-ratio: 1 / 1;
+    line-height: 1 !important;
+    overflow: hidden;
+    font-size: var(--sb-message-glyph-size) !important;
+}
+
+#chat .mes .mes_view_agent_changes[style*="display: none"],
+#chat .mes .mes_view_agent_changes[style*="display:none"] {
+    display: none !important;
+}
+
+#chat .mes:has(.edit_textarea),
+#chat .mes:has(.reasoning_edit_textarea) {
+    background: var(--sb-editing-bg);
+    box-shadow:
+        inset 0 0 0 1px var(--sb-editing-border),
+        0 12px 24px color-mix(in srgb, var(--SmartThemeShadowColor) 10%, transparent);
+}
+
+body.bubblechat #chat .mes:has(.edit_textarea)::before,
+body.bubblechat #chat .mes:has(.reasoning_edit_textarea)::before {
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 10%, var(--SmartThemeBotMesBlurTintColor));
+}
+
+body.bubblechat #chat .mes[is_user='true']:has(.edit_textarea)::before,
+body.bubblechat #chat .mes[is_user='true']:has(.reasoning_edit_textarea)::before {
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 10%, var(--SmartThemeUserMesBlurTintColor));
+}
+
+#chat .edit_textarea,
+#chat .reasoning_edit_textarea {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--sb-editing-border);
+    border-radius: var(--sb-radius-button);
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 8%, var(--sb-input-bg));
+    color: var(--SmartThemeBodyColor);
+    caret-color: var(--color-primary, var(--sb-accent));
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 18%, transparent),
+        0 10px 24px color-mix(in srgb, var(--SmartThemeShadowColor) 10%, transparent);
+    line-height: calc(var(--mainFontSize) + 0.35rem);
+}
+
+#chat .edit_textarea:focus,
+#chat .reasoning_edit_textarea:focus {
+    border-color: color-mix(in srgb, var(--sb-focus-ring) 88%, var(--SmartThemeBorderColor));
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 12%, var(--sb-input-bg));
+    box-shadow:
+        inset 0 0 0 2px color-mix(in srgb, var(--sb-focus-ring) 36%, transparent),
+        0 12px 26px color-mix(in srgb, var(--SmartThemeShadowColor) 12%, transparent);
+}
+
+#chat .mes_edit_buttons,
+#chat .mes_reasoning_actions {
+    align-items: center;
+    gap: 5px;
+}
+
+#chat .mes_edit_buttons .menu_button,
+#chat .mes_reasoning_actions .edit_button {
+    --sb-edit-action-color: var(--color-primary, var(--sb-accent));
+    position: relative;
+    /* libadwaita flat buttons: transparent at rest, colored text, neutral fill on hover/press. */
+    opacity: 1;
+    color: var(--sb-edit-action-color);
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    box-shadow: none;
+    filter: none;
+    transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
+}
+
+#chat :is(.mes_edit_done, .mes_reasoning_edit_done).menu_button {
+    --sb-edit-action-color: var(--sb-color-success);
+}
+
+#chat :is(.mes_edit_cancel, .mes_reasoning_edit_cancel).menu_button {
+    --sb-edit-action-color: var(--SmartThemeBodyColor);
+}
+
+#chat :is(.mes_edit_delete, .mes_reasoning_delete).menu_button {
+    --sb-edit-action-color: var(--sb-color-danger);
+}
+
+#chat .mes_edit_add_reasoning.menu_button {
+    --sb-edit-action-color: var(--sb-accent-soft);
+}
+
+#chat :is(.mes_edit_copy, .mes_reasoning_copy).menu_button,
+#chat .mes_reasoning_copy.mes_button {
+    --sb-edit-action-color: var(--color-primary, var(--sb-accent));
+}
+
+#chat :is(.mes_edit_up, .mes_edit_down).menu_button {
+    --sb-edit-action-color: color-mix(in srgb, var(--SmartThemeBodyColor) 70%, var(--color-primary, var(--sb-accent)));
+}
+
+@media (hover: hover) {
+    #chat .mes_edit_buttons .menu_button:not(.disabled):not([disabled]):hover,
+    #chat .mes_reasoning_actions .edit_button:not(.disabled):not([disabled]):hover {
+        opacity: 1;
+        background: color-mix(in srgb, var(--sb-edit-action-color) 12%, transparent);
+        border-color: transparent;
+        box-shadow: none;
+    }
+}
+
+#chat .mes_edit_buttons .menu_button:not(.disabled):not([disabled]):active,
+#chat .mes_reasoning_actions .edit_button:not(.disabled):not([disabled]):active {
+    opacity: 1;
+    background: color-mix(in srgb, var(--sb-edit-action-color) 20%, transparent);
+    border-color: transparent;
+    box-shadow: none;
+}
+
+#chat .mes_edit_buttons .menu_button:focus-visible,
+#chat .mes_reasoning_actions .edit_button:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+#chat .mes_edit_buttons .menu_button:is(.disabled, .is-disabled, [disabled]),
+#chat .mes_reasoning_actions .edit_button:is(.disabled, .is-disabled, [disabled]) {
+    opacity: var(--sb-disabled-opacity);
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 52%, transparent);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+
+/* Guided Generations and input-history composer buttons: libadwaita flat toolbar buttons at the Control radius. */
+#send_form :is(.gg-action-button, .stih--button).menu_button {
+    border-color: transparent;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    transition: background-color var(--sb-transition-fast), opacity var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #send_form :is(.gg-action-button, .stih--button).menu_button:not(:disabled):hover {
+        background: var(--sb-flat-hover-bg);
+        box-shadow: none;
+    }
+}
+
+#send_form :is(.gg-action-button, .stih--button).menu_button:not(:disabled):active {
+    background: var(--sb-flat-active-bg);
+    transform: none;
+}
+
+#send_form :is(.gg-action-button, .stih--button).menu_button:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* GG flush button keeps its active state ring. */
+#send_form .gg-action-button.menu_button.gg-flush-guides-active {
+    box-shadow: inset 0 0 0 1px var(--SmartThemeQuoteColor);
+}
+
+#send_form .gg-action-button.menu_button.gg-flush-guides-active:focus-visible {
+    box-shadow:
+        inset 0 0 0 1px var(--SmartThemeQuoteColor),
+        var(--sb-focus-ring-inset);
+}
+
+#chat .mes .swipeRightBlock {
+    inline-size: 44px;
+    align-items: center;
+}
+
+#chat .mes :is(.swipe_left, .swipe_right) {
+    inline-size: var(--sb-message-hit-size);
+    block-size: var(--sb-message-hit-size);
+    border-radius: var(--sb-radius-control);
+    line-height: var(--sb-message-hit-size);
+    text-align: center;
+}
+
+/* libadwaita flat-button hover. Opacity keeps upstream's fade transition; hidden arrows stay
+   hidden because the upstream hide rule forces its opacity. */
+@media (hover: hover) {
+    #chat .mes :is(.swipe_left, .swipe_right):hover {
+        opacity: 1;
+        background-color: var(--sb-flat-hover-bg);
+    }
+}
+
+#chat .mes .swipes-counter {
+    position: relative;
+    inline-size: 44px;
+    min-inline-size: 44px;
+    block-size: 18px;
+    padding: 0 4px;
+    margin-bottom: 0;
+    align-items: center;
+    line-height: 1;
+    box-sizing: border-box;
+    border-radius: var(--sb-radius-inner);
+}
+

@@ -1,0 +1,195 @@
+/* ========================================================================
+   Overlay overrides
+   ======================================================================== */
+
+/* Options Menu (#options) and Extensions Menu (#extensionsMenu) as popover surfaces */
+#options,
+#extensionsMenu,
+.actionButtonsModal.options-content {
+    background: var(--sb-layer-popover) !important;
+    border: 0 !important;
+    border-radius: var(--sb-radius-overlay) !important;
+    padding: 6px;
+    box-shadow: var(--sb-shadow-popover);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+#options .options-content {
+    border: none !important;
+    padding: 0;
+}
+
+/* `display` has no `!important`: hide() and `.displayNone` must still hide a row that does not apply. */
+:is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton) {
+    height: var(--sb-menu-row-height, 34px);
+    padding: 0 12px;
+    border-radius: var(--sb-radius-control) !important;
+    opacity: 1;
+    color: var(--SmartThemeBodyColor);
+    background: transparent !important;
+    border: none !important;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+#options a i,
+#options a .fa-fw,
+#extensionsMenu i,
+#extensionsMenu .fa-fw,
+.actionButtonsModal i {
+    opacity: 0.7;
+}
+
+@media (hover: hover) {
+    :is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):hover {
+        background: var(--sb-flat-hover-bg) !important;
+    }
+}
+
+:is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):active {
+    background: var(--sb-flat-active-bg) !important;
+}
+
+/* Keyboard selection is a fill. A transparent outline is repainted by forced colours, so these rows keep a focus indicator there. */
+:is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):focus-visible {
+    outline: 2px solid transparent !important;
+    outline-offset: -2px;
+    background: var(--sb-flat-selected-bg) !important;
+}
+
+#options a#option_delete_mes {
+    color: var(--sb-color-danger);
+}
+
+@media (pointer: coarse) {
+    #options,
+    #extensionsMenu,
+    .actionButtonsModal {
+        --sb-menu-row-height: 44px;
+    }
+}
+
+/* Menu enter animations. Popper positions these menus with `transform: translate(...)`, so the
+   keyframes use the independent `translate` property. Animating `transform` replaced Popper's
+   translate (menu flashed at the left edge), and `scale` composes around the untransformed box
+   at the viewport origin, so it drifted sideways. */
+@keyframes sb-menu-enter {
+    from {
+        opacity: 0;
+        translate: 0 6px;
+    }
+    to {
+        opacity: 1;
+        translate: 0 0;
+    }
+}
+
+#options,
+#extensionsMenu {
+    animation: sb-menu-enter var(--sb-duration-fast) var(--sb-ease-out-cubic);
+}
+
+#options[data-sb-menu-sheet],
+#extensionsMenu[data-sb-menu-sheet] {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #options,
+    #extensionsMenu {
+        animation: none;
+    }
+}
+
+body.reduced-motion #options,
+body.reduced-motion #extensionsMenu {
+    animation: none;
+}
+
+/* Composer menus presented as bottom sheets (presentMenuAsSheet, sillybunny-editor/sheet-gestures.js). The menu
+   nodes, their children and Popper's inline styles stay as they are. Popper rewrites inline `position`, `inset`,
+   `margin` and `transform` on every update, and a rule beats an inline style only with !important; the theme's
+   !important surface, border and radius need the same. A swipe moves the sheet through `translate`, which composes
+   with the `transform` that is reset here. The condition is MENU_SHEET_QUERY of sillybunny-editor/breakpoints.js; it lives in this sheet because a short window wider than 768px does not load the phone sheets. */
+@media screen and (max-width: 768px), screen and (max-height: 360px) {
+    :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] {
+        position: fixed !important;
+        inset: auto 0 var(--sb-keyboard-inset, 0px) 0 !important;
+        margin: 0 !important;
+        transform: none !important;
+        border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0 !important;
+        background: var(--sb-layer-drawer) !important;
+        z-index: calc(var(--sb-z-critical) + 2 * var(--sb-menu-sheet-level, 0) + 1);
+        box-sizing: border-box;
+        inline-size: auto;
+        max-inline-size: none;
+        max-block-size: min(80dvh, calc(100dvh - var(--sb-keyboard-inset, 0px) - 24px), 40rem);
+        padding: 6px 6px calc(12px + env(safe-area-inset-bottom, 0px));
+        overflow-y: auto;
+        /* The handle's cover strip reaches past the handle on both sides and the sheet must not scroll sideways to it. */
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight);
+        animation: none;
+    }
+
+    #options[data-sb-menu-sheet] .options-content {
+        max-block-size: none;
+        overflow: visible;
+    }
+
+    :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] > .sb-dialog__handle {
+        display: block;
+        position: -webkit-sticky;
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        flex: none;
+        inline-size: 80px;
+        block-size: 20px;
+        margin: -6px auto 0;
+        opacity: 1;
+        touch-action: none;
+    }
+
+    /* The handle is the same 80px grab area as every other sheet's. This strip behind it keeps the opaque top edge that hides the rows scrolling under it. */
+    :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] > .sb-dialog__handle::after {
+        content: '';
+        position: absolute;
+        inset: 0 -100vw;
+        z-index: -1;
+        background: var(--sb-layer-drawer);
+    }
+
+    :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] > .sb-dialog__handle::before {
+        content: '';
+        position: absolute;
+        inset: 8px calc(50% - 21px) auto;
+        block-size: 4px;
+        border-radius: var(--sb-radius-pill);
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, transparent);
+    }
+
+    :is(#options, #extensionsMenu, #sd_dropdown, .actionButtonsModal)[data-sb-menu-sheet] :is(.options-content a, .list-group-item, .actionButton, .extension_container > div),
+    #extensionsMenu[data-sb-menu-sheet] > :not(.extension_container, .sb-dialog__handle) {
+        box-sizing: border-box;
+        min-block-size: 44px;
+        align-items: center;
+        /* Upstream dims `.list-group-item` rows to 0.5 until hovered, which a touch sheet never shows. */
+        opacity: 1;
+    }
+
+    .sb-menu-sheet-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: calc(var(--sb-z-critical) + 2 * var(--sb-menu-sheet-level, 0));
+        background: var(--sb-dialog-backdrop);
+        touch-action: none;
+    }
+}
+

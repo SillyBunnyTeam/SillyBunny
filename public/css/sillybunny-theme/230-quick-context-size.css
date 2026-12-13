@@ -1,0 +1,19 @@
+.quick_context_size {
+    width: 60px;
+    min-width: 60px;
+    max-width: 60px;
+    height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    border-radius: var(--sb-icon-control-radius);
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--sb-button-bg) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 80%, transparent);
+    box-shadow: var(--sb-shadow-control);
+}

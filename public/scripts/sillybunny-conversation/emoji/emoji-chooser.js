@@ -15,7 +15,7 @@ import { whenStyled } from './emoji-style-ready.js';
 import { emojiTables } from './emoji-table.js';
 
 const STYLESHEET_ID = 'sb-emoji-chooser-css';
-const STYLESHEET_HREF = 'css/sillybunny-emoji-chooser.css?v=20261125a';
+const STYLESHEET_HREF = 'css/sillybunny-emoji-chooser.css?v=d0cebb24a8';
 
 /** @type {{ trigger: HTMLElement, close: () => void }|null} */
 let current = null;

@@ -1,0 +1,278 @@
+@media screen and (max-width: 768px) {
+    :root {
+        --sb-icon-control-size: max(var(--sb-density-floor), calc(2.5rem - 0.65rem * var(--sb-density-t)));
+    }
+
+    #form_sheld {
+        padding-block-end: max(var(--sb-chat-composer-edge-gap), env(safe-area-inset-bottom, 0px));
+    }
+
+    :root:not([data-sb-theme]),
+    :root[data-sb-theme='clean-minimal'] {
+        --sb-mobile-default-surface-solid: var(--sb-layer-headerbar);
+        --sb-mobile-default-card-solid: color-mix(in srgb, var(--SmartThemeBlurTintColor) 88%, var(--SmartThemeBodyColor) 12%);
+        --sb-mobile-default-input-solid: color-mix(in srgb, var(--SmartThemeChatTintColor) 94%, var(--SmartThemeBodyColor) 6%);
+        --sb-chat-surface-source: color-mix(in srgb, var(--SmartThemeBlurTintColor) 98%, var(--SmartThemeChatTintColor) 2%);
+        --sb-shell-surface: var(--sb-layer-drawer);
+        --sb-shell-main-bg: var(--sb-layer-canvas);
+        --sb-shell-nav-bg: var(--sb-layer-headerbar);
+        --sb-shell-header-bg: var(--sb-layer-headerbar);
+        --sb-card-bg: var(--sb-mobile-default-card-solid);
+        --sb-topbar-surface-bg: var(--sb-layer-headerbar);
+        --sb-chatbar-surface-bg: var(--sb-layer-headerbar);
+        --sb-mobile-overlay-bg: var(--sb-layer-drawer);
+        --sb-mobile-panel-bg: var(--sb-layer-drawer);
+        --sb-input-bg: color-mix(in srgb, var(--SmartThemeBlurTintColor) 96%, var(--SmartThemeBodyColor) 4%);
+    }
+
+    @supports (color: rgb(from black r g b / 1)) {
+        :root:not([data-sb-theme]),
+        :root[data-sb-theme='clean-minimal'] {
+            --sb-mobile-default-surface-solid: var(--sb-layer-headerbar);
+            --sb-mobile-default-card-solid: rgb(from var(--SmartThemeBlurTintColor) r g b / 0.96);
+            --sb-mobile-default-input-solid: rgb(from var(--SmartThemeChatTintColor) r g b / 0.96);
+            --sb-chat-surface-source: rgb(from var(--SmartThemeBlurTintColor) r g b / 0.98);
+            --sb-chatbar-surface-bg: var(--sb-layer-headerbar);
+            --sb-mobile-overlay-bg: var(--sb-layer-drawer);
+            --sb-mobile-panel-bg: var(--sb-layer-drawer);
+        }
+    }
+
+    :root:not([data-sb-theme]) #send_form,
+    :root[data-sb-theme='clean-minimal'] #send_form {
+        background: var(--sb-layer-bottombar) !important;
+        border-color: color-mix(in srgb, var(--SmartThemeBorderColor) 86%, transparent) !important;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    :root:not([data-sb-theme]) #send_textarea,
+    :root[data-sb-theme='clean-minimal'] #send_textarea {
+        background: var(--sb-composer-input-bg);
+    }
+
+    :root:not([data-sb-theme]) #send_form::before,
+    :root[data-sb-theme='clean-minimal'] #send_form::before {
+        opacity: var(--sb-shell-surface-opacity) !important;
+    }
+
+    #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+        gap: 3px;
+    }
+
+    #chat .mes .mesAvatarWrapper > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
+        min-block-size: calc(var(--mainFontSize) * 1.12);
+        font-size: calc(var(--mainFontSize) * 0.82);
+    }
+
+    #chat .mes .mes_button,
+    #chat .mes .extraMesButtons > div,
+    #chat .mes :is(.swipe_left, .swipe_right) {
+        border-radius: var(--sb-icon-control-radius);
+    }
+
+    #completion_prompt_manager_popup {
+        padding: 12px 12px var(--sb-mobile-safe-area-bottom) !important;
+        background: var(--sb-mobile-overlay-bg, color-mix(in srgb, var(--SmartThemeBlurTintColor) 96%, transparent)) !important;
+        box-sizing: border-box;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_popup_edit,
+    #completion_prompt_manager_popup #completion_prompt_manager_popup_inspect,
+    #completion_prompt_manager_popup #completion_prompt_manager_popup_preview {
+        gap: 10px;
+        padding: 0;
+        min-width: 0;
+    }
+
+    #completion_prompt_manager_popup h3 {
+        margin: 0 0 4px;
+        line-height: 1.2;
+        text-align: center;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry {
+        min-width: 0;
+        padding: 0;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form {
+        width: 100%;
+        min-width: 0;
+        gap: 10px;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form > .flex-container.gap10px {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        width: 100%;
+        margin-top: 0;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_control {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+        margin-top: 0;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_control label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 24px;
+        line-height: 1.3;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form :is(input.text_pole, textarea.text_pole, select.text_pole:not(.select2-hidden-accessible)),
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form .select2-container {
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        margin: 0;
+        box-sizing: border-box;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form :is(input.text_pole, select.text_pole:not(.select2-hidden-accessible)) {
+        min-height: 40px;
+    }
+
+    #completion_prompt_manager_popup .select2-container .select2-selection {
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_prompt_header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_prompt_header > .flex1 {
+        width: 100%;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_prompt_header_actions {
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 8px;
+        margin-left: 0;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_popup_close_button,
+    #completion_prompt_manager_popup .completion_prompt_manager_editor_maximize,
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_footer .menu_button {
+        width: var(--sb-icon-control-size);
+        inline-size: var(--sb-icon-control-size);
+        height: var(--sb-icon-control-size);
+        block-size: var(--sb-icon-control-size);
+        min-width: var(--sb-icon-control-size);
+        min-inline-size: var(--sb-icon-control-size);
+        min-height: var(--sb-icon-control-size);
+        min-block-size: var(--sb-icon-control-size);
+        max-width: var(--sb-icon-control-size);
+        max-inline-size: var(--sb-icon-control-size);
+        max-height: var(--sb-icon-control-size);
+        max-block-size: var(--sb-icon-control-size);
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 var(--sb-icon-control-size);
+        padding: 0 !important;
+        border-radius: var(--sb-icon-control-radius);
+        line-height: 1;
+        aspect-ratio: 1 / 1;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_forbid_overrides_block {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_forbid_overrides_block .checkbox_label {
+        justify-content: flex-start;
+        min-height: var(--sb-icon-control-size);
+        padding-inline: 4px;
+        text-align: left;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_forbid_overrides_block .checkbox_label span {
+        min-width: 0;
+    }
+
+    #completion_prompt_manager_popup #completion_prompt_manager_popup_entry_source_block {
+        justify-content: flex-start;
+        min-width: 0;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form_control #completion_prompt_manager_popup_entry_form_prompt {
+        width: 100%;
+        min-height: clamp(180px, 38dvh, 360px);
+        resize: vertical;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry .completion_prompt_manager_popup_entry_form_footer {
+        justify-content: center;
+        gap: 10px;
+        margin-top: 0;
+        padding-bottom: 4px;
+    }
+
+    .menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+    .menu_button_icon:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+    .right_menu_button:is(.fa, .fa-solid, .fa-regular, .fa-brands):empty,
+    .menu_button_icon:has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child),
+    .menu_button_icon:not(:has(> :is(span, small, b, strong))):has(> input[hidden] + :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):last-child),
+    .menu_button:not(.sb-server-action):not(.api_button):not(.openrouter_authorize):not(#bg_selection_mode_button):has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child),
+    .menu_button:not(.sb-server-action):not(.api_button):not(.openrouter_authorize):not(#bg_selection_mode_button):not(:has(> :is(span, small, b, strong))):has(> input[hidden] + :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):last-child),
+    .right_menu_button:has(> :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img):not(span, small, b, strong):only-child) {
+        width: auto;
+        inline-size: auto;
+        height: auto;
+        block-size: auto;
+        min-width: var(--sb-control-icon-physical-size);
+        min-inline-size: var(--sb-control-icon-physical-size);
+        min-height: var(--sb-control-icon-physical-size);
+        min-block-size: var(--sb-control-icon-physical-size);
+        padding: 0 6px !important;
+    }
+
+    #chat .mes_edit_buttons {
+        max-inline-size: 100%;
+        flex-wrap: wrap;
+        column-gap: 4px;
+        row-gap: 4px;
+    }
+
+    #chat .mes_edit_buttons .menu_button {
+        width: var(--sb-message-hit-size);
+        inline-size: var(--sb-message-hit-size);
+        height: var(--sb-message-hit-size);
+        block-size: var(--sb-message-hit-size);
+        min-width: var(--sb-message-hit-size);
+        min-inline-size: var(--sb-message-hit-size);
+        min-height: var(--sb-message-hit-size);
+        min-block-size: var(--sb-message-hit-size);
+        max-width: var(--sb-message-hit-size);
+        max-inline-size: var(--sb-message-hit-size);
+        max-height: var(--sb-message-hit-size);
+        max-block-size: var(--sb-message-hit-size);
+        flex: 0 0 var(--sb-message-hit-size);
+        font-size: var(--sb-message-glyph-size);
+        line-height: 1;
+    }
+}
+
+@media (hover: hover) {
+    .character_select:hover,
+    .bogus_folder_select:hover,
+    .group_select:hover {
+        background-color: var(--sb-flat-hover-bg);
+    }
+}
+

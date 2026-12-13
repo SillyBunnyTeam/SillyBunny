@@ -6,7 +6,8 @@ import path from 'node:path';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFileSync(path.join(repoRoot, 'public', 'css', file), 'utf8').replace(/\r\n/g, '\n');
 const themeCss = read('sillybunny-theme.css');
-const tabsCss = read('sillybunny-tabs.css');
+// The settings-only rules are in a second sheet, which the settings page loads when it opens.
+const tabsCss = read('sillybunny-tabs.css') + read('sillybunny-settings.css');
 const promptEditorCss = read('sillybunny-prompt-editor.css');
 const characterEditorCss = read('sillybunny-character-editor.css');
 const readExtension = (name) => readFileSync(path.join(repoRoot, 'public', 'scripts', 'extensions', name, 'style.css'), 'utf8').replace(/\r\n/g, '\n');

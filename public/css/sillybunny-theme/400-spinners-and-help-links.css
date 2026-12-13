@@ -1,0 +1,25 @@
+textarea::placeholder,
+input::placeholder {
+    color: var(--sb-input-placeholder) !important;
+    opacity: 1 !important;
+}
+
+/* .hidden only hides; a spinner under it would otherwise keep running. */
+:is(.fa-spin, .fa-spin-pulse, .fa-pulse, .sb-spinner).hidden {
+    animation: none;
+}
+
+/* Help links beside labels and titles: the glyph keeps its size inside a box of the floor. */
+:is(a.note-link-span, .notes-link:has(> .note-link-span), a.fa-circle-question, #regex_info_block_flags_hint) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--sb-density-floor);
+    min-block-size: var(--sb-density-floor);
+}
+
+.streaming-display-btn {
+    min-inline-size: var(--sb-density-floor);
+    min-block-size: var(--sb-density-floor);
+}
+

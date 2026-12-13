@@ -363,7 +363,6 @@ From `sillybunny-editor/breakpoints.js`. The conditions themselves are design ru
   `(pointer: coarse)` instead.
 - `BOTTOM_BAR_COMPACT_QUERY`: `(max-width: 768px), (pointer: coarse) and (max-height: 450px)`. It
   switches the shell to its mobile bottom bar (`data-sb-mobile-ui-mode`).
-- `MOBILE_QUERY` in `sillybunny-action-menu.js` is a deprecated alias of `MENU_SHEET_QUERY`.
 
 ## Testing Checklist
 

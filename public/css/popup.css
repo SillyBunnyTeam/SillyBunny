@@ -1,5 +1,6 @@
-@import url('/lib/dialog-polyfill.css');
-@import url('./popup-safari-fix.css');
+/* SillyBunny: the ?v= keys of these imports come from `npm run stamp:css`; never edit one by hand. */
+@import url('/lib/dialog-polyfill.css?v=7611b9d7a9');
+@import url('./popup-safari-fix.css?v=40d913e2a5');
 
 dialog {
     color: var(--SmartThemeBodyColor);

@@ -1,0 +1,67 @@
+/* libadwaita header bar: one opaque layer with a 1px bottom shade; no glow, blur, or pseudo-element surface. */
+#top-bar {
+    position: relative;
+    isolation: isolate;
+    background: var(--sb-layer-headerbar);
+    border-bottom: var(--sb-headerbar-shade);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* Upstream toggle-dependent.css paints body.no-blur #top-bar with the translucent blur tint !important. */
+body.no-blur #top-bar {
+    background-color: var(--sb-layer-headerbar) !important;
+}
+
+/*
+ * macOS browser compositors can mispaint contained/transformed descendants in
+ * the top-bar stack, which shows up as a dark block in the center header area.
+ * Keep the header surface simple for those platform/browser combinations.
+ */
+body:is(.firefox-macos, .chrome-macos, .safari-macos) #sb-topbar-stack {
+    contain: none !important;
+}
+
+hr {
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--sb-shell-border) 92%, transparent), transparent);
+}
+
+.standoutHeader,
+h3:not(.popup h3):not(.sb-dialog h3):not(#chat h3),
+.inline-drawer-header {
+    letter-spacing: 0;
+}
+
+.standoutHeader,
+h3:not(.popup h3):not(.sb-dialog h3):not(#chat h3):not(:where(.sb-action-menu h3)) {
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 74%, transparent);
+    border-radius: var(--sb-radius-md);
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    box-sizing: border-box;
+    font-size: var(--sb-type-title);
+    font-weight: var(--sb-weight-title);
+    line-height: var(--sb-line-title);
+}
+
+.inline-drawer-header {
+    background: var(--color-surface-strong, color-mix(in srgb, var(--SmartThemeBlurTintColor) 90%, var(--SmartThemeBodyColor) 10%));
+    border-color: color-mix(in srgb, var(--sb-shell-border) 88%, transparent);
+    border-radius: var(--sb-radius-md);
+    min-height: 44px;
+    padding: 10px 14px;
+    gap: var(--sb-row-gap);
+    box-sizing: border-box;
+    overflow: hidden;
+    transition: background-color var(--sb-transition-fast), border-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .inline-drawer-header:hover {
+        background: var(--color-surface-hover, color-mix(in srgb, var(--SmartThemeBlurTintColor) 84%, var(--SmartThemeBodyColor) 16%));
+        border-color: color-mix(in srgb, var(--sb-shell-border) 94%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    }
+}
+
