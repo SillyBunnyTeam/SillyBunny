@@ -85,3 +85,15 @@
 - **Rule:** When a test fails only at its limit, time its steps against an older tree before you raise the limit. A journey about data may run with `reducedMotion: 'reduce'` if the motion has its own test and the spec stubs the settings save.
 - **Why:** A raised limit hides a slow product change, and a long journey fails when the app slows slightly.
 - **Guard:** none: no test covers it.
+
+## Motion that ends before the test looks
+
+- **Rule:** To assert that a transition ran, record it in the page before the action: a `requestAnimationFrame` loop over `document.getAnimations()` that keeps the most it saw. Read the record after the action, and do not poll for the animation.
+- **Why:** `check()` and a retrying assertion take as long as a transition, so a poll that starts after them finds nothing on a busy machine.
+- **Guard:** none: `tests/character-editor-rendering.e2e.js` records motion in the page, and nothing stops a new test from polling.
+
+## A window that counts from an event
+
+- **Rule:** Run a step that depends on a window counted from an event (the tap grace of the chat) in the task of that event, with a listener in the page. Do not send it as a later call.
+- **Why:** Each call of the test costs a round trip, and on a busy machine the window has ended before the step arrives.
+- **Guard:** partial: `tests/chat-scroll-regressions.e2e.js` (message growth right after a tap, WebKit under load). No test prevents a new spec from running the step in a later call.

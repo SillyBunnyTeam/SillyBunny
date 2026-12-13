@@ -35,7 +35,10 @@ async function expectFrame(popup, viewport, immediate = false) {
     expect(await content.locator('.ds-row:has(> .ds-row-suffix)').evaluateAll(rows => rows.every(row => {
         const label = row.querySelector('.ds-row-text').getBoundingClientRect();
         const suffix = row.querySelector('.ds-row-suffix').getBoundingClientRect();
-        return suffix.left >= label.right && row.lastElementChild.classList.contains('ds-row-suffix');
+        // A select row moves its control under the title when the two no longer fit on one line, so the suffix is
+        // either beside the title or below it, and never over it.
+        const clear = suffix.left >= label.right || suffix.top >= label.bottom;
+        return clear && row.lastElementChild.classList.contains('ds-row-suffix');
     }))).toBe(true);
 }
 

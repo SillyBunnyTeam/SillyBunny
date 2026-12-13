@@ -140,6 +140,43 @@ function isInlineEditorEvent(event) {
     return Boolean(target?.closest?.('.sb-editor-title-input'));
 }
 
+/** The answer of `findLeaveGuard` per event: the guard and the code that asks after it both read it, and it serialises the editor. */
+const leaveGuards = new WeakMap();
+
+/**
+ * The editor and the guarded target that stop this click until the unsaved changes are settled, or null.
+ * @param {Event} event
+ * @returns {{ editor: EditorRegistration, tab: Element }|null}
+ */
+function findLeaveGuard(event) {
+    if (!leaveGuards.has(event)) leaveGuards.set(event, lookUpLeaveGuard(event));
+    return leaveGuards.get(event);
+}
+
+function lookUpLeaveGuard(event) {
+    if (!event.isTrusted) return null;
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (!target?.closest) return null;
+    // Match a guarded target before isDirty(): the dirty check serialises every field.
+    for (const candidate of editors) {
+        const match = target.closest(candidate.guardSelector ?? CHARACTER_TAB_GUARD_SELECTOR);
+        if (match && candidate.session.isOpen() && candidate.isActive()) {
+            return candidate.session.isDirty() ? { editor: candidate, tab: match } : null;
+        }
+    }
+    return null;
+}
+
+/**
+ * Whether the leave guard holds this click back, so that it is replayed once the user has chosen. Code that reacts to a click
+ * in the capture phase asks this first, because a held click must not count as a navigation yet.
+ * @param {Event} event
+ * @returns {boolean}
+ */
+export function isLeaveGuarded(event) {
+    return findLeaveGuard(event) !== null;
+}
+
 function bindDocumentGuards() {
     // Ctrl/Cmd+S saves whichever editor is on screen.
     document.addEventListener('keydown', (event) => {
@@ -169,21 +206,9 @@ function bindDocumentGuards() {
 
     // Tab and other navigation clicks named by the active editor's guard selector.
     document.addEventListener('click', async (event) => {
-        if (!event.isTrusted) return;
-        const target = /** @type {HTMLElement} */ (event.target);
-        if (!target?.closest) return;
-        // Match a guarded target before isDirty(): the dirty check serialises every field.
-        let editor = null;
-        let tab = null;
-        for (const candidate of editors) {
-            const match = target.closest(candidate.guardSelector ?? CHARACTER_TAB_GUARD_SELECTOR);
-            if (match && candidate.session.isOpen() && candidate.isActive()) {
-                editor = candidate;
-                tab = match;
-                break;
-            }
-        }
-        if (!editor || !editor.session.isDirty()) return;
+        const guarded = findLeaveGuard(event);
+        if (!guarded) return;
+        const { editor, tab } = guarded;
 
         event.preventDefault();
         event.stopImmediatePropagation();

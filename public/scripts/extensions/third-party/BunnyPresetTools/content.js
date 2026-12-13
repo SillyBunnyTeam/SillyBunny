@@ -1862,7 +1862,11 @@ function syncSettingsPanel() {
         syncedDividerInput = dividerInput;
         syncedDividerValue = settings.dividerRegexPattern;
     }
-    setSettingsPanelExpanded(settings.settingsPanelExpanded);
+    // SillyBunny: the Extensions page opens this drawer as the body of its subpage and hides the header, so the saved state
+    // must not shut it again on a settings event: nothing on the page could open it.
+    if (panel.dataset.sbDetailOpened !== 'true') {
+        setSettingsPanelExpanded(settings.settingsPanelExpanded);
+    }
 }
 
 // SillyBunny: event-driven bootstrap + one-shot mount observer instead of permanent 1s setInterval polling.
