@@ -274,9 +274,9 @@ function ensureAvatarPath(path) {
  * @param {object} options Options.
  * @param {typeof import('../../script.js').parseAvatarSource} options.parseAvatarSource Splits an avatar url into its kind, file and original url.
  * @param {typeof import('../../script.js').getThumbnailUrl} options.getThumbnailUrl Builds the thumbnail url of an avatar or persona file.
+ * @param {Document} [options.documentRef=globalThis.document] Document that holds the messages and gets the style event.
  * @param {() => Element|null} [options.getContainer] Returns the chat container. It can be missing while the page boots.
  * @param {() => string} [options.getOrigin] Returns the origin that is cut from the front of an avatar url.
- * @param {Document} [options.documentRef=globalThis.document] Document that holds the messages and gets the style event.
  * @param {typeof MutationObserver} [options.MutationObserverImpl=globalThis.MutationObserver] MutationObserver constructor.
  * @param {(callback: () => void, delay: number) => number|object} [options.setTimeoutRef=globalThis.setTimeout] Timer function.
  * @param {(handle: number|object) => void} [options.clearTimeoutRef=globalThis.clearTimeout] Timer clear function.
@@ -446,8 +446,8 @@ export function createMessageAvatarSync({
             attributeFilter: ['src', 'data-src', 'data-thumbnail-src', 'data-original-src'],
         });
 
-        if (!styleListenerAttached) {
-            documentRef?.addEventListener('sb:chat-style-updated', onChatStyleUpdated);
+        if (!styleListenerAttached && typeof documentRef?.addEventListener === 'function') {
+            documentRef.addEventListener('sb:chat-style-updated', onChatStyleUpdated);
             styleListenerAttached = true;
         }
     }

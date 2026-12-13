@@ -554,4 +554,19 @@ describe('message avatar sync: the observer', () => {
         jest.advanceTimersByTime(DEBOUNCE_MS);
         expect(updates).not.toHaveBeenCalled();
     });
+
+    test('dispose clears a pending start retry timer when the chat container is missing', () => {
+        let container = null;
+        const sync = createSync({ getContainer: () => container });
+
+        sync.start();
+        expect(jest.getTimerCount()).toBe(1);
+
+        sync.dispose();
+        expect(jest.getTimerCount()).toBe(0);
+
+        container = chat;
+        jest.advanceTimersByTime(RETRY_MS * 2);
+        expect(FakeMutationObserver.instances).toHaveLength(0);
+    });
 });

@@ -659,7 +659,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/chat-render-lifecycle/`; `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`) for the greeting picture's opening hold. |
 | Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. The resize compensation in `RossAscends-mods.js` skips while held. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
 | Protecting tests | `tests/chat-render-lifecycle-script-wiring.test.js` (delegation, unload); `tests/chat-render-lifecycle-mobile-scroll-wiring.test.js` (touch window, pins); `tests/chat-render-lifecycle-load-lock-wiring.test.js` (load lock, scroll lock); `tests/chat-render-lifecycle-viewport-wheel-wiring.test.js` (listener order, wheel, viewport); `tests/chat-render-lifecycle-rollout-wiring.test.js` (rollout switch); `tests/chat-render-lifecycle-keyboard-viewport-wiring.test.js` (keyboard open); `tests/chat-render-lifecycle-tap-grace-wiring.test.js` (tap grace); `tests/chat-render-lifecycle-stream-progress-wiring.test.js` (chunk follow); `tests/chat-render-lifecycle-stream-start-wiring.test.js` (stream start); `tests/unit/sillybunny-greeting-art-opening-wiring.test.js` (opening hold). |
-| Validation | 2026-12-12: lint, full unit suite, budgets, start-up count; scroll, keyboard and viewport e2e in Chromium; scroll e2e in WebKit (2 baseline failures). Not run: a real phone. |
+| Validation | 2026-12-13: lint, full unit suite, budgets, start-up count; scroll, keyboard and viewport e2e in Chromium; scroll e2e in WebKit (2 baseline failures). Not run: a real phone. |
 | Rollback path | Disable affected lifecycle routes with the permanent device-local kill switch while the routed implementation is corrected. Reverting `chatScroll` itself requires restoring the inline scroll flags and `#chat` listeners in `public/script.js` from git. |
 | Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Refactor integrator. |
@@ -916,7 +916,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/mobile-streaming.test.js`. |
 | Validation | Existing unit tests. No date recorded. |
 | Rollback path | Disable the conservative policy flags and keep the base streaming path. |
-| Last reviewed | 2026-05-26, refactor plan. |
+| Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Refactor integrator. |
 
 ### `public/scripts/extensions.js` - extension boot lifecycle

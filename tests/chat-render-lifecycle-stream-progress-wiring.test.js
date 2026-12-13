@@ -142,9 +142,9 @@ describe.each([true, false])('a stream on a platform that reduces streaming work
 
         expect(geom.writes).toEqual([]);
 
-        // Simulate the intermediate reduced-work chunk growing the transcript past the bottom threshold before the final chunk arrives.
+        // Reduced-work intermediate chunks skip setFirstSwipe and jsdom does not lay out DOM growth, so raise scrollHeight here so finish() starts off-bottom.
         geom.setScrollHeight(2000 + GROWTH_PX);
-        expect(geom.getScrollTop()).toBeLessThan(geom.bottom());
+        expect(geom.bottom() - geom.getScrollTop()).toBe(GROWTH_PX);
 
         await finish();
 

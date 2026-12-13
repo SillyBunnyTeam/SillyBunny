@@ -39,6 +39,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         mobileChatTouchScrolling: false,
         mobileChatManualScrollSuppressedUntil: 0,
         mobileChatBottomPinUntil: 0,
+        mobileChatBottomPinGeneration: 0,
         mobileStreamingBottomPinFrame: 0,
         mobileStreamingBottomPinTimer: /** @type {ReturnType<typeof setTimeout> | number} */ (0),
         mobileStreamingBottomPinSettle: false,
@@ -130,6 +131,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         }
 
         state.mobileChatBottomPinUntil = 0;
+        state.mobileChatBottomPinGeneration++;
         clearMobileStreamingBottomPin();
 
         if (touchActive) {
@@ -201,6 +203,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         state.scrollLock = false;
         state.scrollLockImmunityUntil = Math.max(state.scrollLockImmunityUntil, Date.now() + MOBILE_SEND_SCROLL_IMMUNITY_MS);
 
+        const pinGen = state.mobileChatBottomPinGeneration;
         const pin = () => {
             scrollToBottom({ behavior });
         };
@@ -211,7 +214,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
         if (waitForFrame) {
             requestAnimationFrame(() => {
-                if (Date.now() < state.mobileChatBottomPinUntil) {
+                if (pinGen === state.mobileChatBottomPinGeneration && Date.now() < state.mobileChatBottomPinUntil) {
                     pin();
                 }
             });
@@ -219,7 +222,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
         if (settle) {
             setTimeout(() => {
-                if (Date.now() < state.mobileChatBottomPinUntil) {
+                if (pinGen === state.mobileChatBottomPinGeneration && Date.now() < state.mobileChatBottomPinUntil) {
                     pin();
                 }
             }, MOBILE_SEND_SCROLL_SETTLE_MS);
@@ -305,6 +308,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         state.mobileChatTouchScrolling = false;
         state.mobileChatManualScrollSuppressedUntil = 0;
         state.mobileChatBottomPinUntil = 0;
+        state.mobileChatBottomPinGeneration++;
         clearMobileStreamingBottomPin();
     }
 
