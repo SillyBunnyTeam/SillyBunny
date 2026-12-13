@@ -1,8 +1,8 @@
 ---
-description: Put a picture behind the interface for every chat or for one chat
+description: Set a background behind the interface for every chat or for one chat
 ---
 
-A *background* is a picture behind the interface. It can set the mood for you. As an example: a tavern for a fantasy story, or a city skyline for a modern one. You can set one background for every chat, or give a single chat a background of its own.
+A *background* is an image of your choice behind the interface. It can set a specific mood for you. For example, you can set a tavern background for a fantasy story, or a city skyline for a modern one. You can set one background for every chat, or give a single chat a background of its own.
 
 ## Steps
 
@@ -19,4 +19,4 @@ To rename, move, or delete a picture, open the menu on it. On a phone, touch and
 
 - If you notice that the picture doesn't fill your window, change **Background Fitting**.
 - If your text is hard to read, try raising **Background Blur** or lowering **Background Opacity**.
-- Don't worry about deleting a folder, as SillyBunny keeps the pictures that were inside it.
+- Don't worry about deleting a folder; deleting folders does not delete pictures that were inside it.

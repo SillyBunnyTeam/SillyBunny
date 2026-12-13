@@ -17,5 +17,5 @@ If you'd like a different skin tone, right-click an emoji. On a phone, touch and
 ## Troubleshooting
 
 - If your message box is narrow, **Insert Emoji** moves into **Add to Message**.
-- Please note that in Firefox on Linux, <kbd>Ctrl</kbd>+<kbd>.</kbd> can open the emoji picker of the browser instead. Use the button.
-- To explain: SillyBunny draws emoji with its own font, so that they look the same everywhere. If you'd rather use the emoji of your device, open **Preferences**, then turn on **Use Device Emoji**.
+- Please note that in Firefox on Linux, <kbd>Ctrl</kbd>+<kbd>.</kbd> can open the browser's emoji picker instead. Use the button.
+- To explain: SillyBunny draws emoji with its own font, so that they look the same everywhere. If you'd rather use your device's emoji, open **Preferences**, then turn on **Use Device Emoji**.

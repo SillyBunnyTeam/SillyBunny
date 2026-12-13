@@ -8,7 +8,7 @@ You can delete a single message, or many messages at once. This can be useful if
 
 In Conversation:
 
-1. Open the menu of a message, then select **Select Message**.
+1. Open a message's menu, then select **Select Message**.
 2. Pick the other messages, or select **Select All**.
 3. Select **Delete**, then confirm.
 

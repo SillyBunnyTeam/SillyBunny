@@ -13,11 +13,11 @@ Each model can only read a limited number of tokens at once. This limit is its *
 ## Troubleshooting Steps
 
 1. Open **Backend ▸ Presets**.
-2. Under **Generation Settings**, set **Context Size (tokens)** to the context of your model. With **Text Completions**, look for **Context (tokens)** instead. If you're not sure of the value, the page of your model should tell you.
+2. Under **Generation Settings**, set **Context Size (tokens)** to your model's context. With **Text Completions**, look for **Context (tokens)** instead. If you're not sure of the value, your model's page should tell you.
 3. If the error stays, try making your prompt smaller:
     - Turn off prompts that you don't need in **Backend ▸ Editor**.
     - Turn off agents in **Backend ▸ Agents**.
     - Shorten your character card.
-    - Lower **Context %** in the **Global Settings** of World Info.
+    - Lower **Context %** in World Info's **Global Settings**.
 
 > **Note:** Please note that a long chat doesn't cause this error by itself. When a chat outgrows the context, SillyBunny drops the oldest messages first, and your model forgets them. Keep in mind that SillyBunny doesn't summarise them unless an extension, such as Summarize, does this for you.

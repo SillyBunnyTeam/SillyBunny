@@ -14,7 +14,7 @@ A *persona* is who you are in a chat. It holds your name, your picture, and a de
 
 If you'd like to use your persona in every new chat, turn on **Default Persona**. If you'd rather tie a persona to one chat or to one character, use the **Connections** group. SillyBunny then switches to that persona for you whenever you open that chat or that character.
 
-> **Note:** You can also make a persona from a character. Open the menu on the row of the character, then select **Convert to Persona**. This can be useful if you want to play a character yourself.
+> **Note:** You can also make a persona from a character. Open the menu on the character's row, then select **Convert to Persona**. This can be useful if you want to play a character yourself.
 
 ## Troubleshooting
 

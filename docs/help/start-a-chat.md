@@ -11,7 +11,7 @@ You'll need to connect to a model and add a character first.
 ## Steps
 
 1. Open **Characters**, or press <kbd>Ctrl</kbd>+<kbd>P</kbd>.
-2. Select a character. The chat should open with the first message of the character.
+2. Select a character. The chat should open with the character's first message.
 3. Type your message, then press <kbd>Enter</kbd>.
 
 If you'd like to stop a reply while your model writes it, press <kbd>Esc</kbd>.

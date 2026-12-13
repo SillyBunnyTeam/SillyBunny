@@ -16,7 +16,7 @@ SillyBunny does not come with a model of its own. Before you can chat, you'll ne
 3. Select **Source**, then pick your service from the list.
 4. Under **Connection**, paste your API key. For a local server, type its URL instead.
 5. Select **Connect**. The status line should show **Valid** once the connection works.
-6. Under **Model**, pick the model that you want to chat with. The list fills in after you connect. If your service doesn't offer a list, you can type the ID of the model yourself.
+6. Under **Model**, pick the model that you want to chat with. The list fills in after you connect. If your service doesn't offer a list, you can type the model's ID yourself.
 
 > **Note:** With OpenRouter, you can select **Authorize** and skip the key entirely. SillyBunny will then get a key from your OpenRouter account for you.
 

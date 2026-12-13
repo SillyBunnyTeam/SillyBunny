@@ -12,7 +12,7 @@ Connect to a model, then choose the settings that you'd like to save.
 
 1. Open **Backend ▸ Connections**.
 2. In the **Connection Profile** group, select **Profile Menu**, then select **New…**.
-3. Clear the box of each setting that you don't want in the profile. SillyBunny will leave those settings alone when you switch to this profile.
+3. Clear each setting's box that you don't want in the profile. SillyBunny will leave those settings alone when you switch to this profile.
 4. Type a name for your profile, then confirm. If you can't think of one, SillyBunny suggests a name from your Source, your model, and your preset.
 5. To use a profile, select **Profile**, then pick the profile from the list.
 6. To save new settings to the selected profile, select **Profile Menu**, then select **Update**.

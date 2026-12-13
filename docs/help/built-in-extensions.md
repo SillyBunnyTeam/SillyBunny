@@ -1,31 +1,30 @@
 ---
-description: See the extensions that come with SillyBunny, what each one does, and where to find it
+description: Check our built-in extensions that come with SillyBunny and what each one does
 ---
 
-SillyBunny comes with these extensions, so you don't need to install them. Each one adds an optional feature. Please note that most of them need some setup before they do anything. You'll find most of them in **Customize ▸ Extensions**, under **System Extensions**.
+SillyBunny comes bundled with these extensions, so you don't need to install them. Each one adds an optional feature. Please note that most of them need some setup before they do anything. You'll find most of them in **Customize ▸ Extensions**, under **System Extensions**.
 
 ## Under System Extensions
 
 | Extension | What it does |
 |---|---|
 | **Bunny Preset Tools** | Sorts your prompts into sections that you can fold, lets you search them, and adds video backgrounds |
-| **Character Expressions** | Shows a picture of the character that changes with the emotion of each message |
-| **Chat Completion Tabs** | Adds Parameters and Prompts tabs to the older Chat Completions layout |
-| **Chat Translation** | Translates messages, by hand or automatically |
-| **Guided Generations** | Lets you guide a reply, a rewrite, or your own next message with instructions from the message box |
-| **Image Captioning** | Describes a picture in text, so that your model knows what it shows |
-| **Image Generation** | Makes pictures of characters, scenes, and backgrounds with an image service of your choice |
-| **Pathfinder** | Lets an agent search and update your lorebooks |
+| **Character Expressions** | Shows an expression sprite of the character that changes with the emotion of each message, determined by a model classifier |
+| **Chat Translation** | Automatically or hand translate your chat messages |
+| **Guided Generations** | Lets you guide or rewrite a reply or your own next message with personal instructions. You can access these controls in the bottom chat bar by default |
+| **Image Captioning** | Describes a picture in text, so text-only models can understand what it shows |
+| **Image Generation** | Generate pictures of characters, scenes, and backgrounds with an image service of your choice |
+| **Pathfinder** | Lets an agent search and update your lorebooks automatically |
 | **Quick Image Gen** | Makes pictures from a prompt or from the current scene, with style presets and a gallery |
-| **Quick Reply** | Adds buttons that send saved text or run a command |
-| **Regex** | Finds and replaces text in messages and prompts |
-| **Summarize** | Keeps a running summary of the chat in your prompt, so that your model remembers a long story |
-| **TTS** | Reads messages aloud in voices that you choose |
+| **Quick Reply** | Configure and add buttons above the chat that send saved text or run a macro command |
+| **Regex** | Finds and replaces text in messages and prompts based on Regex. This is a very powerful feature |
+| **Summarize** | Keep a running summary of the chat in your prompt, which helps compress your context size down into something more palatable |
+| **TTS** | Reads messages aloud using text to speech |
 | **Vector Storage** | Finds old messages, file passages, and lorebook entries that are relevant to the chat |
 
 ## In Other Places
 
-Note that a few built-in extensions don't have a row on that page. You'll find them here instead:
+Note that a few built-in extensions don't have a row in the System Extensions page. You'll find them here instead:
 
 | Extension | Where to find it |
 |---|---|

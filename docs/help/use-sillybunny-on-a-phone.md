@@ -11,7 +11,7 @@ SillyBunny changes its layout to fit a phone, so you can do everything there tha
 - Menus and pickers open from the bottom of your screen, where your thumb can reach them.
 - In Roleplay, **Chat Actions** opens from the bottom of your screen.
 - In Conversation, the conversation list gets a screen of its own. **Details** opens from the bottom of your screen.
-- Touch and hold a message or a row to open its menu. Think of this as the right-click of a computer.
+- Touch and hold a message or a row to open its menu. Think of this as a computer's right-click.
 
 Please note that SillyBunny hides the settings that only apply to a wide window, such as **Icons Only Top Bar** and **Limit Content Width**.
 

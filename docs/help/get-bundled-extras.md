@@ -13,7 +13,7 @@ description: Install the extensions, themes, and presets that we recommend
 
 If you change your mind, select **Remove**. For a preset, select **Apply** to start using it.
 
-To explain the four groups: **First-Party Extensions** are our own work. **Third-Party Extensions** come from other authors whose work we like. **Themes** change the whole look of SillyBunny, and **Presets** change how your model writes.
+To explain the four groups: **First-Party Extensions** are our own work. **Third-Party Extensions** come from other authors whose work we like. **Themes** change SillyBunny's whole look, and **Presets** change how your model writes.
 
 > **Note:** For a third-party extension, SillyBunny asks **Install a third-party extension?** first. Please keep in mind that we didn't write these extensions ourselves, so we can't fix them if they break.
 

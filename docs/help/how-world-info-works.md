@@ -6,9 +6,9 @@ A *lorebook* is a set of entries. Each entry holds a piece of information, and t
 
 ## How It Works
 
-SillyBunny reads your most recent messages before each reply. When it finds a keyword of an entry, it adds the content of that entry to the prompt. As an example: mention a city, and your model learns about the city. Stop mentioning it, and the entry drops out again. An entry with the status **Constant** stays in the prompt all the time.
+SillyBunny reads your most recent messages before each reply. When it finds an entry's keyword, it adds that entry's content to the prompt. As an example: mention a city, and your model learns about the city. Stop mentioning it, and the entry drops out again. An entry with the status **Constant** stays in the prompt all the time.
 
-Please note that your model only gets the content of an entry. It doesn't see the title or the keywords, so we suggest writing the content as a complete thought.
+Please note that your model only gets an entry's content. It doesn't see the title or the keywords, so we suggest writing the content as a complete thought.
 
 You can attach a lorebook in one of four places:
 

@@ -14,7 +14,7 @@ If you downloaded a preset and you'd like to add it, open **Preset Menu**, then 
 
 To save your changes to a preset, open **Preset Menu**. Select **Update** to replace the selected preset, or **Save As…** if you'd rather keep the original and make a new one.
 
-> **Note:** If you'd like to read or change the instructions of your preset, select **Edit Prompts**. It takes you to **Backend ▸ Editor**.
+> **Note:** If you'd like to read or change your preset's instructions, select **Edit Prompts**. It takes you to **Backend ▸ Editor**.
 
 ## Troubleshooting
 

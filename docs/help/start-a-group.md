@@ -6,7 +6,7 @@ A *conversation group* puts two or more characters into one conversation, like a
 
 ## Steps
 
-1. In the header of the conversation list, select **New**.
+1. In the conversation list's header, select **New**.
 2. Select **New Group**.
 3. Pick two or more characters.
 4. Select **Create Group**.

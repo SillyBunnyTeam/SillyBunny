@@ -1,9 +1,9 @@
-<p>A <em>backup</em> is a ZIP file with your characters, chats, conversations, and settings. Hours of stories live in that data, so please protect it! We recommend making a backup before every update, and before you move SillyBunny to another computer. Don't worry about missing something, as one download covers everything.</p>
+<p>A SillyBunny <em>backup</em> is a ZIP file with your characters, chats, conversations, and settings. This includes all your personal content, so please protect it! We recommend making a backup before every update, and before you move SillyBunny to another computer. Don't worry about missing something, as the backup tool functions as an all-in-one and covers everything.</p>
 <h4>Steps</h4>
 <p>To make a backup:</p>
 <ol class="sbHelpSteps">
 <li>Open <strong>Customize ▸ Data &amp; Security</strong>.</li>
-<li>Select <strong>Download Backup</strong>. Your browser saves a ZIP file. We suggest keeping it somewhere safe, away from the SillyBunny folder.</li>
+<li>Select <strong>Download Backup</strong>. Your browser saves a ZIP file with your data. We suggest keeping it somewhere safe, away from the SillyBunny folder. An external drive is ideal for this.</li>
 </ol>
 <p>To restore a backup:</p>
 <ol class="sbHelpSteps">
@@ -12,9 +12,9 @@
 <li>Choose your ZIP file. Be mindful that SillyBunny replaces any files that have the same name, then reloads the page.</li>
 </ol>
 <p>If you only want to save or restore your settings, select <strong>Settings Snapshots</strong>. A snapshot can be useful if you'd like to undo a round of experiments with your settings.</p>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Please note that a backup doesn't include your API keys. You'll see <strong>Secrets Not Included</strong> when you download it. Keep a separate copy of your keys.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Please note that a backup intentionally doesn't include your API keys for security reasons. You'll see <strong>Secrets Not Included</strong> when you download it. Keep a separate copy of your keys, or have a way to restore them after restoring a backup.</p></div>
 <h4>Troubleshooting</h4>
 <ul>
-<li>If you see <strong>Full data backup is disabled</strong>, the server doesn't allow backups. Set <code>backups.allowFullDataBackup</code> to <code>true</code> in <code>config.yaml</code>.</li>
-<li>If you only need one chat back, open <strong>Chat History</strong>, open <strong>Menu</strong>, then select <strong>Backups</strong>. SillyBunny makes chat backups automatically while you chat.</li>
+<li>If you see <strong>Full data backup is disabled</strong>, the current server configuration doesn't allow backups. Set <code>backups.allowFullDataBackup</code> to <code>true</code> in <code>config.yaml</code>.</li>
+<li>If you only need to restore one chat, open <strong>Chat History</strong>, open <strong>Menu</strong>, then select <strong>Backups</strong>. SillyBunny makes chat backups automatically while you chat, and you can restore on an individual basis here.</li>
 </ul>

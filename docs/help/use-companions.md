@@ -9,11 +9,11 @@ A *companion* is an agent that writes a note after each reply. It never changes 
 1. Open **Backend ▸ Agents**.
 2. Select **Add Agent**, then select **New Companion From Template…**.
 3. Pick a template.
-4. Turn on the switch on the row of your companion.
+4. Turn on the switch on your companion's row.
 5. Send a message in a Roleplay chat.
 6. Open the **Companion Panel** next to the chat to read the note.
 
-If you'd like to run every companion on the last message, open **Agents Menu ▸ Companions Overview**, then select **Run All on Last Message**. The same page shows you the recent notes of all your companions.
+If you'd like to run every companion on the last message, open **Agents Menu ▸ Companions Overview**, then select **Run All on Last Message**. The same page shows you all your companions' recent notes.
 
 > **Note:** Please keep in mind that companions run on every reply. We recommend setting **Companion Connection Profile** in **Agents Menu ▸ Settings** to a fast, low-priced model. Your main model then stays free for the story.
 

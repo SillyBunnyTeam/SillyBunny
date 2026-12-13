@@ -14,14 +14,14 @@ You'll need Android 10 or later, a 64-bit ARM device, and about 1.34 GB of free 
 2. Open the file that you downloaded. If Android asks, allow your browser to install apps.
 3. Open **SillyBunny**. The first screen should show **Set up SillyBunny**.
 4. Give the permissions that the app asks for:
-    - **Notifications** shows you the progress of the setup and the state of the server.
+    - **Notifications** shows you the setup's progress and the server's state.
     - **Background use** stops Android from pausing the server when you switch apps.
     - **Local network** lets you connect to a model server on your Wi-Fi. Feel free to skip it otherwise.
 5. Please wait for the setup to finish. SillyBunny then opens inside the app.
 
 If you'd like to update the app, select the gear in the title bar. Then open **Updates** and select **Check for app updates**. Note that SillyBunny updates itself whenever the server starts, because **Auto-update SillyBunny** starts turned on.
 
-> **Note:** Please keep in mind that Android doesn't back up the data of the app, and it doesn't copy the data to a new phone. If you uninstall the app, Android deletes your data. Use **Download Backup** in **Customize ▸ Data & Security** first. Be careful!
+> **Note:** Please keep in mind that Android doesn't back up the app's data, and it doesn't copy the data to a new phone. If you uninstall the app, Android deletes your data. Use **Download Backup** in **Customize ▸ Data & Security** first. Be careful!
 
 ## Troubleshooting
 

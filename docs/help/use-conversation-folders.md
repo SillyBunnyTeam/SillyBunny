@@ -6,7 +6,7 @@ description: Organise your conversations in named, coloured folders
 
 ## Steps
 
-1. In the header of the conversation list, select **New**, then select **New Folder…**.
+1. In the conversation list's header, select **New**, then select **New Folder…**.
 2. Type a name.
 3. Right-click a conversation, then select **Move to Folder…**.
 4. Pick your folder.

@@ -2,7 +2,7 @@
 description: A red error about my model shows. What does it mean, and how do I fix it?
 ---
 
-A red notice shows when your model service refuses a request, or doesn't answer at all. The notice carries the message of the service, with a short hint from us about what to do. Please note that most of these errors come from the service and not from SillyBunny. The number in the message tells you which kind you have.
+A red notice shows when your model service refuses a request, or doesn't answer at all. The notice carries the service's message, with a short hint from us about what to do. Please note that most of these errors come from the service and not from SillyBunny. The number in the message tells you which kind you have.
 
 ## Possible Causes
 
@@ -22,6 +22,6 @@ A red notice shows when your model service refuses a request, or doesn't answer 
 5. For 500 and higher, try again in a few minutes. If you use OpenRouter, feel free to try a different model in the meantime.
 6. Select **Test Message** to try the connection. The status line should show **Valid** once it works.
 
-If you'd like to read the full message of the service, open **Customize ▸ Logs**. The full message often names the exact problem.
+If you'd like to read the service's full message, open **Customize ▸ Logs**. The full message often names the exact problem.
 
 > **Note:** Keep in mind that **Test Message** sends a real request, so an online service can charge you for it.

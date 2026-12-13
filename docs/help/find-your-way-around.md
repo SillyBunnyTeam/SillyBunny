@@ -2,7 +2,7 @@
 description: Learn what the top bar, Home, Backend, Customize, and Characters each hold
 ---
 
-The *top bar* stays in view wherever you are, and you can reach every area of SillyBunny from it. If you're coming from SillyTavern, you'll find the same features here, sorted into fewer places. Think of this topic as your map.
+The *top bar* stays in view wherever you are, and you can reach all of SillyBunny's areas from it. If you're coming from SillyTavern, you'll find the same features here, sorted into fewer places. Think of this topic as your map.
 
 ## How It Works
 

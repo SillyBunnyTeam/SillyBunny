@@ -1,5 +1,5 @@
 ---
-description: Find the data folder, the folder of each user, the settings file, and your API keys
+description: Find the data folder, each user's folder, the settings file, and your API keys
 ---
 
 SillyBunny keeps all of your data in one folder, on the computer that runs the server. Your browser keeps nothing. To explain what this means for you: you can open SillyBunny from any device and find the same characters and chats. It also means that a copy of this one folder is a complete backup!
@@ -20,7 +20,7 @@ The *data folder* is `data`, inside the SillyBunny folder. Each user has a folde
 | `settings.json` | Your settings |
 | `secrets.json` | Your API keys |
 
-`config.yaml`, in the SillyBunny folder, holds the settings of the server. If you'd like to keep your data somewhere else, change the value `dataRoot` in it.
+`config.yaml`, in the SillyBunny folder, holds the server's settings. If you'd like to keep your data somewhere else, change the value `dataRoot` in it.
 
 With Docker, the data folder is `docker/data`, and `config.yaml` sits in `docker/config`.
 

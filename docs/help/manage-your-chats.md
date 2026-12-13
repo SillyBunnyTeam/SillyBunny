@@ -2,7 +2,7 @@
 description: Open, rename, export, import, and delete your saved Roleplay chats
 ---
 
-SillyBunny saves each Roleplay chat as a *chat file*, and it saves as you go. Feel free to have as many chats with one character as you like, and to return to any of them later. **Chat History** lists the chat files of the character that you have open, and it lets you rename, export, and delete them.
+SillyBunny saves each Roleplay chat as a *chat file*, and it saves as you go. Feel free to have as many chats with one character as you like, and to return to any of them later. **Chat History** lists the open character's chat files, and it lets you rename, export, and delete them.
 
 ## Steps
 
@@ -20,4 +20,4 @@ If you'd like to delete many old chats at once, open **Menu**, then select **Cha
 ## Troubleshooting
 
 - Please note that **Chat History** doesn't show your conversations. In Conversation, open **Details ▸ Chats** instead.
-- If you'd like to see the chats of every character in one place, go to **Home** and look at **Recent Chats**.
+- If you'd like to see every character's chats in one place, go to **Home** and look at **Recent Chats**.

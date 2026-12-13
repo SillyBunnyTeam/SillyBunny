@@ -24,7 +24,7 @@ Agents come in six categories:
 
 SillyBunny includes more than 80 templates to get you started, so feel free to explore!
 
-**Order** on each agent decides which agent runs first. Agents can run one after another, or all at the same time. Running them together is faster, but be mindful that you can hit the rate limit of your provider.
+**Order** on each agent decides which agent runs first. Agents can run one after another, or all at the same time. Running them together is faster, but be mindful that you can hit your provider's rate limit.
 
 Please keep in mind that every agent you turn on adds requests to each reply. This takes more time and, with an online service, more money. As a tip: you can give your agents a cheaper model than your main one through a connection profile.
 
@@ -32,4 +32,4 @@ Note that companions only work in Roleplay. In Conversation, you'll see **Compan
 
 ## Where to Find It
 
-Open **Backend ▸ Agents**. The notes of your companions show in the **Companion Panel**, next to the chat.
+Open **Backend ▸ Agents**. Your companions' notes show in the **Companion Panel**, next to the chat.

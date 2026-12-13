@@ -2,7 +2,7 @@
 description: Replies take a long time to start or to finish. How do I speed them up?
 ---
 
-The speed of a reply depends on your model, the size of your prompt, the length of the reply, and how many agents you run. Please note that SillyBunny itself adds very little. We suggest finding out which part takes the time before you change anything.
+A reply's speed depends on your model, your prompt's size, the reply's length, and how many agents you run. Please note that SillyBunny itself adds very little. We suggest finding out which part takes the time before you change anything.
 
 ## Possible Causes
 

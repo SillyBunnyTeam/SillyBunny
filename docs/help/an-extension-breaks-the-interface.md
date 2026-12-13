@@ -2,7 +2,7 @@
 description: A page looks wrong or stops working after I add an extension. How do I fix it?
 ---
 
-A third-party extension can break a part of the interface. To explain: extensions change SillyBunny from the inside, and an extension that someone wrote for SillyTavern may not expect our layout. If you notice that something broke right after you installed or updated an extension, that extension should be your first suspect.
+A third-party extension can sometimes break a part of the interface. To explain: extensions change SillyBunny from the inside, and an extension that someone wrote for SillyTavern may not expect SillyBunny's layout. If you notice that something broke right after you installed or updated an extension, that extension should be your first suspect.
 
 ## Possible Causes
 
@@ -19,4 +19,4 @@ A third-party extension can break a part of the interface. To explain: extension
 
 If you'd like to read the errors of your browser and the server, open **Customize ▸ Logs**.
 
-> **Note:** Please keep in mind that we don't write third-party extensions, and we can't repair them. We suggest reporting the problem to the author of the extension.
+> **Note:** Please keep in mind that we don't write or maintain third-party extensions. If an extension is exclusively broken on SillyBunny, please report it to us on our GitHub issues page, and we will look into fixing compatibility, or porting it over to SillyBunny, if it's popular enough.

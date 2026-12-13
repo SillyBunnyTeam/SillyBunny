@@ -15,5 +15,5 @@ Press <kbd>Esc</kbd> to close the search.
 
 ## Troubleshooting
 
-- If you see **No Results Found**, try fewer words or a more general word. The name of a setting may differ from the word that you have in mind.
+- If you see **No Results Found**, try fewer words or a more general word. A setting's name may differ from the word that you have in mind.
 - Please note that <kbd>Ctrl</kbd>+<kbd>F</kbd> only searches the current list while you're inside a list editor. Close the editor first if you'd like to search everything.

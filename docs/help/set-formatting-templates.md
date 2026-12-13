@@ -6,7 +6,7 @@ A Text Completions model expects its prompt in a specific format, with special m
 
 ## Before You Start
 
-You'll need to find out which format your model uses. The page of the model typically names it. For example: ChatML, Llama 3, or Mistral.
+You'll need to find out which format your model uses. The model's page typically names it. For example: ChatML, Llama 3, or Mistral.
 
 ## Steps
 

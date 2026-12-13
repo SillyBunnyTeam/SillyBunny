@@ -8,9 +8,9 @@ A *group chat* puts two or more characters into one Roleplay chat. The character
 
 1. Open **Characters**, then select the **Groups** tab.
 2. Select **New**.
-3. Type a name. If you leave it empty, SillyBunny makes one from the names of the members.
+3. Type a name. If you leave it empty, SillyBunny makes one from the members' names.
 4. Under **Add Members**, pick your characters.
-5. Select **Save**. The first chat of your group should open.
+5. Select **Save**. Your group's first chat should open.
 
 If you'd like to choose who speaks next, select a picture in the bar above the message box.
 

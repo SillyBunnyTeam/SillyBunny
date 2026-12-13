@@ -1,7 +1,7 @@
 <p>A <em>lorebook</em> is a set of entries. Each entry holds a piece of information, and the keywords that trigger it. World Info keeps that information out of your prompt until the chat actually needs it. To explain why this matters: your model can only read a limited amount of text. A lorebook lets you describe a whole world without paying for all of it in every message!</p>
 <h4>How It Works</h4>
-<p>SillyBunny reads your most recent messages before each reply. When it finds a keyword of an entry, it adds the content of that entry to the prompt. As an example: mention a city, and your model learns about the city. Stop mentioning it, and the entry drops out again. An entry with the status <strong>Constant</strong> stays in the prompt all the time.</p>
-<p>Please note that your model only gets the content of an entry. It doesn't see the title or the keywords, so we suggest writing the content as a complete thought.</p>
+<p>SillyBunny reads your most recent messages before each reply. When it finds an entry's keyword, it adds that entry's content to the prompt. As an example: mention a city, and your model learns about the city. Stop mentioning it, and the entry drops out again. An entry with the status <strong>Constant</strong> stays in the prompt all the time.</p>
+<p>Please note that your model only gets an entry's content. It doesn't see the title or the keywords, so we suggest writing the content as a complete thought.</p>
 <p>You can attach a lorebook in one of four places:</p>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
 <thead><tr><th>Where</th><th>How to set it</th></tr></thead>

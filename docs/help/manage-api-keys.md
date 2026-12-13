@@ -1,5 +1,5 @@
 ---
-description: Save, switch, rename, and delete the API keys of a Source
+description: Save, switch, rename, and delete a Source's API keys
 ---
 
 You can save more than one API key for each Source. This can be useful if you have a personal key and a shared one, or if you'd like to keep your spending on separate accounts. SillyBunny uses whichever key shows **Active**, and you can switch between your keys in two clicks.

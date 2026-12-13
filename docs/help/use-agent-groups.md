@@ -8,7 +8,7 @@ An *agent group* is a set of agents that you turn on together. To explain: inste
 
 1. Open **Backend ▸ Agents**.
 2. Open **Agents Menu**, then select **Agent Groups**.
-3. Select **Turn On** on the row of a group. SillyBunny adds any agents that you don't have yet, and turns on the group.
+3. Select **Turn On** on a group's row. SillyBunny adds any agents that you don't have yet, and turns on the group.
 
 If you'd like to save a group of your own:
 

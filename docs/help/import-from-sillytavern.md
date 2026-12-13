@@ -13,7 +13,7 @@ We suggest backing up your SillyBunny data first. Be mindful that a full import 
 If SillyTavern is on the same computer, import from its folder:
 
 1. Open **Customize ▸ Data & Security**.
-2. Under **Import & Restore**, type the path of your SillyTavern folder in **Import From Folder Path**. You can give the install folder, its `data` folder, or the folder of one user.
+2. Under **Import & Restore**, type your SillyTavern folder's path in **Import From Folder Path**. You can give the install folder, its `data` folder, or one user's folder.
 3. Select **Import Folder**.
 
 If SillyTavern is on a different computer, import from a backup:
@@ -27,6 +27,6 @@ If you'd like to bring your third-party extensions along too, select **Sync Exte
 
 ## Troubleshooting
 
-- If you see **Multiple SillyTavern user folders were found.**, type the path of one user folder instead.
+- If you see **Multiple SillyTavern user folders were found.**, type one user folder's path instead.
 - Please note that if you use accounts, only an admin can import from a folder. Every account can import a backup ZIP.
 - Keep in mind that SillyTavern has no conversations. Your imported chats show in Roleplay.

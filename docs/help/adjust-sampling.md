@@ -2,7 +2,7 @@
 description: Change temperature and other sampling settings to change response variability and stability
 ---
 
-*Sampling settings* control how your model picks its own words. To explain: a model does not simply choose the most likely word every time by default. Samplers decide how adventurous or predictable it gets. You can use them to make replies more creative and surprising, or more focused and predictable. Most presets come with sane values, so you only need this page when you want to fine-tune your model responses.
+*Sampling settings* control how your model picks its own word selection. To help explain this concept: a model does not simply choose the most likely word every time by default. Samplers decide how adventurous or predictable it gets. You can use them to make replies more creative and surprising, or more focused and predictable. Most presets come with sane values, so you only need this page when you want to fine-tune your model responses.
 
 ## Steps
 

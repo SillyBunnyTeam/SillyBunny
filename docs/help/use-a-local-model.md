@@ -13,13 +13,13 @@ Install a model server, then start it with a model of your choice. Please note t
 1. Open **Backend ▸ Connections**.
 2. Set **Backend Type** to **Text Completions**.
 3. Select **Source**, then pick your server. For example: **KoboldCpp**, **llama.cpp**, or **Ollama**.
-4. Type the URL of your server. The box shows an example for each Source, such as `http://127.0.0.1:5001` for KoboldCpp.
+4. Type your server's URL. The box shows an example for each Source, such as `http://127.0.0.1:5001` for KoboldCpp.
 5. Select **Connect**.
 6. Open **Backend ▸ Presets**, then set **Context (tokens)** to the context size that you gave your server. Be mindful that the two values need to match, or your server will cut off part of your prompt.
 
 > **Note:** A server that speaks the OpenAI format should also work with **Chat Completions**. Select the Source **Custom (OpenAI-compatible)**, then type the URL. LM Studio is one example.
 
-Most local models expect their prompt in a specific format. Once you connect, pick the Instruct Template and the Context Template that match your model. The page of your model should tell you which ones to use.
+Most local models expect their prompt in a specific format. Once you connect, pick the Instruct Template and the Context Template that match your model. Your model's page should tell you which ones to use.
 
 ## Troubleshooting
 

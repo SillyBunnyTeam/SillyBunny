@@ -8,7 +8,7 @@ If Help doesn't answer your question, don't worry! You still have several places
 
 - **Assistants.** On **Home**, start a chat with Reisen or Tewi and ask your question. They know SillyBunny through a lorebook that we wrote for them.
 - **Keyboard shortcuts.** Open **Home ▸ Main Menu ▸ Keyboard Shortcuts**.
-- **Logs.** Open **Customize ▸ Logs** to read the messages of the server. An error there often explains a problem.
+- **Logs.** Open **Customize ▸ Logs** to read the server's messages. An error there often explains a problem.
 
 ## Report a Problem
 

@@ -1,13 +1,13 @@
 ---
-description: Change the fields, greetings, and tags of a character card
+description: Change a character card's fields, greetings, and tags
 ---
 
-The *character editor* lets you change every field of a Character Card. You can use it to fix a card that you imported, to sharpen a personality, or to add new greetings. Your changes apply from the next message that you send. This means you can adjust a character in the middle of a chat and see the difference straight away!
+The *character editor* lets you change every field in a Character Card. You can use it to fix a card that you imported, to sharpen a personality, or to add new greetings. Your changes apply from the next message that you send. This means you can adjust a character in the middle of a chat and see the difference straight away!
 
 ## Steps
 
 1. Open **Characters**.
-2. On the row of your character, select **Edit**. The **Editor** tab should open.
+2. On your character's row, select **Edit**. The **Editor** tab should open.
 3. Change any fields that you'd like. The table below shows where each field lives.
 4. Select **Save** once you're happy with your changes.
 

@@ -2,11 +2,11 @@
 description: Add an extension to SillyBunny from its Git address
 ---
 
-An *extension* adds a feature to SillyBunny that we didn't build in ourselves. The community has written extensions for almost everything: new looks, new tools, and whole new ways to chat. You install one from the address of its Git repository. Extensions made for SillyTavern should work here too, although please note that we can't promise that every one does.
+An *extension* adds a feature to SillyBunny that we didn't build in ourselves. The community has written extensions for almost everything: new looks, new tools, and whole new ways to chat. You install one from its Git repository's address. Extensions made for SillyTavern should work here too, although please note that we can't promise that every one does.
 
 ## Before You Start
 
-Copy the address of the extension. It starts with `https://`, and it typically points to GitHub. Please only install extensions that you trust! To explain: an extension runs inside SillyBunny, so it can read your chats, your characters, and your settings.
+Copy the extension's address. It starts with `https://`, and it typically points to GitHub. Please only install extensions that you trust! To explain: an extension runs inside SillyBunny, so it can read your chats, your characters, and your settings.
 
 ## Steps
 

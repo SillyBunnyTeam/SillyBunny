@@ -11,7 +11,7 @@ You'll need to add a character first. A conversation requires one, and any chara
 ## Steps
 
 1. Select **Mode** in the top bar, then select **Conversation**.
-2. In the header of the conversation list, select **New**.
+2. In the conversation list's header, select **New**.
 3. Select **New Conversation**.
 4. Pick a character. If you have a large library, type in the search field to find one faster, or select **Tags** to narrow the list.
 5. Type your message, then press <kbd>Enter</kbd>.

@@ -2,7 +2,7 @@
 description: The Send button does nothing. How do I send a message?
 ---
 
-When you select **Send** and nothing happens, SillyBunny will usually show a notice with the cause.
+When you select **Send** and nothing happens, SillyBunny will usually show a notification with the specific problem and cause.
 
 ## Possible Causes
 

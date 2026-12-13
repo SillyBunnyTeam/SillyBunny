@@ -16,7 +16,7 @@ In Roleplay:
 
 In Conversation:
 
-- Open the menu of a message, then select **Regenerate Message**. Note that the new text replaces the old text.
+- Open a message's menu, then select **Regenerate Message**. Note that the new text replaces the old text.
 - If you'd like one more message, open **Add to Message** in the message box, then select **Force a Reply**.
 
 > **Note:** Please keep in mind that each new reply is a new request. An online service charges you for each one.

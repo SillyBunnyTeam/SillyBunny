@@ -2,7 +2,7 @@
 description: Organise your characters with tags and folders, and change the list order
 ---
 
-A character library tends to grow quickly, and *tags* and *folders* keep it tidy. To explain: a tag is a label, such as a genre or a setting, and a character can have as many as you like. A folder is a single home for a character. As a rule of thumb, use tags to filter your list, and folders to group it. **Sort** changes the order of your list, and it works alongside both.
+A character library tends to grow quickly, and *tags* and *folders* keep it tidy. To explain: a tag is a label, such as a genre or a setting, and a character can have as many as you like. A folder is a single home for a character. As a rule of thumb, use tags to filter your list, and folders to group it. **Sort** changes your list's order, and it works alongside both.
 
 ## Steps
 
@@ -10,7 +10,7 @@ To change the order, open **Characters**, select **Sort**, then pick an order. F
 
 To add a tag to a character:
 
-1. On the row of your character, select **Edit**.
+1. On your character's row, select **Edit**.
 2. Under **Essentials**, type the tag in **Tags**.
 3. Select **Save**.
 

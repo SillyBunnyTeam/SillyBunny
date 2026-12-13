@@ -22,4 +22,4 @@ SillyBunny saves the change immediately, and it applies from your next message.
 
 - Caching works with Claude models directly, and through OpenRouter, NanoGPT, and Electron Hub. It also works with Gemini models through OpenRouter.
 - Please note that OpenAI models cache prompts on their own. They don't require this setting.
-- If you can't change a row, an environment variable of the server sets its value.
+- If you can't change a row, a server environment variable sets its value.
