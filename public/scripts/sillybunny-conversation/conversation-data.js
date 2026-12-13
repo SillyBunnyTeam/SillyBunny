@@ -1468,9 +1468,9 @@ export function createConversationData(adapter) {
             ...(memory ? { chat_metadata: { sb_conversation: memory } } : {}),
         });
         const created = { conversationId: address.conversationId, chatId: json.chat.id };
-        const branchHeader = { ...blankHeader(), chat_metadata: { ...(memory ? { sb_conversation: structuredClone(memory) } : {}), integrity: json.integrity } };
+        const branchedChatHeader = { ...blankHeader(), chat_metadata: { ...(memory ? { sb_conversation: structuredClone(memory) } : {}), integrity: json.integrity } };
         const view = ingestConversation(json.conversation);
-        attachSession(newSession(created, [branchHeader, ...records]));
+        attachSession(newSession(created, [branchedChatHeader, ...records]));
         emit('chat', { address: created });
         emit('list', { id: view.id });
         return { address: created, entry: view.chats.find(item => item.id === created.chatId) };

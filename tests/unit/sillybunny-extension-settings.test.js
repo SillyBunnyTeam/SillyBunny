@@ -7,7 +7,6 @@ await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     translate: value => value,
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(max-width: 768px)',
     positionPopover: jest.fn(() => '0px 0'),
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () => ({

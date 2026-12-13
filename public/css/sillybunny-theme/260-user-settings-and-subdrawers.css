@@ -1,0 +1,292 @@
+#user-settings-block [name="MiscellaneousToggles"] {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#user-settings-block {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+#user-settings-block > .flex-container.flexFlowColumn {
+    gap: 14px;
+}
+
+#user-settings-block [name="userSettingsRowOne"] {
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: stretch;
+}
+
+#user-settings-block [name="userSettingsRowOne"] > .flex-container:first-child {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+#user-settings-block [name='UserSettingsRowTwo'] {
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#user-settings-block #settingsSearch {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+#user-settings-block-content {
+    width: 100%;
+    min-width: 0;
+}
+
+#user-settings-block .title_restorable,
+#user-settings-block .title_restorable > .flex-container,
+#user-settings-block .inline-drawer-content > .flex-container {
+    min-width: 0;
+}
+
+#user-settings-block .title_restorable,
+#user-settings-block .title_restorable > .flex-container {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#user-settings-block .title_restorable > .flex-container {
+    margin-left: auto;
+    justify-content: flex-end;
+}
+
+#user-settings-block .title_restorable select,
+#user-settings-block .title_restorable input,
+#user-settings-block .title_restorable .select2-container,
+#user-settings-block .inline-drawer-content select,
+#user-settings-block .inline-drawer-content input.text_pole,
+#user-settings-block .inline-drawer-content textarea.text_pole,
+#user-settings-block .inline-drawer-content .select2-container {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+#user-settings-block .title_restorable .menu_button,
+#user-settings-block .inline-drawer-content .menu_button {
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+}
+
+#user-settings-block .inline-drawer-content[style*='display: block'],
+#user-settings-block .inline-drawer-content[style*='display:block'],
+#extensions_settings .inline-drawer-content[style*='display: block'],
+#extensions_settings .inline-drawer-content[style*='display:block'],
+#extensions_settings2 .inline-drawer-content[style*='display: block'],
+#extensions_settings2 .inline-drawer-content[style*='display:block'] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-section-gap);
+}
+
+#user-settings-block .inline-drawer-content[style*='display:none'],
+#user-settings-block .inline-drawer-content[style*='display: none'],
+#extensions_settings .inline-drawer-content[style*='display:none'],
+#extensions_settings .inline-drawer-content[style*='display: none'],
+#extensions_settings2 .inline-drawer-content[style*='display:none'],
+#extensions_settings2 .inline-drawer-content[style*='display: none'] {
+    display: none !important;
+}
+
+#user-settings-block .inline-drawer-content > [name],
+#user-settings-block .inline-drawer-content > .flex-container.flexFlowColumn,
+.vectors_settings > div,
+.vectors_settings [id$='_settings'] {
+    min-width: 0;
+}
+
+.vectors_settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-row-gap);
+}
+
+.vectors_settings .flex-container {
+    gap: var(--sb-row-gap);
+    min-width: 0;
+}
+
+#tts_container .checkbox_label {
+    padding: var(--sb-settings-card-padding);
+    border-radius: var(--sb-radius-md);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 70%, transparent);
+    align-items: center;
+}
+
+#tts_container .checkbox_label > span {
+    flex: 1 1 auto;
+}
+
+.vectors_settings h4,
+#tts_container h4 {
+    margin: var(--sb-section-gap) 0 var(--sb-row-gap);
+    padding: 10px 14px;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    border-radius: var(--sb-radius-md);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 70%, transparent);
+    color: var(--color-primary, var(--sb-accent, var(--SmartThemeQuoteColor)));
+    line-height: 1.25;
+}
+
+.sb-settings-topdrawer-centered > .inline-drawer-header {
+    position: relative;
+    justify-content: center;
+    text-align: center;
+    padding-inline: calc(var(--sb-inline-drawer-icon-size) + 20px);
+}
+
+.sb-settings-topdrawer-centered > .inline-drawer-header > b {
+    flex: 1 1 auto;
+    text-align: center;
+}
+
+.sb-settings-topdrawer-centered > .inline-drawer-header > .inline-drawer-icon {
+    position: absolute;
+    right: 12px;
+    margin-left: 0;
+}
+#rm_extensions_block {
+    overflow: visible;
+}
+
+#rm_extensions_block .extensions_block {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+}
+
+#extensions_settings,
+#extensions_settings2 {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+#rm_extensions_block .extension_container {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+#rm_extensions_block .extension_container:empty {
+    display: none;
+}
+
+.sb-settings-subdrawer {
+    margin-top: 12px;
+}
+
+#user-settings-block .sb-settings-subdrawer > .inline-drawer-header {
+    position: relative;
+    justify-content: center;
+    align-items: center;
+    min-height: 52px;
+    height: 52px;
+    margin: 5px 0;
+    padding: 10px calc(var(--sb-inline-drawer-icon-size) + 20px) !important;
+    gap: 12px;
+    font-size: var(--mainFontSize);
+    line-height: 1.25;
+    text-align: center;
+}
+
+#user-settings-block .sb-settings-subdrawer > .inline-drawer-header b {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: center;
+}
+
+#user-settings-block .sb-settings-subdrawer > .inline-drawer-header b > :is(i, span) {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+#user-settings-block .sb-settings-subdrawer > .inline-drawer-header > .inline-drawer-icon {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    margin: 0;
+    transform: translateY(-50%);
+}
+
+.sb-openai-settings-subdrawer > .inline-drawer-header > .flex-container {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+}
+
+.sb-openai-settings-subdrawer > .inline-drawer-header > .flex-container > b {
+    justify-content: flex-start;
+    width: 100%;
+    padding-left: 0;
+    padding-right: 0;
+    text-align: left;
+}
+
+.sb-openai-settings-subdrawer > .inline-drawer-header > .flex-container > small {
+    width: 100%;
+    text-align: left;
+}
+
+/* Make Prompt Manager header match other openai settings drawer sections */
+
+.sb-settings-subdrawer-body {
+    padding: 14px 4px 4px;
+}
+
+.sb-settings-subdrawer-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    color: var(--sb-muted-fg);
+}
+
+.sb-settings-subdrawer-toolbar small {
+    line-height: 1.45;
+}
+
+/* These captions already take the dim strength from --sb-muted-fg; upstream's `small { opacity: 0.7 }` would dim them a second time. */
+:is(.sb-editor-section-hint, .sb-subpage-detail-description, .sb-settings-subdrawer-toolbar small) {
+    opacity: 1;
+}
+
+#custom_css_save_state {
+    gap: 6px;
+}
+
+/* Outranks the settings drawer rule that lets button labels wrap. */
+#user-settings-block #custom_css_save_state {
+    white-space: nowrap;
+}
+
+#custom_css_save_state:not(.custom_css_save_state_dirty) {
+    cursor: default;
+    opacity: 0.65;
+}
+
+#custom_css_save_state.custom_css_save_state_dirty {
+    border-color: color-mix(in srgb, var(--sb-accent) 60%, transparent);
+    color: var(--sb-accent-ink);
+}
+

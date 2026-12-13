@@ -1,0 +1,300 @@
+/* Entry row (AdwEntryRow): the row is the field, with no fill, border or radius inside it. The title stands where the text goes
+   (Body size) while the row is empty and not edited, and floats above it (Caption size) on focus, a value or autofill; CSS alone
+   tracks that, so a programmatic .val() floats it too. The row is as tall as any row, not as a standalone field (--sb-field-min-height). */
+.ds-row.ds-row-entry--floating {
+    --sb-entry-field-height: calc(var(--sb-density-row-min-height) - 2 * var(--sb-density-row-padding-block));
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0 var(--sb-density-row-gap);
+    cursor: text;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+.ds-row-entry--floating > .ds-row-entry__line {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-density-row-gap);
+    min-width: 0;
+}
+
+/* The editable area: title, text and the pencil. */
+.ds-row-entry--floating .ds-row-entry__field {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    min-width: 0;
+    min-height: var(--sb-entry-field-height);
+}
+
+.ds-row-entry--floating .ds-row-entry__title {
+    position: absolute;
+    /* The end leaves room for the pencil (24px and its 6px margin), so a long title ends before it. */
+    inset-inline: 0 30px;
+    top: 50%;
+    overflow: hidden;
+    /* libadwaita dims the title (`.dimmed`), so an empty row reads as a field waiting for text, not as a row title. */
+    color: var(--sb-muted-fg);
+    text-shadow: none !important;
+    font-size: var(--sb-type-body);
+    font-weight: 400;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    transform: translateY(-50%);
+    transform-origin: 0 0;
+    transition: top var(--sb-transition-fast), transform var(--sb-transition-fast), font-size var(--sb-transition-fast);
+}
+
+[dir='rtl'] .ds-row-entry--floating .ds-row-entry__title {
+    transform-origin: 100% 0;
+}
+
+/* :is() drops the autofill spelling an engine lacks instead of invalidating the list. */
+.ds-row-entry--floating .ds-row-entry__field:is(:focus-within, :has(> :is(input, textarea):is(:not(:placeholder-shown), :autofill, :-webkit-autofill))) > .ds-row-entry__title {
+    top: 0;
+    font-size: var(--sb-type-caption);
+    line-height: 1.2;
+    transform: none;
+}
+
+/* Each state is named so that the shell's generic text-field rules (fill, border, ring) lose to this one. */
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea),
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea):focus,
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea):focus-visible,
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea):focus:not([disabled]):not([readonly]),
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea)[aria-invalid='true'],
+.ds-row.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea)[aria-invalid='true']:focus:not([disabled]):not([readonly]) {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: var(--sb-entry-field-height);
+    margin: 0;
+    padding: calc(1.2 * var(--sb-type-caption)) 0 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    background: none;
+    box-shadow: none;
+    color: var(--sb-shell-text);
+    font: inherit;
+    font-size: var(--sb-type-body);
+    line-height: 1.2;
+    box-sizing: border-box;
+}
+
+/* Clipped to the glyphs, the browser's autofill fill hides under text of the same ink. */
+.ds-row-entry--floating .ds-row-entry__field > input:-webkit-autofill {
+    -webkit-text-fill-color: var(--sb-shell-text);
+    background-clip: text;
+}
+
+/* The title is the placeholder; !important matches the theme's placeholder rule. */
+.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea)::placeholder {
+    color: transparent !important;
+    opacity: 1;
+    text-shadow: none !important;
+}
+
+/* A value that may hold line breaks keeps its textarea: it shows one line and grows with its text, to about five lines. */
+.ds-row.ds-row-entry--floating .ds-row-entry__field > textarea {
+    max-height: calc(1.2 * var(--sb-type-caption) + 6em);
+    overflow-y: auto;
+    resize: none;
+    field-sizing: content;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* The pencil marks the row as editable while it is not being edited. */
+.ds-row-entry__edit {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-inline-start: 6px;
+    /* libadwaita's edit icon is a 16px symbolic icon in the row's own colour. */
+    color: var(--sb-shell-text);
+    font-size: 16px;
+    pointer-events: none;
+}
+
+.ds-row-entry__field:focus-within > .ds-row-entry__edit {
+    display: none;
+}
+
+/* Hover fills the row until the text has focus. */
+@media (hover: hover) {
+    .ds-row.ds-row-entry--floating:hover:not(:has(.ds-row-entry__field > :is(input, textarea):focus, .ds-row-entry__field > :is(input, textarea):disabled), .is-insensitive) {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+/* The ring goes round the whole row, suffixes and caption included. */
+.ds-row.ds-row-entry--floating:has(.ds-row-entry__field > :is(input, textarea):focus) {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* An error draws the ring in the Destructive colour, at rest as well as in focus. */
+.ds-row.ds-row-entry--floating:has(.ds-row-entry__field > :is(input, textarea)[aria-invalid='true']) {
+    outline: 2px solid var(--sb-color-danger);
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+.ds-row-entry__error {
+    color: var(--sb-color-danger);
+}
+
+/* The row fades, the pencil again to 30%. */
+.ds-row.ds-row-entry--floating:is(.is-insensitive, :has(.ds-row-entry__field > :is(input, textarea):disabled)) {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+.ds-row-entry--floating:is(.is-insensitive, :has(.ds-row-entry__field > :is(input, textarea):disabled)) .ds-row-entry__edit {
+    opacity: 0.6;
+}
+
+.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea):disabled {
+    cursor: not-allowed;
+}
+
+@media (prefers-contrast: more) {
+    .ds-row-entry--floating:is(.is-insensitive, :has(.ds-row-entry__field > :is(input, textarea):disabled)) .ds-row-entry__edit {
+        opacity: 0.75;
+    }
+}
+
+.ds-row-entry--floating .ds-row-entry__field > :is(input, textarea).is-masked {
+    -webkit-text-security: disc;
+}
+
+/* A caption sits under the text, at the text's own inset, inside the ring. */
+.ds-row-entry--floating > .ds-row-entry__caption {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    margin-block: -2px 0;
+    padding: 0 0 2px;
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.ds-row-entry__status {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    margin-inline-start: 6px;
+    font-size: var(--sb-type-control);
+}
+
+.ds-row-entry__status[hidden] {
+    display: none;
+}
+
+/* The buttons after an entry row's field are targets of their own: a vertical separator sets them apart from the field and
+   its pencil, as GNOME Settings draws one before a row's separate button. */
+.ds-row-entry--floating > .ds-row-entry__line > .ds-row-suffix:has(> :not([hidden], .sr-only))::before {
+    content: '';
+    flex: 0 0 auto;
+    align-self: center;
+    width: 1px;
+    height: 24px;
+    margin-inline: 6px;
+    background: var(--sb-shell-border);
+}
+
+/* The Caps Lock icon follows the text of a masked field, quiet at 30% and 80% under more contrast. */
+.ds-row-entry__caps-lock {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    margin-inline-start: 6px;
+    color: var(--sb-shell-text);
+    font-size: 16px;
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.ds-row-entry__caps-lock[hidden] {
+    display: none;
+}
+
+@media (prefers-contrast: more) {
+    .ds-row-entry__caps-lock {
+        opacity: 0.8;
+    }
+}
+
+.ds-row-entry__status[data-state='saved'] {
+    color: var(--sb-color-success);
+}
+
+.ds-row-entry__status[data-state='missing'] {
+    color: var(--sb-color-danger);
+}
+
+.ds-row-entry__reveal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sb-shell-text);
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.ds-row-entry__reveal:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.ds-row-entry__reveal[aria-pressed='true'] {
+    background: var(--sb-flat-selected-bg);
+}
+
+@media (hover: hover) {
+    .ds-row-entry__reveal:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.ds-row-entry__reveal:active {
+    background: var(--sb-flat-active-bg);
+}
+
+@media (pointer: coarse) {
+    .ds-row-entry__reveal {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ds-row.ds-row-entry--floating,
+    .ds-row-entry--floating .ds-row-entry__title,
+    .ds-row-entry__reveal {
+        transition: none;
+    }
+}
+
+body.reduced-motion :is(.ds-row.ds-row-entry--floating, .ds-row-entry--floating .ds-row-entry__title, .ds-row-entry__reveal) {
+    transition: none;
+}
+

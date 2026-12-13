@@ -12,7 +12,7 @@ const defaultRepoRoot = path.resolve(__dirname, '..');
 // (resets such as `auto`, `none`, and CSS-wide keywords are excluded), and a rule with a `-webkit-` companion counts as two.
 export const FRONTEND_BUDGETS = Object.freeze({
     blockingStylesheetCount: 16,
-    blockingStylesheetBytes: 1024 * 1024,
+    blockingStylesheetBytes: 860 * 1024,
     widthMediaStylesheetCount: 4,
     widthMediaStylesheetBytes: 125 * 1024,
     importedStylesheetCount: 19,

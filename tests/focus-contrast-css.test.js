@@ -165,7 +165,7 @@ describe('focus outlines', () => {
     test.each([
         ['sillybunny-message-actions.css', '#chat .mes :is(.mes_buttons .mes_button, .extraMesButtons > div):focus-visible', 'opacity: 1; ' + ring],
         ['sillybunny-tabs.css', '.sb-subpage-back:focus-visible', ring],
-        ['sillybunny-tabs.css', '#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:focus-visible', ring],
+        ['sillybunny-settings.css', '#sb-settings-page .sb-sampling-panel .sb-sampling-help-toggle:focus-visible', ring],
     ])('%s: %s draws the inset ring and no outline', (name, selector, expected) => {
         expect(declarationsOf(sheet(name), selector)).toBe(expected);
     });
@@ -285,7 +285,7 @@ describe('popover edges', () => {
         ['sillybunny-world-info-editor.css', '.sb-wi-property-popover'],
         ['sillybunny-conversation.css', '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-picker:not([hidden])'],
         ['sillybunny-tabs.css', '.sb-search-results'],
-        ['sillybunny-tabs.css', '.sb-inline-select-picker-menu'],
+        ['sillybunny-settings.css', '.sb-inline-select-picker-menu'],
         ['sillybunny-color-picker.css', '.sb-color-picker-menu'],
     ])('%s: %s has no border under the ring', (file, selector) => {
         const css = read('public', 'css', file);

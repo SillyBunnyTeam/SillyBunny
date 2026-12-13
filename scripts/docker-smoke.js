@@ -37,6 +37,9 @@ export const EXIT = Object.freeze({
     usage: 2,
 });
 
+// Smoke runs validate images built from this repository's Dockerfile.
+const DOCKERFILE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Dockerfile');
+
 const SAFE_COMMAND_NAME = /^[a-zA-Z0-9._-]+$/;
 
 // Runtime commands required on PATH inside the Docker image; apkPackage names the Alpine package installed in Dockerfile.
@@ -92,8 +95,9 @@ const FATAL_LOG_PATTERNS = Object.freeze([
 export function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
-Verifies that a built SillyBunny Docker image contains every required runtime
-command and passes two container runs.
+Verifies that the Dockerfile installs the package of every required runtime
+command, that the built SillyBunny Docker image contains every one of them,
+and that it passes two container runs.
 
 The default pass starts a fresh container with a temporary host data volume,
 answers HTTP readiness probes (GET / and GET /csrf-token), seeds the default
@@ -233,10 +237,40 @@ export function buildCommandCheckScript(commands = REQUIRED_IMAGE_COMMANDS) {
     ].join('\n');
 }
 
+function stripShellComment(line) {
+    let quote = '';
+    for (let index = 0; index < line.length; index++) {
+        const ch = line[index];
+        if (quote === '\'') {
+            if (ch === '\'') quote = '';
+            continue;
+        }
+        if (ch === '\\' && index + 1 < line.length) {
+            index++;
+            continue;
+        }
+        if (quote === '"') {
+            if (ch === '"') quote = '';
+            continue;
+        }
+        if (ch === '\'' || ch === '"') {
+            quote = ch;
+        } else if (ch === '#' && (index === 0 || /[\s;|&()]/.test(line[index - 1]))) {
+            return line.slice(0, index);
+        }
+    }
+    return line;
+}
+
 export function parseDockerfileApkPackages(dockerfileContent) {
     const packages = new Set();
+    // Drop Dockerfile comment lines before joining continuations so comments inside RUN blocks do not break the continuation.
+    const withoutCommentLines = String(dockerfileContent ?? '')
+        .split(/\r?\n/)
+        .filter(line => !/^\s*#/.test(line))
+        .join('\n');
     // Join Dockerfile backslash continuations so multi-line RUN apk add blocks parse as one statement.
-    const joined = String(dockerfileContent ?? '').replace(/\\\r?\n/g, ' ');
+    const joined = withoutCommentLines.replace(/\\\r?\n/g, ' ');
 
     for (const rawLine of joined.split(/\r?\n/)) {
         const trimmed = rawLine.trim();
@@ -249,10 +283,10 @@ export function parseDockerfileApkPackages(dockerfileContent) {
             continue;
         }
 
-        const commandLine = trimmed.replace(/^RUN\s+/i, '');
+        const commandLine = stripShellComment(trimmed.replace(/^RUN\s+/i, ''));
         const segments = commandLine.split(/&&|\|\||;/);
         for (const segment of segments) {
-            const match = /\bapk\s+add\b(.*)$/.exec(segment);
+            const match = /\bapk\b(?:\s+(?:(?:-[pX]|--(?:root|repository|repositories-file|keys-dir|cache-dir|arch|wait|timeout|cache-max-age))\s+\S+|--?[a-zA-Z0-9-]+(?:=\S+)?))*\s+add\b(.*)$/.exec(segment);
             if (!match) {
                 continue;
             }
@@ -289,6 +323,20 @@ export function findMissingDockerfilePackages(dockerfileContent, commands = REQU
     }
 
     return missing;
+}
+
+/**
+ * Throws when the final stage of the Dockerfile omits an explicit apk package
+ * for a required command, even if the base image happens to ship it.
+ * @param {string} dockerfileContent
+ * @param {typeof REQUIRED_IMAGE_COMMANDS} [commands]
+ */
+export function assertDockerfileInstallsRequiredPackages(dockerfileContent, commands = REQUIRED_IMAGE_COMMANDS) {
+    const missing = findMissingDockerfilePackages(dockerfileContent, commands);
+    if (missing.length > 0) {
+        const detail = missing.map(item => `"${item.apkPackage}" for ${item.command}`).join(', ');
+        throw new Error(`The Dockerfile does not install the apk package of every required command: ${detail}. Add them to the last stage.`);
+    }
 }
 
 function defaultRunDocker(args, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS } = {}) {
@@ -1142,7 +1190,13 @@ export function isEntryPoint(entryArg, moduleUrl) {
         : left === right;
 }
 
-async function main(argv) {
+export async function main(
+    argv,
+    {
+        readDockerfile = () => fs.readFileSync(DOCKERFILE_PATH, 'utf8'),
+        runSmoke = runDockerSmoke,
+    } = {},
+) {
     let options;
     try {
         options = parseCliArgs(argv);
@@ -1160,7 +1214,8 @@ async function main(argv) {
     }
 
     try {
-        await runDockerSmoke(options.image, {
+        assertDockerfileInstallsRequiredPackages(readDockerfile());
+        await runSmoke(options.image, {
             containerPort: options.containerPort,
             startupTimeoutMs: options.startupTimeoutMs,
             stabilizeMs: options.stabilizeMs,

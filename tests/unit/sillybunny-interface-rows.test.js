@@ -21,7 +21,6 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () =
     SPRING_SHEET: {},
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(max-width: 768px)',
     positionPopover: jest.fn(() => '0px 0'),
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () => ({

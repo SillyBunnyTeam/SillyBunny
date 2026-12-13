@@ -23,6 +23,7 @@ import { initSplashPreferences } from './sillybunny-splash-preferences.js';
 import { initRetiredKeys } from './sillybunny-retired-keys.js';
 import { createSplashCharacterRow } from './sillybunny-splash-setting.js';
 import { power_user } from './power-user.js';
+import { getPersonaActiveAppendixIds, getPersonaAppendixList } from './personas.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initializeMessageActions } from './sillybunny-message-actions.js';
 import { initializeToastMotion } from './sillybunny-toast-motion.js';
@@ -54,8 +55,6 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
-    PERSONA_APPENDICES_DEFAULT_SCOPE_KEY,
-    PERSONA_APPENDICES_SELECTIONS_KEY,
 } from './sillybunny-conversation/constants.js';
 import { conversationState } from './sillybunny-conversation/state.js';
 import {
@@ -262,6 +261,80 @@ const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/un
 
 function loadUniversalSearchController() {
     return universalSearchLoader.load();
+}
+
+const personaPickerLoader = createLazyController(new URL('./sillybunny-tabs/persona-picker.js', import.meta.url), module => module.createPersonaPickerController({
+    createElement,
+    getSelection: getCurrentPersonaSelection,
+    updateBubble: updatePersonaBubble,
+}));
+const personaPickerGate = createLoadGate();
+let personaPickerRequestGen = 0;
+
+function canOpenPersonaPicker() {
+    if (sbSettingsState.open || isHomeActive() || conversationState.conversationWorkspaceOpen) {
+        return false;
+    }
+    const container = document.getElementById('sb-bottom-chat-bar');
+    const bubble = document.getElementById('sb-persona-bubble');
+    return Boolean(
+        getBottomChatBarState().visible
+        && bubble instanceof HTMLElement
+        && bubble.isConnected
+        && !(container instanceof HTMLElement && container.classList.contains('displayNone')),
+    );
+}
+
+function dismissPersonaPicker() {
+    personaPickerRequestGen++;
+    if (personaPickerLoader.current) {
+        personaPickerLoader.current.close();
+        return;
+    }
+    document.getElementById('sb-persona-picker')?.remove();
+}
+
+function togglePersonaPicker() {
+    if (document.getElementById('sb-persona-picker')) {
+        personaPickerRequestGen++;
+        if (personaPickerLoader.current) {
+            personaPickerLoader.current.toggle();
+        } else {
+            document.getElementById('sb-persona-picker')?.remove();
+            document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
+        }
+        return Promise.resolve();
+    }
+
+    if (!canOpenPersonaPicker()) {
+        return Promise.resolve();
+    }
+
+    const requestGen = ++personaPickerRequestGen;
+    return personaPickerGate(
+        'toggle',
+        () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'),
+        (picker, latestGen) => {
+            if (latestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
+                return;
+            }
+            picker.toggle();
+        },
+        {
+            arg: requestGen,
+            hold: () => {
+                // Cancel an in-flight lazy open if Escape arrives before the picker mounts its own handler.
+                const onEscape = event => {
+                    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) {
+                        return;
+                    }
+                    dismissPersonaPicker();
+                };
+                document.addEventListener('keydown', onEscape, true);
+                return () => document.removeEventListener('keydown', onEscape, true);
+            },
+        },
+    );
 }
 
 /** The failures that have been reported: callers that share one import share its error, and it is reported once. */
@@ -895,66 +968,68 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot5: 'Slot 5 (Desktop)',
     slot6: 'Slot 6 (Desktop)',
 });
+// SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=c3e0c82b3e', id: 'deferred-settings-css' });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=20261206a', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=57580647b2', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
-        { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
+        { href: 'css/world-info.css?v=69b32ea50b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=7ab852086e', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=a72691a113', id: 'deferred-persona-detail-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-import.css?v=20261209a', id: 'deferred-character-import-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
     ],
     'left:advanced-formatting': [
-        { href: 'css/macros.css', id: 'deferred-macros-css' },
+        { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/extensions-panel.css?v=20261120b', id: 'deferred-extensions-panel-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
     // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
     'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
     // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
     'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
 });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
@@ -3361,174 +3436,6 @@ function getChatScriptModule() {
     }
 
     return sbChatScriptModulePromise;
-}
-
-function getCookieClearDomains(hostname) {
-    if (!hostname || hostname === 'localhost' || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
-        return [''];
-    }
-
-    const parts = hostname.split('.').filter(Boolean);
-    const domains = [''];
-
-    for (let index = 0; index < parts.length - 1; index++) {
-        const domain = parts.slice(index).join('.');
-        domains.push(domain, `.${domain}`);
-    }
-
-    return [...new Set(domains)];
-}
-
-function getCookieClearPaths(pathname) {
-    const paths = new Set(['/']);
-    const segments = pathname.split('/').filter(Boolean);
-    let currentPath = '';
-
-    for (const segment of segments) {
-        currentPath += `/${segment}`;
-        paths.add(currentPath);
-        paths.add(`${currentPath}/`);
-    }
-
-    return [...paths];
-}
-
-function getCookieClearNames(cookieName) {
-    const names = new Set([cookieName]);
-
-    try {
-        names.add(encodeURIComponent(decodeURIComponent(cookieName)));
-    } catch {
-        names.add(encodeURIComponent(cookieName));
-    }
-
-    return [...names];
-}
-
-// SillyBunny: iOS WebKit keeps cookies outside cache/storage APIs, so expire them explicitly.
-function clearAllBrowserCookies() {
-    if (!document.cookie) {
-        return 0;
-    }
-
-    const cookieNames = document.cookie
-        .split(';')
-        .map(cookie => cookie.trim().split('=')[0])
-        .filter(Boolean);
-    const domains = getCookieClearDomains(window.location.hostname);
-    const paths = getCookieClearPaths(window.location.pathname);
-    const expires = 'expires=Thu, 01 Jan 1970 00:00:00 GMT';
-
-    for (const cookieName of cookieNames) {
-        for (const clearName of getCookieClearNames(cookieName)) {
-            for (const path of paths) {
-                document.cookie = `${clearName}=; ${expires}; max-age=0; path=${path}; SameSite=Lax`;
-
-                for (const domain of domains) {
-                    if (!domain) {
-                        continue;
-                    }
-
-                    document.cookie = `${clearName}=; ${expires}; max-age=0; path=${path}; domain=${domain}; SameSite=Lax`;
-                }
-            }
-        }
-    }
-
-    return cookieNames.length;
-}
-
-async function confirmClearCookiesAndCache() {
-    const response = await openAlert({
-        heading: 'Clear Cookies & Cache?',
-        body: 'This removes browser cache, service worker data, temporary session data, and IndexedDB cache stores for SillyBunny, then reloads the page. Saved settings and account data stay intact. Clearing browser cookies may require you to sign in again.',
-        responses: [
-            { id: 'cancel', label: t`Cancel` },
-            { id: 'clear', label: 'Clear Cookies & Cache', appearance: 'destructive' },
-        ],
-        // The affirmative label is too wide for two responses at 372px, so the Alert widens to keep Cancel first in a row like its siblings.
-        preferWide: true,
-    });
-    return response === 'clear';
-}
-
-async function clearServerCookies() {
-    const response = await fetch('/api/cookies/clear', {
-        method: 'POST',
-        headers: getRequestHeadersFromContext(),
-        cache: 'no-store',
-    });
-
-    if (!response.ok) {
-        throw new Error(`Server cookie clear failed: ${response.status} ${response.statusText}`);
-    }
-
-    try {
-        return await response.json();
-    } catch {
-        return { success: true };
-    }
-}
-
-async function handleClearCookiesAndCacheClick(event) {
-    event?.preventDefault();
-
-    const button = document.getElementById('clear_cookies_cache_button');
-    if (!(button instanceof HTMLButtonElement) || button.disabled) {
-        return;
-    }
-
-    button.disabled = true;
-    button.classList.add('disabled');
-    button.setAttribute('aria-busy', 'true');
-
-    try {
-        const confirmed = await confirmClearCookiesAndCache();
-        if (!confirmed) {
-            button.disabled = false;
-            button.classList.remove('disabled');
-            button.removeAttribute('aria-busy');
-            return;
-        }
-
-        const clearFrontendCache = window.SillyBunnyClearFrontendCache;
-        if (typeof clearFrontendCache !== 'function') {
-            throw new Error('Cache clear helper is not available yet. Reload the page and try again.');
-        }
-
-        const didClear = await clearFrontendCache({ skipConfirmation: true });
-        if (!didClear) {
-            button.disabled = false;
-            button.classList.remove('disabled');
-            button.removeAttribute('aria-busy');
-            return;
-        }
-
-        const serverCookieResult = await clearServerCookies();
-        const clearedCookieCount = clearAllBrowserCookies();
-        globalThis.toastr?.success?.('Cookies and cache cleared. Reloading SillyBunny…', 'Cookies cleared');
-        console.info(`[Cache] Expired ${clearedCookieCount} browser cookies and queued ${serverCookieResult?.expirationAttempts ?? 0} server cookie expirations before reload`);
-        window.setTimeout(() => window.location.reload(), 1000);
-    } catch (error) {
-        console.error('Failed to clear cookies and cache', error);
-        globalThis.toastr?.error?.(String(error?.message || error), 'Clear failed');
-        button.disabled = false;
-        button.classList.remove('disabled');
-        button.removeAttribute('aria-busy');
-    }
-}
-
-/** @param {Document|HTMLElement} [root] */
-function bindClearCookiesAndCacheButton(root = document) {
-    const button = root.querySelector('#clear_cookies_cache_button');
-    if (!(button instanceof HTMLButtonElement) || button.dataset.sbCookiesCacheBound === 'true') {
-        return;
-    }
-
-    button.dataset.sbCookiesCacheBound = 'true';
-    button.addEventListener('click', event => {
-        void handleClearCookiesAndCacheClick(event);
-    });
 }
 
 function hasActiveTopBarChat(context = getSillyTavernContext()) {
@@ -6476,7 +6383,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
     if (except !== 'search') setUniversalSearchOpenState(false);
 
     // Close persona picker
-    document.getElementById('sb-persona-picker')?.remove();
+    dismissPersonaPicker();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {
@@ -6577,6 +6484,8 @@ function handleHomeStateChanged() {
     if (!isHomeActive()) {
         return;
     }
+
+    dismissPersonaPicker();
 
     const composer = document.getElementById('form_sheld');
     if (composer?.contains(document.activeElement)) {
@@ -8541,11 +8450,11 @@ function revealSettingsCategoryFor(target) {
     }
 }
 
-/** Counts search jumps, so that the delayed steps of a jump stop when a newer jump replaces it. */
+/** Counts search jumps and settings navigations, so delayed jump steps stop if the user leaves, switches tabs, or jumps again. */
 let searchJumpCount = 0;
 
-function revealSearchMatch(shellKey, match) {
-    const jump = ++searchJumpCount;
+async function revealSearchMatch(shellKey, match) {
+    ++searchJumpCount;
     closeAllDropdowns({ except: shellKey });
 
     // Entries with a custom action (e.g. persona results) bypass DOM scrolling
@@ -8556,9 +8465,36 @@ function revealSearchMatch(shellKey, match) {
 
     if (shellKey === 'characters') {
         openCharacterPanelTab(match.tabId);
+    } else {
+        openShell(shellKey, match.tabId);
+    }
+    // The search result already selects a destination, so show it past the mobile sidebar.
+    if (isMobileViewport() && sbSettingsState.open && !sbSettingsState.mobileContentView) {
+        setSettingsMobileContentView(true);
+    }
 
+    const jump = ++searchJumpCount;
+    const targetShell = sbSettingsState.activeShell;
+    const targetTabId = sbSettingsState.activeTabId;
+    const isSameJumpTarget = () => jump === searchJumpCount
+        && sbSettingsState.open
+        && sbSettingsState.activeShell === targetShell
+        && sbSettingsState.activeTabId === targetTabId;
+
+    // A jump scrolls to a row and measures it, so it waits for the rules that size the rows. A page that is already styled does not wait.
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+        if (!isSameJumpTarget()) {
+            return;
+        }
+    }
+
+    if (targetShell === 'characters') {
         if (match.element instanceof HTMLElement) {
             window.setTimeout(() => {
+                if (!isSameJumpTarget()) {
+                    return;
+                }
                 expandHiddenAccordions(match.element);
                 scrollElementIntoManagedView(match.element, {
                     block: 'center',
@@ -8571,22 +8507,21 @@ function revealSearchMatch(shellKey, match) {
         return;
     }
 
-    openShell(shellKey, match.tabId);
-    // The search result already selects a destination, so show it past the mobile sidebar.
-    if (isMobileViewport()) setSettingsMobileContentView(true);
-
     // The jump finishes on timers. A page that the user opens or closes in the meantime must not be
     // undone, so each delayed step stops when the stack shows a different page than it expects.
     const stackKey = `${shellKey}:${match.tabId}`;
     const openRowAtJump = sbSubpageStacks.get(stackKey)?.openRowId ?? null;
 
     window.setTimeout(() => {
+        if (!isSameJumpTarget()) {
+            return;
+        }
         // SillyBunny: subpage-hosted tabs route through the stack, not through drawer routing.
         // Matches inside the store would otherwise trigger jQuery slideToggle on inline-drawer
         // toggles, injecting inline display:block and bleeding the old panel into view.
         const stack = sbSubpageStacks.get(stackKey);
         if (stack) {
-            if (jump !== searchJumpCount || stack.openRowId !== openRowAtJump) {
+            if (stack.openRowId !== openRowAtJump) {
                 return;
             }
             const row = stack.rows.find(r => {
@@ -8599,7 +8534,7 @@ function revealSearchMatch(shellKey, match) {
                     ? 0
                     : SB_SUBPAGE_DURATION;
                 window.setTimeout(() => {
-                    if (jump !== searchJumpCount || stack.openRowId !== row.id) return;
+                    if (!isSameJumpTarget() || stack.openRowId !== row.id) return;
                     if (!(match.element instanceof HTMLElement)) return;
                     expandHiddenAccordions(match.element);
                     scrollElementIntoManagedView(match.element, {
@@ -8993,14 +8928,15 @@ function buildShell(shellKey) {
                     // state, could not reach it. It is done now that the tree is attached.
                     openAllInlineDrawers(dataSecurityContent);
                     bindInlineDrawerPersistence(dataSecurityContent);
-                    // SillyBunny: this action was detached when the initial shell bindings ran.
-                    bindClearCookiesAndCacheButton(dataSecurityContent);
+                    // SillyBunny: the settings split moves this button out of the document before boot code runs, so it is bound once its container is attached.
+                    dataSecurityModule.bindClearCookiesAndCacheButton(dataSecurityContent, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     // SillyBunny: the upstream rows move into boxed-list groups now that every fix-up has run on them.
                     dataSecurityModule.presentDataSecurity(dataSecurityContent);
                     await injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
                     // Without the split there is no Data & Security container to adopt, so the card
-                    // leads the server groups rather than going missing.
+                    // leads the server groups rather than going missing. The clear-cookies button stays in the document.
+                    dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     await injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
                 }
 
@@ -9872,15 +9808,27 @@ function buildBottomChatBar() {
     // Defer initial persona bubble update in case user_avatar isn't ready yet
     setTimeout(() => updatePersonaBubble(personaBubble), 100);
 
-    // Close persona picker when clicking outside
     const bottomChatBarState = getBottomChatBarState();
     if (!bottomChatBarState.outsideClickBound) {
         document.addEventListener('click', (e) => {
-            const picker = document.getElementById('sb-persona-picker');
             // Only a click of the user dismisses the menu: the app clicks the message box itself a moment after a chat loads.
-            if (e.isTrusted && picker && !picker.contains(e.target) && e.target !== bottomChatBarState.personaBubble) {
-                picker.remove();
+            if (!e.isTrusted) {
+                return;
             }
+            const bubble = bottomChatBarState.personaBubble;
+            const clickedBubble = bubble instanceof HTMLElement && (e.target === bubble || bubble.contains(e.target));
+            if (clickedBubble) {
+                return;
+            }
+            const picker = document.getElementById('sb-persona-picker');
+            if (picker) {
+                if (!picker.contains(e.target)) {
+                    dismissPersonaPicker();
+                }
+                return;
+            }
+            // Cancel an in-flight lazy picker load when the user clicks outside before it mounts.
+            personaPickerRequestGen++;
         });
         bottomChatBarState.outsideClickBound = true;
     }
@@ -10201,123 +10149,6 @@ async function refreshBottomChatSelect({ refreshStale = false } = {}) {
     }
 }
 
-const PERSONA_APPENDICES_METADATA_KEY = 'persona_appendices';
-
-function getPersonaAppendixScopeKeyFromContext(context) {
-    return String(context?.groupId || context?.characters?.[context?.characterId]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-}
-
-function normalizePersonaAppendixSelectionsFromContext(context, avatarId) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    if (!descriptor || typeof descriptor !== 'object') {
-        return {};
-    }
-
-    const source = descriptor[PERSONA_APPENDICES_SELECTIONS_KEY];
-    const normalized = {};
-
-    if (source && typeof source === 'object' && !Array.isArray(source)) {
-        for (const [scopeKey, activeIds] of Object.entries(source)) {
-            if (!Array.isArray(activeIds)) {
-                continue;
-            }
-
-            const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
-            normalized[cleanScopeKey] = activeIds
-                .map(String)
-                .filter((id, index, array) => id && array.indexOf(id) === index);
-        }
-    }
-
-    descriptor[PERSONA_APPENDICES_SELECTIONS_KEY] = normalized;
-    return normalized;
-}
-
-function getPersonaAppendicesFromContext(context, avatarId) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    const appendices = Array.isArray(descriptor?.appendices) ? descriptor.appendices : [];
-    return appendices.map((appendix, index) => ({
-        id: String(appendix?.id || `appendix-${index}`),
-        name: String(appendix?.name || `Scenario Note ${index + 1}`),
-        description: String(appendix?.description || ''),
-    }));
-}
-
-function getActivePersonaAppendixIdsFromContext(context, avatarId) {
-    const selections = normalizePersonaAppendixSelectionsFromContext(context, avatarId);
-    const scopeKey = getPersonaAppendixScopeKeyFromContext(context);
-    const metadata = context?.chatMetadata?.[PERSONA_APPENDICES_METADATA_KEY];
-    const legacyActiveIds = Array.isArray(metadata?.[avatarId]) ? metadata[avatarId] : [];
-    const activeIds = Object.prototype.hasOwnProperty.call(selections, scopeKey) ? selections[scopeKey] : legacyActiveIds;
-    const availableIds = new Set(getPersonaAppendicesFromContext(context, avatarId).map(appendix => appendix.id));
-    return activeIds.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-}
-
-function getActivePersonaAppendicesFromContext(context, avatarId) {
-    const activeIds = new Set(getActivePersonaAppendixIdsFromContext(context, avatarId));
-    return getPersonaAppendicesFromContext(context, avatarId).filter(appendix => activeIds.has(appendix.id));
-}
-
-function getPersonaDisplayNameWithAppendices(context, avatarId, name) {
-    const appendices = getActivePersonaAppendicesFromContext(context, avatarId);
-    if (!appendices.length) {
-        return name;
-    }
-
-    return `${name} + ${appendices.map(appendix => appendix.name).join(' + ')}`;
-}
-
-function composePersonaDescriptionFromContext(context, avatarId, activeIds = null) {
-    const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
-    const appendices = getPersonaAppendicesFromContext(context, avatarId);
-    const activeIdSet = new Set(activeIds ?? getActivePersonaAppendixIdsFromContext(context, avatarId));
-    const chunks = [];
-    const baseDescription = String(descriptor?.description ?? '').trim();
-
-    if (baseDescription) {
-        chunks.push(baseDescription);
-    }
-
-    for (const appendix of appendices) {
-        const description = String(appendix.description ?? '').trim();
-        if (activeIdSet.has(appendix.id) && description) {
-            // SillyBunny: match persona/Conversation note composition
-            chunks.push(`(${appendix.name})\n${description}`);
-        }
-    }
-
-    return chunks.join('\n\n');
-}
-
-function syncPersonaDescriptionFromContext(context, avatarId, activeIds = null) {
-    if (!context?.powerUserSettings || !avatarId) {
-        return;
-    }
-
-    const { currentAvatarId } = getCurrentPersonaSelection(context);
-    if (currentAvatarId === avatarId) {
-        context.powerUserSettings.persona_description = composePersonaDescriptionFromContext(context, avatarId, activeIds);
-    }
-}
-
-function setActivePersonaAppendixIdsFromContext(context, avatarId, ids) {
-    if (!context?.powerUserSettings?.persona_descriptions?.[avatarId] || !avatarId) {
-        return;
-    }
-
-    const availableIds = new Set(getPersonaAppendicesFromContext(context, avatarId).map(appendix => appendix.id));
-    const cleanIds = ids.map(String).filter((id, index, array) => availableIds.has(id) && array.indexOf(id) === index);
-    const selections = normalizePersonaAppendixSelectionsFromContext(context, avatarId);
-    selections[getPersonaAppendixScopeKeyFromContext(context)] = cleanIds;
-
-    syncPersonaDescriptionFromContext(context, avatarId, cleanIds);
-    saveSettingsDebounced();
-    const eventTypes = context.eventTypes ?? context.event_types;
-    if (context.eventSource && eventTypes?.PERSONA_UPDATED) {
-        void context.eventSource.emit(eventTypes.PERSONA_UPDATED, avatarId);
-    }
-}
-
 function updatePersonaBubble(bubble) {
     if (!(bubble instanceof HTMLElement)) {
         bubble = document.getElementById('sb-persona-bubble');
@@ -10336,11 +10167,9 @@ function updatePersonaBubble(bubble) {
     } else {
         bubble.style.backgroundImage = 'none';
     }
-    bubble.setAttribute('title', `Persona: ${getPersonaDisplayNameWithAppendices(context, currentAvatarId, currentName)}`);
-}
-
-function quoteSlashCommandArgument(value) {
-    return `"${String(value ?? '').replace(/(["\\])/g, '\\$1')}"`;
+    const activeNoteIds = new Set(getPersonaActiveAppendixIds(currentAvatarId));
+    const activeNoteNames = getPersonaAppendixList(currentAvatarId).filter(note => activeNoteIds.has(note.id)).map(note => note.name);
+    bubble.setAttribute('title', `Persona: ${[currentName, ...activeNoteNames].join(' + ')}`);
 }
 
 function getCurrentPersonaSelection(context = getSillyTavernContext()) {
@@ -10368,6 +10197,10 @@ function setBottomChatBarVisible(shouldShow, { persist = true } = {}) {
     const container = document.getElementById('sb-bottom-chat-bar');
     if (container instanceof HTMLElement) {
         container.classList.toggle('displayNone', !nextVisible);
+    }
+
+    if (!nextVisible) {
+        dismissPersonaPicker();
     }
 
     if (persist) {
@@ -10486,7 +10319,7 @@ function bindBottomChatBarEvents() {
     const refreshPersona = () => {
         window.requestAnimationFrame(() => {
             updatePersonaBubble(bottomChatBarState.personaBubble);
-            refreshOpenPersonaPicker();
+            personaPickerLoader.current?.refresh();
         });
     };
     const events = [
@@ -10519,319 +10352,6 @@ function bindBottomChatBarEvents() {
     bottomChatBarState.boundEventSource = eventSource;
     scheduleBottomChatBarRefresh(0);
     refreshPersona();
-}
-
-function togglePersonaPicker() {
-    const existing = document.getElementById('sb-persona-picker');
-    if (existing) {
-        existing.remove();
-        document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
-        return;
-    }
-
-    openPersonaPicker();
-}
-
-function openPersonaPicker({ focus = true, place = null } = {}) {
-    const context = getSillyTavernContext();
-    if (!context) return;
-
-    const { personas, currentAvatarId } = getCurrentPersonaSelection(context);
-    const personaDescriptions = context?.powerUserSettings?.persona_descriptions ?? {};
-    const picker = createElement('div', {
-        id: 'sb-persona-picker',
-        attrs: {
-            role: 'dialog',
-            'aria-label': 'Switch Persona',
-        },
-    });
-    const optionsList = createElement('div', {
-        className: 'sb-persona-options',
-        attrs: {
-            role: 'listbox',
-            'aria-label': 'Choose Persona',
-        },
-    });
-    picker.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closePersonaPicker({ restoreFocus: true });
-        }
-    });
-
-    const keys = Object.keys(personas).filter(avatarId => {
-        const name = personas[avatarId];
-        // Skip auto-created unnamed entries; always show the active persona
-        const isActive = avatarId === currentAvatarId;
-        return isActive || (name && name !== '[Unnamed Persona]');
-    });
-
-    if (!keys.length) {
-        const empty = createElement('div', { className: 'sb-persona-option-empty' });
-        // HUMAN: replace — a title in header capitalisation that names the state, and a description that says what to do next.
-        empty.append(createStatusPage({ state: 'empty', icon: 'user', title: 'No Personas Defined', compact: true }).element);
-        optionsList.appendChild(empty);
-    } else {
-        for (const avatarId of keys) {
-            const name = personas[avatarId] || avatarId;
-            const title = personaDescriptions[avatarId]?.title || '';
-            const isActive = avatarId === currentAvatarId;
-            addPersonaOption(optionsList, avatarId, name, title, isActive, context);
-        }
-    }
-
-    picker.appendChild(optionsList);
-    renderPersonaPickerAppendixControls(picker, context, currentAvatarId);
-
-    const bubble = document.getElementById('sb-persona-bubble');
-    if (bubble instanceof HTMLElement) {
-        document.body.appendChild(picker);
-        positionPersonaPicker(picker, bubble, place);
-        // The picker's own key handlers sit on it; with the focus elsewhere (something moved it) Escape must still close it.
-        const closeOnEscapeOutside = event => {
-            if (!picker.isConnected) {
-                document.removeEventListener('keydown', closeOnEscapeOutside, true);
-                return;
-            }
-            if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || picker.contains(/** @type {Node} */ (event.target))) return;
-            event.preventDefault();
-            event.stopPropagation();
-            closePersonaPicker({ restoreFocus: true });
-        };
-        document.addEventListener('keydown', closeOnEscapeOutside, true);
-        if (focus) {
-            const activeOption = picker.querySelector('.sb-persona-option.is-active');
-            const firstOption = picker.querySelector('.sb-persona-option');
-            const firstControl = picker.querySelector('button, input');
-            (activeOption ?? firstOption ?? firstControl)?.focus({ preventScroll: true });
-        }
-    }
-}
-
-function refreshOpenPersonaPicker() {
-    const existing = document.getElementById('sb-persona-picker');
-    if (!existing) {
-        return;
-    }
-
-    // The new picker starts where the old one stood: placed like a new one, it is hidden at the corner until the next frame.
-    // An old picker that is still hidden has not been placed, so there is nothing to keep.
-    const place = existing.style.visibility === 'hidden' ? null : { left: existing.style.left, top: existing.style.top };
-    existing.remove();
-    openPersonaPicker({ focus: false, place });
-}
-
-function renderPersonaPickerAppendixControls(picker, context, avatarId) {
-    if (!avatarId) {
-        return;
-    }
-
-    const appendices = getPersonaAppendicesFromContext(context, avatarId);
-    const personas = context?.powerUserSettings?.personas ?? {};
-    const personaName = personas[avatarId] || avatarId;
-    const activeIds = new Set(getActivePersonaAppendixIdsFromContext(context, avatarId));
-    const section = createElement('section', {
-        className: 'sb-persona-picker-appendices',
-        attrs: { 'aria-label': `Scenario Notes for ${personaName}` },
-    });
-    const header = createElement('div', { className: 'sb-persona-picker-appendices-header' });
-    const title = createElement('strong', { text: 'Use With Scenario Notes' });
-    const manageButton = createElement('button', {
-        className: 'sb-persona-picker-manage menu_button menu_button_icon',
-        attrs: { type: 'button', title: 'Manage Scenario Notes' },
-    });
-    manageButton.innerHTML = '<i class="fa-solid fa-pen-to-square fa-fw" aria-hidden="true"></i><span>Manage</span>';
-    manageButton.addEventListener('click', openPersonaAppendicesManager);
-    header.append(title, manageButton);
-    section.appendChild(header);
-
-    if (!appendices.length) {
-        const empty = createElement('p', { className: 'sb-persona-picker-appendices-empty sb-inline-hint', text: 'No Scenario Notes on this persona yet.' });
-        section.appendChild(empty);
-        picker.appendChild(section);
-        return;
-    }
-
-    const controls = createElement('div', { className: 'sb-persona-picker-appendix-toggles' });
-    for (const appendix of appendices) {
-        const label = createElement('label', { className: 'sb-persona-picker-appendix-toggle' });
-        const checkbox = createElement('input', {
-            attrs: {
-                type: 'checkbox',
-                value: appendix.id,
-            },
-        });
-        checkbox.checked = activeIds.has(appendix.id);
-        checkbox.addEventListener('change', () => {
-            const nextIds = getActivePersonaAppendixIdsFromContext(context, avatarId).filter(id => id !== appendix.id);
-            if (checkbox.checked) {
-                nextIds.push(appendix.id);
-            }
-            setActivePersonaAppendixIdsFromContext(context, avatarId, nextIds);
-            updatePersonaBubble();
-        });
-
-        const labelText = createElement('span', { text: appendix.name });
-        label.append(checkbox, labelText);
-        controls.appendChild(label);
-    }
-
-    section.appendChild(controls);
-    picker.appendChild(section);
-}
-
-async function openPersonaAppendicesManager() {
-    const { currentAvatarId } = getCurrentPersonaSelection();
-    closePersonaPicker();
-    // SillyBunny: bridge Manage directly to the active persona's notes
-    const { openPersonaEditor } = await import('./sillybunny-persona-editor.js');
-    await openPersonaEditor({ avatarId: currentAvatarId, section: 'notes' });
-}
-
-/**
- * Places the picker above its bubble on the next frame, when its size is known. A new picker is hidden at the corner until
- * then; one that replaces a shown picker (`place`) keeps that picker's position and stays shown.
- * @param {HTMLElement} picker
- * @param {HTMLElement} bubble
- * @param {{ left: string, top: string } | null} [place]
- */
-function positionPersonaPicker(picker, bubble, place = null) {
-    const bubbleRect = bubble.getBoundingClientRect();
-    if (!place) {
-        picker.style.visibility = 'hidden';
-    }
-    picker.style.left = place?.left || '0px';
-    picker.style.top = place?.top || '0px';
-    picker.style.right = 'auto';
-    picker.style.bottom = 'auto';
-
-    requestAnimationFrame(() => {
-        const pickerRect = picker.getBoundingClientRect();
-        const viewportPadding = 8;
-        const left = Math.min(
-            Math.max(viewportPadding, bubbleRect.left),
-            Math.max(viewportPadding, window.innerWidth - pickerRect.width - viewportPadding),
-        );
-        const top = Math.max(
-            viewportPadding,
-            bubbleRect.top - pickerRect.height - viewportPadding,
-        );
-
-        picker.style.left = `${Math.round(left)}px`;
-        picker.style.top = `${Math.round(top)}px`;
-        picker.style.visibility = '';
-    });
-}
-
-function closePersonaPicker({ restoreFocus = false } = {}) {
-    const picker = document.getElementById('sb-persona-picker');
-    if (picker) {
-        picker.remove();
-    }
-
-    if (restoreFocus) {
-        document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
-    }
-}
-
-function focusPersonaOption(picker, offset) {
-    const options = Array.from(picker.querySelectorAll('.sb-persona-option'));
-    const currentIndex = options.indexOf(document.activeElement);
-    const nextIndex = currentIndex === -1
-        ? 0
-        : (currentIndex + offset + options.length) % options.length;
-    options[nextIndex]?.focus({ preventScroll: true });
-}
-
-async function selectPersonaOption(option, picker, avatarId, context) {
-    picker.querySelectorAll('.sb-persona-option').forEach(element => {
-        element.classList.toggle('is-active', element === option);
-        element.setAttribute('aria-selected', String(element === option));
-    });
-    closePersonaPicker();
-    const execSlash = context?.executeSlashCommandsWithOptions;
-    let switched = false;
-    if (typeof execSlash === 'function') {
-        try {
-            await execSlash(`/persona-set ${quoteSlashCommandArgument(avatarId)}`);
-            switched = true;
-        } catch (error) {
-            console.warn('[SillyBunny] Persona switch via slash command failed, falling back to the persona API.', error);
-        }
-    }
-
-    if (!switched) {
-        const { usePersona } = await import('./personas.js');
-        await usePersona(avatarId);
-    }
-
-    updatePersonaBubble();
-    document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
-}
-
-function addPersonaOption(picker, avatarId, name, title, isActive, context) {
-    const option = createElement('button', {
-        className: `sb-persona-option${isActive ? ' is-active' : ''}`,
-        attrs: {
-            type: 'button',
-            role: 'option',
-            'aria-selected': String(isActive),
-        },
-    });
-
-    const img = createElement('img', {
-        className: 'sb-persona-option-avatar',
-        attrs: {
-            src: `/User Avatars/${avatarId}`,
-            alt: name,
-            loading: 'lazy',
-        },
-    });
-    img.addEventListener('error', () => { img.style.display = 'none'; });
-
-    const label = createElement('span', { className: 'sb-persona-option-name' });
-    label.textContent = name;
-    const info = createElement('div', { className: 'sb-persona-option-info' });
-    info.appendChild(label);
-
-    if (title) {
-        const desc = createElement('span', { className: 'sb-persona-option-description' });
-        desc.textContent = title;
-        info.appendChild(desc);
-    }
-
-    const activeAppendices = getActivePersonaAppendicesFromContext(context, avatarId);
-    if (activeAppendices.length) {
-        const chips = createElement('span', { className: 'sb-persona-option-appendices' });
-        for (const appendix of activeAppendices) {
-            chips.appendChild(createElement('span', { className: 'sb-persona-appendix-chip', text: `+ ${appendix.name}` }));
-        }
-        info.appendChild(chips);
-    }
-
-    option.append(img, info);
-
-    option.addEventListener('click', () => { void selectPersonaOption(option, picker, avatarId, context); });
-    option.addEventListener('keydown', event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
-            event.preventDefault();
-            focusPersonaOption(picker, 1);
-        } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
-            event.preventDefault();
-            focusPersonaOption(picker, -1);
-        } else if (event.key === 'Home') {
-            event.preventDefault();
-            picker.querySelector('.sb-persona-option')?.focus({ preventScroll: true });
-        } else if (event.key === 'End') {
-            event.preventDefault();
-            Array.from(picker.querySelectorAll('.sb-persona-option')).at(-1)?.focus({ preventScroll: true });
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            closePersonaPicker({ restoreFocus: true });
-        }
-    });
-
-    picker.appendChild(option);
 }
 
 /**
@@ -10988,7 +10508,6 @@ function initAll() {
     scheduleBottomChatBarRefresh(0);
     bindChatbarEvents();
     bindBodyStateClassObservers();
-    bindClearCookiesAndCacheButton();
     bindMessageActionExtensionEvents();
     syncMessageActionExtensionVisibility();
     scheduleChatbarRefresh(0);
@@ -11280,12 +10799,58 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
     });
 }
 
+let settingsStylesheetLoad = null;
+/** True from the start of that load until it has applied, failed or timed out. */
+let settingsStylesheetPending = false;
+
+/**
+ * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. Its body is transparent and inert
+ * while it is busy, so no frame shows unstyled rows and the keyboard and assistive technology cannot reach them. The frame is
+ * not held: its rules are in the served sheet.
+ * A load that fails opens the page without the rules, with a warning, and the next open tries again.
+ * @param {HTMLElement} page
+ * @returns {Promise<void>} Settles when the sheet has applied, failed or timed out, and never rejects.
+ */
+function holdSettingsUntilStyled(page) {
+    if (settingsStylesheetLoad || !window.SillyBunnyAssets?.loadStylesheetAsync) {
+        return settingsStylesheetLoad ?? Promise.resolve();
+    }
+
+    const body = page.querySelector('.sb-settings-body');
+    page.setAttribute('aria-busy', 'true');
+    if (body) body.inert = true;
+    settingsStylesheetPending = true;
+
+    let load;
+    const release = () => {
+        if (settingsStylesheetLoad !== load) {
+            return;
+        }
+        settingsStylesheetPending = false;
+        page.removeAttribute('aria-busy');
+        if (body) body.inert = false;
+    };
+
+    load = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
+        .then(release, error => {
+            console.warn('Failed to load panel stylesheet:', error);
+            if (settingsStylesheetLoad === load) {
+                release();
+                settingsStylesheetLoad = null;
+            }
+        });
+    settingsStylesheetLoad = load;
+    return load;
+}
+
 /** @param {string} shellKey @param {string|null} [tabId] */
 function openSettingsPage(shellKey, tabId = null) {
     const page = getSettingsPage();
     if (!(page instanceof HTMLElement)) {
         return;
     }
+
+    holdSettingsUntilStyled(page);
 
     const tabs = getSettingsPageTabs(shellKey);
     const resolvedTab = tabs.find(tab => tab.id === tabId)?.id
@@ -11315,6 +10880,7 @@ function openSettingsPage(shellKey, tabId = null) {
     sbSettingsState.open = true;
     sbSettingsState.activeShell = shellKey;
     sbSettingsState.closeGen++;
+    ++searchJumpCount;
     reconnectExtensionSettingsObservers();
     clearSettingsAnimationState();
     if (!wasOpen) page.classList.add('sb-settings-page--opening');
@@ -11324,7 +10890,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeAllDropdowns({ except: shellKey, closeSurfaces: false });
-    document.getElementById('sb-persona-picker')?.remove();
+    dismissPersonaPicker();
     document.getElementById('sb-mode-menu')?.remove();
 
     buildSettingsPageFor(shellKey, resolvedTab);
@@ -11380,6 +10946,7 @@ function closeSettingsPage() {
 
     sbSettingsState.open = false;
     sbSettingsState.mobileContentView = false;
+    ++searchJumpCount;
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
@@ -11697,6 +11264,7 @@ function setSettingsMobileContentView(showContent) {
             detail: { shellKey: sbSettingsState.activeShell, tabId: sbSettingsState.activeTabId },
         }));
     } else {
+        ++searchJumpCount;
         cancelScheduledBackgroundGalleryMount();
     }
     const focusTarget = () => {
@@ -11726,6 +11294,7 @@ function activateSettingsTab(shellKey, tabId) {
     }
 
     sbSettingsState.activeTabId = tabId;
+    ++searchJumpCount;
 
     if (shellKey === 'characters') {
         activateCharacterPanelTabInPlace(tabId);
@@ -11949,6 +11518,9 @@ function getSettingsSearchContentMatches(rawQuery) {
 }
 
 async function whenSettingsTabReady(tabId) {
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+    }
     const shellKey = sbSettingsState.activeShell;
     if (shellKey === 'characters') {
         await Promise.allSettled([characterPanelRevealPromise, characterListViewPromise]);
@@ -12237,7 +11809,12 @@ function initModeToggle() {
         return;
     }
     document.documentElement.dataset.sbModeToggleBound = 'true';
-    window.addEventListener('sb:conversation-workspace-state-changed', syncModeToggleButton);
+    window.addEventListener('sb:conversation-workspace-state-changed', () => {
+        if (conversationState.conversationWorkspaceOpen) {
+            dismissPersonaPicker();
+        }
+        syncModeToggleButton();
+    });
     window.addEventListener(CONVERSATION_UNREAD_CHANGED_EVENT, syncModeUnread);
     document.addEventListener(HOME_STATE_CHANGED_EVENT, syncModeToggleButton);
     document.addEventListener(CHAT_MODE_CHANGED_EVENT, syncModeToggleButton);
