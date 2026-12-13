@@ -398,14 +398,20 @@ export function buildCustomEndpointPresetForSave(preset) {
  * @returns {CustomEndpointPreset|null} The entry of the array, or null when nothing was saved
  */
 export function resolveSavedCustomEndpointSelection(presets, savedSelectedPreset) {
-    const savedSelectedName = savedSelectedPreset ? normalizeCustomEndpointPreset(savedSelectedPreset).name : null;
-    const selected = savedSelectedName
-        ? presets.find(preset => preset.name === savedSelectedName) ?? null
-        : null;
-    if (savedSelectedName && !selected) {
-        const standIn = normalizeCustomEndpointPreset(savedSelectedPreset);
-        presets.push(standIn);
-        return standIn;
+    if (!savedSelectedPreset) {
+        return null;
+    }
+
+    const normalized = normalizeCustomEndpointPreset(savedSelectedPreset);
+    const savedSelectedName = normalized.name;
+    if (!savedSelectedName) {
+        return null;
+    }
+
+    const selected = presets.find(preset => preset.name === savedSelectedName) ?? null;
+    if (!selected) {
+        presets.push(normalized);
+        return normalized;
     }
 
     return selected;
@@ -431,6 +437,9 @@ export function upsertCustomEndpointPreset(presets, normalizedPreset, parameters
         return { preset, created: false };
     }
 
+    if (parametersToApply) {
+        Object.assign(normalizedPreset, parametersToApply);
+    }
     presets.push(normalizedPreset);
     return { preset: normalizedPreset, created: true };
 }
@@ -583,11 +592,6 @@ export function ensureModelFavoritesStore(settings) {
     return settings.model_favorites;
 }
 
-/**
- * Keeps the model ids that are text, trimmed, not empty and not repeated, in their first order.
- * @param {unknown[]} models
- * @returns {string[]}
- */
 function cleanModelFavorites(models) {
     return [...new Set(
         models

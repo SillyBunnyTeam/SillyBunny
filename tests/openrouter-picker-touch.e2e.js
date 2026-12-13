@@ -14,10 +14,6 @@ const READ_ONLY_POSTS = new Set([
     '/api/avatars/get', '/api/stats/get', '/api/users/me',
 ]);
 
-/**
- * Starts the app with the network stubbed to the local server, and waits for it to be ready.
- * @param {(settings: object) => void} adjustSettings Changes the saved settings that the page loads.
- */
 async function startApp(page, baseURL, adjustSettings) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
@@ -269,8 +265,6 @@ test.describe('wide tablet', () => {
     });
 });
 
-// Every model and provider select of the Connections form and the Prompting page sits in a select row: its native select is hidden
-// and its row opens the shared picker. These tables name each select with the backend and the page that shows it.
 const PICKER_ROW_SELECTS = [
     { select: '#model_nanogpt_select', api: 'openai', source: 'nanogpt', tab: 'api' },
     { select: '#nanogpt_allowed_providers', api: 'openai', source: 'nanogpt', tab: 'api' },

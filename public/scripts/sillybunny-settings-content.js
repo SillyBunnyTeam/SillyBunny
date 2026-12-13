@@ -1221,7 +1221,7 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
     {
         id: 'sb-openai-names',
         categoryHeading: true,
-        // This group holds only the system message settings. The settings search finds it by its former title.
+        // Search keeps the former "Character Names & Prompt Formatting" title as an alias so existing queries still match.
         title: 'System Messages',
         description: 'Choose how system messages and the system prompt are sent.',
         searchAliases: ['Character Names & Prompt Formatting'],
@@ -1280,7 +1280,11 @@ export const OPENAI_SETTINGS_GROUPS = Object.freeze([
             '#openai_settings > div > .range-block:has(#completion_prompt_manager)',
         ],
     },
-].map(group => Object.freeze({ ...group, selectors: Object.freeze(group.selectors) })));
+].map(group => Object.freeze({
+    ...group,
+    selectors: Object.freeze(group.selectors),
+    ...(group.searchAliases ? { searchAliases: Object.freeze(group.searchAliases) } : {}),
+})));
 
 /**
  * Builds a collapsed inline drawer with a header and an empty content box.

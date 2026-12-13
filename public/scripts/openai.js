@@ -2575,7 +2575,7 @@ function getPromptManagerSelect2DropdownParent() {
 // SillyBunny: Select2's search field opens the soft keyboard on touch screens, so a mobile browser or a window of 768px or less
 // keeps the native selects. Upstream tests `isMobile()` alone.
 function shouldUseNativeApiSelects() {
-    return isMobile() || window.matchMedia('(max-width: 768px)').matches;
+    return isMobile() || (window.matchMedia?.('(max-width: 768px)')?.matches ?? false);
 }
 
 function setFavoriteButtonTouchTarget(button) {
@@ -3184,8 +3184,8 @@ function initModelIdSearchControls() {
     MODEL_ID_SEARCH_CONTROLS.forEach(initModelIdSearchControl);
 }
 
+// SillyBunny: keep preset-bound prompt controls grouped in drawers while preserving the live upstream nodes.
 function groupOpenAISettingsIntoDrawers() {
-    // SillyBunny: keep preset-bound prompt controls together while preserving the live upstream nodes.
     groupSettingsIntoDrawers($('#range_block_openai'), OPENAI_SETTINGS_GROUPS, { drawerClass: 'sb-openai-settings-drawer' });
 }
 

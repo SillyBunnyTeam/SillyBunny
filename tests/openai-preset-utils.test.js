@@ -657,15 +657,16 @@ describe('Custom endpoint profile state changes', () => {
             expect(presets[1].custom_include_body).toBe('applied: 2');
         });
 
-        test('adds a profile with a new name as the incoming object itself', () => {
+        test('adds a profile with a new name as the incoming object itself and applies given parameters', () => {
             const presets = withNone(profile('Alpha'));
             const incoming = profile('Beta');
 
-            const result = upsertCustomEndpointPreset(presets, incoming, {});
+            const result = upsertCustomEndpointPreset(presets, incoming, { custom_include_body: 'new: 1' });
 
             expect(result.preset).toBe(incoming);
             expect(result.created).toBe(true);
             expect(presets[2]).toBe(incoming);
+            expect(incoming.custom_include_body).toBe('new: 1');
         });
     });
 

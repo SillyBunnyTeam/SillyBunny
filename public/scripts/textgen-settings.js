@@ -2070,9 +2070,6 @@ export function getTextSamplingParameterViewModel(parameterId) {
 }
 
 // SillyBunny: upstream keeps the Text Completion samplers in one flat list; the drawers group the live nodes.
-/**
- * Groups Text Completion settings into collapsible drawers.
- */
 function groupTextGenSettingsIntoDrawers() {
     const $settingsBlock = $('#textgenerationwebui_api-settings');
 
