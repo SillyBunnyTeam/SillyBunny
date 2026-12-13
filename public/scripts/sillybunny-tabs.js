@@ -8543,7 +8543,7 @@ function revealSettingsCategoryFor(target) {
     }
 }
 
-/** Counts search jumps, so that the delayed steps of a jump stop when a newer jump replaces it. */
+/** Counts search jumps and settings navigations, so delayed jump steps stop if the user leaves, switches tabs, or jumps again. */
 let searchJumpCount = 0;
 
 async function revealSearchMatch(shellKey, match) {
@@ -8580,7 +8580,7 @@ async function revealSearchMatch(shellKey, match) {
         }
     }
 
-    if (shellKey === 'characters') {
+    if (targetShell === 'characters') {
         if (match.element instanceof HTMLElement) {
             window.setTimeout(() => {
                 if (!isSameJumpTarget()) {
@@ -11771,6 +11771,7 @@ function setSettingsMobileContentView(showContent) {
             detail: { shellKey: sbSettingsState.activeShell, tabId: sbSettingsState.activeTabId },
         }));
     } else {
+        ++searchJumpCount;
         cancelScheduledBackgroundGalleryMount();
     }
     const focusTarget = () => {

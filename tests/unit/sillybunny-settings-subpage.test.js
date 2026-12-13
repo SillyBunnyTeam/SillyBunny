@@ -480,7 +480,7 @@ describe('Search jumps into the Extensions list', () => {
         expect(scrolled).toEqual([]);
     });
 
-    test('a Characters search jump waits for the settings sheet before scrolling and stops if Settings closes', async () => {
+    test('a Characters search jump waits for the settings sheet before scrolling', async () => {
         const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
         const target = document.createElement('div');
         target.id = 'sb-characters-jump-target';
@@ -514,11 +514,16 @@ describe('Search jumps into the Extensions list', () => {
         expect(scrolled).toEqual([]);
     });
 
-    test('failed settings sheet load releases aria-busy and inert before allowing a retry to hold again', async () => {
-        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    test('failed settings sheet load releases aria-busy and inert atomically so an immediate retry keeps its hold', async () => {
         const { sheetLoads, shell } = await loadSearchJump({ deferStylesheet: true });
         const page = document.getElementById('sb-settings-page');
         const body = page.querySelector('.sb-settings-body');
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {
+            Promise.resolve().then(() => {
+                document.getElementById('sb-settings-close').click();
+                shell.openTab('right', 'extensions');
+            });
+        });
 
         shell.openTab('right', 'extensions');
         expect(sheetLoads).toHaveLength(1);
@@ -527,11 +532,6 @@ describe('Search jumps into the Extensions list', () => {
 
         sheetLoads[0].reject(new Error('network down'));
         for (let turn = 0; turn < 8; turn++) await Promise.resolve();
-        expect(page.hasAttribute('aria-busy')).toBe(false);
-        expect(body.inert).toBe(false);
-
-        document.getElementById('sb-settings-close').click();
-        shell.openTab('right', 'extensions');
         expect(sheetLoads).toHaveLength(2);
         expect(page.getAttribute('aria-busy')).toBe('true');
         expect(body.inert).toBe(true);

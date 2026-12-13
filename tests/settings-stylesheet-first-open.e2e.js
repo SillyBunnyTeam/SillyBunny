@@ -202,43 +202,47 @@ for (const { label, viewport, columns, close } of [
 
 async function measureJumpLanding(browser, baseURL, { prewarm, delay }) {
     const context = await browser.newContext({ baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', viewport: DESKTOP });
-    const page = await context.newPage();
-    await installRoutes(page);
-    await page.route(SETTINGS_SHEET, async route => {
-        await new Promise(resolve => setTimeout(resolve, delay));
-        await route.continue().catch(() => {});
-    });
-    await boot(page);
-    if (prewarm) {
-        await openSettings(page);
-        await expectOpenAndStyled(page);
-        await page.locator('#sb-settings-close').click();
-        await expect(page.locator(PAGE)).toBeHidden();
+    let targetHandle = null;
+    try {
+        const page = await context.newPage();
+        await installRoutes(page);
+        await page.route(SETTINGS_SHEET, async route => {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            await route.continue().catch(() => {});
+        });
+        await boot(page);
+        if (prewarm) {
+            await openSettings(page);
+            await expectOpenAndStyled(page);
+            await page.locator('#sb-settings-close').click();
+            await expect(page.locator(PAGE)).toBeHidden();
+        }
+        await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
+        await page.locator('#sb-universal-search input').fill('Character Expressions');
+        await page.locator('.sb-search-result', { hasText: 'Character Expressions' }).first().click();
+        const highlighted = page.locator('.highlighted-drawer');
+        await highlighted.waitFor({ timeout: 15_000 });
+        targetHandle = await highlighted.elementHandle();
+        expect(targetHandle).not.toBeNull();
+        await waitForFrames(page, 20);
+        return await targetHandle.evaluate(target => {
+            const scroller = [...document.querySelectorAll('.sb-shell-panel-scroller, #sb-settings-body, .sb-subpage-page')].reverse()
+                .find(element => element.contains(target) && element.scrollHeight > element.clientHeight);
+            const classes = [...target.classList].filter(name => name !== 'highlighted-drawer').sort().join('.');
+            return {
+                sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
+                target: `${target.tagName.toLowerCase()}#${target.id}.${classes}`,
+                text: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
+                scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+                top: scroller ? Math.round(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : Math.round(target.getBoundingClientRect().top),
+                height: Math.round(target.getBoundingClientRect().height),
+                openRow: document.querySelector('[data-sb-panel="extensions"] .sb-subpage-row[aria-expanded="true"]')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) ?? null,
+            };
+        });
+    } finally {
+        await targetHandle?.dispose();
+        await context.close();
     }
-    await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
-    await page.locator('#sb-universal-search input').fill('Character Expressions');
-    await page.locator('.sb-search-result', { hasText: 'Character Expressions' }).first().click();
-    const highlighted = page.locator('.highlighted-drawer');
-    await highlighted.waitFor({ timeout: 15_000 });
-    const targetHandle = await highlighted.elementHandle();
-    await waitForFrames(page, 20);
-    const landing = await targetHandle.evaluate(target => {
-        const scroller = [...document.querySelectorAll('.sb-shell-panel-scroller, #sb-settings-body, .sb-subpage-page')].reverse()
-            .find(element => element.contains(target) && element.scrollHeight > element.clientHeight);
-        const classes = [...target.classList].filter(name => name !== 'highlighted-drawer').sort().join('.');
-        return {
-            sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
-            target: `${target.tagName.toLowerCase()}#${target.id}.${classes}`,
-            text: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
-            scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
-            top: scroller ? Math.round(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : Math.round(target.getBoundingClientRect().top),
-            height: Math.round(target.getBoundingClientRect().height),
-            openRow: document.querySelector('[data-sb-panel="extensions"] .sb-subpage-row[aria-expanded="true"]')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) ?? null,
-        };
-    });
-    await targetHandle.dispose();
-    await context.close();
-    return landing;
 }
 
 // A jump from the universal search scrolls to a row and measures it, so it waits for the sheet that sizes the rows. A jump that did

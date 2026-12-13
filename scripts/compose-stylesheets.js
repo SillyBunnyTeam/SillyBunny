@@ -202,8 +202,8 @@ function compareWithDisk(sheet, onDisk, expected, parts) {
 /**
  * Checks that each composed sheet is the join of its parts, or writes it from them.
  * @param {string} publicRoot
- * @param {{ write?: boolean, sheets?: readonly string[] }} [options] `write` rewrites a sheet that is stale. It never
- *   overwrites a sheet that was edited by hand, and it writes nothing for a sheet whose parts have a fault. `sheets` is
+ * @param {{ write?: boolean, sheets?: readonly string[] }} [options] `write` rewrites stale sheets once every sheet
+ *   validates cleanly. It writes nothing to disk when any sheet was edited by hand or has a part fault. `sheets` is
  *   `COMPOSED_SHEETS`, and a test names others.
  * @returns {{ problems: ComposeProblem[], written: string[], texts: Map<string, string> }} `problems` are those that remain
  *   after a write, `written` lists the sheets that a write changed, and `texts` holds the composed text of each sheet whose

@@ -11,7 +11,7 @@ const defaultRepoRoot = path.resolve(__dirname, '..');
 
 // Vendored and third-party code keeps its own references.
 const SKIPPED_DIRECTORIES = new Set(['lib', 'third-party', 'quick-image-gen', 'node_modules']);
-// Composed part directories are source inputs to compose-stylesheets.js, not served stylesheets.
+// Composed part directories hold source inputs, not served stylesheets.
 const COMPOSED_PART_DIRECTORIES = new Set(COMPOSED_SHEETS.map(partsDirectoryOf));
 
 // A key helps only where a cache holds the sheet: public/sw.js serves these paths stale-while-revalidate, keyed by the full

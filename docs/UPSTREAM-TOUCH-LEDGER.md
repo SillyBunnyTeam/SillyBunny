@@ -4339,7 +4339,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/perf-tuning-and-hardening`. |
 | Owner | Server runtime and data-integrity integrator. |
 
-### `public/index.html`, `public/login.html`, `public/style.css`, `public/css/popup.css`, `public/script.js`, `public/scripts/power-user.js` and `public/scripts/swipe-picker.js` - stylesheet cache keys
+### `public/index.html`, `public/login.html`, `public/style.css`, `public/css/popup.css`, `public/script.js`, `public/scripts/power-user.js`, `public/scripts/swipe-picker.js` and `package.json` - stylesheet cache keys
 
 | Field | Value |
 | --- | --- |
