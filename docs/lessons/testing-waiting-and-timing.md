@@ -96,4 +96,4 @@
 
 - **Rule:** Run a step that depends on a window counted from an event (the tap grace of the chat) in the task of that event, with a listener in the page. Do not send it as a later call.
 - **Why:** Each call of the test costs a round trip, and on a busy machine the window has ended before the step arrives.
-- **Guard:** `tests/chat-scroll-regressions.e2e.js` (message growth right after a tap, WebKit under load).
+- **Guard:** partial: `tests/chat-scroll-regressions.e2e.js` (message growth right after a tap, WebKit under load). No test prevents a new spec from running the step in a later call.

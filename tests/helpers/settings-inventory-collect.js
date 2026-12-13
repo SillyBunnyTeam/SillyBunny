@@ -239,7 +239,7 @@ export function installInventoryApi({ secretNames = [], saveDelay = 1000 } = {})
 
     function driverOf(el, kind, root) {
         if (el.matches(ACCOUNT_CONTROLS)) {
-            return undefined;
+            return null;
         }
         if (visible(el, root)) {
             return { element: el, via: 'self' };

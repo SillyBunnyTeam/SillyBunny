@@ -132,7 +132,7 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
     });
 });
 
-/** Adds a button whose click opens a popover with `fields` text fields, and records what holds the focus in the click's own task. */
+/** Mounts #sb-test-popover and records document.activeElement in window.__sbFocusInTap inside the click task. */
 async function addPopoverButton(page, fields) {
     await page.evaluate(async fields => {
         const { openPopover } = await import('/scripts/sillybunny-action-menu.js');
@@ -172,8 +172,9 @@ test.describe('a popover that a tap opens', () => {
 
         await page.locator('#sb-test-popover').tap();
 
-        await expect(page.locator('#sb-test-popover-field-0')).toBeFocused();
         expect(await page.evaluate(() => window.__sbFocusInTap)).toBe('sb-test-popover-field-0');
+        await nextFrames(page, 6);
+        await expect(page.locator('#sb-test-popover-field-0')).toBeFocused();
     });
 
     test('leaves its fields alone when it has two', async ({ page, baseURL }) => {

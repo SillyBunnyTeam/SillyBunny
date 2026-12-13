@@ -108,5 +108,4 @@
 
 - **Rule:** Code that sets the open state of an extension's drawer from the extension's saved state skips a drawer with `data-sb-detail-opened="true"`. The Extensions page opens such a drawer as the body of its subpage and hides its header.
 - **Why:** The saved state shuts the drawer on the next settings event, and nothing on the page can open it again.
-- **Guard:** `tests/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).
-
+- **Guard:** partial: `tests/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).

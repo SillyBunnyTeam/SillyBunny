@@ -97,7 +97,6 @@ async function watchMotion(page, selector, { within = true } = {}) {
 
 const motionPeak = page => page.evaluate(() => window.__sbMotionWatch.peak);
 
-/** Ends the recording and returns its peak. */
 const stopMotionWatch = page => page.evaluate(() => {
     window.__sbMotionWatch.active = false;
     return window.__sbMotionWatch.peak;
@@ -370,8 +369,10 @@ test('edit and preview transitions honor reduced motion', async ({ page }) => {
     await expect.poll(() => countEditorAnimations(page)).toBe(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await watchMotion(page, '#descriptionWrapper');
     await wrapper.locator('[data-sb-segment-for="description_textarea"]').getByRole('radio', { name: 'Edit', exact: true }).check();
-    expect(await countEditorAnimations(page)).toBe(0);
+    await nextFrames(page, 20);
+    expect(await stopMotionWatch(page)).toBe(0);
 });
 
 test('opening an alternate greeting row reveals its content with motion', async ({ page }) => {

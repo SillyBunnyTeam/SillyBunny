@@ -177,7 +177,9 @@ describe('BunnyPresetTools bootstrap observer', () => {
         const { document: pageDocument } = testWindow;
         const flush = () => new Promise(resolve => setTimeout(resolve, 80));
         const report = async (eventName) => {
-            eventSource.on.mock.calls.filter(([name]) => name === eventName).forEach(([, handler]) => handler());
+            const handlers = eventSource.on.mock.calls.filter(([name]) => name === eventName);
+            expect(handlers.length).toBeGreaterThan(0);
+            handlers.forEach(([, handler]) => handler());
             await flush();
         };
         const panel = pageDocument.getElementById('bpt-settings');

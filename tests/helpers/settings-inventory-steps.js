@@ -524,11 +524,13 @@ export async function roundTrip(page, recorder, control, via, ctx) {
             undo = async () => {
                 const next = await remark(page, ctx, control.identity);
                 // A page can offer the current value only while it is current (Cohere adds its saved model, which its list does not hold).
-                if (back && !(await page.evaluate(() => window.__sbInventory.selectOptions())).some(option => option.value === original)) {
+                const currentOptions = await page.evaluate(() => window.__sbInventory.selectOptions());
+                const currentBack = back ? currentOptions.find(option => option.value === original) : null;
+                if (back && !currentBack) {
                     throw new Error(`the page stops offering the value ${JSON.stringify(original)} once another is chosen, so it cannot be put back`);
                 }
-                if (back && (next === 'self' || back.label !== '')) {
-                    await chooseOption(page, next, withOccurrence(options, back));
+                if (currentBack && (next === 'self' || currentBack.label !== '')) {
+                    await chooseOption(page, next, withOccurrence(currentOptions, currentBack));
                 } else {
                     // An option with no label cannot be picked from a row's list; the native select puts it back.
                     await page.locator(TARGET).evaluate((select, value) => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); }, original);
