@@ -11,7 +11,7 @@ import { mountArchive } from './root.js';
 import { closeMentionsOnEscape, createSearchField, handleQueryChange } from './search.js';
 import { createViewModel } from './view-model.js';
 
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' };
 
 export let dialog = null;
 

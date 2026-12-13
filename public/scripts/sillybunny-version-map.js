@@ -15,11 +15,6 @@ export const SILLYBUNNY_TO_ST_MINOR_BY_MAJOR = {
     },
 };
 
-/**
- * SB 1.x mapping, kept as its own export for existing callers.
- */
-export const SILLYBUNNY_TO_ST_MINOR = SILLYBUNNY_TO_ST_MINOR_BY_MAJOR[1];
-
 const ST_MAJOR = 1;
 
 function getMaxKey(table) {

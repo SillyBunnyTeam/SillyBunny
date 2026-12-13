@@ -1,0 +1,519 @@
+/* ── Settings page contextual overrides ─────────────────────────────────── */
+
+/* The legacy settings column holds no settings because the content is split into per-tab
+   containers. It is left in the document so ids like #user-settings-block-content stay
+   resolvable, but nothing paints it. Hosted shells drop their own header, and top-level
+   subdrawers their toggle header, because the sidebar tab already names the section. */
+.sb-settings-mounted-shell .sb-legacy-settings-remainder,
+.sb-settings-mounted-shell .sb-settings-subdrawer > .inline-drawer-toggle.settings-section-header,
+.sb-settings-mounted-shell .sb-settings-subdrawer > .inline-drawer-header.settings-section-header {
+    display: none !important;
+}
+
+/* The Connections tab's upstream drawer, after the panel has moved the profile card and the five
+   provider blocks out of it. It is clipped rather than `display: none`, and deliberately stays in
+   normal flow, because `openai.js`, `horde.js`, and `textgen-models.js` still register it as a
+   select2 dropdown parent and jQuery measures it to place the dropdown; a node with no box, or one
+   taken out of flow, makes every model picker compute its position from zero and land in the
+   top-left corner. A 1px clipped box has geometry and cannot be seen. */
+.sb-legacy-api-drawer {
+    display: block !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    max-height: 1px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The two source pickers the panel mirrors in its own combo row, and the headings that name them.
+   The selects stay in the document and keep their values, their options, and their listeners,
+   because upstream and extensions read and write them by id. They are not painted, since
+   the row is what the user sees. Upstream's own heading for each is dropped with them: the row
+   carries the same label, and leaving the heading behind would name a control that is not there.
+   Descendant combinators rather than child (>) are intentional: wrapProviderContent() moves these
+   nodes into a .sb-connections-provider-body wrapper, so > would break after the first mount.
+   `display: none` is safe here: neither select is a select2 host or a dropdown parent, and value,
+   option and change handling do not depend on the element having a box. */
+.sb-connections-panel #openai_api select#chat_completion_source,
+.sb-connections-panel #textgenerationwebui_api #textgen_type,
+.sb-connections-panel #openai_api h4:has(+ select#chat_completion_source),
+.sb-connections-panel #textgenerationwebui_api h4:has(+ select#textgen_type),
+.sb-connections-panel .sb-connections-source-label {
+    display: none !important;
+}
+
+/* Search results pulse their own drawer after navigation. The class is applied by
+   pulseSearchTarget(), and matches can land in any of the Customize tab containers or in the
+   Data & Security panel, so it is intentionally unscoped. */
+.highlighted-drawer {
+    border-color: var(--color-primary, var(--sb-accent)) !important;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 30%, transparent) !important;
+}
+
+/* Top-level subdrawer body is always expanded inside the settings page */
+.sb-settings-mounted-shell .sb-settings-subdrawer > .sb-settings-subdrawer-body {
+    display: flex !important;
+}
+
+/* Legacy raw h3/h4 standout headers get normalised to pref-group heading weight */
+.sb-settings-mounted-shell .settings-section-header b,
+.sb-settings-mounted-shell .sb-settings-subdrawer-body h3,
+.sb-settings-mounted-shell .sb-settings-subdrawer-body h4 {
+    font-size: var(--sb-type-meta);
+    font-weight: 700;
+    color: var(--sb-shell-text-secondary);
+    margin: 10px 0 4px;
+}
+
+/* Inner inline-drawer expanders gain the ds-expander-row visual treatment */
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer) {
+    border-top: 1px solid var(--sb-shell-border);
+    margin: 0;
+}
+
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer):first-child {
+    border-top: 0;
+}
+
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer) > .inline-drawer-toggle,
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer) > .inline-drawer-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    min-height: 48px;
+    cursor: pointer;
+    background: transparent;
+    transition: color var(--sb-transition-fast);
+    border-radius: 0;
+    margin: 0;
+    font-size: var(--sb-type-control);
+    font-weight: 600;
+    color: var(--sb-shell-text);
+}
+
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer) > .inline-drawer-toggle .inline-drawer-icon,
+.sb-settings-mounted-shell .sb-settings-subdrawer-body .inline-drawer:not(.sb-settings-subdrawer) > .inline-drawer-header .inline-drawer-icon {
+    margin-left: auto;
+    flex-shrink: 0;
+    color: var(--sb-shell-text-secondary);
+}
+
+/* Flattened subdrawers: a nested drawer that was unwrapped into an always-visible subsection
+   (see flattenNestedSettingsDrawers). It keeps a heading so search still names it, but it is no
+   longer a control: no chevron, no pointer cursor, no hover fill. */
+.sb-settings-mounted-shell .sb-settings-flat-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-settings-heading-gap);
+    width: 100%;
+    border-top: 0;
+    margin: 0;
+    padding: 0;
+    contain: layout style;
+}
+
+/* SillyBunny: flat-section headers use the same compact two-line anatomy as Messages category
+   headers. The title itself carries the body-scale type; the header owns the small metadata line. */
+.sb-settings-mounted-shell .sb-settings-flat-header {
+    display: flex;
+    /* The drawer header it replaces used `space-between`, and the Prompting and Advanced Formatting
+       headers put their action buttons as a second child next to the copy. Without it those buttons
+       sit against the end of the text instead of the end of the row. */
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 0 4px;
+    margin: 0;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    font-size: var(--sb-type-meta);
+    font-weight: 700;
+    color: var(--sb-shell-text-secondary);
+}
+
+/* Top-level flat sections keep the same category-header metric rather than becoming a larger
+   legacy drawer bar. The title column below restores the body-scale title and metadata spacing. */
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-flat-section-top > .sb-settings-flat-header {
+    min-height: 0;
+    padding: 0 4px;
+    gap: 12px;
+    font-size: var(--sb-type-meta);
+    line-height: 1.4;
+    color: var(--sb-shell-text-secondary);
+}
+
+/* A flattened section is a heading in the enclosing body's flow, not a card of its own: it must
+   not sit inside a box of its own. Several wrappers parent their own card around a nested
+   drawer, and those treatments would otherwise stack a tinted box inside a tinted box. */
+.sb-settings-mounted-shell .sb-settings-flat-section.sb-settings-subdrawer,
+.sb-settings-mounted-shell .sb-settings-flat-section.sb-openai-settings-drawer {
+    margin: 0;
+    background: transparent;
+    /* Sides and bottom only: the 1px top separator is the flat section's own rule, and every
+       flattened subsection draws it, so zeroing the shorthand here left these six alone in
+       carrying no divider. */
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 0;
+    overflow: visible;
+}
+
+/* `#sb-theme-card` is a bordered, shadowed, 24px-padded card holding nothing but flattened
+   subsections, so nested in `#UI-presets-block` it reads as a box inside a box and narrows its
+   children 24px against their siblings. Once flattened it is a plain grouping wrapper: the
+   enclosing block stays the one visible box, and every subsection spans the same width. */
+.sb-settings-mounted-shell .sb-theme-card:has(> .sb-settings-flat-section) {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    gap: 0;
+}
+
+.sb-settings-mounted-shell .sb-theme-card:has(> .sb-settings-flat-section)::before {
+    content: none;
+}
+
+/* The heading copy is wrapped in `<b>`, whose default weight (bolder-than-parent) renders at 900
+   against the 700 above. Pin it so the subsection header matches the grouped card heading. */
+.sb-settings-mounted-shell .sb-settings-flat-header > b {
+    font-weight: inherit;
+    color: inherit;
+}
+
+/* A flat header carrying a description uses the same two-line metric as a Messages category header.
+   Scoped through `#sb-settings-page` because the enclosing `#openai_settings .flex-container` gap is
+   ID-weighted. */
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-flat-header:has(> .flex-container > small) {
+    min-height: 0;
+    padding: 0 4px;
+    gap: 12px;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-flat-header > .sb-settings-category-heading {
+    gap: var(--sb-settings-heading-gap);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-flat-header .sb-settings-category-heading :is(b, strong, h3, h4, .sb-settings-category-title),
+#right-nav-panel :is(#form_create, #rm_group_chats_block) .ds-pref-group-header > .ds-pref-group-heading {
+    /* Body scale, not the metadata scale: a flat header title matches the 15px title of every
+       Messages category header. Descendant rather than child because some legacy headers wrap the
+       title in an additional flex column. */
+    font-size: var(--sb-type-body);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--sb-shell-text);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-flat-header .sb-settings-category-heading :is(small, .ds-row-subtitle),
+#right-nav-panel :is(#form_create, #rm_group_chats_block) .ds-pref-group-header > .ds-pref-group-subtitle {
+    /* The gap above is the whole separation; the group-meta rule adds its own top margin. */
+    margin: 0;
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--sb-muted-fg);
+    opacity: 1;
+}
+
+/* UI Theme and a few upstream headings keep their visible copy in a nested span. Reset the
+   tracked title treatment so the visible text, not only its parent h4, matches Messages. */
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-category-heading .sb-settings-category-title > span {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-category-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-category-title-row > .notes-link {
+    flex: 0 0 auto;
+    color: var(--sb-shell-text-secondary);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-settings-category-title-row .note-link-span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    font-size: var(--sb-type-meta);
+}
+
+/* Legacy collapsible expanders are a separate interaction pattern from the flat category headers;
+   keep their row metric and disclosure affordance intact. */
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:not([data-sb-detail-header]):has(> .flex-container > small) {
+    min-height: var(--sb-density-row-min-height);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    gap: var(--sb-density-row-gap);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:has(> .flex-container > small) > .flex-container {
+    gap: var(--sb-density-row-text-gap);
+}
+
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:has(> .flex-container > small) > .flex-container > b {
+    font-size: var(--sb-type-body);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .inline-drawer-header:has(> .flex-container > small) > .flex-container > small {
+    margin: 0;
+    font-size: var(--sb-type-caption);
+    line-height: 1.4;
+    color: var(--sb-shell-text-secondary);
+}
+
+/* Rows lifted out of a flattened drawer lose the spacing the enclosing expander draws, so
+   they get the grouped row metric back: the row height and inset, and a separator between rows. */
+.sb-settings-mounted-shell .sb-settings-flat-section > .checkbox_label:not(.ds-row),
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container:not(.ds-row, .ds-pref-group, .sb-settings-row-wrapper) {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-density-row-gap);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    min-height: var(--sb-density-row-min-height);
+    margin: 0;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+/* A column wrapper is a category, not an interactive row. Keep the row transition on actual
+   control-bearing flex rows so hovering a category cannot animate its entire contents. */
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container {
+    transition: none;
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container:not(.flexFlowColumn):has(> .checkbox_label, > input, > select, > textarea, > .menu_button, > .menu_button_icon) {
+    transition: background-color var(--sb-transition-fast);
+}
+
+/* The row metric above centers a row's contents, which is right for a control beside its label.
+   A column-direction container is instead a stack of settings, and centering it shrink-wraps every
+   child to its own text: Context Template's 1156px section held a 219px column at x=721, and the
+   same shape hit System Prompt, the Appearance color picker, and Interface. The container spans the
+   section, so its children do too. */
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container.flexFlowColumn,
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container.flexFlowColumn > .flex-container.flexFlowColumn {
+    align-items: stretch;
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > .checkbox_label + .checkbox_label,
+.sb-settings-mounted-shell .sb-settings-flat-section > .checkbox_label + .flex-container {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > .checkbox_label small,
+.sb-settings-mounted-shell .sb-settings-flat-section > .flex-container small {
+    flex: 1;
+    font-size: var(--sb-type-control);
+    color: var(--sb-shell-text);
+}
+
+/* Loose label-and-field pairs (a bare `small` above its input) are the one shape the flatten
+   cannot turn into a row, so they read as the description of the group they head. */
+.sb-settings-mounted-shell .sb-settings-flat-section > small,
+.sb-settings-mounted-shell .sb-settings-subdrawer-toolbar small {
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    color: var(--sb-muted-fg);
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > small {
+    padding: 0 4px;
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > .sb-settings-subdrawer-toolbar {
+    margin-bottom: 0;
+}
+
+/* The heading gap spaces the parts of one group; a block that follows a box in the same section is a group of its own. */
+.sb-settings-mounted-shell .sb-settings-flat-section > .ds-pref-group + * {
+    margin-top: calc(var(--sb-settings-group-gap) - var(--sb-settings-heading-gap));
+}
+
+.sb-settings-mounted-shell .sb-settings-flat-section > input.text_pole,
+.sb-settings-mounted-shell .sb-settings-flat-section > select {
+    margin: 0 var(--sb-density-row-padding-inline);
+    width: auto;
+    flex: 0 0 auto;
+}
+
+@media (hover: hover) {
+    /* Source panels can author a checkbox row outside the normalized category/flat-section
+       wrappers. Keep hover feedback on the row that owns the control rather than tinting its whole
+       parent card. */
+    #sb-settings-page .sb-settings-mounted-shell .checkbox_label:not(.ds-row-switch):hover {
+        background: var(--sb-row-hover-bg);
+    }
+
+    .sb-settings-mounted-shell .sb-settings-flat-section > .checkbox_label:not(.ds-row-switch):hover,
+    .sb-settings-mounted-shell .sb-settings-flat-section > .flex-container:not(.flexFlowColumn):has(> .checkbox_label, > input, > select, > textarea, > .menu_button, > .menu_button_icon):hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+/* Loose rows inside a drawer body are brought up to the grouped row metric, so a checkbox reads
+   the same whether it sits in a `.ds-pref-group` card or directly under a section heading. */
+.sb-settings-mounted-shell .sb-settings-subdrawer-body > .checkbox_label:not(.ds-row),
+.sb-settings-mounted-shell .sb-settings-subdrawer-body > .flex-container > .checkbox_label:not(.ds-row) {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-density-row-gap);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    min-height: var(--sb-density-row-min-height);
+    margin: 0;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-settings-mounted-shell .sb-settings-subdrawer-body > .checkbox_label small,
+.sb-settings-mounted-shell .sb-settings-subdrawer-body > .flex-container > .checkbox_label small {
+    flex: 1;
+    font-size: var(--sb-type-control);
+    color: var(--SmartThemeBodyColor);
+}
+
+@media (hover: hover) {
+    .sb-settings-mounted-shell .sb-settings-subdrawer-body > .checkbox_label:not(.ds-row-switch):hover,
+    .sb-settings-mounted-shell .sb-settings-subdrawer-body > .flex-container > .checkbox_label:not(.ds-row-switch):hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+/* Checkbox label rows get action-row spacing when inside a mounted settings pref group */
+.sb-settings-mounted-shell .ds-pref-group .checkbox_label:not(.ds-row) {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-density-row-gap);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    min-height: var(--sb-density-row-min-height);
+    margin: 0;
+    border-top: 1px solid var(--sb-shell-border);
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-settings-mounted-shell .ds-pref-group .checkbox_label:first-of-type {
+    border-top: 0;
+}
+
+@media (hover: hover) {
+    .sb-settings-mounted-shell .ds-pref-group .checkbox_label:not(.ds-row-switch):hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+.sb-settings-mounted-shell .ds-pref-group .checkbox_label small:not(.ds-row-subtitle) {
+    flex: 1;
+    font-size: var(--sb-type-control);
+    color: var(--sb-shell-text);
+}
+
+.sb-settings-mounted-shell .ds-pref-group .checkbox_label input[type="checkbox"] {
+    order: 1;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+/* Switches are trailing preference controls throughout the settings page, including rows lifted
+   directly from a legacy drawer rather than from a boxed list. The page id is intentional: source
+   panels such as OpenAI set their own input margin with an ID-qualified selector. */
+#sb-settings-page .sb-settings-mounted-shell .checkbox_label > input[type="checkbox"] {
+    order: 1;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+}
+
+/* Keep the trailing switch rule effective inside boxed rows whose legacy checkbox rule carries an
+   ID of its own. */
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group .checkbox_label > input[type="checkbox"] {
+    margin-inline-start: auto;
+}
+
+/* Flex-container select rows get action-row spacing */
+.sb-settings-mounted-shell .ds-pref-group .flex-container.alignitemscenter:not(.ds-row, .sb-settings-row-wrapper, :has(.ds-row)),
+.sb-settings-mounted-shell .ds-pref-group .flex-container.alignItemsBaseline:not(.ds-row, .sb-settings-row-wrapper, :has(.ds-row)) {
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    min-height: var(--sb-density-row-min-height);
+    gap: var(--sb-density-row-gap);
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+.sb-settings-mounted-shell .ds-pref-group .flex-container.alignitemscenter:first-child,
+.sb-settings-mounted-shell .ds-pref-group .flex-container.alignItemsBaseline:first-child {
+    border-top: 0;
+}
+
+/* Section bars inside embedded extension drawers: the heading is the first child of a baseline row,
+   so it shrink-wraps to its text while the sibling `#title_api` bar stretches the full column. Same
+   tint and same radius, two different widths. Stretch it so the two read as one heading level. */
+.sb-settings-mounted-shell .sb-shell-embedded-content .flex-container.alignItemsBaseline > h3 {
+    flex: 1 1 auto;
+    align-self: stretch;
+    margin: 0;
+}
+
+/* One heading treatment for the settings page, modelled on the Logs card titles: bold sentence
+   case on the control scale, no box, no tracked uppercase kicker, no accent ink, so the accent colour
+   stays reserved for signals. Upstream `#user-settings-block h4` / `#left-nav-panel h4` paint
+   accent uppercase kickers and `.standoutHeader` / `h3` paint tinted chips, so one view mixed three
+   heading styles. Collapsible headers keep their own row treatment. `h3` keeps its colour so the
+   user's custom CSS (`h1, h2, h3 { color }`) still applies. */
+#sb-settings-page .sb-settings-mounted-shell :is(h3, h4, .standoutHeader):not(.inline-drawer-header, .inline-drawer-toggle, .ds-pref-group-heading) {
+    min-height: 0;
+    margin-inline: 0;
+    padding: 12px 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--sb-type-control);
+    font-weight: var(--sb-weight-title);
+    line-height: var(--sb-line-title);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+#sb-settings-page .sb-settings-mounted-shell :is(h4, .standoutHeader):not(.inline-drawer-header, .inline-drawer-toggle) {
+    color: var(--sb-shell-text);
+}
+
+/* Inside a boxed group the title is the group's first row: same inset as the rows under it. */
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group > :is(h3, h4) {
+    justify-content: flex-start;
+    margin: 0;
+    padding: 12px var(--sb-density-row-padding-inline) 4px;
+    text-align: start;
+    /* Drop the global boxed h3 / #user-settings-block h4 fill; a sub-heading is text inside the group. */
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+/* A group is one boxed list, so the rows inside it are not boxes of their own. `#ThemeTogglesSection
+   [name="themeToggles"]` grid tiles each carried their own 4% tint, 1px border, and 14px radius
+   inside the group's identical tint, which read as a card grid inside a card (preference groups
+   are borderless boxed lists, with no repeated card grids). The tiles stay as a
+   multi-column inline section, minus their chrome, and the group's row separators stay out of a
+   grid, where a per-tile hairline would read as a floating line above every checkbox. */
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group .checkbox_label:not(.ds-row-switch) {
+    background: transparent;
+    border-radius: 0;
+}

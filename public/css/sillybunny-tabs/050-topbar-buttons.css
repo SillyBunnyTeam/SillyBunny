@@ -1,0 +1,300 @@
+.sb-brand-title {
+    --sb-brand-title-height: 32px;
+    display: block;
+    min-width: 0;
+    max-width: min(100%, 42rem);
+    block-size: var(--sb-brand-title-height);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 6px;
+    border-radius: var(--sb-radius-control);
+    font-size: var(--sb-type-title);
+    font-weight: var(--sb-weight-title);
+    line-height: var(--sb-brand-title-height);
+    letter-spacing: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-brand-title:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-brand-title:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-brand-title:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-proxy-button {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--sb-shell-control-radius);
+    padding: 0 var(--sb-proxy-button-padding-x);
+    min-height: var(--sb-proxy-button-height);
+    height: var(--sb-proxy-button-height);
+    max-height: var(--sb-proxy-button-height);
+    min-width: var(--sb-proxy-button-min-width);
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sb-proxy-button-gap);
+    font: inherit;
+    color: var(--SmartThemeBodyColor);
+    background: transparent;
+    cursor: pointer;
+    transition: transform var(--sb-transition-fast), background-color var(--sb-transition-fast), border-color var(--sb-transition-fast), opacity var(--sb-transition-fast);
+    opacity: 0.82;
+}
+
+.sb-proxy-button i {
+    font-size: var(--sb-proxy-icon-size);
+    color: inherit;
+    transition: transform var(--sb-transition-fast);
+}
+
+.sb-proxy-button span {
+    font-size: var(--sb-proxy-label-size);
+    font-weight: var(--sb-weight-control);
+    white-space: nowrap;
+    transition: transform var(--sb-transition-fast), opacity var(--sb-transition-fast);
+}
+
+/* libadwaita header-bar buttons: flat at rest, neutral fills for hover/press/selected, no underline stripe. */
+@media (hover: hover) {
+    .sb-proxy-button:hover {
+        opacity: 1;
+        background: var(--sb-flat-hover-bg);
+    }
+
+    .sb-proxy-button:is(.is-open, .is-active, .is-current, .sb-settings-active):hover {
+        background: var(--sb-flat-selected-hover-bg);
+    }
+}
+
+.sb-proxy-button:active {
+    opacity: 1;
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-proxy-button:focus-visible {
+    outline: none;
+    opacity: 1;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-proxy-button.is-open,
+.sb-proxy-button.is-pinned,
+.sb-proxy-button.is-active,
+.sb-proxy-button.is-current,
+.sb-proxy-button.sb-settings-active {
+    opacity: 1;
+}
+
+.sb-proxy-button.is-open,
+.sb-proxy-button.is-active,
+.sb-proxy-button.is-current,
+.sb-proxy-button.sb-settings-active {
+    background: var(--sb-flat-selected-bg);
+}
+
+.sb-proxy-button.is-open i,
+.sb-proxy-button.is-active i,
+.sb-proxy-button.is-current i,
+.sb-proxy-button.sb-settings-active i {
+    color: var(--color-primary, var(--sb-accent));
+}
+
+.sb-proxy-button.is-open span,
+.sb-proxy-button.is-active span,
+.sb-proxy-button.is-current span {
+    transform: none;
+}
+
+#sb-home-toggle {
+    min-width: var(--sb-home-toggle-min-width);
+}
+
+.sb-proxy-button-icon-only {
+    width: var(--sb-chatbar-button-size);
+    min-width: var(--sb-chatbar-button-size);
+    padding: 0;
+    gap: 0;
+}
+
+.sb-proxy-button-icon-only span {
+    display: none;
+}
+
+/* Square hit boxes at the labelled buttons' own height, in the labelled bar as well: an icon
+   button is as tall as it is wide. Placed after .sb-proxy-button-icon-only
+   so equal specificity resolves here by source order. */
+#sb-topbar-inner .sb-proxy-button-icon-only {
+    width: var(--sb-proxy-button-height);
+    min-width: var(--sb-proxy-button-height);
+}
+
+/* The labels are off by the setting (data-sb-topbar-icons-only) or because the bar had no room
+   for them (data-sb-topbar-labels, set by fitTopbar()). Both leave the same bar without text. */
+:root:is([data-sb-topbar-icons-only='true'], [data-sb-topbar-labels='off']) #sb-topbar-inner .sb-proxy-button {
+    width: var(--sb-proxy-button-height);
+    min-width: var(--sb-proxy-button-height);
+    padding: 0;
+    gap: 0;
+}
+
+:root:is([data-sb-topbar-icons-only='true'], [data-sb-topbar-labels='off']) #sb-topbar-inner .sb-proxy-button span {
+    display: none;
+}
+
+/* A rule between two sets of controls: Quick Access from the shell buttons on desktop. The seam
+   is derived from the group gap so it follows the user's top bar scale. */
+.sb-topbar-cluster-divider {
+    display: none;
+    flex: 0 0 auto;
+    width: 0;
+    height: calc(var(--sb-proxy-button-height) * 0.55);
+    /* Whole-pixel margins keep each rule on a single device column; a fractional margin
+       antialiases it across two, which reads heavier than its partner. */
+    margin-inline: round(calc((var(--sb-topbar-cluster-gap) - var(--sb-topbar-group-gap)) / 2), 1px);
+    /* Square on purpose: a border-radius turns the rule into an antialiased path that skips
+       device-pixel snapping, so it reads lighter or heavier depending on its subpixel offset. */
+    border-inline-start: 1px solid var(--sb-shell-border);
+}
+
+/* Shown only while that side has a visible Quick Access button (or the overflow button that
+   stands for them); an emptied slot gets an inline display:none. */
+:root:not([data-sb-topbar-overflow='true']) .sb-topbar-group-left:has(> #sb-shortcut-left:not([style*='display: none']), > #sb-shortcut-slot3:not([style*='display: none']), > #sb-shortcut-slot4:not([style*='display: none'])) > #sb-topbar-divider-quick-left,
+.sb-topbar-group-right:has(> #sb-shortcut-right:not([style*='display: none']), > #sb-shortcut-slot5:not([style*='display: none']), > #sb-shortcut-slot6:not([style*='display: none'])) > #sb-topbar-divider-quick-right {
+    display: inline-block;
+}
+
+/* Mobile-only dividers: search (left of the search button) and mode (right of the mode button)
+   separate the utility buttons from the section buttons. Hidden on desktop via sb-mobile-setting. */
+@media screen and (max-width: 768px) {
+    #sb-topbar-divider-search-mobile,
+    #sb-topbar-divider-mode-mobile {
+        display: inline-block;
+        margin-inline: 0;
+    }
+
+    /* On a phone the two groups keep the width of their buttons and the title takes what is left. At 390px the default label
+       needs 91px and the bar left it 78px; the track gaps and the divider margins add up to 16px of the difference. The title
+       has its own padding and a button's box is wider than its icon, so the seams stay clear without them. A bar that is
+       still too narrow for the label shortens it by its own ellipsis, or hides it when less than 60px of it would show. */
+    #sb-topbar-inner {
+        gap: 0;
+    }
+}
+
+/* Overflow: the Quick Access buttons give way to one button that opens them as a menu. */
+#sb-topbar-overflow-toggle {
+    display: none;
+}
+
+:root[data-sb-topbar-overflow='true'] #sb-topbar-overflow-toggle {
+    display: inline-flex;
+}
+
+:root[data-sb-topbar-overflow='true'] :is(#sb-shortcut-left, #sb-shortcut-slot3, #sb-shortcut-slot4, #sb-shortcut-slot5, #sb-shortcut-slot6, #sb-shortcut-right) {
+    display: none;
+}
+
+:root[data-sb-topbar-overflow='true'] #sb-topbar-divider-quick-right {
+    display: inline-block;
+}
+
+#top-settings-holder > .sb-drawer-host:not(.sb-embedded-drawer) {
+    width: 0;
+    min-width: 0;
+    flex: 0 0 auto;
+    overflow: hidden;
+}
+
+#top-settings-holder {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    z-index: var(--sb-z-shell-panel);
+}
+
+/* Descendants inherit `auto` from these roots, so no universal descendant rule is needed. */
+#top-settings-holder .drawer-content,
+#top-settings-holder .popup {
+    pointer-events: auto;
+}
+
+/*
+ * SillyBunny: third-party top-bar buttons are adopted into this slot by
+ * adoptTopbarExtensionNodes() so they become real members of the bar rather than overlays
+ * floating above it. Every selector here carries the slot id, which outranks upstream's bare
+ * `.drawer` / `.drawer-icon` / `.menu_button` rules on specificity alone.
+ */
+#sb-topbar-extension-slot {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: var(--sb-topbar-group-gap);
+    min-width: 0;
+}
+
+/*
+ * display:none rather than zero width: fitTopbar() adds one group gap per visible child, so an
+ * empty-but-visible slot would inflate its verdict by a gap.
+ */
+#sb-topbar-extension-slot[data-sb-topbar-slot-empty='true'] {
+    display: none;
+}
+
+#sb-topbar-extension-slot > * {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+#sb-topbar-extension-slot > .drawer {
+    width: auto;
+    max-width: 100%;
+}
+
+#sb-topbar-extension-slot .drawer-icon,
+#sb-topbar-extension-slot .menu_button,
+#top-bar #sb-topbar-extension-slot .drawer-icon,
+#top-bar #sb-topbar-extension-slot .menu_button {
+    width: auto;
+    inline-size: auto;
+    height: var(--sb-proxy-button-height);
+    min-height: var(--sb-proxy-button-height);
+    min-width: var(--sb-proxy-button-height);
+    min-inline-size: var(--sb-proxy-button-height);
+    padding: 0;
+    margin: 0;
+}
+
+#sb-topbar-extension-slot .menu_button,
+#top-bar #sb-topbar-extension-slot .menu_button {
+    max-width: none;
+    max-inline-size: min(12rem, 45vw);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* .sb-proxy-button clips itself with overflow:hidden, which would eat a mirrored badge. */
+.sb-proxy-button.sb-has-adopted-badge {
+    overflow: visible;
+}
+

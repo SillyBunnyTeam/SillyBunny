@@ -31,6 +31,7 @@ async function mountConnections(page, { pickerPlaceholders = false, fullWidthTit
                     + '<link rel="stylesheet" href="/style.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-theme.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-tabs.css">'
+                    + '<link rel="stylesheet" href="/css/sillybunny-settings.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-message-actions.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-editor-shell.css">'
                     + '<link rel="stylesheet" href="/css/sillybunny-mobile-shell.css">'

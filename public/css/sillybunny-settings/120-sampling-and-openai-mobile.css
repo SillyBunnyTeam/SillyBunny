@@ -1,0 +1,168 @@
+@media screen and (max-width: 768px) {
+    #left-nav-panel.openDrawer #pro-settings-block {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) {
+        display: grid !important;
+        grid-template-columns: minmax(92px, 0.34fr) minmax(0, 1fr) minmax(52px, auto);
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        flex: 1 1 auto;
+        flex-basis: auto;
+        margin: 0;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > small {
+        min-width: 0;
+        margin: 0;
+        text-align: left;
+        font-size: var(--sb-type-control);
+        font-weight: 700;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > input[type='range'].neo-range-slider {
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > .wide100p:has(> .neo-range-input) {
+        width: auto;
+        min-width: 0;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > .wide100p > .neo-range-input {
+        width: 52px;
+        min-width: 52px;
+        margin: 0;
+        padding-inline: 5px;
+        text-align: center;
+    }
+
+    #left-nav-panel.openDrawer #amount_gen_block > :is(#streaming_textgenerationwebui_block, #streaming_kobold_block, #streaming_novel_block) {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+        margin-top: 0;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) {
+        display: grid;
+        grid-template-columns: minmax(92px, 0.34fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px 10px;
+        margin: 0;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) > .range-block-title {
+        width: auto;
+        margin: 0;
+        text-align: left;
+        font-size: var(--sb-type-control);
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) > .range-block-range-and-counter {
+        grid-template-columns: minmax(0, 1fr) minmax(52px, auto);
+        gap: 8px;
+        margin: 0;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) input[type='range'] {
+        width: 100%;
+        max-width: none;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) {
+        display: grid;
+        grid-template-columns: minmax(92px, 0.34fr) minmax(52px, auto);
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) > .range-block-title {
+        width: auto;
+        margin: 0;
+        text-align: left;
+        font-size: var(--sb-type-control);
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) > .wide100p {
+        width: auto;
+        justify-content: flex-end;
+    }
+
+}
+
+@media screen and (max-width: 620px) {
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) {
+        grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr) minmax(46px, auto);
+        gap: 6px;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > .wide100p > .neo-range-input {
+        width: 46px;
+        min-width: 46px;
+        padding-inline: 4px;
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) {
+        grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr);
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) {
+        grid-template-columns: minmax(72px, 0.32fr) minmax(46px, auto);
+    }
+}
+
+@media (pointer: coarse) and (max-width: 768px) {
+    #left-nav-panel.openDrawer {
+        --sb-mobile-range-label-width: clamp(5.75rem, 30vw, 7.25rem);
+        --sb-mobile-range-counter-width: 3.25rem;
+        --sb-mobile-range-gap: 10px;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) {
+        grid-template-columns: minmax(var(--sb-mobile-range-label-width, 92px), 0.42fr) minmax(0, 1fr) minmax(var(--sb-mobile-range-counter-width, 52px), auto);
+        gap: var(--sb-mobile-range-gap, 10px);
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) {
+        grid-template-columns: minmax(var(--sb-mobile-range-label-width, 92px), 0.42fr) minmax(0, 1fr);
+        gap: var(--sb-mobile-range-gap, 10px);
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) > .range-block-range-and-counter {
+        grid-template-columns: minmax(0, 1fr) minmax(var(--sb-mobile-range-counter-width, 52px), auto);
+        gap: var(--sb-mobile-range-gap, 10px);
+    }
+
+    #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) {
+        grid-template-columns: minmax(var(--sb-mobile-range-label-width, 92px), 0.42fr) minmax(var(--sb-mobile-range-counter-width, 52px), auto);
+        gap: var(--sb-mobile-range-gap, 10px);
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > input[type='range'].neo-range-slider, #left-nav-panel.openDrawer #range_block_openai input[type='range'] {
+        touch-action: pan-y;
+    }
+
+    #left-nav-panel.openDrawer :is(#amount_gen_block, #max_context_block) > small, #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .range-block-range-and-counter) > .range-block-title, #left-nav-panel.openDrawer #range_block_openai > .range-block:has(> .wide100p > #openai_max_tokens) > .range-block-title {
+        min-height: 32px;
+    }
+}
+
+@media screen and (max-width: 620px) {
+    #left-nav-panel.openDrawer #max_context_block {
+        grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr) minmax(46px, auto);
+    }
+}
