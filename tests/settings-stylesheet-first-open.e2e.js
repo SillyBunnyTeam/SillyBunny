@@ -59,7 +59,6 @@ function waitForFrames(page, count) {
 
 const openSettings = page => page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
 
-/** The settings page of `openSettings()`, open and not held. */
 async function expectOpenAndStyled(page) {
     await page.locator(`${PAGE}:not([hidden]):not([aria-busy])`).waitFor();
     await expect(page.locator('link#deferred-settings-css')).toHaveAttribute('rel', 'stylesheet');
@@ -79,7 +78,6 @@ test('the sheet is not requested at start, and loads once when the settings page
     await expectOpenAndStyled(page);
     expect(requested).toHaveLength(1);
 
-    // A second open, and a switch of shell, reuse it.
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'sampling'));
     await page.locator(`${PAGE}:not([hidden]):not([aria-busy])`).waitFor();
     expect(requested).toHaveLength(1);
@@ -202,44 +200,53 @@ for (const { label, viewport, columns, close } of [
     });
 }
 
+async function measureJumpLanding(browser, baseURL, { prewarm, delay }) {
+    const context = await browser.newContext({ baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', viewport: DESKTOP });
+    const page = await context.newPage();
+    await installRoutes(page);
+    await page.route(SETTINGS_SHEET, async route => {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        await route.continue().catch(() => {});
+    });
+    await boot(page);
+    if (prewarm) {
+        await openSettings(page);
+        await expectOpenAndStyled(page);
+        await page.locator('#sb-settings-close').click();
+        await page.locator(`${PAGE}[hidden]`).waitFor();
+    }
+    await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
+    await page.locator('#sb-universal-search input').fill('Character Expressions');
+    await page.locator('.sb-search-result', { hasText: 'Character Expressions' }).first().click();
+    const highlighted = page.locator('.highlighted-drawer');
+    await highlighted.waitFor({ timeout: 15_000 });
+    const targetHandle = await highlighted.elementHandle();
+    await waitForFrames(page, 20);
+    const landing = await targetHandle.evaluate(target => {
+        const scroller = [...document.querySelectorAll('.sb-shell-panel-scroller, #sb-settings-body, .sb-subpage-page')].reverse()
+            .find(element => element.contains(target) && element.scrollHeight > element.clientHeight);
+        const classes = [...target.classList].filter(name => name !== 'highlighted-drawer').sort().join('.');
+        return {
+            sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
+            target: `${target.tagName.toLowerCase()}#${target.id}.${classes}`,
+            text: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
+            scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+            top: scroller ? Math.round(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : Math.round(target.getBoundingClientRect().top),
+            height: Math.round(target.getBoundingClientRect().height),
+            openRow: document.querySelector('[data-sb-panel="extensions"] .sb-subpage-row[aria-expanded="true"]')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) ?? null,
+        };
+    });
+    await targetHandle.dispose();
+    await context.close();
+    return landing;
+}
+
 // A jump from the universal search scrolls to a row and measures it, so it waits for the sheet that sizes the rows. A jump that did
 // not wait would centre the row of the unstyled page, and the scroll position would differ from a jump on a page that is already styled.
 test('a search jump on the first open lands where a jump on a styled page lands', async ({ browser, baseURL }) => {
     test.setTimeout(TEST_TIMEOUT * 2);
-    const landings = [];
-    for (const delay of [0, 2000]) {
-        const context = await browser.newContext({ baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', viewport: DESKTOP });
-        const page = await context.newPage();
-        await installRoutes(page);
-        await page.route(SETTINGS_SHEET, async route => {
-            await new Promise(resolve => setTimeout(resolve, delay));
-            await route.continue().catch(() => {});
-        });
-        await page.goto('/');
-        await waitForAppReady(page, { timeout: STARTUP_TIMEOUT });
-        await page.waitForFunction(() => !document.getElementById('preloader'), null, { timeout: STARTUP_TIMEOUT });
-        await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
-        await page.locator('#sb-universal-search input').fill('Character Expressions');
-        await page.locator('.sb-search-result', { hasText: 'Character Expressions' }).first().click();
-        await page.locator('.highlighted-drawer').waitFor({ timeout: 15_000 });
-        await waitForFrames(page, 20);
-        landings.push(await page.evaluate(() => {
-            const target = document.querySelector('.highlighted-drawer');
-            const scroller = [...document.querySelectorAll('.sb-shell-panel-scroller, #sb-settings-body, .sb-subpage-page')].reverse()
-                .find(element => element.contains(target) && element.scrollHeight > element.clientHeight);
-            return {
-                sheet: Boolean(document.getElementById('deferred-settings-css')?.sheet),
-                target: `${target.tagName.toLowerCase()}#${target.id}.${[...target.classList].sort().join('.')}`,
-                text: target.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
-                scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
-                top: scroller ? Math.round(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) : Math.round(target.getBoundingClientRect().top),
-                height: Math.round(target.getBoundingClientRect().height),
-                openRow: document.querySelector('[data-sb-panel="extensions"] .sb-subpage-row[aria-expanded="true"]')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) ?? null,
-            };
-        }));
-        await context.close();
-    }
-    const [styled, held] = landings;
+    const styled = await measureJumpLanding(browser, baseURL, { prewarm: true, delay: 0 });
+    const held = await measureJumpLanding(browser, baseURL, { prewarm: false, delay: 2000 });
     expect(held.sheet, 'the sheet has applied when the held jump lands').toBe(true);
     expect(held).toEqual(styled);
 });

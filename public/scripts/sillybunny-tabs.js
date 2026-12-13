@@ -8547,7 +8547,7 @@ function revealSettingsCategoryFor(target) {
 let searchJumpCount = 0;
 
 async function revealSearchMatch(shellKey, match) {
-    const jump = ++searchJumpCount;
+    ++searchJumpCount;
     closeAllDropdowns({ except: shellKey });
 
     // Entries with a custom action (e.g. persona results) bypass DOM scrolling
@@ -8558,9 +8558,34 @@ async function revealSearchMatch(shellKey, match) {
 
     if (shellKey === 'characters') {
         openCharacterPanelTab(match.tabId);
+    } else {
+        openShell(shellKey, match.tabId);
+        // The search result already selects a destination, so show it past the mobile sidebar.
+        if (isMobileViewport()) setSettingsMobileContentView(true);
+    }
 
+    const jump = ++searchJumpCount;
+    const targetShell = sbSettingsState.activeShell;
+    const targetTabId = sbSettingsState.activeTabId;
+    const isSameJumpTarget = () => jump === searchJumpCount
+        && sbSettingsState.open
+        && sbSettingsState.activeShell === targetShell
+        && sbSettingsState.activeTabId === targetTabId;
+
+    // A jump scrolls to a row and measures it, so it waits for the rules that size the rows. A page that is already styled does not wait.
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+        if (!isSameJumpTarget()) {
+            return;
+        }
+    }
+
+    if (shellKey === 'characters') {
         if (match.element instanceof HTMLElement) {
             window.setTimeout(() => {
+                if (!isSameJumpTarget()) {
+                    return;
+                }
                 expandHiddenAccordions(match.element);
                 scrollElementIntoManagedView(match.element, {
                     block: 'center',
@@ -8573,30 +8598,21 @@ async function revealSearchMatch(shellKey, match) {
         return;
     }
 
-    openShell(shellKey, match.tabId);
-    // The search result already selects a destination, so show it past the mobile sidebar.
-    if (isMobileViewport()) setSettingsMobileContentView(true);
-
-    // A jump scrolls to a row and measures it, so it waits for the rules that size the rows. A page that is already styled does not wait.
-    if (settingsStylesheetPending) {
-        await settingsStylesheetLoad;
-        if (jump !== searchJumpCount) {
-            return;
-        }
-    }
-
     // The jump finishes on timers. A page that the user opens or closes in the meantime must not be
     // undone, so each delayed step stops when the stack shows a different page than it expects.
     const stackKey = `${shellKey}:${match.tabId}`;
     const openRowAtJump = sbSubpageStacks.get(stackKey)?.openRowId ?? null;
 
     window.setTimeout(() => {
+        if (!isSameJumpTarget()) {
+            return;
+        }
         // SillyBunny: subpage-hosted tabs route through the stack, not through drawer routing.
         // Matches inside the store would otherwise trigger jQuery slideToggle on inline-drawer
         // toggles, injecting inline display:block and bleeding the old panel into view.
         const stack = sbSubpageStacks.get(stackKey);
         if (stack) {
-            if (jump !== searchJumpCount || stack.openRowId !== openRowAtJump) {
+            if (stack.openRowId !== openRowAtJump) {
                 return;
             }
             const row = stack.rows.find(r => {
@@ -8609,7 +8625,7 @@ async function revealSearchMatch(shellKey, match) {
                     ? 0
                     : SB_SUBPAGE_DURATION;
                 window.setTimeout(() => {
-                    if (jump !== searchJumpCount || stack.openRowId !== row.id) return;
+                    if (!isSameJumpTarget() || stack.openRowId !== row.id) return;
                     if (!(match.element instanceof HTMLElement)) return;
                     expandHiddenAccordions(match.element);
                     scrollElementIntoManagedView(match.element, {
@@ -11311,18 +11327,27 @@ function holdSettingsUntilStyled(page) {
     page.setAttribute('aria-busy', 'true');
     if (body) body.inert = true;
     settingsStylesheetPending = true;
-    settingsStylesheetLoad = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
-        .then(() => {})
-        .catch(error => {
+
+    let load;
+    const release = () => {
+        if (settingsStylesheetLoad !== load) {
+            return;
+        }
+        settingsStylesheetPending = false;
+        page.removeAttribute('aria-busy');
+        if (body) body.inert = false;
+    };
+
+    load = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
+        .then(release, error => {
             console.warn('Failed to load panel stylesheet:', error);
-            settingsStylesheetLoad = null;
-        })
-        .finally(() => {
-            settingsStylesheetPending = false;
-            page.removeAttribute('aria-busy');
-            if (body) body.inert = false;
+            if (settingsStylesheetLoad === load) {
+                release();
+                settingsStylesheetLoad = null;
+            }
         });
-    return settingsStylesheetLoad;
+    settingsStylesheetLoad = load;
+    return load;
 }
 
 /** @param {string} shellKey @param {string|null} [tabId] */
@@ -11362,6 +11387,7 @@ function openSettingsPage(shellKey, tabId = null) {
     sbSettingsState.open = true;
     sbSettingsState.activeShell = shellKey;
     sbSettingsState.closeGen++;
+    ++searchJumpCount;
     reconnectExtensionSettingsObservers();
     clearSettingsAnimationState();
     if (!wasOpen) page.classList.add('sb-settings-page--opening');
@@ -11427,6 +11453,7 @@ function closeSettingsPage() {
 
     sbSettingsState.open = false;
     sbSettingsState.mobileContentView = false;
+    ++searchJumpCount;
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
@@ -11773,6 +11800,7 @@ function activateSettingsTab(shellKey, tabId) {
     }
 
     sbSettingsState.activeTabId = tabId;
+    ++searchJumpCount;
 
     if (shellKey === 'characters') {
         activateCharacterPanelTabInPlace(tabId);
