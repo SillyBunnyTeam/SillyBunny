@@ -486,6 +486,18 @@ kbd.sbKeys > kbd,
     line-height: 1.18;
 }
 
+/* Most bundled themes style a bare `h1` to `h3` in their custom CSS: a bar beside it, a rule under it, or the accent colour.
+   The titles and sub-headings of these windows keep the shell's plain look, as the headings of the release notes do. */
+.sbAboutName,
+.sbHelpPageTitle,
+.sbHelpPage[data-sb-help-view='topic'] > :is(h3, h4):not(.sbHelpPageTitle) {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--sb-shell-text, var(--SmartThemeBodyColor));
+}
+
 .sbHelpTrail > ol {
     display: flex;
     flex-wrap: wrap;

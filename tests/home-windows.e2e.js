@@ -1168,6 +1168,24 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 await expect(view.locator(':scope > p:first-of-type + .sbHelpOpenPage > button')).toHaveText('Open Connections');
             });
 
+            test('a theme\'s rules for bare headings leave the page title and the sub-headings plain', async ({ page }) => {
+                // Most bundled themes ship these two rules in their custom CSS.
+                await page.addStyleTag({ content: 'h1, h2, h3, h4 { color: rgb(255, 0, 0); } h3 { border-left: 5px solid rgb(255, 0, 0); }' });
+                const host = await openFromMenu(page, 'Help');
+                await showSection(host, 'Models and Connections');
+                await rowByLabel(helpView(host), 'Connect to a Model').click();
+
+                await expect(helpTitle(host)).toHaveText('Connect to a Model');
+                const headings = helpView(host).locator(':scope > :is(h3, h4)');
+                await expect(headings.first()).toBeVisible();
+                const looks = await headings.evaluateAll(nodes => nodes.map(node => [getComputedStyle(node).borderInlineStartWidth, getComputedStyle(node).color]));
+                expect(looks.length).toBeGreaterThan(1);
+                for (const [border, color] of looks) {
+                    expect(border).toBe('0px');
+                    expect(color).not.toBe('rgb(255, 0, 0)');
+                }
+            });
+
             test('a topic without a target has no Open button', async ({ page }) => {
                 const host = await openFromMenu(page, 'Help');
                 await showSection(host, 'Getting Around');
