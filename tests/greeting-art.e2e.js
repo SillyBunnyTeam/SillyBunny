@@ -267,6 +267,10 @@ inEngines(() => {
     async function sendMessage(page, text, expectedMessages) {
         await page.locator('#send_textarea').fill(text);
         await page.locator('#send_textarea').press('Enter');
+        await expectReply(page, expectedMessages);
+    }
+
+    async function expectReply(page, expectedMessages) {
         await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().chat.length), { timeout: 30_000 }).toBe(expectedMessages);
         await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().chat.at(-1)?.mes), { timeout: 30_000 }).toBe(REPLY);
         // The reply shows before its save ends, and the app answers a choice of another character with nothing until the generation has ended.
@@ -749,6 +753,22 @@ inEngines(() => {
         await expect.poll(async () => (await viewOf(page)).holding, { timeout: 15_000 }).toBe(false);
     }
 
+    /**
+     * Sends a message in the same task in which the app reports that the hold is on, and returns what the chat showed then. The hold
+     * runs for a fixed time from the moment the picture is in place, and a chat that opens from Home gets to that moment after a load
+     * time that depends on the speed of the page, so a test cannot send from outside the page inside a time that it knows. The send
+     * is a script click: a click by Playwright is a person at work, and that ends the hold.
+     */
+    const sendWhileHeld = (page, text) => page.evaluate(async (message) => {
+        const { shouldHoldChatAtTop } = await import('/scripts/sillybunny-home/greeting-art-opening.js');
+        const composer = document.getElementById('send_textarea');
+        const held = { top: document.getElementById('chat').scrollTop, holding: shouldHoldChatAtTop() };
+        composer.value = message;
+        composer.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('send_but').click();
+        return held;
+    }, text);
+
     /** Opens a chat from Home with the frames watched, and waits for the picture. */
     async function openWatched(page, way = 'Start New Chat') {
         await boot(page);
@@ -777,12 +797,11 @@ inEngines(() => {
         }
 
         test('goes to the bottom as usual when a message is sent while the chat is still held', async ({ page }) => {
-            await openWatched(page);
-            const held = await viewOf(page);
-            expect(held.sinceWatch, 'the message has to be sent inside the hold').toBeLessThan(OPENING_HOLD_MS - 300);
-            expect(held).toMatchObject({ top: 0, holding: true });
-
-            await sendMessage(page, 'Hello there', 3);
+            await boot(page);
+            await watchFrames(page);
+            await openFromHome(page, 'assistant-reisen', 'Start New Chat');
+            expect(await sendWhileHeld(page, 'Hello there'), 'the message has to be sent while the app reports the hold').toEqual({ top: 0, holding: true });
+            await expectReply(page, 3);
             await expect.poll(async () => isAtBottom(await viewOf(page)), { timeout: 10_000 }).toBe(true);
             await waitUntilHoldIsOver(page);
             expect(isAtBottom(await viewOf(page))).toBe(true);
