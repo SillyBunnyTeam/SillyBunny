@@ -187,23 +187,23 @@ export const THEME_RESET_DEFAULTS = Object.freeze({
  * the colour picker that shows the setting.
  */
 export const THEME_COLOR_PROPERTIES = Object.freeze([
-    { key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' },
-    { key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' },
-    { key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' },
-    { key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' },
-    { key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' },
-    { key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' },
-    { key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' },
-    { key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' },
-    { key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' },
-    { key: 'border_color', selector: '#border-color-picker', type: 'border' },
+    Object.freeze({ key: 'main_text_color', selector: '#main-text-color-picker', type: 'main' }),
+    Object.freeze({ key: 'italics_text_color', selector: '#italics-color-picker', type: 'italics' }),
+    Object.freeze({ key: 'underline_text_color', selector: '#underline-color-picker', type: 'underline' }),
+    Object.freeze({ key: 'quote_text_color', selector: '#quote-color-picker', type: 'quote' }),
+    Object.freeze({ key: 'blur_tint_color', selector: '#blur-tint-color-picker', type: 'blurTint' }),
+    Object.freeze({ key: 'chat_tint_color', selector: '#chat-tint-color-picker', type: 'chatTint' }),
+    Object.freeze({ key: 'user_mes_blur_tint_color', selector: '#user-mes-blur-tint-color-picker', type: 'userMesBlurTint' }),
+    Object.freeze({ key: 'bot_mes_blur_tint_color', selector: '#bot-mes-blur-tint-color-picker', type: 'botMesBlurTint' }),
+    Object.freeze({ key: 'shadow_color', selector: '#shadow-color-picker', type: 'shadow' }),
+    Object.freeze({ key: 'border_color', selector: '#border-color-picker', type: 'border' }),
 ]);
 
-/** The one-click palettes of the Theme page. Each preset sets the ten colours, the blur strength and the shadow width. */
+/** Theme page palette presets setting the ten colours, blur strength and shadow width. */
 export const PALETTE_PRESETS = Object.freeze({
-    'forest-dusk': {
+    'forest-dusk': Object.freeze({
         label: 'Forest Dusk',
-        values: {
+        values: Object.freeze({
             main_text_color: 'rgba(131, 179, 142, 1)',
             italics_text_color: 'rgba(131, 179, 142, 0.5)',
             underline_text_color: 'rgba(161, 209, 172, 1)',
@@ -216,11 +216,11 @@ export const PALETTE_PRESETS = Object.freeze({
             border_color: 'rgba(131, 179, 142, 0.3)',
             blur_strength: 8,
             shadow_width: 1,
-        },
-    },
-    'forest-dawn': {
+        }),
+    }),
+    'forest-dawn': Object.freeze({
         label: 'Forest Dawn',
-        values: {
+        values: Object.freeze({
             main_text_color: 'rgba(141, 161, 1, 1)',
             italics_text_color: 'rgba(141, 161, 1, 0.6)',
             underline_text_color: 'rgba(245, 125, 38, 1)',
@@ -233,11 +233,11 @@ export const PALETTE_PRESETS = Object.freeze({
             border_color: 'rgba(141, 161, 1, 0.25)',
             blur_strength: 8,
             shadow_width: 1,
-        },
-    },
-    'rose-glow': {
+        }),
+    }),
+    'rose-glow': Object.freeze({
         label: 'Rose Glow',
-        values: {
+        values: Object.freeze({
             main_text_color: 'rgba(235, 188, 186, 1)',
             italics_text_color: 'rgba(235, 188, 186, 0.5)',
             underline_text_color: 'rgba(246, 193, 119, 1)',
@@ -250,8 +250,8 @@ export const PALETTE_PRESETS = Object.freeze({
             border_color: 'rgba(235, 188, 186, 0.3)',
             blur_strength: 8,
             shadow_width: 1,
-        },
-    },
+        }),
+    }),
 });
 
 /**
@@ -259,15 +259,15 @@ export const PALETTE_PRESETS = Object.freeze({
  * accent shows as pressed.
  */
 export const ACCENT_PRESET_COLORS = Object.freeze({
-    blue: ['rgba(53, 132, 228, 1)', 'rgba(129, 208, 255, 1)'],
-    cyan: ['rgba(6, 182, 212, 1)', 'rgba(34, 211, 238, 1)'],
-    green: ['rgba(16, 185, 129, 1)', 'rgba(52, 211, 153, 1)'],
-    yellow: ['rgba(245, 158, 11, 1)', 'rgba(251, 191, 36, 1)'],
-    orange: ['rgba(255, 191, 0, 1)', 'rgba(255, 191, 0, 1)'],
-    red: ['rgba(239, 68, 68, 1)', 'rgba(248, 113, 113, 1)'],
-    pink: ['rgba(236, 72, 153, 1)', 'rgba(244, 114, 182, 1)'],
-    purple: ['rgba(168, 85, 247, 1)', 'rgba(192, 132, 252, 1)'],
-    gray: ['rgba(107, 114, 128, 1)', 'rgba(156, 163, 175, 1)'],
+    blue: Object.freeze(['rgba(53, 132, 228, 1)', 'rgba(129, 208, 255, 1)']),
+    cyan: Object.freeze(['rgba(6, 182, 212, 1)', 'rgba(34, 211, 238, 1)']),
+    green: Object.freeze(['rgba(16, 185, 129, 1)', 'rgba(52, 211, 153, 1)']),
+    yellow: Object.freeze(['rgba(245, 158, 11, 1)', 'rgba(251, 191, 36, 1)']),
+    orange: Object.freeze(['rgba(255, 191, 0, 1)', 'rgba(255, 191, 0, 1)']),
+    red: Object.freeze(['rgba(239, 68, 68, 1)', 'rgba(248, 113, 113, 1)']),
+    pink: Object.freeze(['rgba(236, 72, 153, 1)', 'rgba(244, 114, 182, 1)']),
+    purple: Object.freeze(['rgba(168, 85, 247, 1)', 'rgba(192, 132, 252, 1)']),
+    gray: Object.freeze(['rgba(107, 114, 128, 1)', 'rgba(156, 163, 175, 1)']),
 });
 
 export const ACCENT_PROFILE_SEED_VERSION = 2;
@@ -338,8 +338,9 @@ const getAccentProfileKey = profile => profile.name.toLocaleLowerCase();
  * Cleans the saved accent profiles and adds the bundled ones that a settings file from before the current seed
  * version lacks. A saved profile wins over a seed of the same name in any letter case.
  * @param {{profiles: unknown, seedVersion: unknown}} saved The saved profiles and their seed version.
- * @returns {{profiles: object[], seedVersion: number, changed: boolean}} The profiles and seed version to store, and
- * whether they differ from what was saved.
+ * @returns {{profiles: object[], seedVersion: number, changed: boolean}} The profiles and seed version to store;
+ * `changed` is true when `profiles` was not an array, an entry was dropped, a seed was added, or `seedVersion` differed
+ * from `ACCENT_PROFILE_SEED_VERSION` (trim-only normalisation keeps `changed` false).
  */
 export function normalizeAccentProfiles({ profiles, seedVersion }) {
     const sourceProfiles = Array.isArray(profiles) ? profiles : [];
@@ -367,13 +368,16 @@ export function normalizeAccentProfiles({ profiles, seedVersion }) {
 }
 
 /**
- * Checks whether an accent preset is the current accent.
  * @param {string} presetId Key of `ACCENT_PRESET_COLORS`.
  * @param {unknown} quoteColor The current quote colour, which is the accent.
- * @returns {boolean} True when the quote colour of the preset equals it, ignoring whitespace.
+ * @returns {boolean} True when the preset's quote colour matches `quoteColor`, ignoring whitespace.
  */
 export function isAccentPresetPressed(presetId, quoteColor) {
-    const [presetQuote] = ACCENT_PRESET_COLORS[presetId] ?? [];
+    if (!Object.hasOwn(ACCENT_PRESET_COLORS, presetId)) {
+        return false;
+    }
+
+    const [presetQuote] = ACCENT_PRESET_COLORS[presetId];
     return Boolean(presetQuote) && presetQuote.replace(/\s+/g, '') === String(quoteColor ?? '').replace(/\s+/g, '');
 }
 

@@ -108,6 +108,7 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
+// SillyBunny: group speaker selection and turn routing live in group-turn-routing.js.
 import { createGroupSpeakerSelection, createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
 // SillyBunny: group editor controller (explicit save)
 import {
@@ -725,13 +726,14 @@ async function addSelectedGroupGreeting() {
     if (addingSelectedGroupGreeting) {
         return;
     }
-    if (!selected_group || !getSelectedGroupSpeakerAvatar()) {
+    const speakerAvatar = getSelectedGroupSpeakerAvatar();
+    if (!selected_group || !speakerAvatar) {
         toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
         return;
     }
 
     const group = groups.find(x => x.id === selected_group);
-    if (!getGroupEnabledMembers(group).includes(getSelectedGroupSpeakerAvatar())) {
+    if (!getGroupEnabledMembers(group).includes(speakerAvatar)) {
         groupSpeakerSelection.change('');
         updateGroupSpeakerControls();
         toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
@@ -741,9 +743,9 @@ async function addSelectedGroupGreeting() {
     addingSelectedGroupGreeting = true;
     try {
         const isTargetOpen = captureGreetingTarget();
-        const message = buildGroupGreetingMessage(getSelectedGroupSpeakerAvatar());
+        const message = buildGroupGreetingMessage(speakerAvatar);
         if (message) {
-            await applyFirstMessageSelectedEvent(message, getSelectedGroupSpeakerAvatar());
+            await applyFirstMessageSelectedEvent(message, speakerAvatar);
         }
         if (!isTargetOpen()) {
             return;
@@ -2061,6 +2063,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         const enabledMembers = getGroupEnabledMembers(group);
         let activatedMembers = [];
 
+        // SillyBunny: read the speaker bar pick from groupSpeakerSelection.
         const selectedSpeakerChid = groupSpeakerSelection.getChid(group);
         const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
         // SillyBunny: only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,

@@ -62,7 +62,6 @@ describe('group speaker selection', () => {
     const characterIds = new Map([['alice.png', 0], ['bob.png', 1], ['carol.png', 2]]);
     const openGroup = { members: ['alice.png', 'bob.png', 'carol.png', 'ghost.png'], disabled_members: ['carol.png'] };
 
-    /** A selection over `openGroup`; `changes` logs every avatar that `onChange` receives. */
     function createSelection(overrides = {}) {
         const changes = [];
         const selection = createGroupSpeakerSelection({
@@ -105,9 +104,10 @@ describe('group speaker selection', () => {
         expect(selection.getAvatar()).toBe('bob.png');
     });
 
-    test('set applies the pick of an enabled member who has a character', () => {
+    test('set applies the pick of an enabled member who has a character and is idempotent', () => {
         const { selection, changes } = createSelection();
 
+        expect(selection.set('bob.png', openGroup)).toBe(true);
         expect(selection.set('bob.png', openGroup)).toBe(true);
 
         expect(selection.getAvatar()).toBe('bob.png');
@@ -158,6 +158,16 @@ describe('group speaker selection', () => {
 
         expect(selection.getAvatar()).toBe('');
         expect(changes).toEqual(['carol.png', '']);
+    });
+
+    test('getChid returns -1 without clearing when an enabled member has no loaded character', () => {
+        const { selection, changes } = createSelection();
+        selection.change('ghost.png');
+
+        expect(selection.getChid(openGroup)).toBe(-1);
+
+        expect(selection.getAvatar()).toBe('ghost.png');
+        expect(changes).toEqual(['ghost.png']);
     });
 });
 

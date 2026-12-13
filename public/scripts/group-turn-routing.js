@@ -299,7 +299,7 @@ export function createGroupSpeakerSelection({ getEnabledMembers, getCharacterId,
         getAvatar: () => selectedAvatar,
         change,
         /**
-         * Picks a member the way a click on the bar does, after checking the pick.
+         * Applies a speaker pick after verifying that the member is enabled and has a loaded character.
          * @param {unknown} avatar Avatar of an enabled member of `group`, or '' to clear the pick
          * @param {object|null|undefined} group The open group
          * @returns {boolean} True if the pick was applied

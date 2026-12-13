@@ -317,9 +317,17 @@ describe('palette and accent data', () => {
         }
     });
 
-    test('every accent preset names two colours', () => {
+    test('every accent preset names two colours and all tables are deeply frozen', () => {
         expect(Object.keys(ACCENT_PRESET_COLORS)).toEqual(['blue', 'cyan', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray']);
         expect(ACCENT_PRESET_COLORS.blue).toEqual(['rgba(53, 132, 228, 1)', 'rgba(129, 208, 255, 1)']);
+        for (const pair of Object.values(ACCENT_PRESET_COLORS)) {
+            expect(pair).toHaveLength(2);
+            expect(typeof pair[0]).toBe('string');
+            expect(typeof pair[1]).toBe('string');
+            expect(Object.isFrozen(pair)).toBe(true);
+        }
+        expect(THEME_COLOR_PROPERTIES.every(Object.isFrozen)).toBe(true);
+        expect(Object.values(PALETTE_PRESETS).every(preset => Object.isFrozen(preset) && Object.isFrozen(preset.values))).toBe(true);
     });
 });
 
@@ -329,9 +337,11 @@ describe('isAccentPresetPressed', () => {
         expect(isAccentPresetPressed('blue', ' rgba( 53,132,228,1 ) ')).toBe(true);
     });
 
-    test('does not match another colour, an unknown preset or a missing colour', () => {
+    test('does not match another colour, an unknown preset, prototype keys, or a missing colour', () => {
         expect(isAccentPresetPressed('blue', 'rgba(6, 182, 212, 1)')).toBe(false);
         expect(isAccentPresetPressed('teal', 'rgba(53, 132, 228, 1)')).toBe(false);
+        expect(isAccentPresetPressed('toString', 'rgba(53, 132, 228, 1)')).toBe(false);
+        expect(isAccentPresetPressed('__proto__', 'rgba(53, 132, 228, 1)')).toBe(false);
         expect(isAccentPresetPressed('blue', undefined)).toBe(false);
     });
 });
@@ -391,6 +401,13 @@ describe('normalizeAccentProfiles', () => {
         const result = normalizeAccentProfiles({ profiles: [], seedVersion: '1' });
 
         expect(result.profiles).toEqual(getSeedAccentProfiles());
+    });
+
+    test('does not re-seed when seedVersion is above the current seed version, and normalises the stored version', () => {
+        const kept = [profile('Mine')];
+        const result = normalizeAccentProfiles({ profiles: kept, seedVersion: ACCENT_PROFILE_SEED_VERSION + 1 });
+
+        expect(result).toEqual({ profiles: kept, seedVersion: ACCENT_PROFILE_SEED_VERSION, changed: true });
     });
 
     test('getSeedAccentProfiles returns fresh copies', () => {

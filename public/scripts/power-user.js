@@ -87,8 +87,27 @@ import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
 import { generateCustomCssWithAI, resolveCustomCssAIRequestProfile } from './sillybunny-custom-css-ai.js'; // SillyBunny: Custom CSS AI wand resolves the active connection profile at request time.
-// SillyBunny: fork-only palette data, contrast maths and accent profile cleanup stay out of this upstream-origin file.
-import { ACCENT_PRESET_COLORS, ACCENT_PROFILE_SEED_VERSION, PALETTE_PRESETS, THEME_COLOR_PROPERTIES, THEME_RESET_DEFAULTS, appendCustomCss, buildImportedTheme, computeAccentInks, computeSurfaceTone, getGeneratedCustomCss, getRenamedBundledThemeName, getSeedAccentProfiles, isAccentPresetPressed, isCssStoredInThemes, isThemeCssDirty, mergeThemeUpdate, normalizeAccentProfiles, shouldConfirmCssReplace } from './sillybunny-theme-css.js';
+// SillyBunny: palette tables, contrast calculations and accent profile normalisation live in sillybunny-theme-css.js.
+import {
+    ACCENT_PRESET_COLORS,
+    ACCENT_PROFILE_SEED_VERSION,
+    PALETTE_PRESETS,
+    THEME_COLOR_PROPERTIES,
+    THEME_RESET_DEFAULTS,
+    appendCustomCss,
+    buildImportedTheme,
+    computeAccentInks,
+    computeSurfaceTone,
+    getGeneratedCustomCss,
+    getRenamedBundledThemeName,
+    getSeedAccentProfiles,
+    isAccentPresetPressed,
+    isCssStoredInThemes,
+    isThemeCssDirty,
+    mergeThemeUpdate,
+    normalizeAccentProfiles,
+    shouldConfirmCssReplace,
+} from './sillybunny-theme-css.js';
 import { populateConnectionProfileSelect } from './extensions/in-chat-agents/profile-utils.js';
 // SillyBunny: subscribe to ViewportCoordinator via moving-ui-viewport instead of a raw window resize listener.
 import { resolveMovingUIViewportState, scaleMovingUIViewportState, subscribeMovingUIViewport } from './moving-ui-viewport.js';
@@ -1423,6 +1442,7 @@ function applyThemeColor(type) {
     applyAccentContrastPalette();
 }
 
+// SillyBunny: sync upstream and custom accent pickers using THEME_COLOR_PROPERTIES.
 function syncThemeColorPickersFromState() {
     for (const { key, selector } of THEME_COLOR_PROPERTIES) {
         $(selector).attr('color', power_user[key]);
@@ -1452,8 +1472,9 @@ function applyAccentColors(quoteColor, underlineColor) {
     saveSettingsDebounced();
 }
 
+// SillyBunny: apply a named palette preset from PALETTE_PRESETS.
 function applySillyBunnyPalettePreset(presetId) {
-    const preset = PALETTE_PRESETS[presetId];
+    const preset = Object.hasOwn(PALETTE_PRESETS, presetId) ? PALETTE_PRESETS[presetId] : null;
 
     if (!preset) {
         return;
@@ -2025,7 +2046,6 @@ export function applyPowerUserSettings() {
     applyAvatarStyle();
     applyBlurStrength();
     applyThemeEffects();
-    applyLandingContrastPalette();
     applyShadowWidth();
     applyCustomCSS();
     applyGoogleFont();
@@ -2165,11 +2185,11 @@ export async function loadPowerUserSettings(settings, data) {
         saveSettingsDebounced();
     }
 
+    // SillyBunny: drop invalid accent profiles and seed bundled ones for older seed versions.
     if (!hasAccentProfileSeedVersion) {
         power_user.sb_accent_profiles_seed_version = 0;
     }
 
-    // SillyBunny: drop broken accent profiles and add the bundled ones.
     const accentProfiles = normalizeAccentProfiles({
         profiles: power_user.sb_accent_profiles,
         seedVersion: power_user.sb_accent_profiles_seed_version,
