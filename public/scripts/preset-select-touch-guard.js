@@ -81,27 +81,6 @@ export function resolvePresetSelectTouchGuardMove({
 }
 
 /**
- * Marks active preset select touch guard state as dragging.
- * @param {object} options Options.
- * @param {object|null} [options.touchGuardState=null] Existing touch guard state.
- * @param {number|null} [options.pointerId=null] Pointer identifier.
- * @returns {object|null} Updated touch guard state.
- */
-export function markPresetSelectTouchGuardDragging({
-    touchGuardState = null,
-    pointerId = null,
-} = {}) {
-    if (!touchGuardState || !isSamePointer(touchGuardState, pointerId)) {
-        return touchGuardState;
-    }
-
-    return {
-        ...touchGuardState,
-        dragging: true,
-    };
-}
-
-/**
  * Clears preset select touch guard state and reports whether the following click should be swallowed.
  * @param {object} options Options.
  * @param {object|null} [options.touchGuardState=null] Existing touch guard state.

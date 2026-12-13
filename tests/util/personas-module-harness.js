@@ -358,6 +358,7 @@ export async function importPersonasModule(options = {}) {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
         saveMetadataDebounced: mocks.saveMetadataDebounced,
+        ...(options.extensions ?? {}),
     }));
     await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage }));
     await jest.unstable_mockModule(pub('scripts/browser-fixes.js'), () => ({ isFirefox: () => false }));

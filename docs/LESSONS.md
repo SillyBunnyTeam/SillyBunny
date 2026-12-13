@@ -51,7 +51,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | Any code that puts model, card, provider or imported text into the page: `public/scripts/**` | [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) |
 | `src/file-stamp.js`, `src/chat-file-lock.js`, `src/chat-backup-store.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/conversation-store.js`, `src/endpoints/chats.js` | [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) |
 | `src/middleware/sessionAuth.js`, `src/users.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/secrets.js` | [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) |
-| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
+| `src/endpoints/groups.js`, `public/scripts/sillybunny-retired-keys.js`, `public/scripts/sillybunny-folders.js`, `public/scripts/power-user.js`, `public/scripts/personas.js`, `public/scripts/sillybunny-conversation/personas.js`, `public/scripts/world-info.js`, `public/scripts/world-info-character-book.js` | [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) |
 | `default/**`, `src/endpoints/content-manager.js`, `src/sillybunny-managed-content.js`, `scripts/build-managed-manifest.js` | [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) |
 | `src/endpoints/backends/**`, `public/scripts/textgen-settings.js`, `public/scripts/sillybunny-request-errors.js`, `src/util.js`, `src/outbound-keep-alive.js`, `src/request-proxy.js`, `src/private-request-filter.js` | [Provider connections and requests](lessons/provider-connections.md) |
 | `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-settings-content.js`, `public/scripts/sillybunny-settings-search.js` | [Settings pages and sidebar search](lessons/settings-pages-and-search.md)<br>[Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
@@ -68,11 +68,11 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `src/prompt-caching.js`, `public/scripts/openai.js`, `public/scripts/tokenizers.js`, `src/endpoints/tokenizers.js`, `public/scripts/macros/**`, `public/scripts/slash-commands/**`, `tests/fixtures/golden-prompts/` | [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) |
 | `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`Generate()`, `generateRaw()`), `public/scripts/group-chats.js`, `public/scripts/generation-response-length-overrides.js` | [Generation events, response length and streaming](lessons/generation-and-streaming.md) |
 | `public/scripts/sillybunny-conversation/conversation-data.js`, `auto-engine.js`, `reply-finalizer.js` in the same folder | [Conversation data in the browser and background work](lessons/conversation-data-and-background-work.md) |
-| `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
+| `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js`, `src/endpoints/data-maid.js`, `public/scripts/sillybunny-conversation/legacy-import.js`, `public/scripts/sillybunny-conversation/constants.js`, `public/scripts/sillybunny-conversation/context.js`, `public/scripts/sillybunny-conversation/conversation-data-browser.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
 | `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
 | `public/scripts/sillybunny-conversation/conversation-list-view.js`, `message-menu.js`, `timeline-render.js`, `composer-draft.js` in the same folder | [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) |
 | `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-editor/side-panel.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
-| `public/sw.js`, `public/index.html` (`?v=` keys), `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
+| `public/sw.js`, `public/index.html` (`?v=` keys), `public/css/**` (a changed sheet), `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
 | A new start-up import, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
 | `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
@@ -104,9 +104,9 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (4): text, CSS and URLs from untrusted sources
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (10): stat stamps, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (6): chat saves, backup rings, temporary chats, server-written replies
-- [Conversation storage on the server](lessons/conversation-server-storage.md) (8): conversation files, ids, migration and settings
+- [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
-- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (7): migration markers, retired keys, boot-time state, saved arrays, lorebook card records
+- [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (8): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (8): seeding, managed versions, theme revisions, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (10): status checks, provider errors, reasoning effort, keep-alive, proxy idle timeout, context maximum
@@ -114,11 +114,11 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (15): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
-- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
-- [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
+- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, composed sheets, static cache, boot scans
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (11): start-up imports, lazy modules, held pages
+- [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, the settings sheet, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (16): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (17): specificity, `[hidden]`, upstream rules, imported sheets, part order, quote marks, dead rules
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (17): route harnesses, git, servers, Windows, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests

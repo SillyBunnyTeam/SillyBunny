@@ -2,12 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from '@jest/globals';
+import { COMPOSED_SHEETS, partsDirectoryOf } from '../../scripts/compose-stylesheets.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 // Vendored and third-party code keeps its own values.
 const SKIPPED_DIRECTORIES = new Set(['lib', 'third-party', 'quick-image-gen', 'node_modules']);
 // Upstream's welcome stylesheet stays on disk for syncs and nothing loads it (tests/unit/sillybunny-home-stylesheet-guard.test.js), so its rules reach no text.
 const UNLOADED_FILES = new Set([path.join(PUBLIC, 'css', 'welcome.css')]);
+// A composed sheet is the join of its parts, so the parts are read once, in the sheet that loads.
+const PART_FOLDERS = new Set(COMPOSED_SHEETS.map(sheet => path.join(PUBLIC, partsDirectoryOf(sheet))));
 
 // libadwaita 1.10's `.body` is `line-height: 140%`; DESIGN.md gives Body the same value, through one token.
 const BODY_LINE_HEIGHT = '1.4';
@@ -22,7 +25,8 @@ function sourceFiles(directory) {
     const files = [];
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         if (entry.isDirectory()) {
-            if (!SKIPPED_DIRECTORIES.has(entry.name)) files.push(...sourceFiles(path.join(directory, entry.name)));
+            const folder = path.join(directory, entry.name);
+            if (!SKIPPED_DIRECTORIES.has(entry.name) && !PART_FOLDERS.has(folder)) files.push(...sourceFiles(folder));
         } else if (/\.(css|html)$/.test(entry.name) && !UNLOADED_FILES.has(path.join(directory, entry.name))) {
             files.push(path.join(directory, entry.name));
         }

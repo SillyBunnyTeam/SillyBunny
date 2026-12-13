@@ -1,0 +1,104 @@
+@keyframes sb-entity-select-pulse {
+    0% {
+        box-shadow:
+            inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 36%, transparent),
+            0 0 0 0 color-mix(in srgb, var(--color-primary, var(--sb-accent)) 48%, transparent);
+        transform: scale(1);
+    }
+
+    42% {
+        box-shadow:
+            inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 54%, transparent),
+            0 0 0 9px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 18%, transparent);
+        transform: scale(1.018);
+    }
+
+    100% {
+        box-shadow:
+            inset 0 0 0 1px color-mix(in srgb, var(--color-primary, var(--sb-accent)) 0%, transparent),
+            0 0 0 14px transparent;
+        transform: scale(1);
+    }
+}
+
+:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+/* Text entries match :focus-visible on every focus, including mouse clicks; they take the entry ring,
+   which pairs with their accent border, instead of the 2px inset ring that buttons and controls use. */
+:is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus-visible {
+    box-shadow: var(--sb-entry-focus-ring);
+}
+
+/* libadwaita shell entries: transparent border at rest, accent focus ring.
+   Scoped to shell roots (character drawer, left-nav settings) and settings subdrawers. */
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(.text_pole, textarea.text_pole, select.text_pole, input.text_pole) {
+    border-color: transparent;
+    background-color: var(--sb-composer-input-bg);
+}
+
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(.text_pole:focus, textarea.text_pole:focus, select.text_pole:focus, input.text_pole:focus) {
+    border-color: var(--sb-composer-focus-border);
+    background-color: var(--sb-composer-input-bg);
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)) {
+    border-color: transparent;
+    background-color: var(--sb-composer-input-bg);
+}
+
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) select:where(:not([multiple]):not([size]):not(.select2-hidden-accessible)):focus {
+    border-color: var(--sb-composer-focus-border);
+    background-color: var(--sb-composer-input-bg);
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus:not([disabled]):not([readonly]) {
+    border-color: var(--sb-composer-focus-border);
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+:is(.sb-shell-root, .sb-character-drawer-root, .sb-settings-subdrawer) :is(textarea, input:not([type]), input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), select):focus-visible {
+    box-shadow: var(--sb-composer-focus-ring);
+}
+
+/* libadwaita shell section headers and controls: remove boxed treatment, use typography. */
+:is(.sb-shell-root, .sb-character-drawer-root) #bg-header-fixed {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+}
+
+/* libadwaita character/group hover: unified token instead of upstream's high-contrast fill. */
+@media (hover: hover) {
+    :is(.sb-shell-root, .sb-character-drawer-root) :is(.character_select:hover, .group_select:hover, .bogus_folder_select:hover) {
+        background-color: var(--sb-flat-hover-bg);
+        border-color: transparent;
+    }
+}
+
+:focus:not(:focus-visible) {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+

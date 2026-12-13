@@ -680,7 +680,6 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-home/greeting-art-boot.js': {},
         'scripts/sillybunny-color-picker.js': { initializeColorPickers: jest.fn() },
         'scripts/sillybunny-action-menu.js': {
-            MOBILE_QUERY: '(max-width: 767px)',
             openActionMenu: jest.fn(),
             openPopover: jest.fn(),
             closeActionMenu: jest.fn(),
@@ -805,6 +804,12 @@ export async function importTabsModule(options = {}) {
         'scripts/dynamic-styles.js': {
             loadStylesheetAsync: assets.loadStylesheetAsync,
             initDynamicStyles: jest.fn(),
+        },
+        'scripts/personas.js': {
+            getPersonaAppendixList: jest.fn(() => []),
+            getPersonaActiveAppendixIds: jest.fn(() => []),
+            setPersonaAppendicesActive: jest.fn(async () => {}),
+            usePersona: jest.fn(async () => {}),
         },
     };
 

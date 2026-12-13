@@ -82,9 +82,10 @@ function getMediaQueryPxValues(cssSource) {
 const FORK_SHEET_IMPORTANT_BUDGETS = Object.freeze({
     'sillybunny-mobile-shell.css': 333,
     'sillybunny-paper-theme.css': 50,
-    'sillybunny-tabs.css': 301,
+    'sillybunny-tabs.css': 251,
+    'sillybunny-settings.css': 57,
     'sillybunny-chat-styles.css': 225,
-    'sillybunny-theme.css': 208,
+    'sillybunny-theme.css': 201,
 });
 
 const FORK_DISTINCT_BREAKPOINT_BUDGET = 18;

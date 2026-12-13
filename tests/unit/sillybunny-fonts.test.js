@@ -2,6 +2,7 @@
 import zlib from 'node:zlib';
 import { describe, expect, jest, test } from '@jest/globals';
 import { buildFontTables, buildSfnt, buildWoff, buildWoff2, fvarTable, withSignature } from '../helpers/font-fixtures.js';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
@@ -120,7 +121,7 @@ describe('resolving the saved choice', () => {
 
     test('each preset names a stylesheet folder under webfonts', () => {
         expect(fonts.FONT_PRESETS.map(preset => preset.directory)).toEqual(['Inter', 'JetBrainsMono', 'Roboto', 'PublicSans', 'SourceSerif4']);
-        expect(fonts.buildPresetHref(fonts.FONT_PRESETS[1])).toBe(`webfonts/JetBrainsMono/stylesheet.css?v=${fonts.PRESET_STYLESHEET_KEY}`);
+        expect(fonts.buildPresetHref(fonts.FONT_PRESETS[1])).toBe(stylesheetHref('webfonts/JetBrainsMono/stylesheet.css'));
     });
 
     test('the legacy href is the Google stylesheet of the name', () => {

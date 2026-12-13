@@ -73,6 +73,10 @@ const EXCLUDED_PUBLIC_DIRECTORIES = Object.freeze([
     'QuickReplies',
     'assets',
     'error',
+    // The parts of the composed sheets. The page links the composed sheet, which holds their text.
+    'css/sillybunny-theme',
+    'css/sillybunny-tabs',
+    'css/sillybunny-settings',
 ]);
 
 const TEXT_HASH_EXTENSIONS = new Set([

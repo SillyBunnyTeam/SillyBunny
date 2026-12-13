@@ -20,7 +20,7 @@ function fixture(html = '', css = '') {
     fs.mkdirSync(path.join(root, 'public/css'), { recursive: true });
     fs.writeFileSync(path.join(root, 'public/index.html'), html);
     fs.writeFileSync(path.join(root, 'public/login.html'), '');
-    for (const name of ['sillybunny-theme', 'sillybunny-tabs', 'sillybunny-mobile-shell']) fs.writeFileSync(path.join(root, `public/css/${name}.css`), css);
+    for (const name of ['sillybunny-theme', 'sillybunny-tabs', 'sillybunny-settings', 'sillybunny-mobile-shell']) fs.writeFileSync(path.join(root, `public/css/${name}.css`), css);
     return root;
 }
 

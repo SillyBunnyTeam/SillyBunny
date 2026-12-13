@@ -9,7 +9,6 @@ import {
     MAX_PERSONAS_IN_FILE,
     applyFolderOps,
     emptyFolderRecord,
-    folderIdOf,
     getPersonaFolders,
     isConversationIdLike,
     normalizeFolderFile,
@@ -113,8 +112,6 @@ describe('normalizeFolderRecord', () => {
         const stored = { folders: [folder(FOLDER_A)], members: { [CONV_1]: FOLDER_A, [CONV_2]: FOLDER_B, 'conv_bad': FOLDER_A, [CONV_3]: 5, '../x': FOLDER_A } };
         const read = normalizeFolderRecord(stored);
         expect(read.members).toEqual({ [CONV_1]: FOLDER_A });
-        expect(folderIdOf(read, CONV_2)).toBe('');
-        expect(folderIdOf(read, CONV_1)).toBe(FOLDER_A);
     });
 
     test('keeps no prototype key as a member and does not pollute Object.prototype', () => {
@@ -122,8 +119,6 @@ describe('normalizeFolderRecord', () => {
         const read = normalizeFolderRecord(hostile);
         expect(read.members).toEqual({});
         expect({}.polluted).toBeUndefined();
-        expect(folderIdOf(read, '__proto__')).toBe('');
-        expect(folderIdOf(read, 'constructor')).toBe('');
     });
 
     test('reads favoritesExpanded as true unless it is exactly false', () => {

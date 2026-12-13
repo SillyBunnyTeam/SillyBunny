@@ -192,11 +192,6 @@ export function withPersonaFolders(file, personaId, record) {
     return { version: FOLDER_FILE_VERSION, personas };
 }
 
-/** @returns {string} The id of the folder of a conversation, or an empty string. */
-export function folderIdOf(record, conversationId) {
-    return Object.hasOwn(record.members, conversationId) ? record.members[conversationId] : '';
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Parsing a request
 

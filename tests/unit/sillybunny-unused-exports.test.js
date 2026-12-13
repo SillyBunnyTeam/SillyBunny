@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-// Exclude this file from callers because EXCEPTIONS names every allowed export.
+// Exclude this file from callers so that the names in its parser fixture do not count as callers.
 const thisFile = path.relative(repoRoot, fileURLToPath(import.meta.url)).split(path.sep).join('/');
 
 const CALLER_ROOTS = ['public', 'src', 'scripts', 'tests', 'plugins', 'default'];
@@ -45,13 +45,6 @@ const NOT_MODULE_FOLDERS = [...VENDORED_FOLDERS, 'public/scripts/extensions/quic
 const MODULE_ROOTS = ['public/scripts/', 'src/'];
 const MODULE_NAME = /(?:^|\/)sillybunny-[^/]*/;
 const IN_CHAT_AGENTS_FOLDER = 'public/scripts/extensions/in-chat-agents/';
-
-/** @type {Array<{ file: string, name: string, reason: string }>} */
-const EXCEPTIONS = [
-    { file: `${IN_CHAT_AGENTS_FOLDER}pathfinder/tree-store.js`, name: 'getTrackerUids', reason: 'Reader of the tracker UID map that sync fills; deleting the readers makes the map write-only, which needs its own change.' },
-    { file: `${IN_CHAT_AGENTS_FOLDER}pathfinder/tree-store.js`, name: 'isTrackerUid', reason: 'Reader of the tracker UID map that sync fills; deleting the readers makes the map write-only, which needs its own change.' },
-    { file: `${IN_CHAT_AGENTS_FOLDER}pathfinder/tree-store.js`, name: 'setTrackerUid', reason: 'Writer of the tracker UID map that sync fills; deleting it with its readers needs its own change.' },
-];
 
 const EXPORT_DECLARATION = /^export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)/gm;
 const EXPORT_LIST = /^export\s*\{([^}]+)\}/gm;
@@ -152,30 +145,18 @@ function hasOtherFile(filesByIdentifier, name, file) {
 }
 
 const { filesByIdentifier, exportsByModule } = scanRepository();
-const isException = (file, name) => EXCEPTIONS.some(entry => entry.file === file && entry.name === name);
 
 describe('exports of SillyBunny modules', () => {
     test('every exported name has a caller in another file', () => {
         const unused = [];
         for (const [file, names] of exportsByModule) {
             for (const name of names) {
-                if (!hasOtherFile(filesByIdentifier, name, file) && !isException(file, name)) {
+                if (!hasOtherFile(filesByIdentifier, name, file)) {
                     unused.push(`${file} exports \`${name}\`, and no other file mentions it. Remove \`export\`, or delete the code when nothing in the file uses it.`);
                 }
             }
         }
         expect(unused).toEqual([]);
-    });
-
-    test('every exception is still needed', () => {
-        const stale = EXCEPTIONS
-            .filter(({ file, name }) => !exportsByModule.get(file)?.has(name) || hasOtherFile(filesByIdentifier, name, file))
-            .map(({ file, name }) => `${file} \`${name}\` is no longer an unused export. Remove its entry from EXCEPTIONS.`);
-        expect(stale).toEqual([]);
-    });
-
-    test('every exception names a reason', () => {
-        expect(EXCEPTIONS.filter(({ reason }) => !reason?.trim())).toEqual([]);
     });
 
     test('the parser reads an export list with comments, a rename and a trailing comma', () => {

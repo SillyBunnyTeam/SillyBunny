@@ -222,7 +222,6 @@ async function createHost({
                 getEnabledToolAgents: () => [pathfinderAgent],
                 getGlobalSettings: () => ({ enabled: true, pathfinderEnabled: true }),
                 getPromptTransformMode: () => 'off',
-                isAgentRuntimeAllowed: () => true,
                 isCompanionAgent: () => false,
                 isTrackerFixAgent: () => false,
                 isPathfinderSubmoduleEnabled: () => true,

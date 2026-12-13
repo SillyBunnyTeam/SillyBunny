@@ -1,0 +1,102 @@
+/* libadwaita-style scale: the input is the target floor tall and draws a 4px trough in its middle. */
+input[type='range'],
+input[type='range'].neo-range-slider {
+    --sb-range-trough: linear-gradient(color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent) 0 0) center / 100% 4px no-repeat;
+    height: var(--sb-density-floor);
+    background: var(--sb-range-trough);
+    border-radius: var(--sb-radius-pill);
+    box-shadow: none;
+    filter: none;
+    transition: none;
+}
+
+/* style.css pins the .neo-range-slider track with important declarations, so these must match that weight. */
+input[type='range'].neo-range-slider {
+    height: var(--sb-density-floor) !important;
+    margin: 0 !important;
+    background: var(--sb-range-trough) !important;
+    border-radius: var(--sb-radius-pill) !important;
+    box-shadow: none !important;
+}
+
+.doubleRangeInputContainer > input[type='range'] {
+    height: 4px;
+}
+
+input[type='range']:hover {
+    filter: none;
+}
+
+input[type='range']::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: var(--color-primary, var(--sb-accent));
+    box-shadow: var(--sb-shadow-control);
+    transition: transform var(--sb-transition-fast);
+}
+
+input[type='range']::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: var(--color-primary, var(--sb-accent));
+    box-shadow: var(--sb-shadow-control);
+    transition: transform var(--sb-transition-fast);
+}
+
+/* Firefox paints the filled part of the trough; WebKit/Blink have no CSS-only equivalent without a value variable. */
+input[type='range']::-moz-range-progress {
+    height: 4px;
+    border-radius: var(--sb-radius-pill);
+    background: var(--color-primary, var(--sb-accent));
+}
+
+@media (hover: hover) {
+    input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.1);
+    }
+
+    input[type='range']:not(:disabled):hover::-moz-range-thumb {
+        transform: scale(1.1);
+    }
+}
+
+input[type='range']:focus-visible,
+input[type='range'].neo-range-slider:focus-visible {
+    outline: 2px solid var(--sb-focus-ring);
+    outline-offset: 0;
+    box-shadow: none;
+}
+
+.doubleRangeInputContainer > input[type='range']:focus-visible {
+    outline-offset: 4px;
+}
+
+input[type='range']:disabled,
+input[type='range'].neo-range-slider:disabled {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+/* Vendor thumb pseudo-elements are split: one unknown selector would drop the whole rule. */
+@media (prefers-reduced-motion: reduce) {
+    input[type='range']::-webkit-slider-thumb {
+        transition: none;
+    }
+
+    input[type='range']::-moz-range-thumb {
+        transition: none;
+    }
+}
+
+body.reduced-motion input[type='range']::-webkit-slider-thumb {
+    transition: none;
+}
+
+body.reduced-motion input[type='range']::-moz-range-thumb {
+    transition: none;
+}
+

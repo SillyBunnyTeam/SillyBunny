@@ -216,7 +216,6 @@ async function setupListRuntime({
                 world_names: [],
             },
             'scripts/sillybunny-action-menu.js': {
-                MOBILE_QUERY: '(max-width: 767px)',
                 getRevealScrollTop: jest.fn(() => 0),
                 positionPopover: jest.fn(),
                 openActionMenu: jest.fn(),
