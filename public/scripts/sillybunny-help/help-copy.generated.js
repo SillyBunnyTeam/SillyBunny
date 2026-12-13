@@ -43,7 +43,7 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
     'edit-the-prompt': { text: 'Turn prompts on or off, reorder them, and edit model instructions', written: true },
     'set-formatting-templates': { text: 'Select the Instruct Template, Context Template, and System Prompt for a Text Completions model', written: true },
     'adjust-formatting': { text: 'Change token counting, stopping strings, text cleanup, and reasoning traces', written: true },
-    'use-prompt-caching': { text: 'Turn on prompt caching to lower the cost of long chats with Claude and other models', written: true },
+    'use-prompt-caching': { text: 'Cache your chat\'s context to make long chats cheaper and faster with Claude and other models', written: true },
     'add-world-info': { text: 'Create lorebooks that add selective context entries when a keyword comes up', written: true },
     'how-world-info-works': { text: 'Learn what a lorebook is, when its entries reach your model, and where a lorebook applies', written: true },
     'link-a-lorebook': { text: 'Attach a lorebook to a character, so that its entries apply in every chat with it', written: true },

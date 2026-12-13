@@ -62,7 +62,7 @@ const TOPICS_BY_SECTION = [
         ['edit-the-prompt', 'Edit the Prompt', 'task', 'prompt-editor'],
         ['set-formatting-templates', 'Set Instruct and Context Templates', 'task', 'presets'],
         ['adjust-formatting', 'Adjust Formatting', 'task', 'formatting'],
-        ['use-prompt-caching', 'Use Prompt Caching', 'task', 'presets'],
+        ['use-prompt-caching', 'Use Context Caching', 'task', 'presets'],
     ]],
     ['world-info', 'World Info', [
         ['add-world-info', 'Add a World Info Entry', 'task', 'world-info'],

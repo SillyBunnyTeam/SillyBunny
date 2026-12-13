@@ -113,7 +113,7 @@ const TOPIC_TITLES = () => ({
     'edit-the-prompt': t`Edit the Prompt`,
     'set-formatting-templates': t`Set Instruct and Context Templates`,
     'adjust-formatting': t`Adjust Formatting`,
-    'use-prompt-caching': t`Use Prompt Caching`,
+    'use-prompt-caching': t`Use Context Caching`,
 
     'add-world-info': t`Add a World Info Entry`,
     'how-world-info-works': t`How World Info Works`,

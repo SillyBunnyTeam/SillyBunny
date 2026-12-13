@@ -1,8 +1,8 @@
-<p>A model can start to repeat itself in a long chat. To explain: it imitates what it sees in the chat history, so each repeat makes the next one more likely. This is why repetition tends to get worse over time, and why we suggest cleaning the history before you change a setting.</p>
+<p>A model can start to repeat itself in a long chat. To understand this, it's helpful to know how a model works. Large language models use what it sees in its context (chat history) as a continuation for its next reply, so repetitive content can make the next reply more repetitive in turn as it learns from this behaviour. This can quickly cascade depending on the model - repetition tends to get worse over time, and it's why we suggest cleaning the history before you change a setting.</p>
 <h4>Possible Causes</h4>
 <ul>
 <li>Your chat history already holds repeated lines, and your model copies them.</li>
-<li>You set the penalties for repeated words too low.</li>
+<li>You don't have any repetition penalties set. Note that not every model supports these.</li>
 <li>You set the temperature too low, so your model always picks the safest words.</li>
 </ul>
 <h4>Troubleshooting Steps</h4>
@@ -10,7 +10,7 @@
 <li>Edit the last few messages and remove the repeated lines. This is typically the most effective step, so please try it first.</li>
 <li>Swipe or regenerate the last reply.</li>
 <li>Open <strong>Backend ▸ Sampling</strong>.</li>
-<li>Under <strong>Penalties &amp; Repetition</strong>, raise <strong>Frequency Penalty</strong> or <strong>Repetition Penalty</strong> by a small amount. Be mindful that a large jump can make replies strange.</li>
+<li>Under <strong>Penalties &amp; Repetition</strong>, raise <strong>Frequency Penalty</strong> or <strong>Repetition Penalty</strong> by a small amount. Be mindful that a large jump can make replies strange, and that not all backends support this.</li>
 <li>Under <strong>Sampling</strong>, raise <strong>Temperature</strong> by a small amount.</li>
 </ol>
 <p>If you'd like SillyBunny to retry a bad reply automatically, open <strong>Customize ▸ Messages</strong>, then turn on <strong>Auto-swipe</strong>.</p>
