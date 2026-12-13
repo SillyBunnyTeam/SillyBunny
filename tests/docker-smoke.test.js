@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 import { parse as parseYaml } from 'yaml';
 
 import {
@@ -18,6 +18,7 @@ import {
     findFreePort,
     findMissingDockerfilePackages,
     isEntryPoint,
+    main,
     nativeTmpDir,
     parseCliArgs,
     parseDockerfileApkPackages,
@@ -1117,10 +1118,46 @@ describe('Dockerfile command inventory alignment', () => {
         expect(missing.map(item => item.command)).not.toContain('tini');
     });
 
+    test('parseDockerfileApkPackages handles flags before add and ignores Dockerfile and shell comments', () => {
+        const sample = [
+            'FROM oven/bun:1.4.4-alpine',
+            'RUN echo "keep # quoted" && apk -U --no-cache add \\',
+            '    # comment inside continuation',
+            '    git \\',
+            '    tini # nodejs',
+            'RUN echo ok # && apk add npm',
+        ].join('\n');
+
+        const packages = parseDockerfileApkPackages(sample);
+        expect(packages.has('git')).toBe(true);
+        expect(packages.has('tini')).toBe(true);
+        expect(packages.has('nodejs')).toBe(false);
+        expect(packages.has('npm')).toBe(false);
+    });
+
     test('assertDockerfileInstallsRequiredPackages names each missing package and passes the repository Dockerfile', () => {
         const stripped = 'FROM oven/bun:1.4.4-alpine\nRUN apk add --no-cache tini git\n';
         expect(() => assertDockerfileInstallsRequiredPackages(stripped)).toThrow(/"nodejs" for node.*"su-exec" for su-exec/);
         expect(() => assertDockerfileInstallsRequiredPackages(fs.readFileSync(dockerfilePath, 'utf8'))).not.toThrow();
+    });
+
+    test('main fails before invoking Docker when the Dockerfile omits a required apk package', async () => {
+        const stripped = 'FROM oven/bun:1.4.4-alpine\nRUN apk add --no-cache tini git\n';
+        const runSmoke = jest.fn();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const previousExitCode = process.exitCode;
+        try {
+            await main(['sillybunny:test'], {
+                readDockerfile: () => stripped,
+                runSmoke,
+            });
+            expect(runSmoke).not.toHaveBeenCalled();
+            expect(process.exitCode).toBe(EXIT.failed);
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/"nodejs" for node/));
+        } finally {
+            process.exitCode = previousExitCode;
+            errorSpy.mockRestore();
+        }
     });
 
     test('Dockerfile installs every command listed in REQUIRED_IMAGE_COMMANDS', () => {
