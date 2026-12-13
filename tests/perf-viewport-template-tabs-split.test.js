@@ -521,7 +521,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
             const loadUniversalSearchController = failingLoader();
             const compiled = compileShell(['prepareShellSearch'], {
                 loadUniversalSearchController,
-                sbState: { shells: {} },
+                sbShells: {},
                 Promise,
                 Object,
                 Array,

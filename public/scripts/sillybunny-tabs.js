@@ -195,16 +195,16 @@ const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tab
         getMessageStyleSelect,
         getCurrentMessageStyle,
         getPreferencesSnapshot: () => ({
-            surfaceTransparency: sbState.surfaceTransparency,
-            bottomBarScale: sbState.bottomBarScale,
-            desktopButtonScale: sbState.desktopButtonScale,
-            mobileButtonScale: sbState.mobileButtonScale,
-            topbarLabelDesktopParts: sbState.topbarLabel.desktopParts,
-            topbarLabelCustomText: sbState.topbarLabel.customText,
-            compactMode: sbState.compactMode,
-            pullToReload: sbState.pullToReload,
+            surfaceTransparency: sbPreferencesState.surfaceTransparency,
+            bottomBarScale: sbPreferencesState.bottomBarScale,
+            desktopButtonScale: sbPreferencesState.desktopButtonScale,
+            mobileButtonScale: sbPreferencesState.mobileButtonScale,
+            topbarLabelDesktopParts: sbTopbarState.label.desktopParts,
+            topbarLabelCustomText: sbTopbarState.label.customText,
+            compactMode: sbPreferencesState.compactMode,
+            pullToReload: sbPreferencesState.pullToReload,
             bottomChatBarVisible: getBottomChatBarState().visible,
-            topbarIconsOnlyDesktop: sbState.topbarIconsOnly.desktop,
+            topbarIconsOnlyDesktop: sbTopbarState.iconsOnly.desktop,
         }),
         constants: {
             surfaceTransparency: SB_SURFACE_TRANSPARENCY,
@@ -250,7 +250,7 @@ const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/cha
         getPanelStylesheets: key => SB_PANEL_STYLESHEETS[key] ?? [],
         getCloseGen: () => sbSettingsState.closeGen,
         isMobileViewport,
-        setLastTab: tabId => { sbState.characterDrawer.lastTab = tabId; },
+        setLastTab: tabId => { sbCharacterDrawerState.lastTab = tabId; },
         setCharacterPanelMenuType,
         ensureCharacterPersonaPanel,
         ensureCharacterWorldInfoPanel,
@@ -311,7 +311,7 @@ function loadChatActionsSearchController() {
 
 const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/universal-search-panel.js', import.meta.url), module => {
     universalSearchController = module.createUniversalSearchController({
-        getShells: () => sbState.shells,
+        getShells: () => sbShells,
         sbSubpageStacks,
         sbSearchRenderRequests,
         SB_SEARCH_TARGET_SELECTOR,
@@ -946,13 +946,13 @@ function flattenSettingsPanelDrawers(shellKey, tabId) {
     }
 }
 
-async function prepareShellSearch(shellKeys = Object.keys(sbState.shells)) {
+async function prepareShellSearch(shellKeys = Object.keys(sbShells)) {
     // Search also discovers controls in unopened panels of the requested shells, without starting their polling.
-    const keys = Array.isArray(shellKeys) ? shellKeys : Object.keys(sbState.shells);
+    const keys = Array.isArray(shellKeys) ? shellKeys : Object.keys(sbShells);
     await Promise.allSettled([
         loadControllerOrReport(loadUniversalSearchController, 'Universal Search'),
         ...keys.flatMap(shellKey => {
-            const shell = sbState.shells[shellKey];
+            const shell = sbShells[shellKey];
             return shell ? Array.from(shell.tabs.values(), tab => tab.ensureReady?.()) : [];
         }),
     ]);
@@ -1731,32 +1731,39 @@ function readTopbarIconsOnlySetting(storageKey) {
     );
 }
 
-const sbState = {
+const sbBootstrapState = {
     initialized: false,
     initRetryTimer: 0,
     initRetryCount: 0,
     initObserver: null,
+    bodyStateClassObserversBound: false,
+};
+
+const sbPreferencesState = {
     inlineDrawerAutoClose: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.settingsDrawerAutoClose), false),
     theme: SB_SHELL_THEME,
     surfaceTransparency: normalizeSurfaceTransparency(safeGetItem(SB_STORAGE_KEYS.surfaceTransparency)),
     compactMode: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), false),
     pullToReload: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.pullToReload), true),
     contentClamp: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), true),
-    topbarIconsOnly: {
+    bottomBarScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.bottomBarScale)),
+    desktopButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.desktopButtonScale)),
+    mobileButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.mobileButtonScale)),
+};
+
+const sbTopbarState = {
+    iconsOnly: {
         desktop: readTopbarIconsOnlySetting(SB_STORAGE_KEYS.desktopTopbarIconsOnly),
     },
-    topbarSections: {
+    sections: {
         syncFrame: 0,
     },
-    topbarFit: {
+    fit: {
         frame: 0,
         observer: null,
         sizeObserver: null,
     },
-    bottomBarScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.bottomBarScale)),
-    desktopButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.desktopButtonScale)),
-    mobileButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.mobileButtonScale)),
-    topbarLabel: {
+    label: {
         desktopParts: readTopbarLabelParts(),
         customText: normalizeTopbarCustomText(safeGetItem(SB_STORAGE_KEYS.topbarLabelCustomText)),
         contextTokens: null,
@@ -1768,45 +1775,50 @@ const sbState = {
         boundEventSource: null,
         windowBindingsAttached: false,
     },
-    shells: {},
-    universalSearch: {
-        row: null,
-        root: null,
-        input: null,
-        results: null,
-        expanded: false,
-        dismissBound: false,
-        activeIndex: -1,
-        renderTimer: 0,
-        renderedRows: null,
-    },
-    characterDrawer: {
-        stateObserver: null,
-        observedOpen: null,
-        lastTab: 'characters',
-    },
-    mobileModal: {
-        syncFrame: 0,
-    },
-    chatbar: {
-        sidebar: null,
-        visible: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.chatbarVisible), true),
-        searchQuery: '',
-        searchTimer: 0,
-        searchApplyToken: 0,
-        refreshTimer: 0,
-        refreshToken: 0,
-        pendingSearchScroll: false,
-        isApplyingSearch: false,
-        chatObserver: null,
-        sidebarOpen: false,
-        bindingRetryTimer: 0,
-        boundEventSource: null,
-        windowBindingsAttached: false,
-        topbarOffset: normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset)),
-        renderedTopbarOffset: { x: 0, y: 0 },
-        chatbarToggleButton: null,
-    },
+};
+
+const sbShells = {};
+
+const sbUniversalSearchState = {
+    row: null,
+    root: null,
+    input: null,
+    results: null,
+    expanded: false,
+    dismissBound: false,
+    activeIndex: -1,
+    renderTimer: 0,
+    renderedRows: null,
+};
+
+const sbCharacterDrawerState = {
+    stateObserver: null,
+    observedOpen: null,
+    lastTab: 'characters',
+};
+
+const sbMobileModalState = {
+    syncFrame: 0,
+};
+
+const sbChatbarState = {
+    sidebar: null,
+    visible: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.chatbarVisible), true),
+    searchQuery: '',
+    searchTimer: 0,
+    searchApplyToken: 0,
+    refreshTimer: 0,
+    refreshToken: 0,
+    pendingSearchScroll: false,
+    isApplyingSearch: false,
+    chatObserver: null,
+    sidebarOpen: false,
+    bindingRetryTimer: 0,
+    boundEventSource: null,
+    windowBindingsAttached: false,
+    topbarOffset: normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset)),
+    renderedTopbarOffset: { x: 0, y: 0 },
+    chatbarToggleButton: null,
 };
 
 const composerControlPlacementController = createComposerControlPlacementController({
@@ -1825,9 +1837,9 @@ const bottomChatBarController = createBottomChatBarController({
     initialSecondaryOpen: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatSecondaryOpen), true),
     initialVisible: normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), true),
     getFitScaleState: () => ({
-        bottomBarScale: sbState.bottomBarScale,
-        desktopButtonScale: sbState.desktopButtonScale,
-        compactMode: sbState.compactMode,
+        bottomBarScale: sbPreferencesState.bottomBarScale,
+        desktopButtonScale: sbPreferencesState.desktopButtonScale,
+        compactMode: sbPreferencesState.compactMode,
     }),
     getChatSearchQuery: () => getChatbarState().searchQuery,
     setChatSearchQuery,
@@ -2041,16 +2053,16 @@ function seedTopbarScaleDefaults() {
 }
 
 function restorePersistedTopbarState() {
-    sbState.bottomBarScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.bottomBarScale));
-    sbState.desktopButtonScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.desktopButtonScale));
-    sbState.mobileButtonScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.mobileButtonScale));
-    sbState.topbarLabel.desktopParts = readTopbarLabelParts();
-    sbState.topbarLabel.customText = normalizeTopbarCustomText(safeGetItem(SB_STORAGE_KEYS.topbarLabelCustomText));
-    sbState.chatbar.visible = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.chatbarVisible), sbState.chatbar.visible);
-    sbState.chatbar.topbarOffset = normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset));
-    sbState.compactMode = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), sbState.compactMode);
-    sbState.contentClamp = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), sbState.contentClamp);
-    sbState.topbarIconsOnly.desktop = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopTopbarIconsOnly), sbState.topbarIconsOnly.desktop);
+    sbPreferencesState.bottomBarScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.bottomBarScale));
+    sbPreferencesState.desktopButtonScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.desktopButtonScale));
+    sbPreferencesState.mobileButtonScale = normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.mobileButtonScale));
+    sbTopbarState.label.desktopParts = readTopbarLabelParts();
+    sbTopbarState.label.customText = normalizeTopbarCustomText(safeGetItem(SB_STORAGE_KEYS.topbarLabelCustomText));
+    sbChatbarState.visible = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.chatbarVisible), sbChatbarState.visible);
+    sbChatbarState.topbarOffset = normalizeTopbarOffset(safeGetItem(SB_STORAGE_KEYS.topbarOffset));
+    sbPreferencesState.compactMode = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.compactMode), sbPreferencesState.compactMode);
+    sbPreferencesState.contentClamp = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopContentClamp), sbPreferencesState.contentClamp);
+    sbTopbarState.iconsOnly.desktop = normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.desktopTopbarIconsOnly), sbTopbarState.iconsOnly.desktop);
     bottomChatBarController.restoreVisible(normalizeStoredBoolean(safeGetItem(SB_STORAGE_KEYS.bottomChatBarVisible), getBottomChatBarState().visible));
 }
 
@@ -2095,8 +2107,8 @@ function setBottomBarScale(value, { persist = true } = {}) {
     const nextScale = normalizeTopbarScale(value);
     const scaleFactor = Number((nextScale / 100).toFixed(2)).toString();
 
-    const prevScale = sbState.bottomBarScale;
-    sbState.bottomBarScale = nextScale;
+    const prevScale = sbPreferencesState.bottomBarScale;
+    sbPreferencesState.bottomBarScale = nextScale;
     document.documentElement.style.setProperty('--sb-bottom-bar-scale', scaleFactor);
     if (prevScale !== nextScale) {
         bottomChatBarController.invalidateFitCache();
@@ -2113,8 +2125,8 @@ function setDesktopButtonScale(value, { persist = true } = {}) {
     const nextScale = normalizeTopbarScale(value);
     const scaleFactor = Number((nextScale / 100).toFixed(2)).toString();
 
-    const prevScale = sbState.desktopButtonScale;
-    sbState.desktopButtonScale = nextScale;
+    const prevScale = sbPreferencesState.desktopButtonScale;
+    sbPreferencesState.desktopButtonScale = nextScale;
     document.documentElement.style.setProperty('--sb-desktop-button-scale', scaleFactor);
     if (prevScale !== nextScale) {
         bottomChatBarController.invalidateFitCache();
@@ -2131,7 +2143,7 @@ function setMobileButtonScale(value, { persist = true } = {}) {
     const nextScale = normalizeTopbarScale(value);
     const scaleFactor = Number((nextScale / 100).toFixed(2)).toString();
 
-    sbState.mobileButtonScale = nextScale;
+    sbPreferencesState.mobileButtonScale = nextScale;
     document.documentElement.style.setProperty('--sb-mobile-button-scale', scaleFactor);
 
     if (persist) {
@@ -2143,7 +2155,7 @@ function setMobileButtonScale(value, { persist = true } = {}) {
 
 function setCompactMode(enabled, { persist = true } = {}) {
     const nextEnabled = Boolean(enabled);
-    sbState.compactMode = nextEnabled;
+    sbPreferencesState.compactMode = nextEnabled;
     document.documentElement.dataset.sbCompactMode = String(nextEnabled);
     document.body?.classList.toggle('sb-compact-mode', nextEnabled);
     syncTopbarLayoutState();
@@ -2162,12 +2174,12 @@ let pullToReloadRequested = false;
 // The gesture is its own module. A touch device loads it while the switch is on, so a desktop start makes no request for
 // it, and the module reads `data-sb-pull-to-reload` at each touch, so a change of the switch needs no call into it.
 function setPullToReload(enabled, { persist = true } = {}) {
-    sbState.pullToReload = Boolean(enabled);
-    document.documentElement.dataset.sbPullToReload = String(sbState.pullToReload);
+    sbPreferencesState.pullToReload = Boolean(enabled);
+    document.documentElement.dataset.sbPullToReload = String(sbPreferencesState.pullToReload);
     if (persist) {
-        safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbState.pullToReload));
+        safeSetItem(SB_STORAGE_KEYS.pullToReload, String(sbPreferencesState.pullToReload));
     }
-    if (sbState.pullToReload && !pullToReloadRequested && isCoarseTouchDevice()) {
+    if (sbPreferencesState.pullToReload && !pullToReloadRequested && isCoarseTouchDevice()) {
         pullToReloadRequested = true;
         const load = () => import('./sillybunny-pull-to-reload.js').then(({ initPullToReload }) => initPullToReload()).catch(error => {
             pullToReloadRequested = false;
@@ -2182,7 +2194,7 @@ function setPullToReload(enabled, { persist = true } = {}) {
 // attribute on the root, so turning it on or off restyles no more than that write does.
 function applyContentClampPreference() {
     const root = document.documentElement;
-    if (sbState.contentClamp) {
+    if (sbPreferencesState.contentClamp) {
         root.removeAttribute('data-sb-content-clamp');
     } else if (root.getAttribute('data-sb-content-clamp') !== 'off') {
         root.setAttribute('data-sb-content-clamp', 'off');
@@ -2193,17 +2205,17 @@ function syncContentClampInput() {
     const input = document.getElementById('sb-desktop-content-clamp-input');
 
     if (input instanceof HTMLInputElement) {
-        input.checked = sbState.contentClamp;
+        input.checked = sbPreferencesState.contentClamp;
     }
 }
 
 // The full sync of the Interface page rewrites attributes of its sliders, so this setter syncs its own switch only.
 function setContentClamp(enabled, { persist = true } = {}) {
-    sbState.contentClamp = Boolean(enabled);
+    sbPreferencesState.contentClamp = Boolean(enabled);
     applyContentClampPreference();
 
     if (persist) {
-        safeSetItem(SB_STORAGE_KEYS.desktopContentClamp, String(sbState.contentClamp));
+        safeSetItem(SB_STORAGE_KEYS.desktopContentClamp, String(sbPreferencesState.contentClamp));
     }
 
     syncContentClampInput();
@@ -2212,7 +2224,7 @@ function setContentClamp(enabled, { persist = true } = {}) {
 // SillyBunny: the icons-only top bar (the labelled bar without its labels) is a desktop setting. The phone bar
 // never has labels, so no value is in force there; a value an earlier build stored for phones stays in storage, unread.
 function isTopbarIconsOnlyActive() {
-    return !isMobileViewport() && sbState.topbarIconsOnly.desktop;
+    return !isMobileViewport() && sbTopbarState.iconsOnly.desktop;
 }
 
 function applyTopbarIconsOnlyPreference() {
@@ -2227,7 +2239,7 @@ function setTopbarIconsOnly(mode, enabled, { persist = true } = {}) {
     if (mode !== 'desktop') return;
     const nextEnabled = Boolean(enabled);
 
-    sbState.topbarIconsOnly.desktop = nextEnabled;
+    sbTopbarState.iconsOnly.desktop = nextEnabled;
 
     applyTopbarIconsOnlyPreference();
 
@@ -2299,7 +2311,7 @@ function getSearchEntryDedupeKey(tabState, sectionLabel, displayText, { avatarId
 }
 
 function getUniversalSearchState() {
-    return sbState.universalSearch;
+    return sbUniversalSearchState;
 }
 
 // One trailing render per typing pause. `flush` is for keys that act on the list immediately.
@@ -2438,7 +2450,7 @@ function isActuallyVisible(element) {
 }
 
 function getShellState(shellKey) {
-    return sbState.shells[shellKey];
+    return sbShells[shellKey];
 }
 
 function getShellConfig(shellKey) {
@@ -3088,7 +3100,7 @@ function initChatAvatarVariables() {
 }
 
 function applyShellTheme() {
-    sbState.theme = SB_SHELL_THEME;
+    sbPreferencesState.theme = SB_SHELL_THEME;
     document.documentElement.dataset.sbTheme = SB_SHELL_THEME;
 }
 
@@ -3098,7 +3110,7 @@ function setSurfaceTransparency(value, { persist = true } = {}) {
     const cardOpacity = Math.min(1, surfaceOpacity + 0.12);
     const controlOpacity = Math.min(1, surfaceOpacity + 0.22);
     const overlayOpacity = Math.min(1, surfaceOpacity + 0.08);
-    sbState.surfaceTransparency = nextTransparency;
+    sbPreferencesState.surfaceTransparency = nextTransparency;
 
     document.documentElement.style.setProperty('--sb-shell-surface-opacity', surfaceOpacity.toFixed(2));
     document.documentElement.style.setProperty('--sb-shell-surface-opacity-percent', `${(surfaceOpacity * 100).toFixed(0)}%`);
@@ -3124,15 +3136,15 @@ function setTopbarLabelPart(partId, enabled) {
         return;
     }
 
-    const nextParts = new Set(normalizeTopbarLabelParts(sbState.topbarLabel.desktopParts));
+    const nextParts = new Set(normalizeTopbarLabelParts(sbTopbarState.label.desktopParts));
     if (enabled) {
         nextParts.add(normalizedPart);
     } else {
         nextParts.delete(normalizedPart);
     }
 
-    sbState.topbarLabel.desktopParts = normalizeTopbarLabelParts(Array.from(nextParts), []);
-    safeSetItem(SB_STORAGE_KEYS.topbarLabelDesktopParts, JSON.stringify(sbState.topbarLabel.desktopParts));
+    sbTopbarState.label.desktopParts = normalizeTopbarLabelParts(Array.from(nextParts), []);
+    safeSetItem(SB_STORAGE_KEYS.topbarLabelDesktopParts, JSON.stringify(sbTopbarState.label.desktopParts));
     flushSbStorageWrites();
     updateThemePickerUi();
     updateTopBarBrand();
@@ -3141,11 +3153,11 @@ function setTopbarLabelPart(partId, enabled) {
 
 function setTopbarCustomText(value) {
     const nextText = normalizeTopbarCustomText(value);
-    if (sbState.topbarLabel.customText === nextText) {
+    if (sbTopbarState.label.customText === nextText) {
         return;
     }
 
-    sbState.topbarLabel.customText = nextText;
+    sbTopbarState.label.customText = nextText;
     safeSetItem(SB_STORAGE_KEYS.topbarLabelCustomText, nextText);
     flushSbStorageWrites();
     updateThemePickerUi();
@@ -3287,16 +3299,16 @@ function getPromptManagerTokenUsage(promptManager) {
 
 function setTopbarContextTokens(tokens) {
     const normalizedValue = Number.isFinite(Number(tokens)) ? Math.max(0, Math.round(Number(tokens))) : null;
-    if (sbState.topbarLabel.contextTokens === normalizedValue) {
+    if (sbTopbarState.label.contextTokens === normalizedValue) {
         return;
     }
 
-    sbState.topbarLabel.contextTokens = normalizedValue;
+    sbTopbarState.label.contextTokens = normalizedValue;
     updateTopBarBrand();
 }
 
 function isTopbarContextLabelEnabled() {
-    return sbState.topbarLabel.desktopParts.includes('ctx');
+    return sbTopbarState.label.desktopParts.includes('ctx');
 }
 
 function syncTopbarContextTokensFromPromptManager() {
@@ -3312,14 +3324,14 @@ function syncTopbarContextTokensFromPromptManager() {
 }
 
 function scheduleTopbarContextRefresh(delay = SB_TOPBAR_CONTEXT_REFRESH_DEBOUNCE) {
-    window.clearTimeout(sbState.topbarLabel.refreshTimer);
+    window.clearTimeout(sbTopbarState.label.refreshTimer);
 
     if (!isTopbarContextLabelEnabled()) {
         syncTopbarContextTokensFromPromptManager();
         return;
     }
 
-    sbState.topbarLabel.refreshTimer = window.setTimeout(() => {
+    sbTopbarState.label.refreshTimer = window.setTimeout(() => {
         void refreshTopbarContextTokens();
     }, delay);
 }
@@ -3338,14 +3350,14 @@ async function refreshTopbarContextTokens() {
         return;
     }
 
-    if (sbState.topbarLabel.refreshInFlight) {
-        sbState.topbarLabel.refreshPending = true;
+    if (sbTopbarState.label.refreshInFlight) {
+        sbTopbarState.label.refreshPending = true;
         return;
     }
 
-    sbState.topbarLabel.refreshInFlight = true;
-    sbState.topbarLabel.refreshPending = false;
-    const refreshToken = ++sbState.topbarLabel.refreshToken;
+    sbTopbarState.label.refreshInFlight = true;
+    sbTopbarState.label.refreshPending = false;
+    const refreshToken = ++sbTopbarState.label.refreshToken;
     syncTopbarContextTokensFromPromptManager();
 
     try {
@@ -3353,23 +3365,23 @@ async function refreshTopbarContextTokens() {
     } catch {
         // Ignore dry-run failures and keep the most recent known value.
     } finally {
-        sbState.topbarLabel.refreshInFlight = false;
+        sbTopbarState.label.refreshInFlight = false;
     }
 
-    if (refreshToken !== sbState.topbarLabel.refreshToken) {
+    if (refreshToken !== sbTopbarState.label.refreshToken) {
         return;
     }
 
     syncTopbarContextTokensFromPromptManager();
 
-    if (sbState.topbarLabel.refreshPending) {
-        sbState.topbarLabel.refreshPending = false;
+    if (sbTopbarState.label.refreshPending) {
+        sbTopbarState.label.refreshPending = false;
         scheduleTopbarContextRefresh(80);
     }
 }
 
 function getConfiguredTopbarLabelParts() {
-    return normalizeTopbarLabelParts(sbState.topbarLabel.desktopParts);
+    return normalizeTopbarLabelParts(sbTopbarState.label.desktopParts);
 }
 
 function getTopBarLabelPartText(partId, context = getSillyTavernContext()) {
@@ -3379,11 +3391,11 @@ function getTopBarLabelPartText(partId, context = getSillyTavernContext()) {
                 return '';
             }
 
-            return formatTopbarContextTokens(sbState.topbarLabel.contextTokens) || '...';
+            return formatTopbarContextTokens(sbTopbarState.label.contextTokens) || '...';
         case 'char':
             return getTopBarCharacterLabel(context);
         case 'custom':
-            return sbState.topbarLabel.customText;
+            return sbTopbarState.label.customText;
         default:
             return '';
     }
@@ -3474,19 +3486,19 @@ function updateTopBarBrand() {
 }
 
 function scheduleTopBarBrandBindingRetry(delay = 240) {
-    window.clearTimeout(sbState.topbarLabel.bindingRetryTimer);
-    sbState.topbarLabel.bindingRetryTimer = window.setTimeout(() => {
+    window.clearTimeout(sbTopbarState.label.bindingRetryTimer);
+    sbTopbarState.label.bindingRetryTimer = window.setTimeout(() => {
         bindTopBarBrand();
     }, delay);
 }
 
 function bindTopBarBrandWindowEvents() {
-    if (sbState.topbarLabel.windowBindingsAttached) {
+    if (sbTopbarState.label.windowBindingsAttached) {
         return;
     }
 
     const refreshWithContext = () => {
-        if (sbState.topbarLabel.boundEventSource) {
+        if (sbTopbarState.label.boundEventSource) {
             window.requestAnimationFrame(updateTopBarBrand);
             scheduleTopbarContextRefresh(0);
         } else {
@@ -3502,7 +3514,7 @@ function bindTopBarBrandWindowEvents() {
         }
     });
 
-    sbState.topbarLabel.windowBindingsAttached = true;
+    sbTopbarState.label.windowBindingsAttached = true;
 }
 
 function bindTopBarBrand() {
@@ -3518,9 +3530,9 @@ function bindTopBarBrand() {
         return;
     }
 
-    window.clearTimeout(sbState.topbarLabel.bindingRetryTimer);
+    window.clearTimeout(sbTopbarState.label.bindingRetryTimer);
 
-    if (sbState.topbarLabel.boundEventSource === eventSource) {
+    if (sbTopbarState.label.boundEventSource === eventSource) {
         window.requestAnimationFrame(updateTopBarBrand);
         scheduleTopbarContextRefresh(0);
         return;
@@ -3560,7 +3572,7 @@ function bindTopBarBrand() {
         });
     }
 
-    sbState.topbarLabel.boundEventSource = eventSource;
+    sbTopbarState.label.boundEventSource = eventSource;
     refresh();
     scheduleTopbarContextRefresh(0);
 }
@@ -3738,12 +3750,12 @@ function fitTopbar() {
 }
 
 function queueTopbarFit() {
-    if (sbState.topbarFit.frame) {
+    if (sbTopbarState.fit.frame) {
         return;
     }
 
-    sbState.topbarFit.frame = window.requestAnimationFrame(() => {
-        sbState.topbarFit.frame = 0;
+    sbTopbarState.fit.frame = window.requestAnimationFrame(() => {
+        sbTopbarState.fit.frame = 0;
         fitTopbar();
     });
 }
@@ -3757,11 +3769,11 @@ function observeTopbarFit() {
         return;
     }
 
-    sbState.topbarFit.observer?.disconnect();
-    sbState.topbarFit.observer ??= new ResizeObserver(queueTopbarFit);
+    sbTopbarState.fit.observer?.disconnect();
+    sbTopbarState.fit.observer ??= new ResizeObserver(queueTopbarFit);
 
     for (const target of [inner, ...inner.querySelectorAll(':scope > .sb-topbar-group > *')]) {
-        sbState.topbarFit.observer.observe(target);
+        sbTopbarState.fit.observer.observe(target);
     }
 }
 
@@ -3773,11 +3785,11 @@ function observeTopbarSize() {
         return;
     }
 
-    sbState.topbarFit.sizeObserver?.disconnect();
-    sbState.topbarFit.sizeObserver ??= new ResizeObserver(() => {
+    sbTopbarState.fit.sizeObserver?.disconnect();
+    sbTopbarState.fit.sizeObserver ??= new ResizeObserver(() => {
         sbShellTopbarOffsetCache = null;
     });
-    sbState.topbarFit.sizeObserver.observe(topBar);
+    sbTopbarState.fit.sizeObserver.observe(topBar);
 }
 
 function getTopbarOverflowLabel() {
@@ -3830,7 +3842,7 @@ function bindSearchShortcutPreFocus(button, targetGetter) {
 }
 
 function getChatbarState() {
-    return sbState.chatbar;
+    return sbChatbarState;
 }
 
 function setTopbarUtilityButtonIcon(button, icon, title) {
@@ -4957,12 +4969,12 @@ function syncMobileModalState() {
 }
 
 function queueMobileModalStateSync() {
-    if (sbState.mobileModal.syncFrame) {
+    if (sbMobileModalState.syncFrame) {
         return;
     }
 
-    sbState.mobileModal.syncFrame = window.requestAnimationFrame(() => {
-        sbState.mobileModal.syncFrame = 0;
+    sbMobileModalState.syncFrame = window.requestAnimationFrame(() => {
+        sbMobileModalState.syncFrame = 0;
         syncMobileModalState();
     });
 }
@@ -4972,12 +4984,12 @@ function syncTopbarSectionButtonStates() {
 }
 
 function queueTopbarSectionStateSync() {
-    if (sbState.topbarSections.syncFrame) {
+    if (sbTopbarState.sections.syncFrame) {
         return;
     }
 
-    sbState.topbarSections.syncFrame = window.requestAnimationFrame(() => {
-        sbState.topbarSections.syncFrame = 0;
+    sbTopbarState.sections.syncFrame = window.requestAnimationFrame(() => {
+        sbTopbarState.sections.syncFrame = 0;
         syncTopbarSectionButtonStates();
     });
 }
@@ -5286,7 +5298,7 @@ function activateCharacterPanelTabInPlace(tabId) {
         blurActiveTextEntry();
     }
     const normalizedTabId = normalizeCharacterPanelTab(tabId);
-    sbState.characterDrawer.lastTab = normalizedTabId;
+    sbCharacterDrawerState.lastTab = normalizedTabId;
 
     if (normalizedTabId === 'world-info' || normalizedTabId === 'persona') {
         preloadPanelStylesheets('characters', normalizedTabId);
@@ -5333,7 +5345,7 @@ function syncCharacterShellTabs(activeTab = null) {
 
     if (normalizedTab !== 'characters' && normalizedTab !== 'groups') characterPanelController?.bumpListViewRevision();
 
-    sbState.characterDrawer.lastTab = normalizedTab;
+    sbCharacterDrawerState.lastTab = normalizedTab;
 
     if (menuType === 'characters' || menuType === 'groups') {
         characterPanelController?.syncCharacterListControls(menuType);
@@ -5403,11 +5415,11 @@ function syncCharacterDrawerStateFromDom({ force = false } = {}) {
     }
 
     const isOpen = panel.classList.contains('openDrawer');
-    if (!force && sbState.characterDrawer.observedOpen === isOpen) {
+    if (!force && sbCharacterDrawerState.observedOpen === isOpen) {
         return;
     }
 
-    sbState.characterDrawer.observedOpen = isOpen;
+    sbCharacterDrawerState.observedOpen = isOpen;
     syncDrawerIconState('#rightNavDrawerIcon', isOpen);
     syncDrawerIconState('#WIDrawerIcon', isOpen && panel.dataset.menuType === 'world-info');
 
@@ -5427,8 +5439,8 @@ function bindCharacterDrawerStateObserver() {
         return;
     }
 
-    sbState.characterDrawer.stateObserver?.disconnect();
-    sbState.characterDrawer.stateObserver = new MutationObserver((mutations) => {
+    sbCharacterDrawerState.stateObserver?.disconnect();
+    sbCharacterDrawerState.stateObserver = new MutationObserver((mutations) => {
         syncCharacterDrawerStateFromDom();
 
         if (mutations.some(mutation => mutation.attributeName === 'data-menu-type')) {
@@ -5444,7 +5456,7 @@ function bindCharacterDrawerStateObserver() {
             syncCharacterShellTabs();
         }
     });
-    sbState.characterDrawer.stateObserver.observe(panel, {
+    sbCharacterDrawerState.stateObserver.observe(panel, {
         attributes: true,
         attributeFilter: ['class', 'data-menu-type'],
     });
@@ -5534,7 +5546,7 @@ function toggleCharacterPanel({ preferredTab = null } = {}) {
     }
 
     // SillyBunny: the floating drawer is retired; Characters opens in the settings page.
-    openSettingsPage('characters', normalizedPreferredTab || sbState.characterDrawer.lastTab || SB_CHARACTER_PANEL_DEFAULT_TAB);
+    openSettingsPage('characters', normalizedPreferredTab || sbCharacterDrawerState.lastTab || SB_CHARACTER_PANEL_DEFAULT_TAB);
 }
 
 function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
@@ -5812,11 +5824,11 @@ function buildUniversalSearchRow() {
     search.setAttribute('aria-expanded', 'false');
     searchInput.tabIndex = -1;
 
-    sbState.universalSearch.row = row;
-    sbState.universalSearch.root = search;
-    sbState.universalSearch.input = searchInput;
-    sbState.universalSearch.results = searchResults;
-    sbState.universalSearch.expanded = false;
+    sbUniversalSearchState.row = row;
+    sbUniversalSearchState.root = search;
+    sbUniversalSearchState.input = searchInput;
+    sbUniversalSearchState.results = searchResults;
+    sbUniversalSearchState.expanded = false;
 
     stopProxyPointerPropagation(search);
 
@@ -5860,13 +5872,13 @@ function buildUniversalSearchRow() {
             }
 
             const direction = event.key === 'ArrowDown' ? 1 : -1;
-            const nextIndex = (sbState.universalSearch.activeIndex + direction + resultButtons.length) % resultButtons.length;
+            const nextIndex = (sbUniversalSearchState.activeIndex + direction + resultButtons.length) % resultButtons.length;
             setUniversalSearchActiveIndex(nextIndex);
             return;
         }
 
         if (event.key === 'Enter') {
-            const firstMatch = resultButtons[sbState.universalSearch.activeIndex] ?? resultButtons[0];
+            const firstMatch = resultButtons[sbUniversalSearchState.activeIndex] ?? resultButtons[0];
             if (firstMatch instanceof HTMLButtonElement) {
                 event.preventDefault();
                 firstMatch.click();
@@ -5874,7 +5886,7 @@ function buildUniversalSearchRow() {
         }
     });
 
-    if (!sbState.universalSearch.dismissBound) {
+    if (!sbUniversalSearchState.dismissBound) {
         document.addEventListener('click', event => {
             const s = getUniversalSearchState();
             if (!s.expanded || !(s.root instanceof HTMLElement)) return;
@@ -5893,7 +5905,7 @@ function buildUniversalSearchRow() {
                 clearUniversalSearch({ blur: true });
             }
         }, true);
-        sbState.universalSearch.dismissBound = true;
+        sbUniversalSearchState.dismissBound = true;
     }
 
     return row;
@@ -6940,7 +6952,7 @@ function buildShell(shellKey) {
         root: shellRoot,
     };
 
-    sbState.shells[shellKey] = shellState;
+    sbShells[shellKey] = shellState;
 
     const basePanel = createShellPanel(shellConfig.baseTab);
 
@@ -7307,7 +7319,7 @@ function interceptDrawerOpeners() {
         if (!(event.target instanceof Element)) return;
         const toggle = event.target.closest('.inline-drawer-toggle');
         if (!toggle) return;
-        if (!sbState.inlineDrawerAutoClose) return;
+        if (!sbPreferencesState.inlineDrawerAutoClose) return;
 
         const thisDrawer = toggle.closest('.inline-drawer');
         if (!thisDrawer || thisDrawer.dataset.sbDetailOpened === 'true') return;
@@ -7365,15 +7377,15 @@ function bindInlineDrawerAutoCloseToggle() {
         return;
     }
 
-    checkbox.checked = sbState.inlineDrawerAutoClose;
+    checkbox.checked = sbPreferencesState.inlineDrawerAutoClose;
 
     if (checkbox.dataset.sbBound === 'true') {
         return;
     }
 
     checkbox.addEventListener('change', () => {
-        sbState.inlineDrawerAutoClose = checkbox.checked;
-        safeSetItem(SB_STORAGE_KEYS.settingsDrawerAutoClose, String(sbState.inlineDrawerAutoClose));
+        sbPreferencesState.inlineDrawerAutoClose = checkbox.checked;
+        safeSetItem(SB_STORAGE_KEYS.settingsDrawerAutoClose, String(sbPreferencesState.inlineDrawerAutoClose));
     });
 
     checkbox.dataset.sbBound = 'true';
@@ -7889,10 +7901,10 @@ function syncBodyStateClasses() {
 }
 
 function bindBodyStateClassObservers() {
-    if (sbState.bodyStateClassObserversBound || !(document.body instanceof HTMLElement)) {
+    if (sbBootstrapState.bodyStateClassObserversBound || !(document.body instanceof HTMLElement)) {
         return;
     }
-    sbState.bodyStateClassObserversBound = true;
+    sbBootstrapState.bodyStateClassObserversBound = true;
 
     let frame = 0;
     const schedule = () => {
@@ -7929,7 +7941,7 @@ function bindBodyStateClassObservers() {
 }
 
 function initAll() {
-    if (sbState.initialized) {
+    if (sbBootstrapState.initialized) {
         return;
     }
 
@@ -7942,31 +7954,31 @@ function initAll() {
         || !(rightShellRoot instanceof HTMLElement)
         || !(topBarRoot instanceof HTMLElement)
         || !(bottomChatBarRoot instanceof HTMLElement)) {
-        if (!sbState.initObserver && document.body instanceof HTMLElement) {
-            sbState.initObserver = new MutationObserver(() => {
-                if (!sbState.initialized) {
+        if (!sbBootstrapState.initObserver && document.body instanceof HTMLElement) {
+            sbBootstrapState.initObserver = new MutationObserver(() => {
+                if (!sbBootstrapState.initialized) {
                     initAll();
                 }
             });
-            sbState.initObserver.observe(document.body, { childList: true, subtree: true });
+            sbBootstrapState.initObserver.observe(document.body, { childList: true, subtree: true });
         }
 
-        if (!sbState.initRetryTimer && sbState.initRetryCount < SB_INIT_MAX_RETRIES) {
-            sbState.initRetryTimer = window.setTimeout(() => {
-                sbState.initRetryTimer = 0;
-                sbState.initRetryCount += 1;
+        if (!sbBootstrapState.initRetryTimer && sbBootstrapState.initRetryCount < SB_INIT_MAX_RETRIES) {
+            sbBootstrapState.initRetryTimer = window.setTimeout(() => {
+                sbBootstrapState.initRetryTimer = 0;
+                sbBootstrapState.initRetryCount += 1;
                 initAll();
             }, SB_INIT_RETRY_DELAY_MS);
         }
         return;
     }
 
-    window.clearTimeout(sbState.initRetryTimer);
-    sbState.initRetryTimer = 0;
-    sbState.initRetryCount = 0;
-    sbState.initObserver?.disconnect();
-    sbState.initObserver = null;
-    sbState.initialized = true;
+    window.clearTimeout(sbBootstrapState.initRetryTimer);
+    sbBootstrapState.initRetryTimer = 0;
+    sbBootstrapState.initRetryCount = 0;
+    sbBootstrapState.initObserver?.disconnect();
+    sbBootstrapState.initObserver = null;
+    sbBootstrapState.initialized = true;
 
     // Sizzle caches compiled selectors, not DOM results. Its default 50-entry cache thrashes across
     // the shell's many delegated input selectors, recompiling them for every keystroke.
@@ -7984,13 +7996,13 @@ function initAll() {
     bindCharacterDrawerStateObserver();
     prewarmSettingsPageRoots();
     applyShellTheme();
-    setSurfaceTransparency(sbState.surfaceTransparency, { persist: false });
-    setCompactMode(sbState.compactMode, { persist: false });
-    setPullToReload(sbState.pullToReload, { persist: false });
-    setContentClamp(sbState.contentClamp, { persist: false });
-    setBottomBarScale(sbState.bottomBarScale, { persist: false });
-    setDesktopButtonScale(sbState.desktopButtonScale, { persist: false });
-    setMobileButtonScale(sbState.mobileButtonScale, { persist: false });
+    setSurfaceTransparency(sbPreferencesState.surfaceTransparency, { persist: false });
+    setCompactMode(sbPreferencesState.compactMode, { persist: false });
+    setPullToReload(sbPreferencesState.pullToReload, { persist: false });
+    setContentClamp(sbPreferencesState.contentClamp, { persist: false });
+    setBottomBarScale(sbPreferencesState.bottomBarScale, { persist: false });
+    setDesktopButtonScale(sbPreferencesState.desktopButtonScale, { persist: false });
+    setMobileButtonScale(sbPreferencesState.mobileButtonScale, { persist: false });
     composerControlPlacementController.bind();
     nameChatActionsButton();
     adoptComposerMenus();
@@ -8169,22 +8181,22 @@ function initAll() {
             setTopbarOffset({ x: 0, y: 0 });
         },
         getTheme() {
-            return sbState.theme;
+            return sbPreferencesState.theme;
         },
         getSurfaceTransparency() {
-            return sbState.surfaceTransparency;
+            return sbPreferencesState.surfaceTransparency;
         },
         getTopbarScale() {
             return SB_TOPBAR_SCALE.defaultValue;
         },
         getMobileButtonScale() {
-            return sbState.mobileButtonScale;
+            return sbPreferencesState.mobileButtonScale;
         },
         getDesktopButtonScale() {
-            return sbState.desktopButtonScale;
+            return sbPreferencesState.desktopButtonScale;
         },
         getCompactMode() {
-            return sbState.compactMode;
+            return sbPreferencesState.compactMode;
         },
     });
 }
@@ -8360,7 +8372,7 @@ function openSettingsPage(shellKey, tabId = null) {
 
     const tabs = getSettingsPageTabs(shellKey);
     const resolvedTab = tabs.find(tab => tab.id === tabId)?.id
-        ?? (shellKey === 'characters' ? sbState.characterDrawer.lastTab : getShellState(shellKey)?.activeTabId)
+        ?? (shellKey === 'characters' ? sbCharacterDrawerState.lastTab : getShellState(shellKey)?.activeTabId)
         ?? getShellConfig(shellKey)?.defaultTabId
         ?? tabs[0]?.id
         ?? null;
@@ -9434,7 +9446,7 @@ const ctx = getSillyTavernContext();
 if (ctx?.eventSource && ctx?.event_types) {
     bindMessageActionExtensionEvents();
     ctx.eventSource.on(ctx.event_types.APP_READY, () => {
-        if (!sbState.initialized) {
+        if (!sbBootstrapState.initialized) {
             initAll();
         } else {
             bindMessageActionExtensionEvents();

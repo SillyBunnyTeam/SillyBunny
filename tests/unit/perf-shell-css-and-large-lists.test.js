@@ -536,21 +536,19 @@ describe('PR 7 drawer persistence guard, narrowed shell search & settings scroll
     test('prepareShellSearch hydrates only requested shells and skips hydration for characters', async () => {
         const leftReady = jest.fn(async () => {});
         const rightReady = jest.fn(async () => {});
-        const sbState = {
-            shells: {
-                left: { tabs: new Map([['sampling', { ensureReady: leftReady }]]) },
-                right: { tabs: new Map([['appearance', { ensureReady: rightReady }]]) },
-            },
+        const sbShells = {
+            left: { tabs: new Map([['sampling', { ensureReady: leftReady }]]) },
+            right: { tabs: new Map([['appearance', { ensureReady: rightReady }]]) },
         };
 
         const loadControllerOrReport = async load => load();
         const loadUniversalSearchController = async () => ({});
         const prepare = new Function(
-            'sbState',
+            'sbShells',
             'loadControllerOrReport',
             'loadUniversalSearchController',
             `${extractFunctionSource(tabsSource, 'prepareShellSearch')}\nreturn prepareShellSearch;`,
-        )(sbState, loadControllerOrReport, loadUniversalSearchController);
+        )(sbShells, loadControllerOrReport, loadUniversalSearchController);
 
         await prepare(['characters']);
         expect(leftReady).not.toHaveBeenCalled();
@@ -658,13 +656,13 @@ describe('PR 7 ConnectionsPanel deferMount & body state classes', () => {
             }
         }
 
-        const sbState = { bodyStateClassObserversBound: false };
+        const sbBootstrapState = { bodyStateClassObserversBound: false };
         const bind = new Function(
             'window',
             'document',
             'HTMLElement',
             'MutationObserver',
-            'sbState',
+            'sbBootstrapState',
             [
                 extractFunctionSource(tabsSource, 'syncBodyStateClasses'),
                 extractFunctionSource(tabsSource, 'bindBodyStateClassObservers'),
@@ -679,7 +677,7 @@ describe('PR 7 ConnectionsPanel deferMount & body state classes', () => {
             },
             FakeElement,
             MockMutationObserver,
-            sbState,
+            sbBootstrapState,
         );
 
         bind();
