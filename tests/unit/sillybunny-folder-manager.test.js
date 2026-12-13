@@ -14,7 +14,6 @@ const closePicker = jest.fn();
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
     openActionMenu, openPopover,
     closeActionMenu,
-    MOBILE_QUERY: '(max-width: 768px)',
 }));
 const confirmDestructiveAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));

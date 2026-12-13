@@ -1,0 +1,90 @@
+.menu_button,
+.menu_button_icon,
+.drawer-icon,
+.character_select,
+.bogus_folder_select,
+.group_select,
+.right_menu_button {
+    transition: transform var(--sb-transition-fast), background-color var(--sb-transition-fast), border-color var(--sb-transition-fast), opacity var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+.menu_button,
+.menu_button_icon,
+.right_menu_button,
+.drawer-icon,
+.inline-drawer-icon {
+    box-sizing: border-box;
+    min-width: var(--sb-control-min-height);
+    min-height: var(--sb-control-min-height);
+    line-height: var(--sb-line-compact);
+}
+
+.menu_button,
+.menu_button_icon,
+.right_menu_button {
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-block: 0;
+    min-width: var(--sb-control-min-height);
+    font-size: var(--sb-type-control);
+    font-weight: var(--sb-weight-control);
+    letter-spacing: 0;
+}
+
+.menu_button:not(.menu_button_icon),
+.right_menu_button:not(.menu_button_icon) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    white-space: normal;
+    /* break-word, not anywhere: `anywhere` shrinks min-content, and upstream's
+       `width: min-content` then stacks the label one letter per line. */
+    overflow-wrap: break-word;
+    text-align: center;
+}
+
+.menu_button > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img),
+.menu_button_icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img),
+.right_menu_button > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img),
+.drawer-icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img),
+.inline-drawer-icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i, svg, img) {
+    flex: 0 0 auto;
+    line-height: 1;
+}
+
+.menu_button > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i),
+.menu_button_icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i),
+.right_menu_button > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i),
+.drawer-icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i),
+.inline-drawer-icon > :is(.fa, .fa-solid, .fa-regular, .fa-brands, i) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    margin: 0;
+}
+
+.flex-container:has(> :is(.menu_button, .menu_button_icon, .right_menu_button)) {
+    align-items: center;
+}
+
+.title_restorable:has(> :is(.menu_button, .menu_button_icon, .right_menu_button)),
+.openai_restorable:has(> :is(.menu_button, .menu_button_icon, .right_menu_button)),
+.range-block-title:has(> :is(.menu_button, .menu_button_icon, .right_menu_button)) {
+    align-items: center;
+    gap: var(--sb-row-gap);
+}
+
+.title_restorable > :is(.flex-container, .menu_button, .menu_button_icon, .right_menu_button),
+.openai_restorable > :is(.flex-container, .menu_button, .menu_button_icon, .right_menu_button),
+.range-block-title > :is(.flex-container, .menu_button, .menu_button_icon, .right_menu_button) {
+    flex: 0 0 auto;
+}
+
+.menu_button:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']),
+.menu_button_icon:not(.sb-status-page__action):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
+    background: var(--sb-raised-bg);
+    border-radius: var(--sb-radius-button);
+}
+

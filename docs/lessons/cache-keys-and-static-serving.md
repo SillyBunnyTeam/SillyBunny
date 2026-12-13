@@ -1,6 +1,6 @@
 # Cache keys and static serving
 
-**Read this when you change:** `public/index.html`, `public/style.css`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
+**Read this when you change:** `public/index.html`, `public/style.css`, `public/css/**`, `public/css/sillybunny-theme/**`, `public/css/sillybunny-tabs/**`, `public/css/sillybunny-settings/**`, `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `public/sw.js`, `public/webfonts/**`, `public/scripts/extensions.js`, `public/scripts/extension-boot-lifecycle/index.js`, `src/middleware/response-compression.js`, `src/middleware/frontend-assets.js`, `src/server-main.js`, `src/server-boot-marker.js`, `src/endpoints/extensions.js`.
 
 ## One URL for one module
 
@@ -10,13 +10,13 @@
 
 ## One key for one stylesheet
 
-- **Rule:** When a stylesheet changes, give it one new `?v=` key at every reference in the same commit: `index.html`, every `loadStylesheetAsync()` literal and every `@import` in `public/style.css`. A new `@import` key in `style.css` also needs a new `style.css?v=` key in `index.html`.
-- **Why:** A sheet under two keys loads twice. A browser that holds the old `style.css` keeps importing the old sheet.
-- **Guard:** partial: `tests/unit/stylesheet-cache-keys.test.js` (one key per sheet; its "new key" check reads a hand-kept list of six sheets, so a new sheet that keeps its key passes)
+- **Rule:** Never write a stylesheet `?v=` key by hand. After you change a sheet or add a reference, run `npm run stamp:css` and commit the result. It keys only what `public/sw.js` caches (`/lib/`, `/css/`, `/img/`, `/webfonts/`) and removes other keys. Write references as literal strings.
+- **Why:** The service worker caches by the full URL, so a sheet that keeps its key is served stale. Other `.css` is `no-cache`.
+- **Guard:** `tests/unit/stylesheet-cache-keys.test.js` (every key current), `tests/unit/stamp-css-cache-keys.test.js` (the script, and its path list against `public/sw.js`)
 
 ## A changed file under an unchanged URL
 
-- **Rule:** On a remote host `public/sw.js` serves `/lib/`, `/css/`, `/img/` and `/webfonts/` stale-while-revalidate, keyed by the full URL. Give a changed picture, font file or `@import`ed sheet a new URL or `?v=` key. For a font, change every URL in its `stylesheet.css` and its links in `index.html` and `login.html`. For pixel art, run `node scripts/art/cli.js bump --write`.
+- **Rule:** On a remote host `public/sw.js` serves `/lib/`, `/css/`, `/img/` and `/webfonts/` stale-while-revalidate, keyed by the full URL. Give a changed picture or font file a new URL or `?v=` key. For a font, change every URL in its `stylesheet.css`, then run `npm run stamp:css` for the links to it. For pixel art, run `node scripts/art/cli.js bump --write`.
 - **Why:** The first load after an update shows the old file.
 - **Guard:** partial: `tests/unit/webfonts-format.test.js` (a key is present; it does not check that the key changed), `scripts/art/test/keys.test.js` (art files only)
 
@@ -37,3 +37,9 @@
 - **Rule:** A scan at start over a folder that a user can write (`readExtensionTreeSignature()` in `src/server-boot-marker.js`) uses `lstat`, never follows a symbolic link, and lists with `opendirSync` and a limit (`EXTENSION_WALK_LIMITS`). A bound that is hit, or an entry that cannot be read, gives "changed" (`createChangedToken()`).
 - **Why:** A link to a large tree or to itself makes every start slow, or collapses the signature and hides every edit.
 - **Guard:** partial: `tests/perf-caching-compression-markers.test.js` ("extension walk stays inside the extension and is bounded"; it covers the extension walk only)
+
+## A composed stylesheet is made from its parts
+
+- **Rule:** Change the parts in `public/css/sillybunny-theme/`, `public/css/sillybunny-tabs/` and `public/css/sillybunny-settings/`, never the sheet that has the folder's name. Then run `npm run stamp:css`. On a merge conflict in a sheet, take one side, then run it.
+- **Why:** The command writes each sheet from its parts. It refuses a sheet that was edited by hand, so the edit would be lost or would stop the run.
+- **Guard:** `tests/unit/compose-stylesheets.test.js`, `tests/unit/stylesheet-parts.test.js` (each sheet is the join of its parts; a hand edit is refused)

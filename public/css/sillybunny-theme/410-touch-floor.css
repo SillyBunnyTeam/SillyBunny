@@ -1,0 +1,50 @@
+/* Touch floor for controls that size themselves with literal pixels. Placed last so that the
+   width-gated and ID-scoped size rules above do not keep these under 44px. */
+@media (pointer: coarse) {
+    .sb-accent-preset {
+        --sb-accent-swatch-size: var(--sb-mobile-touch-target);
+    }
+
+    :is(.menu_button, .right_menu_button):is(.fa, .fa-solid, .fa-regular, .fa-brands) {
+        min-inline-size: 44px;
+        min-block-size: 44px;
+    }
+
+    /* The Assets connect button takes 15% of its row (extensions/assets/style.css), which is under the floor in a narrow dialog. */
+    #assets-connect-button {
+        min-width: 44px;
+    }
+
+    textarea.textarea_compact {
+        min-height: 44px;
+    }
+
+    :is(.sampler-order-lock, #model_openai_favorite_toggle, .sb-model-id-favorite-toggle) {
+        flex-basis: 44px;
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+    }
+
+    :is(.quick_context_size, .sb-shell-panel-scroller .quick_context_size_container .quick_context_size, #left-nav-panel.openDrawer #max_context_block .quick_context_size) {
+        height: 44px;
+        min-height: 44px;
+        max-height: 44px;
+    }
+
+    .sb-dialog__search-entry,
+    :is(#select2-world_info-results, #select2-world_editor_select-results) .select2-results__option,
+    .sb-world-info-select2-dropdown .select2-results__option {
+        min-height: 44px;
+    }
+
+    .sb-dialog__search-entry {
+        height: 44px;
+    }
+
+    #completion_prompt_manager_popup .completion_prompt_manager_popup_entry_form :is(input.text_pole, select.text_pole:not(.select2-hidden-accessible)),
+    #completion_prompt_manager_popup .select2-container .select2-selection {
+        min-height: 44px;
+    }
+}

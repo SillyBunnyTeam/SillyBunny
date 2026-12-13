@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest DOM assertions. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { stylesheetHref } from '../util/stylesheet-keys.js';
 
 const runCharacterImport = jest.fn();
 const selectCharacterById = jest.fn();
@@ -237,7 +238,7 @@ describe('Import tab', () => {
             load.mockResolvedValueOnce([]);
             await loadCharacterImportStyles(sheets);
             const hrefs = loader.mock.calls.map(([href]) => href);
-            expect(hrefs).toEqual(expect.arrayContaining(['webfonts/AdwaitaMono/stylesheet.css?v=20261030a', 'webfonts/NotoSansMono/stylesheet.css']));
+            expect(hrefs).toEqual(expect.arrayContaining([stylesheetHref('webfonts/AdwaitaMono/stylesheet.css'), stylesheetHref('webfonts/NotoSansMono/stylesheet.css')]));
             const lastFontSheet = Math.max(...loader.mock.calls.flatMap(([href], index) => (href.startsWith('webfonts/') ? [loader.mock.invocationCallOrder[index]] : [])));
             expect(load.mock.invocationCallOrder[0]).toBeGreaterThan(lastFontSheet);
         });

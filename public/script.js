@@ -454,12 +454,13 @@ import { createSettingsSync } from './scripts/sillybunny-settings-sync.js';
 // SillyBunny: a KoboldCpp model switch must not end the loading state of a status check that started after it.
 import { countStatusLoadingStart } from './scripts/sillybunny-koboldcpp-models.js';
 
+// SillyBunny: the ?v= keys of these stylesheets come from `npm run stamp:css`; never edit one by hand.
 const DEFERRED_STARTUP_STYLESHEETS = Object.freeze([
-    { href: 'css/bright.min.css', id: 'deferred-highlight-theme-css' },
-    { href: 'css/cropper.min.css', id: 'deferred-cropper-css' },
-    { href: 'css/rm-groups.css', id: 'deferred-rm-groups-css' },
-    { href: 'css/group-avatars.css', id: 'deferred-group-avatars-css' },
-    { href: 'css/macros.css', id: 'deferred-macros-css' },
+    { href: 'css/bright.min.css?v=cee7b1dcc8', id: 'deferred-highlight-theme-css' },
+    { href: 'css/cropper.min.css?v=055b9c1ce5', id: 'deferred-cropper-css' },
+    { href: 'css/rm-groups.css?v=3658c10dd7', id: 'deferred-rm-groups-css' },
+    { href: 'css/group-avatars.css?v=bcc86d5323', id: 'deferred-group-avatars-css' },
+    { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
 ]);
 
 // API OBJECT FOR EXTERNAL WIRING

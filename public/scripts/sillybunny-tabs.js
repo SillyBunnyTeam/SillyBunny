@@ -895,66 +895,68 @@ const SB_SHORTCUT_LABELS = Object.freeze({
     slot5: 'Slot 5 (Desktop)',
     slot6: 'Slot 6 (Desktop)',
 });
+// SillyBunny: the rules that only the settings page needs are one deferred sheet, loaded when the page first opens.
+const SB_SETTINGS_STYLESHEET = Object.freeze({ href: 'css/sillybunny-settings.css?v=c3e0c82b3e', id: 'deferred-settings-css' });
 const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=20261206a', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=57580647b2', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
-        { href: 'css/world-info.css?v=20261120a', id: 'deferred-world-info-css' },
+        { href: 'css/world-info.css?v=69b32ea50b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=20261206a', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=7ab852086e', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=20261206a', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=20261130a', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=a72691a113', id: 'deferred-persona-detail-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=20261211a', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=20261206a', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-import.css?v=20261209a', id: 'deferred-character-import-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
     ],
     'left:advanced-formatting': [
-        { href: 'css/macros.css', id: 'deferred-macros-css' },
+        { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=20261118zza', id: 'deferred-entity-list-css' },
-        { href: 'css/extensions-panel.css?v=20261120b', id: 'deferred-extensions-panel-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
     // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
     'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
     // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
     'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=20261205a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
     ],
 });
 const SB_ACCOUNT_STORAGE_READY_MARKER = '__migrated';
@@ -8541,11 +8543,11 @@ function revealSettingsCategoryFor(target) {
     }
 }
 
-/** Counts search jumps, so that the delayed steps of a jump stop when a newer jump replaces it. */
+/** Counts search jumps and settings navigations, so delayed jump steps stop if the user leaves, switches tabs, or jumps again. */
 let searchJumpCount = 0;
 
-function revealSearchMatch(shellKey, match) {
-    const jump = ++searchJumpCount;
+async function revealSearchMatch(shellKey, match) {
+    ++searchJumpCount;
     closeAllDropdowns({ except: shellKey });
 
     // Entries with a custom action (e.g. persona results) bypass DOM scrolling
@@ -8556,9 +8558,36 @@ function revealSearchMatch(shellKey, match) {
 
     if (shellKey === 'characters') {
         openCharacterPanelTab(match.tabId);
+    } else {
+        openShell(shellKey, match.tabId);
+    }
+    // The search result already selects a destination, so show it past the mobile sidebar.
+    if (isMobileViewport() && sbSettingsState.open && !sbSettingsState.mobileContentView) {
+        setSettingsMobileContentView(true);
+    }
 
+    const jump = ++searchJumpCount;
+    const targetShell = sbSettingsState.activeShell;
+    const targetTabId = sbSettingsState.activeTabId;
+    const isSameJumpTarget = () => jump === searchJumpCount
+        && sbSettingsState.open
+        && sbSettingsState.activeShell === targetShell
+        && sbSettingsState.activeTabId === targetTabId;
+
+    // A jump scrolls to a row and measures it, so it waits for the rules that size the rows. A page that is already styled does not wait.
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+        if (!isSameJumpTarget()) {
+            return;
+        }
+    }
+
+    if (targetShell === 'characters') {
         if (match.element instanceof HTMLElement) {
             window.setTimeout(() => {
+                if (!isSameJumpTarget()) {
+                    return;
+                }
                 expandHiddenAccordions(match.element);
                 scrollElementIntoManagedView(match.element, {
                     block: 'center',
@@ -8571,22 +8600,21 @@ function revealSearchMatch(shellKey, match) {
         return;
     }
 
-    openShell(shellKey, match.tabId);
-    // The search result already selects a destination, so show it past the mobile sidebar.
-    if (isMobileViewport()) setSettingsMobileContentView(true);
-
     // The jump finishes on timers. A page that the user opens or closes in the meantime must not be
     // undone, so each delayed step stops when the stack shows a different page than it expects.
     const stackKey = `${shellKey}:${match.tabId}`;
     const openRowAtJump = sbSubpageStacks.get(stackKey)?.openRowId ?? null;
 
     window.setTimeout(() => {
+        if (!isSameJumpTarget()) {
+            return;
+        }
         // SillyBunny: subpage-hosted tabs route through the stack, not through drawer routing.
         // Matches inside the store would otherwise trigger jQuery slideToggle on inline-drawer
         // toggles, injecting inline display:block and bleeding the old panel into view.
         const stack = sbSubpageStacks.get(stackKey);
         if (stack) {
-            if (jump !== searchJumpCount || stack.openRowId !== openRowAtJump) {
+            if (stack.openRowId !== openRowAtJump) {
                 return;
             }
             const row = stack.rows.find(r => {
@@ -8599,7 +8627,7 @@ function revealSearchMatch(shellKey, match) {
                     ? 0
                     : SB_SUBPAGE_DURATION;
                 window.setTimeout(() => {
-                    if (jump !== searchJumpCount || stack.openRowId !== row.id) return;
+                    if (!isSameJumpTarget() || stack.openRowId !== row.id) return;
                     if (!(match.element instanceof HTMLElement)) return;
                     expandHiddenAccordions(match.element);
                     scrollElementIntoManagedView(match.element, {
@@ -11279,12 +11307,58 @@ function closeMobileSurfacesForSettingsPage(shellKey) {
     });
 }
 
+let settingsStylesheetLoad = null;
+/** True from the start of that load until it has applied, failed or timed out. */
+let settingsStylesheetPending = false;
+
+/**
+ * Loads the sheet of the settings-only rules once. The page is marked busy until it applies. Its body is transparent and inert
+ * while it is busy, so no frame shows unstyled rows and the keyboard and assistive technology cannot reach them. The frame is
+ * not held: its rules are in the served sheet.
+ * A load that fails opens the page without the rules, with a warning, and the next open tries again.
+ * @param {HTMLElement} page
+ * @returns {Promise<void>} Settles when the sheet has applied, failed or timed out, and never rejects.
+ */
+function holdSettingsUntilStyled(page) {
+    if (settingsStylesheetLoad || !window.SillyBunnyAssets?.loadStylesheetAsync) {
+        return settingsStylesheetLoad ?? Promise.resolve();
+    }
+
+    const body = page.querySelector('.sb-settings-body');
+    page.setAttribute('aria-busy', 'true');
+    if (body) body.inert = true;
+    settingsStylesheetPending = true;
+
+    let load;
+    const release = () => {
+        if (settingsStylesheetLoad !== load) {
+            return;
+        }
+        settingsStylesheetPending = false;
+        page.removeAttribute('aria-busy');
+        if (body) body.inert = false;
+    };
+
+    load = window.SillyBunnyAssets.loadStylesheetAsync(SB_SETTINGS_STYLESHEET.href, { id: SB_SETTINGS_STYLESHEET.id })
+        .then(release, error => {
+            console.warn('Failed to load panel stylesheet:', error);
+            if (settingsStylesheetLoad === load) {
+                release();
+                settingsStylesheetLoad = null;
+            }
+        });
+    settingsStylesheetLoad = load;
+    return load;
+}
+
 /** @param {string} shellKey @param {string|null} [tabId] */
 function openSettingsPage(shellKey, tabId = null) {
     const page = getSettingsPage();
     if (!(page instanceof HTMLElement)) {
         return;
     }
+
+    holdSettingsUntilStyled(page);
 
     const tabs = getSettingsPageTabs(shellKey);
     const resolvedTab = tabs.find(tab => tab.id === tabId)?.id
@@ -11314,6 +11388,7 @@ function openSettingsPage(shellKey, tabId = null) {
     sbSettingsState.open = true;
     sbSettingsState.activeShell = shellKey;
     sbSettingsState.closeGen++;
+    ++searchJumpCount;
     reconnectExtensionSettingsObservers();
     clearSettingsAnimationState();
     if (!wasOpen) page.classList.add('sb-settings-page--opening');
@@ -11379,6 +11454,7 @@ function closeSettingsPage() {
 
     sbSettingsState.open = false;
     sbSettingsState.mobileContentView = false;
+    ++searchJumpCount;
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
@@ -11696,6 +11772,7 @@ function setSettingsMobileContentView(showContent) {
             detail: { shellKey: sbSettingsState.activeShell, tabId: sbSettingsState.activeTabId },
         }));
     } else {
+        ++searchJumpCount;
         cancelScheduledBackgroundGalleryMount();
     }
     const focusTarget = () => {
@@ -11725,6 +11802,7 @@ function activateSettingsTab(shellKey, tabId) {
     }
 
     sbSettingsState.activeTabId = tabId;
+    ++searchJumpCount;
 
     if (shellKey === 'characters') {
         activateCharacterPanelTabInPlace(tabId);
@@ -11948,6 +12026,9 @@ function getSettingsSearchContentMatches(rawQuery) {
 }
 
 async function whenSettingsTabReady(tabId) {
+    if (settingsStylesheetPending) {
+        await settingsStylesheetLoad;
+    }
     const shellKey = sbSettingsState.activeShell;
     if (shellKey === 'characters') {
         await Promise.allSettled([characterPanelRevealPromise, characterListViewPromise]);

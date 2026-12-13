@@ -1,0 +1,141 @@
+/* Composer frame: view layer, single border, no gradient, no accent wash on focus.
+   Distinct from the header-bar top bar. The body.no-blur selector beats upstream
+   toggle-dependent.css, which paints the translucent blur tint as an important declaration. */
+#send_form,
+body.no-blur #send_form {
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent) !important;
+    border-radius: var(--sb-radius-overlay) !important;
+    background: var(--sb-layer-bottombar) !important;
+}
+
+/* Phone: a full-bleed bottom bar with no rounded corners to expose the background behind it. */
+@media screen and (max-width: 768px) {
+    #send_form,
+    body.no-blur #send_form {
+        border-width: 1px 0 0 !important;
+        border-radius: 0 !important;
+    }
+}
+
+#send_form:focus-within {
+    border-color: color-mix(in srgb, var(--SmartThemeBorderColor) 90%, transparent) !important;
+}
+
+/* Send button: libadwaita suggested-action, solid accent fill, neutral raised disabled.
+   Shape and size come from the #send_but sizing rules in sillybunny-tabs.css. */
+#send_but {
+    background: var(--sb-accent) !important;
+    color: var(--sb-on-solid-accent) !important;
+    border: none !important;
+    /* style.css dims every #rightSendForm child to 0.7; the suggested action stays solid. */
+    opacity: 1 !important;
+}
+
+/* #rightSendForm > div:not(.mes_stop) in style.css outranks a bare #send_but and replaces the
+   transition with opacity-only, and its :hover adds an instant brightness filter; both made the
+   hover fill snap instead of fading like #sb_conversation_send. */
+#rightSendForm > #send_but {
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast), transform var(--sb-transition-fast);
+}
+
+#rightSendForm > #send_but:hover {
+    filter: none;
+}
+
+@media (hover: hover) {
+    #send_but:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--sb-accent) 90%, white) !important;
+    }
+}
+
+#send_but:active:not(:disabled) {
+    background: color-mix(in srgb, var(--sb-accent) 80%, black) !important;
+}
+
+/* The ring of a solid fill is drawn outside, as on the suggested buttons. */
+#send_but:focus-visible,
+#send_form.sb-generating-controls #mes_stop:focus-visible {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* libadwaita insensitive suggested-action: the accent at the disabled opacity, 50% and 40% under prefers-contrast: more. */
+#rightSendForm > #send_but:is(:disabled, .disabled, [aria-disabled='true']),
+#send_form.no-connection #rightSendForm > #send_but {
+    background: var(--sb-accent) !important;
+    color: var(--sb-on-solid-accent) !important;
+    cursor: not-allowed !important;
+    opacity: var(--sb-disabled-opacity) !important;
+}
+
+/* Flat composer buttons; send and stop stay circles, Quick Reply buttons are raised (below). */
+#send_form .menu_button:not(#send_but, .qr--button),
+#leftSendForm > div:not(.stscript_btn),
+#rightSendForm > div:not(.stscript_btn, #send_but, .mes_stop) {
+    background: transparent !important;
+    border: none !important;
+    border-radius: var(--sb-radius-control) !important;
+    color: var(--SmartThemeBodyColor) !important;
+}
+
+@media (hover: hover) {
+    #send_form .menu_button:not(#send_but, .qr--button):hover,
+    #leftSendForm > div:not(.stscript_btn):hover,
+    #rightSendForm > div:not(.stscript_btn, #send_but, .mes_stop):hover {
+        background: var(--sb-flat-hover-bg) !important;
+    }
+}
+
+#send_form .menu_button:not(#send_but, .qr--button):active,
+#leftSendForm > div:not(.stscript_btn):active,
+#rightSendForm > div:not(.stscript_btn, #send_but, .mes_stop):active {
+    background: var(--sb-flat-active-bg) !important;
+}
+
+#send_form .menu_button:not(#send_but, .qr--button):focus-visible,
+#leftSendForm > div:not(.stscript_btn):focus-visible,
+#rightSendForm > div:not(.stscript_btn, #send_but, .mes_stop):focus-visible {
+    outline: 2px solid transparent !important;
+    box-shadow: var(--sb-focus-ring-inset) !important;
+}
+
+/* Quick Reply buttons: one line each; the row wraps, or scrolls with a coarse pointer. */
+#send_form #qr--bar {
+    opacity: 1;
+}
+
+@media (pointer: coarse) {
+    #send_form #qr--bar > .qr--buttons {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+    }
+}
+
+#send_form #qr--bar .qr--button.menu_button {
+    flex: 0 0 auto;
+    max-width: 16em;
+    margin: 0;
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--sb-radius-control);
+    background-color: var(--sb-raised-bg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The resting fill above also beats upstream's #4d4d4d hover fill, which a tap leaves behind. */
+@media (hover: hover) {
+    #send_form #qr--bar .qr--button.menu_button:hover {
+        background-color: var(--sb-raised-hover-bg);
+    }
+}
+
+/* Placeholder contrast >= 4.5:1 */
+#send_textarea::placeholder {
+    color: var(--sb-input-placeholder) !important;
+    opacity: 1 !important;
+}
+

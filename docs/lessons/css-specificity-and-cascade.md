@@ -1,6 +1,6 @@
 # CSS specificity, cascade and upstream rules
 
-**Read this when you change:** `public/css/**`, `public/style.css`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`.
+**Read this when you change:** `public/css/**`, `public/style.css`, `public/css/sillybunny-theme.css`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-theme/**`, `public/css/sillybunny-tabs/**`, `public/css/sillybunny-settings/**`, `public/css/sillybunny-editor-shell.css`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-windows.css`, `public/css/sillybunny-paper-theme.css`.
 
 ## `hidden` loses to a `display` rule
 
@@ -103,3 +103,9 @@
 - **Rule:** A surface that shows the output of `messageFormatting()` outside `.mes` sets `content: ''` on `q::before` and `q::after`, as `.sb-conversation-message-text` does in `public/css/sillybunny-conversation.css`.
 - **Why:** The formatter keeps the quote characters inside `<q>`, so the browser's own quote marks double them.
 - **Guard:** partial: `tests/conversation-message-actions.e2e.js` covers the Conversation bubble; a new surface has no guard.
+
+## The order of the parts is the order of the cascade
+
+- **Rule:** Put a rule in the part of its concept, numbered after the rules it must beat. Before you move a rule to another part, compare the computed styles of the surfaces it styles.
+- **Why:** The parts join in number order, and a rule of equal specificity wins by coming later, so a moved rule can win or lose against a rule it tied with.
+- **Guard:** partial: `tests/unit/compose-stylesheets.test.js` (the join keeps the order); no test compares computed styles.

@@ -33,7 +33,7 @@ Read each document that matches your task in full before you start. A linked doc
 - An upstream sync is its own `sync:` PR. → `docs/UPSTREAM-SYNC.md`
 - Leave `.npmrc` as strict as it is (`ignore-scripts`, `min-release-age`, `allow-*=none`).
 - Installs are git checkouts, Docker, or the Android app. Add no ZIP install path.
-- Change these only with their command: version strings (`npm run version:bump`), `public/scripts/sillybunny-whats-new.js` (`npm run release-notes:sync` after an edit of `docs/CHANGELOG.md`), `.github/readme.md` (`bash scripts/sync-readme-mirror.sh` after an edit of `README.md`).
+- Change these only with their command: version strings (`npm run version:bump`), `public/scripts/sillybunny-whats-new.js` (`npm run release-notes:sync` after an edit of `docs/CHANGELOG.md`), `.github/readme.md` (`bash scripts/sync-readme-mirror.sh` after an edit of `README.md`), the three composed stylesheets (`npm run stamp:css` after an edit of a part).
 - Never rewrite `release`, and never squash a release, back-merge or sync PR. A workflow change also needs an `actions/*` PR into `release`, because scheduled and `pull_request_target` workflows run from the default branch. → `docs/RELEASE-PROCESS.md`
 - When an APK input changes (`android/release/inputs-hash.mjs` lists them), bump `versionCode` in `android/app-version.properties`. → `docs/RELEASE-PROCESS.md` § Android APK Versions
 
@@ -45,6 +45,7 @@ Read each document that matches your task in full before you start. A linked doc
 - Unit tests, from `tests/`: `npm run test:unit -- <file>` for one file, `npm run test:unit` for all.
 - E2E tests: `npm run init` once, then from `tests/` run `npm run test:e2e -- <spec>`. Playwright starts its own server on a free port with a throwaway data root, and refuses `http://127.0.0.1:4444` outside CI. `tests/e2e-servers.js` describes the variables that choose another server, the server count, the runtime and compression.
 - Frontend: `npm run check:frontend-budgets`; `npm run build:frontend` writes the gitignored `dist/frontend/`.
+- Stylesheets: `public/css/sillybunny-theme.css`, `sillybunny-tabs.css` and `sillybunny-settings.css` are generated from the parts in the folder of the same name (`public/css/sillybunny-tabs/`). Edit a part, then run `npm run stamp:css`: it writes the sheets and the `?v=` keys of every sheet. `npm run stamp:css -- --check` lists stale sheets and keys and changes nothing.
 - After a change to an existing in-chat agent template: `npm run agents:bump-template-versions`.
 - Android debug build: `cd android && ./gradlew assembleDebug` (needs JDK 21).
 - Android smoke: on a booted x86_64 emulator, `node tests/android-smoke/run-smoke.js preflight`, then `run --apk <app> --update-apk <app, versionCode + 1> --test-apk <test>`; build the APKs as `.github/workflows/android-smoke.yml` does.
@@ -66,7 +67,7 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 
 1. `npm run lint`; if you changed `tests/`, also `npm run lint` in `tests/`.
 2. In `tests/`: the focused unit test, then the full `npm run test:unit`.
-3. Changed `public/`: `npm run check:frontend-budgets`. Changed `src/`: `npm run check:server-types`.
+3. Changed `public/`: `npm run check:frontend-budgets`. Changed a stylesheet: `npm run stamp:css`. Changed `src/`: `npm run check:server-types`.
 4. Backend, startup or structural change: boot with both `bun run start` and `npm run start:node`.
 5. UI change: run the affected e2e spec, check desktop and mobile widths, and take before and after screenshots for the PR.
 6. Changed an existing in-chat agent template: `npm run agents:bump-template-versions`.

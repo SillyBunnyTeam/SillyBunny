@@ -1,0 +1,13 @@
+#model_openai_favorite_toggle,
+.sb-model-id-favorite-toggle {
+    flex: 0 0 46px;
+    width: 46px;
+    min-width: 46px;
+    min-height: 46px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    line-height: 1;
+}

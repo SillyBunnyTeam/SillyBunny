@@ -1,0 +1,220 @@
+/* SillyBunny: counter inputs inside .ds-row-suffix measure 28px without an explicit
+   min-height; the desktop touch-target floor is 32px. Counters may be nested inside
+   .range-block-range-and-counter, so use a descendant selector. Also covers compact
+   textareas (instruct/context prefix fields). */
+#sb-settings-page .ds-row-suffix input[type='number'] {
+    min-height: 32px;
+}
+
+#sb-settings-page .ds-row-suffix textarea,
+#sb-settings-page .ds-row-suffix select {
+    min-height: 32px;
+}
+
+/* The text of a field has no height of its own, so a field with no height takes the height of its line, and the Body line
+   height moves it. A number field in a row's suffix is as tall as a control instead, which follows the density and the
+   pointer. A spin field sets its own height, and so do the slider counters of Backend. */
+#sb-settings-page .ds-row-suffix input.text_pole[type='number']:not(.ds-spin) {
+    height: var(--sb-control-min-height);
+    padding-block: 0;
+}
+
+.sb-settings-mounted-shell .flex-container:not(.flexFlowColumn, .checkbox_label, .ds-row-suffix):is(.alignitemscenter, .alignItemsCenter, .alignItemsBaseline) > :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='image'])) {
+    flex: 1 1 var(--sb-row-control-min);
+    min-width: 0;
+}
+
+.sb-settings-mounted-shell .flex-container:not(.flexFlowColumn, .checkbox_label, .ds-row-suffix):is(.alignitemscenter, .alignItemsCenter, .alignItemsBaseline):has(> :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='image']))) > :is(label:not(.checkbox_label), small, span:not(.select2)) {
+    flex: 0 1 var(--sb-row-title-min);
+    min-width: min(var(--sb-row-title-min), 100%);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.ds-row:has(> .ds-row-suffix > .ds-control-flex) > .ds-row-text {
+    flex: 1 1 var(--sb-row-title-min);
+    max-width: 180px;
+}
+
+.ds-row:has(> .ds-row-suffix > .ds-control-flex) > .ds-row-suffix {
+    flex: 1 1 var(--sb-row-control-min);
+}
+
+:is(.ds-row-switch, .ds-row-check) {
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+:is(.ds-row-switch, .ds-row-check) > input[type='checkbox'] {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.ds-row-switch > input[type='checkbox'] {
+    order: 1;
+    margin-inline-start: auto;
+}
+
+/* The row gap plus this is libadwaita's 12px between a check and its title. */
+.ds-row-check > input[type='checkbox'] {
+    margin-inline-end: 6px;
+}
+
+.ds-row-check > input[type='radio'] {
+    flex: 0 0 auto;
+    margin: 0;
+    margin-inline-end: 6px;
+}
+
+:is(.ds-row-switch, .ds-row-check):has(input:disabled) {
+    cursor: not-allowed;
+}
+
+/* Upstream marks these blocks while Instruct Mode or the System Prompt is off; the rows stay usable and show the state. */
+:is(#instructSettingsBlock, #SystemPromptBlock).disabled .ds-row {
+    opacity: var(--sb-disabled-opacity);
+}
+
+@media (hover: hover) {
+    :is(.ds-row-switch, .ds-row-check):not(:has(input:disabled)):hover {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+:is(.ds-row-switch, .ds-row-check):not(:has(input:disabled)):active {
+    background: var(--sb-row-active-bg);
+}
+
+/* A slider's range and number field stay together; they move under the title as one. The basis leaves the range
+   a usable length, so a row that cannot hold the title and that length stacks the control under the title. */
+.ds-row-slider > .ds-row-text {
+    flex: 1 1 var(--sb-row-title-min);
+}
+
+.ds-row-slider > .ds-row-suffix {
+    flex: 1 1 var(--sb-row-control-min);
+}
+
+/* A dependent set keeps its rows in view and makes them insensitive; upstream hides these two while Smooth Streaming is off. */
+#sb-settings-page .sb-settings-mounted-shell #smooth_streaming_control ~ :is(#smooth_streaming_speed_control, #smooth_streaming_no_think_control) {
+    display: flex;
+}
+
+.ds-row-slider > .ds-row-suffix > input[type='range'] {
+    flex: 1 1 4em;
+    width: 100%;
+    min-width: 0;
+}
+
+.ds-row-slider > .ds-row-suffix > input[type='number'] {
+    flex: 0 0 5.5em;
+    width: 5.5em;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+}
+
+/* The header is a row that holds the toggle button, not the button itself, so a suffix control keeps its
+   own focus. The toggle's ::after covers the row behind the content and draws the hover, press and focus
+   ring; child rows supply the body's insets. */
+.ds-row-expander {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+}
+
+.ds-row-expander__header {
+    position: relative;
+    flex-wrap: nowrap;
+    isolation: isolate;
+    border-bottom: 0;
+}
+
+.ds-row-expander__toggle {
+    display: flex;
+    flex: 1 1 var(--sb-row-title-min);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.ds-row-expander__toggle::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .ds-row-expander__toggle:hover::after {
+        background: var(--sb-row-hover-bg);
+    }
+}
+
+.ds-row-expander__toggle:active::after {
+    background: var(--sb-row-active-bg);
+}
+
+.ds-row-expander__toggle:focus-visible {
+    outline: none;
+}
+
+/* Override .sb-dialog's generic focus-visible box-shadow because ::after draws the full-row expander ring. */
+.sb-dialog button.ds-row-expander__toggle:focus-visible {
+    box-shadow: none;
+}
+
+.ds-row-expander__toggle:focus-visible::after {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.ds-row-expander__arrow {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-inline: 2px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform var(--sb-transition-fast);
+    pointer-events: none;
+}
+
+.ds-row-expander__toggle[aria-expanded='true'] ~ .ds-row-expander__arrow {
+    transform: rotate(225deg);
+}
+
+.ds-row-expander-content {
+    min-width: 0;
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+.ds-row-expander-content[hidden] {
+    display: none;
+}
+
+.ds-row-expander-content > .ds-row:last-child {
+    border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ds-row-switch,
+    .ds-row-check,
+    .ds-row-expander__toggle::after,
+    .ds-row-expander__arrow {
+        transition: none;
+    }
+}
+
+body.reduced-motion :is(.ds-row-switch, .ds-row-check, .ds-row-expander__arrow),
+body.reduced-motion .ds-row-expander__toggle::after {
+    transition: none;
+}
+
