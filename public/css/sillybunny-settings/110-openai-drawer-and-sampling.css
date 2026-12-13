@@ -6,20 +6,6 @@
     gap: 10px;
 }
 
-.sb-openai-settings-drawer .inline-drawer-content {
-    padding-inline: 0;
-}
-
-.sb-openai-settings-drawer .inline-drawer-header b {
-    color: var(--sb-contrast-strong, var(--SmartThemeBodyColor));
-}
-
-.sb-openai-settings-drawer .sb-group-meta {
-    margin-top: 2px;
-    color: var(--sb-contrast-muted, var(--SmartThemeEmColor));
-    opacity: 1;
-}
-
 .sb-sampling-title-row {
     display: flex;
     align-items: center;
