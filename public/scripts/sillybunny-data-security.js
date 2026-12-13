@@ -356,10 +356,15 @@ async function clearServerCookies(getRequestHeaders) {
     }
 }
 
-async function handleClearCookiesAndCacheClick(event, { openAlert, getRequestHeaders }) {
+function resetClearCookiesButton(button) {
+    button.disabled = false;
+    button.classList.remove('disabled');
+    button.removeAttribute('aria-busy');
+}
+
+async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRequestHeaders }) {
     event?.preventDefault();
 
-    const button = document.getElementById('clear_cookies_cache_button');
     if (!(button instanceof HTMLButtonElement) || button.disabled) {
         return;
     }
@@ -371,9 +376,7 @@ async function handleClearCookiesAndCacheClick(event, { openAlert, getRequestHea
     try {
         const confirmed = await confirmClearCookiesAndCache(openAlert);
         if (!confirmed) {
-            button.disabled = false;
-            button.classList.remove('disabled');
-            button.removeAttribute('aria-busy');
+            resetClearCookiesButton(button);
             return;
         }
 
@@ -384,9 +387,7 @@ async function handleClearCookiesAndCacheClick(event, { openAlert, getRequestHea
 
         const didClear = await clearFrontendCache({ skipConfirmation: true });
         if (!didClear) {
-            button.disabled = false;
-            button.classList.remove('disabled');
-            button.removeAttribute('aria-busy');
+            resetClearCookiesButton(button);
             return;
         }
 
@@ -398,9 +399,7 @@ async function handleClearCookiesAndCacheClick(event, { openAlert, getRequestHea
     } catch (error) {
         console.error('Failed to clear cookies and cache', error);
         globalThis.toastr?.error?.(String(error?.message || error), 'Clear failed');
-        button.disabled = false;
-        button.classList.remove('disabled');
-        button.removeAttribute('aria-busy');
+        resetClearCookiesButton(button);
     }
 }
 
@@ -418,6 +417,6 @@ export function bindClearCookiesAndCacheButton(root, { openAlert, getRequestHead
 
     button.dataset.sbCookiesCacheBound = 'true';
     button.addEventListener('click', event => {
-        void handleClearCookiesAndCacheClick(event, { openAlert, getRequestHeaders });
+        void handleClearCookiesAndCacheClick(event, button, { openAlert, getRequestHeaders });
     });
 }

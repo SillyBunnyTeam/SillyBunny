@@ -203,7 +203,7 @@ function getPersonaAppendixScopeKey() {
 // object in its place deletes it at the next settings save.
 /**
  * Replaces the stored note selections of a persona with a clean object of scope key to note ids.
- * Saves settings when it converts a value that is not an object.
+ * Saves settings when the stored value was defined and not a plain object (such as an array or null).
  * @param {object} descriptor Persona descriptor
  * @returns {Record<string, string[]>} The selections now stored on the descriptor
  */
@@ -224,7 +224,8 @@ export function normalizePersonaAppendixSelections(descriptor) {
 
         const cleanScopeKey = String(scopeKey || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
         normalized[cleanScopeKey] = activeIds
-            .map(String)
+            .filter(id => id != null)
+            .map(id => String(id).trim())
             .filter((id, index, array) => id && array.indexOf(id) === index);
     }
 
@@ -3610,7 +3611,7 @@ export function getPersonaActiveAppendixIds(avatarId) {
     return [...getActivePersonaAppendixIds(avatarId)];
 }
 
-// SillyBunny: expose the normalised notes as copies, so a reader cannot change the stored descriptor
+// SillyBunny: return shallow copies of normalised notes so callers cannot mutate note objects in place
 export function getPersonaAppendixList(avatarId) {
     return getPersonaAppendices(avatarId).map(({ id, name, description }) => ({ id, name, description }));
 }

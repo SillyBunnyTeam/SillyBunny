@@ -20,8 +20,8 @@ function quoteSlashCommandArgument(value) {
 function readActiveNotesWithoutWriting(context, avatarId) {
     const descriptor = context?.powerUserSettings?.persona_descriptions?.[avatarId];
     const notes = (Array.isArray(descriptor?.appendices) ? descriptor.appendices : []).map((note, index) => ({
-        id: String(note?.id || `appendix-${index}`),
-        name: String(note?.name || `Scenario Note ${index + 1}`),
+        id: String(note?.id || '').trim() || `appendix-${index}`,
+        name: String(note?.name || '').trim() || `Scenario Note ${index + 1}`,
     }));
     const scopeKey = String(context?.groupId || context?.characters?.[context?.characterId]?.avatar || PERSONA_APPENDICES_DEFAULT_SCOPE_KEY);
     const stored = descriptor?.[PERSONA_APPENDICES_SELECTIONS_KEY];
@@ -40,11 +40,20 @@ function readActiveNotesWithoutWriting(context, avatarId) {
  * @param {() => void} deps.updateBubble
  */
 export function createPersonaPickerController({ createElement, getSelection, updateBubble }) {
+    let escapeOutsideListener = null;
+
+    function detachEscapeOutsideListener() {
+        if (!escapeOutsideListener) {
+            return;
+        }
+        document.removeEventListener('keydown', escapeOutsideListener, true);
+        escapeOutsideListener = null;
+    }
+
     function toggle() {
         const existing = document.getElementById('sb-persona-picker');
         if (existing) {
-            existing.remove();
-            document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
+            close({ restoreFocus: true });
             return;
         }
 
@@ -103,12 +112,13 @@ export function createPersonaPickerController({ createElement, getSelection, upd
 
         const bubble = document.getElementById('sb-persona-bubble');
         if (bubble instanceof HTMLElement) {
+            detachEscapeOutsideListener();
             document.body.appendChild(picker);
             positionPersonaPicker(picker, bubble, place);
             // The picker's own key handlers sit on it; with the focus elsewhere (something moved it) Escape must still close it.
-            const closeOnEscapeOutside = event => {
+            escapeOutsideListener = event => {
                 if (!picker.isConnected) {
-                    document.removeEventListener('keydown', closeOnEscapeOutside, true);
+                    detachEscapeOutsideListener();
                     return;
                 }
                 if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || picker.contains(/** @type {Node} */ (event.target))) return;
@@ -116,7 +126,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
                 event.stopPropagation();
                 close({ restoreFocus: true });
             };
-            document.addEventListener('keydown', closeOnEscapeOutside, true);
+            document.addEventListener('keydown', escapeOutsideListener, true);
             if (focus) {
                 const activeOption = picker.querySelector('.sb-persona-option.is-active');
                 const firstOption = picker.querySelector('.sb-persona-option');
@@ -135,6 +145,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         // The new picker starts where the old one stood: placed like a new one, it is hidden at the corner until the next frame.
         // An old picker that is still hidden has not been placed, so there is nothing to keep.
         const place = existing.style.visibility === 'hidden' ? null : { left: existing.style.left, top: existing.style.top };
+        detachEscapeOutsideListener();
         existing.remove();
         openPicker({ focus: false, place });
     }
@@ -185,8 +196,14 @@ export function createPersonaPickerController({ createElement, getSelection, upd
                 if (checkbox.checked) {
                     nextIds.push(appendix.id);
                 }
-                await setPersonaAppendicesActive(avatarId, nextIds);
-                updateBubble();
+                try {
+                    await setPersonaAppendicesActive(avatarId, nextIds);
+                    updateBubble();
+                } catch (error) {
+                    checkbox.checked = !checkbox.checked;
+                    console.error('[SillyBunny] Failed to update persona scenario notes:', error);
+                    globalThis.toastr?.error?.(String(error?.message || error));
+                }
             });
 
             const labelText = createElement('span', { text: appendix.name });
@@ -201,9 +218,14 @@ export function createPersonaPickerController({ createElement, getSelection, upd
     async function openPersonaAppendicesManager() {
         const { currentAvatarId } = getSelection();
         close();
-        // SillyBunny: bridge Manage directly to the active persona's notes
-        const { openPersonaEditor } = await import('../sillybunny-persona-editor.js');
-        await openPersonaEditor({ avatarId: currentAvatarId, section: 'notes' });
+        try {
+            // SillyBunny: bridge Manage directly to the active persona's notes
+            const { openPersonaEditor } = await import('../sillybunny-persona-editor.js');
+            await openPersonaEditor({ avatarId: currentAvatarId, section: 'notes' });
+        } catch (error) {
+            console.error('[SillyBunny] Failed to open Scenario Notes manager:', error);
+            globalThis.toastr?.error?.(String(error?.message || error));
+        }
     }
 
     /**
@@ -224,6 +246,9 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         picker.style.bottom = 'auto';
 
         requestAnimationFrame(() => {
+            if (!picker.isConnected) {
+                return;
+            }
             const pickerRect = picker.getBoundingClientRect();
             const viewportPadding = 8;
             const left = Math.min(
@@ -242,6 +267,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
     }
 
     function close({ restoreFocus = false } = {}) {
+        detachEscapeOutsideListener();
         const picker = document.getElementById('sb-persona-picker');
         if (picker) {
             picker.remove();
@@ -358,5 +384,5 @@ export function createPersonaPickerController({ createElement, getSelection, upd
         picker.appendChild(option);
     }
 
-    return { toggle, refresh };
+    return { toggle, refresh, close };
 }

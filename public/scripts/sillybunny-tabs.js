@@ -269,9 +269,71 @@ const personaPickerLoader = createLazyController(new URL('./sillybunny-tabs/pers
     updateBubble: updatePersonaBubble,
 }));
 const personaPickerGate = createLoadGate();
+let personaPickerRequestGen = 0;
+
+function canOpenPersonaPicker() {
+    if (sbSettingsState.open || isHomeActive() || conversationState.conversationWorkspaceOpen) {
+        return false;
+    }
+    const container = document.getElementById('sb-bottom-chat-bar');
+    const bubble = document.getElementById('sb-persona-bubble');
+    return Boolean(
+        getBottomChatBarState().visible
+        && bubble instanceof HTMLElement
+        && bubble.isConnected
+        && !(container instanceof HTMLElement && container.classList.contains('displayNone')),
+    );
+}
+
+function dismissPersonaPicker() {
+    personaPickerRequestGen++;
+    if (personaPickerLoader.current && document.getElementById('sb-persona-picker')) {
+        personaPickerLoader.current.close();
+        return;
+    }
+    document.getElementById('sb-persona-picker')?.remove();
+}
 
 function togglePersonaPicker() {
-    return personaPickerGate('toggle', () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'), picker => picker.toggle());
+    if (document.getElementById('sb-persona-picker')) {
+        personaPickerRequestGen++;
+        if (personaPickerLoader.current) {
+            personaPickerLoader.current.toggle();
+        } else {
+            document.getElementById('sb-persona-picker')?.remove();
+            document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
+        }
+        return Promise.resolve();
+    }
+
+    if (!canOpenPersonaPicker()) {
+        return Promise.resolve();
+    }
+
+    const requestGen = ++personaPickerRequestGen;
+    return personaPickerGate(
+        'toggle',
+        () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'),
+        picker => {
+            if (requestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
+                return;
+            }
+            picker.toggle();
+        },
+        {
+            hold: () => {
+                // Cancel an in-flight lazy open if Escape arrives before the picker mounts its own handler.
+                const onEscape = event => {
+                    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) {
+                        return;
+                    }
+                    dismissPersonaPicker();
+                };
+                document.addEventListener('keydown', onEscape, true);
+                return () => document.removeEventListener('keydown', onEscape, true);
+            },
+        },
+    );
 }
 
 /** The failures that have been reported: callers that share one import share its error, and it is reported once. */
@@ -6318,7 +6380,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
     if (except !== 'search') setUniversalSearchOpenState(false);
 
     // Close persona picker
-    document.getElementById('sb-persona-picker')?.remove();
+    dismissPersonaPicker();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {
@@ -6419,6 +6481,8 @@ function handleHomeStateChanged() {
     if (!isHomeActive()) {
         return;
     }
+
+    dismissPersonaPicker();
 
     const composer = document.getElementById('form_sheld');
     if (composer?.contains(document.activeElement)) {
@@ -8843,6 +8907,7 @@ function buildShell(shellKey) {
                 } else {
                     // Without the split there is no Data & Security container to adopt, so the card
                     // leads the server groups rather than going missing.
+                    dataSecurityModule.bindClearCookiesAndCacheButton(loaded.searchRoot, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     await injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
                 }
 
@@ -9714,15 +9779,27 @@ function buildBottomChatBar() {
     // Defer initial persona bubble update in case user_avatar isn't ready yet
     setTimeout(() => updatePersonaBubble(personaBubble), 100);
 
-    // Close persona picker when clicking outside
+    // Close or cancel a loading persona picker when clicking outside
     const bottomChatBarState = getBottomChatBarState();
     if (!bottomChatBarState.outsideClickBound) {
         document.addEventListener('click', (e) => {
-            const picker = document.getElementById('sb-persona-picker');
             // Only a click of the user dismisses the menu: the app clicks the message box itself a moment after a chat loads.
-            if (e.isTrusted && picker && !picker.contains(e.target) && e.target !== bottomChatBarState.personaBubble) {
-                picker.remove();
+            if (!e.isTrusted) {
+                return;
             }
+            const bubble = bottomChatBarState.personaBubble;
+            const clickedBubble = bubble instanceof HTMLElement && (e.target === bubble || bubble.contains(e.target));
+            if (clickedBubble) {
+                return;
+            }
+            const picker = document.getElementById('sb-persona-picker');
+            if (picker) {
+                if (!picker.contains(e.target)) {
+                    dismissPersonaPicker();
+                }
+                return;
+            }
+            personaPickerRequestGen++;
         });
         bottomChatBarState.outsideClickBound = true;
     }
@@ -10091,6 +10168,10 @@ function setBottomChatBarVisible(shouldShow, { persist = true } = {}) {
     const container = document.getElementById('sb-bottom-chat-bar');
     if (container instanceof HTMLElement) {
         container.classList.toggle('displayNone', !nextVisible);
+    }
+
+    if (!nextVisible) {
+        dismissPersonaPicker();
     }
 
     if (persist) {
@@ -10733,7 +10814,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeAllDropdowns({ except: shellKey, closeSurfaces: false });
-    document.getElementById('sb-persona-picker')?.remove();
+    dismissPersonaPicker();
     document.getElementById('sb-mode-menu')?.remove();
 
     buildSettingsPageFor(shellKey, resolvedTab);
@@ -11646,7 +11727,12 @@ function initModeToggle() {
         return;
     }
     document.documentElement.dataset.sbModeToggleBound = 'true';
-    window.addEventListener('sb:conversation-workspace-state-changed', syncModeToggleButton);
+    window.addEventListener('sb:conversation-workspace-state-changed', () => {
+        if (conversationState.conversationWorkspaceOpen) {
+            dismissPersonaPicker();
+        }
+        syncModeToggleButton();
+    });
     window.addEventListener(CONVERSATION_UNREAD_CHANGED_EVENT, syncModeUnread);
     document.addEventListener(HOME_STATE_CHANGED_EVENT, syncModeToggleButton);
     document.addEventListener(CHAT_MODE_CHANGED_EVENT, syncModeToggleButton);
