@@ -271,8 +271,6 @@ export function buildBackgroundImageMap(images) {
     return map;
 }
 
-export const indexBackgroundImages = buildBackgroundImageMap;
-
 function getActiveImageMap(images) {
     const hookMap = hooks?.getImageMap?.();
     if (hookMap instanceof Map) {

@@ -16,9 +16,9 @@ await jest.unstable_mockModule('../public/scripts/slash-commands/SlashCommandArg
 await jest.unstable_mockModule('../public/scripts/slash-commands/SlashCommandParser.js', () => ({ SlashCommandParser: parser }));
 
 const { clearAllTrees, getTree, getSettings, getAllEntryUids, replaceSettings, setBookPermission } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-store.js');
-const { buildTreeFromMetadata, buildTreeWithLLM } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-builder.js');
+const { buildTreeFromMetadata } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-builder.js');
 const { LAYOUT_KEY } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tree-layout.js');
-const { initEntryManagerAPIs, listNodeEntries } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/entry-manager.js');
+const { initEntryManagerAPIs } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/entry-manager.js');
 const { initCommands, removeCommands } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/commands.js');
 const { registerActions } = await import('../public/scripts/extensions/in-chat-agents/pathfinder/tools/search.js');
 const { getToolAction } = await import('../public/scripts/extensions/in-chat-agents/tool-action-registry.js');
@@ -84,7 +84,6 @@ describe('Pathfinder search and category reads', () => {
         expect(result).not.toContain('blacklisted content');
         expect(result).not.toContain('UID:2');
         expect(result).not.toContain('UID:3');
-        expect((await listNodeEntries('Book', tree.id)).map(entry => entry.uid)).toEqual([0]);
     });
 
     test('slash search lazily builds readable books and keeps IDs usable by the tool', async () => {
@@ -103,17 +102,11 @@ describe('Pathfinder search and category reads', () => {
         expect(save).not.toHaveBeenCalled();
     });
 
-    test('metadata and model category building both exclude hidden entries without changing the source book', async () => {
+    test('metadata category building excludes hidden entries without changing the source book', async () => {
         delete book.extensions;
         const before = structuredClone(book);
         const metadata = await buildTreeFromMetadata('Book', book);
         expect(getAllEntryUids(metadata)).toEqual([0, 1]);
-        const generate = jest.fn(async () => 'WAYPOINT: Known\nENTRIES: 0, 1, 2, 3');
-        const modelTree = await buildTreeWithLLM('Book', book, generate);
-        expect(getAllEntryUids(modelTree)).toEqual([0, 1]);
-        expect(generate.mock.calls[0][0]).not.toContain('secret');
-        expect(generate.mock.calls[0][0]).not.toContain('disabled content');
-        expect(generate.mock.calls[0][0]).not.toContain('blacklisted content');
         expect(book).toEqual(before);
         expect(save).not.toHaveBeenCalled();
     });

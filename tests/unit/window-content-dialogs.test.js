@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
 const openActionMenu = jest.fn();
 jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '',
     getRevealScrollTop: () => 0,
     positionPopover: () => {},
     openActionMenu,

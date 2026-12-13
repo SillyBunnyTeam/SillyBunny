@@ -180,7 +180,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-mo
 const { worldInfoRowSignature } = await import('../../public/scripts/sillybunny-world-info-editor.js');
 const { entityPresentationSignature, buildGroupMemberIndex, resolveGroupRowData } = await import('../../public/scripts/sillybunny-character-list.js');
 const { createEntityRow, limitTagChips } = await import('../../public/scripts/sillybunny-editor/entity-row.js');
-const { indexBackgroundImages, createBackgroundFolderAdapter, initBackgroundGallery } = await import('../../public/scripts/sillybunny-background-gallery.js');
+const { buildBackgroundImageMap, createBackgroundFolderAdapter, initBackgroundGallery } = await import('../../public/scripts/sillybunny-background-gallery.js');
 const {
     setSearchContextAccessor,
     resetSearchContextAccessor,
@@ -399,11 +399,11 @@ describe('Background gallery Map lookup, lazy adapter avatar, and flat-grid reus
         refreshHighlights.mockClear();
     });
 
-    test('indexBackgroundImages provides O(1) first-match Map lookup', () => {
+    test('buildBackgroundImageMap provides O(1) first-match Map lookup', () => {
         const first = { filename: 'forest.jpg', isAnimated: false, mediaType: 'image' };
         const duplicate = { filename: 'forest.jpg', isAnimated: true, mediaType: 'video' };
         const video = { filename: 'rain.mp4', isAnimated: true, mediaType: 'video' };
-        const map = indexBackgroundImages([first, duplicate, video]);
+        const map = buildBackgroundImageMap([first, duplicate, video]);
 
         expect(map).toBeInstanceOf(Map);
         expect(map.get('forest.jpg')).toBe(first);
