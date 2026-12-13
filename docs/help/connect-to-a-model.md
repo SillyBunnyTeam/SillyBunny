@@ -22,7 +22,7 @@ SillyBunny does not contain a model. Connect it to a model service before you ch
 
 > **Note:** SillyBunny hides your key after you select **Connect**. **Test Message** sends a real request, and a hosted service can charge you for it.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If **Missing key** shows, paste your key again, then select **Connect**.
 - If the status line does not show **Valid**, make sure that the key and the URL are correct.

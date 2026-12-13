@@ -21,7 +21,7 @@ To save or restore only your settings, select **Settings Snapshots**.
 
 > **Note:** A backup does not include your API keys. You see **Secrets Not Included** when you download it.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Full data backup is disabled**, the server does not permit backups. Set `backups.allowFullDataBackup` to `true` in `config.yaml`.
 - To restore one chat, open **Chat History**, open **Menu**, then select **Backups**. SillyBunny makes chat backups automatically.

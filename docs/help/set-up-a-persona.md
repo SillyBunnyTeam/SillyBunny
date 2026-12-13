@@ -16,7 +16,7 @@ To use the persona in every new chat, turn on **Default Persona**. To keep a per
 
 > **Note:** You can make a persona from a character. Open the menu on the row of the character, then select **Convert to Persona**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Name required**, type a name for the persona.
 - If the model ignores your description, look at **Persona Properties**. Keep the position at **In Story String / Prompt Manager**.

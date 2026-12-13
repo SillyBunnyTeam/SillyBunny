@@ -10,7 +10,7 @@ Each model can read a limited number of tokens. This limit is its context. When 
 - **Pre-generation intercepts exceed the context size.** Your agents add too much text.
 - The service refuses the request, because the context size that you set is larger than the model permits.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Backend ▸ Presets**.
 2. Under **Generation Settings**, set **Context Size (tokens)** to the context of your model. With **Text Completions**, the name is **Context (tokens)**.

@@ -13,7 +13,7 @@ A red notice shows when the model service refuses a request or does not answer. 
 | 429 | You sent too many requests, or you have no credits |
 | 500 and higher | The service has a problem |
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Backend ▸ Connections**.
 2. For 401 or 403, paste your API key again, then select **Connect**.

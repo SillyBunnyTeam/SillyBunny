@@ -13,6 +13,6 @@ The chat style sets the layout of messages in a Roleplay chat. There are eight s
 
 Open a chat to see the result.
 
-## If It Does Not Work
+## Troubleshooting
 
 - Conversation has its own look. The chat style does not change it.

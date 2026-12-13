@@ -1,8 +1,8 @@
 ---
-description: Create a new character card, or import one from a file or a URL
+description: Create a character card or import one directly from a file or URL
 ---
 
-A character card holds the name, the description and the first message of a character. You can write a card or import one.
+Characters in SillyBunny are defined by *Character Cards*. A character card holds all the information required to personalise your model's replies. You will see the description, personality, and the first message of a character, alongside its other fields, inside a Character Card. You can write your own character card, or import one directly. The sky is the limit!
 
 ## Steps
 
@@ -10,18 +10,18 @@ To import a card:
 
 1. Open **Characters**, or press <kbd>Ctrl</kbd>+<kbd>P</kbd>.
 2. Select the **Import** tab.
-3. Choose a card file, or paste a link and select **Import From URL**.
+3. Choose a card file, or paste an online link from a character hosting website, and select **Import From URL**. We support various online sources for this.
 4. Select **Chat** to start a chat with the character.
 
-To write a card:
+To write your own card:
 
 1. Open **Characters**, then select **New**.
-2. Type a name, a description and a first message.
+2. Write a name, a description and a first message of your choice. You can fill in as many other fields as you'd like, but these are good to get you started.
 3. Select **Save**.
 
-> **Note:** SillyBunny imports PNG, JSON, YAML, CHARX and BYAF files. It also imports cards that you used in SillyTavern.
+> **Note:** SillyBunny supports importing PNG, JSON, YAML, CHARX and BYAF files. It can also directly import cards from a SillyTavern instance.
 
-## If It Does Not Work
+## Troubleshooting
 
-- If the images of a card do not show, turn on **Save External Media on Import**. Find it in **Customize ▸ Messages ▸ Character Handling**.
-- A long card leaves less room for the chat history. SillyBunny sends the name, description, personality and scenario with every message.
+- If a Character Card's images do not show properly, turn on **Save External Media on Import**. You can find it in **Customize ▸ Messages ▸ Character Handling**.
+- Longer, more detailed cards leave less room for the chat history - remember that models are limited by *Context Size*. SillyBunny will send the character card fields with each new Assistant message.

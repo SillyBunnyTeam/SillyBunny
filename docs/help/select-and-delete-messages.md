@@ -20,7 +20,7 @@ In Roleplay:
 
 Press <kbd>Esc</kbd> to stop without a deletion.
 
-## If It Does Not Work
+## Troubleshooting
 
 - On a phone, touch and hold a message to open its menu.
 - To delete a full chat or a conversation, see the related topics below.

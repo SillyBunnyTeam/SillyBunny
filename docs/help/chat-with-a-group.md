@@ -16,7 +16,7 @@ To choose who speaks next, select a picture in the bar above the message box.
 
 > **Note:** **Group reply strategy** sets the order of the replies. **Manual** waits for you to choose a speaker.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a character does not speak, increase its Talkativeness in the character editor. At 0, the character speaks only when you name it.
 - **Convert to group** in **Chat Actions** makes a group from a chat with one character. You cannot undo it.

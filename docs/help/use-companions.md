@@ -17,7 +17,7 @@ To run every companion on the last message, open **Agents Menu ▸ Companions Ov
 
 > **Note:** Companions run on every reply. Set **Companion Connection Profile** in **Agents Menu ▸ Settings** to a fast model with a low price.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Companions Unavailable**, you are in Conversation. Companions work only in Roleplay.
 - In a narrow window, the **Companion Panel** opens above the message box.

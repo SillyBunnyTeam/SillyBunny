@@ -15,7 +15,7 @@ To give the group a name and a picture, open **Details ▸ General**, then selec
 
 > **Note:** Type `@` and a name to make that member answer first.
 
-## If It Does Not Work
+## Troubleshooting
 
 - **Create Group** stays off until you select two characters.
 - Members talk to each other only when **Messaging First** is on for the group.

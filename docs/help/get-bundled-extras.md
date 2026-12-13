@@ -15,7 +15,7 @@ To remove an item, select **Remove**. For a preset, select **Apply** to use it.
 
 > **Note:** For a third-party extension, SillyBunny asks **Install a third-party extension?** first. The SillyBunny team did not write these extensions.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Failed to apply action. Try again, or check the Extensions panel.**, open **Customize ▸ Extensions ▸ Manage extensions**. Look for an error there.
 - Before you install Group Chat Overhaul, turn off Group Greetings, Group Utilities and Group SendAs.

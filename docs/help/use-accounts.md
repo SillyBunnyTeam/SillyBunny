@@ -18,7 +18,7 @@ Back up your data. Read the [SillyTavern Multi-User page](https://docs.sillytave
 
 To set your own password, select **Account**, then select **Change Password**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you forget a password, select **Forgot password?** on the login page. The server writes a recovery code in its console.
 - Only an admin sees **Admin Panel** and **config.yaml Editor**. The first account, `default-user`, is an admin.

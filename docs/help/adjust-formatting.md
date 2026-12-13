@@ -21,7 +21,7 @@ The **Formatting** tab controls how SillyBunny counts tokens, where a reply stop
 
 For more, read the [SillyTavern Advanced Formatting page](https://docs.sillytavern.app/usage/core-concepts/advancedformatting/).
 
-## If It Does Not Work
+## Troubleshooting
 
 - **Trim Incomplete Sentences** cannot repair a reply that stopped at the length limit. Increase the reply length.
 - Token counts are estimates when the tokenizer does not match the model.

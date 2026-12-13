@@ -11,7 +11,7 @@ When replies do not match the character, the model usually did not get the card,
 - Agents add instructions that go against the card.
 - You are in Conversation, which uses its own prompt and not your Roleplay preset.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Look at what SillyBunny sends. Open the **Extensions** menu of the message box, select **Inspect Prompts**, then send a message.
 2. Open **Backend ▸ Editor**. Make sure that the prompts for the character, such as **Char Description**, are on.

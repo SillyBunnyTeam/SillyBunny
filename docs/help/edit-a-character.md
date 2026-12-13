@@ -22,7 +22,7 @@ The character editor changes every field of a card. Your changes apply to the ne
 
 > **Note:** The number after **Tokens:** shows how much of the prompt a field uses. Talkativeness applies only in a group chat.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you leave the editor with changes that are not saved, SillyBunny asks you first. Select **Save** to keep them.
 - **Backend ▸ Editor** is a different tab. It edits prompts, not characters.

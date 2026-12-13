@@ -11,7 +11,7 @@ With **Characters React**, a character can put one emoji on the message that it 
 
 The reaction shows under your message.
 
-## If It Does Not Work
+## Troubleshooting
 
 - A character reacts only when it answers one of your messages. It does not always react.
 - A group member that does not answer does not react.

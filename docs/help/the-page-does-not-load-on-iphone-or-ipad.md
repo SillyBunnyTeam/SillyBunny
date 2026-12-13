@@ -9,7 +9,7 @@ On an iPhone or an iPad, a panel with the title **SillyBunny could not finish lo
 - The browser kept old files of SillyBunny from before an update.
 - The browser blocks storage for the site.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Select **Clear Frontend Cache and Reload**. Wait for the page to load again.
 2. If SillyBunny works behind the panel, select **Continue Anyway**.

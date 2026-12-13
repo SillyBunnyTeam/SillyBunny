@@ -15,7 +15,7 @@ To set a background for the open chat only, select the **Chat** tab first.
 
 To rename, move or delete a picture, open the menu on it. On a phone, touch and hold the picture.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If the picture does not fill the window, change **Background Fitting**.
 - If text is hard to read, increase **Background Blur** or decrease **Background Opacity**.

@@ -13,7 +13,7 @@ Search finds a setting when you do not know where it is. It also finds character
 
 Press <kbd>Esc</kbd> to close the search.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **No Results Found**, type fewer words or a more general word.
 - Inside a list editor, <kbd>Ctrl</kbd>+<kbd>F</kbd> searches that list only.

@@ -16,7 +16,7 @@ Add a character. A conversation needs one.
 4. Select a character. Type in the search field to find one faster.
 5. Type your message, then press <kbd>Enter</kbd>.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you select a character that already has a conversation, SillyBunny opens that conversation.
 - **Chat History** does not show conversations. They stay in the conversation list.

@@ -22,7 +22,7 @@ To put characters in a folder:
 
 To change many characters at one time, select **More…**, then select **Select**. Select the characters, then select **Tag** or **Move to Folder**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - To rename or delete tags, select **More…**, then select **Manage Tags**.
 - When you delete a folder, SillyBunny keeps its characters.

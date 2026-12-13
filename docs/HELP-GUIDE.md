@@ -24,9 +24,9 @@ Each topic has a type. The type sets the headings of the file. The file already 
 
 | Type | What it is for | Title | Headings, in this order |
 |---|---|---|---|
-| Task | One procedure | A command: "Connect to a Model" | Before You Start, Steps, If It Does Not Work |
+| Task | One procedure | A command: "Connect to a Model" | Before You Start, Steps, Troubleshooting |
 | Concept | One idea that the user must know | "How … Works" or a noun | How It Works, Where to Find It |
-| Problem | One thing that went wrong | The symptom: "Replies Repeat" | Possible Causes, What to Do |
+| Problem | One thing that went wrong | The symptom: "Replies Repeat" | Possible Causes, Troubleshooting Steps |
 | Reference | Facts to look up, such as a list or a table | A noun | Your own headings |
 
 Every type starts with one paragraph that has no heading. This paragraph says what the topic is about.
@@ -52,7 +52,7 @@ TODO(copy)
 
 1. TODO(copy)
 
-## If It Does Not Work
+## Troubleshooting
 
 TODO(copy)
 ```
@@ -66,6 +66,7 @@ TODO(copy)
 | To write | Use | Example |
 |---|---|---|
 | A name that the user sees in the program | Bold | `**Connect**` |
+| A term that you explain | Italic | `*Character Card*` |
 | A path in the program | Bold, with ▸ between the steps | `**Backend ▸ Connections**` |
 | Text that the user types | Code | `` `/help hotkeys` `` |
 | A key | `<kbd>`, one key in each | `<kbd>Ctrl</kbd>+<kbd>F</kbd>` |
@@ -77,7 +78,7 @@ TODO(copy)
 
 A list can have one nested level.
 
-You cannot use: images, other HTML, italic, other heading levels, code blocks, or links to other Help topics. The **See Also** list under each topic links the related topics. Tell the maintainer if a topic needs a different See Also list.
+You cannot use: images, other HTML, other heading levels, code blocks, or links to other Help topics. The **See Also** list under each topic links the related topics. Tell the maintainer if a topic needs a different See Also list.
 
 ## Words and Style
 

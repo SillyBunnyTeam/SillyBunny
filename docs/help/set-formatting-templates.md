@@ -18,7 +18,7 @@ Find the format that your model uses. The page of the model usually names it, fo
 
 For more about templates, read the [SillyTavern Instruct Mode page](https://docs.sillytavern.app/usage/core-concepts/instructmode/).
 
-## If It Does Not Work
+## Troubleshooting
 
 - If the model writes your lines, repeats role names or ignores instructions, the template is wrong. Select a different one.
 - If you do not see these groups, your **Backend Type** is not **Text Completions**.

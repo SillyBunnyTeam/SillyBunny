@@ -18,7 +18,7 @@ To use your own font:
 
 To go back to the usual font, select **Default (none)**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - A font file can be 5 MB at most. You can import 20 files at most.
 - SillyBunny refuses a font collection and a file that the browser cannot load.

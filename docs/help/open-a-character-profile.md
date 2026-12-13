@@ -18,7 +18,7 @@ A profile shows the status of a character and its daily routine. The status and 
 | **Idle**, **Do Not Disturb** | Answers after a short time |
 | **Offline** | Does not answer |
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a character does not answer, look at its status. Set it to **Automatic** or **Online**.
 - To get an answer from a character that is **Offline**, open **Add to Message** in the message box and select **Force a Reply**.

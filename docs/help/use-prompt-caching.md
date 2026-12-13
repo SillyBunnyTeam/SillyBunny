@@ -18,7 +18,7 @@ SillyBunny saves the change immediately. It applies to your next message.
 
 > **Note:** A provider charges more to write a cache than to read a prompt. Caching saves money only when you send many messages before the cache expires.
 
-## If It Does Not Work
+## Troubleshooting
 
 - Caching works with Claude models direct, through OpenRouter, NanoGPT and Electron Hub. It also works with Gemini models through OpenRouter.
 - OpenAI models cache prompts by themselves. They do not need this setting.

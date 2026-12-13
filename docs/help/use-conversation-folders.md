@@ -15,7 +15,7 @@ You can also drag a conversation onto a folder.
 
 To rename, colour or delete a folder, open the menu on its heading. To change many folders, open **Main Menu**, then select **Manage Folders**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - When you delete a folder, its conversations go back to **Conversations**. SillyBunny does not delete them.
 - A favourite shows only in **Favorites**. It goes back to its folder when you select **Remove From Favorites**.

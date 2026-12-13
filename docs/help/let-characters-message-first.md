@@ -17,7 +17,7 @@ Send one message or more in the chat. Keep a SillyBunny page open. A character c
 
 > **Note:** If you close the page during a reply, the server completes the reply and saves it. You see it as unread when you open the conversation again.
 
-## If It Does Not Work
+## Troubleshooting
 
 - The character sends nothing while your status is **Do Not Disturb** or **Invisible**.
 - The character sends nothing while its own status is **Offline**.

@@ -20,7 +20,7 @@ To change an agent, select its row. The editor opens.
 
 To copy, export or delete an agent, open the menu on its row.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a row shows **Update available**, its template has a newer version. Open the menu on the row, then select the update.
 - To undo your changes to a bundled agent, open the menu on its row, then select **Restore Default…**.

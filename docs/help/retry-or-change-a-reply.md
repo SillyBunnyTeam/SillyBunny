@@ -20,7 +20,7 @@ In Conversation:
 
 > **Note:** Each new reply is a new request. A hosted service charges you for each one.
 
-## If It Does Not Work
+## Troubleshooting
 
 - The arrow keys swipe only when the message box is empty.
 - Conversation has no swipes and no **Continue**.

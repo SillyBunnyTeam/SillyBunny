@@ -20,7 +20,7 @@ description: Open Details to change the members, chats, media, behaviour and pro
 | **Behaviour** | **Messaging First**, **Characters React**, images and reminders |
 | **Advanced** | **System Prompt**, Author's Note, **Lorebook Override** and the memory of the chat |
 
-## If It Does Not Work
+## Troubleshooting
 
 - On a phone, **Details** opens from the bottom of the screen.
 - The settings for all conversations are not here. Open **Main Menu** in the conversation list, then select **Preferences**.

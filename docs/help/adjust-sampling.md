@@ -13,7 +13,7 @@ Sampling settings control how the model chooses each word. They make replies mor
 
 > **Note:** The page shows only the settings of your backend type. **Text Completions** has more settings than **Chat Completions**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a row shows **Unavailable**, your Source does not accept that setting.
 - The reply length and the context size are not on this page. Find them in **Backend ▸ Presets**, under **Generation Settings**.

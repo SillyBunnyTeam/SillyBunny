@@ -19,7 +19,7 @@ To find a conversation, type its name in the search field. To move a conversatio
 
 To mark every conversation as read, open **Main Menu**, then select **Mark All as Read**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - You cannot drag a conversation during a search. Clear the search field first.
 - A muted conversation still shows its unread count.

@@ -11,7 +11,7 @@ You can put emoji reactions on any message in a conversation.
 
 The reaction shows under the message. To remove it, select it again.
 
-## If It Does Not Work
+## Troubleshooting
 
 - A message can have 20 different emoji at most.
 - In a very narrow window, the reaction buttons do not show. Open **Message Actions** on the message.

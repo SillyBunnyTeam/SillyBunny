@@ -14,7 +14,7 @@ To add more than one emoji, hold <kbd>Shift</kbd> while you select. The chooser 
 
 To choose a skin tone, right-click an emoji. On a phone, touch and hold it.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If the message box is narrow, **Insert Emoji** moves into **Add to Message**.
 - In Firefox on Linux, <kbd>Ctrl</kbd>+<kbd>.</kbd> can open the emoji picker of the browser. Use the button.

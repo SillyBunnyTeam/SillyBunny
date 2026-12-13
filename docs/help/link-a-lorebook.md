@@ -17,7 +17,7 @@ Create or import the lorebook.
 
 > **Note:** When you export the character, the card includes the primary lorebook. It does not include the additional lorebooks.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If the character already has a book, **Related** shows the book. Open the **More…** menu of the editor, then select **Link to World Info**.
 - To remove the link, select **--- None ---** under **Primary Lorebook**.

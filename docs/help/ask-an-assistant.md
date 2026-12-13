@@ -19,7 +19,7 @@ To add a third assistant, select **Choose Assistant**, then select a character f
 
 > **Note:** The connected model writes the answers, and it can be wrong. If an answer and the screen are different, the screen is correct.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a card shows **Connect a Model**, select it and connect first.
 - If a card shows **Restore**, select it to get the bundled assistant back.

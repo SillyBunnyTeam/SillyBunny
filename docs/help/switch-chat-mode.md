@@ -11,7 +11,7 @@ You can change between Roleplay and Conversation at any time. SillyBunny keeps t
 
 To switch faster, press <kbd>Ctrl</kbd>+<kbd>M</kbd>. On an Apple computer, press <kbd>⌘</kbd>+<kbd>M</kbd>.
 
-## If It Does Not Work
+## Troubleshooting
 
 - On Home, no mode is active. **Mode** shows the mode that you used last.
 - If you select **Roleplay** and have no Roleplay chat, SillyBunny opens **Characters**. Select a character to start.

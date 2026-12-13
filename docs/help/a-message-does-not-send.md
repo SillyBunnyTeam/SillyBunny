@@ -1,8 +1,8 @@
 ---
-description: Why the Send button does nothing, and how to send your message
+description: The Send button does nothing. How do I send a message?
 ---
 
-When you select **Send** and nothing happens, SillyBunny usually shows a notice with the cause.
+When you select **Send** and nothing happens, SillyBunny will usually show a notice with the cause.
 
 ## Possible Causes
 
@@ -13,11 +13,11 @@ When you select **Send** and nothing happens, SillyBunny usually shows a notice 
 - The SillyBunny server stopped. You see **ST Server cannot be reached**.
 - In Conversation, no conversation is open.
 
-## What to Do
+## Troubleshooting Steps
 
-1. If you see **Not connected to API!**, select **Show Me**, then connect. SillyBunny keeps your text.
-2. If a reply is in progress, wait, or select the stop button.
-3. If a message is open for an edit, confirm or cancel the edit.
+1. If you see **Not connected to API!**, select **Show Me**, then connect. You will be redirected to the model connection panel.
+2. If a reply is in progress, please wait for the reply to finish, or select the stop button.
+3. If a message is open for an edit, confirm or cancel the edit first.
 4. If <kbd>Enter</kbd> does not send, select the **Send** button. To change the key, open **Customize ▸ Messages ▸ Sending** and set **Enter to Send**.
-5. If the server stopped, start SillyBunny again, then load the page again.
-6. In Conversation, select a conversation in the list.
+5. If the SillyBunny backend server stopped, start SillyBunny again, then try loading the page again.
+6. In Conversation, select a conversation in the list before sending a reply.

@@ -18,7 +18,7 @@ To stop a reply, press <kbd>Esc</kbd>.
 
 To start a new chat with the same character, open **Chat Actions**, then select **Start new chat**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If the message box shows **Not connected to API!**, connect to a model first. SillyBunny keeps your text.
 - If <kbd>Enter</kbd> adds a line, change **Enter to Send**. Find it in **Customize ▸ Messages ▸ Sending**.

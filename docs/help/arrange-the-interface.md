@@ -20,7 +20,7 @@ You can change the size and the layout of the interface. The settings are on two
 | **Show Bottom Chat Bar** | **Interface ▸ Bottom Bar** | Shows or hides the bar under the message box |
 | **Top Bar Label** | **Appearance** | Sets the text in the centre of the top bar |
 
-## If It Does Not Work
+## Troubleshooting
 
 - On a phone, SillyBunny hides the settings that apply only to a wide window, such as **Quick Access Shortcuts**.
 - If a panel moved off the screen, go to **Interface ▸ MovingUI** and select **Reset**.

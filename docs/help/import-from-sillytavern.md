@@ -25,7 +25,7 @@ SillyBunny loads the page again when the import is complete.
 
 To bring your third-party extensions too, select **Sync Extensions**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Multiple SillyTavern user folders were found.**, type the path of one user folder.
 - If you use accounts, only an admin can import from a folder. Every account can import a backup ZIP.

@@ -20,7 +20,7 @@ description: Change the settings for all conversations, such as reply delay, qui
 
 > **Note:** During quiet hours, SillyBunny plays no sound and shows no popup. It still counts unread messages.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If characters do not message you first, look at **Status**. **Do Not Disturb** and **Invisible** stop them.
 - There is no setting for the length of a reply. The length follows your connection and its preset.

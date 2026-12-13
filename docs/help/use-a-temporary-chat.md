@@ -13,7 +13,7 @@ SillyBunny does not save a temporary chat. Use one for a quick question that you
 
 When you leave, SillyBunny asks **Keep this chat?**. Select **Discard** to delete the chat, or **Save as New Chat** to keep it.
 
-## If It Does Not Work
+## Troubleshooting
 
 - A temporary chat is always a Roleplay chat. If you are in Conversation, SillyBunny changes to Roleplay.
 - A temporary chat has no branches, no checkpoints and no **Convert to group**.

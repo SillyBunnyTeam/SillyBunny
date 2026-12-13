@@ -24,7 +24,7 @@ To delete a conversation:
 
 > **Note:** SillyBunny does not delete the character when you delete its conversation.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you delete the last chat, SillyBunny keeps one empty chat in the conversation.
 - The memory of a chat stays after you delete its messages. To remove it, open **Details ▸ Advanced** and select **Clear Memory**.

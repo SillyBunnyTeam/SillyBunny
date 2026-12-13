@@ -15,7 +15,7 @@ The prompt editor shows the instructions that SillyBunny sends to the model. Wit
 
 > **Note:** SillyBunny saves the list in the selected preset. For more about each field, read the [SillyTavern Prompt Manager page](https://docs.sillytavern.app/usage/prompts/prompt-manager/).
 
-## If It Does Not Work
+## Troubleshooting
 
 - You can reorder rows only when **Sort** is **Prompt Order** and the search field is empty.
 - If the header shows **Read-only**, the preset is built in. Save it with a new name first.

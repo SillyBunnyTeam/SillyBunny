@@ -13,7 +13,7 @@ description: Update & Restart shows an error and does not update SillyBunny
 | **Local changes are present** | Files of the program changed on your server |
 | **This branch has diverged from upstream** | Your copy has commits that the official version does not have |
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Customize ▸ Data & Security**, and read the message under **App Status**.
 2. For local changes, turn on **Auto-Stash Local Changes Before Pulling**, then select **Update & Restart** again.

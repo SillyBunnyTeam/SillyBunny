@@ -23,7 +23,7 @@ To update the app, select the gear in the title bar. Then open **Updates** and s
 
 > **Note:** Android does not back up the data of the app. If you uninstall the app, Android deletes your data. Use **Download Backup** in **Customize ▸ Data & Security** first.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Not enough free storage**, make room on your device, then try again.
 - If the server does not start, select **Use Node.js** on the error screen.

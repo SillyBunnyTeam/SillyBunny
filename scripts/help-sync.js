@@ -31,9 +31,9 @@ export const COPY_MODULE_FILE = 'public/scripts/sillybunny-help/help-copy.genera
 
 /** The `##` headings of each topic type, in the order they must appear. A type with null takes any heading. */
 export const FIXED_HEADINGS = Object.freeze({
-    task: Object.freeze(['Before You Start', 'Steps', 'If It Does Not Work']),
+    task: Object.freeze(['Before You Start', 'Steps', 'Troubleshooting']),
     concept: Object.freeze(['How It Works', 'Where to Find It']),
-    problem: Object.freeze(['Possible Causes', 'What to Do']),
+    problem: Object.freeze(['Possible Causes', 'Troubleshooting Steps']),
     reference: null,
 });
 
@@ -58,7 +58,7 @@ const markdown = new MarkdownIt('default', { html: true, linkify: false, typogra
 
 /**
  * @typedef {{ file: string, line: number, message: string }} Problem
- * @typedef {{ type: 'text' | 'code', value: string } | { type: 'strong' | 'kbd', children: Inline[] } | { type: 'link', href: string, children: Inline[] }} Inline
+ * @typedef {{ type: 'text' | 'code', value: string } | { type: 'strong' | 'emphasis' | 'kbd', children: Inline[] } | { type: 'link', href: string, children: Inline[] }} Inline
  * @typedef {{ type: 'paragraph', line: number, inlines: Inline[] }
  *   | { type: 'list', line: number, ordered: boolean, items: { line: number, inlines: Inline[], sublist: Block | null }[] }
  *   | { type: 'note', line: number, paragraphs: Inline[][] }
@@ -94,6 +94,8 @@ export function inlineText(nodes, { code = true, marks = false } = {}) {
             text += node.value;
         } else if (node.type === 'code') {
             if (code) text += marks ? `${ATOM_START}${node.value}${ATOM_END}` : node.value;
+        } else if (node.type === 'emphasis') {
+            text += inlineText(node.children, { code, marks });
         } else if (node.type === 'strong' || node.type === 'kbd') {
             // An atom is one word as a whole, so an atom inside it needs no marks of its own.
             const inner = inlineText(node.children, { code, marks: false });
@@ -185,7 +187,6 @@ function readInlines(inlineToken, line, file, problems) {
                 refuse('An image is not allowed.');
                 break;
             case 'em_open':
-                refuse('Emphasis (* or _) is not allowed. Use **bold** for a name that the user sees in the interface.');
                 stack.push({ type: 'emphasis', children: [] });
                 break;
             case 's_open':
@@ -525,6 +526,7 @@ function renderInlines(nodes) {
             case 'text': return escapeHtml(node.value);
             case 'code': return `<code>${escapeHtml(node.value)}</code>`;
             case 'strong': return `<strong>${renderInlines(node.children)}</strong>`;
+            case 'emphasis': return `<em>${renderInlines(node.children)}</em>`;
             case 'kbd': return `<kbd>${renderInlines(node.children)}</kbd>`;
             case 'link': return `<a href="${escapeAttribute(node.href)}">${renderInlines(node.children)}</a>`;
             default: return renderInlines(node.children ?? []);

@@ -12,7 +12,7 @@ The speed of a reply depends on the model, the size of the prompt, the length of
 - Agents send more requests before and after each reply.
 - A reasoning model thinks before it writes.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Backend ▸ Presets**. Under **Generation Settings**, turn on **Streaming**.
 2. Decrease **Max Response Length (tokens)** and **Context Size (tokens)**.

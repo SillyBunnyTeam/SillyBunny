@@ -19,7 +19,7 @@ The header shows the number of agents that are on.
 
 > **Note:** Each agent adds requests. With a hosted service, more agents cost more for each reply.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a banner shows **Turn On**, all agents are off. Select **Turn On**.
 - To use a cheaper model for agents, open **Agents Menu ▸ Settings** and set **Default Connection Profile**.

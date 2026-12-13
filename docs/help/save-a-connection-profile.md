@@ -19,7 +19,7 @@ Connect to a model and choose the settings that you want to save.
 
 > **Note:** **Update** replaces the settings that the profile had.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **A profile with the same name already exists.**, type a different name.
 - **Update** shows only while a profile is selected.

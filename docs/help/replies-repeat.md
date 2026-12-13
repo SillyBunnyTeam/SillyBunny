@@ -10,7 +10,7 @@ A model can start to repeat itself in a long chat. It copies what it sees in the
 - The temperature is too low.
 - The chat history already has repeated lines, and the model copies them.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Edit the last messages and remove the repeated lines. This is the most effective step.
 2. Swipe or regenerate the last reply.

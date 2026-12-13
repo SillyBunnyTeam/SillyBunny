@@ -63,15 +63,19 @@ describe('help-sync: the allowed Markdown', () => {
         ]);
     });
 
+    test('writes emphasis as em', () => {
+        expect(html('A *Character Card* holds it.')).toEqual(['<p>A <em>Character Card</em> holds it.</p>']);
+    });
+
     test('joins the lines of a paragraph with a space', () => {
         expect(html('One\ntwo.')).toEqual(['<p>One two.</p>']);
     });
 
     test('writes a numbered list under Steps with the class of the steps, and any other numbered list without it', () => {
-        const task = html('Intro.\n\n## Steps\n\n1. One.\n2. Two.\n\n## If It Does Not Work\n\n1. Retry.', 'task');
+        const task = html('Intro.\n\n## Steps\n\n1. One.\n2. Two.\n\n## Troubleshooting\n\n1. Retry.', 'task');
         expect(task).toEqual([
             '<p>Intro.</p>', '<h4>Steps</h4>', '<ol class="sbHelpSteps">', '<li>One.</li>', '<li>Two.</li>', '</ol>',
-            '<h4>If It Does Not Work</h4>', '<ol>', '<li>Retry.</li>', '</ol>',
+            '<h4>Troubleshooting</h4>', '<ol>', '<li>Retry.</li>', '</ol>',
         ]);
     });
 
@@ -122,7 +126,6 @@ describe('help-sync: the refused Markdown', () => {
         ['a horizontal rule', 'Intro.\n\n## Part\n\n---\n\nText.', /horizontal rule/],
         ['a fenced code block', 'Intro.\n\n## Part\n\n```\ncode\n```', /code block/],
         ['an indented code block', 'Intro.\n\n## Part\n\n    code', /code block/],
-        ['emphasis', 'A *word* here.', /Emphasis/],
         ['strikethrough', 'A ~~word~~ here.', /Strikethrough/],
         ['a forced line break', 'One\\\ntwo.', /line break/],
         ['a block quote that is not a note', 'Intro.\n\n## Part\n\n> Just a quote.', /\*\*Note:\*\*/],
@@ -175,9 +178,9 @@ describe('help-sync: the refused Markdown', () => {
 describe('help-sync: headings by type', () => {
     test('takes the fixed headings of each type', () => {
         expect(FIXED_HEADINGS).toEqual({
-            task: ['Before You Start', 'Steps', 'If It Does Not Work'],
+            task: ['Before You Start', 'Steps', 'Troubleshooting'],
             concept: ['How It Works', 'Where to Find It'],
-            problem: ['Possible Causes', 'What to Do'],
+            problem: ['Possible Causes', 'Troubleshooting Steps'],
             reference: null,
         });
         expect(Object.keys(FIXED_HEADINGS)).toEqual(HELP_TOPIC_TYPES);
@@ -185,9 +188,9 @@ describe('help-sync: headings by type', () => {
 
     test.each([
         ['task', 'Before You Start'],
-        ['task', 'If It Does Not Work'],
+        ['task', 'Troubleshooting'],
         ['concept', 'Where to Find It'],
-        ['problem', 'What to Do'],
+        ['problem', 'Troubleshooting Steps'],
     ])('accepts a %s topic that keeps only %s', (type, heading) => {
         expect(read(`Intro.\n\n## ${heading}\n\nText.`, type).problems).toEqual([]);
     });
@@ -203,7 +206,7 @@ describe('help-sync: headings by type', () => {
 
     test('refuses headings out of order and repeated headings', () => {
         const outOfOrder = read('Intro.\n\n## Steps\n\nText.\n\n## Before You Start\n\nText.', 'task');
-        expect(messages(outOfOrder)).toEqual(['"Before You Start" is out of order. The order is: Before You Start, Steps, If It Does Not Work.']);
+        expect(messages(outOfOrder)).toEqual(['"Before You Start" is out of order. The order is: Before You Start, Steps, Troubleshooting.']);
         const repeated = read('Intro.\n\n## Steps\n\nText.\n\n## Steps\n\nText.', 'task');
         expect(messages(repeated)[0]).toMatch(/is repeated/);
     });
@@ -216,12 +219,12 @@ describe('help-sync: headings by type', () => {
 
 describe('help-sync: the placeholder', () => {
     test('writes an unwritten part as one marked line with the slot of the part', () => {
-        const lines = html('TODO(copy)\n\n## Before You Start\n\nTODO(copy)\n\n## Steps\n\n1. TODO(copy)\n\n## If It Does Not Work\n\nTODO(copy)', 'task');
+        const lines = html('TODO(copy)\n\n## Before You Start\n\nTODO(copy)\n\n## Steps\n\n1. TODO(copy)\n\n## Troubleshooting\n\nTODO(copy)', 'task');
         expect(lines).toEqual([
             PLACEHOLDER_LINE('HELP-TOPIC-sample'),
             '<h4>Before You Start</h4>', PLACEHOLDER_LINE('HELP-TOPIC-sample-BEFORE-YOU-START'),
             '<h4>Steps</h4>', PLACEHOLDER_LINE('HELP-TOPIC-sample-STEPS'),
-            '<h4>If It Does Not Work</h4>', PLACEHOLDER_LINE('HELP-TOPIC-sample-IF-IT-DOES-NOT-WORK'),
+            '<h4>Troubleshooting</h4>', PLACEHOLDER_LINE('HELP-TOPIC-sample-TROUBLESHOOTING'),
         ]);
     });
 
@@ -230,7 +233,7 @@ describe('help-sync: the placeholder', () => {
         expect(slotName('x', 'How It Works')).toBe('HELP-TOPIC-x-HOW-IT-WORKS');
         expect(slotName('x', 'Where to Find It')).toBe('HELP-TOPIC-x-WHERE-TO-FIND-IT');
         expect(slotName('x', 'Possible Causes')).toBe('HELP-TOPIC-x-POSSIBLE-CAUSES');
-        expect(slotName('x', 'What to Do')).toBe('HELP-TOPIC-x-WHAT-TO-DO');
+        expect(slotName('x', 'Troubleshooting Steps')).toBe('HELP-TOPIC-x-TROUBLESHOOTING-STEPS');
         expect(slotName('x', 'Built-in Keys & More')).toBe('HELP-TOPIC-x-BUILT-IN-KEYS-MORE');
     });
 
@@ -547,9 +550,9 @@ describe('help-sync: the generated files', () => {
 
     describe('scaffold', () => {
         test.each([
-            ['task', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## Before You Start\n\nTODO(copy)\n\n## Steps\n\n1. TODO(copy)\n\n## If It Does Not Work\n\nTODO(copy)\n'],
+            ['task', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## Before You Start\n\nTODO(copy)\n\n## Steps\n\n1. TODO(copy)\n\n## Troubleshooting\n\nTODO(copy)\n'],
             ['concept', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## How It Works\n\nTODO(copy)\n\n## Where to Find It\n\nTODO(copy)\n'],
-            ['problem', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## Possible Causes\n\nTODO(copy)\n\n## What to Do\n\nTODO(copy)\n'],
+            ['problem', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n\n## Possible Causes\n\nTODO(copy)\n\n## Troubleshooting Steps\n\nTODO(copy)\n'],
             ['reference', '---\ndescription: TODO(copy)\n---\n\nTODO(copy)\n'],
         ])('writes the skeleton of a %s topic, which passes the check', (type, expected) => {
             expect(scaffoldSource(type)).toBe(expected);

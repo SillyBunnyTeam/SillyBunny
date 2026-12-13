@@ -17,7 +17,7 @@ Back up your data. Only an admin can update.
 
 > **Note:** The launcher also looks for updates each time you start SillyBunny with `./start.sh`.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Reinstall with the installer to get updates**, your copy has no Git data. Follow the link and install again.
 - If you changed files of the program, the update can stop. Turn on **Auto-Stash Local Changes Before Pulling**, then try again.

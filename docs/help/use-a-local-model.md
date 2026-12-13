@@ -19,7 +19,7 @@ Install a model server and start it with a model. SillyBunny does not install th
 
 > **Note:** A server that uses the OpenAI format also works with **Chat Completions**. Select the Source **Custom (OpenAI-compatible)** and type the URL.
 
-## If It Does Not Work
+## Troubleshooting
 
 - Make sure that the server runs and that the URL and the port are correct.
 - If SillyBunny runs in Docker, type `host.docker.internal` in the URL as an alternative to `127.0.0.1`.

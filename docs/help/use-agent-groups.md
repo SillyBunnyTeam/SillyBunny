@@ -16,7 +16,7 @@ To save your own group:
 2. Select the agents.
 3. Open **Selection Menu**, then select **Save as Group…**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - You cannot delete a built-in group. To delete a custom group, open **Group Menu** on its row, then select **Delete…**.
 - A large group adds many requests to each reply. Turn off the agents that you do not use.

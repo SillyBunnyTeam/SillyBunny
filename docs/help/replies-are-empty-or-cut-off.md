@@ -10,7 +10,7 @@ A reply that stops early usually reached its length limit. An empty reply usuall
 - A reasoning model used the limit for reasoning, and no text remained. You see **The model finished reasoning but returned no reply text**.
 - The service stopped the reply with an error.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Backend ▸ Presets**.
 2. Under **Generation Settings**, increase **Max Response Length (tokens)**. With **Text Completions**, the name is **Response (tokens)**.

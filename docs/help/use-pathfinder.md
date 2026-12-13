@@ -15,7 +15,7 @@ Pathfinder is an agent that reads your lorebooks during a chat. It can find entr
 
 > **Note:** Pathfinder sends more requests with each reply. If you turn on both modes, it uses more tokens.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Pathfinder is disabled in In-Chat Agents settings**, open **Backend ▸ Agents ▸ Agents Menu ▸ Settings**. Under **Advanced**, turn on **Enable Pathfinder Submodule**.
 - If **Tool Mode** does nothing, your model does not support tool calls. Use **Predictive Pipeline**.

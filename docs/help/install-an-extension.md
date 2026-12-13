@@ -20,7 +20,7 @@ SillyBunny loads the page again when you turn an extension on or off.
 
 For more about extensions, read the [SillyTavern Extensions page](https://docs.sillytavern.app/extensions/).
 
-## If It Does Not Work
+## Troubleshooting
 
 - If you see **Only valid HTTP and HTTPS URLs are allowed.**, check the address.
 - If you see **Directory already exists**, you already have the extension.

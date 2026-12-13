@@ -18,7 +18,7 @@ Open **Backend ▸ Connections** and select the **Source** that the key belongs 
 
 > **Note:** Do not put a key in a chat message or in a character card. Other people can read it there.
 
-## If It Does Not Work
+## Troubleshooting
 
 - The key box is empty after you save a key. This is correct. SillyBunny hides saved keys.
 - If **View Hidden API Keys** shows **Forbidden**, the server does not permit it. Set `allowKeysExposure: true` in `config.yaml`, then restart SillyBunny.

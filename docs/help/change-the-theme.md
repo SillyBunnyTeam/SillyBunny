@@ -15,7 +15,7 @@ To save your colours, open **Theme Actions**, then select **Save as a New Theme*
 
 > **Note:** **Reset Theme to Default Libadwaita Dark** deletes your theme settings and your custom CSS. You cannot undo it.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If your changes go away when you select a different theme, save them first with **Update a Theme File**.
 - For more about themes, read the [SillyTavern UI Customization page](https://docs.sillytavern.app/usage/core-concepts/uicustomization/).

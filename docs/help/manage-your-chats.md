@@ -15,7 +15,7 @@ To delete many old chats at one time, open **Menu**, then select **Chat Cleanup*
 
 > **Note:** You cannot undo **Delete chat file**. To get an older copy of a chat, open **Menu**, then select **Backups**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - **Chat History** does not show conversations. In Conversation, open **Details ▸ Chats**.
 - To see the chats of every character, go to **Home** and look at **Recent Chats**.

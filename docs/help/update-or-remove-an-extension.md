@@ -14,7 +14,7 @@ description: Update, turn off or delete the extensions that you installed
 
 To get a notice when an update is available, turn on **Notify on extension updates**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - You cannot delete a built-in extension. You can only turn it off.
 - If **Manage extensions** shows a warning, an extension did not load. Open the list to read the error.

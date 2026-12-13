@@ -16,7 +16,7 @@ To save your changes, open **Preset Menu**. Select **Update** to replace the sel
 
 > **Note:** Select **Edit Prompts** to see the instructions of the preset in **Backend ▸ Editor**.
 
-## If It Does Not Work
+## Troubleshooting
 
 - If a preset also changes your model, turn off **Keep API/Model Linked to Preset**.
 - If your sampling settings change with the preset, turn off **Keep Sampling Settings Linked to Preset**.

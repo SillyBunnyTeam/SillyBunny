@@ -17,7 +17,7 @@ To send an entry with every message, set its status to **Constant**.
 
 For more about each field, read the [SillyTavern World Info page](https://docs.sillytavern.app/usage/core-concepts/worldinfo/).
 
-## If It Does Not Work
+## Troubleshooting
 
 - To use a book in every chat, open the **World Info** menu, then select **Global Settings**. Add the book to **Active World(s) for All Chats**.
 - To get a book from a file, select **Worlds/Lorebooks**, then select **Import World Info**.

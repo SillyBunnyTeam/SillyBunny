@@ -18,7 +18,7 @@ In Conversation:
 1. Open the menu of a message.
 2. Select **Branch From Here**. SillyBunny opens the new chat in the same conversation.
 
-## If It Does Not Work
+## Troubleshooting
 
 - A temporary chat has no branches and no checkpoints. Save the chat first.
 - Conversation has no checkpoints.

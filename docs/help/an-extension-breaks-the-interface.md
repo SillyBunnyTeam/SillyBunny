@@ -10,7 +10,7 @@ A third-party extension can break a part of the interface. Find the extension an
 - An extension does not support this version of SillyBunny.
 - Two extensions add the same feature, and controls show twice.
 
-## What to Do
+## Troubleshooting Steps
 
 1. Open **Customize ▸ Extensions**, then select **Manage extensions**. Errors show at the top of the list.
 2. Turn off the extension that you installed or updated last. SillyBunny loads the page again.
