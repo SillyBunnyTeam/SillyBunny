@@ -14,7 +14,7 @@ const openActionMenu = jest.fn(options => menuOptions = options);
 const closeActionMenu = jest.fn();
 const openPopover = jest.fn(options => { popoverOptions = options; return { close: jest.fn(), get isOpen() { return true; } }; });
 await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    openActionMenu, openPopover, closeActionMenu, MOBILE_QUERY: '(max-width: 768px)', positionPopover: jest.fn(),
+    openActionMenu, openPopover, closeActionMenu, positionPopover: jest.fn(),
 }));
 const confirmDestructiveAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction }));
