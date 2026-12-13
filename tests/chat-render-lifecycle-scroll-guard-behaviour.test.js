@@ -550,6 +550,31 @@ describe('chat scroll guard: following the bottom on mobile', () => {
         expect(bottomWrites).toHaveLength(2);
     });
 
+    test.each([
+        ['chatCleared', ({ guard }) => guard.chatCleared()],
+        ['touch', ({ touch }) => { touch.start(); touch.end(); }],
+    ])('queued frame and settle writes are skipped after %s even when a new pin window opens', (_label, invalidate) => {
+        const { guard, bottomWrites, touch } = createHarness();
+        guard.followBottom({ immediate: false, waitForFrame: true, settle: true, behavior: 'smooth' });
+
+        invalidate({ guard, touch });
+        expect(guard.regenerateStarted()).toBe(true);
+        advance(FRAME_MS);
+        advance(SEND_SETTLE_MS);
+
+        expect(bottomWrites).toEqual([]);
+    });
+
+    test('queued frame and settle writes are skipped if the pin window already expired before they run', () => {
+        const { guard, bottomWrites } = createHarness();
+        guard.followBottom({ immediate: false, waitForFrame: true, settle: true });
+
+        jest.setSystemTime(START_TIME + BOTTOM_PIN_MS + 1);
+        advance(SEND_SETTLE_MS);
+
+        expect(bottomWrites).toEqual([]);
+    });
+
     test('the options choose the writes and pass the scroll behavior on', () => {
         const { guard, bottomWrites } = createHarness();
 

@@ -565,8 +565,23 @@ describe('message avatar sync: the observer', () => {
         sync.dispose();
         expect(jest.getTimerCount()).toBe(0);
 
+        sync.start();
+        expect(jest.getTimerCount()).toBe(1);
+        sync.dispose();
+        expect(jest.getTimerCount()).toBe(0);
+
         container = chat;
         jest.advanceTimersByTime(RETRY_MS * 2);
         expect(FakeMutationObserver.instances).toHaveLength(0);
+    });
+
+    test('start and dispose tolerate a partial or null documentRef without addEventListener', () => {
+        const partial = createSync({ documentRef: { getElementById: () => chat, querySelectorAll: () => [] } });
+        expect(() => partial.start()).not.toThrow();
+        expect(() => partial.dispose()).not.toThrow();
+
+        const nullDoc = createSync({ documentRef: null, getContainer: () => chat });
+        expect(() => nullDoc.start()).not.toThrow();
+        expect(() => nullDoc.dispose()).not.toThrow();
     });
 });

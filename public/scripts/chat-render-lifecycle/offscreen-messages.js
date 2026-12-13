@@ -345,7 +345,7 @@ export function createMessageAvatarSync({
     function update(root = documentRef) {
         const messages = root instanceof HTMLElement && root.matches('.mes')
             ? [root]
-            : Array.from(root.querySelectorAll?.('.mes') ?? []);
+            : Array.from(root?.querySelectorAll?.('.mes') ?? []);
 
         for (const message of messages) {
             if (!(message instanceof HTMLElement)) {
