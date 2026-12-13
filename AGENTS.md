@@ -77,6 +77,7 @@ Run what applies, then report what you verified and what you did not. → CONTRI
 10. List every setting, option, fallback and helper that you added and the task did not ask for. Remove it, or say why it stays.
 11. Fixed a bug of a class that new code can repeat, or found a limit that no test can guard: add or correct an entry in `docs/lessons/` (rules in `docs/LESSONS.md`). A fix of one place needs a test, not an entry.
 12. Added, changed or removed a user-facing feature, setting or Help topic: update the SillyBunny Lexicon and its manifest (`docs/LEXICON.md`).
+13. If a new feature is complex enough to warrant its own Help topic in the Help handbook, guide the user into creating a topic for it (`docs/HELP-GUIDE.md`). The Help handbook requires detailed human review and editing as it is user-facing documentation, but you may write the initial draft if requested. Suggest edits to out-of-date information in the handbook where applicable.
 
 ## Commits, branches and PRs
 
