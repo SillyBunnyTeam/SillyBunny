@@ -46,11 +46,10 @@ import {
     findDrawerTitleElement,
     getExtensionAreas,
     readDrawerTitle,
+    SB_CUSTOMIZE_TABS,
     SB_EXTENSION_TITLED_BY_TOOLTIP,
     SB_EXTENSION_TOGGLED_SELECTS,
 } from './sillybunny-settings-subpage-descriptors.js';
-
-const SB_CUSTOMIZE_TABS = new Set(['appearance', 'interface', 'messages', 'data-security', 'logs', 'console-logs']);
 
 /**
  * A row shows the caption it already has or its tooltip text, and nothing else: a row with neither has no caption.

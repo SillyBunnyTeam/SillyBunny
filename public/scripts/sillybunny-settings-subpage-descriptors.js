@@ -645,3 +645,391 @@ function isContainerEmpty(container) {
 export const SB_SUBPAGE_BUILDERS = Object.freeze({
     extensions: buildExtensionsSubpage,
 });
+
+const SB_SAMPLING_SUBTITLE_HTML = 'Modify model text parameters here - useful for dialing in responses! If you\'re unsure what these all mean, check out <a class="notes-link" href="https://rentry.org/samplersettings" target="_blank" rel="noopener noreferrer">Geechan\'s guide on sampling.</a>';
+
+const SB_WORLD_INFO_SUBTITLE_HTML = 'Advanced: Modify lorebooks for character cards here. For more information, read the guide found <a class="notes-link" href="https://docs.sillytavern.app/usage/core-concepts/worldinfo/" target="_blank" rel="noopener noreferrer">here</a>.';
+
+// `pageWidth: 'wide'` puts a page in the wide column of the settings page (a list, an editor or a grid); a page with none is a preference page.
+export const SB_CHARACTER_PANEL_TABS = Object.freeze([
+    {
+        id: 'characters',
+        label: 'Characters',
+        icon: 'fa-address-book',
+        tooltip: 'Open and Manage Character Cards',
+        description: 'View or create character cards here for your roleplays and chats!',
+        searchAliases: ['character card', 'character list', 'avatars', 'cards'],
+        pageWidth: 'wide',
+    },
+    {
+        id: 'groups',
+        label: 'Groups',
+        icon: 'fa-users',
+        tooltip: 'Open and Manage Group Conversations',
+        description: 'View or create group chats here for your roleplays and chats!',
+        searchAliases: ['group chat', 'group chats', 'group members', 'muting'],
+        pageWidth: 'wide',
+    },
+    {
+        id: 'editor',
+        label: 'Editor',
+        icon: 'fa-pen-to-square',
+        tooltip: 'Edit Character Cards and Groups',
+        description: 'Edit your character cards or group chats in great detail here!',
+        searchAliases: ['character editor', 'group editor', 'edit card', 'first message', 'greetings'],
+        pageWidth: 'wide',
+    },
+    {
+        id: 'world-info',
+        label: 'World Info',
+        icon: 'fa-book-atlas',
+        tooltip: 'Manage Lorebooks and World Information',
+        description: SB_WORLD_INFO_SUBTITLE_HTML,
+        descriptionIsHtml: true,
+        searchAliases: ['lorebook', 'lorebooks', 'world info book', 'world', 'entries'],
+        pageWidth: 'wide',
+    },
+    {
+        id: 'persona',
+        label: 'Persona',
+        icon: 'fa-face-smile',
+        tooltip: 'Manage User Persona/Personality',
+        description: 'Edit your own persona here for roleplay and chats!',
+        searchAliases: ['personas', 'persona description', 'impersonate'],
+        pageWidth: 'wide',
+    },
+    {
+        id: 'import',
+        label: 'Import',
+        icon: 'fa-file-import',
+        tooltip: 'Add or Import New Character Cards',
+        description: 'Directly import character cards here from various sources',
+        searchAliases: ['import character', 'import card', 'chub', 'png', 'add character'],
+    },
+]);
+
+export const SB_CHARACTER_PANEL_DEFAULT_TAB = 'characters';
+
+/**
+ * Single source of truth for the Backend (`left`) and Customize (`right`) settings shells.
+ * Capability flags on each tab derive the drawer-flattening, subpage, sidebar-search, customize-copy,
+ * and legacy tab-migration lookups below.
+ */
+export const SB_SHELLS = Object.freeze({
+    left: {
+        rootPanelId: 'left-nav-panel',
+        hostDrawerId: 'ai-config-button',
+        hostToggleSelector: '#ai-config-button > .drawer-toggle',
+        hostIconSelector: '#leftNavDrawerIcon',
+        proxyButtonId: 'sb-left-shell-toggle',
+        proxyIcon: 'fa-bars',
+        proxyLabel: 'Backend',
+        title: 'Backend',
+        subtitle: '',
+        searchPlaceholder: 'Find connections, prompts, samplers, or agents…',
+        storageKey: 'sb-left-tab',
+        defaultTabId: 'connections',
+        baseTab: {
+            id: 'connections',
+            label: 'Connections',
+            icon: 'fa-plug',
+            tooltip: 'Modify the API connection to the model backend',
+            description: 'Configure the model backend for all AI character responses. We recommend OpenRouter if you\'re unsure.',
+            searchAliases: ['API Response Configuration', 'AI Response Configuration', 'Response Config', 'Chat Completion', 'Text Completion', 'API key'],
+            legacyIds: ['api'],
+            keepCollapsibleDrawers: true,
+        },
+        embeddedTabs: [],
+        customTabs: [
+            {
+                id: 'sampling',
+                label: 'Sampling',
+                icon: 'fa-wave-square',
+                tooltip: 'Adjust Model Samplers and Parameters',
+                description: SB_SAMPLING_SUBTITLE_HTML,
+                descriptionIsHtml: true,
+                searchPlaceholder: 'Search temperature, top p, repetition penalty, or backend samplers',
+                searchExamples: ['temperature', 'top p', 'repetition penalty'],
+            },
+            {
+                id: 'prompting',
+                label: 'Presets',
+                icon: 'fa-sliders',
+                tooltip: 'Change, update, or edit presets and prompts',
+                description: 'Manage presets, templates, and generation settings',
+                descriptionI18n: 'Manage presets, templates, and generation settings.',
+                searchPlaceholder: 'Search presets, instruct mode, markdown, or decorators',
+                searchExamples: ['presets', 'instruct', 'markdown', 'decorators'],
+                searchAliases: ['Prompting', 'Presets', 'Update Preset', 'Save Preset As', 'Rename Preset', 'Import Preset', 'Export Preset', 'Delete Preset', 'reasoning'],
+                legacyIds: ['presets'],
+            },
+            {
+                id: 'editor',
+                label: 'Editor',
+                icon: 'fa-pen-to-square',
+                tooltip: 'Edit prompt content, order, and placement',
+                description: 'Edit prompt content, order, and placement',
+                descriptionI18n: 'Edit prompt content, order, and placement',
+                searchAliases: ['Prompt Manager', 'Prompts'],
+                pageWidth: 'wide',
+                searchNoRows: true,
+            },
+            {
+                id: 'context',
+                label: 'Formatting',
+                icon: 'fa-text-height',
+                tooltip: 'Set miscellaneous formatting settings for the model backend',
+                description: 'Adjust token counting, stopping strings, text cleanup, and reasoning display',
+                descriptionI18n: 'Adjust token counting, stopping strings, text cleanup, and reasoning display.',
+                searchPlaceholder: 'Search formatting, context templates, regex, or text replacements',
+                searchExamples: ['formatting', 'context', 'advanced formatting', 'regex', 'replacement'],
+                searchAliases: ['Context', 'Advanced Formatting', 'reasoning'],
+                legacyIds: ['advanced-formatting'],
+            },
+            {
+                id: 'agents',
+                label: 'Agents',
+                icon: 'fa-robot',
+                tooltip: 'Interact with accompanying pre, post, and sidecar agents',
+                description: 'Configure your in-chat agents here. They can be configured for pre-gen, post-gen, or as a side companion.',
+                pageWidth: 'wide',
+                searchNoRows: true,
+                searchEntries: true,
+            },
+        ],
+    },
+    right: {
+        rootPanelId: 'user-settings-block',
+        hostDrawerId: 'user-settings-button',
+        hostToggleSelector: '#user-settings-button > .drawer-toggle',
+        hostIconSelector: '#user-settings-button > .drawer-toggle .drawer-icon',
+        proxyButtonId: 'sb-right-shell-toggle',
+        proxyIcon: 'fa-gear',
+        proxyLabel: 'Customize',
+        title: 'Customize',
+        subtitle: 'Personalize your workspace, add/remove extensions, modify server settings, or check logs here',
+        searchPlaceholder: 'Search themes, interface, messages, or extensions',
+        searchExamples: ['theme', 'top bar', 'messages', 'extensions'],
+        storageKey: 'sb-right-tab',
+        defaultTabId: 'appearance',
+        baseTab: {
+            id: 'appearance',
+            label: 'Appearance',
+            icon: 'fa-palette',
+            tooltip: 'Change or modify the appearance of the SillyBunny graphical shell',
+            description: 'Customize SillyBunny\'s visual appearance, themes, backgrounds, and UI scale',
+            searchPlaceholder: 'Search themes, backgrounds, blur, or UI scale',
+            searchExamples: ['theme', 'background', 'blur', 'scale'],
+            searchAliases: ['colors', 'colours', 'wallpaper', 'fonts', 'UI scale'],
+            legacyIds: ['settings', 'background'],
+            customizeCopy: true,
+        },
+        embeddedTabs: [
+            {
+                id: 'extensions',
+                drawerId: 'extensions-settings-button',
+                label: 'Extensions',
+                icon: 'fa-cubes',
+                tooltip: 'Manage and View All Installed Extensions',
+                description: 'Install, manage, and configure SillyTavern extensions here. Backwards compatibility isn\'t guaranteed, but should be applicable.',
+                searchPlaceholder: 'Search themes, Quick Reply, Dialogue Colors, or Image Gen',
+                searchExamples: ['themes', 'Quick Reply', 'Dialogue Colors', 'Image Gen'],
+                searchAliases: ['addons', 'plugins', 'install extension', 'third party'],
+                keepCollapsibleDrawers: true,
+                subpage: true,
+                searchNoRows: true,
+                searchEntries: true,
+            },
+        ],
+        customTabs: [
+            {
+                id: 'interface',
+                label: 'Interface',
+                icon: 'fa-screwdriver-wrench',
+                tooltip: 'Toggle UI Settings',
+                description: 'Configure interface behavior, power user features, and UI preferences',
+                searchPlaceholder: 'Search top bar, auto-scroll, power user, or chat features',
+                searchExamples: ['top bar', 'auto-scroll', 'power user'],
+                searchAliases: ['UI', 'behavior', 'stscript'],
+                customizeCopy: true,
+            },
+            {
+                id: 'messages',
+                label: 'Messages',
+                icon: 'fa-message',
+                tooltip: 'View All Chat-Related Settings and Configuration',
+                description: 'Configure message display, actions, swipes, and interaction preferences',
+                searchPlaceholder: 'Search message actions, swipes, auto-scroll, or display',
+                searchExamples: ['swipes', 'message actions', 'auto-scroll'],
+                searchAliases: ['chat'],
+                customizeCopy: true,
+            },
+            {
+                id: 'data-security',
+                label: 'Data & Security',
+                icon: 'fa-server',
+                tooltip: 'View SillyBunny\'s Server Configuration and Backend',
+                description: 'Manage the SillyBunny backend and server settings here',
+                searchPlaceholder: 'Search backup, data path, security, or config.yaml',
+                searchExamples: ['backup', 'data path', 'security'],
+                searchAliases: ['backup', 'restore', 'data path'],
+                legacyIds: ['server'],
+                customizeCopy: true,
+            },
+            {
+                id: 'logs',
+                label: 'Logs',
+                icon: 'fa-terminal',
+                tooltip: 'View and Gather SillyBunny\'s Backend Logs',
+                description: 'View SillyBunny logs for advanced troubleshooting or bug reporting',
+                searchPlaceholder: 'Search error, warning, npm, bun, or extension logs',
+                searchExamples: ['error', 'warning', 'npm', 'bun'],
+                searchAliases: ['console', 'console logs', 'errors', 'troubleshooting'],
+                legacyIds: ['console-logs'],
+                customizeCopy: true,
+            },
+        ],
+    },
+});
+
+const allShellTabs = Object.values(SB_SHELLS).flatMap(shell => [
+    shell.baseTab,
+    ...shell.embeddedTabs,
+    ...shell.customTabs,
+]);
+
+const SB_TAB_MIGRATIONS = Object.freeze(Object.fromEntries(
+    Object.entries(SB_SHELLS).map(([shellKey, shell]) => {
+        const tabs = [shell.baseTab, ...shell.embeddedTabs, ...shell.customTabs];
+        const map = new Map();
+        for (const tab of tabs) {
+            for (const legacyId of tab.legacyIds ?? []) {
+                map.set(legacyId, tab.id);
+            }
+        }
+        return [shellKey, map];
+    }),
+));
+
+/**
+ * Maps saved tab IDs from older layouts onto their current tab IDs within the same shell.
+ * @param {string} shellKey
+ * @param {string|null|undefined} tabId
+ * @returns {string|null|undefined}
+ */
+export function migrateTabId(shellKey, tabId) {
+    return SB_TAB_MIGRATIONS[shellKey]?.get(tabId) ?? tabId;
+}
+
+/**
+ * Tabs whose collapsible drawers stay under upstream/extension control rather than flattening.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_COLLAPSIBLE_DRAWER_TAB_IDS = Object.freeze(new Set(
+    allShellTabs.filter(tab => tab.keepCollapsibleDrawers).map(tab => tab.id),
+));
+
+/**
+ * Tabs presented as a sliding list/detail stack rather than whole-panel presentation passes.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_SUBPAGE_TAB_IDS = Object.freeze(new Set(
+    allShellTabs.filter(tab => tab.subpage).map(tab => tab.id),
+));
+
+/**
+ * Tabs whose sidebar search skips DOM row indexing because they are dashboards or subpage stacks.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_SEARCH_NO_ROW_TABS = Object.freeze(new Set(
+    allShellTabs.filter(tab => tab.searchNoRows).map(tab => tab.id),
+));
+
+/**
+ * Tabs whose sidebar search pulls named entries from universal search instead of DOM rows.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_SEARCH_ENTRY_TABS = Object.freeze(new Set(
+    allShellTabs.filter(tab => tab.searchEntries).map(tab => tab.id),
+));
+
+/**
+ * Customize tabs whose sections receive Customize heading/description normalization rules.
+ * @type {ReadonlySet<string>}
+ */
+export const SB_CUSTOMIZE_TABS = Object.freeze(new Set(
+    allShellTabs.filter(tab => tab.customizeCopy).map(tab => tab.id),
+));
+
+export const SB_DRAWER_ROUTES = Object.freeze({
+    'user-settings-button': { shell: 'right', tab: 'appearance' },
+    'sys-settings-button': { shell: 'left', tab: 'connections' },
+    'advanced-formatting-button': { shell: 'left', tab: 'context' },
+    'WI-SP-button': { shell: 'characters', tab: 'world-info' },
+    'extensions-settings-button': { shell: 'right', tab: 'extensions' },
+    'persona-management-button': { shell: 'characters', tab: 'persona' },
+    'backgrounds-button': { shell: 'right', tab: 'appearance' },
+});
+
+export const SB_PANEL_STYLESHEETS = Object.freeze({
+    'left:editor': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=57580647b2', id: 'deferred-prompt-editor-css' },
+    ],
+    // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
+    'left:prompting': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+    ],
+    'characters:world-info': [
+        { href: 'css/world-info.css?v=69b32ea50b', id: 'deferred-world-info-css' },
+        // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=7ab852086e', id: 'deferred-world-info-editor-css' },
+    ],
+    'characters:persona': [
+        // SillyBunny: persona editor assets stay deferred like World Info
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=202ac83cb7', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=a72691a113', id: 'deferred-persona-detail-css' },
+    ],
+    'characters:characters': [
+        // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
+    ],
+    'characters:groups': [
+        // SillyBunny: Characters and Groups use the same deferred selection UI.
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-editor.css?v=677d16dea8', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-list.css?v=a32c503980', id: 'deferred-character-list-css' },
+    ],
+    'characters:import': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
+    ],
+    'left:context': [
+        { href: 'css/macros.css?v=3f024fdb1e', id: 'deferred-macros-css' },
+    ],
+    // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
+    'right:extensions': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=9f07c2a9b6', id: 'deferred-entity-list-css' },
+        { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
+    ],
+    // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
+    'right:data-security': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    ],
+    // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
+    'right:appearance': [
+        { href: 'css/sillybunny-editor-shell.css?v=1cb7f4452b', id: 'deferred-editor-shell-css' },
+    ],
+});

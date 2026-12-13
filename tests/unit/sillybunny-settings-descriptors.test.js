@@ -8,10 +8,21 @@ import {
     createSettingsGroup,
     getExtensionAreas,
     isBuiltInExtensionContainer,
+    migrateTabId,
     readSettingsText,
     retireSettingsNode,
+    SB_CHARACTER_PANEL_DEFAULT_TAB,
+    SB_CHARACTER_PANEL_TABS,
+    SB_COLLAPSIBLE_DRAWER_TAB_IDS,
+    SB_CUSTOMIZE_TABS,
+    SB_DRAWER_ROUTES,
     SB_EXTENSION_TITLED_BY_TOOLTIP,
     SB_EXTENSION_TOGGLED_SELECTS,
+    SB_PANEL_STYLESHEETS,
+    SB_SEARCH_ENTRY_TABS,
+    SB_SEARCH_NO_ROW_TABS,
+    SB_SHELLS,
+    SB_SUBPAGE_TAB_IDS,
 } from '../../public/scripts/sillybunny-settings-subpage-descriptors.js';
 
 afterEach(() => {
@@ -109,5 +120,34 @@ describe('shared settings DOM helpers', () => {
         expect(links).toHaveLength(2);
         expect(links[0].getAttribute('aria-label')).toBe('Help');
         expect(links[1].hasAttribute('aria-label')).toBe(false);
+    });
+});
+
+describe('unified shell, tab, route, and stylesheet descriptors', () => {
+    test('derives capability sets and tab migrations from SB_SHELLS', () => {
+        expect(SB_SHELLS.left.defaultTabId).toBe('connections');
+        expect(SB_SHELLS.right.defaultTabId).toBe('appearance');
+        expect(SB_CHARACTER_PANEL_DEFAULT_TAB).toBe('characters');
+        expect(SB_CHARACTER_PANEL_TABS.map(tab => tab.id)).toEqual(['characters', 'groups', 'editor', 'world-info', 'persona', 'import']);
+
+        expect([...SB_COLLAPSIBLE_DRAWER_TAB_IDS].sort()).toEqual(['connections', 'extensions']);
+        expect([...SB_SUBPAGE_TAB_IDS]).toEqual(['extensions']);
+        expect([...SB_SEARCH_NO_ROW_TABS].sort()).toEqual(['agents', 'editor', 'extensions']);
+        expect([...SB_SEARCH_ENTRY_TABS].sort()).toEqual(['agents', 'extensions']);
+        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'data-security', 'interface', 'logs', 'messages']);
+        expect(SB_CUSTOMIZE_TABS.has('console-logs')).toBe(false);
+
+        expect(migrateTabId('left', 'presets')).toBe('prompting');
+        expect(migrateTabId('left', 'api')).toBe('connections');
+        expect(migrateTabId('left', 'advanced-formatting')).toBe('context');
+        expect(migrateTabId('right', 'settings')).toBe('appearance');
+        expect(migrateTabId('right', 'background')).toBe('appearance');
+        expect(migrateTabId('right', 'server')).toBe('data-security');
+        expect(migrateTabId('right', 'console-logs')).toBe('logs');
+        expect(migrateTabId('left', 'sampling')).toBe('sampling');
+
+        expect(SB_DRAWER_ROUTES['advanced-formatting-button']).toEqual({ shell: 'left', tab: 'context' });
+        expect(SB_PANEL_STYLESHEETS['left:context']).toEqual([expect.objectContaining({ id: 'deferred-macros-css' })]);
+        expect(SB_PANEL_STYLESHEETS['left:advanced-formatting']).toBeUndefined();
     });
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SB_COLLAPSIBLE_DRAWER_TAB_IDS } from '../public/scripts/sillybunny-settings-subpage-descriptors.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const resolvePublic = (relativePath) => fileURLToPath(new URL(`../public/${relativePath}`, import.meta.url));
@@ -856,7 +857,8 @@ describe('SillyBunny Connections panel', () => {
     });
 
     test('the shell leaves Connections provider expanders under upstream control', () => {
-        expect(tabsSource).toMatch(/SB_COLLAPSIBLE_DRAWER_TAB_IDS = .*\['extensions', 'connections'\]/);
+        expect(SB_COLLAPSIBLE_DRAWER_TAB_IDS.has('connections')).toBe(true);
+        expect(SB_COLLAPSIBLE_DRAWER_TAB_IDS.has('extensions')).toBe(true);
     });
 
     test('the mobile model filter skips shared searchable picker rows and filters standalone selects', () => {
