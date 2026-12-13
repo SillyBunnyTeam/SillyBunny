@@ -72,7 +72,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
 | `public/scripts/sillybunny-conversation/conversation-list-view.js`, `message-menu.js`, `timeline-render.js`, `composer-draft.js` in the same folder | [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) |
 | `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-editor/side-panel.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
-| `public/sw.js`, `public/index.html` (`?v=` keys), `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
+| `public/sw.js`, `public/index.html` (`?v=` keys), `public/css/**` (a changed sheet), `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
 | A new start-up import, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
 | `start.sh`, `Start.bat`, `scripts/install-prerequisites.sh`, `scripts/Install-Prerequisites.ps1`, `src/npm-launcher.js`, `src/server-listen.js`, `src/file-identity.js`, `src/path-containment.js`, `src/server-plugin-manager.js`, `src/server-plugin-update-helper.js`, `src/server-supervisor.js` | [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) |
@@ -114,11 +114,11 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (15): launchers, Bun and Node.js differences, Windows files, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
-- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (6): module URLs, stylesheet keys, static cache, boot scans
+- [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, composed sheets, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (10): start-up imports, lazy modules, held pages
-- [Stylesheet loading](lessons/stylesheet-loading.md) (6): deferred sheets, panel sheets, `media`, fonts
+- [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, the settings sheet, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (16): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (17): specificity, `[hidden]`, upstream rules, imported sheets, part order, quote marks, dead rules
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (11): focus rings, forced colours, row tokens
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (7): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (11): visible viewport, keyboard, touch focus, side panels
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (16): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (14): locators, routes, recorded requests
 - [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (14): harnesses, module mocks, jsdom, coverage
-- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (15): route harnesses, git, servers, Windows, Android
+- [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (16): route harnesses, git, servers, Windows, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (15): opt-in audits, surface registry, probes
 - [Testing Conversation mode](lessons/testing-conversation-mode.md) (10): seeds, isolation, closed-page tests

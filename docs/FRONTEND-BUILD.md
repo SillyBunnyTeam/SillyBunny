@@ -9,6 +9,7 @@ This document is for people who change the build, the asset server or the perfor
 - [How the Server Chooses](#how-the-server-chooses)
 - [Build](#build)
 - [Verify](#verify)
+- [Stylesheet Cache Keys](#stylesheet-cache-keys)
 - [Measure](#measure)
 - [Turn Off](#turn-off)
 
@@ -111,6 +112,28 @@ The server sets these cache headers:
 The `max-age` of hashed files follows `performance.frontendBuild.immutableMaxAge`. The server does not send a hashed file whose content differs from its name. It then serves `public/` and prints a warning.
 
 A browser without import map support gets the plain `public/` page: the page reloads once with `?sbRawFrontend=1`.
+
+---
+
+## Stylesheet Cache Keys
+
+The service worker caches the files under `public/css/`, `public/lib/`, `public/img/` and `public/webfonts/`. A link to a cached stylesheet carries a `?v=` key, so a changed sheet gets a new URL and the cache does not serve the old one. The key is the first 10 hex digits of the SHA-256 of the sheet's text.
+
+- After you change a stylesheet, run `npm run stamp:css`. It writes the key into every reference to the sheet, in HTML, CSS `@import` lines and JavaScript.
+- `npm run stamp:css -- --check` changes nothing and lists each stale, missing or unneeded key.
+- `tests/unit/stylesheet-cache-keys.test.js` fails when a key is stale.
+- Do not write or merge a key by hand. On a merge conflict in a keyed line, take one side, then run `npm run stamp:css`.
+
+### Composed Stylesheets
+
+`css/sillybunny-theme.css`, `css/sillybunny-tabs.css` and `css/sillybunny-settings.css` are generated. Each is the join of the numbered parts (`NNN-name.css`) in the folder with the sheet's name, such as `css/sillybunny-tabs/`, in number order, with a marker comment before each part and a generated header.
+
+- Edit a part, then run `npm run stamp:css`. It writes the sheets, then the keys, which hash the composed text.
+- The command refuses a sheet that was edited by hand, and names the part. Make the change in the part, restore the sheet with `git checkout -- public/<sheet>`, and run the command again.
+- On a merge conflict in a sheet, take one side, then run `npm run stamp:css`. Resolve a conflict in a part as in any other file.
+- The page links the composed sheet, so the number of requests does not change. The build and the inputs hash leave the part folders out (`EXCLUDED_PUBLIC_DIRECTORIES` in `src/frontend-assets.js`). The design-rule audit scans the parts and not the composed sheets.
+- A rule of equal specificity wins by coming later, and the parts keep their order in the sheet. Number a new part so that its rules come where their ties need them.
+- `css/sillybunny-settings.css` loads with the first open of the settings page, from a placeholder `<link>` after the tabs sheet in `public/index.html` (`SB_SETTINGS_STYLESHEET` in `public/scripts/sillybunny-tabs.js`). It is not a blocking stylesheet, and the check `npm run check:frontend-budgets` does not count it.
 
 ---
 

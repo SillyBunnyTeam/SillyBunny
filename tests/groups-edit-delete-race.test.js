@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { setConfigFilePath } from '../src/util.js';
+import { withSidecarLockAsync } from './util/sidecar-lock.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const originalWorkingDirectory = process.cwd();
@@ -15,7 +16,7 @@ process.env[diskCacheEnvironmentKey] = 'false';
 process.chdir(repoRoot);
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
 
-// The real sidecar module, kept so that a test can hold its lock. The wrappers tell the test when a route has reached its sidecar call.
+// Import before unstable_mockModule so mocked routes still acquire the real sidecar lock.
 const realDateAdded = await import('../src/entity-date-added.js');
 const reached = new Map();
 function reachedPromise(name) {
@@ -109,7 +110,7 @@ test('a delete that runs while an edit waits for the date-added sidecar leaves t
         markHeld = resolve;
     });
     let endHold;
-    const holding = realDateAdded.withEntityDateAddedLockAsync(tempRoot, () => new Promise((resolve) => {
+    const holding = withSidecarLockAsync(realDateAdded.ENTITY_DATE_ADDED_FILE, tempRoot, () => new Promise((resolve) => {
         endHold = resolve;
         markHeld();
     }));

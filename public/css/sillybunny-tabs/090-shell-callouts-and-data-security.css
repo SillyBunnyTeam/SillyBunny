@@ -1,0 +1,390 @@
+/* Customize tab content. Each Customize tab has its own container, so the layout of the tab
+   hangs off `.sb-settings-tab-content`. The legacy `#user-settings-block-content` is not
+   painted. */
+.sb-shell-root-right .sb-settings-tab-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sb-settings-group-gap);
+}
+
+.sb-shell-root-right .sb-settings-tab-content > * {
+    min-width: 0;
+}
+
+.sb-shell-root-right .sb-settings-tab-content .flex-container,
+.sb-shell-root-right .sb-settings-tab-content .inline-drawer-content {
+    min-width: 0;
+}
+
+.sb-shell-callout,
+.sb-theme-card {
+    border-radius: var(--sb-radius-lg);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
+    background: transparent;
+    /* Resting surfaces are tonal: the tint comes from the ::before layer below, and elevation is
+       left to the one overlay that actually sits above the conversation. */
+    box-shadow: none;
+}
+
+.sb-shell-callout::before,
+.sb-theme-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--sb-card-bg);
+    opacity: var(--sb-shell-card-opacity);
+}
+
+.sb-shell-callout,
+.sb-theme-card {
+    padding: var(--sb-shell-space-lg);
+}
+
+:root[data-sb-compact-mode='true'] .sb-shell-callout,
+:root[data-sb-compact-mode='true'] .sb-theme-card {
+    padding: var(--sb-shell-space-md);
+}
+
+.sb-shell-callout p,
+.sb-theme-card p {
+    margin: 8px 0 0;
+    opacity: 0.75;
+}
+
+.sb-server-pill,
+.sb-server-inline-state {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--sb-radius-pill);
+    font-size: var(--sb-type-caption);
+    font-weight: var(--sb-weight-title);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
+    color: var(--SmartThemeBodyColor);
+    white-space: nowrap;
+}
+
+.sb-server-pill[data-tone='good'],
+.sb-server-inline-state[data-state='saved'] {
+    color: color-mix(in srgb, var(--color-success, var(--sb-color-success)) 88%, white);
+    background: color-mix(in srgb, var(--color-success, var(--sb-color-success)) 18%, transparent);
+}
+
+.sb-server-pill[data-tone='warn'] {
+    color: color-mix(in srgb, var(--color-warning, var(--sb-color-warning)) 92%, white);
+    background: color-mix(in srgb, var(--color-warning, var(--sb-color-warning)) 20%, transparent);
+}
+
+.sb-server-pill[data-tone='danger'],
+.sb-server-inline-state[data-state='dirty'] {
+    color: color-mix(in srgb, var(--color-danger, var(--sb-color-danger)) 92%, white);
+    background: color-mix(in srgb, var(--color-danger, var(--sb-color-danger)) 16%, transparent);
+}
+
+.sb-server-note {
+    padding: 12px 14px;
+    border-radius: var(--sb-radius-md);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
+    font-size: var(--sb-type-meta);
+    line-height: var(--sb-line-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.sb-server-note[data-tone='good'] {
+    border-color: color-mix(in srgb, var(--color-success, var(--sb-color-success)) 32%, transparent);
+}
+
+.sb-server-note[data-tone='warn'] {
+    border-color: color-mix(in srgb, var(--color-warning, var(--sb-color-warning)) 32%, transparent);
+}
+
+.sb-server-note[data-tone='danger'] {
+    border-color: color-mix(in srgb, var(--color-danger, var(--sb-color-danger)) 32%, transparent);
+}
+
+.sb-server-config-editor {
+    line-height: 1.55;
+    font-family: var(--monoFontFamily, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace);
+}
+
+.sb-server-output {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: var(--sb-radius-md);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 72%, transparent);
+    background: color-mix(in srgb, var(--SmartThemeShadowColor) 16%, transparent);
+    font-size: var(--sb-type-caption);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: auto;
+}
+
+.sb-console-log-output {
+    min-height: 420px;
+    max-height: min(72vh, 920px);
+    max-height: min(72dvh, 920px);
+    tab-size: 4;
+}
+
+.sb-console-log-output.is-empty {
+    color: var(--sb-input-placeholder);
+}
+
+/* Data & Security groups: sillybunny-data-security.js builds General, Import & Restore and Export, and
+   sillybunny-server-tools.js builds the server groups. Their rows come from sillybunny-editor/rows.js; this sheet holds
+   what the shared row styles do not. */
+.sb-data-security-group .ds-row[hidden] {
+    display: none;
+}
+
+/* Forward-sibling separators keep visible rows divided without an O(N^2) :has(~ ...) check. */
+#sb-settings-page .sb-settings-mounted-shell .sb-data-security-group > .ds-pref-group > .ds-row,
+.sb-data-security-group > .ds-pref-group > .ds-row {
+    border-bottom: 0;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-data-security-group > .ds-pref-group > .ds-row:not([hidden]) ~ .ds-row:not([hidden]),
+.sb-data-security-group > .ds-pref-group > .ds-row:not([hidden]) ~ .ds-row:not([hidden]) {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+.sb-data-security-group .ds-row.ds-button-row:disabled {
+    opacity: var(--sb-disabled-opacity);
+    cursor: not-allowed;
+}
+
+/* A status line: the row element takes the text, the tone and `hidden` of setServerAdminMessage(). */
+.ds-row.sb-server-note {
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border: 0;
+    border-bottom: 1px solid var(--sb-shell-border);
+    border-radius: 0;
+    background: transparent;
+    color: var(--sb-input-placeholder);
+    font-size: var(--sb-type-caption);
+    line-height: 1.4;
+}
+
+.ds-row.sb-server-note[data-tone='good'] {
+    color: color-mix(in srgb, var(--sb-color-success) 70%, var(--sb-shell-text));
+}
+
+.ds-row.sb-server-note[data-tone='warn'] {
+    color: color-mix(in srgb, var(--sb-color-warning) 70%, var(--sb-shell-text));
+}
+
+.ds-row.sb-server-note[data-tone='danger'] {
+    color: color-mix(in srgb, var(--sb-color-danger) 70%, var(--sb-shell-text));
+}
+
+.sb-data-security-group .ds-pref-group > .sb-server-output {
+    max-height: 20em;
+    margin: 0;
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border: 0;
+    border-top: 1px solid var(--sb-shell-border);
+    border-radius: 0;
+    background: transparent;
+}
+
+/* style.css pads and dims the upstream version line by its ID. */
+.sb-data-security-group #version_display {
+    padding: 0;
+    opacity: 1;
+}
+
+.ds-row-property__value.is-monospace,
+.sb-data-security-group .ds-row-textarea__label code {
+    font-family: var(--monoFontFamily, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace);
+}
+
+/* The Mono role is a little smaller than Body. The label code above keeps its inherited size. */
+.ds-row-property__value.is-monospace {
+    font-size: 0.84em;
+    line-height: 1.45;
+}
+
+.sb-data-security-group .ds-row-textarea__label code {
+    padding: 0;
+    background: transparent;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+}
+
+#sb-settings-page .sb-settings-mounted-shell .sb-thumbnail-size-row > .ds-row-suffix > input[type='number'] {
+    width: 6em;
+    text-align: end;
+}
+
+.sb-thumbnail-size-separator {
+    color: var(--sb-input-placeholder);
+}
+
+/* The settings-page row rule forces flex-direction: row; the floating entry row stacks its field over its caption. */
+#sb-settings-page .sb-settings-mounted-shell .ds-pref-group > .ds-row.ds-row-entry--floating {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.sb-import-file-input {
+    display: none;
+}
+
+.sb-import-file-name {
+    overflow-wrap: anywhere;
+}
+
+.sb-import-report {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-space-sm);
+    padding: var(--sb-density-row-padding-block) var(--sb-density-row-padding-inline);
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+.sb-import-report[hidden] {
+    display: none;
+}
+
+.sb-import-report-header,
+.sb-import-report-item-header,
+.sb-import-report-item-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sb-shell-space-sm);
+}
+
+.sb-import-report-summary,
+.sb-import-report-help,
+.sb-import-report-item-copy,
+.sb-import-report-item-checks {
+    margin: 0;
+}
+
+.sb-import-report-help,
+.sb-import-report-item-meta,
+.sb-import-report-item-checks {
+    opacity: 0.76;
+    font-size: var(--sb-type-caption);
+}
+
+.sb-import-report-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--sb-shell-space-sm);
+}
+
+.sb-import-report-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-space-sm);
+    min-width: 0;
+    padding: var(--sb-shell-space-md);
+    border-radius: var(--sb-radius-md);
+    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 78%, transparent);
+    background: color-mix(in srgb, var(--black30a) 22%, transparent);
+}
+
+.sb-import-report-item.is-ready {
+    border-color: color-mix(in srgb, var(--sb-color-success) 56%, var(--sb-shell-border) 44%);
+}
+
+.sb-import-report-item.is-warning {
+    border-color: color-mix(in srgb, var(--sb-color-warning) 50%, var(--sb-shell-border) 50%);
+}
+
+.sb-import-report-item.is-failed {
+    border-color: color-mix(in srgb, var(--sb-color-danger) 56%, var(--sb-shell-border) 44%);
+}
+
+.sb-import-report-item-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: stretch;
+    flex-direction: column;
+}
+
+.sb-import-report-item-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-space-xs);
+}
+
+.sb-import-report-warnings {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-space-xs);
+}
+
+@media screen and (max-width: 1024px) {
+    .sb-server-pill,
+    .sb-server-inline-state {
+        align-self: flex-start;
+        white-space: normal;
+    }
+
+    .sb-import-report-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sb-import-report-item-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media screen and (max-width: 620px) {
+    .sb-import-report {
+        gap: 8px;
+    }
+
+    .sb-import-report-header strong {
+        font-size: var(--sb-type-meta);
+    }
+
+    .sb-import-report-summary,
+    .sb-import-report-help {
+        font-size: calc(var(--mainFontSize) * 0.72);
+        line-height: 1.45;
+    }
+}
+
+.sb-theme-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-shell-card-gap);
+    margin-bottom: var(--sb-shell-space-lg);
+}
+
+:root[data-sb-compact-mode='true'] .sb-theme-card {
+    margin-bottom: var(--sb-shell-space-md);
+}
+
+.sb-theme-slider-value {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--sb-button-hover) 72%, transparent);
+    font-size: calc(var(--mainFontSize) * 0.72);
+    font-weight: 700;
+}
+
+.sb-theme-slider-input {
+    width: 100%;
+}
+

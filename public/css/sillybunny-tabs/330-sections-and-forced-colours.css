@@ -1,0 +1,25 @@
+/* A section is a column of rows on every surface that builds one: the Connections page, dialogs, windows
+   and the editors. The editors' own sheet is deferred, so this base cannot live there. */
+.sb-editor-section,
+.sb-editor-section__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+/* Forced colours remove the fill that marks the selected sidebar tab, so it takes the system selection colours, as the selected segment of a segmented control does. */
+@media (forced-colors: active) {
+    .sb-settings-tab[aria-selected='true'],
+    .sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]) {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
+
+    /* The focus outline is Highlight, which is the fill of a selected tab. */
+    .sb-settings-tab[aria-selected='true']:focus-visible,
+    .sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]):focus-visible {
+        outline-color: HighlightText;
+        outline-offset: -2px;
+    }
+}

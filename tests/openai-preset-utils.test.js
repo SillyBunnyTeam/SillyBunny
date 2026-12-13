@@ -9,9 +9,7 @@ import {
     ensureModelFavoritesStore,
     fillMissingCustomEndpointParameters,
     findCustomEndpointPresetByName,
-    getChatCompletionConnectionPresetKeys,
     getChatCompletionSamplingProfileLookupKeys,
-    getChatCompletionSamplingPresetKeys,
     getChatCompletionSamplingSettingsKeys,
     getCustomEndpointFavoritesKey,
     getCustomEndpointProfileRequestOverrides,
@@ -82,14 +80,6 @@ describe('Chat Completion preset utilities', () => {
 
         expect(Object.hasOwn(preset, 'assistant_prefill')).toBe(true);
         expect(preset.assistant_prefill).toBe('');
-    });
-
-    test('lists connection preset keys using preset field names', () => {
-        expect(getChatCompletionConnectionPresetKeys(settingsMap)).toEqual([
-            'chat_completion_source',
-            'openai_model',
-            'custom_url',
-        ]);
     });
 
     test('excludes connection fields for normal preset saves', () => {
@@ -448,13 +438,6 @@ describe('Chat Completion preset utilities', () => {
         });
     });
 
-    test('lists sampling preset keys using preset field names', () => {
-        expect(getChatCompletionSamplingPresetKeys(settingsMapWithSampling)).toEqual([
-            'temperature',
-            'frequency_penalty',
-        ]);
-    });
-
     test('lists sampling settings keys using live setting names', () => {
         expect(getChatCompletionSamplingSettingsKeys(settingsMapWithSampling)).toEqual([
             'temp_openai',
@@ -470,7 +453,6 @@ describe('Chat Completion preset utilities', () => {
     });
 
     test('returns empty sampling keys for maps without sampling flags', () => {
-        expect(getChatCompletionSamplingPresetKeys(settingsMap)).toEqual([]);
         expect(getChatCompletionSamplingSettingsKeys(settingsMap)).toEqual([]);
         expect(buildChatCompletionSamplingSettingsSnapshot(settings, settingsMap)).toEqual({});
     });

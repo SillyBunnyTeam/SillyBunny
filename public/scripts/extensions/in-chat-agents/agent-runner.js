@@ -34,7 +34,6 @@ import {
     getEnabledToolAgents,
     getGlobalSettings,
     getPromptTransformMode,
-    isAgentRuntimeAllowed,
     isCompanionAgent,
     isTrackerFixAgent,
     isPathfinderSubmoduleEnabled,
@@ -586,7 +585,7 @@ export function getPathfinderRuntimeAgent(agents = getEnabledToolAgents()) {
         return null;
     }
 
-    return agents.find(agent => isPathfinderToolAgent(agent) && isAgentRuntimeAllowed(agent)) ?? null;
+    return agents.find(agent => isPathfinderToolAgent(agent)) ?? null;
 }
 
 function getAgentToolByName(agent, toolName) {
@@ -682,7 +681,7 @@ export async function syncPathfinderAgentLorebooksForCurrentChat(agent = getPath
         return false;
     }
 
-    if (!agent || !isPathfinderToolAgent(agent) || !isAgentRuntimeAllowed(agent)) {
+    if (!agent || !isPathfinderToolAgent(agent)) {
         return false;
     }
 
@@ -773,7 +772,6 @@ export function syncToolAgentRegistrations() {
                 description: toolDef.description,
                 parameters: toolDef.parameters,
                 action: async (args) => {
-                    if (!isAgentRuntimeAllowed(agent)) return '';
                     const { cancelRevision, runId, chatId } = getAgentGenerationContext();
                     const lorebookRevision = pathfinderToolRevision;
                     const controller = new AbortController();
@@ -782,7 +780,7 @@ export function syncToolAgentRegistrations() {
                         return !controller.signal.aborted && !generationStopRequested && areAgentsGloballyEnabled()
                             && cancelRevision === agentGenerationCancelRevision && runId === postProcessingGenerationRunId
                             && lorebookRevision === pathfinderToolRevision
-                            && chatId === getCurrentSnapshotChatId() && liveAgent && isAgentRuntimeAllowed(liveAgent)
+                            && chatId === getCurrentSnapshotChatId() && liveAgent
                             && (!isPathfinderToolAgent(liveAgent) || getPathfinderRuntimeAgent()?.id === agent.id)
                             && getRegisterableAgentTools(liveAgent).some(tool => tool.name === toolDef.name && tool.actionKey === toolDef.actionKey)
                             && getToolAction(toolDef.actionKey) === action;
@@ -796,7 +794,6 @@ export function syncToolAgentRegistrations() {
                             const approved = await confirmToolCall(toolDef.displayName ?? toolDef.name, args, controller.signal);
                             if (!approved) return declined;
                         }
-                        if (!isAgentRuntimeAllowed(agent)) return '';
                         if (!isCurrent()) return declined;
                         return await action(args, { signal: controller.signal, isCurrent });
                     } finally {
@@ -804,7 +801,6 @@ export function syncToolAgentRegistrations() {
                     }
                 },
                 formatMessage,
-                shouldRegister: async () => isAgentRuntimeAllowed(agent),
                 stealth: toolDef.stealth ?? false,
             });
 
@@ -2032,7 +2028,7 @@ function getSnapshotAgents(snapshot) {
 
     return snapshot.activeAgentIds
         .map(id => getAgentById(id))
-        .filter(agent => agent && isAgentRuntimeAllowed(agent));
+        .filter(Boolean);
 }
 
 function getActiveAgentsForMessage(generationType, activationSnapshot = null) {
@@ -2146,7 +2142,7 @@ export function buildPromptDynamicMacros(messageText = '', message = null, agent
 
 function updateMessageRegexSnapshot(message, activeAgents, generationType) {
     message.extra ??= {};
-    const inlineAgents = activeAgents.filter(agent => !isCompanionAgent(agent) && isAgentRuntimeAllowed(agent));
+    const inlineAgents = activeAgents.filter(agent => !isCompanionAgent(agent));
     const regexScriptRefs = inlineAgents.flatMap(agent => {
         const scripts = getAgentRegexScripts(agent);
         cacheAgentRegexScripts(agent?.id, scripts);
@@ -2232,7 +2228,7 @@ function ensureMessageRegexSnapshot(messageIndex, generationType, activationSnap
 }
 
 function isRegexRefreshAgentCandidate(agent, generationType, { respectGenerationTypes = true } = {}) {
-    if (!agent || !isAgentRuntimeAllowed(agent) || isCompanionAgent(agent) || getAgentRegexScripts(agent).length === 0) {
+    if (!agent || isCompanionAgent(agent) || getAgentRegexScripts(agent).length === 0) {
         return false;
     }
 
@@ -2428,9 +2424,6 @@ function applyAgentRegexScriptsToText(agents, text, { characterOverride = '' } =
     };
 
     for (const agent of agents) {
-        if (!isAgentRuntimeAllowed(agent)) {
-            continue;
-        }
         const scripts = getAgentRegexScripts(agent);
         if (scripts.length === 0) {
             continue;
@@ -3166,9 +3159,6 @@ function consolidateAppendPromptTransformOutputs(baseText, agents, results) {
         }
 
         const agent = agentMap.get(result.agentId);
-        if (!isAgentRuntimeAllowed(agent)) {
-            continue;
-        }
         const shouldPrepend = shouldPrependPromptTransformOutput(agent, outputText);
         const dedupeKey = `${shouldPrepend ? 'prepend' : 'append'}:${outputText}`;
         if (seenSegments.has(dedupeKey)) {
@@ -3267,7 +3257,7 @@ async function requestMainChatCompletionPromptTransform(context, promptMessages,
     };
 }
 
-async function requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, promptMessages, maxTokens, modelOverride = '', signal = null) {
+async function requestProfilePromptTransform(CMRS, profileId, promptMessages, maxTokens, modelOverride = '', signal = null) {
     const requestOptions = {
         extractData: true,
         includePreset: true,
@@ -3323,9 +3313,6 @@ async function requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, 
         fallbackOptions.modelOverride = modelOverride.trim();
     }
 
-    if (!isRuntimeAllowed()) {
-        throw new DOMException('', 'AbortError');
-    }
     const fallbackResponse = await CMRS.sendRequest(profileId, fallbackRequestPrompt, maxTokens, fallbackOptions);
 
     return {
@@ -3361,24 +3348,17 @@ export async function runAsInternalPromptTransform(requestFn, signal = null) {
  * so the request goes where the caller said. Without it the profile is resolved here, once.
  */
 export async function requestPromptTransform(agent, promptMessages, maxTokens, options = {}) {
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
-    if (!isRuntimeAllowed()) {
-        throw new DOMException('', 'AbortError');
-    }
     const modelOverride = typeof agent.modelOverride === 'string' ? agent.modelOverride.trim() : '';
     const context = getContext();
     const CMRS = context?.ConnectionManagerRequestService;
     const requestAbortController = new AbortController();
-    const runAllowedRequest = requestFn => runAsInternalPromptTransform(() => {
-        if (!isRuntimeAllowed()) throw new DOMException('', 'AbortError');
-        return requestFn();
-    }, requestAbortController.signal);
+    const runInternalRequest = requestFn => runAsInternalPromptTransform(requestFn, requestAbortController.signal);
     // The controller is registered before the first await, so a Stop during the read of the profile reaches this request.
     activeAgentRequestAbortControllers.add(requestAbortController);
 
     try {
         const profileId = typeof options.profileId === 'string' ? options.profileId : await resolveAgentConnectionProfile(agent);
-        if (requestAbortController.signal.aborted || !isRuntimeAllowed()) {
+        if (requestAbortController.signal.aborted) {
             throw new DOMException('', 'AbortError');
         }
         if (profileId) {
@@ -3386,13 +3366,13 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
                 throw new Error(`${describePromptTransformTarget(profileId, 'profile')} is set, but Connection Manager is unavailable.`);
             }
 
-            return await runAllowedRequest(
-                () => requestProfilePromptTransform(isRuntimeAllowed, CMRS, profileId, promptMessages, maxTokens, modelOverride, requestAbortController.signal),
+            return await runInternalRequest(
+                () => requestProfilePromptTransform(CMRS, profileId, promptMessages, maxTokens, modelOverride, requestAbortController.signal),
             );
         }
 
         if (canUseMainChatCompletionHelper(context)) {
-            return await runAllowedRequest(
+            return await runInternalRequest(
                 () => requestMainChatCompletionPromptTransform(context, promptMessages, maxTokens, options, requestAbortController.signal),
             );
         }
@@ -3409,7 +3389,7 @@ export async function requestPromptTransform(agent, promptMessages, maxTokens, o
         }
 
         try {
-            return await runAllowedRequest(async () => ({
+            return await runInternalRequest(async () => ({
                 output: await generateQuietPrompt({
                     quietPrompt,
                     quietName: 'In-Chat Agent',
@@ -3462,14 +3442,12 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     let runMetadata = getPromptTransformRunMetadata(agent, profileId);
     const showNotifications = shouldShowPromptTransformNotifications(agent);
 
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(agent) && (options.runtimeAgents ?? []).every(isAgentRuntimeAllowed);
-    const runtimeAllowed = isRuntimeAllowed();
-    if (!runtimeAllowed || !transformMessageText.trim()) {
+    if (!transformMessageText.trim()) {
         const result = {
             agentId: agent.id,
             agentName: agent.name,
             changed: false,
-            status: runtimeAllowed ? 'skipped-empty-message' : 'skipped-runtime-filter',
+            status: 'skipped-empty-message',
             mode: promptTransformMode,
             profileId,
             ...runMetadata,
@@ -3520,12 +3498,12 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     const cancelRevision = agentGenerationCancelRevision;
     profileId = await resolveAgentConnectionProfile(agent);
     runMetadata = getPromptTransformRunMetadata(agent, profileId);
-    if (agentGenerationCancelRevision !== cancelRevision || !isRuntimeAllowed()) {
+    if (agentGenerationCancelRevision !== cancelRevision) {
         return {
             agentId: agent.id,
             agentName: agent.name,
             changed: false,
-            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            status: 'cancelled',
             mode: promptTransformMode,
             profileId,
             ...runMetadata,
@@ -3546,7 +3524,7 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
             agent,
             helperRequest.promptMessages,
             maxTokens,
-            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, runtimeAgents: options.runtimeAgents, profileId },
+            { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, profileId },
         );
         const promptOutputText = unwrapAssistantResponseWrapper(response.output).trim();
 
@@ -3578,12 +3556,12 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
             ? appendPromptTransformOutput(transformMessageText, promptOutputText)
             : promptOutputText;
         const nextMessageText = protectedPartialPrefill + transformedMessageText;
-        if (agentGenerationCancelRevision !== cancelRevision || !isRuntimeAllowed()) {
+        if (agentGenerationCancelRevision !== cancelRevision) {
             return {
                 agentId: agent.id,
                 agentName: agent.name,
                 changed: false,
-                status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+                status: 'cancelled',
                 mode: promptTransformMode,
                 profileId: response.profileId,
                 ...getPromptTransformRunMetadata(agent, response.profileId),
@@ -3668,11 +3646,11 @@ async function runPromptTransformAgent(agent, message, generationType, messageTe
     }
 }
 
-async function runPromptTransformAppendBatch(agents, message, generationType, messageTextOverride = null, messageIndex = null, { applyToMessage = true, cancelRevision = null, runtimeAgents = [] } = {}) {
+async function runPromptTransformAppendBatch(agents, message, generationType, messageTextOverride = null, messageIndex = null, { applyToMessage = true, cancelRevision = null } = {}) {
     const currentMessageText = unwrapAssistantResponseWrapper(
         messageTextOverride !== null ? messageTextOverride : message?.mes,
     );
-    const isCancelled = () => (cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision) || !runtimeAgents.every(isAgentRuntimeAllowed);
+    const isCancelled = () => cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision;
     const globalSettings = getGlobalSettings();
     const executionMode = globalSettings.appendAgentsExecutionMode === 'sequential' ? 'sequential' : 'parallel';
 
@@ -3697,7 +3675,6 @@ async function runPromptTransformAppendBatch(agents, message, generationType, me
             try {
                 const result = await runPromptTransformAgent(agent, message, generationType, currentMessageText, messageIndex, {
                     applyToMessage: false,
-                    runtimeAgents,
                 });
                 results.push(result);
                 if (isCancelled() || result.status === 'cancelled') {
@@ -3725,7 +3702,6 @@ async function runPromptTransformAppendBatch(agents, message, generationType, me
                 try {
                     return await runPromptTransformAgent(agent, message, generationType, currentMessageText, messageIndex, {
                         applyToMessage: false,
-                        runtimeAgents,
                     });
                 } catch (error) {
                     return {
@@ -3883,7 +3859,6 @@ export function deactivatePathfinderRuntime() {
 
 function injectPreGenerationAgentPrompts(activeAgents, generationType) {
     const promptAgents = activeAgents.filter(agent =>
-        isAgentRuntimeAllowed(agent) &&
         !isCompanionAgent(agent) &&
         (agent.phase === 'pre' || agent.phase === 'both') &&
         agent.preProcess?.mode !== 'intercept',
@@ -4147,21 +4122,18 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
                 notifyAgentGenerationStateChanged();
             }
 
-            if (run.isCurrent() && run.result?.success && run.result.cacheable !== false && isAgentRuntimeAllowed(pathfinderAgent)) {
+            if (run.isCurrent() && run.result?.success && run.result.cacheable !== false) {
                 storePathfinderRetrievalCache(retrievalCacheTarget?.message, retrievalCacheSignature, run.result);
             }
         }
 
-        if (run.controller.signal.aborted || pathfinderRetrievalRun !== run || (!run.isCurrent() && isAgentRuntimeAllowed(pathfinderAgent))
+        if (run.controller.signal.aborted || pathfinderRetrievalRun !== run || !run.isCurrent()
             || generationStopRequested || options?.signal?.aborted || run.cancelRevision !== agentGenerationCancelRevision
             || run.runId !== postProcessingGenerationRunId || run.chatId !== getCurrentSnapshotChatId()) {
             return;
         }
 
-        // A runtime exclusion must not suppress other agents belonging to this response.
-        if (!isAgentRuntimeAllowed(pathfinderAgent)) {
-            clearPathfinderExtensionPrompts();
-        } else if (shouldAutoSummarize() && isPathfinderSummarizeToolEnabled(pathfinderAgent)) {
+        if (shouldAutoSummarize() && isPathfinderSummarizeToolEnabled(pathfinderAgent)) {
             setExtensionPrompt(
                 PATHFINDER_AUTO_SUMMARY_PROMPT_KEY,
                 'Pathfinder memory summary is due. If the recent conversation contains a meaningful scene, event, state change, or resolved arc, call Pathfinder_Summarize with a concise title, useful content, significance, and arc when applicable. If nothing important happened, do not call it.',
@@ -4179,7 +4151,7 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
     }
 
     injectPreGenerationAgentPrompts(activeAgents, generationType);
-    companionRuntime?.injectCompanionFeedbackPrompts?.(activeAgents.filter(isAgentRuntimeAllowed), {
+    companionRuntime?.injectCompanionFeedbackPrompts?.(activeAgents, {
         excludeMessage: options?.companionHistoryTarget ?? null,
     });
 
@@ -4240,7 +4212,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         // option trades that for speed and runs them against the current reply alongside the passes.
         const companionStageArgs = { messageIndex, message, generationType };
         const concurrentCompanionStage = getGlobalSettings().companionConcurrentWithPostGen && companionRuntime?.runCompanionStage
-            ? companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents: activeAgents.filter(isAgentRuntimeAllowed) }).catch(error => {
+            ? companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents }).catch(error => {
                 console.warn('[InChatAgents] Companion stage failed:', error);
             })
             : null;
@@ -4343,9 +4315,6 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         }
 
         for (const agent of utilityAgents) {
-            if (!isAgentRuntimeAllowed(agent)) {
-                continue;
-            }
             const postProcess = agent.postProcess;
 
             switch (postProcess.type) {
@@ -4401,7 +4370,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             await concurrentCompanionStage;
         } else if (companionRuntime?.runCompanionStage) {
             try {
-                await companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents: activeAgents.filter(isAgentRuntimeAllowed) });
+                await companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents });
             } catch (error) {
                 console.warn('[InChatAgents] Companion stage failed:', error);
             }
@@ -4564,7 +4533,7 @@ function onMessageEdited(messageIndex) {
     saveChatDebouncedForAgent();
 }
 
-async function runPromptTransformAgentsForText(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false, runtimeAgents = [] } = {}) {
+async function runPromptTransformAgentsForText(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false } = {}) {
     const message = {
         mes: initialText,
         name: getUserMessageName(),
@@ -4575,7 +4544,7 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
     };
     const promptRuns = [];
     const initialPromptTransformText = unwrapAssistantResponseWrapper(initialText);
-    const isCancelled = () => (cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision) || !runtimeAgents.every(isAgentRuntimeAllowed);
+    const isCancelled = () => cancelRevision !== null && agentGenerationCancelRevision !== cancelRevision;
     const cancelledResult = () => ({
         promptRuns,
         text: initialPromptTransformText,
@@ -4609,7 +4578,7 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
             generationType,
             currentPromptTransformText,
             null,
-            { cancelRevision, runtimeAgents },
+            { cancelRevision },
         );
         promptRuns.push(...batchResult.results);
 
@@ -4646,7 +4615,6 @@ async function runPromptTransformAgentsForText(promptTransformAgents, initialTex
         try {
             const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, null, {
                 applyToMessage: false,
-                runtimeAgents,
             });
             promptRuns.push(result);
 
@@ -4711,7 +4679,7 @@ export async function runCompanionOutputPostPasses(companionAgent, initialText, 
         return { text: baseText, changed: false };
     }
 
-    const isCancelled = () => agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(companionAgent);
+    const isCancelled = () => agentGenerationCancelRevision !== cancelRevision;
     if (isCancelled()) {
         return { text: baseText, changed: false, cancelled: true };
     }
@@ -4736,7 +4704,6 @@ export async function runCompanionOutputPostPasses(companionAgent, initialText, 
                 messageContext: characterName ? { name: characterName } : {},
                 cancelRevision,
                 stopOnFailure: true,
-                runtimeAgents: [companionAgent],
             },
         );
         if (promptResult.cancelled || isCancelled()) {
@@ -4794,11 +4761,10 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
         dynamicMacros: buildPromptDynamicMacros(currentContextText, null, agent, generationType),
     }).trim();
 
-    const runtimeAllowed = isAgentRuntimeAllowed(agent);
-    if (!runtimeAllowed || !expandedPrompt || !currentContextText.trim()) {
+    if (!expandedPrompt || !currentContextText.trim()) {
         return {
             ...baseResult,
-            status: runtimeAllowed ? 'skipped-empty-prompt' : 'skipped-runtime-filter',
+            status: 'skipped-empty-prompt',
         };
     }
 
@@ -4808,10 +4774,10 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
     // Taken before the read of the profile, so a Stop during the read is seen.
     const cancelRevision = agentGenerationCancelRevision;
     const profileId = await resolveAgentConnectionProfile(agent);
-    if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+    if (agentGenerationCancelRevision !== cancelRevision) {
         return {
             ...baseResult,
-            status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+            status: 'cancelled',
             profileId,
         };
     }
@@ -4834,10 +4800,10 @@ async function runContextInterceptAgent(agent, currentContextText, generationTyp
             { allowAssistantPrefillTail: helperRequest.allowAssistantPrefillTail, profileId },
         );
 
-        if (agentGenerationCancelRevision !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (agentGenerationCancelRevision !== cancelRevision) {
             return {
                 ...baseResult,
-                status: agentGenerationCancelRevision !== cancelRevision ? 'cancelled' : 'skipped-runtime-filter',
+                status: 'cancelled',
                 profileId: response.profileId,
                 runner: response.runner,
             };
@@ -5800,19 +5766,16 @@ export function initAgentRunner() {
  * @param {{ characterOverride?: string, messageContext?: object }} [options]
  * @returns {Promise<{ text: string, changed: boolean }>}
  */
-export async function runSingleAgentPostPassesOnText(agent, text, generationType, { characterOverride = '', messageContext = {}, runtimeAgents = [] } = {}) {
+export async function runSingleAgentPostPassesOnText(agent, text, generationType, { characterOverride = '', messageContext = {} } = {}) {
     let currentText = String(text ?? '');
     let changed = false;
 
     if (String(agent?.prompt ?? '').trim()) {
-        const promptResult = await runPromptTransformAgentsForText([agent], currentText, generationType, { messageContext, runtimeAgents });
+        const promptResult = await runPromptTransformAgentsForText([agent], currentText, generationType, { messageContext });
         currentText = promptResult.text;
         changed = changed || promptResult.changed;
     }
 
-    if (!isAgentRuntimeAllowed(agent) || !runtimeAgents.every(isAgentRuntimeAllowed)) {
-        return { text: String(text ?? ''), changed: false };
-    }
     if (getAgentRegexScripts(agent).length > 0) {
         const regexText = applyAgentRegexScriptsToText([agent], currentText, { characterOverride });
         if (regexText !== currentText) {
@@ -5872,9 +5835,6 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
         toastr.error('Agent not found');
         return null;
     }
-    if (!isAgentRuntimeAllowed(agent)) {
-        return null;
-    }
 
     if (runTarget.kind === 'composer') {
         return await executeManualComposerAgentRun(agent, cancelRevision);
@@ -5897,9 +5857,6 @@ async function executeManualAgentRun(agentId, target, cancelRevision = agentGene
     const messageIndex = runTarget.messageIndex;
     await commitOpenEditorForMessage(messageIndex);
 
-    if (!isAgentRuntimeAllowed(agent)) {
-        return null;
-    }
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
         return null;
@@ -6121,7 +6078,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     // derives metadata from that validated text instead of discarding model output.
     for (const agent of trackerExtractAgents) {
         if (isFixCancelled()) break;
-        if (!isAgentRuntimeAllowed(agent)) continue;
 
         const inspection = inspectTrackerState(agent, message.mes);
         if (inspection.status === 'valid') {
@@ -6187,7 +6143,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     for (const agent of trackerExtractAgents) {
-        if (!isAgentRuntimeAllowed(agent)) continue;
         const metadataKey = getTrackerMetadataKey(agent);
         if (!metadataKey) continue;
 
@@ -6217,7 +6172,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = ag
     }
 
     const utilityAgents = trackerAgents.filter(agent =>
-        isAgentRuntimeAllowed(agent) &&
         agent.postProcess?.enabled &&
         agent.postProcess.type !== 'regex' &&
         agent.postProcess.type !== 'extract',

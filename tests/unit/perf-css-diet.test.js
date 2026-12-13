@@ -47,7 +47,8 @@ function extractRuleBlock(css, selectorPattern) {
 
 describe('PR 7 CSS diet regressions', () => {
     const styleCss = readPublic('style.css');
-    const tabsCss = readPublic('css', 'sillybunny-tabs.css');
+    // The settings-only rules are in a second sheet, which the settings page loads when it opens.
+    const tabsCss = readPublic('css', 'sillybunny-tabs.css') + readPublic('css', 'sillybunny-settings.css');
     const mobileShellCss = readPublic('css', 'sillybunny-mobile-shell.css');
     const bgGalleryCss = readPublic('css', 'sillybunny-background-gallery.css');
     const wiEditorCss = readPublic('css', 'sillybunny-world-info-editor.css');

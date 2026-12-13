@@ -1,0 +1,250 @@
+/* Pre-hide old ST drawer toggles before shell JS runs. */
+/* SillyBunny: scope to native drawer IDs only; allow third-party extension buttons to remain visible. */
+#top-settings-holder > #ai-config-button > .drawer-toggle,
+#top-settings-holder > #sys-settings-button > .drawer-toggle,
+#top-settings-holder > #advanced-formatting-button > .drawer-toggle,
+#top-settings-holder > #WI-SP-button > .drawer-toggle,
+#top-settings-holder > #user-settings-button > .drawer-toggle,
+#top-settings-holder > #backgrounds-button > .drawer-toggle,
+#top-settings-holder > #extensions-settings-button > .drawer-toggle,
+#top-settings-holder > #persona-management-button > .drawer-toggle {
+    display: none !important;
+}
+
+/*
+ * Keep closed top-bar drawers fully inert from first paint onward.
+ * This prevents invisible shells from stealing clicks over the top bar.
+ */
+/* SillyBunny: scope to native drawer IDs only; allow third-party extension drawers to function. */
+#top-settings-holder > #ai-config-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #sys-settings-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #advanced-formatting-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #WI-SP-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #user-settings-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #backgrounds-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #extensions-settings-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #persona-management-button > .drawer-content.closedDrawer:not(.openDrawer),
+#top-settings-holder > #rightNavHolder > .drawer-content.closedDrawer:not(.openDrawer) {
+    display: none !important;
+    pointer-events: none !important;
+}
+
+/*
+ * SillyBunny: ghost-toggle for the native Characters drawer toggle.
+ * Extensions like CharacterLibrary anchor dropdowns to the native toggle's (or its icon child's) bounding rect.
+ * Critical hiding properties (visibility, pointer-events) are applied via inline styles in hideHostToggles()
+ * to stay within the CSS ratchet budget; this class serves as a semantic marker and default.
+ * Positioned via JS over the shell's proxy Characters button so extension dropdowns anchor correctly.
+ */
+.sb-ghost-toggle {
+    z-index: -1;
+    opacity: 0;
+    margin: 0;
+    border: none;
+}
+
+#top-settings-holder > #ai-config-button > .drawer-content.openDrawer,
+#top-settings-holder > #sys-settings-button > .drawer-content.openDrawer,
+#top-settings-holder > #advanced-formatting-button > .drawer-content.openDrawer,
+#top-settings-holder > #WI-SP-button > .drawer-content.openDrawer,
+#top-settings-holder > #user-settings-button > .drawer-content.openDrawer,
+#top-settings-holder > #backgrounds-button > .drawer-content.openDrawer,
+#top-settings-holder > #extensions-settings-button > .drawer-content.openDrawer,
+#top-settings-holder > #persona-management-button > .drawer-content.openDrawer,
+#top-settings-holder > #rightNavHolder > .drawer-content.openDrawer {
+    pointer-events: auto;
+}
+
+/*
+ * SillyBunny: allow extension drawers (non-native) to be clickable despite parent pointer-events: none.
+ * The box normalization matters as much as the pointer-events: upstream's bare `.drawer { width: 100% }`
+ * makes an injected drawer the only non-zero flex child of this fixed full-width strip, which then paints
+ * over the whole top bar and swallows every click. adoptTopbarExtensionNodes() moves these into the bar
+ * proper, so this is the pre-adoption frame and the opt-out path; the nine :not(#id) each contribute an
+ * ID, so the selector outranks `.drawer` on specificity alone.
+ */
+#top-settings-holder > .drawer:not(#ai-config-button):not(#sys-settings-button):not(#advanced-formatting-button):not(#WI-SP-button):not(#user-settings-button):not(#backgrounds-button):not(#extensions-settings-button):not(#persona-management-button):not(#rightNavHolder) {
+    pointer-events: auto;
+    width: auto;
+    min-width: 0;
+    flex: 0 0 auto;
+}
+
+#top-bar {
+    position: fixed !important;
+    top: var(--sb-topbar-viewport-top, 0px) !important;
+    left: 0;
+    right: 0;
+    z-index: var(--sb-z-shell);
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--sb-topbar-layout-offset);
+    padding: max(env(safe-area-inset-top), 0px) var(--sb-topbar-padding-x) 0;
+    overflow: visible;
+}
+
+@media (pointer: fine) and (hover: hover) {
+    #top-bar {
+        padding-top: 0 !important;
+    }
+}
+
+/* The settings page sits under the top bar; lift the bar so its search row drops over it. */
+:root[data-sb-settings-open='true'] #top-bar {
+    z-index: calc(var(--sb-z-overlay) + 1);
+}
+
+@media screen and (min-width: 769px) {
+    #top-bar {
+        padding-top: 0 !important;
+    }
+}
+
+/* The bar itself passes clicks through; its direct children opt back in and their subtrees inherit it.
+   A child-only selector keeps this out of every descendant's style match. */
+#top-bar > * {
+    pointer-events: auto;
+}
+
+#sb-topbar-stack {
+    position: relative;
+    /* The stack is the bar's only child and keeps the top edge, so a taller bar (safe-area inset, open search row) does not centre it. */
+    align-self: flex-start;
+    width: min(100%, var(--sb-topbar-max-width));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--sb-topbar-primary-height);
+    gap: var(--sb-topbar-stack-gap);
+    overflow: visible;
+    contain: layout style;
+}
+
+body.sb-topbar-compact {
+    --sb-topbar-layout-offset: var(--sb-topbar-primary-height);
+}
+
+body.sb-topbar-compact #sb-topbar-stack {
+    grid-template-rows: var(--sb-topbar-primary-height);
+    gap: 0;
+}
+
+#sb-topbar-primary {
+    min-height: var(--sb-topbar-primary-height);
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+
+/* Three tracks: the two groups never shrink below what their controls need (min-content), the
+   title takes what they leave and the rest is shared equally, so the title sits on the window's
+   centre while it fits and truncates when it does not. The groups themselves are fitted by
+   fitTopbar() in sillybunny-tabs.js, which hides the title and then drops the labels before
+   the tracks could run out. */
+#sb-topbar-inner {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+    align-items: center;
+    gap: var(--sb-topbar-inline-gap);
+    min-width: 0;
+}
+
+:root[data-sb-topbar-title='hidden'] #sb-topbar-inner {
+    grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
+}
+
+:root[data-sb-topbar-title='hidden'] .sb-topbar-brand {
+    display: none;
+}
+
+.sb-topbar-group {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--sb-topbar-group-gap);
+    min-width: 0;
+}
+
+.sb-topbar-group-left {
+    justify-content: flex-start;
+}
+
+.sb-topbar-group-right {
+    justify-content: flex-end;
+}
+
+@media screen and (min-width: 769px) {
+    :root {
+        --sb-proxy-button-padding-x: calc(var(--sb-proxy-button-padding-x-base) * var(--sb-desktop-button-scale));
+        --sb-proxy-button-height: max(var(--sb-density-floor), calc(var(--sb-proxy-button-height-base) * var(--sb-desktop-button-scale)));
+        --sb-proxy-button-min-width: calc(var(--sb-proxy-button-min-width-base) * var(--sb-desktop-button-scale));
+        --sb-proxy-button-gap: calc(var(--sb-proxy-button-gap-base) * var(--sb-desktop-button-scale));
+        --sb-proxy-icon-size: calc(var(--mainFontSize) * var(--sb-proxy-icon-scale-base) * var(--sb-desktop-button-scale));
+        --sb-proxy-label-size: calc(var(--mainFontSize) * var(--sb-proxy-label-scale-base) * var(--sb-desktop-button-scale));
+    }
+
+    .sb-shell-tab {
+        min-height: calc(44px * var(--sb-desktop-button-scale));
+        padding: calc(8px * var(--sb-desktop-button-scale)) calc(14px * var(--sb-desktop-button-scale));
+        gap: calc(8px * var(--sb-desktop-button-scale));
+    }
+
+    .sb-shell-tab i {
+        width: calc(18px * var(--sb-desktop-button-scale));
+        font-size: calc(var(--mainFontSize) * var(--sb-desktop-button-scale));
+    }
+
+    .sb-shell-tab-copy strong {
+        font-size: calc(var(--mainFontSize) * 0.9 * var(--sb-desktop-button-scale));
+    }
+
+}
+
+.sb-topbar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-align: center;
+}
+
+#sb-topbar-search-row {
+    position: absolute;
+    top: calc(var(--sb-topbar-primary-height) + var(--sb-topbar-stack-gap));
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    min-height: var(--sb-topbar-search-row-height);
+    z-index: var(--sb-z-raised);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(calc(var(--sb-topbar-stack-gap) * -0.5)) scale(0.985);
+    transform-origin: top center;
+    transition:
+        opacity var(--sb-transition-fast),
+        transform var(--sb-transition-fast),
+        visibility 0s linear var(--sb-duration-fast);
+}
+
+#sb-topbar-search-row.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity var(--sb-transition-fast),
+        transform var(--sb-transition-fast),
+        visibility 0s linear 0s;
+}
+

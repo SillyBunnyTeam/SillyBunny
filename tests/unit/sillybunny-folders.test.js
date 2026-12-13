@@ -282,7 +282,7 @@ describe('Backgrounds scope', () => {
 
     test('settings saved before the scope existed load unchanged and gain nothing from loading the index', () => {
         expect(Object.keys(settings.sb_folders)).not.toContain('backgrounds');
-        expect(folders.normalizeFolders()).toBe(false);
+        expect(Object.keys(folders.normalizeFoldersData(settings.sb_folders))).not.toContain('backgrounds');
         expect(folders.getFolders('backgrounds').map(folder => [folder.id, folder.name, folder.expanded, folder.color])).toEqual([
             ['u1', 'One', true, ''], ['u2', 'Two', true, ''],
         ]);
@@ -332,7 +332,7 @@ describe('Backgrounds scope', () => {
         settings.sb_folders.backgrounds = { folders: [{ id: 'gone', name: 'Gone', color: 'red', expanded: false }, { id: 'u2', name: 'Two', color: 'blue', expanded: false }], members: {} };
         index();
         expect(folders.getFolders('backgrounds').map(folder => [folder.id, folder.color, folder.expanded])).toEqual([['u2', 'blue', false], ['u1', '', true]]);
-        expect(folders.normalizeFolders()).toBe(false);
+        expect(folders.normalizeFoldersData(settings.sb_folders).backgrounds.folders.map(folder => folder.id)).toEqual(['gone', 'u2']);
         expect(settings.sb_folders.backgrounds.folders.map(folder => folder.id)).toEqual(['gone', 'u2']);
     });
 

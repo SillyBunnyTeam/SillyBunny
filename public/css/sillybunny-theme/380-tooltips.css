@@ -1,0 +1,90 @@
+/* Tooltips: libadwaita OSD (shadow ink, white text, subtle border, no shadow) */
+.tooltip-inner {
+    background: var(--sb-layer-toast);
+    color: var(--sb-layer-toast-fg);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    border-radius: var(--sb-radius-control);
+    padding: 6px 10px;
+    box-shadow: none;
+}
+
+.tooltip.bs-tooltip-top .arrow::before,
+.tooltip.bs-tooltip-auto[data-popper-placement^="top"] .arrow::before {
+    border-top-color: var(--sb-layer-toast);
+}
+
+.tooltip.bs-tooltip-bottom .arrow::before,
+.tooltip.bs-tooltip-auto[data-popper-placement^="bottom"] .arrow::before {
+    border-bottom-color: var(--sb-layer-toast);
+}
+
+.tooltip.bs-tooltip-start .arrow::before,
+.tooltip.bs-tooltip-auto[data-popper-placement^="left"] .arrow::before {
+    border-left-color: var(--sb-layer-toast);
+}
+
+.tooltip.bs-tooltip-end .arrow::before,
+.tooltip.bs-tooltip-auto[data-popper-placement^="right"] .arrow::before {
+    border-right-color: var(--sb-layer-toast);
+}
+
+/* A tooltip is one of the two translucent overlays; engines without relative colours keep the opaque toast layer. */
+@supports (color: rgb(from black r g b / 1)) {
+    .tooltip-inner {
+        background: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
+    }
+
+    .tooltip.bs-tooltip-top .arrow::before,
+    .tooltip.bs-tooltip-auto[data-popper-placement^="top"] .arrow::before {
+        border-top-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
+    }
+
+    .tooltip.bs-tooltip-bottom .arrow::before,
+    .tooltip.bs-tooltip-auto[data-popper-placement^="bottom"] .arrow::before {
+        border-bottom-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
+    }
+
+    .tooltip.bs-tooltip-start .arrow::before,
+    .tooltip.bs-tooltip-auto[data-popper-placement^="left"] .arrow::before {
+        border-left-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
+    }
+
+    .tooltip.bs-tooltip-end .arrow::before,
+    .tooltip.bs-tooltip-auto[data-popper-placement^="right"] .arrow::before {
+        border-right-color: rgb(from var(--SmartThemeShadowColor) r g b / 80%);
+    }
+}
+
+/* SillyTavern-Tooltips subtracts the dialog's rect offset assuming backdrop-filter makes dialog.popup
+   a fixed containing block. SillyBunny removes backdrop-filter on shell layers, so settled popups
+   anchor fixed tooltips to the viewport and need the raw cursor coordinates. */
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip {
+    left: calc(var(--left) * 1px);
+    top: calc(var(--top) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-h {
+    left: unset;
+    right: calc(var(--right) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--flip-v {
+    top: unset;
+    bottom: calc(var(--bottom) * 1px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active {
+    max-width: min(50vw, calc(100vw - var(--left) * 1px - 10px));
+    max-height: calc(100vh - var(--top) * 1px - 10px);
+    max-height: calc(100dvh - var(--top) * 1px - 10px);
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-h {
+    max-width: min(50vw, calc(100vw - var(--right) * 1px - 10px));
+}
+
+dialog.popup:not([opening]):not([closing]) > .sttt--tooltip.sttt--active.sttt--flip-v {
+    max-height: calc(100vh - var(--bottom) * 1px - 10px);
+    max-height: calc(100dvh - var(--bottom) * 1px - 10px);
+}
+

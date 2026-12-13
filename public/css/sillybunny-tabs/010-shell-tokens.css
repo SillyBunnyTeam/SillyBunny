@@ -1,0 +1,113 @@
+/* =============================================================================
+   SillyBunny Navigation Shell
+   ============================================================================= */
+
+:root {
+    --sb-density-scale: 1;
+    --sb-topbar-scale-desktop: 1;
+    --sb-topbar-scale-mobile: 1;
+    --sb-desktop-button-scale: 1;
+    --sb-mobile-button-scale: 1;
+    --sb-bottom-bar-scale: 1;
+    --sb-bottom-chat-min-touch: 32px;
+    --sb-drawer-top-gap: 6px;
+    --sb-topbar-scale-active: var(--sb-topbar-scale-desktop);
+    --sb-chatbar-scale-active: calc(var(--sb-topbar-scale-active) * var(--sb-bottom-bar-scale));
+    --sb-topbar-primary-height-base: var(--topBarBlockSize);
+    /* Snapshot of the upstream bar height under a name this fork never overrides, so a rule can
+       scope --topBarBlockSize on an element without a self-reference cycle. */
+    --sb-host-topbar-block-size: var(--topBarBlockSize);
+    --sb-topbar-stack-gap-base: 4px;
+    --sb-topbar-bottom-padding-base: 4px;
+    --sb-topbar-inline-gap-base: 10px;
+    --sb-topbar-search-row-height-base: 42px;
+    --sb-topbar-search-panel-gap-base: 8px;
+    --sb-topbar-group-gap-base: 8px;
+    --sb-chatbar-gap-base: 6px;
+    --sb-chatbar-padding-y-base: 4px;
+    --sb-chatbar-padding-x-base: 6px;
+    --sb-chatbar-radius-base: 14px;
+    --sb-chatbar-button-size-base: 30px;
+    --sb-chatbar-status-font-scale-base: 0.58;
+    --sb-proxy-button-padding-x-base: 15px;
+    --sb-proxy-button-height-base: 40px;
+    --sb-proxy-button-min-width-base: 104px;
+    --sb-proxy-button-gap-base: 8px;
+    --sb-proxy-icon-scale-base: 0.92;
+    --sb-proxy-label-scale-base: 0.76;
+    --sb-proxy-underline-inset-base: 12px;
+    --sb-proxy-underline-bottom-base: 5px;
+    --sb-mobile-toggle-size-base: 40px;
+    --sb-home-toggle-min-width-base: 92px;
+    --sb-topbar-compact-icon-scale-base: 0.84;
+    /* One inset for every header bar, as the bar rule of DESIGN.md Header Bars; it does not follow the bar scale. */
+    --sb-topbar-padding-x: 6px;
+    --sb-topbar-stack-gap: calc(var(--sb-topbar-stack-gap-base) * var(--sb-topbar-scale-active));
+    --sb-topbar-bottom-padding: calc(var(--sb-topbar-bottom-padding-base) * var(--sb-topbar-scale-active));
+    --sb-topbar-inline-gap: calc(var(--sb-topbar-inline-gap-base) * var(--sb-topbar-scale-active));
+    --sb-topbar-search-row-height: max(var(--sb-density-floor), calc(var(--sb-topbar-search-row-height-base) * var(--sb-topbar-scale-active)));
+    --sb-topbar-search-panel-gap: calc(var(--sb-topbar-search-panel-gap-base) * var(--sb-topbar-scale-active));
+    --sb-topbar-group-gap: calc(var(--sb-topbar-group-gap-base) * var(--sb-topbar-scale-active));
+    /* Seam around a divider between two sets of controls. A multiple of the group gap rather than a fixed value, so
+       it tracks the user's top bar scale and compact mode instead of fighting them. */
+    --sb-topbar-cluster-gap: calc(var(--sb-topbar-group-gap) * 2.5);
+    --sb-chatbar-gap: calc(var(--sb-chatbar-gap-base) * var(--sb-chatbar-scale-active));
+    --sb-chatbar-padding-y: calc(var(--sb-chatbar-padding-y-base) * var(--sb-chatbar-scale-active));
+    --sb-chatbar-padding-x: calc(var(--sb-chatbar-padding-x-base) * var(--sb-chatbar-scale-active));
+    --sb-chatbar-radius: calc(var(--sb-chatbar-radius-base) * var(--sb-chatbar-scale-active));
+    --sb-chatbar-button-size: max(32px, calc(var(--sb-chatbar-button-size-base) * var(--sb-chatbar-scale-active)));
+    --sb-chatbar-status-font-size: calc(var(--mainFontSize) * var(--sb-chatbar-status-font-scale-base) * var(--sb-chatbar-scale-active));
+    --sb-proxy-button-padding-x: var(--sb-proxy-button-padding-x-base);
+    --sb-proxy-button-height: max(var(--sb-density-floor), var(--sb-proxy-button-height-base));
+    --sb-proxy-button-min-width: var(--sb-proxy-button-min-width-base);
+    --sb-proxy-button-gap: var(--sb-proxy-button-gap-base);
+    --sb-proxy-icon-size: calc(var(--mainFontSize) * var(--sb-proxy-icon-scale-base));
+    --sb-proxy-label-size: calc(var(--mainFontSize) * var(--sb-proxy-label-scale-base));
+    --sb-proxy-underline-inset: var(--sb-proxy-underline-inset-base);
+    --sb-proxy-underline-bottom: var(--sb-proxy-underline-bottom-base);
+    --sb-mobile-toggle-min-size: var(--sb-mobile-touch-target, 44px);
+    --sb-mobile-toggle-size: clamp(var(--sb-mobile-toggle-min-size), calc(var(--sb-mobile-toggle-size-base) * var(--sb-mobile-button-scale)), 56px);
+    --sb-home-toggle-min-width: max(var(--sb-mobile-toggle-min-size), calc(var(--sb-home-toggle-min-width-base) * var(--sb-mobile-button-scale)));
+    --sb-topbar-compact-icon-size: calc(var(--mainFontSize) * var(--sb-topbar-compact-icon-scale-base));
+    --sb-topbar-primary-min-height: max(var(--sb-proxy-button-height), var(--sb-mobile-toggle-size));
+    --sb-topbar-primary-height: max(calc(var(--sb-topbar-primary-height-base) * var(--sb-topbar-scale-active)), var(--sb-topbar-primary-min-height));
+    --sb-topbar-stack-height: calc(
+        var(--sb-topbar-primary-height)
+        + var(--sb-topbar-stack-gap)
+    );
+    --sb-topbar-layout-offset: var(--sb-topbar-stack-height);
+    --sb-topbar-max-width: min(calc(var(--sheldWidth) + 220px), calc(100vw - 20px));
+    --sb-shell-panel-bottom-padding: clamp(42px, 5vh, 76px);
+    --sb-shell-space-2xs: calc(4px * var(--sb-density-scale));
+    --sb-shell-space-xs: calc(8px * var(--sb-density-scale));
+    --sb-shell-space-sm: calc(12px * var(--sb-density-scale));
+    --sb-shell-space-md: calc(16px * var(--sb-density-scale));
+    --sb-shell-space-lg: calc(24px * var(--sb-density-scale));
+    --sb-shell-space-xl: calc(32px * var(--sb-density-scale));
+    --sb-shell-space-2xl: calc(48px * var(--sb-density-scale));
+    --sb-shell-panel-padding-block: clamp(var(--sb-shell-space-md), 2.2vh, var(--sb-shell-space-lg));
+    --sb-shell-panel-padding-inline: clamp(var(--sb-shell-space-lg), 3vw, var(--sb-shell-space-xl));
+    --sb-shell-card-gap: var(--sb-shell-space-md);
+}
+
+:root[data-sb-compact-mode='true'] {
+    --sb-density-scale: var(--sb-density-compact-scale);
+    --sb-topbar-primary-height-base: 34px;
+    --sb-topbar-stack-gap-base: 3px;
+    --sb-topbar-inline-gap-base: 7px;
+    --sb-topbar-search-row-height-base: 36px;
+    --sb-topbar-group-gap-base: 6px;
+    --sb-chatbar-gap-base: 4px;
+    --sb-chatbar-padding-y-base: 3px;
+    --sb-chatbar-padding-x-base: 5px;
+    --sb-chatbar-button-size-base: 26px;
+    --sb-proxy-button-padding-x-base: 11px;
+    --sb-proxy-button-height-base: 34px;
+    --sb-proxy-button-min-width-base: 88px;
+    --sb-proxy-button-gap-base: 6px;
+    --sb-mobile-toggle-size-base: 44px;
+    --sb-home-toggle-min-width-base: 78px;
+    --sb-shell-panel-bottom-padding: clamp(30px, 4vh, 52px);
+    --sb-shell-card-gap: var(--sb-shell-space-sm);
+}
+

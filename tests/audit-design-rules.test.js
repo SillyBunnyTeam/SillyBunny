@@ -561,6 +561,16 @@ describe('scope and report', () => {
         expect(report.sillybunny.files['public/css/sillybunny-x.css'].findings).toEqual([{ rule: 'color-literal', line: 1, detail: 'color: #fff' }]);
     });
 
+    test('scans the parts of a composed sheet and not the sheet, which repeats their text', () => {
+        const root = treeFixture({
+            'public/css/sillybunny-tabs.css': '/* part: 010-a.css */\n.a { margin: 5px; }\n',
+            'public/css/sillybunny-tabs/010-a.css': '.a { margin: 5px; }\n',
+            'public/css/sillybunny-other.css': '.a { margin: 5px; }\n',
+        }, upstream);
+        expect(listStylesheets(root)).toEqual(['public/css/sillybunny-other.css', 'public/css/sillybunny-tabs/010-a.css']);
+        expect(scanDesignRules({ repoRoot: root }).sillybunny.totals['spacing-off-scale']).toBe(2);
+    });
+
     test('keeps zero counts out of the baseline and the upstream sheets out of it entirely', () => {
         const root = treeFixture({
             'public/style.css': '.a { color: #fff; }',

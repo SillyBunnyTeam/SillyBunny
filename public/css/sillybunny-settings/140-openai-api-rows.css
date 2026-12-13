@@ -1,0 +1,235 @@
+#openai_api .flex-container,
+#openai_settings .flex-container,
+#openai_api .range-block,
+#openai_settings .range-block,
+#range_block_openai .range-block {
+    min-width: 0;
+}
+
+#openai_api .flex-container,
+#openai_settings .flex-container {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+}
+
+#openai_api .range-block:not(.ds-row),
+#openai_settings .range-block:not(.ds-row),
+#range_block_openai .range-block:not(.ds-row) {
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+#openai_api .title_restorable,
+#openai_settings .title_restorable,
+#range_block_openai .title_restorable,
+#openai_api .openai_restorable,
+#openai_settings .openai_restorable,
+#range_block_openai .openai_restorable,
+#openai_api .range-block-title,
+#openai_settings .range-block-title,
+#range_block_openai .range-block-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-row-gap);
+    min-width: 0;
+}
+
+#openai_api .range-block > *,
+#openai_settings .range-block > *,
+#range_block_openai .range-block > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+#openai_api .range-block-title,
+#openai_settings .range-block-title,
+#range_block_openai .range-block-title,
+#openai_api .toggle-description,
+#openai_settings .toggle-description,
+#range_block_openai .toggle-description,
+#openai_api .neutral_warning,
+#openai_settings .neutral_warning,
+#openai_api .checkbox_label,
+#openai_settings .checkbox_label,
+#openai_api .online_status,
+#openai_api .online_status_text,
+#openai_api a,
+#openai_settings a,
+#openai_api small,
+#openai_settings small {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+#openai_api .range-block-title,
+#openai_settings .range-block-title,
+#range_block_openai .range-block-title,
+#openai_api .toggle-description,
+#openai_settings .toggle-description,
+#range_block_openai .toggle-description {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    text-align: left;
+}
+
+#openai_api .toggle-description.justifyLeft,
+#openai_settings .toggle-description.justifyLeft,
+#range_block_openai .toggle-description.justifyLeft,
+#openai_api strong.toggle-description.justifyLeft,
+#openai_settings strong.toggle-description.justifyLeft,
+#range_block_openai strong.toggle-description.justifyLeft {
+    justify-content: flex-start;
+}
+
+#openai_api .checkbox_label:not(.ds-row),
+#openai_settings .checkbox_label:not(.ds-row),
+#range_block_openai .checkbox_label:not(.ds-row) {
+    width: 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+#openai_api .checkbox_label > input[type="checkbox"],
+#openai_api .checkbox_label > input[type="radio"],
+#openai_settings .checkbox_label > input[type="checkbox"],
+#openai_settings .checkbox_label > input[type="radio"],
+#range_block_openai .checkbox_label > input[type="checkbox"],
+#range_block_openai .checkbox_label > input[type="radio"] {
+    flex: 0 0 auto;
+    align-self: center;
+    margin: 0;
+}
+
+#openai_api .checkbox_label > span:not(.ds-row-text, .ds-row-suffix),
+#openai_api .checkbox_label > small,
+#openai_settings .checkbox_label > span:not(.ds-row-text, .ds-row-suffix),
+#openai_settings .checkbox_label > small,
+#range_block_openai .checkbox_label > span:not(.ds-row-text, .ds-row-suffix),
+#range_block_openai .checkbox_label > small {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: block;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+#openai_api input.text_pole,
+#openai_api textarea.text_pole,
+#openai_api select:not(.select2-hidden-accessible),
+#openai_settings input.text_pole,
+#openai_settings textarea.text_pole,
+#openai_settings select:not(.select2-hidden-accessible),
+#openai_api .select2-container,
+#openai_settings .select2-container {
+    width: 100% !important;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+#openai_api .select2-container .select2-selection,
+#openai_settings .select2-container .select2-selection {
+    max-width: 100%;
+    min-width: 0;
+}
+
+#nanogpt_form label:is([for="nanogpt_allowed_providers"], [for="nanogpt_ignored_providers"]) {
+    display: block;
+    margin: 10px 0 6px;
+    padding-inline: 14px;
+}
+
+#nanogpt_form .select2-selection--multiple {
+    min-height: var(--sb-field-min-height);
+    height: auto;
+    padding: 8px var(--sb-field-padding-x);
+    background: var(--sb-input-bg);
+    border-color: var(--sb-input-border);
+    border-radius: var(--sb-radius-button);
+}
+
+#nanogpt_form .select2-search--inline .select2-search__field {
+    margin-left: 0;
+}
+
+#openai_settings .flex-container:has(> .manage-api-keys),
+#openai_settings .flex-container:has(> #openai_proxy_access_key_show) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+#openai_settings .flex-container:has(> .manage-api-keys) > .text_pole,
+#openai_settings .flex-container:has(> #openai_proxy_access_key_show) > .text_pole {
+    min-height: 44px;
+    margin-block: 0;
+    line-height: 1.25;
+}
+
+#openai_api .flex-container:has(> :is([data-preset-manager-update], [data-preset-manager-rename], [data-preset-manager-new], [data-preset-manager-restore], [data-preset-manager-import], [data-preset-manager-export], [data-preset-manager-delete], .editor_maximize, .right_menu_button, .menu_button_icon)),
+#openai_settings .flex-container:has(> :is([data-preset-manager-update], [data-preset-manager-rename], [data-preset-manager-new], [data-preset-manager-restore], [data-preset-manager-import], [data-preset-manager-export], [data-preset-manager-delete], .editor_maximize, .right_menu_button, .menu_button_icon)),
+#range_block_openai .flex-container:has(> :is([data-preset-manager-update], [data-preset-manager-rename], [data-preset-manager-new], [data-preset-manager-restore], [data-preset-manager-import], [data-preset-manager-export], [data-preset-manager-delete], .editor_maximize, .right_menu_button, .menu_button_icon)) {
+    align-items: center;
+    gap: 6px;
+}
+
+#viewSecrets {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+#openai_api .openai_logit_bias_preset_form,
+#openai_settings .openai_logit_bias_preset_form {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+#openai_api .openai_logit_bias_preset_form select,
+#openai_settings .openai_logit_bias_preset_form select {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+#openai_settings {
+    --sb-openai-inline-select-width: clamp(260px, 40%, 320px);
+}
+
+#openai_settings .oneline-dropdown {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, var(--sb-openai-inline-select-width));
+    align-items: center;
+    justify-content: stretch;
+    column-gap: 16px;
+    row-gap: 8px;
+    width: 100%;
+}
+
+#openai_settings .oneline-dropdown > label,
+#openai_settings .oneline-dropdown.sb-setting-inline-center > .sb-setting-inline-copy {
+    grid-column: 1;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    text-align: left;
+}
+
+#openai_settings .oneline-dropdown > select:not(.select2-hidden-accessible) {
+    grid-column: 2;
+    justify-self: end;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+}
+
+#openai_settings .oneline-dropdown > :is(.toggle-description, strong.toggle-description) {
+    grid-column: 1 / -1;
+}
