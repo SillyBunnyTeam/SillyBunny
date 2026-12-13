@@ -249,7 +249,7 @@ describe('bindClearCookiesAndCacheButton', () => {
         const originalSetTimeout = window.setTimeout;
         globalThis.fetch = fetchMock;
         window.SillyBunnyClearFrontendCache = clearFrontendCache;
-        // The reload waits one second; the test captures it instead of running it.
+        // Capture the delayed reload timer instead of running it.
         const timeoutSpy = jest.spyOn(window, 'setTimeout').mockImplementation((callback, delay, ...args) => (
             delay >= 500 ? reloads.push(callback) : originalSetTimeout.call(window, callback, delay, ...args)
         ));

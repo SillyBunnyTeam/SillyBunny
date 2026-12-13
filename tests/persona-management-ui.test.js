@@ -4,6 +4,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { importTabsModule } from './util/tabs-harness.js';
+import { createDeferredModule, createLazyController, createLoadGate } from '../public/scripts/deferred-module.js';
+
+async function waitForPicker(tabsLoaded) {
+    // The first tap loads the picker module, which takes more than a few timer ticks.
+    for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) {
+        await tabsLoaded.flush(1);
+    }
+    return document.getElementById('sb-persona-picker');
+}
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -132,9 +141,7 @@ describe('legacy persona layout retirement', () => {
         const bubble = document.getElementById('sb-persona-bubble');
         expect(bubble).not.toBeNull();
         bubble.click();
-        await loaded.flush();
-
-        const picker = document.getElementById('sb-persona-picker');
+        const picker = await waitForPicker(loaded);
         expect(picker).not.toBeNull();
 
         const manageBtn = picker.querySelector('.sb-persona-picker-manage');
@@ -211,8 +218,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         }));
 
         document.getElementById('sb-persona-bubble').click();
-        // The first tap loads the picker module, which takes more than a few timer ticks.
-        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+        await waitForPicker(loaded);
 
         const checkboxes = [...document.querySelectorAll('#sb-persona-picker .sb-persona-picker-appendix-toggle input')];
         expect(checkboxes.map(checkbox => checkbox.value)).toEqual(['heist', 'night']);
@@ -242,7 +248,7 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         });
 
         document.getElementById('sb-persona-bubble').click();
-        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+        await waitForPicker(loaded);
 
         const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
         expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Legacy Note']);
@@ -269,14 +275,143 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
         });
 
         document.getElementById('sb-persona-bubble').click();
-        for (let tick = 0; tick < 50 && !document.getElementById('sb-persona-picker'); tick++) await loaded.flush(1);
+        await waitForPicker(loaded);
 
         const options = [...document.querySelectorAll('#sb-persona-picker .sb-persona-option')];
         expect(options.map(option => option.querySelector('.sb-persona-option-name').textContent)).toEqual(['Alice', 'Bob', 'Carol']);
         expect(descriptions).toEqual(before);
         expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('bob.png');
         expect(getPersonaAppendixList.mock.calls.map(([avatarId]) => avatarId)).not.toContain('carol.png');
-        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Heist ']);
+        expect([...options[1].querySelectorAll('.sb-persona-appendix-chip')].map(chip => chip.textContent.replace(/\s+/g, ' '))).toEqual(['+ Heist']);
         expect(options[2].querySelector('.sb-persona-appendix-chip')).toBeNull();
+    });
+
+    function createDeferredPickerMock() {
+        const loads = [];
+        return {
+            loads,
+            mock: {
+                createDeferredModule,
+                createLoadGate,
+                createLazyController(url, create, importModule) {
+                    if (!String(url).includes('persona-picker.js')) {
+                        return createLazyController(url, create, importModule);
+                    }
+                    return createLazyController(url, create, specifier => new Promise((resolve, reject) => {
+                        loads.push({
+                            specifier,
+                            resolveReal: () => import('../public/scripts/sillybunny-tabs/persona-picker.js').then(resolve, reject),
+                            reject,
+                        });
+                    }));
+                },
+            },
+        };
+    }
+
+    test.each([
+        ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+        ['opening Settings', tabsLoaded => tabsLoaded.shell.openTab('right', 'extensions')],
+        ['hiding the bottom chat bar', () => {
+            const hideButton = document.querySelector('#sb-bottom-chat-bar button[title="Hide Bottom Chat Bar"]');
+            expect(hideButton).not.toBeNull();
+            hideButton.click();
+        }],
+    ])('cancels a pending lazy persona picker open on %s while the module is loading', async (_label, cancelAction) => {
+        const deferred = createDeferredPickerMock();
+        loaded = await importTabsModule({
+            ...personaOptions({
+                getPersonaAppendixList: jest.fn(() => []),
+                getPersonaActiveAppendixIds: jest.fn(() => []),
+            }),
+            mocks: {
+                'scripts/personas.js': {
+                    getPersonaAppendixList: jest.fn(() => []),
+                    getPersonaActiveAppendixIds: jest.fn(() => []),
+                    setPersonaAppendicesActive: jest.fn(async () => {}),
+                },
+                'scripts/deferred-module.js': deferred.mock,
+            },
+        });
+
+        document.getElementById('sb-persona-bubble').click();
+        await Promise.resolve();
+        expect(deferred.loads).toHaveLength(1);
+
+        cancelAction(loaded);
+        await deferred.loads[0].resolveReal();
+        await loaded.flush();
+
+        expect(document.getElementById('sb-persona-picker')).toBeNull();
+    });
+
+    test('reports a failed persona picker module load and lets the next click retry cleanly', async () => {
+        const deferred = createDeferredPickerMock();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        loaded = await importTabsModule({
+            ...personaOptions({
+                getPersonaAppendixList: jest.fn(() => []),
+                getPersonaActiveAppendixIds: jest.fn(() => []),
+            }),
+            mocks: {
+                'scripts/personas.js': {
+                    getPersonaAppendixList: jest.fn(() => []),
+                    getPersonaActiveAppendixIds: jest.fn(() => []),
+                    setPersonaAppendicesActive: jest.fn(async () => {}),
+                },
+                'scripts/deferred-module.js': deferred.mock,
+            },
+        });
+
+        const bubble = document.getElementById('sb-persona-bubble');
+        bubble.click();
+        await Promise.resolve();
+        expect(deferred.loads).toHaveLength(1);
+        deferred.loads[0].reject(new Error('network offline'));
+        await loaded.flush();
+
+        expect(document.getElementById('sb-persona-picker')).toBeNull();
+        expect(window.toastr.error).toHaveBeenCalledWith('network offline', undefined, { preventDuplicates: true });
+        expect(errorSpy).toHaveBeenCalled();
+
+        bubble.click();
+        await Promise.resolve();
+        expect(deferred.loads).toHaveLength(2);
+        await deferred.loads[1].resolveReal();
+        await loaded.flush();
+
+        expect(document.getElementById('sb-persona-picker')).not.toBeNull();
+    });
+
+    test('repeatedly opening and closing the persona picker does not accumulate document keydown listeners', async () => {
+        loaded = await importTabsModule({
+            ...personaOptions({
+                getPersonaAppendixList: jest.fn(() => []),
+                getPersonaActiveAppendixIds: jest.fn(() => []),
+            }),
+            mocks: {
+                'scripts/personas.js': {
+                    getPersonaAppendixList: jest.fn(() => []),
+                    getPersonaActiveAppendixIds: jest.fn(() => []),
+                    setPersonaAppendicesActive: jest.fn(async () => {}),
+                },
+                'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController },
+            },
+        });
+        const addSpy = jest.spyOn(document, 'addEventListener');
+        const removeSpy = jest.spyOn(document, 'removeEventListener');
+        const bubble = document.getElementById('sb-persona-bubble');
+
+        bubble.click();
+        await waitForPicker(loaded);
+        bubble.click();
+        bubble.click();
+        await waitForPicker(loaded);
+        bubble.click();
+
+        const addedKeydowns = addSpy.mock.calls.filter(([type, , capture]) => type === 'keydown' && capture === true);
+        const removedKeydowns = removeSpy.mock.calls.filter(([type, , capture]) => type === 'keydown' && capture === true);
+        expect(addedKeydowns.length).toBeGreaterThan(0);
+        expect(removedKeydowns.length).toBe(addedKeydowns.length);
     });
 });

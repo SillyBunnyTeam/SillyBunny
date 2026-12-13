@@ -1,4 +1,5 @@
 import { describe, expect, jest, test } from '@jest/globals';
+import { createPersonasSelectionMock } from './util/personas-selection-mock.js';
 
 await jest.unstable_mockModule('../public/scripts/popup.js', () => ({
     POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null },
@@ -18,7 +19,7 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
     event_types: { PERSONA_UPDATED: 'persona-updated' },
 }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
-await jest.unstable_mockModule('../public/scripts/personas.js', () => ({ user_avatar: 'active.png', normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {} }));
+await jest.unstable_mockModule('../public/scripts/personas.js', () => createPersonasSelectionMock());
 await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({
     power_user: {
         personas: {

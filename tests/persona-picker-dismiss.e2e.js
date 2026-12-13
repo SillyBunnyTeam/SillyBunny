@@ -89,7 +89,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await bubble.dispatchEvent('click');
             await bubble.dispatchEvent('click');
             // A second tap that toggled the picker would close it again as soon as the module had loaded.
-            // The route holds the module back for 600 ms, so the first check waits longer than the default.
+            // Give slow CI runners extra margin above the artificial route delay before asserting visibility.
             await expect(picker).toBeVisible({ timeout: 15_000 });
             await expect(picker).toHaveCount(1);
             expect(requests).toHaveLength(1);

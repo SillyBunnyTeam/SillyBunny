@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createPersonasSelectionMock } from './util/personas-selection-mock.js';
 
 const saveSettingsDebounced = jest.fn();
 const emit = jest.fn();
@@ -29,11 +30,7 @@ await jest.unstable_mockModule('../public/scripts/events.js', () => ({
     event_types: { PERSONA_UPDATED: 'persona-updated' },
 }));
 await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
-// A double of the shared normaliser for object-form data; the conversion of a plain list is tested with the real one.
-await jest.unstable_mockModule('../public/scripts/personas.js', () => ({
-    user_avatar: 'active.png',
-    normalizePersonaAppendixSelections: descriptor => descriptor?.activeAppendices ?? {},
-}));
+await jest.unstable_mockModule('../public/scripts/personas.js', () => createPersonasSelectionMock());
 await jest.unstable_mockModule('../public/scripts/power-user.js', () => ({ power_user: powerUser }));
 // The conversations of the test: the persona and the group decide which one a call means.
 const conversationRecords = new Map();
