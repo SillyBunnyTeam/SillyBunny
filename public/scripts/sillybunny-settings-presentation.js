@@ -2060,7 +2060,7 @@ export function reconnectExtensionSettingsObservers() {
     }
 }
 
-/** @type {WeakMap<HTMLElement, {tabId: string, childCount: number}>} */
+/** @type {WeakMap<HTMLElement, {tabId: string, childCount: number, ordered: boolean}>} */
 const sbNormalizedSettingsPanels = new WeakMap();
 
 /**
@@ -2075,17 +2075,18 @@ const sbNormalizedSettingsPanels = new WeakMap();
  */
 export function composeSettingsPanel(panel, tabId, { applyOrder = true, force = false } = {}) {
     if (!(panel instanceof HTMLElement)) return false;
+    const ordered = Boolean(applyOrder);
     if (!force) {
         const previous = sbNormalizedSettingsPanels.get(panel);
-        if (previous && previous.tabId === tabId && previous.childCount === panel.childElementCount && !panel.querySelector('.inline-drawer')) {
+        if (previous && previous.tabId === tabId && previous.childCount === panel.childElementCount && (!ordered || previous.ordered) && !panel.querySelector('.inline-drawer')) {
             return false;
         }
     }
     flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
-    if (applyOrder) {
+    if (ordered) {
         applySettingsSectionOrder(panel, tabId);
     }
     normalizeSettingsPresentation(panel, { name: tabId });
-    sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
+    sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount, ordered });
     return true;
 }

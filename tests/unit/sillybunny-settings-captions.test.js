@@ -122,6 +122,8 @@ describe('a section heading with no written description', () => {
 
         expect(composeSettingsPanel(panel, 'interface', { applyOrder: false })).toBe(true);
         expect(panel.querySelector('.inline-drawer')).toBeNull();
+        expect(composeSettingsPanel(panel, 'interface', { applyOrder: false })).toBe(false);
+        expect(composeSettingsPanel(panel, 'interface')).toBe(true);
         expect(composeSettingsPanel(panel, 'interface')).toBe(false);
     });
 });

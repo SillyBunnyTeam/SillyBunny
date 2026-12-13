@@ -341,6 +341,7 @@ export function createCharacterPanelController({
 
     function showCharacterListView(view = 'characters') {
         const listPromise = revealCharacterListView(view, ++characterListViewRevision);
+        listPromise.catch(error => console.warn('[SillyBunny] Could not reveal the character list.', error));
         onListViewPromise(listPromise);
         return listPromise;
     }

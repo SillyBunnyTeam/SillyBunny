@@ -369,9 +369,19 @@ export function createTopbarExtensionAdoptionController({
         queue();
     }
 
+    function dispose() {
+        if (state.syncFrame && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(state.syncFrame);
+        }
+        state.syncFrame = 0;
+        state.observer?.disconnect();
+        state.observer = null;
+    }
+
     return {
         adopt,
         queue,
         bind,
+        dispose,
     };
 }

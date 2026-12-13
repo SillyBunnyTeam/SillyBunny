@@ -482,22 +482,75 @@ describe('createBottomChatBarController', () => {
         expect(menuConfig.sections[0].items[0].danger).toBe(true);
     });
 
-    test('dispose detaches window/document listeners and cancels queued composer placement rAF', () => {
+    test('dispose detaches window, document, eventSource, and toggle listeners and cancels queued rAFs', () => {
+        const listeners = new Map();
+        const eventSource = {
+            on: jest.fn((event, fn) => {
+                const set = listeners.get(event) ?? new Set();
+                set.add(fn);
+                listeners.set(event, set);
+            }),
+            removeListener: jest.fn((event, fn) => {
+                listeners.get(event)?.delete(fn);
+            }),
+            emit(event) {
+                for (const fn of [...(listeners.get(event) ?? [])]) fn();
+            },
+        };
         const invalidateChatFilesCache = jest.fn();
         const cancelPendingPersonaPickerLoad = jest.fn();
-        const controller = createController({ invalidateChatFilesCache, cancelPendingPersonaPickerLoad });
+        const refreshPersonaPicker = jest.fn();
+        const safeSetItem = jest.fn();
+        const controller = createController({
+            invalidateChatFilesCache,
+            cancelPendingPersonaPickerLoad,
+            refreshPersonaPicker,
+            safeSetItem,
+            getSillyTavernContext: () => ({
+                powerUserSettings: { personas: { 'hero.png': 'Hero' } },
+                userAvatar: 'hero.png',
+                name1: 'You',
+                getThumbnailUrl: (type, file) => `/thumb/${type}/${file}`,
+                eventSource,
+                eventTypes: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', PERSONA_CHANGED: 'persona_changed' },
+            }),
+        });
         controller.build();
+        controller.getState().widthCache = { key: 'cached' };
+        window.clearTimeout(controller.getState().refreshTimer);
+        controller.getState().refreshTimer = 0;
 
         window.dispatchEvent(new CustomEvent('sb:chat-list-mutated'));
         expect(invalidateChatFilesCache).toHaveBeenCalledTimes(1);
+
+        const toggleOption = document.getElementById('option_toggle_bottom_bar');
+        expect(toggleOption.dataset.sbBound).toBe('true');
 
         controller.dispose();
         expect(controller.getState().windowBindingsAttached).toBe(false);
         expect(controller.getState().outsideClickBound).toBe(false);
+        expect(controller.getState().boundEventSource).toBeNull();
         expect(controller.getState().scheduleFit).toBeNull();
+        expect(controller.getState().widthCache).toBeNull();
+        expect(toggleOption.dataset.sbBound).toBeUndefined();
 
+        refreshPersonaPicker.mockClear();
+        safeSetItem.mockClear();
         window.dispatchEvent(new CustomEvent('sb:chat-list-mutated'));
+        eventSource.emit('chat_changed');
+        eventSource.emit('persona_changed');
+        toggleOption.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         expect(invalidateChatFilesCache).toHaveBeenCalledTimes(1);
+        expect(controller.getState().refreshTimer).toBe(0);
+        expect(refreshPersonaPicker).not.toHaveBeenCalled();
+        expect(safeSetItem).not.toHaveBeenCalled();
+
+        const secondSafeSetItem = jest.fn();
+        const second = createController({ safeSetItem: secondSafeSetItem });
+        second.build();
+        toggleOption.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(secondSafeSetItem).toHaveBeenCalledWith('sb-bottom-chat-bar-visible', 'false');
+        second.dispose();
 
         const cancelSpy = jest.spyOn(window, 'cancelAnimationFrame');
         const originalRaf = window.requestAnimationFrame;

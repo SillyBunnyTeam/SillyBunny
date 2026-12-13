@@ -4672,19 +4672,24 @@ let characterListViewPromise = null;
 let characterPanelRevealPromise = null;
 let characterPanelActionToken = 0;
 let characterListViewActionToken = 0;
+let characterPanelPendingTab = null;
 
-function runCharacterPanelReveal(action) {
+function runCharacterPanelReveal(pendingTab, action) {
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
+        characterPanelPendingTab = null;
         characterPanelRevealPromise = action(characterPanelController);
         return characterPanelRevealPromise;
     }
+    characterPanelPendingTab = pendingTab;
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
         controllerLoaded = true;
+        if (token === characterPanelActionToken) characterPanelPendingTab = null;
         return token === characterPanelActionToken ? action(controller) : false;
     });
     pending.catch(error => {
+        if (token === characterPanelActionToken) characterPanelPendingTab = null;
         if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
     });
     characterPanelRevealPromise = pending;
@@ -4695,17 +4700,21 @@ function showCharacterListView(view = 'characters') {
     const actionToken = ++characterPanelActionToken;
     const listToken = ++characterListViewActionToken;
     if (characterPanelController) {
+        characterPanelPendingTab = null;
         characterListViewPromise = characterPanelController.showCharacterListView(view);
         return characterListViewPromise;
     }
+    characterPanelPendingTab = view === 'groups' ? 'groups' : 'characters';
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
         controllerLoaded = true;
+        if (actionToken === characterPanelActionToken) characterPanelPendingTab = null;
         return actionToken === characterPanelActionToken && listToken === characterListViewActionToken
             ? controller.showCharacterListView(view)
             : false;
     });
     pending.catch(error => {
+        if (actionToken === characterPanelActionToken) characterPanelPendingTab = null;
         if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
     });
     characterListViewPromise = pending;
@@ -4713,15 +4722,15 @@ function showCharacterListView(view = 'characters') {
 }
 
 function openCharacterWorldInfoTab() {
-    return runCharacterPanelReveal(controller => controller.openCharacterWorldInfoTab());
+    return runCharacterPanelReveal('world-info', controller => controller.openCharacterWorldInfoTab());
 }
 
 function openCharacterPersonaTab() {
-    return runCharacterPanelReveal(controller => controller.openCharacterPersonaTab());
+    return runCharacterPanelReveal('persona', controller => controller.openCharacterPersonaTab());
 }
 
 function openCharacterImportTab() {
-    return runCharacterPanelReveal(controller => controller.openCharacterImportTab());
+    return runCharacterPanelReveal('import', controller => controller.openCharacterImportTab());
 }
 
 function preserveCharacterImportTab() {
@@ -4737,25 +4746,29 @@ function preserveCharacterImportTab() {
         return;
     }
     const token = characterPanelActionToken;
-    void loadCharacterPanelController()
+    void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
         .then(controller => {
-            if (token !== characterPanelActionToken || !isCharacterPanelOpen()) {
+            if (!controller || token !== characterPanelActionToken || !isCharacterPanelOpen()) {
                 return;
             }
             controller.preserveCharacterImportTab();
-        })
-        .catch(error => reportLazyModuleFailure('Characters panel', error));
+        });
 }
 
 function openCharacterEditorTab() {
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
+        characterPanelPendingTab = null;
         return characterPanelController.openCharacterEditorTab();
     }
-    return loadCharacterPanelController()
-        .then(controller => (token === characterPanelActionToken ? controller.openCharacterEditorTab() : false))
+    characterPanelPendingTab = 'editor';
+    return loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
+        .then(controller => {
+            if (token === characterPanelActionToken) characterPanelPendingTab = null;
+            return controller && token === characterPanelActionToken ? controller.openCharacterEditorTab() : false;
+        })
         .catch(error => {
-            reportLazyModuleFailure('Characters panel', error);
+            console.warn('[SillyBunny] Could not open character editor.', error);
             return false;
         });
 }
@@ -5124,16 +5137,22 @@ function bindCharacterDrawerStateObserver() {
             const menuType = panel.dataset.menuType;
             if (characterPanelController) {
                 characterPanelController.syncForMenuType(menuType);
-            } else if (isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
-                const token = characterPanelActionToken;
-                void loadCharacterPanelController()
-                    .then(controller => {
-                        if (token !== characterPanelActionToken || !isCharacterPanelOpen()) {
-                            return;
-                        }
-                        controller.syncForMenuType(panel.dataset.menuType);
-                    })
-                    .catch(error => reportLazyModuleFailure('Characters panel', error));
+            } else {
+                const targetTab = getCharacterTabIdForMenuType(menuType);
+                if (characterPanelPendingTab && targetTab !== characterPanelPendingTab) {
+                    characterPanelActionToken++;
+                    characterPanelPendingTab = null;
+                }
+                if (isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                    const token = characterPanelActionToken;
+                    void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
+                        .then(controller => {
+                            if (!controller || token !== characterPanelActionToken || !isCharacterPanelOpen()) {
+                                return;
+                            }
+                            controller.syncForMenuType(panel.dataset.menuType);
+                        });
+                }
             }
             syncCharacterTitlebarVisibility();
             syncCharacterShellTabs();
@@ -8419,7 +8438,9 @@ function deactivateSettingsPageRoot(shellKey) {
     } else {
         characterPanelActionToken++;
         characterListViewActionToken++;
+        characterPanelPendingTab = null;
         // SillyBunny: upstream WI probes require layout in the closed page; aria-hidden still suspends adapter work
+        characterPanelController?.bumpListViewRevision();
         characterPanelController?.hidePanelsOnClose();
     }
 

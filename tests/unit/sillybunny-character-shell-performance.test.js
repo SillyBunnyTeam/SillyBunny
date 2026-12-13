@@ -345,5 +345,53 @@ describe('Characters tab shell', () => {
         await loaded.flush();
 
         expect(listStub.showCharacterListView).not.toHaveBeenCalled();
+        loaded.cleanup();
+        loaded = null;
+
+        const worldInfoGate = deferred();
+        const worldInfoStub = {
+            syncForMenuType: jest.fn(),
+            preserveCharacterImportTab: jest.fn(),
+            openCharacterWorldInfoTab: jest.fn(() => Promise.resolve(true)),
+            showCharacterListView: jest.fn(() => Promise.resolve(true)),
+            hidePanelsOnClose: jest.fn(),
+            bumpListViewRevision: jest.fn(),
+            syncCharacterListControls: jest.fn(),
+        };
+        loaded = await runWithImporter(() => worldInfoGate.promise.then(() => ({ createCharacterPanelController: () => worldInfoStub })));
+
+        const pendingWorldInfo = loaded.shell.openTab('characters', 'world-info');
+        await loaded.flush();
+        document.getElementById('right-nav-panel').dataset.menuType = 'character_edit';
+        await loaded.flush();
+
+        worldInfoGate.resolve();
+        expect(await pendingWorldInfo).toBe(false);
+        await loaded.flush();
+        expect(worldInfoStub.openCharacterWorldInfoTab).not.toHaveBeenCalled();
+        loaded.cleanup();
+        loaded = null;
+
+        const editorRuntimeError = new Error('editor runtime failure');
+        const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const editorErrorStub = {
+            syncForMenuType: jest.fn(),
+            openCharacterEditorTab: jest.fn(() => Promise.reject(editorRuntimeError)),
+            hidePanelsOnClose: jest.fn(),
+            bumpListViewRevision: jest.fn(),
+            syncCharacterListControls: jest.fn(),
+        };
+        loaded = await runWithImporter(() => Promise.resolve({ createCharacterPanelController: () => editorErrorStub }));
+        loaded.toastr.error.mockClear();
+        consoleWarnSpy.mockClear();
+
+        const editorBtn = document.getElementById('sb_character_tab_editor');
+        editorBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await loaded.flush();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(editorErrorStub.openCharacterEditorTab).toHaveBeenCalledTimes(1);
+        expect(loaded.toastr.error).not.toHaveBeenCalled();
+        expect(consoleWarnSpy).toHaveBeenCalledWith('[SillyBunny] Could not open character editor.', editorRuntimeError);
     });
 });

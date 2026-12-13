@@ -105,7 +105,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | One marked `CustomEvent('sb:chat-list-mutated')` dispatch on `window` after each of the three paths writes a chat file. Upstream return values and `eventSource` events are unchanged. |
 | Protecting tests | `tests/unit/perf-shell-css-and-large-lists.test.js` (cache invalidation signal). |
 | Validation | 2026-11-26: root and `tests/` lint, Jest suite `perf-shell-css-and-large-lists.test.js`. |
-| Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `script.js` and `bookmarks.js` and the listeners in `sillybunny-tabs.js`. |
+| Rollback path | Delete the three marked `window.dispatchEvent(new CustomEvent('sb:chat-list-mutated', ...))` calls in `script.js` and `bookmarks.js` and the listeners in `sillybunny-tabs.js` and `sillybunny-mobile-bottom-bar.js`. |
 | Last reviewed | 2026-11-26, PR #1035 (Performance Optimization Series: PR 7). |
 | Owner | UI shell and performance integrator. |
 
@@ -863,7 +863,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/sillybunny-tabs.js` [`resolveTopbarFit()`, `fitTopbar()`, `observeTopbarFit()`; `SB_TOPBAR_GROUP_ORDER`; `createTopbarIconsOnlyRow()`; `syncSettingsPageActiveButton()`, `syncHomeButtonState()`; `buildTopBar()`, `stopProxyPointerPropagation()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `updateTopBarBrand()`, `updateShortcutButton()`, `initAll()` (calls `initRetiredKeys(...)`)]; `public/index.html` [`<script type="module" src="scripts/sillybunny-tabs.js">` and its `modulepreload` link] |
+| File | `public/scripts/sillybunny-tabs.js` [`resolveTopbarFit()`, `fitTopbar()`, `observeTopbarFit()`; `SB_TOPBAR_GROUP_ORDER`; `syncSettingsPageActiveButton()`, `syncHomeButtonState()`; `buildTopBar()`, `stopProxyPointerPropagation()`, `syncCharacterShellTabs()`, `syncCharacterDrawerStateFromDom()`, `setActiveTab()`, `updateTopBarBrand()`, `updateShortcutButton()`, `initAll()` (calls `initRetiredKeys(...)`)]; `public/scripts/sillybunny-tabs/interface-settings-ui.js` [`createTopbarIconsOnlyRow()`]; `public/index.html` [`<script type="module" src="scripts/sillybunny-tabs.js">` and its `modulepreload` link] |
 | Area | Mobile shell, top bar, chat navigation, Character Menu, preset/API sync. |
 | Divergence reason | The SillyBunny shell owns top and bottom navigation, chat controls, drawers and mirrored connection-profile controls. The top bar keeps every control clear at any width, with at most one active destination. Character Menu controls route through the canonical drawer. Retired rail storage keys stay for older builds and extensions. |
 | Target seam | `public/scripts/chat-render-lifecycle/` (chat scroll requests); `public/scripts/mobile-shell-lifecycle/` (drawer, nav, viewport); `public/scripts/preset-api-sync-lifecycle/` (active API and connection-profile mirror). No seam yet for Character Menu tab copy and canonical DOM targeting. |
@@ -1076,8 +1076,8 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [`<link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=...">` placeholder] |
 | Area | Characters and Groups list stylesheet boot. |
 | Divergence reason | SillyBunny loads the Characters and Groups list stylesheet after startup, which upstream's static links do not. The placeholder and both loader URLs must carry the same cache key, or the browser keeps a stale stylesheet. |
-| Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-tabs.js`. |
-| Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-tabs.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
+| Target seam | `public/scripts/dynamic-styles.js`; `public/scripts/sillybunny-character-list.js`; `public/scripts/sillybunny-settings-subpage-descriptors.js`. |
+| Adapter shape | The placeholder and both deferred loader URLs (`sillybunny-character-list.js`, `sillybunny-settings-subpage-descriptors.js`) carry the same cache version, so `loadStylesheetAsync` adopts the placeholder in place before `css/user.css`. |
 | Protecting tests | `tests/character-list.e2e.js` (Groups filter toolbar padding at desktop and mobile widths); `tests/unit/perf-compositor-scroll-and-preload.test.js`; `tests/unit/stylesheet-cache-keys.test.js`. |
 | Validation | Focused unit tests, `npm run check:frontend-budgets`, `npm run check:frontend-contracts`. No date recorded. |
 | Rollback path | Remove the deferred `<link>` for `sillybunny-character-list.css` and its `SillyBunny:` comments from `index.html`. The stylesheet then loads only through the two loaders; `npm run stamp:css` keeps their keys equal. |
@@ -2351,7 +2351,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/style.css` [per-type, shrink and mobile-grid rules of the right-nav block deleted; `SillyBunny:` comment where they stood]; `public/css/mobile-styles.css` [same deletion]; `public/css/toggle-dependent.css` [no-hotswap layout rule deleted]; `public/index.html` [static `#sb_character_import_loading` line deleted] |
 | Area | Legacy right-nav block (`#rm_PinAndTabs`, `#CharListButtonAndHotSwaps`) and the Import tab's static loading line. |
 | Divergence reason | The legacy right-nav block keeps one rule that hides its transports, so the per-type, shrink and mobile-grid rules over several sheets go. The Import tab shows the shared loading page, so its static loading line goes. |
-| Target seam | `public/css/sillybunny-tabs.css` (one unconditional rule hides the right-nav pin and hot swaps as transports); `createStatusPage` in `public/scripts/sillybunny-tabs.js` (loading page for the Import tab); `public/scripts/sillybunny-character-import.js`. |
+| Target seam | `public/css/sillybunny-tabs.css` (one unconditional rule hides the right-nav pin and hot swaps as transports); `createStatusPage` in `public/scripts/sillybunny-tabs/character-panel.js` (loading page for the Import tab); `public/scripts/sillybunny-character-import.js`. |
 | Adapter shape | The rules and the static loading line are deleted. The Import tab script no longer writes the loading line. Ids, handlers and stored keys are unchanged. |
 | Protecting tests | `tests/mobile-character-toggle-and-panels.e2e.js`; `tests/character-import.e2e.js`; `tests/character-shell-performance.e2e.js`; `tests/unit/character-import-panel.test.js`; `tests/characters-menu-contrast-css.test.js`. |
 | Validation | 2026-11-15: lint, full unit run, budgets, contracts, design rules, related e2e specs, parity, axe and registry smoke of the settings family, Characters panel and Import tab. |
