@@ -1,5 +1,21 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-where-your-data-is-kept">TODO(copy)</p>
+<p>SillyBunny keeps all your data in one folder on the computer that runs the server. Your browser keeps no data.</p>
 <h4>How It Works</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-where-your-data-is-kept-HOW-IT-WORKS">TODO(copy)</p>
+<p>The data folder is <code>data</code>, inside the SillyBunny folder. Each user has a folder inside it. If you do not use accounts, your folder is <code>default-user</code>.</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>In your folder</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>characters</code></td><td>Character cards</td></tr>
+<tr><td><code>chats</code>, <code>group chats</code></td><td>Roleplay chats</td></tr>
+<tr><td><code>conversations</code></td><td>Conversations</td></tr>
+<tr><td><code>worlds</code></td><td>Lorebooks</td></tr>
+<tr><td><code>backgrounds</code>, <code>themes</code></td><td>Backgrounds and themes</td></tr>
+<tr><td><code>extensions</code></td><td>The extensions that you installed</td></tr>
+<tr><td><code>backups</code></td><td>Automatic backups</td></tr>
+<tr><td><code>settings.json</code></td><td>Your settings</td></tr>
+<tr><td><code>secrets.json</code></td><td>Your API keys</td></tr>
+</tbody>
+</table></div>
+<p><code>config.yaml</code>, in the SillyBunny folder, holds the settings of the server. The value <code>dataRoot</code> in it sets the data folder.</p>
+<p>With Docker, the data folder is <code>docker/data</code>, and <code>config.yaml</code> is in <code>docker/config</code>.</p>
 <h4>Where to Find It</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-where-your-data-is-kept-WHERE-TO-FIND-IT">TODO(copy)</p>
+<p>To edit <code>config.yaml</code> in the program, open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>config.yaml Editor</strong>. Only an admin sees it. Most changes apply after a restart.</p>

@@ -1,7 +1,19 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-use-a-local-model">TODO(copy)</p>
+<p>You can run a model on your own computer and connect SillyBunny to it. A local model has no fee for each request. Its speed and size depend on your memory and your graphics card.</p>
 <h4>Before You Start</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-use-a-local-model-BEFORE-YOU-START">TODO(copy)</p>
+<p>Install a model server and start it with a model. SillyBunny does not install the server for you. Write down the URL that the server shows.</p>
 <h4>Steps</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-use-a-local-model-STEPS">TODO(copy)</p>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Connections</strong>.</li>
+<li>Set <strong>Backend Type</strong> to <strong>Text Completions</strong>.</li>
+<li>Select <strong>Source</strong>, then select your server. For example, select <strong>KoboldCpp</strong>, <strong>llama.cpp</strong> or <strong>Ollama</strong>.</li>
+<li>Type the URL of the server. The box shows an example, such as <code>http://127.0.0.1:5001</code> for KoboldCpp.</li>
+<li>Select <strong>Connect</strong>.</li>
+<li>Open <strong>Backend ▸ Presets</strong> and set <strong>Context (tokens)</strong> to the context size of the server.</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A server that uses the OpenAI format also works with <strong>Chat Completions</strong>. Select the Source <strong>Custom (OpenAI-compatible)</strong> and type the URL.</p></div>
 <h4>If It Does Not Work</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-use-a-local-model-IF-IT-DOES-NOT-WORK">TODO(copy)</p>
+<ul>
+<li>Make sure that the server runs and that the URL and the port are correct.</li>
+<li>If SillyBunny runs in Docker, type <code>host.docker.internal</code> in the URL as an alternative to <code>127.0.0.1</code>.</li>
+<li>If the replies have a wrong format, select the Instruct Template and the Context Template that match the model.</li>
+</ul>

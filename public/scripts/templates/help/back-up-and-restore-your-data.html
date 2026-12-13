@@ -1,7 +1,20 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-back-up-and-restore-your-data">TODO(copy)</p>
-<h4>Before You Start</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-back-up-and-restore-your-data-BEFORE-YOU-START">TODO(copy)</p>
+<p>A backup is a ZIP file with your characters, chats, conversations and settings. Make one before an update.</p>
 <h4>Steps</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-back-up-and-restore-your-data-STEPS">TODO(copy)</p>
+<p>To make a backup:</p>
+<ol class="sbHelpSteps">
+<li>Open <strong>Customize ▸ Data &amp; Security</strong>.</li>
+<li>Select <strong>Download Backup</strong>. Your browser saves a ZIP file.</li>
+</ol>
+<p>To restore a backup:</p>
+<ol class="sbHelpSteps">
+<li>Open <strong>Customize ▸ Data &amp; Security</strong>.</li>
+<li>Under <strong>Import &amp; Restore</strong>, select <strong>Import Backup ZIP</strong>.</li>
+<li>Choose the ZIP file. SillyBunny replaces the files that have the same name, then loads the page again.</li>
+</ol>
+<p>To save or restore only your settings, select <strong>Settings Snapshots</strong>.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A backup does not include your API keys. You see <strong>Secrets Not Included</strong> when you download it.</p></div>
 <h4>If It Does Not Work</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-back-up-and-restore-your-data-IF-IT-DOES-NOT-WORK">TODO(copy)</p>
+<ul>
+<li>If you see <strong>Full data backup is disabled</strong>, the server does not permit backups. Set <code>backups.allowFullDataBackup</code> to <code>true</code> in <code>config.yaml</code>.</li>
+<li>To restore one chat, open <strong>Chat History</strong>, open <strong>Menu</strong>, then select <strong>Backups</strong>. SillyBunny makes chat backups automatically.</li>
+</ul>

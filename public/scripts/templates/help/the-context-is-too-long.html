@@ -1,5 +1,14 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-context-is-too-long">TODO(copy)</p>
+<p>Each model can read a limited number of tokens. This limit is its context. When your prompt is larger, SillyBunny or the service shows an error.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-context-is-too-long-POSSIBLE-CAUSES">TODO(copy)</p>
+<ul>
+<li><strong>Mandatory prompts exceed the context size.</strong> Your preset, character and persona are too large for the context size that you set.</li>
+<li><strong>Pre-generation intercepts exceed the context size.</strong> Your agents add too much text.</li>
+<li>The service refuses the request, because the context size that you set is larger than the model permits.</li>
+</ul>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-context-is-too-long-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Open <strong>Backend ▸ Presets</strong>.</li>
+<li>Under <strong>Generation Settings</strong>, set <strong>Context Size (tokens)</strong> to the context of your model. With <strong>Text Completions</strong>, the name is <strong>Context (tokens)</strong>.</li>
+<li>If the error stays, make the prompt smaller:<ul><li>Turn off prompts that you do not need in <strong>Backend ▸ Editor</strong>.</li><li>Turn off agents in <strong>Backend ▸ Agents</strong>.</li><li>Make the character card shorter.</li><li>Decrease <strong>Context %</strong> in the <strong>Global Settings</strong> of World Info.</li></ul></li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> When a chat is long, SillyBunny drops the oldest messages first. It does not make a summary of them unless an extension does this.</p></div>

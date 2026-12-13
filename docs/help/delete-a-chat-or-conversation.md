@@ -1,17 +1,31 @@
 ---
-description: TODO(copy)
+description: Delete one chat, many chats or a full conversation in Conversation mode
 ---
 
-TODO(copy)
-
-## Before You Start
-
-TODO(copy)
+A conversation holds one or more chats. You can delete one chat, or the conversation with all its chats. You cannot undo either.
 
 ## Steps
 
-1. TODO(copy)
+To delete the open chat:
+
+1. Open the menu in the header of the conversation.
+2. Select **Delete Chat**, then confirm.
+
+To delete many chats:
+
+1. Open **Details ▸ Chats**.
+2. Select **Select**, then select the chats.
+3. Select **Delete**, then confirm.
+
+To delete a conversation:
+
+1. Right-click the conversation in the list.
+2. Select **Delete**, then confirm.
+
+> **Note:** SillyBunny does not delete the character when you delete its conversation.
 
 ## If It Does Not Work
 
-TODO(copy)
+- If you delete the last chat, SillyBunny keeps one empty chat in the conversation.
+- The memory of a chat stays after you delete its messages. To remove it, open **Details ▸ Advanced** and select **Clear Memory**.
+- To delete a Roleplay chat, use **Chat History**.

@@ -1,5 +1,22 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-fix-a-connection-problem">TODO(copy)</p>
+<p>A red notice shows when the model service refuses a request or does not answer. The notice shows the message of the service and a short hint.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-fix-a-connection-problem-POSSIBLE-CAUSES">TODO(copy)</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Error number</th><th>Cause</th></tr></thead>
+<tbody>
+<tr><td>401 or 403</td><td>The service did not accept your API key</td></tr>
+<tr><td>404</td><td>The address or the model is wrong</td></tr>
+<tr><td>429</td><td>You sent too many requests, or you have no credits</td></tr>
+<tr><td>500 and higher</td><td>The service has a problem</td></tr>
+</tbody>
+</table></div>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-fix-a-connection-problem-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Open <strong>Backend ▸ Connections</strong>.</li>
+<li>For 401 or 403, paste your API key again, then select <strong>Connect</strong>.</li>
+<li>For 404, make sure that the address and the model are correct. An address for <strong>Custom (OpenAI-compatible)</strong> frequently ends with <code>/v1</code>.</li>
+<li>For 429, wait, then try again. Look at your account with the service.</li>
+<li>For 500 and higher, try again in some minutes.</li>
+<li>Select <strong>Test Message</strong> to try the connection. The status line shows <strong>Valid</strong> when it works.</li>
+</ol>
+<p>To read the full message of the service, open <strong>Customize ▸ Logs</strong>.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> <strong>Test Message</strong> sends a real request. A hosted service can charge you for it.</p></div>

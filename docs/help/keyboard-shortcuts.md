@@ -1,5 +1,56 @@
 ---
-description: TODO(copy)
+description: Every keyboard shortcut for navigation, chat, editors, lists and text formatting
 ---
 
-TODO(copy)
+To see this list in the program, press <kbd>Ctrl</kbd>+<kbd>?</kbd> or open **Home ▸ Main Menu ▸ Keyboard Shortcuts**. On an Apple computer, use <kbd>⌘</kbd> as an alternative to <kbd>Ctrl</kbd>, except for the formatting keys.
+
+## General
+
+| Action | Key |
+|---|---|
+| Help | <kbd>F1</kbd> |
+| Home | <kbd>Ctrl</kbd>+<kbd>O</kbd> |
+| Backend | <kbd>Ctrl</kbd>+<kbd>U</kbd> |
+| Customize | <kbd>Ctrl</kbd>+<kbd>I</kbd> |
+| Characters | <kbd>Ctrl</kbd>+<kbd>P</kbd> |
+| Search | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Switch Mode | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
+
+These keys do not work while you type in a text field. <kbd>Ctrl</kbd>+<kbd>M</kbd> is the exception.
+
+## Chat
+
+| Action | Key |
+|---|---|
+| Send Message | <kbd>Enter</kbd> |
+| Regenerate Response | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> |
+| Continue Response | <kbd>Alt</kbd>+<kbd>Enter</kbd> |
+| Stop Generation | <kbd>Esc</kbd> |
+| Swipe Left, Swipe Right | <kbd>←</kbd>, <kbd>→</kbd> |
+| Edit Last Message | <kbd>↑</kbd> |
+| Edit Last User Message | <kbd>Ctrl</kbd>+<kbd>↑</kbd> |
+| Scroll to Context Line | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> |
+| Scroll to Bottom | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↓</kbd> |
+
+## Editors and Lists
+
+| Action | Key |
+|---|---|
+| Save | <kbd>Ctrl</kbd>+<kbd>S</kbd> |
+| Find in List | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Move a row up or down | <kbd>Alt</kbd>+<kbd>↑</kbd>, <kbd>Alt</kbd>+<kbd>↓</kbd> |
+| Move a row to the start or the end | <kbd>Alt</kbd>+<kbd>Home</kbd>, <kbd>Alt</kbd>+<kbd>End</kbd> |
+
+You can move a row only in a list that you can reorder. You cannot move a row during a search.
+
+## Formatting
+
+| Action | Key |
+|---|---|
+| Bold | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
+| Italic | <kbd>Ctrl</kbd>+<kbd>I</kbd> |
+| Underline | <kbd>Ctrl</kbd>+<kbd>U</kbd> |
+| Inline Code | <kbd>Ctrl</kbd>+<kbd>K</kbd> |
+| Strikethrough | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>~</kbd> |
+
+The formatting keys work in a message box when **Markdown Hotkeys** is on. Find it in **Customize ▸ Interface ▸ Typing**.

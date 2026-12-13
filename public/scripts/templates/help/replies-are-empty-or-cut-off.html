@@ -1,5 +1,16 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-empty-or-cut-off">TODO(copy)</p>
+<p>A reply that stops early usually reached its length limit. An empty reply usually comes from a model that used the full limit for its reasoning.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-empty-or-cut-off-POSSIBLE-CAUSES">TODO(copy)</p>
+<ul>
+<li>The reply reached <strong>Max Response Length (tokens)</strong>.</li>
+<li>A reasoning model used the limit for reasoning, and no text remained. You see <strong>The model finished reasoning but returned no reply text</strong>.</li>
+<li>The service stopped the reply with an error.</li>
+</ul>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-empty-or-cut-off-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Open <strong>Backend ▸ Presets</strong>.</li>
+<li>Under <strong>Generation Settings</strong>, increase <strong>Max Response Length (tokens)</strong>. With <strong>Text Completions</strong>, the name is <strong>Response (tokens)</strong>.</li>
+<li>For a reasoning model, decrease <strong>Reasoning Effort</strong>, or increase the length limit more.</li>
+<li>To complete a reply that stopped, open <strong>Chat Actions</strong>, then select <strong>Continue</strong>.</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A longer reply leaves less room for the chat history.</p></div>
+<p>To continue short replies automatically, open <strong>Customize ▸ Messages</strong> and turn on <strong>Auto-Continue</strong>.</p>

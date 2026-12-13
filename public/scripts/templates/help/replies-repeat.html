@@ -1,5 +1,17 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-repeat">TODO(copy)</p>
+<p>A model can start to repeat itself in a long chat. It copies what it sees in the chat history, so each repeat makes the next one more likely.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-repeat-POSSIBLE-CAUSES">TODO(copy)</p>
+<ul>
+<li>The penalties for repeated words are too low.</li>
+<li>The temperature is too low.</li>
+<li>The chat history already has repeated lines, and the model copies them.</li>
+</ul>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-repeat-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Edit the last messages and remove the repeated lines. This is the most effective step.</li>
+<li>Swipe or regenerate the last reply.</li>
+<li>Open <strong>Backend ▸ Sampling</strong>.</li>
+<li>Under <strong>Penalties &amp; Repetition</strong>, increase <strong>Frequency Penalty</strong> or <strong>Repetition Penalty</strong> a small amount.</li>
+<li>Under <strong>Sampling</strong>, increase <strong>Temperature</strong> a small amount.</li>
+</ol>
+<p>To let SillyBunny retry a bad reply automatically, open <strong>Customize ▸ Messages</strong> and turn on <strong>Auto-swipe</strong>.</p>
+<p>For a guide to each setting, read <a href="https://rentry.org/samplersettings">Geechan's guide to sampler settings</a>.</p>

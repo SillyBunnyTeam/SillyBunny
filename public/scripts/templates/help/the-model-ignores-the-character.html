@@ -1,5 +1,16 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-model-ignores-the-character">TODO(copy)</p>
+<p>When replies do not match the character, the model usually did not get the card, or other instructions were stronger.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-model-ignores-the-character-POSSIBLE-CAUSES">TODO(copy)</p>
+<ul>
+<li>The preset has the prompts for the character card turned off.</li>
+<li>The context size is small, and a long chat pushes the card out.</li>
+<li>Agents add instructions that go against the card.</li>
+<li>You are in Conversation, which uses its own prompt and not your Roleplay preset.</li>
+</ul>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-the-model-ignores-the-character-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Look at what SillyBunny sends. Open the <strong>Extensions</strong> menu of the message box, select <strong>Inspect Prompts</strong>, then send a message.</li>
+<li>Open <strong>Backend ▸ Editor</strong>. Make sure that the prompts for the character, such as <strong>Char Description</strong>, are on.</li>
+<li>Open <strong>Backend ▸ Presets</strong> and increase <strong>Context Size (tokens)</strong>, or start a new chat.</li>
+<li>Open <strong>Backend ▸ Agents</strong> and turn off agents, then try again.</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> <strong>Prefer Char. Prompt</strong> and <strong>Prefer Char. Instructions</strong> let the prompts of a card replace the prompts of the preset. Find them in <strong>Customize ▸ Messages ▸ Character Handling</strong>.</p></div>

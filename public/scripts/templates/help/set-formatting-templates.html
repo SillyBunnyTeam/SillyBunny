@@ -1,7 +1,17 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-set-formatting-templates">TODO(copy)</p>
+<p>A Text Completions model needs its prompt in a specific format. The Instruct Template sets that format. <strong>Chat Completions</strong> does not use these templates.</p>
 <h4>Before You Start</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-set-formatting-templates-BEFORE-YOU-START">TODO(copy)</p>
+<p>Find the format that your model uses. The page of the model usually names it, for example ChatML, Llama 3 or Mistral.</p>
 <h4>Steps</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-set-formatting-templates-STEPS">TODO(copy)</p>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Presets</strong>.</li>
+<li>Under <strong>Instruct Template</strong>, turn on <strong>Enable Instruct Mode</strong>.</li>
+<li>Select the template that matches your model.</li>
+<li>Under <strong>Context Template</strong>, select the template with the same name.</li>
+<li>Under <strong>System Prompt</strong>, select a system prompt.</li>
+</ol>
+<p>For more about templates, read the <a href="https://docs.sillytavern.app/usage/core-concepts/instructmode/">SillyTavern Instruct Mode page</a>.</p>
 <h4>If It Does Not Work</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-set-formatting-templates-IF-IT-DOES-NOT-WORK">TODO(copy)</p>
+<ul>
+<li>If the model writes your lines, repeats role names or ignores instructions, the template is wrong. Select a different one.</li>
+<li>If you do not see these groups, your <strong>Backend Type</strong> is not <strong>Text Completions</strong>.</li>
+</ul>

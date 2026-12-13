@@ -1,5 +1,40 @@
 ---
-description: TODO(copy)
+description: The extensions that come with SillyBunny, what each one does, and where to find it
 ---
 
-TODO(copy)
+SillyBunny includes these extensions. You do not install them. Most of them are in **Customize ▸ Extensions**, under **System Extensions**.
+
+## Under System Extensions
+
+| Extension | What it does |
+|---|---|
+| **Bunny Debugger** | Shows logs and network requests, and makes diagnostic reports |
+| **Bunny Preset Tools** | Adds prompt sections, prompt search and video backgrounds |
+| **Character Expressions** | Shows a picture of the character that matches the emotion of a message |
+| **Chat Translation** | Translates messages |
+| **Guided Generations** | Lets you guide or rewrite a reply from the message box |
+| **Image Captioning** | Describes a picture in text for the model |
+| **Image Generation** | Makes pictures of characters, scenes and backgrounds |
+| **Pathfinder** | Lets an agent search and update lorebooks |
+| **Quick Image Gen** | Makes pictures from a prompt or from the scene |
+| **Quick Reply** | Adds buttons that send a reply or run a command |
+| **Regex** | Finds and replaces text in messages and prompts |
+| **Summarize** | Keeps a summary of the chat in the prompt |
+| **TTS** | Reads messages aloud |
+| **Vector Storage** | Finds old messages and file text that apply to the chat |
+
+## In Other Places
+
+| Extension | Where to find it |
+|---|---|
+| Connection Profiles | **Backend ▸ Connections** |
+| In-Chat Agents | **Backend ▸ Agents** |
+| Data Bank | **Open Data Bank** in the **Extensions** menu of the message box |
+| Token Counter | **Token Counter** in the **Extensions** menu of the message box |
+| Prompt Inspector | **Inspect Prompts** in the **Extensions** menu of the message box |
+| Gallery | **Show Gallery** in the **Extensions** menu of the message box |
+| Input History | <kbd>Alt</kbd>+<kbd>↑</kbd> and <kbd>Alt</kbd>+<kbd>↓</kbd> in the message box |
+
+## More Information
+
+SillyTavern documents many of these extensions. Read the [SillyTavern Extensions page](https://docs.sillytavern.app/extensions/).

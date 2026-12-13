@@ -1,5 +1,23 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-how-presets-work">TODO(copy)</p>
+<p>A preset tells the model how to write. It does not hold your character, your persona or your chat.</p>
 <h4>How It Works</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-how-presets-work-HOW-IT-WORKS">TODO(copy)</p>
+<p>SillyBunny builds each prompt from five parts: the preset, the character card, your persona, World Info and the chat history.</p>
+<p>The content of a preset depends on the backend type:</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Backend type</th><th>What the preset holds</th></tr></thead>
+<tbody>
+<tr><td><strong>Chat Completions</strong></td><td>The sampling settings and the list of prompts, with their order</td></tr>
+<tr><td><strong>Text Completions</strong></td><td>The sampling settings only</td></tr>
+</tbody>
+</table></div>
+<p>With <strong>Text Completions</strong>, the System Prompt, the Instruct Template and the Context Template are separate. You select each one by itself.</p>
+<p><strong>Preset API/Sampler Linking</strong> sets what changes when you select a preset. A preset can also change your model and your sampling settings.</p>
 <h4>Where to Find It</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-how-presets-work-WHERE-TO-FIND-IT">TODO(copy)</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Tab</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><strong>Backend ▸ Presets</strong></td><td>The preset list, the reply length and the context size</td></tr>
+<tr><td><strong>Backend ▸ Sampling</strong></td><td>Temperature and the other sampling settings</td></tr>
+<tr><td><strong>Backend ▸ Editor</strong></td><td>The text and the order of the prompts</td></tr>
+<tr><td><strong>Backend ▸ Formatting</strong></td><td>Token counts, stopping strings and text cleanup</td></tr>
+</tbody>
+</table></div>

@@ -1,5 +1,18 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-slow">TODO(copy)</p>
+<p>The speed of a reply depends on the model, the size of the prompt, the length of the reply and the number of agents.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-slow-POSSIBLE-CAUSES">TODO(copy)</p>
+<ul>
+<li>The model is slow, or the service is busy.</li>
+<li><strong>Streaming</strong> is off, so you see the reply only when it is complete.</li>
+<li>The prompt or the reply is very long.</li>
+<li>Agents send more requests before and after each reply.</li>
+<li>A reasoning model thinks before it writes.</li>
+</ul>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-replies-are-slow-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Open <strong>Backend ▸ Presets</strong>. Under <strong>Generation Settings</strong>, turn on <strong>Streaming</strong>.</li>
+<li>Decrease <strong>Max Response Length (tokens)</strong> and <strong>Context Size (tokens)</strong>.</li>
+<li>For a reasoning model, decrease <strong>Reasoning Effort</strong>.</li>
+<li>Open <strong>Backend ▸ Agents</strong> and turn off the agents that you do not need.</li>
+<li>Try a faster model.</li>
+</ol>
+<p>To see how long each reply takes, turn on <strong>Message Timer</strong> in <strong>Customize ▸ Appearance ▸ Visual Toggles</strong>.</p>

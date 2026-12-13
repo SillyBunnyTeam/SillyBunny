@@ -1,5 +1,21 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-an-update-fails">TODO(copy)</p>
+<p><strong>Update &amp; Restart</strong> updates only when it is safe. When it stops, <strong>App Status</strong> shows the cause.</p>
 <h4>Possible Causes</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-an-update-fails-POSSIBLE-CAUSES">TODO(copy)</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Message</th><th>Cause</th></tr></thead>
+<tbody>
+<tr><td><strong>This folder is not a Git checkout</strong></td><td>You did not install this copy with the installer or with Git</td></tr>
+<tr><td><strong>Git is not available in this environment.</strong></td><td>The server has no Git</td></tr>
+<tr><td><strong>Local changes are present</strong></td><td>Files of the program changed on your server</td></tr>
+<tr><td><strong>This branch has diverged from upstream</strong></td><td>Your copy has commits that the official version does not have</td></tr>
+</tbody>
+</table></div>
 <h4>What to Do</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-an-update-fails-WHAT-TO-DO">TODO(copy)</p>
+<ol>
+<li>Open <strong>Customize ▸ Data &amp; Security</strong>, and read the message under <strong>App Status</strong>.</li>
+<li>For local changes, turn on <strong>Auto-Stash Local Changes Before Pulling</strong>, then select <strong>Update &amp; Restart</strong> again.</li>
+<li>If Git is missing, install Git on the server, then start SillyBunny again.</li>
+<li>If the folder is not a Git checkout, back up your data. Then install SillyBunny again with the installer.</li>
+<li>If the branch diverged, repair it with Git outside SillyBunny.</li>
+</ol>
+<p>Only an admin can update. If you are not an admin, log in as one.</p>
+<p>For more, read the <a href="https://docs.sillytavern.app/installation/updating/">SillyTavern updating page</a>.</p>

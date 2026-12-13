@@ -1,17 +1,21 @@
 ---
-description: TODO(copy)
+description: Change the colours of SillyBunny with a theme, an accent colour or your own colours
 ---
 
-TODO(copy)
-
-## Before You Start
-
-TODO(copy)
+A theme sets the colours of SillyBunny. SillyBunny includes 56 themes, and you can save your own.
 
 ## Steps
 
-1. TODO(copy)
+1. Open **Customize ▸ Appearance**.
+2. Select **UI Theme**, then select a theme.
+3. To change only the accent, select a colour under **Accent Colors**.
+4. To change one colour, use the colour boxes under **Theme Colors**.
+
+To save your colours, open **Theme Actions**, then select **Save as a New Theme**. In the same menu, **Import a Theme File** and **Export a Theme File** let you share a theme.
+
+> **Note:** **Reset Theme to Default Libadwaita Dark** deletes your theme settings and your custom CSS. You cannot undo it.
 
 ## If It Does Not Work
 
-TODO(copy)
+- If your changes go away when you select a different theme, save them first with **Update a Theme File**.
+- For more about themes, read the [SillyTavern UI Customization page](https://docs.sillytavern.app/usage/core-concepts/uicustomization/).
