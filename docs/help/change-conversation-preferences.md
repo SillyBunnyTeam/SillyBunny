@@ -15,7 +15,7 @@ Inside Conversation mode, the **Preferences** page holds settings that apply to 
 | **Replies** | **Simulate Reply Delay** adds typing pauses. **Connection Profile** picks a connection profile for conversations. **Use Lorebooks** lets conversations read your lorebooks. |
 | **Prompts** | **Custom Instructions** adds your own instructions to every conversation. **Grounded Dialogue Rules** tells characters to avoid clichés and stock phrases using its built-in prompt. |
 | **Emoji** | **Use Device Emoji** shows your device's emoji instead of our included ones. |
-| **Quiet Hours** | **Quiet Hours Start** and **Quiet Hours End** set when characters cannot reply to you. This is useful for setting a schedule. |
+| **Quiet Hours** | **Quiet Hours Start** and **Quiet Hours End** set when SillyBunny keeps conversations silent. Characters can still reply during this time, but you won't get a sound or a notification. This is useful for setting a schedule. |
 | **Your Status** | **Status** and **Status Message** tell characters when and whether you're available. |
 
 > **Note:** During quiet hours, SillyBunny conversations are silent and display no notifications. Don't worry about missing anything; it still counts your unread messages.

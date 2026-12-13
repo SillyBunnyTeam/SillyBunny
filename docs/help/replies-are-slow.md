@@ -2,7 +2,7 @@
 description: Replies are taking a long time to start or finish. How do I speed them up?
 ---
 
-A model's reply speed depends on your model, your context size, the reply's length, and how many agents you run. Please note that SillyBunny itself adds very little to the model prompt on its own. We suggest finding out which part takes the time before you change anything.
+A model's reply speed depends on your model, your context size, the reply's length, and how many agents you run. Please note that SillyBunny itself adds its own content to the model prompt due to the nature of cards, lorebooks, and prompting. We suggest finding out which part takes the time before you change anything.
 
 ## Possible Causes
 

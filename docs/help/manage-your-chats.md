@@ -2,7 +2,7 @@
 description: Open, rename, export, import, or delete your saved Roleplay chats
 ---
 
-SillyBunny auto-saves each Roleplay chat as a *chat file*, which are stored in a database. Feel free to have as many chats with one character as you like, and to return to any of them later. **Chat History** lists the open character's chat files, and it lets you rename, export, and delete them. You can also view every character chat in bulk with our **Chat Archive** feature found in the Characters menu.
+SillyBunny auto-saves each Roleplay chat as a *chat file* in your data folder. Feel free to have as many chats with one character as you like, and to return to any of them later. **Chat History** lists the open character's chat files, and it lets you rename, export, and delete them. You can also view every character chat in bulk with our **Chat Archive** feature found in the Characters menu.
 
 ## Steps
 

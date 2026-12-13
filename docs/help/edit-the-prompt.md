@@ -2,7 +2,7 @@
 description: Turn prompts on or off, reorder them, and edit model instructions
 ---
 
-The *prompt editor* displays any instructions that SillyBunny sends to your model, in the order that it sends them. With **Chat Completions**, it's a list of prompts that you can turn on, turn off, reorder, and edit. This is where a preset does its work, and where you can your own preset. As a rule of thumb, a prompt near the end or very beginning of the list tends to have more influence on the reply than one in the middle, due to the effects of context dilution.
+The *prompt editor* displays any instructions that SillyBunny sends to your model, in the order that it sends them. With **Chat Completions**, it's a list of prompts that you can turn on, turn off, reorder, and edit. This is where a preset does its work, and where you can make edits to your own preset. As a rule of thumb, a prompt near the end or very beginning of the list tends to have more influence on the reply than one in the middle, due to the effects of context dilution.
 
 ## Steps
 

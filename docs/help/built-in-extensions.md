@@ -16,7 +16,7 @@ SillyBunny comes bundled with these extensions, so you don't need to install the
 | **Image Generation** | Generate pictures of characters, scenes, and backgrounds with an image service of your choice |
 | **Pathfinder** | Lets an agent search and update your lorebooks automatically |
 | **Quick Image Gen** | Makes pictures from a prompt or from the current scene, with style presets and a gallery |
-| **Quick Reply** | Configure and add buttons above the chat that send saved text or run a macro command |
+| **Quick Reply** | Configure and add buttons above the chat that send saved text or run a slash command or a script |
 | **Regex** | Finds and replaces text in messages and prompts based on Regex. This is a very powerful feature |
 | **Summarize** | Keep a running summary of the chat in your prompt, which helps compress your context size down into something more palatable |
 | **TTS** | Reads messages aloud using text to speech |

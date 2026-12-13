@@ -15,7 +15,7 @@ SillyBunny currently has two *chat modes*, and each one suits a different kind o
 
 As a rule of thumb: choose Roleplay if you want full control over the story, or if you use presets, agents, or group scenes. Choose Conversation if you'd like a casual, day-to-day chat with a character who can react to you, and even message you first.
 
-Please note that Conversation mode uses its own prompt, and it sends the last 32 messages to your model. Your Roleplay preset doesn't apply in Conversation mode - however, you can edit the included Conversation prompt yourself if you'd like. A conversation also always requires a character card.
+Please note that Conversation mode uses its own prompt, and it sends the last 32 messages to your model. Your Roleplay preset doesn't apply in Conversation mode - however, you can add your own instructions to it with **Custom Instructions** in the Conversation **Preferences**, if you'd like. A conversation also always requires a character card.
 
 The two modes keep their chats separate. **Chat History** doesn't show your conversations, and the conversation list doesn't show your Roleplay chats. Don't worry about switching between the two, as chats are stored individually.
 

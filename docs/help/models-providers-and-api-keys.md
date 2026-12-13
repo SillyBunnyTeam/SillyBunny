@@ -13,7 +13,7 @@ Before you can receive a reply, SillyBunny sends your chat's context to a model,
 
 Please note that neither backend type belongs to online services or to local servers alone. For instance, you can reach a local server through **Chat Completions**, and OpenRouter is a Source in both types. If you're not sure which to use, **Chat Completions** is the simpler choice.
 
-SillyBunny stores your keys on its own server in a private hash. It never puts them in your chats or in your character cards, so you can share those safely.
+SillyBunny stores your keys on its own server, in a file that's separate from your chats. It never puts them in your chats or in your character cards, so you can share those safely.
 
 Keep in mind that the same model can write very differently with a different preset or a different prompt. If your replies disappoint you, try a new preset before you blame the model. Remember, too, that a model can state false things with full confidence! Always double check the output and do not trust it blindly.
 

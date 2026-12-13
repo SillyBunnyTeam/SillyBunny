@@ -2,7 +2,7 @@
 description: Swipe, regenerate, continue, or edit a reply that you do not like
 ---
 
-Sometimes a model generates a reply you are unhappy with - it's inevitable. You never have to keep a reply that you don't like. To explain: your model writes a different reply every time you ask, so you can try again as often as you want. You can also make a reply longer, or simply edit it yourself. We encourage you to edit freely! Your model learns from the chat history, so a reply that you fix now should improve the replies that follow.
+Sometimes a model can generate a reply you are unhappy with - it's inevitable with the inherently random nature of models. However, you never have to keep a reply that you don't like. Your model writes a different reply every time you ask, so you can try again as often as you want. You can also make a reply longer, or simply edit it yourself. We encourage you to edit freely! Your model learns from the chat history, so a reply that you fix now should improve the replies that follow.
 
 ## Steps
 
