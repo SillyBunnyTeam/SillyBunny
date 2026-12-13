@@ -15,7 +15,7 @@ When you select **Send** and nothing happens, SillyBunny will usually show a not
 
 ## Troubleshooting Steps
 
-1. If you see **Not connected to API!**, select **Show Me**, then connect. You will be redirected to the model connection panel.
+1. If you see **Not connected to API!**, select **Show Me**, then connect. SillyBunny takes you straight to **Backend ▸ Connections**.
 2. If a reply is in progress, please wait for the reply to finish, or select the stop button.
 3. If a message edit screen is open, confirm or cancel the edit first.
 4. If <kbd>Enter</kbd> does not send anything, select the **Send** button. To change the hotkey, open **Customize ▸ Messages ▸ Sending** and set **Enter to Send**.

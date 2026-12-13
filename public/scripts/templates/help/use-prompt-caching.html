@@ -1,4 +1,4 @@
-<p><em>Context caching</em> lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) sends your whole context with every request, and most of it is the same as last time. Without a cache, your model reads all of it again, and you pay for all of it again. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature <strong>Prompt Caching</strong>, and you may also see it under that name elsewhere.</p>
+<p><em>Context caching</em> lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) usually send your whole context with every request, and the majority of the context can end up the same as the last request. Without a cache, your model is forced to read all of it again, and you pay for the model reading the entire stack. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature <strong>Prompt Caching</strong>, and you may also see it under that name elsewhere.</p>
 <h4>Before You Start</h4>
 <p>Keep in mind that different services handle caching in different ways:</p>
 <div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
@@ -17,7 +17,7 @@
 <li>An edit to an older message, or a switch to a different preset or character</li>
 <li>A full context. When your chat outgrows your context size, SillyBunny drops the oldest messages, which shifts everything after them.</li>
 </ul>
-<p>Please note that only an admin account can see these settings, and that they only apply to <strong>Chat Completions</strong>.</p>
+<p>Please note that only an admin account can see these settings, and that online services typically only apply these to <strong>Chat Completions</strong> endpoints.</p>
 <h4>Steps</h4>
 <ol class="sbHelpSteps">
 <li>Open <strong>Backend ▸ Presets</strong>.</li>
@@ -26,7 +26,7 @@
 <li>If you'd like a longer cache lifetime, turn on <strong>Extended Cache TTL</strong>. Claude then keeps your cache for one hour instead of five minutes. This can be useful if you take your time between messages, but keep in mind that the longer cache costs more to write.</li>
 </ol>
 <p>SillyBunny saves each change immediately, and it applies from your next message. You don't need to restart anything.</p>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A service charges more to write a cache than to read a normal prompt, and much less to read from a cache afterwards. Caching should only save you money if you send several messages before your cache expires. Prices also change over time, so please check your service's own pricing page.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A service charges more to write a cache than to read a normal prompt, and much less to read from a cache afterwards. Caching will only save you money if you send several messages before your cache expires. Prices also change over time, so please check your service's own pricing page.</p></div>
 <p>If you'd like to confirm that your cache works, check your service's usage page after a few messages. Most services list cached tokens separately from normal ones.</p>
 <h4>Troubleshooting</h4>
 <ul>

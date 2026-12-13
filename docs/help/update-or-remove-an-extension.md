@@ -1,5 +1,5 @@
 ---
-description: Update, turn off, or delete anu extensions that you've installed
+description: Update, turn off, or delete any extensions that you've installed
 ---
 
 **Manage extensions** lists every extension that you have, both the built-in ones and any third-party ones that you installed. From this list, you can update an extension, turn it off for a while, or delete it for good. As a tip: authors can update and improve their extensions over time, so an update should be the first thing you try when an extension misbehaves.

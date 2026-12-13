@@ -10,15 +10,15 @@ SillyBunny comes bundled with these extensions, so you don't need to install the
 |---|---|
 | **Bunny Preset Tools** | Sorts your prompts into sections that you can fold, lets you search them, and adds video backgrounds |
 | **Character Expressions** | Shows an expression sprite of the character that changes with the emotion of each message, determined by a model classifier |
-| **Chat Translation** | Automatically or hand translate your chat messages |
+| **Chat Translation** | Translates your chat messages, by hand or automatically |
 | **Guided Generations** | Lets you guide or rewrite a reply or your own next message with in-chat instructions. You can access these controls in the bottom chat bar by default |
 | **Image Captioning** | Describes a picture in text, so text-only models can understand what it shows |
-| **Image Generation** | Generate pictures of characters, scenes, and backgrounds with an image service of your choice |
+| **Image Generation** | Generates pictures of characters, scenes, and backgrounds with an image service of your choice |
 | **Pathfinder** | Lets an agent search and update your lorebooks automatically |
 | **Quick Image Gen** | Makes pictures from a prompt or from the current scene, with style presets and a gallery |
-| **Quick Reply** | Configure and add buttons above the chat that send saved text or run a slash command or a script |
-| **Regex** | Finds and replaces text in messages and prompts based on Regex. This is a very powerful feature |
-| **Summarize** | Keep a running summary of the chat in your prompt, which helps compress your context size down into something more palatable |
+| **Quick Reply** | Adds buttons above the chat that send saved text or run a slash command or a script |
+| **Regex** | Finds and replaces text in messages and prompts with regular expressions. This is a very powerful feature |
+| **Summarize** | Keeps a running summary of the chat in your prompt, which helps compress your context size down into something more palatable |
 | **TTS** | Reads messages aloud using text to speech |
 | **Vector Storage** | Finds old messages, file passages, and lorebook entries that are relevant to the chat |
 

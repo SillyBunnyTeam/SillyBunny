@@ -2,7 +2,7 @@
 description: Create a persona with your own name, picture, and description
 ---
 
-A *persona* represents who you are in chat. It holds your name, your avatar, and a description of you, assining it to user role models expect. Your model reads this description, so your characters can know what you look like and how to address you. Feel free to make as many personas as you like: one for each story, or one for each side of yourself! Don't worry about switching, as a different persona won't change your older messages.
+A *persona* represents who you are in chat. It holds your name, your avatar, and a description of you, and fills the user role that models expect. Your model reads this description, so your characters can know what you look like and how to address you. Feel free to make as many personas as you like: one for each story, or one for each side of yourself! Don't worry about switching, as a different persona won't change your older messages.
 
 ## Steps
 

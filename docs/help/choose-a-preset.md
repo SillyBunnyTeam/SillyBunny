@@ -2,7 +2,7 @@
 description: Select, save, import, or export a preset that gives instructions for your model
 ---
 
-A *preset* holds the settings and the instructions that tell your model what and how to write. This usually means response lengths, style guides, and general instructions. A character card tells your model who to play, and a preset tells it *how* to play. The same character can feel significantly different under two presets! Please note that this step is optional, as the default preset should work well to get you started. We also bundle presets of our own; SillyBunny is also compatible with user-made presets designed for SillyTavern.
+A *preset* holds the settings and the instructions that tell your model what and how to write. This usually means response lengths, style guides, and general instructions. A character card tells your model who to play, and a preset tells it *how* to play. The same character can feel significantly different under two presets! Please note that this step is optional, as the default preset should work well to get you started. We bundle presets of our own, and SillyBunny is also compatible with user-made presets designed for SillyTavern.
 
 ## Steps
 

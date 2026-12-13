@@ -2,7 +2,7 @@
 description: A reply is empty, or stops in the middle of a sentence. How do I get full replies?
 ---
 
-Your model may only write a set number of tokens for each reply. If you notice a reply that stops in the middle of a sentence, it has most likely hit that limit. An empty reply typically comes from a reasoning model. Because reasoning models think before they reply, its thinking counts against the same limit, so it can run out before it is able to write the actual response.
+Your model may only write a set number of tokens for each reply. If you notice a reply that stops in the middle of a sentence, it has most likely hit that limit. An empty reply typically comes from a reasoning model. Because reasoning models think before they reply, their thinking counts against the same limit, so they can run out before they write the actual response.
 
 ## Possible Causes
 

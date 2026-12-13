@@ -22,7 +22,7 @@ If you'd like to learn more, read the [SillyTavern Slash Commands page](https://
 
 ## Macros
 
-A *macro* is a name between two pairs of braces. SillyBunny replaces it with a value when it sends the prompt. As an example: the macro with the name `{{user}}` becomes your persona's name, and the macro with the name `{{char}}` becomes the character's name. Card authors use macros so that a card works for multiple set ups, without defining specific variables. If you'd like to learn more, read the [SillyTavern Macros page](https://docs.sillytavern.app/usage/core-concepts/macros/).
+A *macro* is a name between two pairs of braces. SillyBunny replaces it with a value when it sends the prompt. As an example: the macro `{{user}}` becomes your persona's name, and the macro `{{char}}` becomes the character's name. Card authors use macros so that a card works for multiple setups, without defining specific variables. If you'd like to learn more, read the [SillyTavern Macros page](https://docs.sillytavern.app/usage/core-concepts/macros/).
 
 ## Settings
 

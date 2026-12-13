@@ -2,7 +2,7 @@
 description: Add a third-party extension to SillyBunny from its Git address
 ---
 
-An *extension* adds or changes a feature to SillyBunny that we didn't build in ourselves. The community has written extensions for almost everything you can think of: new looks, new tools, and whole new ways to chat. You install one from its Git repository's address. Extensions made for SillyTavern are designed to be compatible with SillyBunny, although please note that we can't promise that every one does. UI modifications are the most likely place you'll see one fail.
+An *extension* adds a feature to SillyBunny that we didn't build in ourselves, or changes an existing one. The community has written extensions for almost everything you can think of: new looks, new tools, and whole new ways to chat. You install one from its Git repository's address. We designed SillyBunny to run extensions made for SillyTavern, although please note that we can't promise that every one works. UI modifications are the most likely place you'll see one fail.
 
 ## Before You Start
 

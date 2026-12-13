@@ -20,7 +20,7 @@ Chat in messenger-style Conversation mode with direct or group threads, folders,
 
 ## presets-and-prompts
 
-Pick a preset and tune how the model replies: sampling parameters, prompt order, instruct templates, formatting, and prompt caching
+Pick a preset and tune how the model replies: sampling parameters, prompt order, instruct templates, formatting, and context caching
 
 ## world-info
 
@@ -28,7 +28,7 @@ Keep lore and background notes in World Info books that trigger automatically wh
 
 ## agents
 
-Run In-Chat Agents, companions, agent groups, and Pathfinder alongside your chats to track states, or pull lore
+Run In-Chat Agents, companions, agent groups, and Pathfinder alongside your chats to track states or pull lore
 
 ## appearance
 

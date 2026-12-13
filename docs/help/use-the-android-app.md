@@ -2,7 +2,7 @@
 description: Install SillyBunny on an Android phone or tablet, update it, and keep your data safe
 ---
 
-The *Android app* runs the full SillyBunny server on your phone or tablet. You don't need a computer at all, and you get the same features as everywhere else. Don't worry about the setup, as the app handles it for you the first time that you open it.
+Our *Android app* runs the full SillyBunny server on your phone or tablet. You don't need a computer at all, and you get the same features as the Windows/Mac/Linux installers. Don't worry about the setup, as the app handles it for you the first time that you open it.
 
 ## Before You Start
 

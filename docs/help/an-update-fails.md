@@ -9,7 +9,7 @@ description: Update & Restart shows an error and cannot update. How do I update?
 | Message | Cause |
 |---|---|
 | **This folder is not a Git checkout** | You didn't install SillyBunny with our installer files or with Git |
-| **Git is not available in this environment.** | The server has no Git environment |
+| **Git is not available in this environment.** | Git isn't installed on the server |
 | **Local changes are present** | Your local SillyBunny files are different from upstream |
 | **This branch has diverged from upstream** | Your copy has commits that the official version doesn't have |
 

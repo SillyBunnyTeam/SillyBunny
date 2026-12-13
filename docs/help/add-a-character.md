@@ -19,7 +19,7 @@ To write your own card:
 2. Write a name, a description and a first message of your choice. You can fill in as many other fields as you'd like, but these are good to get you started.
 3. Select **Save**.
 
-> **Note:** SillyBunny supports importing PNG, JSON, YAML, CHARX and BYAF files. It can also directly import cards from a SillyTavern instance.
+> **Note:** SillyBunny supports importing PNG, JSON, YAML, CHARX and BYAF files. If you'd like to bring over every card from SillyTavern at once, use **Import From Folder Path** in **Customize ▸ Data & Security** instead.
 
 ## Troubleshooting
 

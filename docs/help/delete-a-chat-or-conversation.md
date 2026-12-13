@@ -2,7 +2,7 @@
 description: Delete one chat, many chats, or a whole conversation
 ---
 
-A conversation holds one or more *chats* per character. You can delete a single chat and keep the rest, or delete the whole conversation with everything in it. Please note that you can't undo either one, so be careful! If you only want a fresh start, consider a new chat instead, as it leaves your old messages alone.
+A conversation holds one or more *chats*. You can delete a single chat and keep the rest, or delete the whole conversation with everything in it. Please note that you can't undo either one, so be careful! If you only want a fresh start, consider a new chat instead, as it leaves your old messages alone.
 
 ## Steps
 

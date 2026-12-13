@@ -2,7 +2,7 @@
 description: An error says that my prompt exceeds the context size. How do I make it fit?
 ---
 
-Each model can only read a limited number of tokens at once. This limit is its *context*. Eerything that SillyBunny sends has to fit inside this context window. That means your preset, your character, your persona, World Info, and the chat history. If the fixed parts alone don't fit, SillyBunny or your service can show an error or cut off older content automatically.
+Each model can only read a limited number of tokens at once. This limit is its *context*. Everything that SillyBunny sends has to fit inside this context window. That means your preset, your character, your persona, World Info, and the chat history. If the fixed parts alone don't fit, SillyBunny or your service can show an error or cut off older content automatically.
 
 ## Possible Causes
 
@@ -20,4 +20,4 @@ Each model can only read a limited number of tokens at once. This limit is its *
     - Shorten your character card.
     - Lower **Context %** in World Info's **Global Settings**.
 
-> **Note:** Please note that a long chat doesn't cause this error by itself. When a chat outgrows the context, SillyBunny drops the oldest messages first, and your model forgets them. SillyBunny currently doesn't automatically summarise and manage context them unless an extension, such as Summarize, does this for you. Automatic context handling is planned in future updates.
+> **Note:** A long chat doesn't cause this error by itself. When a chat outgrows the context, SillyBunny drops the oldest messages first, and your model forgets them. SillyBunny currently doesn't summarise or manage them automatically, unless an extension such as Summarize does this for you. We plan to add automatic context handling in a future update.

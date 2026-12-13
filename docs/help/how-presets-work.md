@@ -25,7 +25,7 @@ With **Text Completions**, the System Prompt, the Instruct Template, and the Con
 |---|---|
 | **Backend ▸ Presets** | The preset list, the reply length, and the context size |
 | **Backend ▸ Sampling** | Temperature and the other sampling settings |
-| **Backend ▸ Editor** | Your preset's prompts' text and order |
+| **Backend ▸ Editor** | The text and the order of your preset's prompts |
 | **Backend ▸ Formatting** | Settings not tied to a preset: token counts, stopping strings, and text cleanup |
 
-If you can only take away two settings from **Backend ▸ Presets**, make it these. **Context Size (tokens)** sets how much your model reads, and **Max Response Length (tokens)** sets how much it writes. These are the most important settings you'll want to change.
+If you can only take away two settings from **Backend ▸ Presets**, make them these. **Context Size (tokens)** sets how much your model reads, and **Max Response Length (tokens)** sets how much it writes. These are the most important settings you'll want to change.

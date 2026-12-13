@@ -1,20 +1,22 @@
 # Writing Help Topics
 
-This guide is for anyone who wants to write a Help Topic inside SillyBunny's Help window. Read this before you start writing a topic.
+This guide is for anyone who wants to write a Help Topic inside SillyBunny's Help handbook. Read this before you start writing a topic.
 
 ## What Help Is
 
-Our Help handbook is primarily used for intermediary advice and documentation, separate from our external documentation, which is much more detailed and covers topics in extensive detail (coming later!). A user can open up the Help window with <kbd>F1</kbd> or from the Home menu. Each section has a few relevant topics: each topic typically explains one task, one idea or one problem.
+Our Help handbook is primarily used for intermediary advice and documentation, separate from our external documentation, which is much more intricate and covers topics in extensive detail (coming later!). A user can open up the Help window with <kbd>F1</kbd> or from the Home menu. Each section has a few relevant topics: each topic typically explains one task, one idea or one problem.
 
-The text of each topic is stored in an individual Markdown file: `docs/help/<topic-id>.md`. You only need to edit these files to make changes: a script automatically converts these files into proper formatting inside SillyBunny.
+The text of each topic is stored in an individual Markdown file: `docs/help/<topic-id>.md`. You only need to edit these files to make changes: our bundled scripts automatically convert these files into proper formatting inside SillyBunny.
 
 We follow GNOME Help for our Help handbook's design. If you are not sure how a page should look, read up on GNOME Help's design: <https://help.gnome.org/>.
 
 ## Writing A New Topic
 
+Disclaimer: AI can be used to write Help Topics, but the final draft *must* be fact-checked, vetted, and edited by a human before submission. AI prose is hostile towards user-friendly and readable documentation and requires a lot of handholding. Understand this before writing a topic.
+
 1. Read the provided brief for the section of your topic, if applicable. The brief gives facts to cover, the path in the program and the related topics.
 2. Tell a maintainer you want to write a specific topic or make edits to an existing one. You can write up anything that's missing or correct any existing information for us.
-3. Open the relevant .md file, and write up your topic. Write what you see, not what you remember.
+3. Create or open a relevant .md file, and write up your topic. Write what you see, not what you remember.
 4. Ask a maintainer to update the script file to show your new topic, or do it yourself.
 5. Open a PR for this new topic, under the `docs:` prefix.
 
@@ -130,7 +132,7 @@ Then open SillyBunny, press <kbd>F1</kbd> and read your topic in the Help window
 You can send us your topic in one of two ways:
 
 - **Open a PR.** Edit your file, run `npm run help:sync`, and commit the Markdown file together with the files that the script changed. Then open a PR under the `docs:` prefix.
-- **Send the text.** If you are not comfortable with Git, send your text to a maintainer. The maintainer adds it to the file for you.
+- **Send the text.** If you are not comfortable with Git, send your text to a maintainer. The maintainer can add it to the file for you.
 
 ## The Review
 

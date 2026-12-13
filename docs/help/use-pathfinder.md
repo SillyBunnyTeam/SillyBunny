@@ -15,7 +15,7 @@ description: Let an AI agent search and update your lorebooks, and summarise you
 
 > **Note:** Please keep in mind that Pathfinder sends more requests with each reply. If you turn on both modes, it uses more tokens. If you'd like more control, you can make Pathfinder ask you before it changes a lorebook.
 
-Pathfinder support is considered experimental, and will likely be reworked entirely with future updates. Please stay tuned.
+Pathfinder is still experimental, and we'll likely rework it entirely in a future update. Please stay tuned!
 
 ## Troubleshooting
 

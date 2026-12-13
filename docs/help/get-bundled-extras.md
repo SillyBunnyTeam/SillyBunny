@@ -2,7 +2,7 @@
 description: Install our recommended extensions, themes, and presets
 ---
 
-*Bundled Extras* is a list of extensions, themes, and presets that are recommended by the SillyBunny team. Feel free to add only the ones that you want! Each one installs with a single install button.
+*Bundled Extras* is a list of extensions, themes, and presets that the SillyBunny team recommends. Feel free to add only the ones that you want! Each one installs with a single button.
 
 ## Steps
 
@@ -15,7 +15,7 @@ If you change your mind, select **Remove**. For a preset, select **Apply** to st
 
 **First-Party Extensions** are our own work. **Third-Party Extensions** come from other authors whose work we like. **Themes** change SillyBunny's whole look, and **Presets** change how your model writes.
 
-> **Note:** For a third-party extension, SillyBunny asks **Install a third-party extension?** first. Please keep in mind that third-party extensions aren't maintained or worked on by the SillyBunny team, and thus we cannot offer direct support for them.
+> **Note:** For a third-party extension, SillyBunny asks **Install a third-party extension?** first. Please keep in mind that the SillyBunny team doesn't maintain or work on third-party extensions, so we can't offer direct support for them.
 
 ## Troubleshooting
 

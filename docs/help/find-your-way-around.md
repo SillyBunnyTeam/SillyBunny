@@ -21,7 +21,7 @@ Please note that **Backend** and **Characters** each have a tab named Editor, so
 
 The title in the centre of the top bar takes you back to your chat without closing anything. **Home** closes your chat and shows the Home page, where you can pick up any recent chat again.
 
-If you're new, we suggest starting with **Backend** to connect a model, then moving on to **Characters**. The **Getting Started** checklist on Home walks you through the same steps in a simplified description.
+If you're new, we suggest starting with **Backend** to connect a model, then moving on to **Characters**. The **Getting Started** checklist on Home walks you through the same steps in a simpler form.
 
 ## Where to Find It
 

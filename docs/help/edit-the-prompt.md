@@ -13,7 +13,7 @@ The *prompt editor* displays any instructions that SillyBunny sends to your mode
 5. If you'd like to add a prompt of your own, select **Add Prompt**.
 6. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save.
 
-Please note that some rows stand for prompting that SillyBunny automatically fills in for you, such as the character description, your persona, World Info, and the chat history. You're free to move those rows, but their content comes from elsewhere in the program.
+Please note that some rows stand for prompts that SillyBunny automatically fills in for you, such as the character description, your persona, World Info, and the chat history. You're free to move those rows, but their content comes from elsewhere in the program.
 
 > **Note:** SillyBunny saves the list in your selected preset. For more detail about each field, read the [SillyTavern Prompt Manager page](https://docs.sillytavern.app/usage/prompts/prompt-manager/).
 

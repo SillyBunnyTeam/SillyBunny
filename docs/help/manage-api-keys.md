@@ -16,7 +16,7 @@ Open **Backend ▸ Connections**, then select the **Source** that your key belon
 4. To change a label, open **Actions**, then select **Rename**.
 5. To remove a key, open **Actions**, then select **Delete**. Be careful, as you can't undo this!
 
-> **Note:** Please never put a key in a chat message or in a character card. Anyone who gains access to your chat or your card can read it there, and can then spend your credits. It's for this reason that we recommend setting a spending limit on each key, so a malicious user cannot drain your bank account.
+> **Note:** Please never put a key in a chat message or in a character card. Anyone who gains access to your chat or your card can read it there, and can then spend your credits. For this reason, we recommend setting a spending limit on each key, so a malicious user cannot drain your bank account.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-<p>You can run a model on your own computer and connect SillyBunny to it. A <em>local model</em> doesn't charge you for each request, and your chats never leave your machine. They also inherently provide maximum privacy, as nothing leaves your machine. In exchange, your memory and your graphics card set hard limits on how large and how fast the model can be. Keep in mind that a local model can still refuse a request or make mistakes, just like an online one.</p>
+<p>You can run a model on your own computer and connect SillyBunny to it. A <em>local model</em> doesn't charge you for each request, and it inherently gives you maximum privacy, as your chats never leave your machine. In exchange, your memory and your graphics card set hard limits on how large and how fast the model can be. Keep in mind that a local model can still refuse a request or make mistakes, just like an online one.</p>
 <h4>Before You Start</h4>
 <p>Install a model server, then start it with a model of your choice. Please note that SillyBunny doesn't install the server for you, and you're on your own with its setup. Take note of the URL that the server shows when it starts.</p>
 <h4>Steps</h4>
@@ -10,12 +10,12 @@
 <li>Select <strong>Connect</strong>.</li>
 <li>Open <strong>Backend ▸ Presets</strong>, then set <strong>Context (tokens)</strong> to the context size that you gave your server. Be mindful that the two values need to match, or your server will cut off part of your prompt.</li>
 </ol>
-<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A server that speaks the OpenAI format should also work with <strong>Chat Completions</strong>. Select the Source <strong>Custom (OpenAI-compatible)</strong>, then type the backend's URL, with /v1 at the end of it. This is recommended if you want minimal setup hassle on your end.</p></div>
-<p>Many local models expect their prompt in a specific format. If using <strong>Text Completions</strong>, once you connect, pick the Instruct Template and the Context Template that match your model. Your model's page should tell you which ones to use.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> A server that speaks the OpenAI format should also work with <strong>Chat Completions</strong>. Select the Source <strong>Custom (OpenAI-compatible)</strong>, then type the backend's URL, with <code>/v1</code> at the end of it. We recommend this if you want minimal setup hassle on your end.</p></div>
+<p>Many local models expect their prompt in a specific format. If you use <strong>Text Completions</strong>, once you connect, pick the Instruct Template and the Context Template that match your model. Your model's page should tell you which ones to use.</p>
 <h4>Troubleshooting</h4>
 <ul>
 <li>Check that your server is running, and that the URL and the port are both correct.</li>
 <li>If SillyBunny runs in Docker, type <code>host.docker.internal</code> in the URL instead of <code>127.0.0.1</code>. Inside Docker containers, <code>127.0.0.1</code> points at the container, not at your computer.</li>
-<li>If you run a model from a different machine, be mindful of its URL, as it will differ depending on your machine's IP address and/or hostname.</li>
+<li>If you run a model on a different machine, be mindful of its URL, as it will differ depending on your machine's IP address and/or hostname.</li>
 <li>If your model writes your lines for you or repeats role names, your templates likely don't match your model. Try a different Instruct Template.</li>
 </ul>

@@ -2,7 +2,7 @@
 description: See what changes on a phone or in a narrow window, and find the mobile settings
 ---
 
-SillyBunny changes its layout to fit a phone, so you can do everything there that you can do on a computer. Note that a narrow window on a computer uses the same layout. This topic tells you what moves, and where to find the settings that only matter on a small screen.
+SillyBunny changes its layout to fit a phone's screen, so you can do everything there that you can do on a computer. Note that a narrow window on a computer uses the same layout. This topic tells you what moves, and where to find the settings that only matter on a small screen.
 
 ## How It Works
 

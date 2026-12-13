@@ -17,6 +17,6 @@ A third-party extension can sometimes break a part of the interface. To explain:
 3. If the problem stays, turn off your other third-party extensions one at a time, until the problem goes away.
 4. Once you find the extension, update it with **Menu ▸ Update all**, or delete it.
 
-If you'd like to read the errors of your browser and the server, open **Customize ▸ Logs**.
+If you'd like to read your browser's and the server's errors, open **Customize ▸ Logs**.
 
 > **Note:** Please keep in mind that we don't write or maintain third-party extensions. If an extension is exclusively broken on SillyBunny, please report it to us on our GitHub issues page, and we will look into fixing compatibility, or porting it over to SillyBunny, if it's popular enough.

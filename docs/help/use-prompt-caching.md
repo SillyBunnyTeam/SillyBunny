@@ -1,8 +1,8 @@
 ---
-description: Cache your chat's context to make long chats cheaper and faster with Claude and other models
+description: Cache your chat's context to make long chats cheaper and faster with supported models
 ---
 
-*Context caching* lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) sends your whole context with every request, and most of it is the same as last time. Without a cache, your model reads all of it again, and you pay for all of it again. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature **Prompt Caching**, and you may also see it under that name elsewhere.
+*Context caching* lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) usually send your whole context with every request, and the majority of the context can end up the same as the last request. Without a cache, your model is forced to read all of it again, and you pay for the model reading the entire stack. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature **Prompt Caching**, and you may also see it under that name elsewhere.
 
 ## Before You Start
 
@@ -22,7 +22,7 @@ Be mindful that a cache only helps while your prompt's start stays exactly the s
 - An edit to an older message, or a switch to a different preset or character
 - A full context. When your chat outgrows your context size, SillyBunny drops the oldest messages, which shifts everything after them.
 
-Please note that only an admin account can see these settings, and that they only apply to **Chat Completions**.
+Please note that only an admin account can see these settings, and that online services typically only apply these to **Chat Completions** endpoints.
 
 ## Steps
 
@@ -33,7 +33,7 @@ Please note that only an admin account can see these settings, and that they onl
 
 SillyBunny saves each change immediately, and it applies from your next message. You don't need to restart anything.
 
-> **Note:** A service charges more to write a cache than to read a normal prompt, and much less to read from a cache afterwards. Caching should only save you money if you send several messages before your cache expires. Prices also change over time, so please check your service's own pricing page.
+> **Note:** A service charges more to write a cache than to read a normal prompt, and much less to read from a cache afterwards. Caching will only save you money if you send several messages before your cache expires. Prices also change over time, so please check your service's own pricing page.
 
 If you'd like to confirm that your cache works, check your service's usage page after a few messages. Most services list cached tokens separately from normal ones.
 

@@ -2,7 +2,7 @@
 description: Organise your characters with tags and folders, and change the list order
 ---
 
-A character library tends to grow quickly with time. *Tags* and *folders* can keep them tidy. A tag is a label, such as a genre or a setting, and a character can have as many as you like - they're exported alongside your character card. A folder is a single home for a character, tied to SillyBunny. As a rule of thumb, use tags to filter your list, and folders to group it. **Sort** changes your list's order, and it works alongside both.
+A character library tends to grow quickly with time. *Tags* and *folders* can keep it tidy. A tag is a label, such as a genre or a setting, and a character can have as many as you like - SillyBunny exports them along with your character card. A folder is a single home for a character, tied to SillyBunny. As a rule of thumb, use tags to filter your list, and folders to group it. **Sort** changes your list's order, and it works alongside both.
 
 ## Steps
 
