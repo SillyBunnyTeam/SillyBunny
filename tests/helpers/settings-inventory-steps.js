@@ -438,10 +438,17 @@ const ACTION = { timeout: 4000 };
 /** The picker shows an option written in brackets (`[ None ]`) without them; the native option keeps its text. */
 const shownLabel = label => label.replace(/^\[\s*([^[\]]+?)\s*\]$/, '$1');
 
+const MAX_SHOW_MORE_CLICKS = 20;
+
 async function pickFromPicker(page, label, occurrence) {
     const shown = shownLabel(label);
     const option = page.locator('.sb-picker:visible .sb-picker__option, .sb-picker-sheet:visible .sb-picker__option')
         .filter({ has: page.locator('.sb-picker__label', { hasText: new RegExp(`^\\s*${shown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }) });
+    // A long list is paged: a row that is not on the first page exists only after Show More has added its page.
+    const more = page.locator('.sb-picker:visible .sb-picker__more:not(.is-hidden), .sb-picker-sheet:visible .sb-picker__more:not(.is-hidden)');
+    for (let clicks = 0; clicks < MAX_SHOW_MORE_CLICKS && await option.count() <= occurrence && await more.count() > 0; clicks++) {
+        await more.first().click(ACTION);
+    }
     await option.nth(occurrence).click(ACTION);
 }
 
@@ -516,8 +523,14 @@ export async function roundTrip(page, recorder, control, via, ctx) {
             }
             undo = async () => {
                 const next = await remark(page, ctx, control.identity);
-                if (back && (next === 'self' || back.label !== '')) {
-                    await chooseOption(page, next, withOccurrence(options, back));
+                // A page can offer the current value only while it is current (Cohere adds its saved model, which its list does not hold).
+                const currentOptions = await page.evaluate(() => window.__sbInventory.selectOptions());
+                const currentBack = back ? currentOptions.find(option => option.value === original) : null;
+                if (back && !currentBack) {
+                    throw new Error(`the page stops offering the value ${JSON.stringify(original)} once another is chosen, so it cannot be put back`);
+                }
+                if (currentBack && (next === 'self' || currentBack.label !== '')) {
+                    await chooseOption(page, next, withOccurrence(currentOptions, currentBack));
                 } else {
                     // An option with no label cannot be picked from a row's list; the native select puts it back.
                     await page.locator(TARGET).evaluate((select, value) => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); }, original);

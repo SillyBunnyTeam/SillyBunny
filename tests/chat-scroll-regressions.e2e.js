@@ -28,6 +28,21 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++settingsVersion } }));
 });
 
+/**
+ * Grows a message in the task of the next pointerup. The tap grace of the app (CHAT_TAP_RESIZE_GRACE_MS in public/script.js) counts from
+ * that pointerup, and a growth that the test sends after the click can arrive after the grace on a busy machine.
+ */
+async function growMessageOnNextPointerUp(page, messageId, height) {
+    await page.evaluate(({ id, size }) => {
+        window.addEventListener('pointerup', () => {
+            const lateMedia = document.createElement('div');
+            lateMedia.className = 'issue-167-late-media';
+            lateMedia.style.cssText = `height: ${size}px; margin: 8px 0; width: 100%;`;
+            document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`).prepend(lateMedia);
+        }, { once: true });
+    }, { id: String(messageId), size: height });
+}
+
 test.describe('issue 167 chat scroll regressions', () => {
     test.beforeEach(async ({ page }) => {
         await openReadyChat(page);
@@ -248,10 +263,10 @@ test.describe('issue 167 chat scroll regressions', () => {
         const renderedIds = await getRenderedMessageIds(page);
         const lastId = renderedIds.at(-1);
 
-        await page.locator(`#chat .mes[mesid="${lastId}"] .mes_text`).click();
-
         const before = await getChatScrollSnapshot(page);
-        await growMessageBlockAboveViewport(page, lastId, { height: 300 });
+        await growMessageOnNextPointerUp(page, lastId, 300);
+        await page.locator(`#chat .mes[mesid="${lastId}"] .mes_text`).click();
+        await waitForAnimationFrames(page, 10);
         const after = await getChatScrollSnapshot(page);
 
         expect(Math.abs(after.firstVisibleOffsetTop - before.firstVisibleOffsetTop)).toBeLessThanOrEqual(3);
