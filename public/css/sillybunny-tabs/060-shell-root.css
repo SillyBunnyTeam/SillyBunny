@@ -1,0 +1,322 @@
+/*
+ * SillyBunny: CharacterLibrary anchors its embedded panel to --topBarBlockSize, which only
+ * covers the primary row; when the chat bar row is showing, the panel painted over the bottom
+ * of the bar. Scoping the variable to the container re-anchors both its inline top and height.
+ * The max() is needed because neither input alone clears the bar in every state: on phones the
+ * layout offset sits just above the bar's bottom edge, and on desktop the upstream height stops
+ * short of the chat bar row. Both operands are substituted at :root, so there is no cycle.
+ */
+#charlib-embedded-container {
+    --topBarBlockSize: max(var(--sb-host-topbar-block-size), var(--sb-topbar-layout-offset));
+}
+
+#left-nav-panel select {
+    position: relative;
+    z-index: var(--sb-z-raised);
+    touch-action: auto;
+}
+
+.sb-hidden-toggle,
+.sb-legacy-search-hidden,
+.sb-shell-hidden-control {
+    display: none !important;
+}
+
+.sb-shell-nav,
+.sb-shell-main,
+.sb-search-results,
+.sb-search-result,
+.sb-search-empty,
+.sb-shell-callout,
+.sb-theme-card {
+    position: relative;
+    isolation: isolate;
+}
+
+.sb-shell-root {
+    isolation: isolate;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+    /* libadwaita drawer: opaque drawer layer, rounded overlay radii, 1px border, soft dialog shadow and highlight. */
+    border: 1px solid var(--sb-shell-border);
+    border-radius: var(--sb-radius-overlay);
+    background: var(--sb-layer-drawer);
+    box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight);
+    transition: none !important;
+    transition-property: none !important;
+    transition-behavior: normal !important;
+}
+
+.sb-shell-root::before {
+    display: none;
+}
+
+.sb-shell-root.fillLeft,
+.sb-shell-root.fillRight {
+    display: none;
+}
+
+.sb-shell-root.fillLeft:not(.openDrawer),
+.sb-shell-root.fillRight:not(.openDrawer),
+#right-nav-panel:not(.openDrawer) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
+    transition: opacity var(--sb-transition-fast), visibility 0s var(--sb-duration-fast), width 0s var(--sb-duration-fast), height 0s var(--sb-duration-fast), overflow 0s var(--sb-duration-fast);
+}
+
+.sb-shell-root.fillLeft.openDrawer,
+.sb-shell-root.fillRight.openDrawer,
+#right-nav-panel.openDrawer {
+    opacity: 1;
+    visibility: visible;
+    z-index: var(--sb-z-shell-panel);
+    transition: opacity var(--sb-transition-fast);
+}
+
+#right-nav-panel.openDrawer {
+    --sb-character-scroll-gutter: 8px;
+    display: flex;
+}
+
+#right-nav-panel.openDrawer > .scrollableInner,
+#right-nav-panel.openDrawer > .scrollableInnerFull {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box;
+    scrollbar-gutter: stable;
+    padding-inline-end: var(--sb-character-scroll-gutter, 8px);
+    -webkit-overflow-scrolling: touch;
+    background: var(--sb-layer-view);
+}
+
+#right-nav-panel.openDrawer #rm_ch_create_block {
+    box-sizing: border-box;
+    scrollbar-gutter: stable;
+    padding-inline-end: var(--sb-character-scroll-gutter, 8px);
+}
+
+.sb-shell-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: hidden;
+}
+
+
+.sb-shell-nav {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 8px;
+    padding: var(--sb-shell-space-sm) var(--sb-shell-panel-padding-inline);
+    background: transparent;
+    border-bottom: 1px solid color-mix(in srgb, var(--sb-shell-border) 88%, transparent);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-padding-inline: 54px;
+    flex-shrink: 0;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.sb-shell-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: var(--sb-layer-headerbar);
+}
+
+.sb-shell-tab {
+    -webkit-appearance: none;
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--sb-shell-control-radius);
+    min-height: 44px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    font: inherit;
+    font-size: var(--sb-type-control);
+    color: var(--SmartThemeBodyColor);
+    background: transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    transition: background-color var(--sb-transition-fast), box-shadow var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-shell-tab:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-shell-tab:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-shell-tab:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-shell-tab i {
+    --fa-display: inline-flex;
+    width: 18px;
+    height: 18px;
+    margin-top: 0;
+    opacity: 0.82;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-align: center;
+}
+
+.sb-shell-tab-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.sb-shell-tab-copy strong {
+    font-size: var(--sb-type-control);
+    line-height: 1.22;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sb-shell-tab-copy small {
+    font-size: calc(var(--mainFontSize) * 0.72);
+    line-height: 1.45;
+    opacity: 0.74;
+    display: none;
+}
+
+/* libadwaita view-switcher selection: neutral fill, no border or bottom stripe. */
+.sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]) {
+    background: var(--sb-flat-selected-bg);
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+@media (hover: hover) {
+    .sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]):hover {
+        background: var(--sb-flat-selected-hover-bg);
+    }
+}
+
+.sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]):focus-visible {
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]) i {
+    color: var(--color-primary, var(--sb-accent));
+    opacity: 1;
+}
+
+.sb-shell-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: transparent;
+}
+
+.sb-shell-main::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--sb-layer-canvas);
+}
+
+.sb-character-shell-nav .sb-shell-tab {
+    flex: 0 0 auto;
+}
+
+/* SillyBunny: the upstream button bar (New, Import, Group, sort) only carries click targets for the shell's own list header. The list
+   sheet hides it only while the list is mounted, so it is hidden here from the first paint and never takes a Tab stop before that. */
+#right-nav-panel #rm_button_bar {
+    display: none !important;
+}
+
+/* SillyBunny: both blocks are transports for upstream code and never show, in any menu type or width. Favorites are reached through the shared list filters, and the editors have their own headers. */
+#right-nav-panel > #rm_PinAndTabs,
+#right-nav-panel > #CharListButtonAndHotSwaps {
+    display: none !important;
+}
+
+#right-nav-panel.openDrawer[data-menu-type='editor_empty'] > .scrollableInner {
+    display: flex;
+    flex-direction: column;
+}
+
+.sb-character-persona-panel[hidden] {
+    display: none !important;
+}
+
+.sb-character-persona-panel {
+    min-height: 0;
+    display: block;
+}
+
+.sb-character-persona-panel #persona-management-button,
+.sb-character-persona-panel #PersonaManagement {
+    width: 100% !important;
+}
+
+.sb-character-import-panel[hidden] {
+    display: none !important;
+}
+
+.sb-character-world-info-panel[hidden] {
+    display: none !important;
+}
+
+.sb-character-world-info-panel {
+    min-height: 0;
+    display: block;
+}
+
+.sb-character-world-info-panel #WorldInfo.sb-shell-embedded-content {
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.sb-character-world-info-panel #WI-SP-button,
+.sb-character-world-info-panel #WorldInfo {
+    width: 100% !important;
+}
+
+.sb-character-world-info-panel #WorldInfoheader {
+    display: none !important;
+}
+
+

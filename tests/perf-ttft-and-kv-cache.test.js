@@ -827,7 +827,6 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
             getEnabledToolAgents: () => [],
             getGlobalSettings: () => globalSettings,
             getPromptTransformMode: () => 'rewrite',
-            isAgentRuntimeAllowed: () => true,
             isCompanionAgent: () => false,
             isTrackerFixAgent: () => false,
             isPathfinderSubmoduleEnabled: () => false,

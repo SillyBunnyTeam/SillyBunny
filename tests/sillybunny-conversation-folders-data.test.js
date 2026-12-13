@@ -82,6 +82,19 @@ describe('load', () => {
         expect(folders.folderOf(OTHER, DIRECT.id)).toBe('');
     });
 
+    test('answers no folder for a key that exists only on Object.prototype', async () => {
+        seedConversations(server, [DIRECT]);
+        updateConversationFolders(server.user, PERSONA, [{ op: 'createFolder', id: FOLDER_A, name: 'Work' }, { op: 'setMembers', ids: [DIRECT.id], folderId: FOLDER_A }]);
+        await started();
+
+        for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+            expect(folders.folderOf(PERSONA, key)).toBe('');
+            expect(folders.folderOf(key, DIRECT.id)).toBe('');
+            expect(folders.layout(key).folders).toEqual([]);
+        }
+        expect(folders.folderOf(PERSONA, DIRECT.id)).toBe(FOLDER_A);
+    });
+
     test('is not ready while the first read waits, and a change before then is refused', async () => {
         let release;
         const gate = new Promise((resolve) => {

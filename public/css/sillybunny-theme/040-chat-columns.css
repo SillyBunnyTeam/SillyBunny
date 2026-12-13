@@ -1,0 +1,75 @@
+body {
+    background-color: var(--sb-page-bg);
+}
+
+.mes_text .pura-choice,
+.mes_text .pura-direction {
+    cursor: pointer;
+    transition:
+        background-color var(--sb-transition-fast),
+        border-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .mes_text .pura-choice:hover,
+    .mes_text .pura-direction:hover {
+        background: color-mix(in srgb, var(--sb-button-hover) 54%, color-mix(in srgb, var(--SmartThemeBodyColor) 6%, transparent)) !important;
+    }
+}
+
+.mes_text .pura-choice:active,
+.mes_text .pura-direction:active {
+    transform: translateY(0);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--SmartThemeShadowColor) 12%, transparent);
+}
+
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    inset-top: max(env(safe-area-inset-top), 0px);
+    pointer-events: none;
+    background:
+        radial-gradient(circle at top left, var(--sb-ambient-a), transparent 28%),
+        radial-gradient(circle at top right, var(--sb-ambient-b), transparent 32%);
+    opacity: 1;
+    z-index: var(--sb-z-base);
+    will-change: auto;
+    contain: layout style paint;
+}
+
+@media (pointer: fine) and (hover: hover) {
+    body::before {
+        inset-top: 0;
+    }
+}
+
+.popup {
+    position: relative;
+    z-index: var(--sb-z-raised);
+}
+
+#chat {
+    position: relative;
+    isolation: isolate;
+    bottom: 0;
+    scroll-padding-bottom: 8px;
+}
+
+/* Rounded desktop chat columns retain the theme tint alpha; mobile keeps upstream styling. */
+@media screen and (min-width: 769px) {
+    #chat {
+        /* Same top gap and radii as open shell drawers, so a drawer covers the card exactly. */
+        margin-block-start: var(--sb-drawer-top-gap, 6px);
+        border-radius: var(--sb-radius-overlay);
+        background-color: var(--sb-chat-view-bg);
+    }
+}
+
+@media screen and (max-width: 768px) {
+    #chat {
+        margin-block-start: 0;
+        border-radius: 0;
+    }
+}
+

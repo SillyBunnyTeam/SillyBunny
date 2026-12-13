@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { importTabsModule } from './util/tabs-harness.js';
 import { createDeferredModule, createLazyController, createLoadGate } from '../public/scripts/deferred-module.js';
+import { stylesheetHref } from './util/stylesheet-keys.js';
+
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function waitForPicker(tabsLoaded) {
     // The first tap loads the picker module, which takes more than a few timer ticks.
@@ -44,7 +47,7 @@ afterEach(() => {
 describe('legacy persona layout retirement', () => {
     test('removes the SillyBunny layout stylesheet, keeps the entity-row stylesheet deferred, and retains upstream drawer IDs in HTML', () => {
         expect(existsSync(path.join(repoRoot, 'public', 'css', 'personas.css'))).toBe(false);
-        expect(indexHtml).toMatch(/<link\b[^>]*data-sb-deferred-style[^>]*data-sb-href="css\/sillybunny-entity-list\.css\?v=20261118zza"/);
+        expect(indexHtml).toMatch(new RegExp(`<link\\b[^>]*data-sb-deferred-style[^>]*data-sb-href="${escapeRegExp(stylesheetHref('css/sillybunny-entity-list.css'))}"`));
         expect(indexHtml).not.toMatch(/<link rel="stylesheet"[^>]*href="css\/sillybunny-entity-list\.css/);
         expect(indexHtml).not.toMatch(/id="persona_(?:workspace_|editor_(?:tab|panel)_|selected_|appendi(?:x|ces)_|effective_description_preview|to_character_button|management_list_scroller)/);
         expect(indexHtml).not.toMatch(/persona_quick_(?:rename|delete)/);
@@ -77,7 +80,7 @@ describe('legacy persona layout retirement', () => {
         expect(loadPersonaEditorStyles).toHaveBeenCalled();
         const passedSheets = loadPersonaEditorStyles.mock.calls.flatMap(([sheets]) => sheets ?? []);
         expect(passedSheets).toContainEqual({
-            href: 'css/sillybunny-entity-list.css?v=20261118zza',
+            href: stylesheetHref('css/sillybunny-entity-list.css'),
             id: 'deferred-entity-list-css',
         });
         expect(passedSheets.some(s => String(s.href).includes('css/personas.css') || s.id === 'deferred-personas-css')).toBe(false);

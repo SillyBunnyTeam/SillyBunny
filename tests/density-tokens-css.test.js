@@ -11,6 +11,7 @@ const tabsCss = read('public/css/sillybunny-tabs.css');
 const SHEETS = [
     'public/css/sillybunny-theme.css',
     'public/css/sillybunny-tabs.css',
+    'public/css/sillybunny-settings.css',
     'public/css/sillybunny-mobile-shell.css',
     'public/css/mobile-styles.css',
     'public/css/sillybunny-conversation.css',

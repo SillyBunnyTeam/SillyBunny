@@ -84,7 +84,6 @@ await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/agent-stor
     getEnabledToolAgents: () => [],
     getGlobalSettings: () => ({ enabled }),
     getPromptTransformMode: () => 'off',
-    isAgentRuntimeAllowed: () => enabled,
     isCompanionAgent: () => false,
     isTrackerFixAgent: () => false,
     isPathfinderSubmoduleEnabled: () => enabled,

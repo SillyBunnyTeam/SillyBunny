@@ -5,6 +5,7 @@ import { restoreAnimationSpeed, slowAnimations } from './helpers/animation-speed
 import { fetchBodyOrSkip, fetchJsonOrSkip } from './helpers/route-fetch.js';
 import { applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { stylesheetHref } from './util/stylesheet-keys.js';
 
 /*
  * Every overlay bottom sheet that a sheet controller or the Conversation workspace builds has the
@@ -211,9 +212,9 @@ const SURFACES = [
         boot: bootApp,
         exitContinuesFromDrag: true,
         async open(page) {
-            await page.evaluate(async () => {
+            await page.evaluate(async (promptEditorHref) => {
                 const { createAgentEditorProperties } = await import('/scripts/extensions/in-chat-agents/ui/agent-editor-properties.js');
-                await window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=20261206a', { id: 'deferred-prompt-editor-css' });
+                await window.SillyBunnyAssets.loadStylesheetAsync(promptEditorHref, { id: 'deferred-prompt-editor-css' });
                 window.qaSheet = { changes: [] };
                 const properties = createAgentEditorProperties({
                     categories: [['general', 'General']],
@@ -226,7 +227,7 @@ const SURFACES = [
                 // A pointer click focuses the button, and the dialog returns focus to what had it when it opened.
                 summary.focus();
                 summary.click();
-            });
+            }, stylesheetHref('css/sillybunny-prompt-editor.css'));
             return {
                 sheet: page.locator('.sb-dialog.ica-agent-properties-dialog'),
                 title: page.locator('.sb-dialog.ica-agent-properties-dialog .sb-dialog__title'),

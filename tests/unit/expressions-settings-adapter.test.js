@@ -8,7 +8,6 @@ jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     translate: text => text,
 }));
 jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '',
     getRevealScrollTop: () => 0,
     positionPopover: () => {},
     openActionMenu: () => {},

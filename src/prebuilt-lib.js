@@ -414,25 +414,3 @@ export function trySeedPrebuiltPublicLib({
         return reject(`it could not be written to the cache: ${error?.message}`);
     }
 }
-
-/**
- * Compatibility adapter matching the Android APK prebuilt-lib caller shape (`{ cacheInfo, prebuiltDir, expectedInputsHash }`).
- * Delegates to `trySeedPrebuiltPublicLib()` so all runtimes share a single verified seeding implementation.
- * @param {object} options
- * @param {{ cacheVersion?: string, outputDirectory: string, outputFile: string }} options.cacheInfo
- * @param {string} [options.prebuiltDir]
- * @param {string} [options.expectedInputsHash]
- * @returns {boolean}
- */
-export function tryReusePrebuiltPublicLib({ cacheInfo, prebuiltDir = undefined, expectedInputsHash = undefined } = {}) {
-    if (!cacheInfo || typeof cacheInfo.outputDirectory !== 'string' || typeof cacheInfo.outputFile !== 'string') {
-        return false;
-    }
-
-    return trySeedPrebuiltPublicLib({
-        cacheVersion: cacheInfo.cacheVersion,
-        inputsHash: expectedInputsHash,
-        outputPath: path.join(cacheInfo.outputDirectory, cacheInfo.outputFile),
-        prebuiltDir,
-    });
-}

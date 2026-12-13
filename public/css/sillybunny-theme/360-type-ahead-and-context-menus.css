@@ -1,0 +1,202 @@
+/* Upstream type-ahead lists stay lists and take the popover surface of DESIGN.md Menus and Popovers. Only the theme style of the slash list takes the popover layer. */
+.select2-container--default .select2-dropdown,
+.ui-autocomplete.ui-widget-content,
+.list-group.ctx-menu,
+.autoComplete-wrap > .autoComplete,
+.autoComplete-detailsWrap:not(.commandContainer > *) > .autoComplete-details {
+    padding: 6px;
+    border: 0;
+    border-radius: var(--sb-radius-overlay);
+    box-shadow: var(--sb-typeahead-shadow);
+    text-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* The type-ahead lists take the popover shadow, whose ring (`--sb-popover-ring`) already follows prefers-contrast.
+   A second ring here would draw the same edge twice. */
+:root {
+    --sb-typeahead-shadow: var(--sb-shadow-popover);
+}
+
+.select2-container--default .select2-dropdown,
+.ui-autocomplete,
+.list-group.ctx-menu {
+    background: var(--sb-layer-popover);
+    color: var(--SmartThemeBodyColor);
+}
+
+.autoComplete-detailsWrap:not(.commandContainer > *) > .autoComplete-details {
+    padding: 8px;
+}
+
+.select2-container--default .select2-results__option {
+    padding: 0 12px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    column-gap: 6px;
+    border-radius: var(--sb-radius-control);
+    color: var(--SmartThemeBodyColor);
+    opacity: 1;
+}
+
+.select2-container--default .select2-results__option::before {
+    position: static;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 38%, transparent);
+    border-radius: var(--sb-radius-inner);
+    background: transparent;
+}
+
+.select2-container--default .select2-results__option[aria-selected="true"]::before {
+    border-color: var(--color-primary, var(--sb-accent));
+    background: var(--color-primary, var(--sb-accent));
+    color: var(--sb-on-solid-accent, var(--sb-on-accent));
+    font-size: 11px;
+}
+
+.select2-container--default .select2-results__option--group {
+    background: transparent;
+    color: var(--sb-muted-fg);
+}
+
+.select2-container--default .select2-results__option[aria-selected="true"] {
+    background: var(--sb-flat-selected-bg);
+}
+
+.select2-container--default .select2-results__option--highlighted[aria-selected] {
+    background: var(--sb-flat-hover-bg);
+}
+
+.select2-container--default .select2-results__option--highlighted[aria-selected="true"] {
+    background: var(--sb-flat-selected-hover-bg);
+}
+
+.ui-autocomplete .ui-menu-item {
+    display: flex;
+    align-items: center;
+    column-gap: 6px;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--sb-radius-control);
+    cursor: pointer;
+}
+
+.ui-autocomplete .ui-menu-item-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    font-weight: inherit;
+    overflow-wrap: anywhere;
+}
+
+.ui-autocomplete .ui-menu-item:has(> .ui-state-active) {
+    background: var(--sb-flat-selected-bg);
+}
+
+body[data-stscript-style='theme'] :is(.autoComplete, .autoComplete-details) {
+    --ac-color-background: var(--sb-layer-popover);
+    --ac-color-hoveredBackground: var(--sb-flat-hover-bg);
+    --ac-color-selectedBackground: var(--sb-flat-selected-bg);
+    --ac-color-notSelectableBackground: var(--sb-flat-selected-hover-bg);
+    /* On the popover layer the syntax colours fall under 4.5:1, so they take part of the body colour. */
+    --ac-color-text: var(--SmartThemeBodyColor);
+    --ac-color-argName: color-mix(in srgb, var(--ac-style-color-argName) 30%, var(--SmartThemeBodyColor));
+    --ac-color-type: color-mix(in srgb, var(--ac-style-color-type) 30%, var(--SmartThemeBodyColor));
+    --ac-color-string: color-mix(in srgb, var(--ac-style-color-string) 30%, var(--SmartThemeBodyColor));
+}
+
+.autoComplete-wrap > .autoComplete > .item > .help {
+    opacity: 0.9;
+}
+
+/* The script writes the wrapper offsets as strings that cannot sit inside max(), so padding keeps the lists 8px from the window edge. */
+.autoComplete-wrap,
+.autoComplete-detailsWrap:not(.commandContainer > *) {
+    padding-inline: max(0px, calc(8px - 1vw));
+}
+
+/* A box on the list's columns, so the item takes the row fills and radius. */
+.autoComplete-wrap > .autoComplete > .item:not(.blank) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    gap: 0 6px;
+    min-height: 32px;
+    padding: 3px 12px;
+    border-radius: var(--sb-radius-control);
+}
+
+.autoComplete-wrap > .autoComplete > .item:not(.blank) > :is(.specs, .stopgap) {
+    padding-left: 0;
+}
+
+.autoComplete-wrap > .autoComplete > .item:not(.blank) > * {
+    background-color: transparent;
+}
+
+@media (hover: hover) {
+    .autoComplete-wrap > .autoComplete > .item:hover {
+        background-color: var(--ac-color-hoveredBackground);
+    }
+}
+
+.autoComplete-wrap > .autoComplete > .item.selected {
+    background-color: var(--ac-color-selectedBackground);
+}
+
+.autoComplete-wrap > .autoComplete > .item.selected.not-selectable {
+    background-color: var(--ac-color-notSelectableBackground);
+}
+
+.list-group.ctx-menu .list-group-item {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--sb-radius-control);
+    opacity: 1;
+    color: var(--SmartThemeBodyColor);
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    column-gap: 6px;
+}
+
+/* The extension pads an item with 1em on narrow windows. */
+.list-group.ctx-menu .list-group-item.ctx-item {
+    padding: 0 12px;
+}
+
+@media (hover: hover) {
+    .list-group.ctx-menu .list-group-item:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.list-group.ctx-menu .list-group-item:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.list-group.ctx-menu .list-group-item:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (pointer: coarse) {
+    .select2-container--default .select2-results__option,
+    .list-group.ctx-menu .list-group-item {
+        height: 44px;
+    }
+
+    .ui-autocomplete .ui-menu-item,
+    .autoComplete-wrap > .autoComplete > .item:not(.blank) {
+        min-height: 44px;
+    }
+}
+
