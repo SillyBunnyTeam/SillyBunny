@@ -105,7 +105,7 @@ function createHarness({ mobile = true, distanceFromBottom = 0, autoScroll = tru
         probeScroll();
         return guard.isViewLocked();
     };
-    // Stepping the clock until the probe locks the view finds the end of the immunity window.
+    // The guard keeps the immunity expiry private, so probe the clock until the view locks.
     const immuneFor = (limit = 5000) => {
         let elapsed = 0;
         while (elapsed < limit) {

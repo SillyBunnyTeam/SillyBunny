@@ -3721,7 +3721,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`; `tests/android-avatar-resource-budget.test.js`; `tests/chat-render-lifecycle-script-wiring.test.js`; `tests/tokenizer-estimated-cache.test.js`; `tests/tokenizer-cache-priming.test.js`; `tests/tokenizers-openai-count-fallback.test.js`; `tests/extensions-discover.test.js`; `tests/extensions-disable.test.js`; `tests/tts-conversation-integration.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, frontend budgets, contracts, design rules, `tests/tokenizer-estimated-cache.test.js`, `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`, and live Chromium/Node/Bun checks. |
 | Rollback path | Revert the marked `SillyBunny:` hunks in the nine files and the companion updates in `sillybunny-splash.js`, `sillybunny-conversation/context.js` and `in-chat-agents/index.js`. Remove `tests/unit/perf-boot-waterfall-and-tokenizers.test.js`. No settings schema changes; the `sillybunny_conv_unread_cleaned_v1` `localStorage` flag is harmless. |
-| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Last reviewed | 2026-12-13, chat-scroll seam close-out. |
 | Owner | Frontend runtime integrator. |
 
 ### `src/middleware/webpack-serve.js` and `webpack.config.js` - prebuilt vendor bundle seeding

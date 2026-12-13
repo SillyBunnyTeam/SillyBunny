@@ -390,7 +390,9 @@ export function createMessageAvatarSync({
     }
 
     function scheduleUpdate(delay = 80) {
-        clearTimeoutRef(debounceTimer);
+        if (debounceTimer) {
+            clearTimeoutRef(debounceTimer);
+        }
         debounceTimer = setTimeoutRef(() => {
             debounceTimer = 0;
             update();
@@ -415,8 +417,10 @@ export function createMessageAvatarSync({
             return;
         }
 
-        clearTimeoutRef(retryTimer);
-        retryTimer = 0;
+        if (retryTimer) {
+            clearTimeoutRef(retryTimer);
+            retryTimer = 0;
+        }
 
         observer = new MutationObserverImpl(records => {
             for (const record of records) {
