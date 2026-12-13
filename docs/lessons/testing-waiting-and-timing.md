@@ -34,9 +34,9 @@
 
 ## Focus and scroll that the app moves after a load
 
-- **Rule:** After a spec loads a chat, wait until `#send_textarea` has focus before it opens a menu or presses a shortcut, unless `avoidsAutoTextFocus()` is true (`waitForComposerAutofocus()` in `tests/home-state.e2e.js`). Before it scrolls, turn the wheel over `#chat` (`takeOverChatScroll()`).
-- **Why:** The app focuses the composer on a timer after a load. That focus closes a menu, and a shortcut such as Ctrl+O does nothing in a text field. A late timer undoes `scrollIntoView()`.
-- **Guard:** none: `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus before it opens a popover.
+- **Rule:** After a spec loads a chat, wait for a page timer with `debounce_timeout.short` (`waitForComposerFocusStep()` in `tests/greeting-art.e2e.js`) before it focuses a control or presses a key, unless `avoidsAutoTextFocus()` is true. Before it scrolls, turn the wheel over `#chat`.
+- **Why:** The app focuses the composer a debounce after each load, and a chat from Home loads twice, so a focus can come when the composer has it. It takes Enter from buttons.
+- **Guard:** partial: `tests/greeting-art.e2e.js`; `seedChat` in `tests/action-menu-viewport.e2e.js` waits for the composer focus only.
 
 ## A blur that the app undoes
 
