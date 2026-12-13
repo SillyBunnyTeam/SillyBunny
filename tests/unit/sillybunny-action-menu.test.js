@@ -33,13 +33,18 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
 }));
 const { openActionMenu, openPopover, closeActionMenu, isActionMenuOpen, positionPopover, getRevealScrollTop } = await import('../../public/scripts/sillybunny-action-menu.js');
 let mobileMatches = false;
+let coarseMatches = false;
 
 beforeEach(() => {
     document.body.replaceChildren();
     mobileMatches = false;
+    coarseMatches = false;
     exitMotion = false;
     pendingExits.length = 0;
-    window.matchMedia = () => ({ get matches() { return mobileMatches; }, addEventListener: jest.fn() });
+    window.matchMedia = query => ({
+        get matches() { return query.includes('pointer: coarse') ? coarseMatches : mobileMatches; },
+        addEventListener: jest.fn(),
+    });
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(); return 1; });
 });
 afterEach(() => {
@@ -376,8 +381,10 @@ describe('a closed bottom sheet leaves nothing behind', () => {
         expect(document.querySelector('.sb-action-sheet')).toBeNull();
         expect(content.isConnected).toBe(false);
     });
+});
 
-    test('openPopover defers initialFocus until the frame on a fine pointer and calls it once', () => {
+describe('openPopover initialFocus', () => {
+    test('defers initialFocus until the frame on a fine pointer and calls it once', () => {
         const frames = [];
         window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
         const content = document.createElement('form');
@@ -396,14 +403,11 @@ describe('a closed bottom sheet leaves nothing behind', () => {
     test.each([
         ['popover', false],
         ['sheet', true],
-    ])('openPopover calls initialFocus once on a coarse pointer in %s layout even when it returns undefined', (_label, isMobile) => {
+    ])('calls initialFocus once on a coarse pointer in %s layout even when it returns undefined', (_label, isMobile) => {
         const frames = [];
         window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
         mobileMatches = isMobile;
-        window.matchMedia = query => ({
-            matches: query.includes('pointer: coarse') ? true : mobileMatches,
-            addEventListener: jest.fn(),
-        });
+        coarseMatches = true;
         const content = document.createElement('form');
         const first = document.createElement('input');
         const second = document.createElement('input');
@@ -413,6 +417,9 @@ describe('a closed bottom sheet leaves nothing behind', () => {
         openPopover({ trigger: trigger(), content, title: 'Create', initialFocus });
         for (const runFrame of frames.splice(0)) runFrame();
 
+        const surface = document.querySelector(isMobile ? '.sb-action-sheet' : '.sb-custom-popover');
+        expect(surface).not.toBeNull();
+        expect(document.activeElement).toBe(surface);
         expect(initialFocus).toHaveBeenCalledTimes(1);
     });
 });

@@ -661,7 +661,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         }
         frame.controller.open();
         // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
-        if (avoidsAutoTextFocus() && getInitialFocus) {
+        if (getInitialFocus && avoidsAutoTextFocus()) {
             focusOnlyTextEntry(content, getInitialFocus());
         }
         return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
@@ -693,7 +693,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         easing: MOTION_EASE_OUT_CUBIC,
         styles: { 'transform-origin': origin },
     });
-    if (avoidsAutoTextFocus() && getInitialFocus) {
+    if (getInitialFocus && avoidsAutoTextFocus()) {
         focusOnlyTextEntry(content, getInitialFocus());
     }
     requestAnimationFrame(() => {

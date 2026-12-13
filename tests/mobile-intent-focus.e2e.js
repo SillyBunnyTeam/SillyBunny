@@ -151,7 +151,7 @@ async function addPopoverButton(page, fields) {
                 content.append(input);
             }
             openPopover({ trigger: button, content, title: 'Prompt', initialFocus: () => content.querySelector('input') });
-            window.__sbFocusInTap = document.activeElement?.id ?? document.activeElement?.localName ?? '';
+            window.__sbFocusInTap = document.activeElement?.id || document.activeElement?.localName || '';
         });
         document.body.append(button);
     }, fields);
