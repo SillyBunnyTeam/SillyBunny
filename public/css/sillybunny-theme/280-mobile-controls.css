@@ -77,10 +77,6 @@
         font-size: calc(var(--mainFontSize) * 0.95);
     }
 
-    #left-nav-panel.openDrawer #max_context_block {
-        grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr) minmax(46px, auto);
-    }
-
     #left-nav-panel.openDrawer #max_context_block > .quick_context_size_container {
         grid-column: 1 / -1;
         display: flex;

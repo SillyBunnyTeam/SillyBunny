@@ -160,3 +160,9 @@
         min-height: 32px;
     }
 }
+
+@media screen and (max-width: 620px) {
+    #left-nav-panel.openDrawer #max_context_block {
+        grid-template-columns: minmax(72px, 0.32fr) minmax(0, 1fr) minmax(46px, auto);
+    }
+}

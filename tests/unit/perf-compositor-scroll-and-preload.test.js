@@ -553,6 +553,7 @@ describe('PR 5 compositor scroll, deferred CSS priority, and Conversation startu
             expect(indexHtml).not.toMatch(/<link\b[^>]*rel="preload"[^>]*data-sb-deferred-style/);
 
             for (const panelSheet of [
+                'css/sillybunny-settings.css',
                 'css/sillybunny-entity-list.css',
                 'css/sillybunny-character-list.css',
                 'css/sillybunny-character-editor.css',
