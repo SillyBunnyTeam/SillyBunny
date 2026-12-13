@@ -96,7 +96,7 @@ test('New Conversation picks a character from the shared picker and focuses the 
 
     await expect(page.locator(`${PICKER} .sb-picker__option img.sb-conversation-picker-avatar`).first()).toBeVisible();
     await page.locator(`${PICKER} .sb-picker__search`).fill('zzzz-no-such-character');
-    await expect(page.locator(`${PICKER} .sb-picker__empty .sb-status-page__title`)).toHaveText('No matching characters found.');
+    await expect(page.locator(`${PICKER} .sb-picker__empty .sb-status-page__title`)).toHaveText('No Matching Characters');
     await page.locator(`${PICKER} .sb-picker__search`).fill('Seraphina');
     await page.locator(`${PICKER} .sb-picker__option`).filter({ hasText: 'Seraphina' }).click();
 

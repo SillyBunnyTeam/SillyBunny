@@ -1029,15 +1029,11 @@ for (const width of [1440, 390]) {
                 exact: true,
             }).click();
             await expectAgentMenuIcons(page);
-            await page.getByRole('menuitem', {
-                name: 'Delete…',
+            await expect(page.getByRole('menuitem', {
+                name: 'Delete',
                 exact: true,
-            }).click();
-            await expect(dialog).toHaveCount(1);
-            await dialog.getByRole('button', {
-                name: 'Cancel',
-                exact: true,
-            }).click();
+            })).toBeVisible();
+            await page.keyboard.press('Escape');
             await expect(rows).toHaveCount(2);
             expect(editor.saves()).toHaveLength(0);
             await editor.save.click();
@@ -1060,13 +1056,10 @@ for (const width of [1440, 390]) {
             }).click();
             await expectAgentMenuIcons(page);
             await page.getByRole('menuitem', {
-                name: 'Delete…',
-                exact: true,
-            }).click();
-            await dialog.getByRole('button', {
                 name: 'Delete',
                 exact: true,
             }).click();
+            await expect(dialog).toHaveCount(0);
             await expect(rows).toHaveCount(originalCount - 1);
             await editor.detail.getByRole('button', {
                 name: 'Load Bundled Regex',
@@ -1074,6 +1067,48 @@ for (const width of [1440, 390]) {
             }).click();
             await expect(rows).toHaveCount(originalCount);
             expect(editor.saves()).toHaveLength(1);
+        },
+    );
+
+    test(
+        `${width}px deleting a regex script asks nothing and Cancel on the editor brings it back`,
+        async ({
+            page,
+            baseURL,
+        }) => {
+            const editor = await setup(page, baseURL, width);
+            const dialog = page.locator('dialog[open]');
+            const rows = editor.detail.locator('.ica-agent-regex-list .ds-row');
+            await editor.open('pre');
+            await editor.detail.getByRole('button', { name: 'Add Regex Script', exact: true }).click();
+            await dialog.getByRole('textbox', { name: 'Script Name', exact: true }).fill('Only regex');
+            await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('/QA/g');
+            await acceptPopup(dialog);
+            await editor.save.click();
+            await expect(editor.save).toBeDisabled();
+            await rows.first().getByRole('button', { name: 'Regex Script', exact: true }).click();
+            await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(rows).toHaveCount(0);
+            expect(editor.saves()).toHaveLength(1);
+            await editor.discard.click();
+            await expect(rows).toHaveCount(1);
+        },
+    );
+
+    test(
+        `${width}px a failed save shows its own error line`,
+        async ({
+            page,
+            baseURL,
+        }) => {
+            const editor = await setup(page, baseURL, width);
+            await editor.open('pre');
+            await editor.name.fill('Cannot be saved');
+            await page.route('**/api/in-chat-agents/save', route => route.fulfill({ status: 500, json: { error: 'QA rejection' } }), { times: 1 });
+            await editor.save.click();
+            await expect(editor.detail.locator('.ica-agent-field-error:visible')).toHaveText('The agent could not be saved.');
+            await expect(editor.save).toBeEnabled();
         },
     );
 

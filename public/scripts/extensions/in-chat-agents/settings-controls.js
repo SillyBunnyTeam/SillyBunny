@@ -14,12 +14,11 @@ const fields = [
     },
     {
         id: 'appendAgentsExecutionMode', label: 'Append Agents Execution',
-        title: 'Run append-mode agents in parallel (faster, may hit rate limits) or sequentially (slower, avoids rate limits).',
-        caption: 'Sequential runs append-mode agents one after another in Order ascending. Order is shown on each agent card.',
+        title: 'Run append-mode agents in parallel (faster, may hit rate limits) or sequentially (slower, avoids rate limits)',
     },
     {
         id: 'patchAgentsExecutionMode', label: 'Patch Agents Execution',
-        title: 'TODO(copy)',
+        title: 'Run patch-mode agents in parallel (faster, may hit rate limits) or sequentially (slower, avoids rate limits)',
     },
     {
         id: 'companionExecutionMode', label: 'Companion Execution',

@@ -827,17 +827,17 @@ test('group row tags are capped at three chips plus the overflow count', async (
 test('empty groups and filtered lists have distinct status and empty text', async ({ page }) => {
     await openCreateGroup(page, false);
     const members = page.locator('#rm_group_members');
-    await expect(members).toHaveAttribute('data-empty-text', 'Group is empty.');
-    await expect(page.locator('[data-sb-section="members"] .sb-status-page')).toContainText('Group is empty.');
+    await expect(members).toHaveAttribute('data-empty-text', 'Empty Group');
+    await expect(page.locator('[data-sb-section="members"] .sb-status-page')).toContainText('Empty Group');
     await openFixtureGroup(page, { memberCount: 1 });
     const memberSearch = page.locator('#rm_group_members_filter');
     await expect(memberSearch).toHaveAccessibleName('Search');
     await memberSearch.fill('qa-no-such-member-967018');
     await expect(members.locator('.group_member')).toHaveCount(0);
-    await expect(members).toHaveAttribute('data-empty-text', 'No results');
+    await expect(members).toHaveAttribute('data-empty-text', 'No Results');
     const memberStatus = page.locator('[data-sb-section="members"] .sb-status-page');
     await expect(memberStatus).toHaveAttribute('data-state', 'no-results');
-    await expect(memberStatus).toContainText('No results');
+    await expect(memberStatus).toContainText('No Results');
     expect(await members.evaluate(node => getComputedStyle(node, '::before').content)).toBe('none');
     await expect(page.locator('[data-sb-section="members"] [data-sb-group-list-status]')).toHaveText('No results');
     await memberSearch.press('Escape');
@@ -849,7 +849,7 @@ test('empty groups and filtered lists have distinct status and empty text', asyn
     await expect(candidateSearch).toHaveAccessibleName('Search');
     await candidateSearch.fill('qa-no-such-candidate-967018');
     await expect(page.locator('#rm_group_add_members .group_member')).toHaveCount(0);
-    await expect(page.locator('#rm_group_add_members')).toHaveAttribute('data-empty-text', 'No results');
+    await expect(page.locator('#rm_group_add_members')).toHaveAttribute('data-empty-text', 'No Results');
 });
 
 test('candidate Add focuses the next row, then the previous row, then search', async ({ page }) => {
@@ -872,5 +872,5 @@ test('candidate Add focuses the next row, then the previous row, then search', a
     await page.keyboard.press('Enter');
     await expect(candidates).toHaveCount(0);
     await expect(page.locator('#rm_group_filter')).toBeFocused();
-    await expect(page.locator('#rm_group_add_members')).toHaveAttribute('data-empty-text', 'No characters available');
+    await expect(page.locator('#rm_group_add_members')).toHaveAttribute('data-empty-text', 'No Characters Available');
 });

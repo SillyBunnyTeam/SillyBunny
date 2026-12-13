@@ -361,6 +361,7 @@ export async function importPowerUserModule({
         delay: jest.fn(async () => {}),
         download: jest.fn(),
         ensurePlainObject: value => value ?? {},
+        escapeHtml: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
         equalsIgnoreCaseAndAccents: (a, b) => String(a).toLowerCase() === String(b).toLowerCase(),
         getFileText: jest.fn(async () => '{}'),
         getSanitizedFilename: jest.fn(name => String(name ?? '')),

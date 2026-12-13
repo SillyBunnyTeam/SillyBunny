@@ -69,8 +69,30 @@ describe('Home shell targets', () => {
         expect(shell.openTab).toHaveBeenCalledWith('right');
     });
 
+    test.each([
+        ['groups', ['characters', 'groups']],
+        ['sampling', ['left', 'sampling']],
+        ['prompt-editor', ['left', 'editor']],
+        ['formatting', ['left', 'context']],
+        ['world-info', ['characters', 'world-info']],
+        ['agents', ['left', 'agents']],
+        ['extensions', ['right', 'extensions']],
+        ['appearance', ['right', 'appearance']],
+        ['interface', ['right', 'interface']],
+        ['data-security', ['right', 'data-security']],
+    ])('%s opens the tab that the Help open-page button names', (target, tab) => {
+        const shell = fakeShell();
+
+        openShellTarget(target, shell);
+
+        expect(shell.openTab).toHaveBeenCalledWith(...tab);
+    });
+
     test('names every target once', () => {
-        expect([...SHELL_TARGETS].sort()).toEqual(['characters', 'connections', 'customize', 'mode-menu', 'personas', 'presets', 'ui-theme']);
+        expect([...SHELL_TARGETS].sort()).toEqual([
+            'agents', 'appearance', 'characters', 'connections', 'customize', 'data-security', 'extensions', 'formatting', 'groups', 'interface',
+            'mode-menu', 'personas', 'presets', 'prompt-editor', 'sampling', 'ui-theme', 'world-info',
+        ]);
     });
 
     test('fails loudly on an unknown target', () => {

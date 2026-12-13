@@ -293,8 +293,8 @@ const USER_STATUS_MENU_ITEMS = Object.freeze([
     { status: 'offline', label: 'Invisible' },
 ]);
 
-// TODO(copy): the body of the alerts that ask before a chat or a conversation is deleted is a placeholder.
-const DELETE_ALERT_BODY = 'TODO(copy)';
+const DELETE_CHAT_ALERT_BODY = 'Deleting a chat removes all its messages and cannot be undone.';
+const DELETE_CONVERSATION_ALERT_BODY = 'Deleting a conversation removes all its chats and reminders and cannot be undone.';
 
 function getNameOfConversation(avatar, groupId) {
     return getConversationDisplayName(avatar, getSettings(avatar, { groupId }), { groupId });
@@ -671,7 +671,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             if (avatar && chatId && chat) {
                 const confirmed = await confirmConversationAction({
                     title: `Delete the "${chat.name || 'Conversation'}" chat?`,
-                    text: DELETE_ALERT_BODY,
+                    text: DELETE_CHAT_ALERT_BODY,
                 });
                 if (confirmed) {
                     try {
@@ -699,7 +699,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             }
             const confirmed = await confirmConversationAction({
                 title: `Delete the conversation with ${getNameOfConversation(avatar, groupId)}?`,
-                text: DELETE_ALERT_BODY,
+                text: DELETE_CONVERSATION_ALERT_BODY,
             });
             if (!confirmed) {
                 break;

@@ -4,7 +4,7 @@ import { conversationData, describeCharacterStatus, getCard, getCardName, getFul
 import { openCharacterEditor, openDirectConversationWith, identityOf } from '../actions.js';
 import { createCharacterAvatar } from '../avatars.js';
 import { routineToText, textToRoutine } from '../details-logic.js';
-import { copyPlaceholder, createGroup, createPage, createPillButton, el } from '../page-kit.js';
+import { createGroup, createPage, createPillButton, el } from '../page-kit.js';
 import { AVAILABILITY_COPY } from '../../constants.js';
 import { getRoutine, getStatusOverride, regenerateRoutine, setRoutineEnabled, setRoutineText, setStatusOverride } from '../../schedule.js';
 import { getTalkativeness } from '../../talkativeness.js';
@@ -16,8 +16,7 @@ const STATUS_OPTIONS = Object.freeze([
 ]);
 
 async function confirmRegenerate(name) {
-    const body = el('div', 'sb-details-alert-body');
-    body.append(copyPlaceholder());
+    const body = el('div', 'sb-details-alert-body', 'The current routine is replaced with a new one made from the character card.');
     return await openAlert({
         heading: `Regenerate Routine for ${name}?`,
         bodyNode: body,

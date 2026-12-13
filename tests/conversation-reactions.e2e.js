@@ -266,7 +266,7 @@ test.describe('with a pointer', () => {
 
         await expect(message.locator(CHIP)).toHaveCount(20);
         // Another toast may be up (the Getting Started steps announce themselves), so the one of the refusal is picked by its text.
-        await expect(page.locator(TOAST_MESSAGE_SELECTOR).filter({ hasText: 'TODO(copy)' })).toHaveCount(1);
+        await expect(page.locator(TOAST_MESSAGE_SELECTOR).filter({ hasText: 'A message cannot hold more than 20 different emoji.' })).toHaveCount(1);
         expect((await storedReactions(page, chat))).toHaveLength(20);
 
         await message.locator(CHIP).first().click();

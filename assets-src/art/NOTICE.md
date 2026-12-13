@@ -24,7 +24,7 @@ Under this licence, you are free to share and adapt the artwork, as long as you 
 
 ## Generated record
 
-TODO(copy)
+The tables below are generated from the art pipeline manifest. They record each master file, the models and processing steps used, any hand edits, SHA-256 hashes, encoder settings, and any incomplete or unlinked records.
 
 <!-- generated:begin -->
 ### Masters

@@ -34,9 +34,7 @@ export function regenerateLostReply(address, round) {
 export function showLostReplyNotice({ regenerate }) {
     const content = document.createElement('div');
     const text = document.createElement('div');
-    // TODO(copy): the body of this notice is a placeholder.
-    text.textContent = 'TODO(copy)';
-    text.dataset.sbCopyPlaceholder = 'true';
+    text.textContent = 'The server restarted before the reply was finished.';
     content.append(text);
     /** @type {any} */
     let toast = null;
@@ -59,8 +57,7 @@ export function showLostReplyNotice({ regenerate }) {
 }
 
 export function showFailedReplyNotice() {
-    // TODO(copy): the body of this alert is a placeholder.
-    globalThis.toastr?.error?.('TODO(copy)', 'Reply failed', { ...SAFE_TOAST_OPTIONS });
+    globalThis.toastr?.error?.('The model did not return a reply.', 'Reply failed', { ...SAFE_TOAST_OPTIONS });
 }
 
 const events = createReplyEvents({

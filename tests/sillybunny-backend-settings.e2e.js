@@ -232,11 +232,12 @@ async function expectSamplingTaxonomy(sampling, api) {
         const title = header.querySelector('.sb-settings-category-title');
         const subtitle = header.querySelector('.sb-settings-category-heading > small');
         const failures = [];
-        // Banned Tokens/Strings has no description yet, and keeps the translation key the upstream heading uses.
+        // Banned Tokens/Strings has no description and shows none, and keeps the translation key the upstream heading uses.
         const banned = header.closest('[data-sb-sampling-group="banned"]');
         if (!title?.textContent.trim() || title.dataset.i18n !== (banned ? 'Banned Tokens' : title.textContent.trim())) failures.push('missing title localization key');
         if (!banned && (!subtitle?.textContent.trim() || /(?:lorum|lorem) ipsum/i.test(subtitle.textContent))) failures.push('missing category subtitle');
         if (!banned && subtitle?.dataset.i18n !== subtitle?.textContent.trim()) failures.push('missing subtitle localization key');
+        if (banned && subtitle) failures.push('description shown where none is written');
         return failures.map(failure => `${title?.textContent}: ${failure}`);
     }))).toEqual([]);
     if (api !== 'textgenerationwebui') return;
@@ -904,7 +905,9 @@ test('Sampling uses one registry order, grouping and styling for every backend',
     for (const id of ['top_k', 'typical_p', 'min_p', 'top_a', 'tfs', 'rep_pen_range', 'rep_pen_slope', 'mirostat', 'seed', 'sampler_order', 'grammar']) {
         await expect(kobold.locator(`[data-sb-sampler-id="${id}"]`)).toBeVisible();
     }
-    await expect(kobold.locator('[data-sb-sampler-id="mirostat"] .ds-row-subtitle').first()).not.toHaveText('lorum ipsum');
+    // Kobold's Mirostat has no caption of its own and takes the one Text Completions gives the same sampler.
+    await expect(kobold.locator('[data-sb-sampler-id="mirostat"] .ds-row-subtitle').first()).toHaveText(/\S/);
+    await expect(kobold.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
     await expect(page.locator('#sb-sampling-kobold .sb-sampling-header-note')).toHaveText('Some backends ignore samplers they do not support');
 });
 

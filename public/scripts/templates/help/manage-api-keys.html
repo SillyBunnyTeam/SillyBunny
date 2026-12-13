@@ -1,0 +1,18 @@
+<p>You can save more than one API key for each Source. This can be useful if you have a personal key and a shared one, or if you'd like to keep your spending on separate accounts. SillyBunny uses whichever key shows <strong>Active</strong>, and you can switch between your keys in two clicks.</p>
+<h4>Before You Start</h4>
+<p>Open <strong>Backend ▸ Connections</strong>, then select the <strong>Source</strong> that your key belongs to. Note that each Source keeps its own list of keys.</p>
+<h4>Steps</h4>
+<ol class="sbHelpSteps">
+<li>Next to the key box, select <strong>Manage API keys</strong>.</li>
+<li>To save a key, select <strong>Add Secret</strong>. Type the key and, if you'd like one, a label that helps you recognise it later.</li>
+<li>To use a different key, open <strong>Actions</strong> on its row, then select <strong>Select</strong>.</li>
+<li>To change a label, open <strong>Actions</strong>, then select <strong>Rename</strong>.</li>
+<li>To remove a key, open <strong>Actions</strong>, then select <strong>Delete</strong>. Be careful, as you can't undo this!</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Please never put a key in a chat message or in a character card. Anyone who gains access to your chat or your card can read it there, and can then spend your credits. For this reason, we recommend setting a spending limit on each key, so a malicious user cannot drain your bank account.</p></div>
+<h4>Troubleshooting</h4>
+<ul>
+<li>If the key box looks empty after you save a key, don't worry! SillyBunny hides your saved keys to keep them private.</li>
+<li>If <strong>View Hidden API Keys</strong> shows <strong>Forbidden</strong>, the server doesn't allow anyone to read keys back. If you'd like to change this, set <code>allowKeysExposure: true</code> in <code>config.yaml</code>, then restart SillyBunny.</li>
+<li>Please note that a backup doesn't include your keys unless <code>allowKeysExposure</code> is <code>true</code>. Keep a copy of your keys somewhere safe.</li>
+</ul>

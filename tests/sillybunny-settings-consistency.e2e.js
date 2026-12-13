@@ -1470,8 +1470,8 @@ test.describe('Settings entry regressions', () => {
                 const titles = await headings.allTextContents();
                 expect(titles.slice(0, 3)).toEqual(['General', mobile ? 'Mobile' : 'Desktop', 'Bottom Bar']);
                 const group = interfacePanel.locator('.sb-settings-category[data-sb-category="bottom-bar"]');
-                await expect(group).toHaveAttribute('data-sb-description', 'none');
                 await expect(group.locator('.sb-settings-category-header small')).toHaveCount(0);
+                await expect(group.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 const descriptionOf = id => interfacePanel.locator(`.sb-settings-category[data-sb-category="${id}"] .sb-settings-category-header small`);
                 await expect(descriptionOf('interface')).toHaveText('Choose the splash character and Compact Mode');
                 await expect(descriptionOf('mobile')).toHaveText('Adjust the button size on phones');

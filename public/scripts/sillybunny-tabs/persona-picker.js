@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { getPersonaActiveAppendixIds, getPersonaAppendixList, setPersonaAppendicesActive, usePersona } from '../personas.js';
 import { PERSONA_APPENDICES_DEFAULT_SCOPE_KEY, PERSONA_APPENDICES_SELECTIONS_KEY } from '../sillybunny-conversation/constants.js';
@@ -95,8 +96,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
 
         if (!keys.length) {
             const empty = createElement('div', { className: 'sb-persona-option-empty' });
-            // HUMAN: replace — a title in header capitalisation that names the state, and a description that says what to do next.
-            empty.append(createStatusPage({ state: 'empty', icon: 'user', title: 'No Personas Defined', compact: true }).element);
+            empty.append(createStatusPage({ state: 'empty', icon: 'user', title: t`No Personas`, description: t`Open Characters ▸ Persona to create one`, compact: true }).element);
             optionsList.appendChild(empty);
         } else {
             for (const avatarId of keys) {

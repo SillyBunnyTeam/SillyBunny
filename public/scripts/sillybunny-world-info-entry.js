@@ -584,19 +584,16 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         banner.replaceChildren();
         banner.hidden = !missing && !conflict;
         if (banner.hidden) return;
-        // HUMAN: replace — external-change/deleted-entry explanation.
-        banner.append(element('span', 'sb-wi-entry-banner-message', t`lorum ipsum`));
+        banner.append(element('span', 'sb-wi-entry-banner-message', missing ? t`This entry was deleted elsewhere` : t`This entry changed elsewhere`));
         const actions = element('div', 'sb-wi-entry-banner-actions');
         if (missing) {
-            // HUMAN: replace — Save as new entry.
-            const rescue = button(t`lorum ipsum`, 'sb-wi-entry-save-as-new');
+            const rescue = button(t`Save as New Entry`, 'sb-wi-entry-save-as-new');
             rescue.disabled = bookDeleted;
             rescue.addEventListener('click', () => { void saveAsNew(); });
             actions.append(rescue);
         } else {
             const reload = button(t`Reload`, 'sb-wi-entry-reload');
-            // HUMAN: replace — Keep mine.
-            const keep = button(t`lorum ipsum`, 'sb-wi-entry-keep-mine');
+            const keep = button(t`Keep Edits`, 'sb-wi-entry-keep-mine');
             reload.addEventListener('click', reloadLive);
             keep.addEventListener('click', () => {
                 const live = bookData.entries[entryUid];
@@ -629,8 +626,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
     }
 
     function showSaveError() {
-        // HUMAN: replace — no existing generic save-failure translation fits a World Info entry.
-        toastr.error(t`lorum ipsum`);
+        toastr.error(t`The entry could not be saved.`);
     }
 
     function acceptSave(receipt, result, savedUid = entryUid) {

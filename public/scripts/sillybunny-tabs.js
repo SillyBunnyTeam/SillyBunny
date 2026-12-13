@@ -5374,9 +5374,8 @@ function setCharacterEditorEmptyState(visible) {
             const page = createStatusPage({
                 state: 'empty',
                 icon: 'address-card',
-                // HUMAN: replace — a title in header capitalisation that names the state, and a description that says what to do next.
                 title: t`No Character Selected`,
-                description: t`Please pick a character card from the character menu, or create a new character`,
+                description: t`Choose a character from the list, or create a new one`,
                 compact: true,
                 actions: [
                     { id: 'sb_character_empty_browse', label: t`Browse Characters`, primary: true, onActivate: () => { void showCharacterListView(); } },
@@ -5522,8 +5521,7 @@ function revealDeferredCharacterPanel(host, content, mount, panelId) {
     })().catch(error => {
         if (isCurrent()) {
             state.requested = false;
-            // HUMAN: add — a description of what to do next.
-            status.update({ state: 'error', title: t`Page Not Loaded` });
+            status.update({ state: 'error', title: t`Page Not Loaded`, description: t`Reload the page or reopen Characters to try again` });
         }
         throw error;
     });
@@ -6552,6 +6550,8 @@ function buildUniversalSearchRow() {
         document.addEventListener('keydown', event => {
             if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
             const s = getUniversalSearchState();
+            // A window opened over the open search (F1, for one) owns Escape: this capture listener would otherwise take it first.
+            if (event.target instanceof Element && event.target.closest('dialog[open]') && !s.root?.contains(event.target)) return;
             if (s.expanded || event.target === s.input) {
                 event.preventDefault();
                 clearUniversalSearch({ blur: true });
@@ -7131,7 +7131,7 @@ function createBackendGroupHeader(title, attrs = {}, description = '') {
     if (description) {
         heading.append(createElement('small', {
             text: description,
-            attrs: description === 'TODO(copy)' ? { 'data-sb-copy-placeholder': 'true' } : { 'data-i18n': description },
+            attrs: { 'data-i18n': description },
         }));
     }
     header.append(heading);

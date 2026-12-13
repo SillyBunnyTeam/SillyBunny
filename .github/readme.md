@@ -61,12 +61,12 @@ It is an unofficial fork of [SillyTavern](https://github.com/SillyTavern/SillyTa
 </picture>
 </h2>
 
-SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a first-class feature.
+SillyBunny is intuitive by default and powerful when you need it. Your chat stays in focus, and its many settings stay out of the way until you explicitly open them. Our design takes direct inspiration from the GNOME interface guidelines and libadwaita styling, while keeping user customisation as a fully supported feature.
 
 ### UI/UX
 
 - **A focused user experience** — Distractions are kept to a minimum with a simple top-bar design, consistent menus, and no overlapping windows or nested menu spiralling. The main focus always remains on your current roleplay or story, and the UX is designed with this in mind.
-- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent in one place.
+- **Redesigned UI/UX** — SillyBunny has its own design language. It keeps the UI consistent and straightforward so that you build muscle memory, supports people who are sensitive to motion or have impaired vision, and offers an opinionated yet curated default experience. A global search in the top bar finds any setting, character, lorebook entry, persona or agent in one place.
 - **Dedicated mobile experience** — The mobile UI has just as much attention and care put into it as desktop, with its own dedicated, touch-friendly UX, tailor-made for modern phones and tablets.
 - **Home screen** — An improved Home screen provides a quick start guide, a help handbook, recommended extensions, recent chats, and more!
 - **Built-in assistants** — Assistants Reisen and Tewi are bundled with the program, and understand how SillyBunny works through a detailed lorebook. Ask them when you're stuck or curious about something!
@@ -148,7 +148,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 - **Easy install and updates** — We provide installer files for Windows, Linux and macOS. The installer files automatically set up git and the correct environment without you needing to fumble with it yourself. SillyBunny automatically checks for updates each time it starts, and you can update or switch branches from inside the app.
 - **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
 - **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
-- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration.
+- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration. We also provide a detailed in-app Help handbook that documents the program's features and layout.
 
 <table>
 <tr>
@@ -168,7 +168,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 ### Compatibility
 
 - **Compatible with SillyTavern** — SillyBunny strives to be backwards compatible with SillyTavern where possible. You can import your SillyTavern data directly into SillyBunny with minimal hassle. Extensions, prompts, characters, and such remain largely compliant with upstream, outside of major UI work.
-- **Upstream fast-forwarding** — We check upstream SillyTavern's open pull requests and merge the ones that we deem important, useful, or critical ahead of time. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
+- **Upstream commitment** — We keep in sync with the latest upstream SillyTavern version for each new release. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
 
 ...and much more to come!
 
@@ -254,6 +254,8 @@ In the Android app, open **Settings > Updates**.
 We welcome contributions of every size, from a small fix to a new feature. You do not need to be an expert to start - we are happy to look into features and fixes that align with our project philosophy. If you can't program, we are also very happy to accept translation and documentation work!
 
 Please refer to our contributing guide on how to set up a developer environment, what we look for, and how to publish your work: [docs/CONTRIBUTING.md](/docs/CONTRIBUTING.md).
+
+Please note our general work ethic: we implement features on a case-by-case basis, with no strict deadlines or ETAs. As a result, we cannot promise any specific feature or rigid roadmap. Ultimately we are a small team focused on quality over quantity, which limits our throughput.
 
 <h2 id="credits">
 <picture>

@@ -43,3 +43,9 @@
 - **Rule:** Load `public/scripts/sillybunny-settings-search.js` through `createDeferredModule` (`loadSettingsSearchModule` in `sillybunny-tabs.js`), never through a static import. Opening the search field preloads it.
 - **Why:** A static import adds a request to every start.
 - **Guard:** partial: `tests/frontend-performance.e2e.js` counts startup requests against `STARTUP_RESOURCE_LIMIT` and does not name this module, so a start that has room under the limit passes with the import.
+
+## A document Escape listener under an open window
+
+- **Rule:** A `document` keydown listener for Escape in the capture phase returns early when the event's target sits inside an open `dialog` that the listener does not own.
+- **Why:** The capture phase runs before the window's own handler, so the top-bar search closed behind Help and Help stayed open on that Escape.
+- **Guard:** `tests/help-shortcuts.e2e.js`

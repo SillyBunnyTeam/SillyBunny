@@ -340,7 +340,6 @@ export function mountPersonaEditor(container) {
 
     async function deleteSelected(avatarIds) {
         if (!(await shell.guardLeave())) return;
-        // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
         const text = avatarIds.length === 1 ? t`Delete this persona? This cannot be undone.` : t`Delete ${avatarIds.length} personas? This cannot be undone.`;
         if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
         const states = avatarIds.map(avatarId => getPersonaEditorStates(avatarId));
@@ -367,7 +366,6 @@ export function mountPersonaEditor(container) {
         const record = getPersonaRecord(avatarId);
         if (!record) return;
         menu(trigger, record.name, [
-            // HUMAN: replace — Use this persona action.
             [menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), false, getPersonaEditorStates(avatarId).inUse)],
             [menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId))],
             [menuItem(t`Delete`, 'trash', () => deletePersona(avatarId), true)],

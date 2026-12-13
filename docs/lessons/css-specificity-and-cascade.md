@@ -38,6 +38,12 @@
 - **Why:** The `h3` rule draws a border, a radius and padding that a class selector does not beat, and the header looks boxed.
 - **Guard:** none: the chooser builds `div`s (`emoji-chooser-view.js`), and no test checks the element name.
 
+## Theme rules for bare headings in a window
+
+- **Rule:** Give a heading of a SillyBunny window (`h1` to `h4`) a class rule that sets `border`, `padding`, `background` and `color`, as `.sbHelpPageTitle` and the release-notes headings do in `sillybunny-windows.css`.
+- **Why:** Most bundled themes' custom CSS gives every `h3` a 5px bar and the accent colour, and the exemption in `sillybunny-theme.css` does not reach that CSS.
+- **Guard:** partial: `tests/home-windows.e2e.js` (Help titles and sub-headings only)
+
 ## A rule scoped to a container that the element can leave
 
 - **Rule:** When `SB_SETTINGS_SECTION_ORDER` can move a panel out of the container that a rule names (`#sb-settings-page #Backgrounds .menu_button`), give the element its own rule too, as `.bpt-animated-source-card > .menu_button { border: 0 }` does.

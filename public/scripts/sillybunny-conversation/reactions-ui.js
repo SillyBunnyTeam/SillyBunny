@@ -17,6 +17,7 @@ import { getCharacterForAvatar } from './media.js';
 import { registerMessageMenuReactions } from './message-menu.js';
 import { CLICK_SWALLOW_MS, LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from './message-long-press.js';
 import {
+    MAX_DISTINCT_REACTIONS,
     USER_REACTOR,
     describeReactionChip,
     getQuickReactions,
@@ -106,8 +107,7 @@ export function reactConversationMessage(messageId, emoji, { name = '' } = {}) {
     if (status === 'added') {
         rememberReaction(emoji, name);
     } else if (status === 'refused') {
-        // The maintainer words what a message that holds 20 distinct emoji says.
-        toast('info', 'TODO(copy)');
+        toast('info', `A message cannot hold more than ${MAX_DISTINCT_REACTIONS} different emoji.`);
     }
     return status;
 }
@@ -220,7 +220,7 @@ export async function openReactionChooser(messageId, trigger) {
         chooser = await import('./emoji/emoji-chooser.js');
     } catch (error) {
         console.warn('Conversation Mode: the emoji chooser could not be loaded', error);
-        toast('warning', 'TODO(copy)');
+        toast('warning', 'The emoji chooser could not be opened.');
         return;
     }
 

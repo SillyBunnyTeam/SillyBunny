@@ -8,11 +8,16 @@ import { openAlert } from '../../sillybunny-editor/dialog.js';
 import { openConversation } from './actions.js';
 import { conversationData, getCardName, getView } from './access.js';
 import { planMemberRemoval } from './details-logic.js';
-import { copyPlaceholder, el, showUndoToast } from './page-kit.js';
+import { el, showUndoToast } from './page-kit.js';
 
-async function confirmRemoval(name) {
-    const body = el('div', 'sb-details-alert-body');
-    body.append(copyPlaceholder());
+const REMOVAL_ALERT_BODY = Object.freeze({
+    convert: 'The group becomes a conversation with the member who stays.',
+    extra: 'An extra cannot be added back after it is removed.',
+});
+
+/** @param {'convert'|'extra'} removal The case that the alert asks about. */
+async function confirmRemoval(name, removal) {
+    const body = el('div', 'sb-details-alert-body', REMOVAL_ALERT_BODY[removal]);
     return await openAlert({
         heading: `Remove ${name}?`,
         bodyNode: body,
@@ -42,7 +47,7 @@ export async function removeGroupMember({ conversationId, avatar, nav }) {
     const name = getCardName(avatar);
     if (plan.action === 'convert') {
         const remainingName = getCardName(plan.remaining);
-        if (!await confirmRemoval(name)) {
+        if (!await confirmRemoval(name, 'convert')) {
             return;
         }
         // The group is deleted by the conversion, which the window must not take for the end of what it shows.
@@ -78,7 +83,7 @@ export async function removeGroupMember({ conversationId, avatar, nav }) {
 /** The Remove button of an extra of a direct conversation. */
 export async function removeExtraMember({ conversationId, avatar }) {
     const name = getCardName(avatar);
-    if (!await confirmRemoval(name)) {
+    if (!await confirmRemoval(name, 'extra')) {
         return;
     }
     try {

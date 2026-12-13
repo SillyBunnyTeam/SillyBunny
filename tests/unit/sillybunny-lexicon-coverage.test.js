@@ -13,8 +13,7 @@ const LEXICON_URL = new URL('../../default/content/SillyBunny Lexicon.json', imp
 const raw = readFileSync(LEXICON_URL, 'utf8');
 const entries = Object.values(JSON.parse(raw).entries);
 
-/** The inventory ids of the lexicon: A0 is the overview, and the last one is A96. */
-const INVENTORY_SIZE = 97;
+const INVENTORY_SIZE = 99;
 /** `world_info_position` before and after the character definitions, the only places that Conversation reads. */
 const ALLOWED_POSITIONS = [0, 1];
 const REMOVED_NAMES = [

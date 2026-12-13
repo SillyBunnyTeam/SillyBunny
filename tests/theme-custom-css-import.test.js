@@ -234,6 +234,10 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.custom_css).toBe('.unsaved-work { color: gold; }');
 
         const popupOpts = mocks.popup.callGenericPopup.mock.calls[0][3];
+        expect(mocks.popup.callGenericPopup.mock.calls[0][0]).toBe('Save Custom CSS to “Theme A” before switching?');
+        expect(popupOpts.okButton).toBe('Save and Switch');
+        expect(popupOpts.cancelButton).toBe('Cancel');
+        expect(popupOpts.customButtons[0].text).toBe('Switch Without Saving');
         expect(popupOpts.defaultResult).toBe(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
         expect(popupOpts.customButtons).toEqual(expect.arrayContaining([
             expect.objectContaining({
@@ -268,6 +272,23 @@ describe('theme custom CSS import, actions, and guards', () => {
         expect(powerUser.power_user.theme).toBe('Theme B');
     });
 
+    test('the theme switch question escapes the theme name, because the popup shows a string as HTML', async () => {
+        await loadThemesIntoPowerUser({
+            themes: [
+                makeTheme('<b>Theme</b> A', { custom_css: '.a {}' }),
+                makeTheme('Theme B', { custom_css: '.b {}' }),
+            ],
+            activeTheme: '<b>Theme</b> A',
+            customCss: '.unsaved-work {}',
+        });
+
+        mocks.popup.callGenericPopup.mockResolvedValueOnce(mocks.popup.POPUP_RESULT.CANCELLED);
+        $('#themes').val('Theme B').trigger('change');
+        await flushMicrotasks();
+
+        expect(mocks.popup.callGenericPopup.mock.calls[0][0]).toBe('Save Custom CSS to “&lt;b&gt;Theme&lt;/b&gt; A” before switching?');
+    });
+
     test('deleting a theme keeps Custom CSS that no remaining theme stores', async () => {
         await loadThemesIntoPowerUser({
             themes: [
@@ -291,7 +312,7 @@ describe('theme custom CSS import, actions, and guards', () => {
         const toolbarStart = indexSource.indexOf('<div id="CustomCSS-block"');
         const toolbarSource = indexSource.slice(toolbarStart, indexSource.indexOf('id="CustomCSS-textAreaBlock"', toolbarStart));
         expect(toolbarStart).toBeGreaterThan(-1);
-        expect(toolbarSource).toContain('<div id="custom_css_save_state" class="menu_button menu_button_icon margin0" role="button" tabindex="0" title="lorum ipsum" aria-label="lorum ipsum">');
+        expect(toolbarSource).toContain('<div id="custom_css_save_state" class="menu_button menu_button_icon margin0" role="button" tabindex="0" title="Save Custom CSS to Theme" aria-label="Save Custom CSS to Theme">');
         expect(toolbarSource).toContain('<span class="custom_css_save_state_label"></span>');
 
         await loadThemesIntoPowerUser({
@@ -301,11 +322,18 @@ describe('theme custom CSS import, actions, and guards', () => {
         });
 
         const indicator = $('#custom_css_save_state');
+        const label = indicator.find('.custom_css_save_state_label');
         expect(indicator.attr('aria-disabled')).toBe('true');
+        expect(indicator.attr('title')).toBe('Custom CSS Saved');
+        expect(indicator.attr('aria-label')).toBe('Custom CSS Saved');
+        expect(label.text()).toBe('Saved');
 
         $('#customCSS').val('.dirty {}').trigger('input');
         expect(indicator.attr('aria-disabled')).toBe('false');
         expect(indicator.hasClass('custom_css_save_state_dirty')).toBe(true);
+        expect(indicator.attr('title')).toBe('Save Custom CSS to Theme');
+        expect(indicator.attr('aria-label')).toBe('Save Custom CSS to Theme');
+        expect(label.text()).toBe('Save');
 
         indicator.trigger($.Event('keydown', { key: 'Enter' }));
         await flushMicrotasks();
@@ -317,6 +345,8 @@ describe('theme custom CSS import, actions, and guards', () => {
             custom_css: '.dirty {}',
         });
         expect(indicator.attr('aria-disabled')).toBe('true');
+        expect(indicator.attr('aria-label')).toBe('Custom CSS Saved');
+        expect(label.text()).toBe('Saved');
     });
 
     describe('the Custom CSS AI dialog and the profile its request uses', () => {
@@ -430,6 +460,10 @@ describe('theme custom CSS import, actions, and guards', () => {
         await flushMicrotasks();
 
         const conflictOpts = mocks.popup.callGenericPopup.mock.calls[1][3];
+        expect(mocks.popup.callGenericPopup.mock.calls[1][0]).toBe('Replace your edits with the generated CSS?');
+        expect(conflictOpts.okButton).toBe('Append');
+        expect(conflictOpts.cancelButton).toBe('Keep Current CSS');
+        expect(conflictOpts.customButtons[0].text).toBe('Replace');
         expect(conflictOpts.defaultResult).toBe(mocks.popup.POPUP_RESULT.AFFIRMATIVE);
         expect(conflictOpts.customButtons).toEqual(expect.arrayContaining([
             expect.objectContaining({
