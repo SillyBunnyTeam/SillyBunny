@@ -56,10 +56,7 @@ import {
 } from './sillybunny-conversation/constants.js';
 import { conversationState } from './sillybunny-conversation/state.js';
 import {
-    resolveCharacterBadgeMirrorPlan,
-    resolveTopbarAdoptionPlan,
-    TOPBAR_ADOPTED_MARKER_ATTRIBUTE,
-    TOPBAR_ADOPTION_ATTRIBUTE,
+    createTopbarExtensionAdoptionController,
     TOPBAR_EXTENSION_SLOT_ID,
 } from './topbar-extension-slot/index.js';
 
@@ -90,7 +87,7 @@ import {
 import { createSubpageStack, SB_SUBPAGE_DURATION, SB_SUBPAGE_STORE_CLASS } from './sillybunny-settings-subpage.js';
 import { buildExtensionsLead, SB_SUBPAGE_BUILDERS } from './sillybunny-settings-subpage-descriptors.js';
 import { watchStrayExtensionDrawers } from './sillybunny-settings-stray-drawers.js';
-import { createConnectionsPanel } from './sillybunny-connections-panel.js';
+import { createConnectionsPanel, reinitConnectionsSelect2 } from './sillybunny-connections-panel.js';
 import { captureProfileEdits, confirmProfileSwitch, subscribeProfileDirtyState } from './extensions/connection-manager/profile-dirty-state.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 // SillyBunny: the Agents shell mounts independently of extension initialization.
@@ -310,7 +307,7 @@ function loadChatActionsSearchController() {
 
 const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/universal-search-panel.js', import.meta.url), module => {
     universalSearchController = module.createUniversalSearchController({
-        sbState,
+        getShells: () => sbState.shells,
         sbSubpageStacks,
         sbSearchRenderRequests,
         SB_SEARCH_TARGET_SELECTOR,
@@ -1754,11 +1751,6 @@ const sbState = {
         observer: null,
         sizeObserver: null,
     },
-    topbarExtensions: {
-        syncFrame: 0,
-        adopting: false,
-        observer: null,
-    },
     bottomBarScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.bottomBarScale)),
     desktopButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.desktopButtonScale)),
     mobileButtonScale: normalizeTopbarScale(safeGetItem(SB_STORAGE_KEYS.mobileButtonScale)),
@@ -1784,17 +1776,12 @@ const sbState = {
         dismissBound: false,
         activeIndex: -1,
         renderTimer: 0,
-        renderedQuery: '',
         renderedRows: null,
-        expandedAll: false,
-        entityPrimeStarted: false,
-        skippedWorlds: null,
     },
     characterDrawer: {
         stateObserver: null,
         observedOpen: null,
         lastTab: 'characters',
-        closing: false,
     },
     mobileModal: {
         syncFrame: 0,
@@ -6380,12 +6367,12 @@ function buildTopBar() {
 
     stack.append(primaryRow, searchRow);
     topBar.append(stack);
-    adoptTopbarExtensionNodes(preservedExtensionChildren);
+    topbarExtensionAdoption.adopt(preservedExtensionChildren);
 
     observeProxyButton('sb-left-shell-toggle', getShellConfig('left').hostIconSelector);
     observeProxyButton('sb-right-shell-toggle', getShellConfig('right').hostIconSelector);
     observeProxyButton('sb-character-toggle', '#rightNavDrawerIcon');
-    bindTopbarExtensionAdoption();
+    topbarExtensionAdoption.bind();
     bindTopBarBrand();
     updateTopBarBrand();
     updateTopbarUtilityButtons();
@@ -6446,175 +6433,13 @@ function getNativeCharacterDrawerIcon() {
     return icon instanceof HTMLElement ? icon : null;
 }
 
-/**
- * Describes a DOM node for the pure adoption rules. Keeping the DOM reads here lets the
- * decision logic in topbar-extension-slot/index.js stay importable and unit testable.
- */
-function describeTopbarNode(node, index) {
-    const isElement = node instanceof Element;
-
-    return {
-        node,
-        key: isElement && node.id ? `id:${node.id}` : `index:${index}`,
-        isElement,
-        id: isElement ? node.id : '',
-        tagName: isElement ? node.tagName : '',
-        classNames: isElement ? Array.from(node.classList) : [],
-        adoptAttribute: isElement ? node.getAttribute(TOPBAR_ADOPTION_ATTRIBUTE) : null,
-        isSillyBunnyOwned: isSillyBunnyOwnedElement(node),
-    };
-}
-
-function describeCharacterBadge(node, index) {
-    const descriptor = describeTopbarNode(node, index);
-
-    return {
-        ...descriptor,
-        key: `badge:${index}`,
-        signature: `${descriptor.tagName}:${descriptor.classNames.join(' ')}`,
-    };
-}
-
-/**
- * Mirrors extension badges from the ghosted native Characters icon onto the visible proxy
- * button. CharacterLibrary appends its chevron to #rightNavDrawerIcon, which lives inside
- * .sb-ghost-toggle and is therefore invisible, so the affordance never reaches the user.
- * The badges are moved rather than copied: the extension flips visibility through a global
- * document.querySelector, which only ever reaches the first copy.
- */
-function syncCharacterToggleBadges() {
-    const drawerIcon = getNativeCharacterDrawerIcon();
-    const proxyButton = document.getElementById('sb-character-toggle');
-
-    if (!(drawerIcon instanceof HTMLElement) || !(proxyButton instanceof HTMLElement)) {
-        return;
-    }
-
-    const iconNodes = Array.from(drawerIcon.children);
-    const hostNodes = Array.from(proxyButton.querySelectorAll(`:scope > [${TOPBAR_ADOPTED_MARKER_ATTRIBUTE}='true']`));
-    const iconBadges = iconNodes.map((node, index) => describeCharacterBadge(node, index));
-    const hostBadges = hostNodes.map((node, index) => describeCharacterBadge(node, `host-${index}`));
-    const plan = resolveCharacterBadgeMirrorPlan({ iconBadges, hostBadges });
-    const byKey = new Map([...iconBadges, ...hostBadges].map(badge => [badge.key, badge.node]));
-
-    for (const key of plan.removeKeys) {
-        byKey.get(key)?.remove();
-    }
-
-    for (const key of plan.moveKeys) {
-        const badge = byKey.get(key);
-
-        if (badge instanceof HTMLElement) {
-            badge.setAttribute(TOPBAR_ADOPTED_MARKER_ATTRIBUTE, 'true');
-            proxyButton.appendChild(badge);
-        }
-    }
-
-    proxyButton.classList.toggle(
-        'sb-has-adopted-badge',
-        proxyButton.querySelector(`:scope > [${TOPBAR_ADOPTED_MARKER_ATTRIBUTE}='true']`) !== null,
-    );
-}
-
-function syncTopbarExtensionSlotEmptyState() {
-    const slot = getTopbarExtensionSlot();
-
-    if (!slot) {
-        return;
-    }
-
-    slot.dataset.sbTopbarSlotEmpty = String(slot.children.length === 0);
-}
-
-/**
- * Moves third-party top-bar controls into the shell's own bar. Upstream's bare
- * `.drawer { width: 100% }` plus this fork's fixed, click-through #top-settings-holder means an
- * injected button otherwise stretches across the whole strip and eats every click meant for the
- * bar underneath it (Sillyanonymous/SillyTavern-CharacterLibrary).
- */
-function adoptTopbarExtensionNodes(extraNodes = []) {
-    const slot = getTopbarExtensionSlot();
-
-    if (!slot || sbState.topbarExtensions.adopting) {
-        return;
-    }
-
-    sbState.topbarExtensions.adopting = true;
-
-    try {
-        const candidates = [...extraNodes];
-
-        for (const source of [getCanonicalTopSettingsHolder(), document.getElementById('top-bar')]) {
-            if (source instanceof HTMLElement) {
-                candidates.push(...source.children);
-            }
-        }
-
-        const descriptors = candidates.map((node, index) => describeTopbarNode(node, index));
-        // Only id-bearing slot children can be matched by key; id-less descriptors fall back to a
-        // per-pass index, which would collide across the two lists. Those are covered by the
-        // parentElement check instead.
-        const slotChildKeys = Array.from(slot.children)
-            .filter(node => node instanceof Element && node.id)
-            .map(node => `id:${node.id}`);
-        const plan = resolveTopbarAdoptionPlan({ nodes: descriptors, slotChildKeys });
-        const byKey = new Map(descriptors.map(descriptor => [descriptor.key, descriptor.node]));
-
-        for (const key of plan.adoptKeys) {
-            const node = byKey.get(key);
-
-            // The parent check, not an "already in place" helper, is what terminates repeated
-            // passes: appendChild on a node the slot already holds still mutates childList.
-            if (node instanceof HTMLElement && node.parentElement !== slot) {
-                slot.appendChild(node);
-            }
-        }
-
-        syncCharacterToggleBadges();
-        syncTopbarExtensionSlotEmptyState();
-    } finally {
-        sbState.topbarExtensions.adopting = false;
-        // Drop the records our own moves just produced before they reach the callback.
-        sbState.topbarExtensions.observer?.takeRecords();
-    }
-
-    queueTopbarFit();
-}
-
-function queueTopbarExtensionAdoption() {
-    if (sbState.topbarExtensions.syncFrame) {
-        return;
-    }
-
-    sbState.topbarExtensions.syncFrame = window.requestAnimationFrame(() => {
-        sbState.topbarExtensions.syncFrame = 0;
-        adoptTopbarExtensionNodes();
-    });
-}
-
-function bindTopbarExtensionAdoption() {
-    if (!getTopbarExtensionSlot()) {
-        return;
-    }
-
-    if (!(sbState.topbarExtensions.observer instanceof MutationObserver)) {
-        sbState.topbarExtensions.observer = new MutationObserver(() => queueTopbarExtensionAdoption());
-    }
-
-    const observer = sbState.topbarExtensions.observer;
-
-    observer.disconnect();
-
-    // childList only: extensions inject direct children, and subtree on #top-bar would fire on
-    // every chatbar and search re-render inside #sb-topbar-stack.
-    for (const target of [getCanonicalTopSettingsHolder(), document.getElementById('top-bar'), getNativeCharacterDrawerIcon()]) {
-        if (target instanceof HTMLElement) {
-            observer.observe(target, { childList: true });
-        }
-    }
-
-    queueTopbarExtensionAdoption();
-}
+const topbarExtensionAdoption = createTopbarExtensionAdoptionController({
+    getSlot: getTopbarExtensionSlot,
+    getTopSettingsHolder: getCanonicalTopSettingsHolder,
+    getNativeCharacterDrawerIcon,
+    isSillyBunnyOwnedElement,
+    onAdopted: () => queueTopbarFit(),
+});
 
 function createShellPanel(tabConfig) {
     const panel = createElement('section', {
@@ -7434,7 +7259,7 @@ function buildShell(shellKey) {
             connectionsPanel.onActivate();
             if (!select2Reinited) {
                 select2Reinited = true;
-                reinitSelect2AfterShell();
+                reinitConnectionsSelect2({ isMobileViewport: isMobileViewport() });
             }
             normalizeBackendSettingsRows(connectionsPanel.column, { fields: false });
             const tab = getShellState('left')?.tabs.get('connections');
@@ -8312,107 +8137,6 @@ function applyMobileShellUiState() {
     syncMobileBottomBar(isMobile);
     const search = getUniversalSearchState();
     if (search.expanded) renderUniversalSearchResults(search.input?.value ?? '');
-}
-
-function reinitSelect2AfterShell() {
-    const modelSelectors = [
-        '#mancer_model',
-        '#model_togetherai_select',
-        '#ollama_model',
-        '#tabby_model',
-        '#llamacpp_model',
-        '#model_infermaticai_select',
-        '#model_dreamgen_select',
-        '#openrouter_model',
-        '#vllm_model',
-        '#aphrodite_model',
-    ];
-
-    if (isMobileViewport()) {
-        // On mobile, destroy Select2 (doesn't work on iOS Safari) and add native filter inputs
-        for (const selector of modelSelectors) {
-            const $el = $(selector);
-            if ($el.length && $el.data('select2')) {
-                try {
-                    $el.select2('destroy');
-                } catch {
-                    // Ignore
-                }
-            }
-            injectModelFilterInput($el);
-        }
-    } else {
-        // On desktop, reinitialize Select2 after DOM reparenting
-        // SillyBunny: the API controls live in the Connections panel, not in `#rm_api_block`; the
-        // block is the fallback before the panel is built.
-        const apiDropdownParent = $('.sb-connections-panel').length ? $('.sb-connections-panel') : $('#rm_api_block');
-        const select2Defaults = {
-            dropdownParent: apiDropdownParent.length ? apiDropdownParent : $(document.body),
-            minimumResultsForSearch: 0,
-        };
-        const allSelectors = [...modelSelectors, '.openrouter_quantizations', '.openrouter_providers', '#nanogpt_allowed_providers', '#nanogpt_ignored_providers'];
-        // SillyBunny: API pickers are initialised before the Connections
-        // panel exists, so their stored `dropdownParent` is the emptied 1px `#rm_api_block`, which
-        // clips every menu. The panel parent must win over the stored config, and pickers outside
-        // this list (the openai.js model selects) need the same fix.
-        const panelSelects = apiDropdownParent.length
-            ? apiDropdownParent.find('select').filter((_, el) => {
-                const parent = $(el).data('select2')?.options.get('dropdownParent')?.[0];
-                return Boolean(parent) && parent !== apiDropdownParent[0];
-            }).toArray()
-            : [];
-        const targets = new Set([...allSelectors.flatMap(selector => $(selector).toArray()), ...panelSelects]);
-        for (const el of targets) {
-            const $el = $(el);
-            if ($el.data('select2')) {
-                try {
-                    const config = $el.data('select2').options.options;
-                    $el.select2('destroy');
-                    $el.select2({ ...select2Defaults, ...config, dropdownParent: select2Defaults.dropdownParent });
-                } catch {
-                    // Element may not have been initialized yet
-                }
-            }
-        }
-    }
-}
-
-function injectModelFilterInput($select) {
-    if (!$select.length || $select[0].closest('.ds-select-row') || $select.prev('.sb-model-filter').length) {
-        return;
-    }
-
-    const input = document.createElement('input');
-    input.type = 'search';
-    input.className = 'sb-model-filter text_pole';
-    input.placeholder = 'Filter models…';
-
-    // Store all options for filtering
-    const allOptions = Array.from($select[0].options).map(opt => ({
-        value: opt.value,
-        text: opt.textContent,
-        selected: opt.selected,
-    }));
-
-    input.addEventListener('input', () => {
-        const query = input.value.toLowerCase().trim();
-        const select = $select[0];
-        const currentValue = select.value;
-
-        // Rebuild options filtered by query
-        select.innerHTML = '';
-        for (const opt of allOptions) {
-            if (!query || opt.text.toLowerCase().includes(query) || opt.value.toLowerCase().includes(query)) {
-                const option = document.createElement('option');
-                option.value = opt.value;
-                option.textContent = opt.text;
-                option.selected = opt.value === currentValue;
-                select.appendChild(option);
-            }
-        }
-    });
-
-    $select.before(input);
 }
 
 function buildBottomChatBar() {

@@ -66,7 +66,7 @@ await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-connections-gro
     applyConnectionsGroups: jest.fn(() => ({ sync: jest.fn() })),
 }));
 
-const { createConnectionsPanel } = await import('../public/scripts/sillybunny-connections-panel.js');
+const { createConnectionsPanel, reinitConnectionsSelect2 } = await import('../public/scripts/sillybunny-connections-panel.js');
 const { closePicker } = await import('../public/scripts/sillybunny-editor/picker.js');
 
 function createElement(tagName, { className, attrs } = {}) {
@@ -196,7 +196,7 @@ describe('SillyBunny Connections panel', () => {
     });
 
     test('mounts its own panel into the base tab of the backend shell', () => {
-        expect(tabsSource).toContain('import { createConnectionsPanel } from \'./sillybunny-connections-panel.js\';');
+        expect(tabsSource).toMatch(/import\s*\{[^}]*\bcreateConnectionsPanel\b[^}]*\}\s*from\s*'\.\/sillybunny-connections-panel\.js';/);
         expect(tabsSource).toContain('createConnectionsPanel({');
         expect(tabsSource).toContain('connectionsPanel.setActive(true);');
         expect(tabsSource).toContain('basePanel.onDeactivate = () => connectionsPanel.setActive(false);');
@@ -859,9 +859,101 @@ describe('SillyBunny Connections panel', () => {
         expect(tabsSource).toMatch(/SB_COLLAPSIBLE_DRAWER_TAB_IDS = .*\['extensions', 'connections'\]/);
     });
 
-    test('the mobile model filter is not injected into a shared searchable picker row', () => {
-        const filter = tabsSource.slice(tabsSource.indexOf('function injectModelFilterInput('), tabsSource.indexOf('function buildBottomChatBar('));
-        expect(filter).toContain('$select[0].closest(\'.ds-select-row\')');
+    test('the mobile model filter skips shared searchable picker rows and filters standalone selects', () => {
+        document.body.innerHTML = `
+            <div class="sb-connections-panel">
+                <div class="ds-select-row">
+                    <select id="openrouter_model">
+                        <option value="claude">Claude</option>
+                    </select>
+                </div>
+                <select id="ollama_model">
+                    <option value="llama3">Llama 3</option>
+                    <option value="qwen2">Qwen 2</option>
+                </select>
+            </div>
+        `;
+        const destroyed = [];
+        const origJQuery = window.jQuery;
+        window.jQuery = selector => {
+            const nodes = typeof selector === 'string'
+                ? [...document.querySelectorAll(selector)]
+                : selector instanceof Element
+                    ? [selector]
+                    : [];
+            const wrapper = Object.assign(nodes, {
+                data: () => ({ options: { options: {}, get: () => null } }),
+                select2: action => { if (action === 'destroy') destroyed.push(nodes[0]?.id); },
+                prev: cls => {
+                    const prev = nodes[0]?.previousElementSibling;
+                    return prev?.matches(cls) ? [prev] : [];
+                },
+                before: el => { nodes[0]?.before(el); },
+            });
+            return wrapper;
+        };
+
+        try {
+            reinitConnectionsSelect2({ isMobileViewport: true });
+            expect(destroyed).toContain('openrouter_model');
+            expect(destroyed).toContain('ollama_model');
+            expect(document.querySelector('.ds-select-row .sb-model-filter')).toBeNull();
+
+            const filter = document.getElementById('ollama_model').previousElementSibling;
+            expect(filter?.classList.contains('sb-model-filter')).toBe(true);
+            filter.value = 'qwen';
+            filter.dispatchEvent(new Event('input'));
+            expect([...document.getElementById('ollama_model').options].map(opt => opt.value)).toEqual(['qwen2']);
+        } finally {
+            window.jQuery = origJQuery;
+        }
+    });
+
+    test('reinitConnectionsSelect2 re-anchors desktop Select2 menus to the Connections panel', () => {
+        document.body.innerHTML = `
+            <div id="rm_api_block"></div>
+            <div class="sb-connections-panel">
+                <select id="openrouter_model"></select>
+                <select id="model_openai_select"></select>
+            </div>
+        `;
+        const panelEl = document.querySelector('.sb-connections-panel');
+        const oldParent = document.getElementById('rm_api_block');
+        const calls = [];
+        const origJQuery = window.jQuery;
+        const makeJq = nodes => {
+            const list = [...nodes];
+            return Object.assign([...list], {
+                find: sel => makeJq(list.flatMap(n => [...n.querySelectorAll(sel)])),
+                filter: fn => makeJq(list.filter((el, idx) => fn(idx, el))),
+                toArray: () => [...list],
+                data: () => ({
+                    options: {
+                        options: { width: '100%' },
+                        get: key => (key === 'dropdownParent' ? [oldParent] : null),
+                    },
+                }),
+                select2: arg => { calls.push({ id: list[0]?.id, arg }); },
+            });
+        };
+        window.jQuery = selector => {
+            const nodes = typeof selector === 'string'
+                ? [...document.querySelectorAll(selector)]
+                : selector instanceof Element
+                    ? [selector]
+                    : [];
+            return makeJq(nodes);
+        };
+
+        try {
+            reinitConnectionsSelect2({ isMobileViewport: false });
+            expect(calls).toContainEqual({ id: 'openrouter_model', arg: 'destroy' });
+            expect(calls).toContainEqual({ id: 'model_openai_select', arg: 'destroy' });
+            const reinitOpenAI = calls.find(c => c.id === 'model_openai_select' && typeof c.arg === 'object');
+            expect(reinitOpenAI?.arg.dropdownParent?.[0]).toBe(panelEl);
+        } finally {
+            window.jQuery = origJQuery;
+        }
     });
 
     test('renders the General controls as shared rows while retaining the hidden key viewer', () => {

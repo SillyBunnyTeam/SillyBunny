@@ -754,6 +754,7 @@ export async function importTabsModule(options = {}) {
                 onActivate: jest.fn(),
                 setActive: jest.fn(),
             })),
+            reinitConnectionsSelect2: jest.fn(),
         },
         'scripts/sillybunny-character-list.js': {
             loadCharacterListStyles: jest.fn(async () => {}),
