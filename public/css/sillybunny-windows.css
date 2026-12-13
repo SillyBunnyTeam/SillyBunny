@@ -479,6 +479,16 @@ kbd.sbKeys > kbd,
     overscroll-behavior: contain;
 }
 
+/* Inline padding centres the 75ch reading column so that the scrollbar stays at the pane edge and topic blocks stay direct children of .sbHelpPage. */
+.sbHelpDetail > .sbHelpPage[data-sb-help-view='topic'] {
+    padding-inline: max(16px, calc((100% - 75ch) / 2));
+}
+
+/* Keep both scrollbar gutters when classic scrollbars take space so that the scrollbar does not shift the centred column toward the start edge. */
+:root[data-sb-classic-scrollbars] .sbHelpDetail > .sbHelpPage[data-sb-help-view='topic'] {
+    scrollbar-gutter: stable both-edges;
+}
+
 .sbHelpPageTitle {
     margin: 0;
     font-size: var(--sb-type-headline);
