@@ -148,7 +148,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 - **Easy install and updates** — We provide installer files for Windows, Linux and macOS. The installer files automatically set up git and the correct environment without you needing to fumble with it yourself. SillyBunny automatically checks for updates each time it starts, and you can update or switch branches from inside the app.
 - **Extra chat modes** — Roleplay mode is inherited from upstream SillyTavern, and is made for long scenes and stories. Conversation mode looks and feels like a messaging app, with reactions, pinned messages and folders. There will be more to come in the future.
 - **In-chat agents** — Parallel tasks that can run with a separate model, defined with prompting. Consider them as extra models that can affect the main LLM output directly before, after, or alongside the main response. We include many ready-to-go templates to give you some ideas. For instance: you can proofread an output for slop *after* the main model has written it.
-- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration. We also provide an in-app detailed Help handbook that documents the program's features and layout.
+- **Ready to use** — SillyBunny comes with presets, extensions, themes and sample characters, so you can start with minimal configuration. We also provide a detailed in-app Help handbook that documents the program's features and layout.
 
 <table>
 <tr>
@@ -168,7 +168,7 @@ SillyBunny is intuitive by default and powerful when you need it. Your chat stay
 ### Compatibility
 
 - **Compatible with SillyTavern** — SillyBunny strives to be backwards compatible with SillyTavern where possible. You can import your SillyTavern data directly into SillyBunny with minimal hassle. Extensions, prompts, characters, and such remain largely compliant with upstream, outside of major UI work.
-- **Upstream commitment** — We keep in-sync with the latest upstream SillyTavern version for each new release. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
+- **Upstream commitment** — We keep in sync with the latest upstream SillyTavern version for each new release. We also like to experiment more and implement new features at a faster pace compared to SillyTavern, so you can expect more experimental or ambitious ideas here.
 
 ...and much more to come!
 
