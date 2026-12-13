@@ -566,7 +566,72 @@ describe('createBottomChatBarController', () => {
             expect(cancelSpy).toHaveBeenCalledWith(42);
             expect(queuedCallback).toBeInstanceOf(Function);
         } finally {
+            cancelSpy.mockRestore();
             window.requestAnimationFrame = originalRaf;
+        }
+    });
+
+    test('coalesced persona bubble rAF preserves refreshPersonaPicker across window resize and in-flight refreshSelect respects dispose', async () => {
+        const listeners = new Map();
+        const eventSource = {
+            on: jest.fn((event, fn) => {
+                const set = listeners.get(event) ?? new Set();
+                set.add(fn);
+                listeners.set(event, set);
+            }),
+            removeListener: jest.fn((event, fn) => {
+                listeners.get(event)?.delete(fn);
+            }),
+            emit(event) {
+                for (const fn of [...(listeners.get(event) ?? [])]) fn();
+            },
+        };
+        const refreshPersonaPicker = jest.fn();
+        const rafCallbacks = new Map();
+        let nextFrameId = 1;
+        window.requestAnimationFrame = cb => {
+            const id = nextFrameId++;
+            rafCallbacks.set(id, cb);
+            return id;
+        };
+        const cancelSpy = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
+            rafCallbacks.delete(id);
+        });
+        try {
+            let resolveLoad;
+            const loadChatFilesForContext = jest.fn(() => new Promise(resolve => { resolveLoad = resolve; }));
+            const controller = createController({
+                refreshPersonaPicker,
+                loadChatFilesForContext,
+                getSillyTavernContext: () => ({
+                    powerUserSettings: { personas: { 'hero.png': 'Hero' } },
+                    userAvatar: 'hero.png',
+                    name1: 'You',
+                    getThumbnailUrl: (type, file) => `/thumb/${type}/${file}`,
+                    eventSource,
+                    eventTypes: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', PERSONA_CHANGED: 'persona_changed' },
+                }),
+            });
+            controller.build();
+            rafCallbacks.clear();
+            refreshPersonaPicker.mockClear();
+
+            eventSource.emit('persona_changed');
+            window.dispatchEvent(new Event('resize'));
+            for (const cb of [...rafCallbacks.values()]) cb();
+            expect(refreshPersonaPicker).toHaveBeenCalledTimes(1);
+
+            const pendingRefresh = controller.refreshSelect();
+            const initialOptionValues = [...controller.getState().chatSelect.options].map(option => option.value);
+            controller.dispose();
+            resolveLoad({ ok: false, files: [] });
+            await pendingRefresh;
+
+            expect(controller.getState().refreshTimer).toBe(0);
+            expect(controller.getState().refreshAttempts).toBe(0);
+            expect([...controller.getState().chatSelect.options].map(option => option.value)).toEqual(initialOptionValues);
+        } finally {
+            cancelSpy.mockRestore();
         }
     });
 });

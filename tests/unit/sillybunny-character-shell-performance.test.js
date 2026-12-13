@@ -393,5 +393,37 @@ describe('Characters tab shell', () => {
         expect(editorErrorStub.openCharacterEditorTab).toHaveBeenCalledTimes(1);
         expect(loaded.toastr.error).not.toHaveBeenCalled();
         expect(consoleWarnSpy).toHaveBeenCalledWith('[SillyBunny] Could not open character editor.', editorRuntimeError);
+
+        consoleWarnSpy.mockClear();
+        editorBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await loaded.flush();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(editorErrorStub.openCharacterEditorTab).toHaveBeenCalledTimes(2);
+        expect(loaded.toastr.error).not.toHaveBeenCalled();
+        expect(consoleWarnSpy).toHaveBeenCalledWith('[SillyBunny] Could not open character editor.', editorRuntimeError);
+        loaded.cleanup();
+        loaded = null;
+
+        const switchGate = deferred();
+        const switchStub = {
+            syncForMenuType: jest.fn(),
+            openCharacterWorldInfoTab: jest.fn(() => Promise.resolve(true)),
+            openCharacterPersonaTab: jest.fn(() => Promise.resolve(true)),
+            hidePanelsOnClose: jest.fn(),
+            bumpListViewRevision: jest.fn(),
+            syncCharacterListControls: jest.fn(),
+        };
+        loaded = await runWithImporter(() => switchGate.promise.then(() => ({ createCharacterPanelController: () => switchStub })));
+
+        const pendingWorldInfoFirst = loaded.shell.openTab('characters', 'world-info');
+        document.getElementById('sb_character_tab_persona').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await loaded.flush();
+
+        switchGate.resolve();
+        expect(await pendingWorldInfoFirst).toBe(false);
+        await loaded.flush();
+        expect(switchStub.openCharacterWorldInfoTab).not.toHaveBeenCalled();
+        expect(switchStub.openCharacterPersonaTab).toHaveBeenCalledTimes(1);
+        expect(switchStub.syncForMenuType).not.toHaveBeenCalled();
     });
 });

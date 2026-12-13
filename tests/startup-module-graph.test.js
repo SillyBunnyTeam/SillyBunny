@@ -90,9 +90,12 @@ describe('startup module graph', () => {
         const lazy = [
             'scripts/sillybunny-data-security.js',
             'scripts/sillybunny-splash-setting.js',
+            'scripts/sillybunny-tabs/backend-panels.js',
             'scripts/sillybunny-tabs/character-panel.js',
+            'scripts/sillybunny-tabs/importer-ui.js',
             'scripts/sillybunny-tabs/interface-settings-ui.js',
             'scripts/sillybunny-tabs/persona-picker.js',
+            'scripts/sillybunny-tabs/universal-search-panel.js',
         ];
         for (const file of lazy) {
             expect(existsSync(path.join(publicRoot, file))).toBe(true);

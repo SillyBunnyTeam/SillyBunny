@@ -64,7 +64,6 @@ import {
     TOPBAR_EXTENSION_SLOT_ID,
 } from './topbar-extension-slot/index.js';
 
-import { escapeRegex } from './util/escape-regex.js';
 import { flashHighlight } from './utils.js';
 import { changePanelApiVisibility, characters, displayVersion, getCurrentChatId, getThumbnailUrl, parseAvatarSource, refreshCsrfToken, this_chid } from '../script.js';
 import { addLanguagesToDropdown, t, translate } from './i18n.js';
@@ -334,7 +333,6 @@ const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/un
         SB_UNIVERSAL_SEARCH_GROUP_LIMIT,
         SB_UNIVERSAL_ENTITY_SCAN_LIMIT,
         createElement,
-        escapeRegex,
         getShellConfig,
         getCharacterPanel,
         getUniversalSearchState,
@@ -4681,6 +4679,7 @@ function runCharacterPanelReveal(pendingTab, action) {
         characterPanelRevealPromise = action(characterPanelController);
         return characterPanelRevealPromise;
     }
+    setCharacterPanelMenuType(getCharacterPanel(), pendingTab);
     characterPanelPendingTab = pendingTab;
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
@@ -4704,7 +4703,9 @@ function showCharacterListView(view = 'characters') {
         characterListViewPromise = characterPanelController.showCharacterListView(view);
         return characterListViewPromise;
     }
-    characterPanelPendingTab = view === 'groups' ? 'groups' : 'characters';
+    const normalizedView = view === 'groups' ? 'groups' : 'characters';
+    setCharacterPanelMenuType(getCharacterPanel(), normalizedView);
+    characterPanelPendingTab = normalizedView;
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
         controllerLoaded = true;
@@ -4752,15 +4753,22 @@ function preserveCharacterImportTab() {
                 return;
             }
             controller.preserveCharacterImportTab();
-        });
+        })
+        .catch(error => console.warn('[SillyBunny] Could not preserve character import tab.', error));
 }
 
 function openCharacterEditorTab() {
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
         characterPanelPendingTab = null;
-        return characterPanelController.openCharacterEditorTab();
+        return Promise.resolve()
+            .then(() => characterPanelController.openCharacterEditorTab())
+            .catch(error => {
+                console.warn('[SillyBunny] Could not open character editor.', error);
+                return false;
+            });
     }
+    setCharacterPanelMenuType(getCharacterPanel(), 'character_edit');
     characterPanelPendingTab = 'editor';
     return loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
         .then(controller => {
@@ -4913,7 +4921,8 @@ function bindCreatorNotesFullscreen() {
     button.dataset.sbBound = 'true';
     button.addEventListener('click', () => {
         void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
-            .then(controller => controller?.openCreatorNotesFullscreen());
+            .then(controller => controller?.openCreatorNotesFullscreen())
+            .catch(error => console.warn('[SillyBunny] Could not open creator notes fullscreen.', error));
     });
 }
 
@@ -5143,7 +5152,8 @@ function bindCharacterDrawerStateObserver() {
                     characterPanelActionToken++;
                     characterPanelPendingTab = null;
                 }
-                if (isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                const ownedByPendingAction = characterPanelPendingTab !== null && targetTab === characterPanelPendingTab;
+                if (!ownedByPendingAction && isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
                     const token = characterPanelActionToken;
                     void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
                         .then(controller => {
@@ -5151,7 +5161,8 @@ function bindCharacterDrawerStateObserver() {
                                 return;
                             }
                             controller.syncForMenuType(panel.dataset.menuType);
-                        });
+                        })
+                        .catch(error => console.warn('[SillyBunny] Could not sync character panel.', error));
                 }
             }
             syncCharacterTitlebarVisibility();
@@ -6161,11 +6172,6 @@ function updateFormattingGroupVisibility(formatting) {
     void loadBackendPanelsController().then(panels => panels.updateFormattingGroupVisibility(formatting)).catch(error => logHeldPageFailure('Formatting panel', error));
 }
 
-async function injectSillyTavernImportCard(host, dataSecurityModule) {
-    const controller = await loadImporterUiController();
-    controller.injectSillyTavernImportCard(host, dataSecurityModule);
-}
-
 /** The user's pin of the Characters page lives in upstream's `NavLockOn`; the hidden pin checkbox applies it. */
 function isCharactersPinStored() {
     return accountStorage.getItem('NavLockOn') === 'true';
@@ -6869,7 +6875,10 @@ function buildShell(shellKey) {
                     window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })))
                     .catch(error => console.warn('Failed to load panel stylesheet:', error));
                 const loaded = await (await loadServerTools()).buildServerAdminPanel();
-                const dataSecurityModule = await loadDataSecurityModule();
+                const [dataSecurityModule, importerUi] = await Promise.all([
+                    loadDataSecurityModule(),
+                    loadImporterUiController(),
+                ]);
 
                 // The split lifts Import & Restore out of the settings block because it manages saved
                 // data rather than appearance. It leads the panel, ahead of the server cards, because
@@ -6901,12 +6910,12 @@ function buildShell(shellKey) {
                     dataSecurityModule.bindClearCookiesAndCacheButton(dataSecurityContent, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     // SillyBunny: the upstream rows move into boxed-list groups now that every fix-up has run on them.
                     dataSecurityModule.presentDataSecurity(dataSecurityContent);
-                    await injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
+                    importerUi.injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
                     // Without the split there is no Data & Security container to adopt, so the card
                     // leads the server groups rather than going missing. The clear-cookies button stays in the document.
                     dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
-                    await injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
+                    importerUi.injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
                 }
 
                 return loaded;

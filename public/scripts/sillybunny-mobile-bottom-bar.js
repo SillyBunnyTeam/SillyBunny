@@ -724,6 +724,10 @@ export function createBottomChatBarController(deps) {
         modeObserver: null,
         fitFrame: 0,
         personaBubbleFrame: 0,
+        personaPickerRefreshPending: false,
+        searchFocusFrame: 0,
+        disposed: false,
+        lifecycleGen: 0,
         widthCache: null,
         buttonObserver: null,
         scheduleFit: null,
@@ -835,13 +839,20 @@ export function createBottomChatBarController(deps) {
             setButtonPressed(button, isOpen);
         }
 
+        if (barState.searchFocusFrame && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(barState.searchFocusFrame);
+            barState.searchFocusFrame = 0;
+        }
+
         if (focusInput && isOpen && barState.searchInput instanceof HTMLInputElement) {
             const chatSearchInput = barState.searchInput;
             if (avoidsAutoTextFocus()) {
                 // iOS opens the keyboard only for a focus inside the tap handler.
                 if (focusForTyping(chatSearchInput)) chatSearchInput.select();
             } else {
-                window.requestAnimationFrame(() => {
+                barState.searchFocusFrame = window.requestAnimationFrame(() => {
+                    barState.searchFocusFrame = 0;
+                    if (barState.disposed || !barState.searchOpen) return;
                     chatSearchInput.focus({ preventScroll: true });
                     chatSearchInput.select();
                 });
@@ -1082,10 +1093,14 @@ export function createBottomChatBarController(deps) {
     }
 
     function scheduleRefresh(delay = 0, { refreshStale = false } = {}) {
+        if (barState.disposed) {
+            return;
+        }
         barState.refreshStale = Boolean(barState.refreshStale || refreshStale);
         window.clearTimeout(barState.refreshTimer || 0);
         barState.refreshTimer = window.setTimeout(() => {
             barState.refreshTimer = 0;
+            if (barState.disposed) return;
             const shouldRefreshStale = Boolean(barState.refreshStale);
             barState.refreshStale = false;
             void refreshSelect({ refreshStale: shouldRefreshStale });
@@ -1093,6 +1108,9 @@ export function createBottomChatBarController(deps) {
     }
 
     async function refreshSelect({ refreshStale = false } = {}) {
+        if (barState.disposed) {
+            return;
+        }
         const chatSelect = barState.chatSelect;
         if (!(chatSelect instanceof HTMLSelectElement)) {
             return;
@@ -1131,8 +1149,12 @@ export function createBottomChatBarController(deps) {
             return;
         }
 
+        const lifecycleGen = barState.lifecycleGen;
         try {
             const result = await loadChatFilesForContext(chatContext, { refreshStale });
+            if (barState.disposed || lifecycleGen !== barState.lifecycleGen) {
+                return;
+            }
             if (!result.ok) {
                 const attempts = Number(barState.refreshAttempts ?? 0);
                 if (attempts < 30) {
@@ -1156,6 +1178,9 @@ export function createBottomChatBarController(deps) {
             writeBottomChatOptions(chatSelect, entries);
             barState.refreshAttempts = 0;
         } catch {
+            if (barState.disposed || lifecycleGen !== barState.lifecycleGen) {
+                return;
+            }
             const attempts = Number(barState.refreshAttempts ?? 0);
             if (attempts < 30) {
                 barState.refreshAttempts = attempts + 1;
@@ -1247,10 +1272,27 @@ export function createBottomChatBarController(deps) {
     }
 
     function scheduleBindingRetry(delay = 240) {
+        if (barState.disposed) {
+            return;
+        }
         window.clearTimeout(barState.bindingRetryTimer);
         barState.bindingRetryTimer = window.setTimeout(() => {
+            barState.bindingRetryTimer = 0;
+            if (barState.disposed) return;
             bindEvents();
         }, delay);
+    }
+
+    function unbindEventSource() {
+        for (const [eventName, handler] of barState.eventSourceSubscriptions) {
+            if (typeof barState.boundEventSource?.removeListener === 'function') {
+                barState.boundEventSource.removeListener(eventName, handler);
+            } else if (typeof barState.boundEventSource?.off === 'function') {
+                barState.boundEventSource.off(eventName, handler);
+            }
+        }
+        barState.eventSourceSubscriptions = [];
+        barState.boundEventSource = null;
     }
 
     function getListenerSignal() {
@@ -1260,14 +1302,25 @@ export function createBottomChatBarController(deps) {
         return barState.listenerAbort.signal;
     }
 
-    function schedulePersonaBubbleUpdate(bubble = barState.personaBubble, onUpdated = null) {
+    function schedulePersonaBubbleUpdate(bubble = barState.personaBubble, { refreshPicker = false } = {}) {
+        if (barState.disposed) {
+            return;
+        }
+        if (refreshPicker) {
+            barState.personaPickerRefreshPending = true;
+        }
         if (barState.personaBubbleFrame && typeof window.cancelAnimationFrame === 'function') {
             window.cancelAnimationFrame(barState.personaBubbleFrame);
         }
         barState.personaBubbleFrame = window.requestAnimationFrame(() => {
             barState.personaBubbleFrame = 0;
-            updatePersonaBubble(bubble);
-            onUpdated?.();
+            if (barState.disposed) return;
+            const shouldRefreshPicker = barState.personaPickerRefreshPending;
+            barState.personaPickerRefreshPending = false;
+            updatePersonaBubble(barState.personaBubble ?? bubble);
+            if (shouldRefreshPicker) {
+                refreshPersonaPicker();
+            }
         });
     }
 
@@ -1342,11 +1395,15 @@ export function createBottomChatBarController(deps) {
             return;
         }
 
+        if (barState.boundEventSource) {
+            unbindEventSource();
+        }
+
         bindChatFilesCacheInvalidation(eventSource, eventTypes);
 
         const refresh = () => scheduleRefresh(0);
         const refreshPersona = () => {
-            schedulePersonaBubbleUpdate(barState.personaBubble, refreshPersonaPicker);
+            schedulePersonaBubbleUpdate(barState.personaBubble, { refreshPicker: true });
         };
         const events = [
             eventTypes.APP_READY,
@@ -1388,6 +1445,8 @@ export function createBottomChatBarController(deps) {
             return;
         }
 
+        barState.disposed = false;
+        barState.lifecycleGen += 1;
         container.replaceChildren();
 
         const personaBubble = createElement('button', {
@@ -1514,6 +1573,8 @@ export function createBottomChatBarController(deps) {
     }
 
     function dispose() {
+        barState.disposed = true;
+        barState.lifecycleGen += 1;
         window.clearTimeout(barState.refreshTimer);
         window.clearTimeout(barState.bindingRetryTimer);
         window.clearTimeout(barState.initialPersonaBubbleTimer);
@@ -1523,15 +1584,10 @@ export function createBottomChatBarController(deps) {
         if (barState.personaBubbleFrame && typeof window.cancelAnimationFrame === 'function') {
             window.cancelAnimationFrame(barState.personaBubbleFrame);
         }
-        for (const [eventName, handler] of barState.eventSourceSubscriptions) {
-            if (typeof barState.boundEventSource?.removeListener === 'function') {
-                barState.boundEventSource.removeListener(eventName, handler);
-            } else if (typeof barState.boundEventSource?.off === 'function') {
-                barState.boundEventSource.off(eventName, handler);
-            }
+        if (barState.searchFocusFrame && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(barState.searchFocusFrame);
         }
-        barState.eventSourceSubscriptions = [];
-        barState.boundEventSource = null;
+        unbindEventSource();
         if (barState.boundToggleOption instanceof HTMLElement) {
             delete barState.boundToggleOption.dataset.sbBound;
         }
@@ -1550,7 +1606,11 @@ export function createBottomChatBarController(deps) {
         barState.buttonObserver = null;
         barState.fitFrame = 0;
         barState.personaBubbleFrame = 0;
+        barState.personaPickerRefreshPending = false;
+        barState.searchFocusFrame = 0;
         barState.refreshTimer = 0;
+        barState.refreshStale = false;
+        barState.refreshAttempts = 0;
         barState.bindingRetryTimer = 0;
         barState.initialPersonaBubbleTimer = 0;
     }
