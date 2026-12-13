@@ -631,5 +631,12 @@ describe('message avatar sync: the observer', () => {
         sync.dispose();
         expect(clearTimeoutRef).toHaveBeenCalledTimes(1);
         expect(clearTimeoutRef).toHaveBeenCalledWith(0);
+
+        clearTimeoutRef.mockClear();
+        sync.dispose();
+        expect(clearTimeoutRef).not.toHaveBeenCalled();
+
+        sync.start();
+        expect(clearTimeoutRef).not.toHaveBeenCalled();
     });
 });
