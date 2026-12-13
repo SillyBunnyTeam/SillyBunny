@@ -571,6 +571,9 @@ inEngines(() => {
 
                 const ring = () => open.evaluate(node => getComputedStyle(node, '::after').boxShadow);
                 const hairline = await ring();
+                // The app focuses the composer a debounce after each load of the chat. A step that comes between the focus and the Tab
+                // would send the Tab on from the composer, and not from the control before the picture.
+                await waitForComposerFocusStep(page);
                 await open.evaluate((node) => {
                     const tabbable = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
                         .filter(element => element.tabIndex >= 0 && !element.disabled && element.checkVisibility());
@@ -1019,6 +1022,9 @@ inEngines(() => {
                 });
                 const resting = await edgeOf();
 
+                // The app focuses the composer a debounce after each load of the chat. A step that comes between the focus and the Tab
+                // would send the Tab on from the composer, and not from the control before the picture.
+                await waitForComposerFocusStep(page);
                 await open.evaluate((node) => {
                     const tabbable = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
                         .filter(element => element.tabIndex >= 0 && !element.disabled && element.checkVisibility());
