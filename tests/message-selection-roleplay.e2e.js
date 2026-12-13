@@ -78,8 +78,11 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
         context.eventSource.on(context.eventTypes.MESSAGE_DELETED, id => window.__deleted.push(id));
     }, messages);
     await expect(page.locator(MES)).toHaveCount(messages.length);
-    // A chat load focuses the composer after a short wait; leaving that to the end keeps it from taking focus from a step.
-    await expect(page.locator('#send_textarea')).toBeFocused();
+    // A chat load focuses the composer after a short wait on a fine pointer; leaving that to the end keeps it from taking focus from a step.
+    // A touch screen never gets that focus, because it would open the soft keyboard, so there is nothing to wait for.
+    if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+        await expect(page.locator('#send_textarea')).toBeFocused();
+    }
     return { saves };
 }
 

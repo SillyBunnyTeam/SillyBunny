@@ -111,13 +111,10 @@ for (const { label, width } of [{ label: 'desktop', width: 1440 }, { label: 'mob
                     await addFolder.click();
                 }
                 const input = page.locator(`.sb-custom-popover:visible, ${OPEN_ACTION_SHEET}`).getByRole('textbox', { name: 'New Folder', exact: true });
-                if (page.viewportSize().width > 450) {
-                    // The popover moves focus to its entry on a later frame. Typing and Tab before that frame run would
-                    // have focus pulled back to the entry afterwards, which a user cannot outpace.
-                    await expect(input).toBeFocused();
-                } else {
-                    await expect(input).not.toBeFocused();
-                }
+                // The popover moves focus to its entry on a later frame. Typing and Tab before that frame run would
+                // have focus pulled back to the entry afterwards, which a user cannot outpace. On a phone the tap that
+                // opened the prompt focuses its only field at once, so the keyboard opens.
+                await expect(input).toBeFocused();
                 await input.fill(name);
                 if (page.viewportSize().width > 450) {
                     const create = page.locator('.sb-custom-popover:visible').getByRole('button', { name: 'Create', exact: true });
