@@ -1554,14 +1554,6 @@ export function getAgents() {
 }
 
 /**
- * Always true: no runtime filter exists. The runner and companion stages still ask at each await point.
- * @returns {boolean}
- */
-export function isAgentRuntimeAllowed() {
-    return true;
-}
-
-/**
  * Returns enabled agents, sorted by injection order.
  * @returns {InChatAgent[]}
  */

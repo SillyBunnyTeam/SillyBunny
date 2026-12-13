@@ -21,7 +21,6 @@ import {
     getGlobalSettings,
     MAX_AGENT_MAX_TOKENS,
     isAgentHidden,
-    isAgentRuntimeAllowed,
     isCompanionAgent,
     describeCompanionConnectionProfile,
     isTrackerFixAgent,
@@ -1315,7 +1314,7 @@ function getCompanionResultContent(message, agentId) {
  * is never lost to a post-pass problem.
  */
 async function applyCompanionOutputPostPassesToContent(agent, content, messageIndex, cancelRevision) {
-    if (!isAgentRuntimeAllowed(agent) || !normalizeText(content)) {
+    if (!normalizeText(content)) {
         return content;
     }
 
@@ -1344,28 +1343,28 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
     const isTargetCurrent = () => getCurrentChatId() === targetChatId && chat[messageIndex] === message;
 
     try {
-        if (getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
 
         const promptMessages = await buildCompanionPromptMessages(agent, messageIndex, generationType, { repair, extraContextSections });
-        if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent()) {
             throw new DOMException('Companion target changed.', 'AbortError');
         }
         const response = await requestPromptTransform(agent, promptMessages, companion.maxTokens);
 
-        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
 
         const rawContent = capResultContent(response.output);
         // Token usage reflects the companion's own generation; post passes run after counting.
         const tokenUsage = await buildCompanionTokenUsage(promptMessages, rawContent);
-        if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent()) {
             throw new DOMException('Companion target changed.', 'AbortError');
         }
         let content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
-        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision || !isAgentRuntimeAllowed(agent)) {
+        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
         // An empty-output sentinel yields no payload here, which is deliberate: repair is the manual
@@ -1388,9 +1387,6 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
             modelLabel: getModelLabel(agent),
         });
     } catch (error) {
-        if (!isAgentRuntimeAllowed(agent)) {
-            return { agentId: agent.id, changed: false, result: null };
-        }
         const targetChanged = !isTargetCurrent();
         const cancelled = targetChanged || getAgentGenerationCancelRevision() !== cancelRevision || error?.name === 'AbortError';
         if (repair) {
@@ -1473,7 +1469,6 @@ async function buildBatchPromptPayload(agents, messageIndex, generationType, { e
 
 async function cancelCompanionAgentResults(message, agents, messageIndex, profileId) {
     for (const agent of agents) {
-        if (!isAgentRuntimeAllowed(agent)) continue;
         setCompanionResult(message, agent, {
             status: 'cancelled',
             content: '',
@@ -1488,7 +1483,6 @@ async function cancelCompanionAgentResults(message, agents, messageIndex, profil
 }
 
 async function runBatchCompanionAgents(agents, messageIndex, generationType, cancelRevision, { allowUserMessage = false, previousContents = null, extraContextSectionsByAgentId = null } = {}) {
-    agents = agents.filter(isAgentRuntimeAllowed);
     if (!agents.length) return [];
     const message = chat[messageIndex];
     if (!isValidCompanionTargetMessage(message, { allowUserMessage })) {
@@ -1511,7 +1505,7 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
         const extraContextSections = getUnitExtraContextSections(agents, extraContextSectionsByAgentId);
         const { promptMessages, taskPayloads } = await buildBatchPromptPayload(agents, messageIndex, generationType, { extraContextSections });
         const maxTokens = Math.min(MAX_AGENT_MAX_TOKENS, agents.reduce((sum, agent) => sum + getCompanionConfig(agent).maxTokens, 0));
-        const response = await requestPromptTransform(agents[0], promptMessages, maxTokens, { runtimeAgents: agents });
+        const response = await requestPromptTransform(agents[0], promptMessages, maxTokens);
 
         if (getAgentGenerationCancelRevision() !== cancelRevision) {
             await cancelCompanionAgentResults(message, agents, messageIndex, response.profileId);
@@ -1522,7 +1516,6 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
         const parsed = parseBatchResponse(response.output);
         const missingAgents = [];
         for (const agent of agents) {
-            if (!isAgentRuntimeAllowed(agent)) continue;
             if (!parsed.has(agent.id)) {
                 missingAgents.push(agent);
                 continue;
@@ -1530,13 +1523,11 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
 
             const rawContent = capResultContent(parsed.get(agent.id));
             const outputTokens = await countCompanionTokens({ role: 'assistant', content: rawContent });
-            if (!isAgentRuntimeAllowed(agent)) continue;
             const content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
             if (getAgentGenerationCancelRevision() !== cancelRevision) {
                 await cancelCompanionAgentResults(message, agents, messageIndex, response.profileId);
                 return getResults();
             }
-            if (!isAgentRuntimeAllowed(agent)) continue;
             setCompanionResult(message, agent, {
                 status: 'done',
                 content,
@@ -1632,7 +1623,6 @@ export function meetsCompanionContextThreshold(agent, messageIndex = chat.length
 
 function getRunnableCompanionAgents(activeAgents = [], { manual = false, messageIndex = chat.length - 1, includeHidden = manual } = {}) {
     return activeAgents.filter(agent => {
-        if (!isAgentRuntimeAllowed(agent)) return false;
         const companion = getCompanionConfig(agent);
         if (!isCompanionAgent(agent) || !String(agent.prompt ?? '').trim()) {
             return false;
@@ -1663,7 +1653,6 @@ async function runCompanionUnits(units, messageIndex, generationType, cancelRevi
 }
 
 async function runCompanionAgentSet(agents, messageIndex, generationType, cancelRevision, { allowUserMessage = false, contextSourceAgents = agents } = {}) {
-    agents = agents.filter(isAgentRuntimeAllowed);
     if (!agents.length) {
         return [];
     }
@@ -1676,10 +1665,9 @@ async function runCompanionAgentSet(agents, messageIndex, generationType, cancel
     const previousContents = new Map(agents.map(agent => [agent.id, getCompanionResultContent(message, agent.id)]));
     const previousResults = new Map(agents.map(agent => [agent.id, getCompanionResults(message)[agent.id]]));
     const pendingAgentIds = new Set();
-    const extraContextSectionsByAgentId = buildCompanionExtraContextSectionsByAgentId(agents, messageIndex, contextSourceAgents.filter(isAgentRuntimeAllowed));
+    const extraContextSectionsByAgentId = buildCompanionExtraContextSectionsByAgentId(agents, messageIndex, contextSourceAgents);
     try {
         for (const agent of agents) {
-            if (!isAgentRuntimeAllowed(agent)) continue;
             setCompanionResult(message, agent, {
                 status: 'pending',
                 content: '',
@@ -1737,14 +1725,13 @@ async function runCompanionDependencyCascade(messageIndex, changedAgentIds, gene
 
     const allEnabled = getEnabledAgents();
     const runnable = Array.isArray(contextSourceAgents)
-        ? contextSourceAgents.filter(isAgentRuntimeAllowed)
+        ? contextSourceAgents
         : getRunnableCompanionAgents(allEnabled, { manual: true, messageIndex });
     const agentByReferenceId = buildCompanionReferenceMap(runnable);
     const dependents = [];
 
     for (const changedId of changedAgentIds) {
         const changedAgent = agentByReferenceId.get(changedId) ?? { id: changedId };
-        if (!isAgentRuntimeAllowed(changedAgent)) continue;
         for (const dependent of findCompanionDependents(changedAgent, runnable)) {
             if (!visited.has(dependent.id) && !isAgentHidden(dependent.id)) {
                 dependents.push(dependent);
@@ -1786,7 +1773,6 @@ export async function runCompanionStage({ messageIndex, message, generationType 
 }
 
 export function injectCompanionFeedbackPrompts(activeAgents = [], { excludeMessage = null } = {}) {
-    activeAgents = activeAgents.filter(isAgentRuntimeAllowed);
     const excludedIndex = excludeMessage ? chat.indexOf(excludeMessage) : -1;
     const beforeMessageIndex = excludedIndex >= 0 ? excludedIndex : chat.length;
     const inlineTrackerTags = getActiveInlineTrackerTags(activeAgents);
@@ -1882,7 +1868,7 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
     const message = chat[messageIndex];
     const targetChatId = getCurrentChatId();
     const isTargetCurrent = () => getCurrentChatId() === targetChatId && chat[messageIndex] === message;
-    if (!agent || !isAgentRuntimeAllowed(agent) || !isCompanionAgent(agent) || !isValidCompanionTargetMessage(message, { allowUserMessage })) {
+    if (!agent || !isCompanionAgent(agent) || !isValidCompanionTargetMessage(message, { allowUserMessage })) {
         return null;
     }
 
@@ -1895,11 +1881,6 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
             if (existingPayload !== previousContent || storedResult?.status !== 'done') {
                 updateCompanionResult(message, agent.id, { status: 'done', content: existingPayload, error: '' });
                 await emitCompanionResultsUpdated(messageIndex, agent.id);
-                if (!isAgentRuntimeAllowed(agent)) {
-                    restoreCompanionResult(message, agent.id, previousResult);
-                    if (isTargetCurrent()) await emitCompanionResultsUpdated(messageIndex, agent.id);
-                    return previousResult;
-                }
                 if (!isTargetCurrent()) return getCompanionResults(message)[agent.id];
                 saveChatDebounced({ deferBackup: false });
             }
@@ -1916,7 +1897,7 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
         tokenUsage: null,
     });
     await emitCompanionResultsUpdated(messageIndex, agent.id);
-    if (!isTargetCurrent() || !isAgentRuntimeAllowed(agent)) {
+    if (!isTargetCurrent()) {
         restoreCompanionResult(message, agent.id, previousResult);
         if (isTargetCurrent()) await emitCompanionResultsUpdated(messageIndex, agent.id);
         return previousResult;
@@ -1989,8 +1970,6 @@ export async function applyAgentPostPassesToCompanionResult(transformerAgentId, 
         toastr.warning('This agent cannot be applied to that companion note');
         return null;
     }
-    const isRuntimeAllowed = () => isAgentRuntimeAllowed(transformer) && isAgentRuntimeAllowed(getAgentById(companionAgentId));
-    if (!isRuntimeAllowed()) return null;
 
     const result = getCompanionResults(message)[companionAgentId];
     if (result?.status !== 'done' || !normalizeText(result?.content)) {
@@ -2002,10 +1981,9 @@ export async function applyAgentPostPassesToCompanionResult(transformerAgentId, 
     const passResult = await runSingleAgentPostPassesOnText(transformer, result.content, COMPANION_OUTPUT_GENERATION_TYPE, {
         characterOverride: characterName,
         messageContext: characterName ? { name: characterName } : {},
-        runtimeAgents: [getAgentById(companionAgentId)],
     });
 
-    if (getAgentGenerationCancelRevision() !== cancelRevision || !isRuntimeAllowed()) {
+    if (getAgentGenerationCancelRevision() !== cancelRevision) {
         return null;
     }
 
