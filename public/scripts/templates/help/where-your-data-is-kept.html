@@ -1,0 +1,22 @@
+<p>SillyBunny keeps all of your data in one folder, on the computer that runs the server. Apart from a few per-device display settings, your browser stores nothing: SillyBunny keeps your data on the server. To explain what this means for you: you can open SillyBunny from any device and find the same characters and chats. It also means that a copy of this one folder is a complete backup!</p>
+<h4>How It Works</h4>
+<p>The <em>data folder</em> is <code>data</code>, inside the SillyBunny folder. Each user has a folder inside it. If you don't use accounts, your folder is <code>default-user</code>.</p>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>In your folder</th><th>Contents</th></tr></thead>
+<tbody>
+<tr><td><code>characters</code></td><td>Character cards</td></tr>
+<tr><td><code>chats</code>, <code>group chats</code></td><td>Roleplay chats</td></tr>
+<tr><td><code>conversations</code></td><td>Conversations</td></tr>
+<tr><td><code>worlds</code></td><td>Lorebooks</td></tr>
+<tr><td><code>backgrounds</code>, <code>themes</code></td><td>Backgrounds and themes</td></tr>
+<tr><td><code>extensions</code></td><td>The extensions that you installed</td></tr>
+<tr><td><code>backups</code></td><td>Automatic backups</td></tr>
+<tr><td><code>settings.json</code></td><td>Your settings</td></tr>
+<tr><td><code>secrets.json</code></td><td>Your API keys</td></tr>
+</tbody>
+</table></div>
+<p><code>config.yaml</code>, in the SillyBunny folder, holds the server's settings. If you'd like to keep your data somewhere else, change the value <code>dataRoot</code> in it.</p>
+<p>With Docker, the data folder is <code>docker/data</code>, and <code>config.yaml</code> sits in <code>docker/config</code>.</p>
+<p>The Android app keeps its data in its own private storage on your device.</p>
+<h4>Where to Find It</h4>
+<p>If you'd like to edit <code>config.yaml</code> inside the program, open <strong>Customize ▸ Data &amp; Security</strong>, then select <strong>config.yaml Editor</strong>. Please note that only an admin account can see it, and that most changes apply after a restart.</p>

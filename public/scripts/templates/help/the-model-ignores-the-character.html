@@ -1,0 +1,18 @@
+<p>If you notice that replies don't match your character, your model most likely never received the card, other instructions spoke louder than the card, or your card or preset is poorly written. Before you rewrite the character, we suggest looking at what SillyBunny actually sends to the backend. The prompt should show you the cause.</p>
+<h4>Possible Causes</h4>
+<ul>
+<li>Your preset has the prompts for the character card turned off.</li>
+<li>You set a small context size, and a long chat pushes the card out.</li>
+<li>Your agents add instructions that contradict the card.</li>
+<li>You're in Conversation, which uses its own prompt instead of your Roleplay preset.</li>
+<li>The character card and/or preset is poorly written, with conflicting or vague instructions. Card and preset quality matter a lot - garbage in, garbage out.</li>
+</ul>
+<h4>Troubleshooting Steps</h4>
+<ol>
+<li>Check what SillyBunny sends. Open the message box's <strong>Extensions</strong> menu, select <strong>Inspect Prompts</strong>, then send a message. SillyBunny shows you the full prompt before it goes out.</li>
+<li>Open <strong>Backend ▸ Editor</strong>. Make sure that the prompts for the character, such as <strong>Char Description</strong>, are on.</li>
+<li>Open <strong>Backend ▸ Presets</strong> and raise <strong>Context Size (tokens)</strong>, or start a new chat.</li>
+<li>Open <strong>Backend ▸ Agents</strong> and turn off your agents, then try again.</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> <strong>Prefer Char. Prompt</strong> and <strong>Prefer Char. Instructions</strong> let a card's prompts replace your preset's prompts. You can find them in <strong>Customize ▸ Messages ▸ Character Handling</strong>.</p></div>
+<p>Keep in mind that a model tends to follow examples more closely than descriptions. If your character sounds wrong, try editing its first message and its examples of dialogue to show the voice that you want. These typically have the greatest impact.</p>

@@ -1,14 +1,15 @@
 import { createArtPanel } from './art-layout.js';
-import { markCopyPlaceholder } from './copy.js';
 
-/** A written line is a plain paragraph; a line that is not written yet is the placeholder of its slot. */
-function createLine({ slot, text }) {
-    const line = document.createElement('p');
-    if (text === undefined) {
-        markCopyPlaceholder(line, slot);
-    } else {
-        line.textContent = text;
+/** A caller that forgets the text fails at its own call, and not with an empty line on the screen. */
+function requireText(text) {
+    if (typeof text !== 'string' || text === '') {
+        throw new Error('An art intro needs the text that the character says.');
     }
+}
+
+function createLine({ text }) {
+    const line = document.createElement('p');
+    line.textContent = text;
     line.className = 'sbArtLine';
     return line;
 }
@@ -22,26 +23,28 @@ function createLine({ slot, text }) {
  * beside the whole body of the window and not beside the line. The window's own rules for its children keep working.
  *
  * `show` swaps the art and the line for another pair, for a window that follows a state. A swap that names the
- * art, and the text or the slot, that it already has leaves that element alone.
+ * art and the text that it already has leaves that element alone.
  *
- * The line is either written (`text`, already translated) or a placeholder for a copy `slot`; `text` wins.
- * @typedef {{ art: string, slot?: string, text?: string }} ArtIntroPose
+ * The line is the `text`, already translated.
+ * @typedef {{ art: string, text: string }} ArtIntroPose
  * @param {ArtIntroPose} options
  * @returns {{ intro: DocumentFragment, panel: HTMLElement, show: (next: ArtIntroPose) => void }}
  */
-export function createArtIntro({ art, slot, text }) {
+export function createArtIntro({ art, text }) {
+    requireText(text);
     const { panel, setArts } = createArtPanel([art]);
-    let shown = { slot, text };
+    let shown = { text };
     let lineNode = createLine(shown);
     const intro = document.createDocumentFragment();
     intro.append(panel, lineNode);
 
     function show(next) {
+        requireText(next.text);
         setArts([next.art]);
-        if (shown.slot === next.slot && shown.text === next.text) {
+        if (shown.text === next.text) {
             return;
         }
-        shown = { slot: next.slot, text: next.text };
+        shown = { text: next.text };
         const replacement = createLine(shown);
         lineNode.replaceWith(replacement);
         lineNode = replacement;

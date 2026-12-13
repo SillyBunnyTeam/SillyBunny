@@ -734,7 +734,7 @@ test.describe('World Info selection mode', () => {
         });
         await editor.locator('[data-action-id="delete"]').click();
         const popup = page.locator('dialog.popup[open]');
-        await expect(popup).toContainText('(2)');
+        await expect(popup).toContainText('Delete 2 Entries?');
         await expect(popup.locator('.popup-button-ok')).toHaveClass(/is-destructive/);
         await expect(popup.locator('.popup-button-cancel')).toBeFocused();
         await acceptPopup(popup);

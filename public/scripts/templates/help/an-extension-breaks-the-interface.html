@@ -1,0 +1,16 @@
+<p>A third-party extension can sometimes break a part of the interface. To explain: extensions change SillyBunny from the inside, and an extension that someone wrote for SillyTavern may not expect SillyBunny's layout. If you notice that something broke right after you installed or updated an extension, that extension should be your first suspect.</p>
+<h4>Possible Causes</h4>
+<ul>
+<li>An extension didn't load, or it requires a different extension that you turned off.</li>
+<li>An extension doesn't support this version of SillyBunny.</li>
+<li>Two extensions add the same feature, so you see controls twice.</li>
+</ul>
+<h4>Troubleshooting Steps</h4>
+<ol>
+<li>Open <strong>Customize ▸ Extensions</strong>, then select <strong>Manage extensions</strong>. Any errors show at the top of the list.</li>
+<li>Turn off the extension that you installed or updated last. SillyBunny reloads the page.</li>
+<li>If the problem stays, turn off your other third-party extensions one at a time, until the problem goes away.</li>
+<li>Once you find the extension, update it with <strong>Menu ▸ Update all</strong>, or delete it.</li>
+</ol>
+<p>If you'd like to read your browser's and the server's errors, open <strong>Customize ▸ Logs</strong>.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Please keep in mind that we don't write or maintain third-party extensions. If an extension is exclusively broken on SillyBunny, please report it to us on our GitHub issues page, and we will look into fixing compatibility, or porting it over to SillyBunny, if it's popular enough.</p></div>

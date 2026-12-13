@@ -61,3 +61,15 @@
 - **Rule:** Name the start response of an explicit-action Dialog or Window after the outcome, such as "Discard Changes", only where closing goes ahead with the unedited input, as in the prompt inspector. Everywhere else it is Cancel.
 - **Why:** "Discard" on a response that abandons the operation tells the user that closing does something it does not.
 - **Guard:** partial: `tests/unit/sillybunny-dialog-responses.test.js` and `tests/unit/sillybunny-destructive-confirm.test.js` test verbs and Cancel focus on confirms; no test reads the name of a Dialog's start response.
+
+## Scrollable boxes inside a flex-column dialog page
+
+- **Rule:** Give a horizontally scrolling box inside a flex-column page `flex: none`, set `overflow-wrap: normal` and `word-break: normal` on table cells, and add `tabindex="0"` with a region label so keyboard users can scroll it.
+- **Why:** Without `flex: none` the box collapses to 1px when the page scrolls, inherited `overflow-wrap: anywhere` crushes columns, and Safari cannot focus it without `tabindex="0"`.
+- **Guard:** partial: `tests/help-layout.e2e.js`, `tests/unit/help-sync.test.js` (Chromium only; Safari keyboard Tab behaviour is untested)
+
+## Keycaps inside tinted boxes and inline text
+
+- **Rule:** Inside a tinted note or table, drop a keycap's translucent fill and draw a 1px `--sb-shell-border` ring beside its lower edge. Give inline topic keycaps `line-height: 1.2` and `0.08em` block padding to fit inside `--sb-line-body`.
+- **Why:** A 10% body-ink fill over a tint drops contrast under 4.5:1 on bundled themes, and a taller inline keycap inflates paragraph line spacing.
+- **Guard:** `tests/help-topic-theme-contrast.test.js`, `tests/help-layout.e2e.js`

@@ -78,9 +78,10 @@ describe('the Use Device Emoji preference', () => {
         expect(applyEmojiFont).toHaveBeenLastCalledWith({ useDeviceEmoji: false });
     });
 
-    test('leaves what the switch does to the maintainer, as a marked placeholder', () => {
+    test('says what the switch does under its title, and marks no placeholder', () => {
         const content = render();
-        const note = content.querySelector('[data-sb-editor-field="prefs-emoji"] [data-sb-copy-placeholder="true"]');
-        expect(note?.textContent).toBe('TODO(copy)');
+        const note = content.querySelector('[data-sb-editor-field="prefs-emoji"] .ds-row-subtitle');
+        expect(note?.textContent).toBe('Show emoji in the device’s own font, not the bundled one');
+        expect(content.querySelector('[data-sb-copy-placeholder]')).toBeNull();
     });
 });

@@ -320,6 +320,8 @@ describe('the SillyBunny Lexicon under the shipped World Info settings', () => {
         ['How can I see who reacted to my message?', 'A91'],
         ['Can I stop characters reacting to my messages?', 'A91'],
         ['Can I use my phone\'s own emoji instead of the ones Conversation draws?', 'A89'],
+        ['How do I use SillyBunny on my phone?', 'A97'],
+        ['What slash commands can I use, and what is STscript?', 'A98'],
     ];
 
     /** Roleplay scans the greeting that the card opens the chat with, so a scan of a new chat includes it. */

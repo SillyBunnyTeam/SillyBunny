@@ -34,7 +34,7 @@ const TOOL_CHAT = [
     { who: 'user', mes: 'U10' },
 ];
 
-async function openRoleplay(page, baseURL, messages = PLAIN_CHAT, { expectComposerFocus = true } = {}) {
+async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
     const origin = new URL(baseURL).origin;
     const saves = [];
     const settingsSaves = [];
@@ -81,8 +81,9 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT, { expectCompos
         context.eventSource.on(context.eventTypes.MESSAGE_DELETED, id => window.__deleted.push(id));
     }, messages);
     await expect(page.locator(MES)).toHaveCount(messages.length);
-    // A chat load focuses the composer on desktop after a short wait; waiting keeps it from taking focus from a later step, while coarse touch skips auto-focus.
-    if (expectComposerFocus) {
+    // A chat load focuses the composer after a short wait on a fine pointer; leaving that to the end keeps it from taking focus from a step.
+    // A touch screen never gets that focus, because it would open the soft keyboard, so there is nothing to wait for.
+    if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
         await expect(page.locator('#send_textarea')).toBeFocused();
     }
     return { saves, settingsSaves };
@@ -423,7 +424,7 @@ test.describe('roleplay Delete messages on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
     test('by default, tapping a message selects through the end and hides Select to End', async ({ page, baseURL }) => {
-        await openRoleplay(page, baseURL, PLAIN_CHAT, { expectComposerFocus: false });
+        await openRoleplay(page, baseURL);
         await mes(page, 2).locator('.mes_text').dispatchEvent('contextmenu');
         await expect(page.locator('#sheld')).not.toHaveAttribute('data-selection-mode', 'true');
 
@@ -440,7 +441,7 @@ test.describe('roleplay Delete messages on a touch screen', () => {
     });
 
     test('with Select Following Messages on Delete off, taps toggle and Select to End takes the rest of the chat', async ({ page, baseURL }) => {
-        await openRoleplay(page, baseURL, PLAIN_CHAT, { expectComposerFocus: false });
+        await openRoleplay(page, baseURL);
         await setSelectToEnd(page, false);
         await openDeleteMessages(page);
         await mes(page, 4).locator('.mes_text').tap();

@@ -496,7 +496,7 @@ describe('explicit save and drafts', () => {
         edit(host, 'content', 'Unsaved');
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
-        expect(global.toastr.error).toHaveBeenCalledWith('lorum ipsum');
+        expect(global.toastr.error).toHaveBeenCalledWith('The entry could not be saved.');
         expect(onSaved).not.toHaveBeenCalled();
     });
 
@@ -697,6 +697,8 @@ describe('external changes and character filters', () => {
         controller.sync({ name: 'My book', data });
         expect(control(host, 'content').value).toBe('Mine');
         expect(host.querySelector('.sb-wi-entry-banner[role="status"]').hidden).toBe(false);
+        expect(host.querySelector('.sb-wi-entry-banner-message').textContent).toBe('This entry changed elsewhere');
+        expect(host.querySelector('.sb-wi-entry-keep-mine').textContent).toBe('Keep Edits');
         host.querySelector('.sb-wi-entry-reload').click();
         expect(control(host, 'content').value).toBe('External');
         expect(controller.isDirty()).toBe(false);
@@ -725,6 +727,8 @@ describe('external changes and character filters', () => {
         harness.controller.sync({ name: 'My book', data: harness.data });
         expect(harness.host.querySelector('.sb-wi-entry-save').disabled).toBe(true);
         expect(await harness.controller.save()).toBe(false);
+        expect(harness.host.querySelector('.sb-wi-entry-banner-message').textContent).toBe('This entry was deleted elsewhere');
+        expect(harness.host.querySelector('.sb-wi-entry-save-as-new').textContent).toBe('Save as New Entry');
         harness.host.querySelector('.sb-wi-entry-save-as-new').click();
         await jest.advanceTimersByTimeAsync(0);
         expect(harness.deps.createEntry).toHaveBeenCalledWith('My book', harness.data);

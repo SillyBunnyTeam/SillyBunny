@@ -1216,7 +1216,7 @@ const personaPickerEmpty = status({
     open: page => openPersonaMenu(page, PERSONA_PICKER_EMPTY, { withoutPersonas: true }),
     close: page => closePersonaMenu(page, PERSONA_PICKER_EMPTY),
     needs: ['character', 'chat'],
-    sources: [`${SCRIPTS}/sillybunny-tabs.js`, STATUS_PAGE_SOURCE],
+    sources: [`${SCRIPTS}/sillybunny-tabs/persona-picker.js`, STATUS_PAGE_SOURCE],
 });
 
 const personaPickerNoNotes = status({
@@ -1228,7 +1228,7 @@ const personaPickerNoNotes = status({
     open: page => openPersonaMenu(page, PERSONA_NOTES_EMPTY, { withoutPersonas: false }),
     close: page => closePersonaMenu(page, PERSONA_NOTES_EMPTY),
     needs: ['character', 'chat'],
-    sources: [`${SCRIPTS}/sillybunny-tabs.js`],
+    sources: [`${SCRIPTS}/sillybunny-tabs/persona-picker.js`],
 });
 
 const CONVERSATION_ON = '#sheld[data-sb-conversation-mode="on"]';
@@ -1326,7 +1326,7 @@ const conversationStartNoMatches = status({
     title: 'Conversation: the New Conversation list finds no character, and the New group list as a state',
     component: 'shared',
     root: START_DIRECT_CONVERSATION_EMPTY,
-    ready: titled(START_DIRECT_CONVERSATION_EMPTY, 'No matching characters found.'),
+    ready: titled(START_DIRECT_CONVERSATION_EMPTY, 'No Matching Characters'),
     async open(page) {
         await openConversation(page);
         await chooseMenuItem(page, NEW_MENU, 'New Conversation');

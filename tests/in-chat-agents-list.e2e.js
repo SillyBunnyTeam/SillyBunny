@@ -550,6 +550,8 @@ for (const width of [1440, 390]) {
         await menu(page, saved, 'Agent Menu');
         await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
         await expect(page.locator('dialog[open] .popup-button-cancel')).toBeFocused();
+        await expect(page.locator('dialog[open]')).toContainText('Delete Agent');
+        await expect(page.locator('dialog[open]')).toContainText('Deleting an agent turns it off everywhere and cannot be undone.');
         await page.locator('dialog[open] .popup-button-ok').click();
         await expect(saved).toHaveCount(0);
         await expect(root.locator('.ica-agent-row[data-saved="false"]')).toHaveCount(0);
@@ -616,6 +618,7 @@ for (const width of [1440, 390]) {
         await root.locator('[data-sb-list-key="agent:qa-bravo"]').click();
         await root.getByRole('button', { name: 'Delete…', exact: true }).click();
         await expect(page.locator('dialog[open] .popup-button-ok')).toHaveText('Delete 2 Saved Agents');
+        await expect(page.locator('dialog[open]')).toContainText('Delete 2 agents? This cannot be undone.');
         await page.locator('dialog[open] .popup-button-cancel').click();
         expect(writes.filter(write => write.path.endsWith('/delete'))).toHaveLength(0);
         await root.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -749,7 +752,8 @@ test('Delete names the saved count and prunes deleted selection', async ({ page,
     await selectMode(page, root);
     await root.locator('[data-sb-list-key="agent:qa-bravo"]').click();
     await root.getByRole('button', { name: 'Delete…', exact: true }).click();
-    await expect(page.locator('dialog[open] .popup-button-ok')).toHaveText('Delete 1 Saved Agents');
+    await expect(page.locator('dialog[open] .popup-button-ok')).toHaveText('Delete Saved Agent');
+    await expect(page.locator('dialog[open]')).toContainText('Delete this agent? This cannot be undone.');
     await page.locator('dialog[open] .popup-button-ok').click();
     await expect(root.locator('[data-sb-list-key="agent:qa-bravo"]')).toHaveCount(0);
     await expect(root.locator('.sb-selection-title')).toHaveText('0 selected');
@@ -857,6 +861,7 @@ test('global switch and banner preserve row state and unfiltered header totals',
     await expect(root.locator('.sb-list-header__subtitle')).toHaveText(/1 on · \d+ tokens/);
     await root.locator('.sb-list-header input[role="switch"]').uncheck();
     await expect(root.locator('.sb-banner')).toBeVisible();
+    await expect(root.locator('.sb-banner')).toContainText('Agents are off');
     await root.locator('.sb-banner button').click();
     await expect(root.locator('.sb-banner')).toBeHidden();
     await searchAgents(root, 'QA Bravo');
@@ -1065,6 +1070,8 @@ test('Agent Groups create, additive Turn On and menu Delete retain single-level 
     await row.getByRole('button', { name: 'Group Menu', exact: true }).click();
     await expectAgentMenuIcons(page);
     await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
+    await expect(page.locator('dialog[open]')).toContainText('Delete Group?');
+    await expect(page.locator('dialog[open]')).toContainText('The agents turned on from this group stay on.');
     await page.locator('dialog[open] .popup-button-cancel').click();
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Group Menu', exact: true }).click();

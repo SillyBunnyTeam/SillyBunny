@@ -663,7 +663,6 @@ export function createBackendPanelsController({
 
         const createGroup = (id, title, description) => {
             const group = createElement('section', { id, className: 'sb-prompting-group sb-formatting-group sb-settings-category' });
-            if (!description) group.dataset.sbDescription = 'none';
             group.append(
                 createBackendGroupHeader(title, { 'data-i18n': title }, description),
                 createElement('div', { className: 'ds-pref-group sb-prompting-group-body sb-settings-category-body' }),

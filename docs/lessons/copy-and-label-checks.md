@@ -1,6 +1,6 @@
 # Label, copy and button-form checks
 
-**Read this when you change:** `tests/helpers/capitalisation.js`, `tests/helpers/label-reader.js`, `tests/helpers/copy-judge.js`, `tests/helpers/copy-origin.js`, `tests/helpers/button-forms.js`, `scripts/copy-strings.js`, `tests/fixtures/label-capitalisation-allowlist.json`, `tests/fixtures/settings-inventory.json`, `public/locales/*.json`, any visible label or caption string.
+**Read this when you change:** `tests/helpers/capitalisation.js`, `tests/helpers/label-reader.js`, `tests/helpers/copy-judge.js`, `tests/helpers/copy-origin.js`, `tests/helpers/button-forms.js`, `scripts/copy-strings.js`, `tests/fixtures/label-capitalisation-allowlist.json`, `tests/fixtures/settings-inventory.json`, `public/scripts/sillybunny-settings-presentation.js`, `public/locales/*.json`, any visible label or caption string.
 
 ## The label checker reads labels by role
 
@@ -43,3 +43,9 @@
 - **Rule:** Put the `SillyBunny:` marker at the end of the line of the changed string, after the label the reader checks, when the statement also holds upstream labels.
 - **Why:** The reader counts every label in a marked statement as SillyBunny-written, so an upstream label beside it is judged by the rule.
 - **Guard:** `tests/unit/sillybunny-label-capitalisation.test.js` (`a marker from the line above an element or statement down to the label makes the label SillyBunny-written`)
+
+## Rows and group headings without written captions
+
+- **Rule:** Return null from `createRowSubtitle()` and omit the description line in `ensureDescription()` when a row or group has no caption or `title` text. Never inject fallback placeholder text when a heading or sampler card has none.
+- **Why:** Fallback captions litter settings pages with placeholder text and break caption and sampling layout checks.
+- **Guard:** `tests/unit/sillybunny-settings-captions.test.js`, `tests/unit/sillybunny-extension-settings.test.js`, `tests/sillybunny-backend-settings.e2e.js`

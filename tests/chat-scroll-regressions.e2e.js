@@ -28,6 +28,21 @@ test.beforeEach(async ({ page }) => {
     await page.route('**/api/settings/save', route => route.fulfill({ json: { result: 'ok', version: ++settingsVersion } }));
 });
 
+/**
+ * Grows a message in the task of the next pointerup. The tap grace of the app (CHAT_TAP_RESIZE_GRACE_MS in chat-render-lifecycle/scroll-state.js) counts from
+ * that pointerup, and a growth that the test sends after the click can arrive after the grace on a busy machine.
+ */
+async function growMessageOnNextPointerUp(page, messageId, height) {
+    await page.evaluate(({ id, size }) => {
+        window.addEventListener('pointerup', () => {
+            const lateMedia = document.createElement('div');
+            lateMedia.className = 'issue-167-late-media';
+            lateMedia.style.cssText = `height: ${size}px; margin: 8px 0; width: 100%;`;
+            document.querySelector(`#chat .mes[mesid="${id}"] .mes_text`).prepend(lateMedia);
+        }, { once: true });
+    }, { id: String(messageId), size: height });
+}
+
 test.describe('issue 167 chat scroll regressions', () => {
     test.beforeEach(async ({ page }) => {
         await openReadyChat(page);
@@ -207,7 +222,7 @@ test.describe('issue 167 chat scroll regressions', () => {
         await scrollMessageNearTop(page, anchorId, 32);
         const before = await getChatScrollSnapshot(page);
         await waitForAnimationFrames(page, 6);
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- The next chat load settle timer (CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS in public/script.js) runs in this window and must not pull the view down.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- The next chat load settle timer (CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS in chat-render-lifecycle/scroll-state.js) runs in this window and must not pull the view down.
         await page.waitForTimeout(500);
         const after = await getChatScrollSnapshot(page);
 
@@ -232,7 +247,7 @@ test.describe('issue 167 chat scroll regressions', () => {
         await installSyntheticLongChat(page, { messageCount: 96, visibleCount: 24 });
         const renderedIds = await getRenderedMessageIds(page);
 
-        // 80 must equal the first entry of CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS in public/script.js, which no test can read. Any other value lets the test pass without the race.
+        // 80 must equal the first entry of CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS in chat-render-lifecycle/scroll-state.js, which no test can read. Any other value lets the test pass without the race.
         const bottomDeltaAfterScroll = await scrollMessageNearTopBeforeQueuedChatLoadPin(page, renderedIds.at(6), { offsetTop: 32, afterSettleTimerMs: 80 });
         await waitForAnimationFrames(page, 6);
         const after = await getChatScrollSnapshot(page);
@@ -243,22 +258,22 @@ test.describe('issue 167 chat scroll regressions', () => {
 
     test('message growth right after a tap keeps the bottom-pinned view still', async ({ page }) => {
         await installSyntheticLongChat(page, { messageCount: 48 });
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the chat load bottom lock (the last CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS entry plus CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS in public/script.js), which no test can read.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the chat load bottom lock (the last CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS entry plus CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS in chat-render-lifecycle/scroll-state.js), which no test can read.
         await page.waitForTimeout(2800);
         const renderedIds = await getRenderedMessageIds(page);
         const lastId = renderedIds.at(-1);
 
-        await page.locator(`#chat .mes[mesid="${lastId}"] .mes_text`).click();
-
         const before = await getChatScrollSnapshot(page);
-        await growMessageBlockAboveViewport(page, lastId, { height: 300 });
+        await growMessageOnNextPointerUp(page, lastId, 300);
+        await page.locator(`#chat .mes[mesid="${lastId}"] .mes_text`).click();
+        await waitForAnimationFrames(page, 10);
         const after = await getChatScrollSnapshot(page);
 
         expect(Math.abs(after.firstVisibleOffsetTop - before.firstVisibleOffsetTop)).toBeLessThanOrEqual(3);
         expect(after.bottomDelta).toBeGreaterThanOrEqual(250);
 
         await page.evaluate(() => window.SillyTavern.getContext().scrollChatToBottom({ force: true }));
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the tap resize grace of the click above (CHAT_TAP_RESIZE_GRACE_MS in public/script.js), so the next growth counts as content growth.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the tap resize grace of the click above (CHAT_TAP_RESIZE_GRACE_MS in chat-render-lifecycle/scroll-state.js), so the next growth counts as content growth.
         await page.waitForTimeout(450);
         await growMessageBlockAboveViewport(page, lastId, { height: 300 });
         await waitForAnimationFrames(page, 4);
@@ -396,7 +411,7 @@ test.describe('issue 167 mobile chat scroll regressions', () => {
 
     test('message growth right after a tap keeps the bottom-pinned mobile view still', async ({ page }) => {
         await installSyntheticLongChat(page, { messageCount: 48 });
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the chat load bottom lock (the last CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS entry plus CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS in public/script.js), which no test can read.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the chat load bottom lock (the last CHAT_LOAD_SCROLL_SETTLE_DELAYS_MS entry plus CHAT_LOAD_BOTTOM_LOCK_EXTRA_MS in chat-render-lifecycle/scroll-state.js), which no test can read.
         await page.waitForTimeout(2800);
         const renderedIds = await getRenderedMessageIds(page);
         const lastId = renderedIds.at(-1);
@@ -411,7 +426,7 @@ test.describe('issue 167 mobile chat scroll regressions', () => {
         expect(after.bottomDelta).toBeGreaterThanOrEqual(250);
 
         await page.evaluate(() => window.SillyTavern.getContext().scrollChatToBottom({ force: true }));
-        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the manual-scroll guard of the tap above (MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS in public/script.js), so the next growth is pinned to the bottom.
+        // eslint-disable-next-line playwright/no-wait-for-timeout -- Outlasts the manual-scroll guard of the tap above (MOBILE_CHAT_MANUAL_SCROLL_SUPPRESS_MS in chat-render-lifecycle/scroll-state.js), so the next growth is pinned to the bottom.
         await page.waitForTimeout(1500);
         await growMessageBlockAboveViewport(page, lastId, { height: 300 });
         await waitForAnimationFrames(page, 4);

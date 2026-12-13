@@ -1,1 +1,22 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-fix-a-connection-problem">TODO(copy)</p>
+<p>A red notice shows when your model service refuses a request, or doesn't answer at all. The notice carries the service's message, with a short hint about what to do. Please note that most of these errors come from the service and not from SillyBunny itself. The number in the message tells you which kind you have.</p>
+<h4>Possible Causes</h4>
+<div class="sbHelpTable" tabindex="0" role="region" aria-label="Table"><table>
+<thead><tr><th>Error number</th><th>Cause</th></tr></thead>
+<tbody>
+<tr><td>401 or 403</td><td>The service didn't accept your API key. You may have mistyped it, it may have expired, or your account may lack permission for the model.</td></tr>
+<tr><td>404</td><td>The service couldn't find the address or the model.</td></tr>
+<tr><td>429</td><td>You sent too many requests in a short time, or you ran out of credits.</td></tr>
+<tr><td>500 and higher</td><td>The service itself has a problem. This is usually out of your control.</td></tr>
+</tbody>
+</table></div>
+<h4>Troubleshooting Steps</h4>
+<ol>
+<li>Open <strong>Backend ▸ Connections</strong>.</li>
+<li>For 401 or 403, paste your API key again, then select <strong>Connect</strong>.</li>
+<li>For 404, check that the address and the model are both correct. As a tip: an address for <strong>Custom (OpenAI-compatible)</strong> often ends with <code>/v1</code>.</li>
+<li>For 429, please wait a moment, then try again. We suggest checking your balance with the service, too.</li>
+<li>For 500 and higher, try again in a few minutes. If you use OpenRouter, feel free to try a different model in the meantime.</li>
+<li>Select <strong>Test Message</strong> to try the connection. The status line should show <strong>Valid</strong> once it works.</li>
+</ol>
+<p>If you'd like to read the service's full message, open <strong>Customize ▸ Logs</strong>. The full message often names the exact problem.</p>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> Keep in mind that <strong>Test Message</strong> sends a real request, so an online service can charge you for it.</p></div>

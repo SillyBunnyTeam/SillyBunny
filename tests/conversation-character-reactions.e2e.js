@@ -401,7 +401,7 @@ test.describe('the Characters React switch', () => {
         const switchOf = () => shownPage(page).getByRole('switch', { name: 'Characters React' });
         await expect(switchOf()).not.toBeChecked();
         expect((await readStored(page, existing)).settings).not.toHaveProperty('characters_react');
-        await expect(shownPage(page).locator('[data-sb-copy-placeholder="true"]')).toHaveCount(2);
+        await expect(shownPage(page).getByText('Characters can react to messages with an emoji', { exact: true })).toHaveCount(1);
         await switchOf().check();
         await expect.poll(async () => (await readStored(page, existing)).settings.characters_react).toBe(true);
         await switchOf().uncheck();

@@ -310,7 +310,6 @@ export function createTagManager(adapter) {
         bulkBusy = true;
         selectionBar.inert = true;
         try {
-            // HUMAN: replace — bulk delete confirmation; the selected count remains explicit.
             const text = ids.length === 1 ? t`Delete this tag? This cannot be undone.` : t`Delete ${ids.length} tags? This cannot be undone.`;
             if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
             await actions.deleteMany(existingSelected(ids));

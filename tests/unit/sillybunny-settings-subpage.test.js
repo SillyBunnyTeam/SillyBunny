@@ -328,7 +328,22 @@ async function loadSearchJump({ deferStylesheet = false, mobile = false, reduced
             </div>`,
         );
 
-    loadedShell = await importTabsModule({ dom: extDom, mobile });
+    loadedShell = await importTabsModule({
+        dom: extDom,
+        mobile,
+        mocks: {
+            'scripts/sillybunny-character-import.js': {
+                loadCharacterImportStyles: jest.fn(async () => {}),
+                mountCharacterImport: jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() })),
+            },
+            'scripts/sillybunny-world-info-editor.js': {
+                mountWorldInfoEditor: jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() })),
+            },
+            'scripts/sillybunny-character-list.js': {
+                mountCharacterList: jest.fn(async () => ({ ready: Promise.resolve(), onReveal: jest.fn() })),
+            },
+        },
+    });
     const origMatchMedia = window.matchMedia;
     window.matchMedia = query => (
         /prefers-reduced-motion:\s*reduce/i.test(String(query))

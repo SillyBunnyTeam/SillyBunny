@@ -34,7 +34,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js',
 await jest.unstable_mockModule('../../public/scripts/sillybunny-characters-navigation.js', () => ({}));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/navigation.js', () => ({
     registerEditorNavigation: jest.fn(), confirmEditorLeave: jest.fn(async () => true), discardEditorChanges: jest.fn(),
-    confirmActiveEditorLeave: async () => true,
+    confirmActiveEditorLeave: async () => true, isLeaveGuarded: () => false,
 }));
 await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/chrome.js', () => ({
     mountEditorChrome: jest.fn(), showDraftRecoveryToast: jest.fn(), dismissDraftRecoveryToast: jest.fn(),
