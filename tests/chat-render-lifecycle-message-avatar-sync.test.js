@@ -576,12 +576,16 @@ describe('message avatar sync: the observer', () => {
     });
 
     test('start and dispose tolerate a partial or null documentRef without addEventListener', () => {
-        const partial = createSync({ documentRef: { getElementById: () => chat, querySelectorAll: () => [] } });
+        const partial = createSync({ getContainer: undefined, documentRef: { getElementById: () => chat } });
         expect(() => partial.start()).not.toThrow();
+        expect(FakeMutationObserver.instances).toHaveLength(1);
         expect(() => partial.dispose()).not.toThrow();
+        expect(FakeMutationObserver.instances[0].disconnected).toBe(true);
 
-        const nullDoc = createSync({ documentRef: null, getContainer: () => chat });
+        const nullDoc = createSync({ documentRef: null });
         expect(() => nullDoc.start()).not.toThrow();
+        expect(FakeMutationObserver.instances).toHaveLength(2);
         expect(() => nullDoc.dispose()).not.toThrow();
+        expect(FakeMutationObserver.instances[1].disconnected).toBe(true);
     });
 });

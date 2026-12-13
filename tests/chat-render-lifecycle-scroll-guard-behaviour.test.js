@@ -555,13 +555,14 @@ describe('chat scroll guard: following the bottom on mobile', () => {
         ['touch', ({ touch }) => { touch.start(); touch.end(); }],
     ])('queued frame and settle writes are skipped after %s even when a new pin window opens', (_label, invalidate) => {
         const { guard, bottomWrites, touch } = createHarness();
-        guard.followBottom({ immediate: false, waitForFrame: true, settle: true, behavior: 'smooth' });
+        guard.followBottom({ immediate: false, waitForFrame: true, settle: true });
 
         invalidate({ guard, touch });
         expect(guard.regenerateStarted()).toBe(true);
         advance(FRAME_MS);
         advance(SEND_SETTLE_MS);
 
+        expect(jest.getTimerCount()).toBe(0);
         expect(bottomWrites).toEqual([]);
     });
 
@@ -572,6 +573,7 @@ describe('chat scroll guard: following the bottom on mobile', () => {
         jest.setSystemTime(START_TIME + BOTTOM_PIN_MS + 1);
         advance(SEND_SETTLE_MS);
 
+        expect(jest.getTimerCount()).toBe(0);
         expect(bottomWrites).toEqual([]);
     });
 
