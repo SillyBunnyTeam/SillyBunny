@@ -137,7 +137,7 @@ async function startDesktopStream(options = {}) {
     const frameRequests = recordAnimationFrameRequests();
     const generation = runtime.script.Generate('normal');
     await jest.advanceTimersByTimeAsync(50);
-    // onStartStreaming starts scroll-lock immunity via chatScroll.streamStarted() and then queues the final startup frame request.
+    // onStartStreaming starts scroll-lock immunity through chatScroll.streamStarted() and then queues the final startup frame request.
     const streamStartedAt = frameRequests.at(-1);
     expect(streamStartedAt).toBeDefined();
 

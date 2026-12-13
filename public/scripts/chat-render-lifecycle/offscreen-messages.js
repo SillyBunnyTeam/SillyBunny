@@ -296,8 +296,8 @@ export function createMessageAvatarSync({
 }) {
     const sourceCache = new WeakMap();
     let observer = null;
-    let debounceTimer = 0;
-    let retryTimer = 0;
+    let debounceTimer = null;
+    let retryTimer = null;
     let styleListenerAttached = false;
     const onChatStyleUpdated = () => scheduleUpdate(0);
 
@@ -390,11 +390,12 @@ export function createMessageAvatarSync({
     }
 
     function scheduleUpdate(delay = 80) {
-        if (debounceTimer) {
+        if (debounceTimer !== null) {
             clearTimeoutRef(debounceTimer);
+            debounceTimer = null;
         }
         debounceTimer = setTimeoutRef(() => {
-            debounceTimer = 0;
+            debounceTimer = null;
             update();
         }, delay);
     }
@@ -408,18 +409,18 @@ export function createMessageAvatarSync({
 
         const chatContainer = getContainer();
         if (!(chatContainer instanceof HTMLElement)) {
-            if (!retryTimer) {
+            if (retryTimer === null) {
                 retryTimer = setTimeoutRef(() => {
-                    retryTimer = 0;
+                    retryTimer = null;
                     start();
                 }, retryDelayMs);
             }
             return;
         }
 
-        if (retryTimer) {
+        if (retryTimer !== null) {
             clearTimeoutRef(retryTimer);
-            retryTimer = 0;
+            retryTimer = null;
         }
 
         observer = new MutationObserverImpl(records => {
@@ -459,13 +460,13 @@ export function createMessageAvatarSync({
     function dispose() {
         observer?.disconnect();
         observer = null;
-        if (debounceTimer) {
+        if (debounceTimer !== null) {
             clearTimeoutRef(debounceTimer);
-            debounceTimer = 0;
+            debounceTimer = null;
         }
-        if (retryTimer) {
+        if (retryTimer !== null) {
             clearTimeoutRef(retryTimer);
-            retryTimer = 0;
+            retryTimer = null;
         }
         if (styleListenerAttached) {
             documentRef?.removeEventListener?.('sb:chat-style-updated', onChatStyleUpdated);
