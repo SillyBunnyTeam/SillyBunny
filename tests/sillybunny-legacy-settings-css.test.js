@@ -10,6 +10,7 @@ describe('SillyBunny settings legacy CSS cleanup', () => {
     test('does not retain the retired admin-card presentation path', () => {
         const sources = [
             readSource('public', 'css', 'sillybunny-tabs.css'),
+            readSource('public', 'css', 'sillybunny-settings.css'),
             readSource('public', 'css', 'sillybunny-mobile-shell.css'),
             readSource('public', 'css', 'mobile-styles.css'),
             readSource('public', 'scripts', 'sillybunny-settings-presentation.js'),
@@ -23,6 +24,7 @@ describe('SillyBunny settings legacy CSS cleanup', () => {
             readSource('public', 'scripts', 'sillybunny-server-tools.js'),
             readSource('public', 'scripts', 'sillybunny-data-security.js'),
             readSource('public', 'css', 'sillybunny-tabs.css'),
+            readSource('public', 'css', 'sillybunny-settings.css'),
         ];
 
         expect(sources.join('\n')).not.toMatch(/sb-server-(?:card|grid|stat(?![-\w])|stat-label|actions)|sb-thumbnail-(?:card|controls|field)/);

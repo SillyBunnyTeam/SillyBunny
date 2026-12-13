@@ -1,0 +1,120 @@
+.popup {
+    background: var(--sb-layer-dialog);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent);
+    border-radius: var(--sb-radius-overlay);
+    box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.popup::backdrop {
+    background: var(--sb-dialog-backdrop) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Confirm-type dialogs use alert radius */
+.popup[data-type="confirm"] {
+    border-radius: var(--sb-radius-alert);
+}
+
+/* Dialog enter animation; overrides popup.css pop-in */
+@keyframes pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.8);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.popup[opening] {
+    animation: pop-in var(--sb-spring-dialog-duration) var(--sb-spring-dialog);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .popup[opening] {
+        animation: none;
+    }
+}
+
+body.reduced-motion .popup[opening] {
+    animation: none;
+}
+
+/* Dialog exit animation; overrides popup.css pop-out */
+@keyframes pop-out {
+    from {
+        opacity: 1;
+        transform: scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+
+.popup[closing] {
+    animation: pop-out var(--sb-duration-fast) var(--sb-ease-out-cubic);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .popup[closing] {
+        animation: none;
+        opacity: 0;
+    }
+}
+
+body.reduced-motion .popup[closing] {
+    animation: none;
+    opacity: 0;
+}
+
+/* GNOME response order: Cancel at the start, the affirmative at the end. The template keeps
+   [custom..., OK, Cancel] in the DOM because upstream code queries that order. */
+.popup-controls > .popup-button-cancel {
+    order: -1;
+}
+
+.popup-controls > .popup-button-ok {
+    order: 1;
+}
+
+/* Popup tiers (sillybunny-editor/popup-frame.js). dialog.popup is itself the surface. These rules
+   override popup.css (min-height: fit-content, clipped .popup-content), the style.css size classes,
+   mobile-styles.css, popup-safari-fix.css and the paper theme's forced radius. Excluded popups (crop,
+   transparent, image zoom, swipe picker) keep the rules above. */
+dialog.popup.sb-dialog {
+    /* Modal dialogs centre between top and bottom; raising bottom keeps them above the keyboard. */
+    bottom: var(--sb-dialog-keyboard-inset, 0px);
+    box-sizing: border-box;
+    min-height: 0;
+    max-width: calc(100dvw - 32px);
+    max-height: calc(100dvh - 32px - var(--sb-dialog-keyboard-inset, 0px));
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    text-shadow: none;
+    background: var(--sb-layer-dialog);
+    box-shadow: var(--sb-shadow-dialog);
+    overflow: hidden;
+}
+
+dialog.popup.sb-dialog > .popup-body {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+}
+
+/* Override popup-safari-fix.css without changing its upstream-only sizing branch. */
+body.safari dialog.popup.sb-dialog > .popup-body {
+    height: auto;
+    max-height: none;
+}
+

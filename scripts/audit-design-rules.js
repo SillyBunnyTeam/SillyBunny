@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMPOSED_SHEETS } from './compose-stylesheets.js';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
@@ -542,11 +543,14 @@ function collectCssFiles(directory, repoRoot, files) {
     }
 }
 
+// A composed sheet repeats the text of its parts, which are scanned in its place; counting both would count each rule twice.
+const composedSheets = new Set(COMPOSED_SHEETS.map(sheet => `public/${sheet}`));
+
 export function listStylesheets(repoRoot = defaultRepoRoot) {
     const files = [];
     const publicRoot = path.join(repoRoot, 'public');
     if (fs.existsSync(publicRoot)) collectCssFiles(publicRoot, repoRoot, files);
-    return files.filter(file => !excludedPathPattern.test(file)).sort();
+    return files.filter(file => !excludedPathPattern.test(file) && !composedSheets.has(file)).sort();
 }
 
 function readUpstreamFiles(repoRoot) {

@@ -1,0 +1,106 @@
+.sb-openai-settings-subdrawer {
+    margin-top: 6px;
+}
+
+.sb-openai-settings-subdrawer > .inline-drawer-content {
+    padding-top: 12px;
+}
+
+.sb-setting-inline-center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.sb-setting-inline-copy-center {
+    flex: 1 1 320px;
+    width: auto;
+    min-width: min(100%, 320px);
+    max-width: 720px;
+    text-align: left;
+}
+
+.sb-setting-inline-copy-center label:not(.ds-row) {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 6px;
+}
+
+.sb-setting-inline-copy-center .toggle-description.justifyLeft,
+.sb-setting-inline-copy-center strong.toggle-description.justifyLeft {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+/* .menu_button defaults to flex-shrink:1 with a small square min-width, so the
+   Save/Clear Profile buttons collapse below their nowrap label width and the
+   text overlaps. Pin them to content width so the row wraps instead. */
+#model_sampling_profiles_container .flex-container.gap3px > .menu_button {
+    flex: 0 0 auto;
+    min-width: fit-content;
+}
+
+.sb-setting-inline-center select {
+    flex: 0 0 auto;
+    width: min(100%, 220px);
+    min-width: 180px;
+    align-self: center;
+}
+
+#openai_model_picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#openai_model_picker #model_openai_select,
+#openai_model_picker .select2-container {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#model_openai_favorite_toggle.is-favorite,
+.sb-model-id-favorite-toggle.is-favorite {
+    color: var(--sb-state-favorite);
+    border-color: var(--sb-state-favorite-border);
+    background: var(--sb-state-favorite-bg);
+}
+
+.sb-model-id-search-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+}
+
+.sb-model-id-search-row > input.text_pole {
+    flex: 1 1 auto;
+    width: auto !important;
+    min-width: 0;
+}
+
+.sb-model-id-search-row > datalist {
+    display: none;
+}
+
+#openai_model_picker_hint {
+    margin-top: 2px;
+}
+
+#main-API-selector-block,
+#main_api,
+#openai_api > select#chat_completion_source,
+#openai_api > .inline-drawer,
+#openai_api > form,
+#openai_api > div[data-source],
+#openai_settings > div,
+#openai_api-presets > div,
+#range_block_openai > * {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}

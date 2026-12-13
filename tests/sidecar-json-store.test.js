@@ -46,11 +46,11 @@ describe('sidecar JSON store', () => {
         expect(fs.existsSync(path.join(userRoot, FILE_NAME))).toBe(false);
     });
 
-    test('an update writes the store as indented JSON and a later read returns it', () => {
+    test('an update writes the store as indented JSON and a later read returns it', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
 
-        const result = sidecar.update(userRoot, (store) => {
+        const result = await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
             return 'done';
         });
@@ -60,19 +60,19 @@ describe('sidecar JSON store', () => {
         expect(sidecar.read(userRoot).store.values).toEqual({ alpha: 1 });
     });
 
-    test('an update that changes nothing does not write', () => {
+    test('an update that changes nothing does not write', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
         const filePath = path.join(userRoot, FILE_NAME);
 
-        sidecar.update(userRoot, () => undefined);
+        await sidecar.updateAsync(userRoot, () => undefined);
         expect(fs.existsSync(filePath)).toBe(false);
 
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
         const before = fs.statSync(filePath, { bigint: true });
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
         const after = fs.statSync(filePath, { bigint: true });
@@ -81,7 +81,7 @@ describe('sidecar JSON store', () => {
         expect(after.mtimeNs).toBe(before.mtimeNs);
     });
 
-    test('the async update takes the same path and keeps callers in order', async () => {
+    test('concurrent updates keep callers in order', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
 
@@ -111,20 +111,22 @@ describe('sidecar JSON store', () => {
         const second = createTestStore({ fileName: 'sidecar-other.json' });
 
         await first.withLockAsync(userRoot, () => second.withLockAsync(userRoot, () => undefined));
-        first.update(userRoot, store => second.update(userRoot, (other) => {
+        await first.withLockAsync(userRoot, () => second.updateAsync(userRoot, (other) => {
             other.values.beta = 2;
-            store.values.alpha = 1;
         }));
+        await first.updateAsync(userRoot, (store) => {
+            store.values.alpha = 1;
+        });
 
         expect(first.read(userRoot).store.values).toEqual({ alpha: 1 });
         expect(second.read(userRoot).store.values).toEqual({ beta: 2 });
     });
 
-    test('serves a warm read from the cache and notices a file that changed', () => {
+    test('serves a warm read from the cache and notices a file that changed', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
         const filePath = path.join(userRoot, FILE_NAME);
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
 
@@ -138,10 +140,10 @@ describe('sidecar JSON store', () => {
         expect(sidecar.read(userRoot).store.values).toEqual({ alpha: 1, gamma: 3 });
     });
 
-    test('a store that the caller changes does not change the cache', () => {
+    test('a store that the caller changes does not change the cache', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
 
@@ -150,11 +152,11 @@ describe('sidecar JSON store', () => {
         expect(sidecar.read(userRoot).store.values.alpha).toBe(1);
     });
 
-    test('the cache forgets its oldest file after 64 files', () => {
+    test('the cache forgets its oldest file after 64 files', async () => {
         const sidecar = createTestStore();
         const userRoots = Array.from({ length: 65 }, () => createUserRoot());
         for (const userRoot of userRoots) {
-            sidecar.update(userRoot, (store) => {
+            await sidecar.updateAsync(userRoot, (store) => {
                 store.values.alpha = 1;
             });
         }
@@ -166,10 +168,10 @@ describe('sidecar JSON store', () => {
         expect(readFileSpy).toHaveBeenCalledTimes(1);
     });
 
-    test('clearCache makes the next read go to the file', () => {
+    test('clearCache makes the next read go to the file', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
         sidecar.clearCache();
@@ -252,7 +254,7 @@ describe('sidecar JSON store', () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
         const filePath = path.join(userRoot, FILE_NAME);
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
         // Backdate the file and read 64-bit stats so both an atomic rename and a Windows in-place fallback write are observable without NTFS inode float rounding.
@@ -270,7 +272,7 @@ describe('sidecar JSON store', () => {
     test('replaceAsync refreshes the cache with the store it wrote', async () => {
         const userRoot = createUserRoot();
         const sidecar = createTestStore();
-        sidecar.update(userRoot, (store) => {
+        await sidecar.updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
 
@@ -281,18 +283,18 @@ describe('sidecar JSON store', () => {
         expect(readFileSpy).not.toHaveBeenCalled();
     });
 
-    test('a durable store syncs the file it wrote and a plain store does not', () => {
+    test('a durable store syncs the file it wrote and a plain store does not', async () => {
         const userRoot = createUserRoot();
         const filePath = path.join(userRoot, FILE_NAME);
         const openSpy = jest.spyOn(fs, 'openSync');
         const countSyncOpens = () => openSpy.mock.calls.filter(([target, flags]) => target === filePath && flags === 'r+').length;
 
-        createTestStore().update(userRoot, (store) => {
+        await createTestStore().updateAsync(userRoot, (store) => {
             store.values.alpha = 1;
         });
         expect(countSyncOpens()).toBe(0);
 
-        createTestStore({ durable: true }).update(userRoot, (store) => {
+        await createTestStore({ durable: true }).updateAsync(userRoot, (store) => {
             store.values.beta = 2;
         });
         expect(countSyncOpens()).toBeGreaterThanOrEqual(1);

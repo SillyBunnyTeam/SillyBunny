@@ -1,0 +1,218 @@
+@keyframes sb-dialog-window-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes sb-dialog-window-out {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(0.98);
+    }
+}
+
+@keyframes sb-dialog-sheet-in {
+    from {
+        transform: translateY(100%);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+@keyframes sb-dialog-sheet-out {
+    from {
+        transform: translateY(var(--sb-dialog-drag-offset, 0px));
+    }
+
+    to {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes sb-dialog-page-in {
+    from {
+        transform: translateX(100%);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+@keyframes sb-dialog-page-out {
+    from {
+        transform: none;
+    }
+
+    to {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.reduced-motion) dialog.popup.sb-dialog--window[data-presentation='floating'][opening] {
+        animation: sb-dialog-window-in var(--sb-spring-sheet-duration) var(--sb-spring-sheet);
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog--window[data-presentation='floating'][closing] {
+        animation: sb-dialog-window-out var(--sb-duration-fast) var(--sb-ease-out-cubic) forwards;
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog[data-presentation='sheet'][opening] {
+        animation: sb-dialog-sheet-in var(--sb-spring-sheet-duration) var(--sb-spring-sheet);
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog[data-presentation='sheet'][closing] {
+        animation: sb-dialog-sheet-out var(--sb-duration-fast) var(--sb-ease-out-cubic) forwards;
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog--page[opening] {
+        animation: sb-dialog-page-in var(--sb-spring-navigation-duration) var(--sb-spring-navigation);
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog--page[closing] {
+        animation: sb-dialog-page-out var(--sb-duration-fast) var(--sb-ease-out-cubic) forwards;
+    }
+
+    body:not(.reduced-motion) dialog.popup.sb-dialog--page[data-sheet-dismiss][closing] {
+        animation: sb-dialog-sheet-out var(--sb-duration-fast) var(--sb-ease-out-cubic) forwards;
+    }
+}
+
+/* Keep legacy callPopup available to extensions, with Cancel before the affirmative action. */
+#shadow_popup {
+    background-color: var(--sb-dialog-backdrop);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#dialogue_popup {
+    width: max-content;
+    min-width: min(300px, calc(100dvw - 32px));
+    max-width: min(372px, calc(100dvw - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    border-radius: var(--sb-radius-alert);
+    background: var(--sb-layer-dialog);
+    box-shadow: var(--sb-shadow-dialog);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+#dialogue_popup_holder {
+    min-height: 0;
+    padding: 24px 24px 24px;
+}
+
+#dialogue_popup_text {
+    min-height: 0;
+    overflow-wrap: anywhere;
+}
+
+#shadow_popup #dialogue_popup_text h3 {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: var(--sb-type-headline);
+    font-weight: 800;
+    text-wrap: balance;
+}
+
+#dialogue_popup_controls {
+    flex-wrap: nowrap;
+    align-self: stretch;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 0;
+}
+
+#dialogue_popup_controls > .menu_button {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+}
+
+#dialogue_popup_controls > #dialogue_popup_cancel {
+    order: -1;
+}
+
+#dialogue_popup_controls > #dialogue_popup_ok {
+    background: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 88%, white 12%);
+    color: var(--sb-on-accent);
+}
+
+#dialogue_popup_controls > #dialogue_popup_ok.is-destructive {
+    background: var(--sb-color-danger);
+    color: var(--sb-on-solid-accent);
+}
+
+#dialogue_popup_controls > #dialogue_popup_ok:focus-visible {
+    outline: 2px solid var(--sb-focus-ring-color);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* The legacy popup is a bottom sheet where Popup alerts are: the affirmative action on top, Cancel last. */
+@media (max-width: 450px), (max-height: 22.5rem) {
+    #dialogue_popup {
+        inset: auto 0 0;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+        margin: 0;
+        border-width: 1px 0 0;
+        border-radius: var(--sb-radius-overlay) var(--sb-radius-overlay) 0 0;
+        transform: none;
+    }
+
+    #dialogue_popup_holder {
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+
+    #dialogue_popup_controls {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    #dialogue_popup_controls > .menu_button {
+        flex: none;
+        width: auto;
+        min-height: var(--sb-density-floor);
+    }
+
+    #dialogue_popup > .sb-dialog__handle {
+        display: block;
+        position: absolute;
+        z-index: 2;
+        inset: 0 50% auto auto;
+        width: 80px;
+        height: 20px;
+        translate: 50% 0;
+        touch-action: none;
+    }
+
+    #dialogue_popup > .sb-dialog__handle::before {
+        content: '';
+        position: absolute;
+        inset: 8px 19px auto;
+        height: 4px;
+        border-radius: var(--sb-radius-pill);
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, transparent);
+    }
+}
+

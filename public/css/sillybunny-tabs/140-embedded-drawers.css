@@ -1,0 +1,309 @@
+#character_popup.sb-character-popup-compat-stub {
+    display: none !important;
+}
+
+/* An extension rule such as `html > body #CustomCSS-block > h4 { display: flex }` outranks `[hidden]`; the class and the attribute outrank that rule. */
+#CustomCSS-block > h4.sb-custom-css-compat-stub[hidden] {
+    display: none;
+}
+
+@media screen and (max-width: 768px) {
+    .sb-desktop-setting {
+        display: none !important;
+    }
+}
+
+@media screen and (min-width: 769px) {
+    .sb-mobile-setting {
+        display: none !important;
+    }
+
+    @media (hover: hover) {
+        #right-nav-panel.openDrawer .sb-character-shell-nav > .sb-shell-tab:hover {
+            background: var(--sb-flat-hover-bg);
+        }
+
+        #right-nav-panel.openDrawer .sb-character-shell-nav > .sb-shell-tab:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-selected='true'], [aria-current]):hover {
+            background: var(--sb-flat-selected-hover-bg);
+        }
+    }
+}
+.sb-search-hit {
+    animation: sb-search-hit 2.2s var(--sb-ease-out);
+}
+
+@keyframes sb-search-hit {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary, var(--sb-accent)) 75%, transparent);
+        background-color: color-mix(in srgb, var(--color-primary, var(--sb-accent)) 16%, transparent);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+        background-color: transparent;
+    }
+}
+
+@keyframes sbShellContentReveal {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.sb-embedded-drawer {
+    display: block !important;
+    width: 100%;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+}
+
+.sb-embedded-drawer > .sb-managed {
+    width: 100% !important;
+}
+
+.sb-managed {
+    position: relative !important;
+    top: unset !important;
+    left: unset !important;
+    right: unset !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
+}
+
+.sb-managed > .scrollableInner,
+.sb-managed > .scrollableInnerFull {
+    padding: 0;
+}
+
+.sb-shell-root .scrollableInner,
+.sb-shell-root .scrollableInnerFull {
+    padding: 0;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    -webkit-overflow-scrolling: auto !important;
+}
+
+.sb-managed .drag-grabber {
+    display: none !important;
+}
+
+.sb-managed select {
+    width: 100%;
+    font-size: var(--sb-type-body);
+}
+
+@media screen and (max-width: 1279px) {
+    #right-nav-panel.sb-character-drawer-root.openDrawer {
+        width: min(620px, calc(100vw - 28px)) !important;
+        max-width: calc(100vw - 28px) !important;
+        min-width: 0 !important;
+    }
+
+    .sb-shell-tab-copy small {
+        display: none;
+    }
+
+    .sb-shell-nav {
+        width: 100%;
+        min-width: 0;
+        justify-content: center;
+    }
+
+    .sb-shell-tab {
+        flex: 0 0 auto;
+        min-width: max-content;
+        padding: 10px 12px;
+    }
+}
+
+@media screen and (max-width: 1279px), screen and (max-height: 450px) {
+    #right-nav-panel.sb-character-drawer-root.openDrawer {
+        width: min(100vw, clamp(920px, 78vw, 1680px)) !important;
+        max-width: min(100vw, calc(100vw - clamp(28px, 8vw, 160px))) !important;
+        min-width: 0 !important;
+    }
+}
+
+@media screen and (max-height: 450px) {
+    #right-nav-panel.openDrawer {
+        min-width: min(420px, 100vw) !important;
+        border-radius: 0 !important;
+    }
+}
+
+@media screen and (max-width: 450px) {
+    #sb-home-toggle,
+#sb-left-shell-toggle,
+#sb-right-shell-toggle,
+#sb-character-toggle {
+        min-width: var(--sb-mobile-toggle-size);
+        width: var(--sb-mobile-toggle-size);
+        height: var(--sb-mobile-toggle-size);
+        min-height: var(--sb-mobile-toggle-size);
+    }
+
+    .sb-shell-nav {
+        justify-content: flex-start;
+        gap: 4px;
+        padding: 18px 12px 6px;
+    }
+
+    .sb-shell-tab {
+        flex-basis: clamp(150px, 64vw, 204px);
+        min-width: clamp(150px, 64vw, 204px);
+        max-width: calc(100vw - 36px);
+        padding: 8px 12px;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .sb-shell-tab-copy small {
+        display: none;
+    }
+
+    .sb-shell-tab-copy {
+        align-items: flex-start;
+        text-align: left;
+    }
+
+}
+
+@media screen and (max-width: 768px) {
+    .sb-shell-tab-copy small {
+        display: none;
+    }
+}
+
+@supports (-webkit-touch-callout: none) {
+    #top-settings-holder {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 0 !important;
+        max-height: 0 !important;
+        overflow: visible !important;
+        pointer-events: auto !important;
+        z-index: var(--sb-z-popout) !important;
+    }
+
+    /* SillyBunny: scope to native drawer IDs; allow third-party extension drawers to render on iOS. */
+    #top-settings-holder > #ai-config-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #sys-settings-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #advanced-formatting-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #WI-SP-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #user-settings-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #backgrounds-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #extensions-settings-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #persona-management-button:not(.sb-embedded-drawer),
+    #top-settings-holder > #rightNavHolder:not(.sb-embedded-drawer),
+    #top-settings-holder > .sb-drawer-host:not(.sb-embedded-drawer) {
+        height: 0 !important;
+        min-height: 0 !important;
+        max-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    @media screen and (max-width: 768px) {
+        .sb-shell-root.openDrawer,
+        .sb-shell-root.fillLeft.openDrawer,
+        .sb-shell-root.fillRight.openDrawer {
+            top: var(--sb-topbar-layout-offset) !important;
+            margin-top: 0 !important;
+            height: calc(100dvh - var(--sb-topbar-layout-offset)) !important;
+            max-height: calc(100dvh - var(--sb-topbar-layout-offset)) !important;
+            overflow-y: auto !important;
+            padding-bottom: var(--sb-mobile-safe-area-bottom, max(34px, env(safe-area-inset-bottom, 0px))) !important;
+            -webkit-overflow-scrolling: touch !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            pointer-events: auto !important;
+            transform: translateZ(0);
+        }
+
+        #left-nav-panel > .scrollableInner,
+        #left-nav-panel > .scrollableInnerFull,
+        #left-nav-panel .sb-shell-panel-scroller {
+            -webkit-overflow-scrolling: auto !important;
+        }
+
+        #left-nav-panel .sb-shell-frame,
+        #left-nav-panel .sb-shell-nav,
+        #left-nav-panel .sb-shell-main,
+        #left-nav-panel .sb-shell-panel-scroller,
+        #left-nav-panel .sb-shell-panel {
+            pointer-events: auto !important;
+        }
+    }
+}
+
+@media screen and (min-width: 769px) {
+
+    #right-nav-panel.openDrawer .sb-character-shell-nav {
+        justify-content: center !important;
+        padding-inline: var(--sb-shell-panel-padding-inline) !important;
+    }
+}
+
+#right-nav-panel.openDrawer .sb-character-shell-nav .sb-shell-tab {
+    flex: 0 0 auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sb-proxy-button,
+.sb-shell-tab,
+.sb-search-result {
+        transition-duration: 0.01ms !important;
+    }
+
+    .sb-search-hit {
+        animation: none;
+    }
+
+    .sb-bottom-chat-btn,
+    #sb-bottom-chat-select,
+    #sb-persona-bubble,
+    #sb-persona-picker,
+    .sb-persona-option {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .sb-shell-main {
+        animation: none !important;
+    }
+}
+
+body.reduced-motion .sb-bottom-chat-btn,
+body.reduced-motion #sb-bottom-chat-select,
+body.reduced-motion #sb-persona-bubble,
+body.reduced-motion #sb-persona-picker,
+body.reduced-motion .sb-persona-option {
+    animation: none !important;
+    transition: none !important;
+}
+
+body.reduced-motion .sb-shell-main {
+    animation: none !important;
+}
+

@@ -16,11 +16,12 @@ import { fileURLToPath } from 'node:url';
  * threshold a fixed share of the maximum, `lower` is replaced by `ratio * max` and each line has two numbers: one for the
  * maximum and one for the available width. The polygon lies under the curve, so a page is never wider than AdwClamp makes it.
  *
- * `node scripts/generate-clamp-curve.js` writes the result between the `clamp-curve` markers of the settings stylesheet, and
- * `--check` exits with 1 when the stylesheet differs. Change the settings below and run it again.
+ * `node scripts/generate-clamp-curve.js` writes the result between the `clamp-curve` markers of the part that holds them, and
+ * `--check` exits with 1 when the part differs. Change the settings below and run it again, then run `npm run stamp:css` to
+ * compose the sheet from the part.
  */
 
-export const STYLESHEET = 'public/css/sillybunny-tabs.css';
+export const STYLESHEET = 'public/css/sillybunny-tabs/080-shell-panels.css';
 export const BEGIN_MARKER = '/* clamp-curve:begin (written by scripts/generate-clamp-curve.js; do not edit by hand) */';
 export const END_MARKER = '/* clamp-curve:end */';
 
@@ -121,5 +122,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         console.error(`${path.relative(process.cwd(), file)} is out of date. Run: node scripts/generate-clamp-curve.js`);
         process.exit(1);
     }
-    console.log(changed ? `Wrote the clamp curve to ${path.relative(process.cwd(), file)}.` : 'The clamp curve is up to date.');
+    console.log(changed ? `Wrote the clamp curve to ${path.relative(process.cwd(), file)}. Run: npm run stamp:css` : 'The clamp curve is up to date.');
 }

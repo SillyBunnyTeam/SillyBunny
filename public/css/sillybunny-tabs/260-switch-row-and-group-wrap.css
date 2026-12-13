@@ -1,0 +1,16 @@
+.ds-row-switch > .ds-row-suffix,
+#sb-settings-page .ds-row-switch > .ds-row-suffix {
+    display: flex;
+    flex: 0 0 var(--sb-switch-width);
+    align-items: center;
+    justify-content: flex-end;
+    width: var(--sb-switch-width);
+    margin-inline-start: auto;
+}
+
+.ds-pref-group > .flex-container.alignitemscenter,
+.sb-settings-mounted-shell .flex-container:not(.flexFlowColumn, .checkbox_label, .ds-row-suffix):is(.alignitemscenter, .alignItemsCenter, .alignItemsBaseline):has(> :is(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='image']))) {
+    flex-wrap: wrap;
+    gap: var(--sb-density-row-gap);
+    min-width: 0;
+}

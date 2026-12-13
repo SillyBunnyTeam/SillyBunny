@@ -308,7 +308,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-async function loadSearchJump() {
+async function loadSearchJump({ deferStylesheet = false, mobile = false, reducedMotion = mobile } = {}) {
     jest.useFakeTimers();
     const extDom = DEFAULT_TABS_DOM
         .replace(
@@ -328,11 +328,11 @@ async function loadSearchJump() {
             </div>`,
         );
 
-    loadedShell = await importTabsModule({ dom: extDom });
+    loadedShell = await importTabsModule({ dom: extDom, mobile });
     const origMatchMedia = window.matchMedia;
     window.matchMedia = query => (
         /prefers-reduced-motion:\s*reduce/i.test(String(query))
-            ? { matches: false, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
+            ? { matches: reducedMotion, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
             : origMatchMedia(query)
     );
     const scrolled = [];
@@ -346,7 +346,28 @@ async function loadSearchJump() {
         origCleanup();
     };
 
-    loadedShell.shell.openTab('right', 'extensions');
+    const sheetLoads = [];
+    let loadStylesheetAsync = null;
+    if (deferStylesheet) {
+        loadStylesheetAsync = jest.fn((href) => {
+            if (!String(href).includes('sillybunny-settings.css')) {
+                return Promise.resolve();
+            }
+            let resolve;
+            let reject;
+            const promise = new Promise((res, rej) => {
+                resolve = res;
+                reject = rej;
+            });
+            sheetLoads.push({ promise, resolve, reject });
+            return promise;
+        });
+        window.SillyBunnyAssets = { ...window.SillyBunnyAssets, loadStylesheetAsync };
+    } else {
+        loadedShell.shell.openTab('right', 'extensions');
+        // The first open holds the page until the settings sheet has applied, and a jump waits for that; the stub sheet applies at once.
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+    }
 
     const inputOf = containerId => document.querySelector(`#${containerId} input`);
     const openRowId = () => {
@@ -363,6 +384,9 @@ async function loadSearchJump() {
         openRowId,
         backButton,
         jumpTo,
+        sheetLoads,
+        loadStylesheetAsync,
+        shell: loadedShell.shell,
         advance: ms => jest.advanceTimersByTime(ms),
     };
 }
@@ -424,5 +448,152 @@ describe('Search jumps into the Extensions list', () => {
         expect(openRowId()).toBe('sd_container');
         expect(scrolled).toContain(inputOf('sd_container'));
         expect(scrolled).not.toContain(inputOf('regex_container'));
+    });
+
+    test('closing Settings while the settings sheet is still loading cancels the pending search jump', async () => {
+        const { scrolled, openRowId, jumpTo, sheetLoads, advance } = await loadSearchJump({ deferStylesheet: true });
+
+        jumpTo('regex_container');
+        expect(sheetLoads).toHaveLength(1);
+        document.getElementById('sb-settings-close').click();
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(500);
+
+        expect(openRowId()).toBeNull();
+        expect(scrolled).toEqual([]);
+    });
+
+    test('switching to another Settings tab while the settings sheet is still loading cancels the pending search jump', async () => {
+        const { scrolled, openRowId, jumpTo, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
+
+        jumpTo('regex_container');
+        expect(sheetLoads).toHaveLength(1);
+        shell.openTab('left', 'sampling');
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(500);
+
+        expect(openRowId()).toBeNull();
+        expect(scrolled).toEqual([]);
+    });
+
+    test('a Characters search jump waits for the settings sheet before scrolling', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
+        const target = document.createElement('div');
+        target.id = 'sb-characters-jump-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('characters', 'import', '#sb-characters-jump-target');
+        expect(sheetLoads).toHaveLength(1);
+        advance(500);
+        expect(scrolled).toEqual([]);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(100);
+        expect(scrolled).toContain(target);
+    });
+
+    test('closing Settings while a Characters search jump awaits the settings sheet cancels the jump', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
+        const target = document.createElement('div');
+        target.id = 'sb-characters-cancel-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('characters', 'import', '#sb-characters-cancel-target');
+        expect(sheetLoads).toHaveLength(1);
+        document.getElementById('sb-settings-close').click();
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(500);
+
+        expect(scrolled).toEqual([]);
+    });
+
+    test('failed settings sheet load releases aria-busy and inert atomically so an immediate retry keeps its hold', async () => {
+        const { sheetLoads, shell } = await loadSearchJump({ deferStylesheet: true });
+        const page = document.getElementById('sb-settings-page');
+        const body = page.querySelector('.sb-settings-body');
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {
+            Promise.resolve().then(() => {
+                document.getElementById('sb-settings-close').click();
+                shell.openTab('right', 'extensions');
+            });
+        });
+
+        shell.openTab('right', 'extensions');
+        expect(sheetLoads).toHaveLength(1);
+        expect(page.getAttribute('aria-busy')).toBe('true');
+        expect(body.inert).toBe(true);
+
+        sheetLoads[0].reject(new Error('network down'));
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        expect(sheetLoads).toHaveLength(2);
+        expect(page.getAttribute('aria-busy')).toBe('true');
+        expect(body.inert).toBe(true);
+
+        sheetLoads[1].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        expect(page.hasAttribute('aria-busy')).toBe(false);
+        expect(body.inert).toBe(false);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('tapping mobile Back while the settings sheet is still loading cancels the pending search jump', async () => {
+        const { scrolled, openRowId, jumpTo, sheetLoads, advance } = await loadSearchJump({ deferStylesheet: true, mobile: true });
+        const page = document.getElementById('sb-settings-page');
+
+        jumpTo('regex_container');
+        expect(sheetLoads).toHaveLength(1);
+        expect(page.classList.contains('sb-settings-page--content')).toBe(true);
+        document.getElementById('sb-settings-back').click();
+        expect(page.classList.contains('sb-settings-page--content')).toBe(false);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(500);
+
+        expect(openRowId()).toBeNull();
+        expect(scrolled).toEqual([]);
+    });
+
+    test('a left:world-info search jump redirects to Characters and waits for the settings sheet before scrolling', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true });
+        const target = document.createElement('div');
+        target.id = 'sb-world-info-jump-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('left', 'world-info', '#sb-world-info-jump-target');
+        expect(sheetLoads).toHaveLength(1);
+        expect(document.querySelector('[data-sb-settings-tab="world-info"]')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.getElementById('sb-settings-shell-host')?.contains(document.getElementById('right-nav-panel'))).toBe(true);
+        advance(500);
+        expect(scrolled).toEqual([]);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(100);
+        expect(scrolled).toContain(target);
+    });
+
+    test('a Characters search jump on a mobile viewport shows the content view past the sidebar', async () => {
+        const { scrolled, sheetLoads, shell, advance } = await loadSearchJump({ deferStylesheet: true, mobile: true });
+        const page = document.getElementById('sb-settings-page');
+        const target = document.createElement('div');
+        target.id = 'sb-characters-mobile-jump-target';
+        document.getElementById('right-nav-panel').appendChild(target);
+
+        shell.revealSetting('characters', 'import', '#sb-characters-mobile-jump-target');
+        expect(sheetLoads).toHaveLength(1);
+        expect(page.classList.contains('sb-settings-page--content')).toBe(true);
+
+        sheetLoads[0].resolve();
+        for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+        advance(100);
+        expect(scrolled).toContain(target);
     });
 });

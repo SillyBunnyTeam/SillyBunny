@@ -1,0 +1,93 @@
+/* No cap on .select2-results: .select2-results__options is the one scroll container, and capping both nests two scrollbars.
+   The container of a body-level drop-down has zero width, so a percentage cap collapsed the list. */
+.select2-container--default .select2-dropdown {
+    max-width: calc(100vw - 16px);
+    overflow: hidden;
+}
+
+.select2-container--default .select2-results__options {
+    background-color: var(--sb-layer-popover);
+    background-image: none;
+}
+
+.select2-container--default .select2-results__option--selectable {
+    background-color: transparent;
+    color: var(--SmartThemeBodyColor);
+    opacity: 1;
+}
+
+.select2-container--default .select2-selection--single {
+    min-height: var(--sb-field-min-height);
+    height: var(--sb-field-min-height);
+    padding: 0 var(--sb-select-arrow-space) 0 var(--sb-field-padding-x);
+    background: var(--sb-input-bg);
+    border: 1px solid var(--sb-input-border);
+    border-radius: var(--sb-radius-button);
+    display: flex;
+    align-items: center;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--SmartThemeBodyColor);
+    line-height: 1.2;
+    padding: 0;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 100%;
+    top: 0;
+    right: 0;
+    width: var(--sb-select-arrow-space);
+}
+
+.select2-container--default .select2-search--dropdown .select2-search__field {
+    box-sizing: border-box;
+    width: 100%;
+    background: var(--sb-input-bg);
+    border: 1px solid var(--sb-input-border);
+    border-radius: var(--sb-radius-control);
+    color: var(--SmartThemeBodyColor);
+    padding: 8px 12px;
+}
+
+.select2-container--default .select2-results > .select2-results__options {
+    max-height: min(300px, 60dvh);
+}
+
+.select2-dropdown:has(:is(#select2-world_info-results, #select2-world_editor_select-results)) {
+    left: 0;
+    background-color: var(--sb-layer-popover);
+    background-image: none;
+    pointer-events: auto;
+}
+
+.select2-container--default .sb-world-info-select2-dropdown {
+    box-sizing: border-box;
+    min-width: min(260px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    background-color: var(--sb-layer-popover);
+    background-image: none;
+    pointer-events: auto;
+}
+
+:is(#select2-world_info-results, #select2-world_editor_select-results),
+.sb-world-info-select2-dropdown > .select2-results > .select2-results__options {
+    display: block;
+    min-height: var(--sb-field-min-height);
+    max-height: min(320px, 42vh);
+    max-height: min(320px, 42dvh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    background-color: var(--sb-layer-popover);
+    background-image: none;
+}
+
+:is(#select2-world_info-results, #select2-world_editor_select-results) .select2-results__option,
+.sb-world-info-select2-dropdown .select2-results__option {
+    height: auto;
+    min-height: var(--sb-density-floor);
+    padding-block: 6px;
+    visibility: visible;
+    pointer-events: auto;
+}
+

@@ -1,0 +1,328 @@
+/* Bottom chat management bar */
+#nonQRFormItems {
+    display: grid !important;
+    grid-template-columns: max-content minmax(0, 1fr) max-content !important;
+    grid-template-areas: 'tools input action' !important;
+    align-items: center !important;
+    gap: 0 6px !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+}
+
+#leftSendForm {
+    grid-area: tools !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: min(35vw, calc(var(--sb-composer-action-size, 38px) * 6 + 30px)) !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+}
+
+#leftSendForm::-webkit-scrollbar {
+    display: none !important;
+}
+
+#send_textarea {
+    grid-area: input !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    resize: none !important;
+    box-sizing: border-box !important;
+    justify-self: stretch !important;
+}
+
+#rightSendForm {
+    grid-area: action !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: max-content !important;
+    overflow: visible !important;
+    justify-self: end !important;
+    justify-content: flex-end !important;
+}
+
+#send_but {
+    width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    min-width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    max-width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    height: var(--sb-composer-action-size, 30px) !important;
+    min-height: var(--sb-composer-action-size, 30px) !important;
+    max-height: var(--sb-composer-action-size, 30px) !important;
+    flex: 0 0 var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    border-radius: 50%;
+}
+
+#send_form .mes_stop,
+#send_form.sb-generating-controls #mes_stop {
+    width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    min-width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    max-width: var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    height: var(--sb-composer-action-size, 30px) !important;
+    min-height: var(--sb-composer-action-size, 30px) !important;
+    max-height: var(--sb-composer-action-size, 30px) !important;
+    flex: 0 0 var(--sb-composer-send-width, calc(var(--sb-composer-action-size, 30px) * 1.45)) !important;
+    border-radius: 50%;
+}
+
+@media screen and (min-width: 769px) {
+    #send_form #qig-input-btn {
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        font-size: var(--sb-composer-action-icon-size, 15px) !important;
+        line-height: 1 !important;
+    }
+}
+
+#sb-bottom-chat-bar {
+    display: flex;
+    align-items: center;
+    gap: calc(4px * var(--sb-bottom-bar-scale));
+    box-sizing: border-box;
+    margin-block-end: 4px;
+    padding: calc(3px * var(--sb-bottom-bar-scale)) calc(8px * var(--sb-bottom-bar-scale));
+    /* Same view-layer surface as #send_form so the two read as one stack, distinct from the top bar. */
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 80%, transparent);
+    border-radius: var(--sb-radius-overlay);
+    background: var(--sb-layer-bottombar);
+    /* libadwaita toolbars separate with a 1px shade, not a blurred drop shadow. */
+    box-shadow: none;
+    min-height: max(var(--sb-bottom-chat-min-touch), calc(26px * var(--sb-bottom-bar-scale)));
+    overflow: hidden;
+}
+
+#sb-bottom-chat-bar:empty {
+    display: none;
+}
+
+/*
+ * Desktop: the chat bar and composer read as one libadwaita bottom toolbar stack.
+ * Only joined while nothing (group speaker controls, delete dialog) sits between them.
+ */
+html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld:not(:has(> #group_speaker_controls:not(.displayNone), > #dialogue_del_mes.sb-selection-action-bar:not([hidden]))) > #sb-bottom-chat-bar:not(.displayNone, :empty) {
+    margin-block-end: 0;
+    border-block-end: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+}
+
+/* The composer keeps its side and bottom border; its top edge becomes the one hairline between
+   the two rows. !important beats the #send_form frame rule in sillybunny-theme.css. */
+html:not([data-sb-mobile-ui-mode='mobile']) #form_sheld:not(:has(> #group_speaker_controls:not(.displayNone), > #dialogue_del_mes.sb-selection-action-bar:not([hidden]))):has(> #sb-bottom-chat-bar:not(.displayNone, :empty)) > #send_form {
+    border-block-start-color: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent) !important;
+    border-start-start-radius: 0 !important;
+    border-start-end-radius: 0 !important;
+}
+
+#sb-bottom-chat-select {
+    flex: 7 1 160px;
+    min-width: 160px;
+    max-width: 260px;
+    height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    min-height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    margin: 0;
+    padding: 0 calc(9px * var(--sb-bottom-bar-scale));
+    box-sizing: border-box;
+    font: inherit;
+    font-size: calc(var(--mainFontSize) * 0.85 * var(--sb-bottom-bar-scale));
+    line-height: 1.1;
+    color: var(--SmartThemeBodyColor);
+    /* libadwaita dropdown button: borderless raised. */
+    background: var(--sb-raised-bg);
+    border: 1px solid transparent;
+    border-radius: var(--sb-radius-control);
+    transition: background-color var(--sb-transition-fast);
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    align-self: center;
+}
+
+.sb-bottom-chat-search-field {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: calc(4px * var(--sb-bottom-bar-scale));
+    flex: 2 1 140px;
+    min-width: 140px;
+    height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    min-height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    margin: 0;
+    padding: 0 calc(8px * var(--sb-bottom-bar-scale));
+    box-sizing: border-box;
+    color: var(--SmartThemeBodyColor);
+    /* libadwaita search entry: borderless raised fill, same as the chat select beside it. */
+    background: var(--sb-raised-bg);
+    border: 1px solid transparent;
+    border-radius: var(--sb-radius-control);
+    overflow: hidden;
+}
+
+.sb-bottom-chat-search-field > i {
+    flex: 0 0 auto;
+    opacity: 0.66;
+    font-size: calc(var(--mainFontSize) * 0.82 * var(--sb-bottom-bar-scale));
+}
+
+.sb-bottom-chat-search-field input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    height: calc(17px * var(--sb-bottom-bar-scale)) !important;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit;
+    font: inherit;
+    font-size: calc(var(--mainFontSize) * 0.82 * var(--sb-bottom-bar-scale));
+    line-height: 1.1;
+}
+
+/* Upstream dims disabled inputs with brightness(0.5), which crushes the
+   placeholder to ~2:1. Dim the whole entry instead, as libadwaita does. */
+.sb-bottom-chat-search-field input:disabled {
+    filter: none;
+}
+
+.sb-bottom-chat-search-field:has(input:disabled) {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+.sb-bottom-chat-search-field:focus-within {
+    border-color: transparent;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-bottom-chat-search-status {
+    flex: 0 0 auto;
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: calc(var(--mainFontSize) * 0.66 * var(--sb-bottom-bar-scale));
+}
+
+.sb-bottom-chat-secondary-row {
+    display: contents;
+}
+
+.sb-bottom-chat-nav-actions,
+.sb-bottom-chat-management-actions {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: calc(2px * var(--sb-bottom-bar-scale));
+}
+
+.sb-bottom-chat-nav-actions {
+    padding-inline-end: calc(4px * var(--sb-bottom-bar-scale));
+    border-inline-end: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+}
+
+@media (hover: hover) {
+    #sb-bottom-chat-select:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+#sb-bottom-chat-select:active {
+    background: var(--sb-raised-active-bg);
+}
+
+#sb-bottom-chat-select:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+.sb-bottom-chat-btn {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    border: none;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    opacity: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    min-height: max(var(--sb-bottom-chat-min-touch), calc(23px * var(--sb-bottom-bar-scale)));
+    margin: 0;
+    padding: calc(2px * var(--sb-bottom-bar-scale)) calc(6px * var(--sb-bottom-bar-scale));
+    box-sizing: border-box;
+    border-radius: var(--sb-radius-control);
+    font-size: calc(var(--mainFontSize) * 0.9 * var(--sb-bottom-bar-scale));
+    transition: opacity var(--sb-transition-fast), background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-bottom-chat-btn:hover {
+        opacity: 1;
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-bottom-chat-btn:active {
+    background: var(--sb-flat-active-bg);
+}
+
+/* libadwaita: selected state is a neutral fill, not an accent border or stripe. The dot indicator stays. */
+.sb-bottom-chat-btn:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(:disabled):not(.is-disabled) {
+    opacity: 1;
+    color: var(--color-primary, var(--sb-accent));
+    background: var(--sb-flat-selected-bg);
+    box-shadow: none;
+}
+
+.sb-bottom-chat-btn:is(.is-active, .active, .selected, .is-selected, .is-current, [aria-pressed='true'], [aria-selected='true'], [aria-current]):not(:disabled):not(.is-disabled)::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: var(--sb-radius-pill);
+    background: currentColor;
+    pointer-events: none;
+}
+
+.sb-bottom-chat-collapse-toggle,
+.sb-bottom-chat-search-toggle {
+    display: none;
+}
+
+.sb-bottom-chat-btn:disabled,
+.sb-bottom-chat-btn.is-disabled {
+    opacity: 0.38;
+    cursor: default;
+    pointer-events: none;
+}
+
+.sb-bottom-chat-btn:is(.is-busy, [aria-busy='true']) {
+    opacity: 0.72;
+    background: color-mix(in srgb, var(--sb-color-warning, var(--SmartThemeQuoteColor)) 13%, transparent);
+    box-shadow: none;
+}
+
+.sb-bottom-chat-btn:is(.is-busy, [aria-busy='true'])::after {
+    content: '';
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    left: 6px;
+    block-size: 2px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--sb-color-warning, var(--SmartThemeQuoteColor)) 82%, var(--SmartThemeBodyColor));
+    pointer-events: none;
+}
+
