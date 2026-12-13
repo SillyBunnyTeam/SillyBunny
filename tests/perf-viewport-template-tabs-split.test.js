@@ -362,6 +362,7 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         { file: 'backend-panels.js', factory: 'createBackendPanelsController' },
         { file: 'importer-ui.js', factory: 'createImporterUiController' },
         { file: 'interface-settings-ui.js', factory: 'createInterfaceSettingsUiController' },
+        { file: 'character-panel.js', factory: 'createCharacterPanelController' },
         { file: 'chat-actions-search.js', factory: 'createChatActionsSearchController' },
         { file: 'universal-search-panel.js', factory: 'createUniversalSearchController' },
         { file: 'persona-picker.js', factory: 'createPersonaPickerController' },
@@ -640,6 +641,6 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         expect(tabsSource).toContain('if (token !== chatSidebarOpenRequestToken || !getChatbarState().sidebarOpen)');
 
         // Lazy sub-module loads log failures instead of swallowing rejections silently.
-        expect(tabsSource).not.toMatch(/load(?:SamplingPanel|BackendPanels|InterfaceSettingsUi|ChatActionsSearch|UniversalSearch)Controller\(\)[\s\S]{0,240}\.catch\(\(\) => \{\s*\}\)/);
+        expect(tabsSource).not.toMatch(/load(?:SamplingPanel|BackendPanels|InterfaceSettingsUi|CharacterPanel|ChatActionsSearch|UniversalSearch)Controller\(\)[\s\S]{0,240}\.catch\(\(\) => \{\s*\}\)/);
     });
 });

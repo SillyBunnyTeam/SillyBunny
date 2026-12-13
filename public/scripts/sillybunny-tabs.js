@@ -65,7 +65,7 @@ import {
 
 import { escapeRegex } from './util/escape-regex.js';
 import { flashHighlight } from './utils.js';
-import { changePanelApiVisibility, characters, displayVersion, flushCharacterSaveDebounced, getCurrentChatId, getOneCharacter, getThumbnailUrl, parseAvatarSource, refreshCsrfToken, this_chid } from '../script.js';
+import { changePanelApiVisibility, characters, displayVersion, getCurrentChatId, getThumbnailUrl, parseAvatarSource, refreshCsrfToken, this_chid } from '../script.js';
 import { addLanguagesToDropdown, t, translate } from './i18n.js';
 import { syncUserControls } from './user.js';
 import {
@@ -126,6 +126,7 @@ let appearanceModule = null;
 let samplingPanelController = null;
 let backendPanelsController = null;
 let interfaceSettingsUiController = null;
+let characterPanelController = null;
 let chatActionsSearchController = null;
 let universalSearchController = null;
 
@@ -239,6 +240,37 @@ const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tab
 
 function loadInterfaceSettingsUiController() {
     return interfaceSettingsUiLoader.load();
+}
+
+const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/character-panel.js', import.meta.url), module => {
+    characterPanelController = module.createCharacterPanelController({
+        getCharacterPanel,
+        getSillyTavernContext,
+        getPanelStylesheets: key => SB_PANEL_STYLESHEETS[key] ?? [],
+        getCloseGen: () => sbSettingsState.closeGen,
+        isMobileViewport,
+        setLastTab: tabId => { sbState.characterDrawer.lastTab = tabId; },
+        setCharacterPanelMenuType,
+        ensureCharacterPersonaPanel,
+        ensureCharacterWorldInfoPanel,
+        preloadPanelStylesheets,
+        startCharacterListStyles,
+        applyMobileSurfaceExclusivity,
+        resolveExclusiveCharacterPanelOpen: isMobile => sbMobileShellLifecycle.overlays.resolveExclusiveOpen({
+            surface: sbMobileShellLifecycle.overlays.surface.CHARACTER_PANEL,
+            isMobileViewport: isMobile,
+        }),
+        syncDrawerIconState,
+        syncCharacterShellTabs,
+        syncCharacterTitlebarVisibility,
+        onRevealPromise: promise => { characterPanelRevealPromise = promise; },
+        onListViewPromise: promise => { characterListViewPromise = promise; },
+    });
+    return characterPanelController;
+});
+
+function loadCharacterPanelController() {
+    return characterPanelLoader.load();
 }
 
 const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/chat-actions-search.js', import.meta.url), module => {
@@ -5255,185 +5287,83 @@ function isCharacterPanelOpen() {
     return isSettingsPageHosting('characters');
 }
 
-function hasActiveCharacterChat(context = getSillyTavernContext()) {
-    if (context?.groupId) {
-        return true;
-    }
-
-    return Boolean(
-        context
-        && context.characterId !== undefined
-        && context.characterId !== null
-        && context.characters?.[context.characterId],
-    );
-}
-
-async function setCharacterListEntityView(view) {
-    const [state, script] = await Promise.all([
-        import('./sillybunny-character-list-state.js'),
-        import('../script.js'),
-    ]);
-    // SillyBunny: replace Back's upstream menu state without its extra render.
-    script.setMenuType('characters');
-    await state.switchCharacterListView(view, { render: false });
-}
-
-function syncCharacterListControls(view) {
-    const normalizedView = view === 'groups' ? 'groups' : 'characters';
-    const createCharacterButton = document.getElementById('rm_button_create');
-    const createGroupButton = document.getElementById('rm_button_group_chats');
-    const bulkEditButton = document.getElementById('bulkEditButton');
-    const bulkSelectAllButton = document.getElementById('bulkSelectAllButton');
-    const bulkDeleteButton = document.getElementById('bulkDeleteButton');
-
-    if (createCharacterButton instanceof HTMLElement) {
-        createCharacterButton.hidden = normalizedView === 'groups';
-    }
-
-    if (createGroupButton instanceof HTMLElement) {
-        createGroupButton.hidden = normalizedView !== 'groups';
-    }
-
-    for (const button of [bulkEditButton, bulkSelectAllButton, bulkDeleteButton]) {
-        if (button instanceof HTMLElement) {
-            button.hidden = false;
-        }
-    }
-
-    for (const actionId of ['character_context_menu_favorite', 'character_context_menu_duplicate', 'character_context_menu_persona']) {
-        const action = document.getElementById(actionId)?.closest('li');
-        if (action instanceof HTMLElement) {
-            action.hidden = normalizedView === 'groups';
-        }
-    }
-
-    if (bulkEditButton instanceof HTMLElement) {
-        bulkEditButton.title = normalizedView === 'groups'
-            ? 'Bulk Actions for Group Chats'
-            : 'Bulk edit characters\n\nClick to toggle characters\nShift + Click to select/deselect a range of characters\nRight-click for actions';
-    }
-}
-
 let characterListViewPromise = null;
-let characterListViewRevision = 0;
+let characterPanelRevealPromise = null;
+let characterPanelActionToken = 0;
+
+function runCharacterPanelReveal(action) {
+    const token = ++characterPanelActionToken;
+    if (characterPanelController) {
+        characterPanelRevealPromise = action(characterPanelController);
+        return characterPanelRevealPromise;
+    }
+    let controllerLoaded = false;
+    const pending = loadCharacterPanelController().then(controller => {
+        controllerLoaded = true;
+        return token === characterPanelActionToken ? action(controller) : false;
+    });
+    pending.catch(error => {
+        if (!controllerLoaded) logHeldPageFailure('Characters panel', error);
+    });
+    characterPanelRevealPromise = pending;
+    return pending;
+}
 
 function showCharacterListView(view = 'characters') {
-    characterListViewPromise = revealCharacterListView(view, ++characterListViewRevision);
-    return characterListViewPromise;
+    const token = ++characterPanelActionToken;
+    if (characterPanelController) {
+        characterListViewPromise = characterPanelController.showCharacterListView(view);
+        return characterListViewPromise;
+    }
+    let controllerLoaded = false;
+    const pending = loadCharacterPanelController().then(controller => {
+        controllerLoaded = true;
+        return token === characterPanelActionToken ? controller.showCharacterListView(view) : false;
+    });
+    pending.catch(error => {
+        if (!controllerLoaded) logHeldPageFailure('Characters panel', error);
+    });
+    characterListViewPromise = pending;
+    return pending;
 }
 
-async function revealCharacterListView(view, revision) {
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterImportPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
+function openCharacterWorldInfoTab() {
+    return runCharacterPanelReveal(controller => controller.openCharacterWorldInfoTab());
+}
+
+function openCharacterPersonaTab() {
+    return runCharacterPanelReveal(controller => controller.openCharacterPersonaTab());
+}
+
+function openCharacterImportTab() {
+    return runCharacterPanelReveal(controller => controller.openCharacterImportTab());
+}
+
+function preserveCharacterImportTab() {
     const panel = getCharacterPanel();
-    const normalizedView = view === 'groups' ? 'groups' : 'characters';
-    sbState.characterDrawer.lastTab = normalizedView;
-
-    setCharacterPanelMenuType(panel, normalizedView);
-
-    syncCharacterListControls(normalizedView);
-    const listController = await mountCharacterListController();
-    if (revision !== characterListViewRevision) return false;
-    await setCharacterListEntityView(normalizedView);
-    if (revision !== characterListViewRevision) return false;
-
-    // SillyBunny: list navigation has one render and no synthetic upstream Back refresh.
-    for (const id of ['result_info', 'rm_PinAndTabs', 'rm_ch_create_block', 'rm_group_chats_block']) {
-        const element = document.getElementById(id);
-        if (!(element instanceof HTMLElement)) continue;
-        element.classList.remove('sb-active-right-menu');
-        element.style.display = 'none';
-        element.style.visibility = 'hidden';
-        element.style.pointerEvents = 'none';
+    if (panel instanceof HTMLElement && panel.dataset.menuType !== 'import') {
+        return;
     }
-    const list = document.getElementById('rm_characters_block');
-    if (list instanceof HTMLElement) {
-        list.classList.add('sb-active-right-menu');
-        list.style.display = 'flex';
-        list.style.opacity = '1';
-        list.style.visibility = 'visible';
-        list.style.pointerEvents = 'auto';
+    if (characterPanelController) {
+        characterPanelController.preserveCharacterImportTab();
+        return;
     }
-    setCharacterPanelMenuType(panel, normalizedView);
-    syncCharacterListControls(normalizedView);
-    syncCharacterShellTabs(normalizedView);
-    await listController.revealActiveEntity(() => revision === characterListViewRevision);
-    return true;
+    void loadCharacterPanelController()
+        .then(controller => controller.preserveCharacterImportTab())
+        .catch(error => logHeldPageFailure('Characters panel', error));
 }
 
-function showCharacterEditorEmptyState() {
-    const panel = getCharacterPanel();
-    const infoPanel = document.getElementById('result_info');
-    const pinAndTabs = document.getElementById('rm_PinAndTabs');
-    const characterEditor = document.getElementById('rm_ch_create_block');
-    const groupEditor = document.getElementById('rm_group_chats_block');
-    const characterList = document.getElementById('rm_characters_block');
-
-    setCharacterPanelMenuType(panel, 'editor_empty');
-    setCharacterPersonaPanelVisible(false);
-    setCharacterImportPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-    syncCharacterListControls('characters');
-    setCharacterEditorEmptyState(true);
-
-    if (infoPanel instanceof HTMLElement) {
-        infoPanel.style.display = 'none';
+function openCharacterEditorTab() {
+    const token = ++characterPanelActionToken;
+    if (characterPanelController) {
+        return characterPanelController.openCharacterEditorTab();
     }
-
-    if (pinAndTabs instanceof HTMLElement) {
-        pinAndTabs.style.display = 'none';
-    }
-
-    if (characterEditor instanceof HTMLElement) {
-        characterEditor.classList.remove('sb-active-right-menu');
-        characterEditor.style.display = 'none';
-        characterEditor.style.visibility = 'hidden';
-        characterEditor.style.pointerEvents = 'none';
-    }
-
-    if (groupEditor instanceof HTMLElement) {
-        groupEditor.classList.remove('sb-active-right-menu');
-        groupEditor.style.display = 'none';
-        groupEditor.style.visibility = 'hidden';
-        groupEditor.style.pointerEvents = 'none';
-    }
-
-    if (characterList instanceof HTMLElement) {
-        characterList.classList.remove('sb-active-right-menu');
-        characterList.style.display = 'none';
-        characterList.style.visibility = 'hidden';
-        characterList.style.pointerEvents = 'none';
-    }
-
-    syncCharacterShellTabs('editor');
-}
-
-function setCharacterEditorEmptyState(visible) {
-    let emptyState = document.getElementById('sb_character_editor_empty');
-
-    if (emptyState instanceof HTMLElement) {
-        if (!emptyState.classList.contains('sb-status-page')) {
-            // The page in the markup is replaced by the shared one, which keeps its id and the id of its one button. The list's New action creates.
-            const page = createStatusPage({
-                state: 'empty',
-                icon: 'address-card',
-                title: t`No Character Selected`,
-                description: t`Choose a character from the list, or create a new one`,
-                compact: true,
-                actions: [
-                    { id: 'sb_character_empty_browse', label: t`Browse Characters`, primary: true, onActivate: () => { void showCharacterListView(); } },
-                ],
-            });
-            page.element.id = emptyState.id;
-            emptyState.replaceWith(page.element);
-            emptyState = page.element;
-        }
-        emptyState.hidden = !visible;
-    }
-
-    syncCharacterTitlebarVisibility();
+    return loadCharacterPanelController()
+        .then(controller => (token === characterPanelActionToken ? controller.openCharacterEditorTab() : false))
+        .catch(error => {
+            logHeldPageFailure('Characters panel', error);
+            return false;
+        });
 }
 
 function syncCharacterTitlebarVisibility() {
@@ -5497,166 +5427,6 @@ function ensureCharacterWorldInfoPanel() {
 
     drawer.querySelector('#WI_panel_pin_div')?.classList.add('sb-shell-hidden-control');
     return host;
-}
-
-// SillyBunny: lazy-mount the persona editor only after its deferred styles load
-let personaEditorMountPromise = null;
-let characterListMountPromise = null;
-let characterPanelRevealPromise = null;
-const deferredCharacterPanels = new WeakMap();
-
-function hideDeferredCharacterPanel(host, content = host, { preserveLayout = false } = {}) {
-    if (!(host instanceof HTMLElement)) return;
-    const state = deferredCharacterPanels.get(host);
-    if (state) {
-        state.requested = false;
-        state.revision++;
-        dismissCharacterPanelStatus(state);
-    }
-    if (!preserveLayout) host.hidden = true;
-    host.setAttribute('aria-hidden', 'true');
-    content?.setAttribute('aria-hidden', 'true');
-}
-
-function dismissCharacterPanelStatus(state) {
-    state.status?.release();
-    state.status?.element.remove();
-    state.status = null;
-}
-
-// A whole string for each panel, never one built from parts, so a translation keeps its word order.
-function getDeferredPanelLoadingTitle(panelId) {
-    const titles = {
-        'world-info': t`Loading World Info`,
-        persona: t`Loading Personas`,
-    };
-    return titles[panelId] ?? t`Loading Page`;
-}
-
-function revealDeferredCharacterPanel(host, content, mount, panelId) {
-    if (!(host instanceof HTMLElement)) return Promise.resolve(false);
-    let state = deferredCharacterPanels.get(host);
-    if (!state) {
-        state = { status: null, revision: 0, requested: false, reveal: null };
-        deferredCharacterPanels.set(host, state);
-    }
-    if (state.requested) return state.reveal;
-    hideDeferredCharacterPanel(host, content);
-    state.requested = true;
-    const revision = ++state.revision;
-    // A fast load shows no loading page, because the page waits like any other. This one keeps its place meanwhile, so that
-    // no frame between the old panel and the new one is empty.
-    const status = createStatusPage({ state: 'loading', title: getDeferredPanelLoadingTitle(panelId), reserveSpace: true, busy: host });
-    status.element.classList.add('sb-character-panel-loading');
-    host.after(status.element);
-    state.status = status;
-    const isCurrent = () => state.requested && state.revision === revision;
-    state.reveal = (async () => {
-        const controller = await mount();
-        await controller?.ready;
-        if (!controller || !isCurrent()) return false;
-        await controller.prepareReveal?.();
-        if (!isCurrent()) return false;
-        dismissCharacterPanelStatus(state);
-        host.hidden = false;
-        host.setAttribute('aria-hidden', 'false');
-        content?.setAttribute('aria-hidden', 'false');
-        controller.onReveal?.();
-        return controller;
-    })().catch(error => {
-        if (isCurrent()) {
-            state.requested = false;
-            status.update({ state: 'error', title: t`Page Not Loaded`, description: t`Reload the page or reopen Characters to try again` });
-        }
-        throw error;
-    });
-    state.reveal.catch(error => console.warn('[SillyBunny] Could not reveal the character panel.', error));
-    return state.reveal;
-}
-
-// SillyBunny: the list's sheets start with its module and not after the module's imports have arrived, which takes one
-// request round trip out of the first open. loadCharacterListStyles() joins the same links later, reports a failure and
-// keeps the retry cleanup, so a failure here is left to it.
-function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters:characters']) {
-    for (const stylesheet of stylesheets) {
-        window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })?.catch(() => {});
-    }
-}
-
-async function mountCharacterListController() {
-    if (!characterListMountPromise) startCharacterListStyles();
-    characterListMountPromise ??= import('./sillybunny-character-list.js')
-        .then(module => module.mountCharacterList(undefined, { render: false, getNavigationGeneration: getCharacterListNavigationGeneration }))
-        .catch(error => {
-            characterListMountPromise = null;
-            console.warn('[SillyBunny] Could not mount the character list.', error);
-            throw error;
-        });
-    return characterListMountPromise;
-}
-
-function getCharacterListNavigationGeneration() {
-    // SillyBunny: authoritative page and character-tab revisions exclude close-animation cleanup.
-    return `${sbSettingsState.closeGen}:${characterListViewRevision}`;
-}
-function setCharacterPersonaPanelVisible(visible) {
-    const host = visible ? ensureCharacterPersonaPanel() : document.getElementById('sb_character_persona_panel');
-    const content = document.getElementById('PersonaManagement');
-    if (!visible) return hideDeferredCharacterPanel(host, content);
-    characterPanelRevealPromise = revealDeferredCharacterPanel(host, content, () => {
-        personaEditorMountPromise ??= import('./sillybunny-persona-editor.js').then(async module => {
-            await module.loadPersonaEditorStyles(SB_PANEL_STYLESHEETS['characters:persona']);
-            const controller = module.mountPersonaEditor(content);
-            await controller.ready;
-            return controller;
-        }).catch(error => {
-            personaEditorMountPromise = null;
-            throw error;
-        });
-        return personaEditorMountPromise;
-    }, 'persona');
-    return characterPanelRevealPromise;
-}
-
-let characterImportMountPromise = null;
-function setCharacterImportPanelVisible(visible) {
-    const host = document.getElementById('sb_character_import_panel');
-    if (!visible) return hideDeferredCharacterPanel(host);
-    characterPanelRevealPromise = revealDeferredCharacterPanel(host, host, () => {
-        characterImportMountPromise ??= import('./sillybunny-character-import.js').then(async module => {
-            await module.loadCharacterImportStyles(SB_PANEL_STYLESHEETS['characters:import']);
-            const controller = module.mountCharacterImport(host);
-            await controller.ready;
-            return controller;
-        }).catch(error => {
-            characterImportMountPromise = null;
-            throw error;
-        });
-        return characterImportMountPromise;
-    });
-    return characterPanelRevealPromise;
-}
-
-// SillyBunny: defer the rebuilt editor and its styles until this tab is first requested.
-let worldInfoEditorMountPromise = null;
-function setCharacterWorldInfoPanelVisible(visible, { preserveLayout = false } = {}) {
-    const host = visible ? ensureCharacterWorldInfoPanel() : document.getElementById('sb_character_world_info_panel');
-    const content = document.getElementById('WorldInfo');
-    if (!visible) return hideDeferredCharacterPanel(host, content, { preserveLayout });
-    characterPanelRevealPromise = revealDeferredCharacterPanel(host, content, () => {
-        worldInfoEditorMountPromise ??= import('./sillybunny-world-info-editor.js').then(async module => {
-            await Promise.all(SB_PANEL_STYLESHEETS['characters:world-info'].map(stylesheet =>
-                window.SillyBunnyAssets?.loadStylesheetAsync(stylesheet.href, { id: stylesheet.id })));
-            const controller = module.mountWorldInfoEditor(content);
-            await controller.ready;
-            return controller;
-        }).catch(error => {
-            worldInfoEditorMountPromise = null;
-            throw error;
-        });
-        return worldInfoEditorMountPromise;
-    }, 'world-info');
-    return characterPanelRevealPromise;
 }
 
 function setCharacterPanelMenuType(panel, menuType) {
@@ -5727,38 +5497,6 @@ function bindCharacterDrawerEscapeHandler() {
     });
 }
 
-async function openCreatorNotesFullscreen() {
-    const context = getSillyTavernContext();
-    const spoiler = document.getElementById('creator_notes_spoiler');
-
-    if (!context?.callGenericPopup || !spoiler) {
-        return;
-    }
-
-    // Move the rendered node instead of re-rendering it: formatCreatorNotes() scopes embedded
-    // <custom-style> rules to '#creator_notes_spoiler ', and the live textarea sync keeps writing
-    // to this same element while the popup is open.
-    const anchor = document.createComment('sb-creator-notes-fullscreen');
-    spoiler.replaceWith(anchor);
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'sb-creator-notes-fullscreen';
-    // SillyBunny: the notes body is a document, so its Window body uses the View surface.
-    wrapper.classList.add('sb-document');
-    wrapper.append(spoiler);
-
-    try {
-        // SillyBunny: formatted Creator's Notes use the shared Window body without changing the live node.
-        await context.callGenericPopup(wrapper, context.POPUP_TYPE.TEXT, '', { tier: 'window', title: t`Creator's Notes`, wide: true, large: true });
-    } finally {
-        if (anchor.isConnected) {
-            anchor.replaceWith(spoiler);
-        } else {
-            document.querySelector('.sb-creator-notes-preview__body')?.prepend(spoiler);
-        }
-    }
-}
-
 function bindCreatorNotesFullscreen() {
     const button = document.getElementById('sb_creator_notes_maximize');
     if (!(button instanceof HTMLButtonElement) || button.dataset.sbBound === 'true') {
@@ -5766,123 +5504,10 @@ function bindCreatorNotesFullscreen() {
     }
 
     button.dataset.sbBound = 'true';
-    button.addEventListener('click', () => openCreatorNotesFullscreen());
-}
-
-function focusCharacterPanelTab(tabId) {
-    const normalizedTabId = normalizeCharacterPanelTab(tabId);
-    const button = getCharacterPanel()?.querySelector(`[data-sb-character-tab="${CSS.escape(normalizedTabId)}"]`);
-
-    if (button instanceof HTMLElement) {
-        button.focus({ preventScroll: true });
-    }
-}
-
-function hideCharacterMainPanels() {
-    const infoPanel = document.getElementById('result_info');
-    const pinAndTabs = document.getElementById('rm_PinAndTabs');
-    const characterEditor = document.getElementById('rm_ch_create_block');
-    const groupEditor = document.getElementById('rm_group_chats_block');
-    const characterList = document.getElementById('rm_characters_block');
-
-    if (infoPanel instanceof HTMLElement) {
-        infoPanel.style.display = 'none';
-    }
-
-    if (pinAndTabs instanceof HTMLElement) {
-        pinAndTabs.style.display = 'none';
-    }
-
-    if (characterEditor instanceof HTMLElement) {
-        characterEditor.style.display = 'none';
-        characterEditor.style.visibility = 'hidden';
-        characterEditor.style.pointerEvents = 'none';
-    }
-
-    if (groupEditor instanceof HTMLElement) {
-        groupEditor.style.display = 'none';
-        groupEditor.style.visibility = 'hidden';
-        groupEditor.style.pointerEvents = 'none';
-    }
-
-    if (characterList instanceof HTMLElement) {
-        characterList.style.display = 'none';
-        characterList.style.visibility = 'hidden';
-        characterList.style.pointerEvents = 'none';
-    }
-}
-
-function openCharacterWorldInfoTab() {
-    const panel = getCharacterPanel();
-    sbState.characterDrawer.lastTab = 'world-info';
-
-    applyMobileSurfaceExclusivity(sbMobileShellLifecycle.overlays.resolveExclusiveOpen({
-        surface: sbMobileShellLifecycle.overlays.surface.CHARACTER_PANEL,
-        isMobileViewport: isMobileViewport(),
-    }));
-    setCharacterPanelMenuType(panel, 'world-info');
-    preloadPanelStylesheets('characters', 'world-info');
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterImportPanelVisible(false);
-    syncCharacterListControls('characters');
-    setCharacterWorldInfoPanelVisible(true);
-    hideCharacterMainPanels();
-
-    syncDrawerIconState('#WIDrawerIcon', true);
-    syncCharacterShellTabs('world-info');
-    syncCharacterTitlebarVisibility();
-    window.requestAnimationFrame(() => focusCharacterPanelTab('world-info'));
-}
-
-function openCharacterPersonaTab() {
-    const panel = getCharacterPanel();
-    sbState.characterDrawer.lastTab = 'persona';
-
-    preloadPanelStylesheets('characters', 'persona');
-    setCharacterPanelMenuType(panel, 'persona');
-    setCharacterEditorEmptyState(false);
-    setCharacterImportPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-    syncCharacterListControls('characters');
-    setCharacterPersonaPanelVisible(true);
-    hideCharacterMainPanels();
-
-    syncCharacterShellTabs('persona');
-    syncCharacterTitlebarVisibility();
-}
-
-function openCharacterImportTab() {
-    const panel = getCharacterPanel();
-    sbState.characterDrawer.lastTab = 'import';
-
-    setCharacterPanelMenuType(panel, 'import');
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-    syncCharacterListControls('characters');
-    setCharacterImportPanelVisible(true);
-    hideCharacterMainPanels();
-
-    syncCharacterShellTabs('import');
-    syncCharacterTitlebarVisibility();
-}
-
-function preserveCharacterImportTab() {
-    const panel = getCharacterPanel();
-
-    if (panel instanceof HTMLElement && panel.dataset.menuType !== 'import') {
-        return;
-    }
-
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-    syncCharacterListControls('characters');
-    setCharacterImportPanelVisible(true);
-    hideCharacterMainPanels();
-    syncCharacterShellTabs('import');
-    syncCharacterTitlebarVisibility();
+    button.addEventListener('click', () => {
+        void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
+            .then(controller => controller?.openCreatorNotesFullscreen());
+    });
 }
 
 function syncCharacterModeToggle() {
@@ -5981,21 +5606,6 @@ function activateCharacterPanelTabInPlace(tabId) {
     }
 }
 
-async function openCharacterEditorTab() {
-    sbState.characterDrawer.lastTab = 'editor';
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterImportPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-
-    if (await showActiveCharacterEditor()) {
-        return true;
-    }
-
-    showCharacterEditorEmptyState();
-    return false;
-}
-
 /** The tab of the Characters window that a page of its one panel belongs to; the panel's `data-menu-type` names the page. */
 function getCharacterTabIdForMenuType(menuType) {
     if (menuType === 'persona' || menuType === 'import' || menuType === 'world-info' || menuType === 'groups') {
@@ -6013,12 +5623,12 @@ function syncCharacterShellTabs(activeTab = null) {
     // The Characters window shows its pages in one panel, so the page class follows the page that is shown.
     applyPageWidth(panel, getCharacterPanelTabConfig(normalizedTab));
 
-    if (normalizedTab !== 'characters' && normalizedTab !== 'groups') characterListViewRevision++;
+    if (normalizedTab !== 'characters' && normalizedTab !== 'groups') characterPanelController?.bumpListViewRevision();
 
     sbState.characterDrawer.lastTab = normalizedTab;
 
     if (menuType === 'characters' || menuType === 'groups') {
-        syncCharacterListControls(menuType);
+        characterPanelController?.syncCharacterListControls(menuType);
     }
 
     syncCharacterModeToggle();
@@ -6077,46 +5687,6 @@ function syncCharacterShellTabs(activeTab = null) {
     }
 }
 
-async function refreshActiveCharacterBeforeEditorOpen() {
-    const context = getSillyTavernContext();
-    const characterId = context?.characterId;
-    const avatar = context?.groupId ? null : context?.characters?.[characterId]?.avatar;
-
-    if (!avatar) {
-        return;
-    }
-
-    try {
-        await flushCharacterSaveDebounced();
-        const refreshedContext = getSillyTavernContext();
-        const refreshedCharacterId = refreshedContext?.characterId;
-        const refreshedAvatar = refreshedContext?.groupId ? null : refreshedContext?.characters?.[refreshedCharacterId]?.avatar;
-        await getOneCharacter(refreshedAvatar || avatar);
-    } catch (error) {
-        console.warn('Failed to refresh character before opening editor.', error);
-    }
-}
-
-async function showActiveCharacterEditor() {
-    if (!hasActiveCharacterChat()) {
-        return false;
-    }
-
-    const selectedCharacterButton = document.getElementById('rm_button_selected_ch');
-    if (!(selectedCharacterButton instanceof HTMLElement)) {
-        return false;
-    }
-
-    await refreshActiveCharacterBeforeEditorOpen();
-    selectedCharacterButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    setCharacterEditorEmptyState(false);
-    setCharacterPersonaPanelVisible(false);
-    setCharacterImportPanelVisible(false);
-    setCharacterWorldInfoPanelVisible(false);
-    syncCharacterShellTabs('editor');
-    return true;
-}
-
 function syncCharacterDrawerStateFromDom({ force = false } = {}) {
     const panel = getCharacterPanel();
 
@@ -6154,10 +5724,14 @@ function bindCharacterDrawerStateObserver() {
         syncCharacterDrawerStateFromDom();
 
         if (mutations.some(mutation => mutation.attributeName === 'data-menu-type')) {
-            setCharacterEditorEmptyState(panel.dataset.menuType === 'editor_empty');
-            setCharacterPersonaPanelVisible(panel.dataset.menuType === 'persona');
-            setCharacterImportPanelVisible(panel.dataset.menuType === 'import');
-            setCharacterWorldInfoPanelVisible(panel.dataset.menuType === 'world-info');
+            const menuType = panel.dataset.menuType;
+            if (characterPanelController) {
+                characterPanelController.syncForMenuType(menuType);
+            } else if (['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                void loadCharacterPanelController()
+                    .then(controller => controller.syncForMenuType(panel.dataset.menuType))
+                    .catch(error => logHeldPageFailure('Characters panel', error));
+            }
             syncCharacterTitlebarVisibility();
             syncCharacterShellTabs();
         }
@@ -6295,6 +5869,15 @@ function toggleShellPanel(shellKey, tabId = null) {
         void preloadPanelStylesheets(shellKey, tabId);
     }
     toggleSettingsPage(shellKey, tabId);
+}
+
+// SillyBunny: the list's sheets start with its module and not after the module's imports have arrived, which takes one
+// request round trip out of the first open. loadCharacterListStyles() joins the same links later, reports a failure and
+// keeps the retry cleanup, so a failure here is left to it.
+function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters:characters']) {
+    for (const stylesheet of stylesheets) {
+        window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })?.catch(() => {});
+    }
 }
 
 function preloadPanelStylesheets(shellKey, tabId = null) {
@@ -10348,10 +9931,9 @@ function deactivateSettingsPageRoot(shellKey) {
         const shellState = getShellState(shellKey);
         shellState?.tabs.get(shellState.activeTabId)?.onDeactivate?.();
     } else {
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
+        characterPanelActionToken++;
         // SillyBunny: upstream WI probes require layout in the closed page; aria-hidden still suspends adapter work
-        setCharacterWorldInfoPanelVisible(false, { preserveLayout: true });
+        characterPanelController?.hidePanelsOnClose();
     }
 
     setRootClassState(root, {

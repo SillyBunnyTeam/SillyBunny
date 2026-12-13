@@ -90,6 +90,7 @@ describe('startup module graph', () => {
         const lazy = [
             'scripts/sillybunny-data-security.js',
             'scripts/sillybunny-splash-setting.js',
+            'scripts/sillybunny-tabs/character-panel.js',
             'scripts/sillybunny-tabs/interface-settings-ui.js',
             'scripts/sillybunny-tabs/persona-picker.js',
         ];
