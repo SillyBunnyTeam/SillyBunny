@@ -2,7 +2,7 @@
 description: Cache your chat's context to make long chats cheaper and faster with Claude and other models
 ---
 
-*Context caching* lets your model service remember your prompt's unchanged start between messages. To explain: SillyBunny sends your whole context with every request, and most of it is the same as last time. Without a cache, your model reads all of it again, and you pay for all of it again. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature **Prompt Caching**, and you may also see it under that name elsewhere.
+*Context caching* lets your model service remember your prompt's unchanged start between messages. Frontends (including SillyBunny) sends your whole context with every request, and most of it is the same as last time. Without a cache, your model reads all of it again, and you pay for all of it again. With a cache, your service only processes the new part at full price, which can make long chats considerably cheaper and faster! SillyBunny calls this feature **Prompt Caching**, and you may also see it under that name elsewhere.
 
 ## Before You Start
 

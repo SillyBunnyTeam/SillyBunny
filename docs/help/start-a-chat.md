@@ -2,7 +2,7 @@
 description: Open a Roleplay chat with a character and send your first message
 ---
 
-A chat starts as soon as you select a character. In Roleplay, the character opens with its first message, which sets the scene. After that, it's your turn to answer! Feel free to write as much or as little as you like. Keep in mind that your model follows your lead, so a detailed message typically earns you a detailed reply.
+A new chat starts as soon as you select a character. In Roleplay, the character opens with its first greeting message, which sets the scene. After that, it's your turn to answer! Feel free to write as much or as little as you like to respond to the first message. Keep in mind that your model follows your lead, so a detailed message typically earns you a detailed reply, and vice versa.
 
 ## Before You Start
 

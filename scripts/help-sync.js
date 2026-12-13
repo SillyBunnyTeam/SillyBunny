@@ -67,7 +67,8 @@ const markdown = new MarkdownIt('default', { html: true, linkify: false, typogra
  * @typedef {{ description: string | null, descriptionLine: number, parts: Part[], problems: Problem[] }} HelpDocument
  */
 
-const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Braces go out as entities: the Help window renders a template with Handlebars, which would run `{{name}}` in a topic's text.
+const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
 const escapeAttribute = text => escapeHtml(text).replace(/"/g, '&quot;');
 
 /** @returns {string} The part of a slot name that a heading adds. */
@@ -613,7 +614,7 @@ export function checkDocument(document, { type, file }) {
                     for (const message of findTextProblems(unit.text)) add(unit.line, message);
                 }
                 if (renderBlock(block, { steps: part.heading === STEPS_HEADING }).some(line => TEMPLATE_SYNTAX.test(line))) {
-                    add(block.line, 'The text would put template syntax ({{, <script, <style or an on...= attribute) into the template. Reword it.');
+                    add(block.line, 'The text would put template syntax (<script, <style or an on...= attribute) into the template. Reword it.');
                 }
             }
         }

@@ -4261,7 +4261,8 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "sort-characters-with-tags-and-folders"
+                    "sort-characters-with-tags-and-folders",
+                    "use-folders"
                 ]
             }
         },
@@ -4770,7 +4771,7 @@
             "automationId": "",
             "extensions": {
                 "sb_topic": [
-                    "use-conversation-folders"
+                    "use-folders"
                 ]
             }
         },

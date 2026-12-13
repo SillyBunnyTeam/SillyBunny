@@ -2,7 +2,7 @@
 description: Chat with an assistant without saving anything, unless you choose to keep it
 ---
 
-SillyBunny doesn't save a *temporary chat*. This can be useful if you have a quick question for an assistant, or if you're testing a setting and don't want another chat in your history. If the chat turns out to be worth keeping, don't worry! You can still save it before you leave.
+SillyBunny doesn't save *temporary chats*. This can be useful if you have a quick question for an assistant, or if you're testing a setting and don't want another chat saved in your history. If the chat turns out to be worth keeping, don't worry! You can still save it before you leave.
 
 ## Steps
 

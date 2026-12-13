@@ -2,7 +2,7 @@
 description: Turn on a set of agents in one go, or save your own set as a group
 ---
 
-An *agent group* is a set of agents that you turn on together. To explain: instead of picking agents one by one, you can switch on a whole tracker suite in a single step. SillyBunny includes four groups, and you're free to save your own for each kind of story that you run.
+An *agent group* is a set of agents that you turn on together. Using these, instead of picking agents one by one, you can switch on a whole tracker suite in a single step. SillyBunny includes four groups, and you're free to save your own for each kind of story that you run.
 
 ## Steps
 

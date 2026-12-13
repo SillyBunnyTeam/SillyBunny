@@ -2,7 +2,7 @@
 description: Select the Instruct Template, Context Template, and System Prompt for a Text Completions model
 ---
 
-A Text Completions model expects its prompt in a specific format, with special markers around each turn. To explain: the *Instruct Template* adds those markers, and the *Context Template* arranges your character, your persona, and your World Info inside the prompt. Get these right, and a local model should behave. Get them wrong, and even a good model writes nonsense! Please note that **Chat Completions** doesn't use these templates at all, because the service formats the prompt for you.
+The Text Completions backend expects its prompt in a model-specific format, with special markers around each turn. The *Instruct Template* adds those markers, and the *Context Template* arranges your character, your persona, and your World Info inside the prompt. Get these right, and a local model should behave. Get them wrong, and even a good model can behave strangely, or write absolute nonsense! Please note that **Chat Completions** doesn't use these templates at all, because the service formats the prompt for you. This is why we recommend Chat Completions by default.
 
 ## Before You Start
 

@@ -25,4 +25,4 @@ In Conversation:
 
 - Note that the arrow keys only swipe while your message box is empty.
 - Conversation has no swipes and no **Continue**.
-- If you notice that every swipe looks almost the same, try raising **Temperature** in **Backend ▸ Sampling**.
+- If you notice that every swipe looks almost the same, try raising **Temperature** in **Backend ▸ Sampling**, try changing your preset, or try a different model entirely.

@@ -2,7 +2,7 @@
 description: Start a conversation with two or more characters
 ---
 
-A *conversation group* puts two or more characters into one conversation, like a group chat on a messenger app. The members answer one after another, and each one reads what the others wrote. Don't worry about a flood of replies, as up to two members answer each of your messages.
+A *conversation group* puts two or more characters into one conversation, like a group chat on a messenger app. The members answer one after another, and each one reads what the others wrote. Don't worry about a flood of replies, as only up to two members at a time can answer each of your messages.
 
 ## Steps
 

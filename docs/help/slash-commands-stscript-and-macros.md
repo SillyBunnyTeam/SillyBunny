@@ -1,8 +1,8 @@
 ---
-description: Find slash commands, STscript, and macros, and where to learn them
+description: Read up on slash commands, STscript, and macros
 ---
 
-SillyBunny has SillyTavern's slash commands, STscript language, and macros. They all work the same way here, so any guide or script that you find for SillyTavern should apply. Don't worry if these look intimidating, as you don't need any of them to chat. Think of them as power tools for when you'd like to automate something.
+SillyBunny has direct support for SillyTavern's slash commands, STscript language, and macros. They all work the same way here, so any guide or script that you find for SillyTavern should apply. Don't worry if these look intimidating, as you don't need any of them to use the program. Think of them as power tools for when you'd like to automate something.
 
 ## Slash Commands
 
@@ -22,7 +22,7 @@ If you'd like to learn more, read the [SillyTavern Slash Commands page](https://
 
 ## Macros
 
-A *macro* is a name between two pairs of braces. SillyBunny replaces it with a value when it sends the prompt. As an example: the macro with the name `user` becomes your persona's name, and the macro with the name `char` becomes the character's name. Card authors use macros so that a card works for everyone. If you'd like to learn more, read the [SillyTavern Macros page](https://docs.sillytavern.app/usage/core-concepts/macros/).
+A *macro* is a name between two pairs of braces. SillyBunny replaces it with a value when it sends the prompt. As an example: the macro with the name `{{user}}` becomes your persona's name, and the macro with the name `{{char}}` becomes the character's name. Card authors use macros so that a card works for multiple set ups, without defining specific variables. If you'd like to learn more, read the [SillyTavern Macros page](https://docs.sillytavern.app/usage/core-concepts/macros/).
 
 ## Settings
 

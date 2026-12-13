@@ -1,12 +1,12 @@
 ---
-description: Give each person on your server a separate login with separate data
+description: Set up multi-user accounts for external hosting or account sharing
 ---
 
-With *accounts*, each person logs in and gets separate characters, chats, and settings. This can be useful if you share one SillyBunny server with family or friends. SillyBunny starts with accounts off, as most people run it for themselves.
+With *multi-user accounts*, each person logs in and gets separate characters, chats, and settings. This can be useful if you share one SillyBunny server with family or friends, or if you host SillyBunny on a different machine and want authentication protection. SillyBunny starts with accounts off for security and transparency reasons.
 
 ## Before You Start
 
-We suggest backing up your data first, and reading the [SillyTavern Multi-User page](https://docs.sillytavern.app/administration/multi-user/). Please keep in mind that a password only gives basic privacy. To explain: the server stores every chat as plain text, so whoever runs the server can read it.
+We suggest backing up your data first, and reading the [SillyTavern Multi-User page](https://docs.sillytavern.app/administration/multi-user/). Please keep in mind that a password only gives basic privacy. The server also stores every chat as plain text by design, so whoever runs the server can read its contents. **Fully trust the service you use before enabling multi-user accounts and hosting SillyBunny externally.**
 
 ## Steps
 

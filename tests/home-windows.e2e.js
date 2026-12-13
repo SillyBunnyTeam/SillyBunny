@@ -52,7 +52,7 @@ const SECTION_IDS = [
 /** The groups of the Conversations page, in the order of the model: the group heading, then its topics. */
 const CONVERSATION_GROUPS = [
     ['Starting', [['start-a-conversation', 'Start a Conversation'], ['start-a-group', 'Start a Conversation Group']]],
-    ['The List', [['manage-the-conversation-list', 'Manage the Conversation List'], ['use-conversation-folders', 'Use Conversation Folders'], ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation']]],
+    ['The List', [['manage-the-conversation-list', 'Manage the Conversation List'], ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation']]],
     ['Details and Profiles', [['use-conversation-details', 'Use the Details Window'], ['open-a-character-profile', 'Open a Character Profile'], ['change-conversation-preferences', 'Change Conversation Preferences']]],
     ['Character Behaviour', [['let-characters-message-first', 'Let Characters Message First'], ['let-characters-react', 'Let Characters React']]],
     ['Messages', [['insert-an-emoji', 'Insert an Emoji'], ['react-to-a-message', 'React to a Message'], ['select-and-delete-messages', 'Select and Delete Messages']]],

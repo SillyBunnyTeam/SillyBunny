@@ -31,6 +31,7 @@ const TOPICS_BY_SECTION = [
         ['edit-a-character', 'Edit a Character', 'task', 'characters'],
         ['set-up-a-persona', 'Set Up a Persona', 'task', 'personas'],
         ['sort-characters-with-tags-and-folders', 'Organise Characters With Tags and Folders', 'task', 'characters'],
+        ['use-folders', 'Use Folders', 'task', null],
     ]],
     ['chatting', 'Chatting', [
         ['start-a-chat', 'Start a Chat', 'task', 'characters'],
@@ -44,7 +45,6 @@ const TOPICS_BY_SECTION = [
         ['start-a-conversation', 'Start a Conversation', 'task', null],
         ['start-a-group', 'Start a Conversation Group', 'task', null],
         ['manage-the-conversation-list', 'Manage the Conversation List', 'task', null],
-        ['use-conversation-folders', 'Use Conversation Folders', 'task', null],
         ['delete-a-chat-or-conversation', 'Delete a Chat or a Conversation', 'task', null],
         ['use-conversation-details', 'Use the Details Window', 'task', null],
         ['open-a-character-profile', 'Open a Character Profile', 'task', null],
@@ -118,7 +118,7 @@ const TOPICS_BY_SECTION = [
 const GROUPS = {
     conversations: [
         ['Starting', ['start-a-conversation', 'start-a-group']],
-        ['The List', ['manage-the-conversation-list', 'use-conversation-folders', 'delete-a-chat-or-conversation']],
+        ['The List', ['manage-the-conversation-list', 'delete-a-chat-or-conversation']],
         ['Details and Profiles', ['use-conversation-details', 'open-a-character-profile', 'change-conversation-preferences']],
         ['Character Behaviour', ['let-characters-message-first', 'let-characters-react']],
         ['Messages', ['insert-an-emoji', 'react-to-a-message', 'select-and-delete-messages']],

@@ -2,7 +2,7 @@
 description: Change one conversation's members, chats, media, behaviour, and prompts
 ---
 
-**Details** holds everything about one conversation: who is in it, what you shared, and how the character behaves. If you'd like one character to act differently from the others, this is the place to set it. Don't worry about a save button, as SillyBunny saves each change as soon as you make it.
+**Details** holds everything relevant to one conversation. This includes any characters in it, what is shared, and how characters behave. If you'd like one character to act differently from the others, this is the place to set it. Don't worry about a save button; SillyBunny saves each change as soon as you make it.
 
 ## Steps
 

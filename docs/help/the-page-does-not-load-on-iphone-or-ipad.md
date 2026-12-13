@@ -2,7 +2,7 @@
 description: My iPhone or iPad says that SillyBunny could not finish loading. How do I get in?
 ---
 
-On an iPhone or an iPad, a panel titled **SillyBunny could not finish loading** can show at startup. To explain: your browser stopped before SillyBunny was ready. Don't worry! This typically happens right after an update, and one button should fix it.
+On an iPhone or an iPad, a panel titled **SillyBunny could not finish loading** can show at startup. This is caused by your browser stopping before SillyBunny was ready. Don't worry! This typically happens right after an update, and one button should fix it.
 
 ## Possible Causes
 

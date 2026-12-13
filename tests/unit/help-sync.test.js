@@ -291,7 +291,8 @@ describe('help-sync: the rules of the text', () => {
     });
 
     test('refuses template syntax that the Help window would run', () => {
-        expect(messages(read('Say {{name}} now.'))[0]).toMatch(/template syntax/);
+        expect(messages(read('Say {{name}} now.'))).toEqual([]);
+        expect(html('Say {{name}} and `{{char}}` now.')).toEqual(['<p>Say &#123;&#123;name&#125;&#125; and <code>&#123;&#123;char&#125;&#125;</code> now.</p>']);
         expect(messages(read('Set onclick=run now.'))[0]).toMatch(/template syntax/);
     });
 });

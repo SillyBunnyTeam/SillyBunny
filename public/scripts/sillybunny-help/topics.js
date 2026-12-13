@@ -85,6 +85,7 @@ const TOPIC_TITLES = () => ({
     'edit-a-character': t`Edit a Character`,
     'set-up-a-persona': t`Set Up a Persona`,
     'sort-characters-with-tags-and-folders': t`Organise Characters With Tags and Folders`,
+    'use-folders': t`Use Folders`,
 
     'start-a-chat': t`Start a Chat`,
     'retry-or-change-a-reply': t`Retry or Change a Reply`,
@@ -96,7 +97,6 @@ const TOPIC_TITLES = () => ({
     'start-a-conversation': t`Start a Conversation`,
     'start-a-group': t`Start a Conversation Group`,
     'manage-the-conversation-list': t`Manage the Conversation List`,
-    'use-conversation-folders': t`Use Conversation Folders`,
     'delete-a-chat-or-conversation': t`Delete a Chat or a Conversation`,
     'use-conversation-details': t`Use the Details Window`,
     'open-a-character-profile': t`Open a Character Profile`,

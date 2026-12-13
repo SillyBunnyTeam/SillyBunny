@@ -2,7 +2,7 @@
 description: Add a companion that writes notes about each reply, and read its notes
 ---
 
-A *companion* is an agent that writes a note after each reply. It never changes the reply itself, so don't worry about it disturbing your story. Think of it as a commentator who sits next to your chat. As an example: one companion can keep track of relationships, another can check your story for continuity mistakes, and another can suggest where your plot could go next.
+A *companion* is an agent that writes a note after the main reply. It never changes the reply itself, so don't worry about it disturbing your story. Think of it as a commentator who sits next to your chat. As an example: one companion can keep track of relationships, another can check your story for continuity mistakes, and another can suggest where your plot could go next.
 
 ## Steps
 

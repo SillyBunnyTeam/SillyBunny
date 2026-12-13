@@ -122,7 +122,8 @@ export const HELP_MODEL = [
             topic('add-a-character', 'task', ['start-a-chat', 'import-from-sillytavern'], { target: 'characters' }),
             topic('edit-a-character', 'task', ['add-a-character', 'link-a-lorebook'], { target: 'characters' }),
             topic('set-up-a-persona', 'task', ['add-a-character', 'start-a-chat'], { target: 'personas' }),
-            topic('sort-characters-with-tags-and-folders', 'task', ['add-a-character', 'edit-a-character'], { target: 'characters' }),
+            topic('sort-characters-with-tags-and-folders', 'task', ['add-a-character', 'edit-a-character', 'use-folders'], { target: 'characters' }),
+            topic('use-folders', 'task', ['sort-characters-with-tags-and-folders', 'manage-the-conversation-list', 'change-the-background']),
         ],
     },
     {
@@ -143,7 +144,7 @@ export const HELP_MODEL = [
         icon: 'message',
         groups: [
             { key: 'starting', topics: ['start-a-conversation', 'start-a-group'] },
-            { key: 'the-list', topics: ['manage-the-conversation-list', 'use-conversation-folders', 'delete-a-chat-or-conversation'] },
+            { key: 'the-list', topics: ['manage-the-conversation-list', 'delete-a-chat-or-conversation'] },
             { key: 'details-and-profiles', topics: ['use-conversation-details', 'open-a-character-profile', 'change-conversation-preferences'] },
             { key: 'character-behaviour', topics: ['let-characters-message-first', 'let-characters-react'] },
             { key: 'messages', topics: ['insert-an-emoji', 'react-to-a-message', 'select-and-delete-messages'] },
@@ -151,8 +152,7 @@ export const HELP_MODEL = [
         topics: [
             topic('start-a-conversation', 'task', ['start-a-group', 'switch-chat-mode']),
             topic('start-a-group', 'task', ['start-a-conversation', 'use-conversation-details']),
-            topic('manage-the-conversation-list', 'task', ['use-conversation-folders', 'start-a-conversation', 'delete-a-chat-or-conversation']),
-            topic('use-conversation-folders', 'task', ['manage-the-conversation-list', 'start-a-conversation']),
+            topic('manage-the-conversation-list', 'task', ['use-folders', 'start-a-conversation', 'delete-a-chat-or-conversation']),
             topic('delete-a-chat-or-conversation', 'task', ['select-and-delete-messages', 'manage-the-conversation-list']),
             topic('use-conversation-details', 'task', ['open-a-character-profile', 'delete-a-chat-or-conversation']),
             topic('open-a-character-profile', 'task', ['let-characters-message-first', 'use-conversation-details']),

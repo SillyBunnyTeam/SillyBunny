@@ -1,8 +1,8 @@
 ---
-description: Update, turn off, or delete the extensions that you installed
+description: Update, turn off, or delete anu extensions that you've installed
 ---
 
-**Manage extensions** lists every extension that you have, both the built-in ones and the ones that you installed. From this list, you can update an extension, turn it off for a while, or delete it for good. As a tip: authors improve their extensions often, so an update should be the first thing you try when an extension misbehaves.
+**Manage extensions** lists every extension that you have, both the built-in ones and any third-party ones that you installed. From this list, you can update an extension, turn it off for a while, or delete it for good. As a tip: authors can update and improve their extensions over time, so an update should be the first thing you try when an extension misbehaves.
 
 ## Steps
 
@@ -16,6 +16,6 @@ If you'd like a notice whenever an update is available, turn on **Notify on exte
 
 ## Troubleshooting
 
-- Please note that you can't delete a built-in extension. You can only turn it off.
-- If **Manage extensions** shows a warning, an extension didn't load. Open the list to read the error.
-- Keep in mind that only an admin can update or move an extension that all users share.
+- Please note that you can't delete any built-in extensions. You can only turn them off.
+- If **Manage extensions** shows a warning, an extension didn't load properly. Open the list to read the error.
+- Keep in mind that only an admin account can update or move an extension that all users share.

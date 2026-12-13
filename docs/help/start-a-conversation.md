@@ -2,7 +2,7 @@
 description: Start a messenger-style conversation with one character
 ---
 
-A *conversation* is a messenger-style chat with a character. To explain: the character writes short messages, takes a moment to type, and can send several bubbles in a row, just like a friend on a chat app. Think of it as a relaxed way to talk with a character day to day, without the narration of a Roleplay scene. You get one conversation with each character, for each of your personas.
+A *conversation* is a messenger-style chat with a character. In this mode, each character writes short messages, takes a moment to type, and can send several bubbles in a row, just like a friend on a chat app. Think of it as a relaxed way to talk with a character day to day, without the narration of a Roleplay scene. You get one conversation with each character, for each of your personas.
 
 ## Before You Start
 

@@ -2,7 +2,7 @@
 description: Change SillyBunny's font with a bundled font or your own font file
 ---
 
-You can change the whole interface's font. Pick one of our bundled fonts, or import a font file of your own. A font that you find easy on the eyes can make long reading sessions far more comfortable! Note that SillyBunny serves every font itself, so your browser doesn't contact another website to load one.
+You can change the whole interface's font to anything you'd like. You can pick one of our bundled fonts, or import a font file of your own. A font that you personally find easy on the eyes can make long reading sessions far more comfortable! Note that SillyBunny serves every font itself, so your browser doesn't contact another website to load one. By default, we ship Adwaita Sans - the default font used in the GNOME desktop environment.
 
 ## Steps
 
@@ -21,5 +21,5 @@ If you change your mind, select **Default (none)** to return to the usual font.
 ## Troubleshooting
 
 - Please note that a font file can be up to 5 MB, and that you can import up to 20 files.
-- SillyBunny refuses a font collection, and any file that your browser can't load.
+- SillyBunny will refuse a font collection, and any file that your browser can't load. Please load only one font file at a time.
 - To delete an imported font, select it, then select **Font Actions ▸ Remove Font**. Be mindful that this deletes all of that font's files.

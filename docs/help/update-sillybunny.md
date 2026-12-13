@@ -2,11 +2,11 @@
 description: Get SillyBunny's newest version from inside the program
 ---
 
-SillyBunny updates itself through Git, and you can start the update from inside the program. An update brings new features and fixes. Don't worry about your data, as an update leaves it alone: your characters, chats, and settings stay where they are.
+SillyBunny automatically updates itself through Git, and you can start the update process from inside the program. An update will typically bring new features and fixes. Don't worry about your data, as an update should not affect it: this includes your characters, chats, and settings.
 
 ## Before You Start
 
-We suggest backing up your data first, just to be safe. Please note that only an admin can update.
+We suggest backing up your data first, just to be safe. Please note that only an admin account can update.
 
 ## Steps
 
@@ -15,7 +15,7 @@ We suggest backing up your data first, just to be safe. Please note that only an
 3. Select **Update & Restart**.
 4. Please wait for the server to start again, then reload the page.
 
-> **Note:** The launcher also looks for updates each time you start SillyBunny with `./start.sh`, so you may never need these buttons.
+> **Note:** The launcher also looks for updates each time you start SillyBunny with `./start.sh`, so you may never need to use these buttons.
 
 ## Troubleshooting
 

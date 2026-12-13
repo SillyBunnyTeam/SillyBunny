@@ -1,8 +1,8 @@
 ---
-description: Save your connection, model, and preset as a named profile to switch between
+description: Save your connection, model, and preset as a switchable, named profile
 ---
 
-A *connection profile* saves your Source, your model, your key choice, your preset, and more, all in one go. Think of it as a bookmark for a complete setup. For instance, if you like one model for long stories and a cheaper one for quick chats, you can save a profile for each and switch between them whenever you like. Agents and Conversation mode can also use a profile of their own. A profile is worth making even if you only chat with one model!
+*Connection profiles* save your Source, your model, your key choice, your preset, and more, all in one place. Think of it as a bookmark for a complete setup. For instance, if you like one model for long stories and a cheaper one for quick chats, you can save a profile for each and switch between them whenever you like. Agents and Conversation mode can also use a profile of their own. A profile is worth making even if you only chat with one model - it makes it easy to save and share!
 
 ## Before You Start
 
