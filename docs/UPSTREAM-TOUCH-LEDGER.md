@@ -4339,6 +4339,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-11, `fix/perf-tuning-and-hardening`. |
 | Owner | Server runtime and data-integrity integrator. |
 
+### `public/index.html` and `public/scripts/power-user.js` - Select Following Messages on Delete setting
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#delete_messages_select_to_end` checkbox row in `#ChatMessageHandlingSection`]; `public/scripts/power-user.js` [`power_user.delete_messages_select_to_end` default, `loadPowerUserSettings()`, `#delete_messages_select_to_end` input listener] |
+| Area | Customize ▸ Messages ▸ Chat History toggle for select-to-end vs manual message deletion. |
+| Divergence reason | Upstream SillyTavern's delete mode always selects the clicked message and every message after it. SillyBunny's shared selection mode switched to manual picking. Adding a `power_user` toggle defaulting to `true` restores upstream's select-to-end behavior by default while keeping manual multi-select available in both Roleplay and Conversation mode. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`chat-history` rows); `public/scripts/sillybunny-editor/selection-mode.js` (`selectToEnd`, dynamic `actions`); `public/scripts/sillybunny-editor/message-selection.js` (`selectToEndOnPick`, `getRangeKeys`); `public/scripts/sillybunny-message-selection.js`; `public/scripts/sillybunny-conversation/selection.js`. |
+| Adapter shape | One marked checkbox row right after `#confirm_message_delete` in `public/index.html`, and three marked hunks in `public/scripts/power-user.js` (default `true`, load sync defaulting to `true` unless `false`, and `input` persistence via `saveSettingsDebounced()`). All selection behavior lives in SillyBunny-owned modules. |
+| Protecting tests | `tests/unit/sillybunny-selection-mode.test.js`; `tests/unit/sillybunny-message-selection-races.test.js`; `tests/unit/sillybunny-settings-content.test.js`; `tests/unit/sillybunny-label-capitalisation.test.js`; `tests/message-selection-roleplay.e2e.js`; `tests/message-selection.e2e.js`; `tests/foundation/message-actions.e2e.js`; `tests/audit/settings-inventory.e2e.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, frontend budgets and build, unit suites, and Roleplay, Conversation, foundation, and `settings.customize.messages` Playwright specs on desktop and mobile. |
+| Rollback path | Remove the marked `#delete_messages_select_to_end` row from `public/index.html`, remove the three marked hunks in `public/scripts/power-user.js`, remove `#delete_messages_select_to_end` from `sillybunny-settings-content.js` and `tests/fixtures/settings-inventory.json`, and revert `selectToEnd` / `selectToEndOnPick` wiring in the selection modules. Existing `settings.json` files ignore the extra boolean key safely. |
+| Last reviewed | 2026-12-13, `feat/delete-select-to-end-toggle`. |
+| Owner | UI and settings integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
