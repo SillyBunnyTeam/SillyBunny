@@ -211,11 +211,6 @@
     },
     {
         "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
-        "field": "Validation",
-        "words": 35
-    },
-    {
-        "heading": "`public/scripts/openai.js`, `public/scripts/extensions/shared.js` and `public/index.html` - Custom endpoint profile Additional Parameters",
         "field": "Rollback path",
         "words": 119
     },

@@ -76,8 +76,8 @@
         "public/css/sillybunny-mobile-shell.css": {
             "radius-literal": 1,
             "shadow-literal": 2,
-            "important": 293,
-            "spacing-off-scale": 55,
+            "important": 292,
+            "spacing-off-scale": 54,
             "spacing-off-scale-fallback": 3
         },
         "public/css/sillybunny-paper-theme.css": {
@@ -99,7 +99,7 @@
         },
         "public/css/sillybunny-settings/110-openai-drawer-and-sampling.css": {
             "important": 1,
-            "spacing-off-scale": 5
+            "spacing-off-scale": 4
         },
         "public/css/sillybunny-settings/120-sampling-and-openai-mobile.css": {
             "important": 1,
@@ -147,13 +147,8 @@
         },
         "public/css/sillybunny-settings/270-connections-panel.css": {
             "radius-literal": 2,
-            "important": 24,
+            "important": 23,
             "spacing-off-scale": 3
-        },
-        "public/css/sillybunny-settings/280-model-picker.css": {
-            "shadow-literal": 1,
-            "important": 1,
-            "spacing-off-scale": 5
         },
         "public/css/sillybunny-side-panel.css": {
             "shadow-literal": 1,
@@ -241,9 +236,6 @@
         },
         "public/css/sillybunny-tabs/300-connections-help.css": {
             "radius-literal": 1
-        },
-        "public/css/sillybunny-tabs/310-model-picker-rows.css": {
-            "spacing-off-scale": 2
         },
         "public/css/sillybunny-tag-manager.css": {
             "radius-literal": 1,
