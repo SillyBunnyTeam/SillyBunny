@@ -148,10 +148,13 @@ async function expectTopicDescriptions(scope, ids) {
     await expect(scope.locator('.ds-row-subtitle')).toHaveText(ids.map(id => HELP_TOPIC_DESCRIPTIONS[id].text));
 }
 
-/** A topic page shows its body: the headings of its type, under a first paragraph with text. */
+/**
+ * A topic page shows its body: the headings of its type, under a first paragraph with text. A body heading is an `h4` under
+ * the page's own `h3` title, and an `h3` on a pushed phone page, which has no title heading.
+ */
 async function expectTopicBody(view, headings) {
     await expect(view.locator(':scope > p').first()).not.toBeEmpty();
-    await expect(view.locator(':scope > h4')).toHaveText(headings);
+    await expect(view.locator(':scope > :is(h3, h4):not(.sbHelpPageTitle)')).toHaveText(headings);
     await expectNoPlaceholder(view);
 }
 

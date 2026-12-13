@@ -19,8 +19,12 @@ const HELP = `${OPEN_HOSTS} .sbHelpDialog`;
 const SHORTCUTS = `${OPEN_HOSTS} .sbShortcutsDialog`;
 const MODE_TOGGLE = '#sb-mode-toggle';
 
-/** The first heading of a topic page's body. Every topic's template has one, and a status page has none. */
-const topicBody = (page, id) => page.locator(`${HELP} .sbHelpPage[data-sb-help-view="topic"][data-sb-help-id="${id}"] > h4:first-of-type`);
+/**
+ * The first heading of a topic page's body. Every topic's template has one, and a status page has none. A body heading is an
+ * `h4` under the page's own `h3` title, and an `h3` on a pushed phone page, which has no title heading.
+ */
+const BODY_HEADING = ':is(h3, h4):not(.sbHelpPageTitle)';
+const topicBody = (page, id) => page.locator(`${HELP} .sbHelpPage[data-sb-help-view="topic"][data-sb-help-id="${id}"] > ${BODY_HEADING}`).first();
 
 const TOPIC_PAGE = '.sbHelpPage[data-sb-help-view="topic"]';
 
@@ -45,22 +49,22 @@ async function openConnectTopic(page) {
  * inside it. A heading that enters on its own was swapped in after the page.
  */
 async function watchTopicPages(page) {
-    await page.evaluate(() => {
+    await page.evaluate((bodyHeading) => {
         const pageSelector = '.sbHelpPage[data-sb-help-view="topic"]';
-        const slotSelector = `${pageSelector} > h4`;
+        const slotSelector = `${pageSelector} > ${bodyHeading}`;
         window.__topicPageEvents = [];
         new MutationObserver((records) => {
             for (const node of records.flatMap(record => [...record.addedNodes])) {
                 if (!(node instanceof Element)) continue;
                 const topicPage = node.matches(pageSelector) ? node : node.querySelector(pageSelector);
                 if (topicPage) {
-                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(':scope > h4') !== null });
+                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(`:scope > ${bodyHeading}`) !== null });
                 } else if (node.matches(slotSelector) || node.querySelector(slotSelector)) {
                     window.__topicPageEvents.push({ event: 'slot-after-page' });
                 }
             }
         }).observe(document.body, { childList: true, subtree: true });
-    });
+    }, BODY_HEADING);
 }
 
 /**
