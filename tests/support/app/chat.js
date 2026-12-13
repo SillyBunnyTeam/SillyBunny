@@ -10,7 +10,8 @@ import { pageLabel } from '../../helpers/surfaces/settle.js';
  * on its way, so a message that a spec sends then goes into a chat that the second load clears.
  */
 
-const DEFAULT_TIMEOUT = 30_000;
+/** How long a chat open may take. A spec that waits for a state inside the open uses the same bound as the open. */
+export const DEFAULT_TIMEOUT = 30_000;
 
 /**
  * Reads what the click will find, and counts the chat loads from now on. Runs in the page, before the click.

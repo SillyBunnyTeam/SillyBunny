@@ -8,7 +8,7 @@ import { applyHomeTestSettings } from './helpers/getting-started-state.js';
 import { assertIsolatedServer } from './helpers/maintainer-server.js';
 import { WELCOME_SELECTOR, applyWelcomeSettings } from './helpers/welcome-dialog.js';
 import { bootApp, reloadApp, waitUntilReady, writesAreStubbed } from './support/app/boot.js';
-import { openChatFromHome } from './support/app/chat.js';
+import { DEFAULT_TIMEOUT as OPEN_CHAT_TIMEOUT, openChatFromHome } from './support/app/chat.js';
 import { openPage } from './support/app/open.js';
 import { inEngines } from './support/engines.js';
 
@@ -479,7 +479,8 @@ inEngines(() => {
 
             let returned = false;
             const opening = openChatFromHome(page, startNewChat(page), { avatar: REISEN_AVATAR }).then(() => { returned = true; });
-            await expect.poll(held).toBe(true);
+            // The second load starts only after the first has ended. On a loaded WebKit both together take longer than the 5 s that a poll waits by default.
+            await expect.poll(held, { timeout: OPEN_CHAT_TIMEOUT }).toBe(true);
 
             // What a wait for the greeting sees here: the greeting, shown, in a chat whose load is still running.
             await expect(page.locator('#chat .mes[mesid="0"]')).toBeVisible();
@@ -497,7 +498,7 @@ inEngines(() => {
             const { held, release } = await bootWithSlowSecondLoad(page);
 
             const opening = openChatFromHome(page, startNewChat(page), { avatar: REISEN_AVATAR });
-            await expect.poll(held).toBe(true);
+            await expect.poll(held, { timeout: OPEN_CHAT_TIMEOUT }).toBe(true);
             await release();
             await opening;
             await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/send Hello there.'));
