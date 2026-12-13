@@ -328,17 +328,13 @@ async function loadSearchJump({ deferStylesheet = false, mobile = false, reduced
             </div>`,
         );
 
-    loadedShell = await importTabsModule({ dom: extDom });
+    loadedShell = await importTabsModule({ dom: extDom, mobile });
     const origMatchMedia = window.matchMedia;
-    window.matchMedia = query => {
-        if (/prefers-reduced-motion:\s*reduce/i.test(String(query))) {
-            return { matches: reducedMotion, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
-        }
-        if (mobile && /max-width:\s*768px/i.test(String(query))) {
-            return { matches: true, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
-        }
-        return origMatchMedia(query);
-    };
+    window.matchMedia = query => (
+        /prefers-reduced-motion:\s*reduce/i.test(String(query))
+            ? { matches: reducedMotion, media: String(query), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
+            : origMatchMedia(query)
+    );
     const scrolled = [];
     const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = function recordScroll() {
@@ -573,6 +569,8 @@ describe('Search jumps into the Extensions list', () => {
 
         shell.revealSetting('left', 'world-info', '#sb-world-info-jump-target');
         expect(sheetLoads).toHaveLength(1);
+        expect(document.querySelector('[data-sb-settings-tab="world-info"]')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.getElementById('sb-settings-shell-host')?.contains(document.getElementById('right-nav-panel'))).toBe(true);
         advance(500);
         expect(scrolled).toEqual([]);
 

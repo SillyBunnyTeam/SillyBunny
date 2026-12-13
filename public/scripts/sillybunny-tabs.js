@@ -8562,7 +8562,9 @@ async function revealSearchMatch(shellKey, match) {
         openShell(shellKey, match.tabId);
     }
     // The search result already selects a destination, so show it past the mobile sidebar.
-    if (isMobileViewport()) setSettingsMobileContentView(true);
+    if (isMobileViewport() && sbSettingsState.open && !sbSettingsState.mobileContentView) {
+        setSettingsMobileContentView(true);
+    }
 
     const jump = ++searchJumpCount;
     const targetShell = sbSettingsState.activeShell;
