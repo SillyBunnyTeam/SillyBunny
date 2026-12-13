@@ -4,6 +4,14 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest unit tests for shared settings descriptors and DOM helpers. */
 import { afterEach, describe, expect, test } from '@jest/globals';
 import {
+    SB_EDITOR_GROUPS,
+    SB_FORMATTING_GROUPS,
+    SB_OPENAI_PROMPTING_ORDER,
+    SB_PROMPTING_BASE_GROUPS,
+    SB_PROMPTING_REASONING_GROUP,
+    SB_PROMPTING_TC_GROUPS,
+} from '../../public/scripts/sillybunny-settings-content.js';
+import {
     adoptHeadingLinks,
     createSettingsGroup,
     getExtensionAreas,
@@ -149,5 +157,37 @@ describe('unified shell, tab, route, and stylesheet descriptors', () => {
         expect(SB_DRAWER_ROUTES['advanced-formatting-button']).toEqual({ shell: 'left', tab: 'context' });
         expect(SB_PANEL_STYLESHEETS['left:context']).toEqual([expect.objectContaining({ id: 'deferred-macros-css' })]);
         expect(SB_PANEL_STYLESHEETS['left:advanced-formatting']).toBeUndefined();
+    });
+
+    test('exposes unified Backend group descriptors and OpenAI prompting reading order', () => {
+        expect(SB_FORMATTING_GROUPS.map(group => group.id)).toEqual([
+            'sb-af-tokenizer',
+            'sb-af-stopping',
+            'sb-af-reply-prefix',
+            'sb-af-cleanup',
+            'sb-af-reasoning',
+            'sb-af-reasoning-prompts',
+            'sb-af-rendering',
+            'sb-af-advanced',
+        ]);
+        expect(SB_PROMPTING_BASE_GROUPS.map(group => group.id)).toEqual([
+            'respective-presets-block',
+            'common-gen-settings-block',
+        ]);
+        expect(SB_PROMPTING_TC_GROUPS.map(group => group.id)).toEqual([
+            'sb-tc-sysprompt',
+            'sb-tc-instruct',
+            'sb-tc-context',
+            'sb-tc-names',
+        ]);
+        expect(SB_PROMPTING_REASONING_GROUP.id).toBe('sb-reasoning-template');
+        expect(SB_EDITOR_GROUPS.map(group => [group.id, group.mode])).toEqual([
+            ['sb-editor-utility', 'chat'],
+            ['sb-editor-sysprompt', 'text'],
+            ['sb-editor-instruct', 'text'],
+            ['sb-editor-context', 'text'],
+        ]);
+        expect(SB_OPENAI_PROMPTING_ORDER).toContain('sb-openai-prompt-caching');
+        expect(SB_OPENAI_PROMPTING_ORDER.at(-1)).toBe('sb-openai-prompt-caching');
     });
 });

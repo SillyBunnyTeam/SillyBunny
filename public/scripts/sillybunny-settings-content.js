@@ -134,16 +134,10 @@ const SB_REQUIRED_SECTIONS = Object.freeze({
     ]),
 });
 
-/** Sections that must end up on Data & Security; see `SB_DATA_SECURITY_SECTIONS`. */
-const SB_DATA_SECURITY_REQUIRED_SECTIONS = Object.freeze([
-    'UI-language-block',
-    'account_controls',
-    'user_stats_controls',
-    'version_display',
-    'user-settings-utility-actions',
-    'user_backup_controls',
-    'settings_snapshots_controls',
-]);
+/** Sections that must end up on Data & Security; derived from `SB_DATA_SECURITY_SECTIONS`. */
+const SB_DATA_SECURITY_REQUIRED_SECTIONS = Object.freeze(
+    SB_DATA_SECURITY_SECTIONS.map(selector => selector.slice(1)),
+);
 
 /**
  * Class given to a drawer that has been unwrapped into a static subsection.
@@ -1432,3 +1426,57 @@ export function syncGroupedSettingsVisibility(groups) {
         $(this).toggle(hasVisibleContent);
     });
 }
+
+export const SB_FORMATTING_GROUPS = Object.freeze([
+    Object.freeze({ key: 'tokenizer', id: 'sb-af-tokenizer', title: 'Tokenizer & Padding', description: 'Choose a tokenizer and adjust prompt token counts with padding' }),
+    Object.freeze({ key: 'stopping', id: 'sb-af-stopping', title: 'Stopping Strings', description: 'Choose text that stops generation, with optional macro replacement' }),
+    Object.freeze({ key: 'replyPrefix', id: 'sb-af-reply-prefix', title: 'Reply Prefix', description: 'Set how replies begin and whether that text appears in chat' }),
+    Object.freeze({ key: 'cleanup', id: 'sb-af-cleanup', title: 'Text Cleanup', description: 'Control line breaks, extra spaces, and unfinished sentences in replies' }),
+    // SillyBunny: the caption of the Reasoning group says that its settings are global.
+    Object.freeze({ key: 'reasoning', id: 'sb-af-reasoning', title: 'Reasoning', description: 'These settings apply to every chat, whichever template is chosen' }),
+    Object.freeze({ key: 'prompts', id: 'sb-af-reasoning-prompts', title: 'Add to Prompts' }),
+    Object.freeze({ key: 'rendering', id: 'sb-af-rendering', title: 'Rendering', description: 'Keep specified standalone text from being treated as Markdown' }),
+    // SillyBunny: the upstream page heading, its documentation link and Master Import/Export are this group (filled by sillybunny-backend-pages.js).
+    Object.freeze({ key: 'advanced', id: 'sb-af-advanced', title: 'Advanced Formatting' }),
+]);
+
+export const SB_PROMPTING_BASE_GROUPS = Object.freeze([
+    Object.freeze({ id: 'respective-presets-block', title: 'Presets', description: 'Choose and manage presets for the current backend' }),
+    Object.freeze({ id: 'common-gen-settings-block', title: 'Generation Settings', description: 'Set context and reply limits, streaming, and other generation options' }),
+]);
+
+export const SB_PROMPTING_TC_GROUPS = Object.freeze([
+    Object.freeze({ id: 'sb-tc-sysprompt', title: 'System Prompt', description: 'Choose and manage system prompt presets' }),
+    Object.freeze({ id: 'sb-tc-instruct', title: 'Instruct Template', description: 'Choose an instruct template and adjust how it formats messages for the AI' }),
+    Object.freeze({ id: 'sb-tc-context', title: 'Context Template', description: 'Choose a context template and adjust its stopping rules' }),
+    Object.freeze({ id: 'sb-tc-names', title: 'Character Names', description: 'Choose whether to add the character\'s name outside Instruct Mode' }),
+]);
+
+export const SB_PROMPTING_REASONING_GROUP = Object.freeze({
+    id: 'sb-reasoning-template',
+    title: 'Reasoning Template',
+    description: 'Saves the reasoning prefix, suffix and separator under a name',
+});
+
+export const SB_EDITOR_GROUPS = Object.freeze([
+    Object.freeze({ id: 'sb-editor-utility', title: 'Utility Prompts', mode: 'chat' }),
+    Object.freeze({ id: 'sb-editor-sysprompt', title: 'System Prompt', mode: 'text' }),
+    Object.freeze({ id: 'sb-editor-instruct', title: 'Instruct Template', mode: 'text' }),
+    Object.freeze({ id: 'sb-editor-context', title: 'Context Template', mode: 'text' }),
+]);
+
+/** Includes groups added dynamically by sillybunny-backend-pages.js so updatePromptingPanel restores complete Chat Completions order. */
+export const SB_OPENAI_PROMPTING_ORDER = Object.freeze([
+    'sb-openai-budget',
+    'sb-openai-names-behavior',
+    'sb-openai-continue-postfix',
+    'sb-openai-names',
+    'sb-openai-prefill',
+    'sb-openai-request',
+    'sb-openai-function-calling',
+    'sb-openai-inline-media',
+    'sb-openai-request-images',
+    'sb-openai-request-reasoning',
+    'sb-openai-reasoning-tags',
+    'sb-openai-prompt-caching',
+]);

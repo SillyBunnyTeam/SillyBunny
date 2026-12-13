@@ -15,7 +15,7 @@ await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () =>
     createSheetController: jest.fn(),
 }));
 
-const { normalizeBackendSettingsRows, normalizeSettingsPresentation } = await import('../../public/scripts/sillybunny-settings-presentation.js');
+const { composeSettingsPanel, normalizeBackendSettingsRows, normalizeSettingsPresentation } = await import('../../public/scripts/sillybunny-settings-presentation.js');
 const { closePicker } = await import('../../public/scripts/sillybunny-editor/picker.js');
 
 beforeEach(() => {
@@ -96,5 +96,32 @@ describe('a section heading with no written description', () => {
     test('reports only the boxed rows', () => {
         const container = mount(section());
         expect(normalizeSettingsPresentation(container, { name: 'interface' })).toEqual({ pills: 1 });
+    });
+
+    test('composeSettingsPanel flattens drawers, memoizes unchanged panels, and re-runs on new drawers or force', () => {
+        const panel = mount(`
+            <div class="inline-drawer">
+                <div class="inline-drawer-toggle inline-drawer-header"><b>Alpha</b></div>
+                <div class="inline-drawer-content">
+                    <label class="checkbox_label"><input type="checkbox"><span>Toggle</span></label>
+                </div>
+            </div>
+        `);
+
+        expect(composeSettingsPanel(panel, 'interface')).toBe(true);
+        expect(panel.querySelector('.inline-drawer')).toBeNull();
+        expect(panel.querySelector('.ds-row-switch')).not.toBeNull();
+
+        expect(composeSettingsPanel(panel, 'interface')).toBe(false);
+        expect(composeSettingsPanel(panel, 'interface', { force: true })).toBe(true);
+
+        const lateDrawer = document.createElement('div');
+        lateDrawer.className = 'inline-drawer';
+        lateDrawer.innerHTML = '<div class="inline-drawer-toggle inline-drawer-header"><b>Late</b></div><div class="inline-drawer-content"><label class="checkbox_label"><input type="checkbox"><span>Late Toggle</span></label></div>';
+        panel.append(lateDrawer);
+
+        expect(composeSettingsPanel(panel, 'interface', { applyOrder: false })).toBe(true);
+        expect(panel.querySelector('.inline-drawer')).toBeNull();
+        expect(composeSettingsPanel(panel, 'interface')).toBe(false);
     });
 });

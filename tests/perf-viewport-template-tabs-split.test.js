@@ -622,11 +622,13 @@ describe('PR 14C: sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
     test('preserves PR #1030 prompt-caching wiring, eager revealSetting helpers, chat sidebar race guard, and error logging', () => {
         const backendPanelsSource = readRepoFile('public', 'scripts', 'sillybunny-tabs', 'backend-panels.js');
+        const settingsContentSource = readRepoFile('public', 'scripts', 'sillybunny-settings-content.js');
 
         // PR #1030 prompt-caching wiring must survive the backend-panels split.
         expect(tabsSource).toContain('refreshPresets() {');
         expect(tabsSource).toContain('if (prompting?.panel instanceof HTMLElement) updatePromptingPanel(prompting.panel);');
-        expect(backendPanelsSource).toContain('\'sb-openai-prompt-caching\'');
+        expect(settingsContentSource).toContain('\'sb-openai-prompt-caching\'');
+        expect(backendPanelsSource).toContain('SB_OPENAI_PROMPTING_ORDER');
 
         // revealSetting / revealBackendGroup helpers stay inline so they work before Universal Search opens.
         expect(tabsSource).toContain('function expandHiddenAccordions(');

@@ -3,6 +3,7 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createButtonRow, createEntryRow, createPropertyRow, createSpinRow, createSwitchRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createProfileRow, createSelectRow } from './sillybunny-editor/select-row.js';
 import { adoptButtonRows, adoptFieldRow, bindDependentSets, readRowTitle, unwrapLoneSelects } from './sillybunny-settings-presentation.js';
+import { SB_FORMATTING_GROUPS } from './sillybunny-settings-content.js';
 import { adoptHeadingLinks, readSettingsText as textOf, retireSettingsNode } from './sillybunny-settings-subpage-descriptors.js';
 import { createServerRequestSettings } from './sillybunny-server-request-settings.js';
 
@@ -59,15 +60,11 @@ export function presentFormatting(context) {
     const formatting = document.getElementById('AdvancedFormatting');
     if (!(formatting instanceof HTMLElement) || formatting.dataset.sbGrouped !== 'true' || formatting.dataset.sbFormattingPresented === 'true') return;
     const body = id => formatting.querySelector(`#${id} > .sb-prompting-group-body`);
-    const bodies = {
-        tokenizer: body('sb-af-tokenizer'),
-        stopping: body('sb-af-stopping'),
-        replyPrefix: body('sb-af-reply-prefix'),
-        reasoning: body('sb-af-reasoning'),
-        prompts: body('sb-af-reasoning-prompts'),
-        rendering: body('sb-af-rendering'),
-        advanced: body('sb-af-advanced'),
-    };
+    const bodies = Object.fromEntries(
+        SB_FORMATTING_GROUPS
+            .filter(({ key }) => key !== 'cleanup')
+            .map(({ key, id }) => [key, body(id)]),
+    );
     if (Object.values(bodies).some(node => !(node instanceof HTMLElement))) return;
     formatting.dataset.sbFormattingPresented = 'true';
     const searchLabel = t`Search`;

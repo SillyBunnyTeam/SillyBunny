@@ -40,7 +40,11 @@ import { t } from './i18n.js';
 import { createEntryRow, createRow, createSpinRow, createTextAreaField, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { TITLE_SELECTOR, getTitleAttributeText } from './sillybunny-editor/tooltip-text.js';
-import { SB_SETTINGS_SECTION_ORDER } from './sillybunny-settings-content.js';
+import {
+    applySettingsSectionOrder,
+    flattenNestedSettingsDrawers,
+    SB_SETTINGS_SECTION_ORDER,
+} from './sillybunny-settings-content.js';
 import {
     adoptHeadingLinks,
     findDrawerTitleElement,
@@ -2054,4 +2058,34 @@ export function reconnectExtensionSettingsObservers() {
             entry.active = true;
         }
     }
+}
+
+/** @type {WeakMap<HTMLElement, {tabId: string, childCount: number}>} */
+const sbNormalizedSettingsPanels = new WeakMap();
+
+/**
+ * Runs the settings composition pipeline (flatten nested drawers, apply section order, normalize
+ * presentation) on one panel and memoizes the result per panel element so repeated tab activations
+ * skip redundant DOM scans when no new drawers or children appeared.
+ *
+ * @param {HTMLElement|null|undefined} panel
+ * @param {string} tabId
+ * @param {{applyOrder?: boolean, force?: boolean}} [options]
+ * @returns {boolean} whether the composition passes ran
+ */
+export function composeSettingsPanel(panel, tabId, { applyOrder = true, force = false } = {}) {
+    if (!(panel instanceof HTMLElement)) return false;
+    if (!force) {
+        const previous = sbNormalizedSettingsPanels.get(panel);
+        if (previous && previous.tabId === tabId && previous.childCount === panel.childElementCount && !panel.querySelector('.inline-drawer')) {
+            return false;
+        }
+    }
+    flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
+    if (applyOrder) {
+        applySettingsSectionOrder(panel, tabId);
+    }
+    normalizeSettingsPresentation(panel, { name: tabId });
+    sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
+    return true;
 }

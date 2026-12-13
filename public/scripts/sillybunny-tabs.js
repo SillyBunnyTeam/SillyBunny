@@ -75,16 +75,14 @@ import {
     SB_FLAT_SECTION_CLASS,
     SB_FLAT_SECTION_HEADER_CLASS,
     applyPageWidth,
-    applySettingsSectionOrder,
     syncClassicScrollbars,
-    flattenNestedSettingsDrawers,
     splitUserSettingsContent,
 } from './sillybunny-settings-content.js';
 import {
+    composeSettingsPanel,
     disconnectExtensionSettingsObservers,
     normalizeBackendSettingsRows,
     normalizeSettingsDetail,
-    normalizeSettingsPresentation,
     reconnectExtensionSettingsObservers,
     setAnimatedBackgroundPresenter,
 } from './sillybunny-settings-presentation.js';
@@ -120,7 +118,6 @@ import { BOTTOM_BAR_COMPACT_QUERY, LAYOUT_MOBILE_QUERY } from './sillybunny-edit
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
 const sbSearchRenderRequests = new WeakMap();
-const sbNormalizedSettingsPanels = new WeakMap();
 const loadServerToolsModule = createDeferredModule(new URL('./sillybunny-server-tools.js', import.meta.url));
 const loadDataSecurityModule = createDeferredModule(new URL('./sillybunny-data-security.js', import.meta.url));
 const loadAppearanceModule = createDeferredModule(new URL('./sillybunny-appearance.js', import.meta.url));
@@ -824,10 +821,7 @@ function flattenRightShellSettingsDrawers() {
     syncBackgroundSettingsSection();
     for (const [tabId, tabState] of shellState.tabs.entries()) {
         if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) && !isSubpagePanel(tabId) && !isAppearancePending(tabId) && tabState.panel instanceof HTMLElement) {
-            flattenNestedSettingsDrawers(tabState.panel, { includeTopLevel: true });
-            applySettingsSectionOrder(tabState.panel, tabId);
-            normalizeSettingsPresentation(tabState.panel, { name: tabId });
-            sbNormalizedSettingsPanels.set(tabState.panel, { tabId, childCount: tabState.panel.childElementCount });
+            composeSettingsPanel(tabState.panel, tabId, { force: true });
         }
     }
 }
@@ -930,16 +924,7 @@ function flattenSettingsPanelDrawers(shellKey, tabId) {
         updateEditorPanel(panel);
         return;
     }
-    if (panel instanceof HTMLElement) {
-        const previous = sbNormalizedSettingsPanels.get(panel);
-        if (previous && previous.tabId === tabId && previous.childCount === panel.childElementCount && !panel.querySelector('.inline-drawer')) {
-            return;
-        }
-        flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
-        applySettingsSectionOrder(panel, tabId);
-        normalizeSettingsPresentation(panel, { name: tabId });
-        sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
-    }
+    composeSettingsPanel(panel, tabId);
 }
 
 async function prepareShellSearch(shellKeys = Object.keys(sbShells)) {
@@ -5899,9 +5884,7 @@ function createOnDemandShellPanel(shellKey, tabConfig, build) {
             // Sections built here may author their own drawers, so the flatten runs again on the
             // finished panel rather than relying on the one the split did.
             if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabConfig.id) && !isSubpagePanel(tabConfig.id)) {
-                flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
-                applySettingsSectionOrder(panel, tabConfig.id);
-                normalizeSettingsPresentation(panel, { name: tabConfig.id });
+                composeSettingsPanel(panel, tabConfig.id, { force: true });
             }
             installSettingsSubpage(shellKey, tabConfig.id);
             const tab = getShellState(shellKey)?.tabs.get(tabConfig.id);
@@ -7405,9 +7388,7 @@ function reflattenRuntimeDrawers() {
         if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || isAppearancePending(tabId) || !panel.querySelector('.inline-drawer')) {
             continue;
         }
-        flattenNestedSettingsDrawers(panel, { includeTopLevel: true });
-        normalizeSettingsPresentation(panel, { name: tabId });
-        sbNormalizedSettingsPanels.set(panel, { tabId, childCount: panel.childElementCount });
+        composeSettingsPanel(panel, tabId, { applyOrder: false, force: true });
     }
 }
 

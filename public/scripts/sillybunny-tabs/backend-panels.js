@@ -5,6 +5,12 @@ import { createButtonRow } from '../sillybunny-editor/rows.js';
 import { createProfileRow } from '../sillybunny-editor/select-row.js';
 import { t, translate } from '../i18n.js';
 import {
+    SB_EDITOR_GROUPS,
+    SB_FORMATTING_GROUPS,
+    SB_OPENAI_PROMPTING_ORDER,
+    SB_PROMPTING_BASE_GROUPS,
+    SB_PROMPTING_REASONING_GROUP,
+    SB_PROMPTING_TC_GROUPS,
     SB_USER_SETTINGS_CONTAINER_IDS,
     flattenNestedSettingsDrawers,
 } from '../sillybunny-settings-content.js';
@@ -306,12 +312,7 @@ export function createBackendPanelsController({
         root.dataset.sbPresentation = 'manual';
         root.classList.add('sb-prompting-panel', 'sb-editor-panel');
         // The prompt list's header bar carries the presets, the backend, the way back to Presets and the two states, so the list starts under the page header.
-        for (const [id, title] of [
-            ['sb-editor-utility', 'Utility Prompts'],
-            ['sb-editor-sysprompt', 'System Prompt'],
-            ['sb-editor-instruct', 'Instruct Template'],
-            ['sb-editor-context', 'Context Template'],
-        ]) root.append(createBackendPromptGroup(id, title));
+        for (const { id, title } of SB_EDITOR_GROUPS) root.append(createBackendPromptGroup(id, title));
         initializePromptEditor(root, { openPresets: () => openShell('left', 'prompting') });
     }
 
@@ -365,10 +366,10 @@ export function createBackendPanelsController({
         for (const id of ['context_story_string', 'context_story_string_position', 'context_example_separator']) {
             adoptDocument(id, 'sb-editor-context', '[data-cc-null]');
         }
-        for (const id of ['sb-editor-utility', 'sb-editor-sysprompt', 'sb-editor-instruct', 'sb-editor-context']) {
+        for (const { id, mode } of SB_EDITOR_GROUPS) {
             const group = root.querySelector(`#${id}`);
             if (!(group instanceof HTMLElement)) continue;
-            const hidden = (id === 'sb-editor-utility' ? !isChatCompletion : isChatCompletion)
+            const hidden = (mode === 'chat' ? !isChatCompletion : isChatCompletion)
                 || !group.querySelector('textarea, select, input');
             if (group.hidden !== hidden) group.hidden = hidden;
         }
@@ -409,10 +410,7 @@ export function createBackendPanelsController({
         configuration.prepend(createBackendSectionHeader({ modeAttrs: { 'data-sb-prompting-mode': '' } }));
         const presetsContainer = configuration.querySelector('#respective-presets-block');
 
-        for (const [id, title, description] of [
-            ['respective-presets-block', 'Presets', 'Choose and manage presets for the current backend'],
-            ['common-gen-settings-block', 'Generation Settings', 'Set context and reply limits, streaming, and other generation options'],
-        ]) {
+        for (const { id, title, description } of SB_PROMPTING_BASE_GROUPS) {
             const block = configuration.querySelector(`#${id}`);
             if (!(block instanceof HTMLElement)) continue;
             block.classList.add('sb-prompting-group');
@@ -447,13 +445,9 @@ export function createBackendPanelsController({
             return group;
         };
 
-        for (const [id, title, description] of [
-            ['sb-tc-sysprompt', 'System Prompt', 'Choose and manage system prompt presets'],
-            ['sb-tc-instruct', 'Instruct Template', 'Choose an instruct template and adjust how it formats messages for the AI'],
-            ['sb-tc-context', 'Context Template', 'Choose a context template and adjust its stopping rules'],
-            ['sb-tc-names', 'Character Names', 'Choose whether to add the character\'s name outside Instruct Mode'],
-            ['sb-reasoning-template', 'Reasoning Template', 'Saves the reasoning prefix, suffix and separator under a name'],
-        ]) createPromptingGroup(id, title, description);
+        for (const { id, title, description } of [...SB_PROMPTING_TC_GROUPS, SB_PROMPTING_REASONING_GROUP]) {
+            createPromptingGroup(id, title, description);
+        }
 
         // SillyBunny: keep range_block_openai around its groups for provider visibility and preset lookups.
         const range = configuration.querySelector('#range_block_openai');
@@ -504,10 +498,11 @@ export function createBackendPanelsController({
             if (!reasoningDetails.hidden) reasoningDetails.hidden = true;
         }
         const isChatCompletion = activeApi === 'openai';
+        const tcOrder = SB_PROMPTING_TC_GROUPS.map(group => group.id);
         const promptingGroupIds = [
             'sb-openai-budget', 'sb-openai-sampling', 'sb-openai-names', 'sb-openai-prefill',
             'sb-openai-request',
-            'sb-tc-sysprompt', 'sb-tc-instruct', 'sb-tc-context', 'sb-tc-names',
+            ...tcOrder,
         ];
         for (const id of promptingGroupIds) {
             const group = root.querySelector(`#${id}`);
@@ -537,13 +532,7 @@ export function createBackendPanelsController({
         // mutation. This function runs from the drawer observer, so a per-group append kept re-triggering the
         // observer every frame and re-flattening the whole Prompting panel in a loop.
         if (range instanceof HTMLElement) {
-            // SillyBunny: the Presets module adds the groups for the choice sets and the dependent sets between the upstream ones.
-            const openAIReadingOrder = [
-                'sb-openai-budget', 'sb-openai-names-behavior', 'sb-openai-continue-postfix', 'sb-openai-names', 'sb-openai-prefill', 'sb-openai-request',
-                'sb-openai-function-calling', 'sb-openai-inline-media', 'sb-openai-request-images', 'sb-openai-request-reasoning', 'sb-openai-reasoning-tags',
-                'sb-openai-prompt-caching',
-            ];
-            const orderedGroups = openAIReadingOrder
+            const orderedGroups = SB_OPENAI_PROMPTING_ORDER
                 .map(id => root.querySelector(`#${id}`))
                 .filter(group => group instanceof HTMLElement);
             const currentTail = Array.from(range.children).slice(-orderedGroups.length);
@@ -556,7 +545,6 @@ export function createBackendPanelsController({
             }
         }
 
-        const tcOrder = ['sb-tc-sysprompt', 'sb-tc-instruct', 'sb-tc-context', 'sb-tc-names'];
         const commonGroup = root.querySelector('#common-gen-settings-block');
         if (commonGroup instanceof HTMLElement) {
             let anchor = commonGroup;
@@ -633,7 +621,7 @@ export function createBackendPanelsController({
             ?? promptingTab?.panel?.querySelector(':scope > .sb-shell-panel-scroller > .sb-shell-column');
         if (promptingRoot instanceof HTMLElement) preparePromptingPanel(promptingRoot);
 
-        const groupOrder = ['sb-af-tokenizer', 'sb-af-stopping', 'sb-af-reply-prefix', 'sb-af-cleanup', 'sb-af-reasoning', 'sb-af-reasoning-prompts', 'sb-af-rendering', 'sb-af-advanced'];
+        const groupOrder = SB_FORMATTING_GROUPS.map(group => group.id);
         const orderGroups = () => {
             const groups = groupOrder.map(id => formatting.querySelector(`#${id}`)).filter(group => group instanceof HTMLElement);
             const currentGroups = [...formatting.children].filter(child => child.classList.contains('sb-formatting-group'));
@@ -670,18 +658,9 @@ export function createBackendPanelsController({
             formatting.append(group);
             return group.querySelector('.sb-prompting-group-body');
         };
-        const bodies = new Map([
-            ['tokenizer', createGroup('sb-af-tokenizer', 'Tokenizer & Padding', 'Choose a tokenizer and adjust prompt token counts with padding')],
-            ['stopping', createGroup('sb-af-stopping', 'Stopping Strings', 'Choose text that stops generation, with optional macro replacement')],
-            ['reply-prefix', createGroup('sb-af-reply-prefix', 'Reply Prefix', 'Set how replies begin and whether that text appears in chat')],
-            ['cleanup', createGroup('sb-af-cleanup', 'Text Cleanup', 'Control line breaks, extra spaces, and unfinished sentences in replies')],
-            // SillyBunny: the caption of the Reasoning group says that its settings are global.
-            ['reasoning', createGroup('sb-af-reasoning', 'Reasoning', 'These settings apply to every chat, whichever template is chosen')],
-            ['reasoning-prompts', createGroup('sb-af-reasoning-prompts', 'Add to Prompts')],
-            ['rendering', createGroup('sb-af-rendering', 'Rendering', 'Keep specified standalone text from being treated as Markdown')],
-            // SillyBunny: the upstream page heading, its documentation link and Master Import/Export are this group (filled by sillybunny-backend-pages.js).
-            ['advanced', createGroup('sb-af-advanced', 'Advanced Formatting')],
-        ]);
+        const bodies = new Map(
+            SB_FORMATTING_GROUPS.map(({ key, id, title, description }) => [key, createGroup(id, title, description)]),
+        );
 
         // SillyBunny: a block that the Formatting and Presets rows emptied stays out of the box it came from.
         const move = (target, body) => {
@@ -730,7 +709,7 @@ export function createBackendPanelsController({
         moveClosest('div[data-cc-null][data-cc-chat-completion-visible]', bodies.get('stopping'));
         if (startReplyWith instanceof HTMLElement && !startReplyWith.dataset.sbEmptiedByOrder) {
             startReplyWith.hidden = false;
-            move(startReplyWith, bodies.get('reply-prefix'));
+            move(startReplyWith, bodies.get('replyPrefix'));
         }
         moveClosest('#single_line', bodies.get('cleanup'), 'label');
         moveClosest('#collapse-newlines-checkbox', bodies.get('cleanup'), 'label');
