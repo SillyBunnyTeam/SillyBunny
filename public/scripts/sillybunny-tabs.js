@@ -287,7 +287,7 @@ function canOpenPersonaPicker() {
 
 function dismissPersonaPicker() {
     personaPickerRequestGen++;
-    if (personaPickerLoader.current && document.getElementById('sb-persona-picker')) {
+    if (personaPickerLoader.current) {
         personaPickerLoader.current.close();
         return;
     }
@@ -314,13 +314,14 @@ function togglePersonaPicker() {
     return personaPickerGate(
         'toggle',
         () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'),
-        picker => {
-            if (requestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
+        (picker, latestGen) => {
+            if (latestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
                 return;
             }
             picker.toggle();
         },
         {
+            arg: requestGen,
             hold: () => {
                 // Cancel an in-flight lazy open if Escape arrives before the picker mounts its own handler.
                 const onEscape = event => {
@@ -8906,8 +8907,8 @@ function buildShell(shellKey) {
                     await injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
                     // Without the split there is no Data & Security container to adopt, so the card
-                    // leads the server groups rather than going missing.
-                    dataSecurityModule.bindClearCookiesAndCacheButton(loaded.searchRoot, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
+                    // leads the server groups rather than going missing, while the clear-cookies button stays in the document.
+                    dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
                     await injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
                 }
 
@@ -9779,7 +9780,6 @@ function buildBottomChatBar() {
     // Defer initial persona bubble update in case user_avatar isn't ready yet
     setTimeout(() => updatePersonaBubble(personaBubble), 100);
 
-    // Close or cancel a loading persona picker when clicking outside
     const bottomChatBarState = getBottomChatBarState();
     if (!bottomChatBarState.outsideClickBound) {
         document.addEventListener('click', (e) => {
@@ -9799,6 +9799,7 @@ function buildBottomChatBar() {
                 }
                 return;
             }
+            // Cancel an in-flight lazy picker load when the user clicks outside before it mounts.
             personaPickerRequestGen++;
         });
         bottomChatBarState.outsideClickBound = true;

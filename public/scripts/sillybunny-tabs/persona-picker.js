@@ -28,7 +28,7 @@ function readActiveNotesWithoutWriting(context, avatarId) {
     const selections = Array.isArray(stored) ? { [PERSONA_APPENDICES_DEFAULT_SCOPE_KEY]: stored } : (stored && typeof stored === 'object' ? stored : {});
     const legacy = context?.chatMetadata?.[LEGACY_APPENDICES_METADATA_KEY]?.[avatarId];
     const ids = Array.isArray(selections[scopeKey]) ? selections[scopeKey] : (Array.isArray(legacy) ? legacy : []);
-    const active = new Set(ids.map(String));
+    const active = new Set(ids.filter(id => id != null).map(id => String(id).trim()).filter(Boolean));
     return notes.filter(note => active.has(note.id));
 }
 
@@ -200,7 +200,7 @@ export function createPersonaPickerController({ createElement, getSelection, upd
                     await setPersonaAppendicesActive(avatarId, nextIds);
                     updateBubble();
                 } catch (error) {
-                    checkbox.checked = !checkbox.checked;
+                    checkbox.checked = getPersonaActiveAppendixIds(avatarId).includes(appendix.id);
                     console.error('[SillyBunny] Failed to update persona scenario notes:', error);
                     globalThis.toastr?.error?.(String(error?.message || error));
                 }

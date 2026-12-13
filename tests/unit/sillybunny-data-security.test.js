@@ -249,7 +249,7 @@ describe('bindClearCookiesAndCacheButton', () => {
         const originalSetTimeout = window.setTimeout;
         globalThis.fetch = fetchMock;
         window.SillyBunnyClearFrontendCache = clearFrontendCache;
-        // Capture the delayed reload timer instead of running it.
+        // Intercept the delayed reload timer in jsdom while letting short flush() timers run.
         const timeoutSpy = jest.spyOn(window, 'setTimeout').mockImplementation((callback, delay, ...args) => (
             delay >= 500 ? reloads.push(callback) : originalSetTimeout.call(window, callback, delay, ...args)
         ));
@@ -284,9 +284,11 @@ describe('bindClearCookiesAndCacheButton', () => {
         expect(openAlert).toHaveBeenCalledTimes(1);
     });
 
-    test('leaves a root without the button alone', () => {
+    test('leaves a missing or buttonless root alone', () => {
         document.body.innerHTML = '<div id="root"></div>';
         expect(() => bindClearCookiesAndCacheButton(document.getElementById('root'), { openAlert, getRequestHeaders: () => ({}) })).not.toThrow();
+        expect(() => bindClearCookiesAndCacheButton(null, { openAlert, getRequestHeaders: () => ({}) })).not.toThrow();
+        expect(() => bindClearCookiesAndCacheButton(undefined, { openAlert, getRequestHeaders: () => ({}) })).not.toThrow();
     });
 
     test('Cancel leaves the button enabled and clears nothing', async () => {

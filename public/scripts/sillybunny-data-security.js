@@ -404,13 +404,13 @@ async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRe
 }
 
 /**
- * @param {Document|HTMLElement} root
+ * @param {Document|HTMLElement|null|undefined} root
  * @param {object} deps
  * @param {typeof import('./sillybunny-editor/dialog.js').openAlert} deps.openAlert
  * @param {() => Record<string, string>} deps.getRequestHeaders
  */
 export function bindClearCookiesAndCacheButton(root, { openAlert, getRequestHeaders }) {
-    const button = root.querySelector('#clear_cookies_cache_button');
+    const button = root?.querySelector?.('#clear_cookies_cache_button');
     if (!(button instanceof HTMLButtonElement) || button.dataset.sbCookiesCacheBound === 'true') {
         return;
     }

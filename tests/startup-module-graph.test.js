@@ -1,46 +1,17 @@
 import { describe, expect, test } from '@jest/globals';
+import * as acorn from 'acorn';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const publicRoot = fileURLToPath(new URL('../public/', import.meta.url));
 
-function stripComments(source) {
-    let out = '';
-    for (let i = 0; i < source.length; i++) {
-        const ch = source[i];
-        const next = source[i + 1];
-        if (ch === '/' && next === '/') {
-            while (i < source.length && source[i] !== '\n') i++;
-            if (i < source.length) out += '\n';
-            continue;
-        }
-        if (ch === '/' && next === '*') {
-            i += 2;
-            while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
-            i++;
-            continue;
-        }
-        if (ch === '\'' || ch === '"' || ch === '`') {
-            const quote = ch;
-            out += ch;
-            i++;
-            while (i < source.length) {
-                const c = source[i];
-                out += c;
-                if (c === '\\') {
-                    i++;
-                    if (i < source.length) out += source[i];
-                } else if (c === quote) {
-                    break;
-                }
-                i++;
-            }
-            continue;
-        }
-        out += ch;
+function parseStaticSource(source) {
+    try {
+        return acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+    } catch {
+        return acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true });
     }
-    return out;
 }
 
 function collectStaticModules(entrypoints) {
@@ -53,12 +24,18 @@ function collectStaticModules(entrypoints) {
             return;
         }
         visited.add(file);
-        const source = stripComments(readFileSync(file, 'utf8'));
-        const imports = source.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^;'"()]*?\s+from\s*)?['"]([^'"]+)['"]/g);
-        for (const [, specifier] of imports) {
+        const ast = parseStaticSource(readFileSync(file, 'utf8'));
+        for (const node of ast.body) {
+            if (
+                (node.type !== 'ImportDeclaration' && node.type !== 'ExportNamedDeclaration' && node.type !== 'ExportAllDeclaration')
+                || typeof node.source?.value !== 'string'
+            ) {
+                continue;
+            }
+            const specifier = node.source.value.split(/[?#]/, 1)[0];
             if (specifier.startsWith('.')) {
                 visit(path.resolve(path.dirname(file), specifier));
-            } else if (specifier.startsWith('/')) {
+            } else if (specifier.startsWith('/') && !specifier.startsWith('//')) {
                 visit(path.join(publicRoot, specifier.slice(1)));
             }
         }
