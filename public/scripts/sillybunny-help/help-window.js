@@ -4,6 +4,7 @@ import { openDialog } from '../sillybunny-editor/dialog.js';
 import { LAYOUT_MOBILE_QUERY } from '../sillybunny-editor/breakpoints.js';
 import { createListEditor, isListEditorCollapsed } from '../sillybunny-editor/list-shell.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
+import { syncClassicScrollbars } from '../sillybunny-settings-content.js';
 import { ensureWindowStyles } from '../sillybunny-window-styles.js';
 import {
     createLinkRow,
@@ -306,6 +307,12 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         void showInPane(target, { focus: false });
     }
 
+    const syncDesktopScrollbars = () => {
+        if (dialog.isOpen && !phone.matches) {
+            syncClassicScrollbars();
+        }
+    };
+
     function syncLayout() {
         if (!dialog.isOpen || pagesNode.clientWidth === 0) {
             return;
@@ -313,6 +320,9 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         const collapsed = isCollapsed();
         if (collapsed !== collapsedNow) {
             collapsedNow = collapsed;
+            if (!collapsed) {
+                syncDesktopScrollbars();
+            }
             reconcileLayout(collapsed);
             showStartingView();
         }
@@ -357,11 +367,13 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     const layoutWatcher = new ResizeObserver(syncLayout);
     layoutWatcher.observe(pagesNode);
     phone.addEventListener('change', syncLayout);
+    window.addEventListener('focus', syncDesktopScrollbars, { passive: true });
     syncLayout();
 
     void dialog.closed.then(() => {
         layoutWatcher.disconnect();
         phone.removeEventListener('change', syncLayout);
+        window.removeEventListener('focus', syncDesktopScrollbars);
         editor.destroy();
     });
     return dialog;
