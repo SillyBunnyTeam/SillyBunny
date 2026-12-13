@@ -13,14 +13,14 @@ import {
 } from '../src/conversation-legacy.js';
 import {
     BASE,
-    legacyChat,
     buildLegacySettingsFixture,
     keyFor,
+    legacyChat,
+    legacyConversation,
     lines,
     message,
     PERSONA,
     PERSONA_TWO,
-    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const NOW = BASE + 10_000 * 60_000;

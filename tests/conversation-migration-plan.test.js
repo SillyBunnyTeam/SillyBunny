@@ -11,10 +11,11 @@ import { planMigration, SKIP } from '../src/conversation-migration-plan.js';
 import { applyCharacterPatch, MAX_GROUP_MEMBERS, parseCreateInput } from '../src/conversation-schema.js';
 import {
     BASE,
-    legacyChat,
     buildLegacySettingsFixture,
     CHARACTER_FILES,
     keyFor,
+    legacyChat,
+    legacyConversation,
     lines,
     message,
     MISSING_CHARACTER,
@@ -23,7 +24,6 @@ import {
     PERSONA_GONE,
     PERSONA_TWO,
     reminder,
-    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const NOW = BASE + 10_000 * 60_000;

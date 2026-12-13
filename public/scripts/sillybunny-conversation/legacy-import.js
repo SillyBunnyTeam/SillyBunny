@@ -1,10 +1,10 @@
 /**
  * The one-time move of the data that the first versions of Conversation Mode kept in `localStorage`.
  *
- * Only the browser can read those keys, so the page collects them into threads and posts them to
- * `/api/sillybunny-conversation/import-legacy`, which writes them as conversations. A thread here has the shape of the
+ * Only the browser can read those keys, so the page collects them and posts them to
+ * `/api/sillybunny-conversation/import-legacy`, which writes them as conversations. Each record keeps the shape of the
  * store that the server migration reads (`branches`, `activeBranchId`, the role `partner`), not the shape of the
- * conversations that the rest of the mode uses; this file is excluded from the rename of the stored names for that reason.
+ * conversations that the rest of the mode uses.
  */
 
 import {
@@ -65,7 +65,7 @@ function readJson(key) {
 
 /**
  * @param {string} avatar
- * @returns {object} A thread of the old store: what `localStorage` held for one character.
+ * @returns {object} A legacy conversation record built from what `localStorage` held for one character.
  */
 export function buildLegacyConversation(avatar) {
     const now = Date.now();

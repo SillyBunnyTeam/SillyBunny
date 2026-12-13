@@ -25,8 +25,8 @@ const GROUP_KEYS = [
     'multi_char', 'auto_character_chat', 'proactive_messaging', 'inactivity_threshold', 'max_followups', 'talkativeness',
     'reply_delay_multiplier', 'reply_max_tokens', 'selfie_command_enabled', 'schedule_command_enabled',
 ];
-const SOLO_THREAD_KEYS = Object.keys(LEGACY_DEFAULT_SETTINGS).filter(key => !GLOBAL_KEYS.has(key));
-const GROUP_THREAD_KEYS = SOLO_THREAD_KEYS.filter(key => !GROUP_KEYS.includes(key));
+const SOLO_CONVERSATION_KEYS = Object.keys(LEGACY_DEFAULT_SETTINGS).filter(key => !GLOBAL_KEYS.has(key));
+const GROUP_CONVERSATION_KEYS = SOLO_CONVERSATION_KEYS.filter(key => !GROUP_KEYS.includes(key));
 
 /**
  * @param {string} persona
@@ -78,7 +78,7 @@ export function legacyChat(id, name, messages, overrides = {}) {
 }
 
 export function legacyConversation(kind, branches, { activeBranchId = 'main', settings = {}, schedule = null, summary = null, avatar = '', groupId = '' } = {}) {
-    const keys = kind === 'group' ? GROUP_THREAD_KEYS : SOLO_THREAD_KEYS;
+    const keys = kind === 'group' ? GROUP_CONVERSATION_KEYS : SOLO_CONVERSATION_KEYS;
     const base = Object.fromEntries(keys.map(key => [key, LEGACY_DEFAULT_SETTINGS[key]]));
     return {
         settings: { ...base, ...settings },

@@ -1,6 +1,6 @@
 # Conversation storage on the server
 
-**Read this when you change:** `src/conversation-*.js`, `public/scripts/sillybunny-conversation/legacy-import.js`, `src/endpoints/sillybunny-conversation.js`, `src/chat-file-lock.js`, `src/chat-recovery.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `src/endpoints/users-admin.js`.
+**Read this when you change:** `src/conversation-*.js`, `public/scripts/sillybunny-conversation/legacy-import.js`, `public/scripts/sillybunny-conversation/constants.js`, `public/scripts/sillybunny-conversation/context.js`, `public/scripts/sillybunny-conversation/conversation-data-browser.js`, `src/endpoints/sillybunny-conversation.js`, `src/endpoints/data-maid.js`, `src/chat-file-lock.js`, `src/chat-recovery.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `src/endpoints/users-admin.js`.
 
 ## Chat ids made in a loop
 
@@ -52,6 +52,6 @@
 
 ## Names of the old conversation format
 
-- **Rule:** Keep the stored names of the old format (`branches`, `activeBranchId`, `threadAvatar`, `branchId`, `legacyThreadPersonaAssignments`, `partner_avatar`, `role: 'partner'`, `sb_conv_thread_`) in the legacy reader, the migration, the browser import and their fixtures. Name every other identifier with the new terms.
-- **Why:** The migration finds old data by these names. After a rename, old settings and old localStorage import nothing.
-- **Guard:** partial: `tests/conversation-legacy.test.js`, `tests/conversation-migration.test.js`, `tests/sillybunny-conversation-legacy-import.test.js` read fixtures in the old shape. No test stops a rename of a name that no fixture reads.
+- **Rule:** Keep the stored names of the old format (`branches`, `activeBranchId`, `threadAvatar`, `branchId`, `legacyThreadPersonaAssignments`, `partner_avatar`, `role: 'partner'`, `sb_conv_thread_`, `_branch_`, `conversation_branch_id`, report `threads`) in legacy readers, migration, browser import, Data Maid, and fixtures. Outside legacy readers, use the new terms.
+- **Why:** The migration and cleanup match old data by these names, so a rename makes old settings and localStorage fail to import.
+- **Guard:** partial: `tests/conversation-legacy.test.js`, `tests/conversation-migration.test.js`, `tests/sillybunny-conversation-legacy-import.test.js` read old-format fixtures. No test stops a paired rename of both source and fixtures, or a key no fixture reads.

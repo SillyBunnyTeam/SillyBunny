@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './util/install-sandbox.js';
 import { populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
-import { legacyChat, buildLegacySettingsFixture, lines, PERSONA, legacyConversation } from './util/conversation-legacy-fixture.js';
+import { buildLegacySettingsFixture, legacyChat, legacyConversation, lines, PERSONA } from './util/conversation-legacy-fixture.js';
 
 jest.setTimeout(30_000);
 

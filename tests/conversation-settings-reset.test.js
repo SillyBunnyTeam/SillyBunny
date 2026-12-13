@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, jest, test } from '@jest/global
 // Resetting settings and migrating conversations touch SQLite and disk snapshots, which can exceed Jest's 5 s default under parallel Windows runs.
 jest.setTimeout(30_000);
 
-import { legacyChat, lines, legacyConversation } from './util/conversation-legacy-fixture.js';
+import { legacyChat, legacyConversation, lines } from './util/conversation-legacy-fixture.js';
 import { snapshotTree } from './util/install-sandbox.js';
 import { OPEN_MEMBER, startAccountServer } from './util/user-account-harness.js';
 

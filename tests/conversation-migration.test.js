@@ -13,13 +13,13 @@ import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './ut
 import { GROUP_AVATAR_BYTES, populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
 import {
     BASE,
-    legacyChat,
     buildLegacySettingsFixture,
     keyFor,
+    legacyChat,
+    legacyConversation,
     lines,
     PERSONA,
     PERSONA_TWO,
-    legacyConversation,
 } from './util/conversation-legacy-fixture.js';
 
 const sandbox = createInstallSandbox('sillybunny-conversation-migration');

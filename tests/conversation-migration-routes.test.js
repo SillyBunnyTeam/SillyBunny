@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { assertSandboxedInstall, createInstallSandbox, snapshotTree } from './util/install-sandbox.js';
 import { populateUser, ROLEPLAY_GROUP_FILE } from './util/conversation-migration-harness.js';
-import { BASE, legacyChat, buildLegacySettingsFixture, lines, PERSONA, legacyConversation } from './util/conversation-legacy-fixture.js';
+import { BASE, buildLegacySettingsFixture, legacyChat, legacyConversation, lines, PERSONA } from './util/conversation-legacy-fixture.js';
 
 const sandbox = createInstallSandbox('sillybunny-conversation-migration-routes');
 await assertSandboxedInstall(sandbox);
