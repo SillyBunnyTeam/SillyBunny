@@ -8,8 +8,8 @@ const DELETE_ID = 'delete';
 
 /**
  * Selection mode for the messages of a chat, shared by the conversation timeline and roleplay's "Delete messages".
- * Delete is the only action. "Select to End" is the touch route to "this and everything after", which a Shift-click gives
- * with a pointer.
+ * Delete is the only action. When `selectToEndOnPick` is false, "Select to End" is the touch route to "this and everything
+ * after", which a Shift-click gives with a pointer.
  *
  * @param {object} options
  * @param {HTMLElement} options.root The element that carries `data-selection-mode`; it holds the list, the header and the action bar.
@@ -20,6 +20,8 @@ const DELETE_ID = 'delete';
  * @param {HTMLElement} options.header
  * @param {HTMLElement} options.actionBar
  * @param {(keys: string[]) => number} [options.countMessages] How many messages the keys stand for. Defaults to the number of keys.
+ * @param {() => Iterable<string>} [options.getRangeKeys] Keys of every message in display order, including unmounted rows in windowed chats.
+ * @param {boolean|(() => boolean)} [options.selectToEndOnPick=false] Selects the picked message and every message after it when true.
  * @param {() => void} [options.onEnter] Runs once when the mode starts, however it was started.
  * @param {() => boolean} [options.isStale] True once the list shows other messages than the mode started on. Checked after each render of the list.
  * @param {(keys: string[]) => void|Promise<void>} options.onDelete Runs after the mode has ended, once the user confirmed.
@@ -36,6 +38,8 @@ export function createMessageSelection({
     header,
     actionBar,
     countMessages = keys => keys.length,
+    getRangeKeys,
+    selectToEndOnPick = false,
     onEnter = () => {},
     isStale = () => false,
     onDelete,
@@ -48,7 +52,10 @@ export function createMessageSelection({
     let markedRows = new Set();
 
     const rows = () => [...list.querySelectorAll(rowSelector)].filter(row => row instanceof HTMLElement);
-    const orderedKeys = () => rows().map(getKey).filter(key => key !== null);
+    const orderedKeys = () => (getRangeKeys
+        ? [...getRangeKeys()].filter(key => key !== null && key !== undefined).map(String)
+        : rows().map(getKey).filter(key => key !== null));
+    const isSelectToEndOnPick = () => (typeof selectToEndOnPick === 'function' ? Boolean(selectToEndOnPick()) : Boolean(selectToEndOnPick));
 
     function markRows() {
         for (const row of rows()) {
@@ -89,14 +96,16 @@ export function createMessageSelection({
         getKey,
         rowLabel,
         range: true,
+        selectToEnd: isSelectToEndOnPick,
+        getRangeKeys,
         header,
         actionBar,
         iconOnlyAtNarrow: true,
         title: () => t`${countMessages(selection.selectedKeys)} Selected`,
         // A right-click and a long press on a row open its menu outside the mode, so only a deliberate call starts it.
         canEnter: () => armed,
-        actions: [
-            { id: SELECT_TO_END_ID, label: t`Select to End`, icon: 'fa-solid fa-angles-down', onActivate: selectToEnd },
+        actions: ({ selectToEnd: activeSelectToEnd }) => [
+            ...(!activeSelectToEnd ? [{ id: SELECT_TO_END_ID, label: t`Select to End`, icon: 'fa-solid fa-angles-down', onActivate: selectToEnd }] : []),
             { id: DELETE_ID, label: t`Delete`, icon: 'fa-solid fa-trash-can', danger: true, onActivate: keys => void confirmAndDelete(keys) },
         ],
         onChange: () => {
