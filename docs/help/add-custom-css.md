@@ -2,7 +2,7 @@
 description: Change the look of SillyBunny with custom CSS theming
 ---
 
-Custom CSS can entirely change the look of SillyBunny's interface. We support manually written CSS, or automatically generated CSS from your connected model. You can simply describe what you want and let your model write it for you.
+Custom CSS can entirely change the look of SillyBunny's interface. We support manually written CSS, or automatically generated CSS from your connected model. You can simply describe what you want and let your model write it for you if you are unfamiliar with CSS design.
 
 ## Steps
 
@@ -17,7 +17,7 @@ To let a model write the CSS:
 2. Describe the changes that you want to see.
 3. Select **Replace current CSS** or **Append below current CSS**, then confirm.
 
-> **Note:** Custom CSS is a part of your saved theme. **Reset Theme to Default Libadwaita Dark** will delete your custom CSS. Be cautious!
+> **Note:** Custom CSS is a part of your saved theme. **Reset Theme to Default Libadwaita Dark** will delete your custom CSS. Be careful!
 
 ## Troubleshooting
 
