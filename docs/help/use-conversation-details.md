@@ -2,15 +2,15 @@
 description: Change the members, chats, media, behaviour, and prompts of one conversation
 ---
 
-**Details** holds everything about one conversation: who is in it, what you shared, and how the character behaves. If you want one character to act differently from the others, this is where you set it. SillyBunny saves each change as soon as you make it.
+**Details** holds everything about one conversation: who is in it, what you shared, and how the character behaves. If you'd like one character to act differently from the others, this is the place to set it. Don't worry about a save button, as SillyBunny saves each change as soon as you make it.
 
 ## Steps
 
 1. Select the title in the header of the conversation.
-2. Select a page. The table below shows what each page holds.
+2. Pick a page. The table below shows what each page holds.
 3. Press <kbd>Esc</kbd> or select **Back** to go up one page.
 
-| Page | What it holds |
+| Page | Contents |
 |---|---|
 | **General** | The picture, the name, the members, and links to the other pages |
 | **Members** | The members of a group. Select a member to open its profile. |
@@ -20,9 +20,9 @@ description: Change the members, chats, media, behaviour, and prompts of one con
 | **Behaviour** | **Messaging First**, **Characters React**, images, and reminders |
 | **Advanced** | **System Prompt**, Author's Note, **Lorebook Override**, and the memory of the chat |
 
-The **Advanced** page gives you the most control. **System Prompt** adds your own instructions for this conversation only. The memory section lets you see what the character remembers of a long chat, refresh it, or clear it.
+To explain: the **Advanced** page gives you the most control. **System Prompt** adds your own instructions for this conversation only. The memory section lets you see what the character remembers of a long chat, and you're free to refresh it or clear it.
 
 ## Troubleshooting
 
 - On a phone, **Details** opens from the bottom of your screen.
-- The settings for all conversations are not here. Open **Main Menu** in the conversation list, then select **Preferences**.
+- Please note that the settings for all conversations aren't here. Open **Main Menu** in the conversation list, then select **Preferences**.

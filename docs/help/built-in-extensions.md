@@ -2,7 +2,7 @@
 description: See the extensions that come with SillyBunny, what each one does, and where to find it
 ---
 
-SillyBunny comes with these extensions, so you do not need to install them. Each one adds an optional feature, and most of them need some setup before they do anything. You will find most of them in **Customize ▸ Extensions**, under **System Extensions**.
+SillyBunny comes with these extensions, so you don't need to install them. Each one adds an optional feature. Please note that most of them need some setup before they do anything. You'll find most of them in **Customize ▸ Extensions**, under **System Extensions**.
 
 ## Under System Extensions
 
@@ -25,6 +25,8 @@ SillyBunny comes with these extensions, so you do not need to install them. Each
 
 ## In Other Places
 
+Note that a few built-in extensions don't have a row on that page. You'll find them here instead:
+
 | Extension | Where to find it |
 |---|---|
 | Connection Profiles | **Backend ▸ Connections** |
@@ -37,4 +39,4 @@ SillyBunny comes with these extensions, so you do not need to install them. Each
 
 ## More Information
 
-SillyTavern documents many of these extensions in depth. Read the [SillyTavern Extensions page](https://docs.sillytavern.app/extensions/).
+SillyTavern documents many of these extensions in depth. If you'd like to learn more, read the [SillyTavern Extensions page](https://docs.sillytavern.app/extensions/).

@@ -2,19 +2,19 @@
 description: Create a persona with your own name, picture, and description
 ---
 
-A *persona* is who you are in a chat. It holds your name, your picture, and a description of you. Your model reads this description, so your characters can know what you look like and how to address you. You can make as many personas as you like: one for each story, or one for each side of yourself! Switching to a different persona does not change your older messages.
+A *persona* is who you are in a chat. It holds your name, your picture, and a description of you. To explain: your model reads this description, so your characters can know what you look like and how to address you. Feel free to make as many personas as you like: one for each story, or one for each side of yourself! Don't worry about switching, as a different persona won't change your older messages.
 
 ## Steps
 
 1. Open **Characters**, then select the **Persona** tab.
 2. Select **New**, then type a name.
 3. Select **Change Persona Image** to add a picture of your choice.
-4. Under **Persona Description**, describe yourself the way you want your model to see you. A few sentences about your appearance and your personality work well.
+4. Under **Persona Description**, describe yourself the way you want your model to see you. As an example: a few sentences about your appearance and your personality should work well.
 5. Select **Use This Persona**.
 
-To use your persona in every new chat, turn on **Default Persona**. To tie a persona to one chat or to one character, use the **Connections** group. SillyBunny then switches to that persona for you whenever you open that chat or that character.
+If you'd like to use your persona in every new chat, turn on **Default Persona**. If you'd rather tie a persona to one chat or to one character, use the **Connections** group. SillyBunny then switches to that persona for you whenever you open that chat or that character.
 
-> **Note:** You can also make a persona from a character. Open the menu on the row of the character, then select **Convert to Persona**. This is useful when you want to play a character yourself.
+> **Note:** You can also make a persona from a character. Open the menu on the row of the character, then select **Convert to Persona**. This can be useful if you want to play a character yourself.
 
 ## Troubleshooting
 

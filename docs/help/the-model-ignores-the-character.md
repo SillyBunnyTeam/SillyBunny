@@ -2,14 +2,14 @@
 description: Replies do not match my character's description or personality. How do I fix it?
 ---
 
-When replies do not match your character, your model usually never received the card, or other instructions spoke louder than the card. Before you rewrite the character, look at what SillyBunny actually sends. The prompt almost always shows you the cause.
+If you notice that replies don't match your character, your model most likely never received the card, or other instructions spoke louder than the card. Before you rewrite the character, we suggest looking at what SillyBunny actually sends. The prompt should show you the cause.
 
 ## Possible Causes
 
 - Your preset has the prompts for the character card turned off.
 - You set a small context size, and a long chat pushes the card out.
 - Your agents add instructions that contradict the card.
-- You are in Conversation, which uses its own prompt instead of your Roleplay preset.
+- You're in Conversation, which uses its own prompt instead of your Roleplay preset.
 
 ## Troubleshooting Steps
 
@@ -20,4 +20,4 @@ When replies do not match your character, your model usually never received the 
 
 > **Note:** **Prefer Char. Prompt** and **Prefer Char. Instructions** let the prompts of a card replace the prompts of your preset. You can find them in **Customize ▸ Messages ▸ Character Handling**.
 
-A model also follows examples more closely than descriptions. If your character sounds wrong, edit its first message and its examples of dialogue to show the voice that you want.
+Keep in mind that a model tends to follow examples more closely than descriptions. If your character sounds wrong, try editing its first message and its examples of dialogue to show the voice that you want.

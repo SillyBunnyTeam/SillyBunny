@@ -2,13 +2,13 @@
 description: Change the width, the text size, the top bar, and the Quick Access buttons
 ---
 
-You can change the size and the layout of the interface to suit your screen and your eyes. Make the text larger, widen the chat, or put your favourite pages one click away in the top bar. The settings sit on two tabs: **Appearance** for sizes, and **Interface** for behaviour.
+You can change the size and the layout of the interface to suit your screen and your eyes. As an example: make the text larger, widen the chat, or put your favourite pages one click away in the top bar. Please note that the settings sit on two tabs: **Appearance** for sizes, and **Interface** for behaviour.
 
 ## Steps
 
 1. Open **Customize ▸ Appearance**.
 2. Under **Page Size & Clarity**, set **Page Width**, **Global Font Size**, and **Line Spacing**.
-3. Under **Quick Access Shortcuts**, select what each button in the top bar opens. Pick the pages that you visit most.
+3. Under **Quick Access Shortcuts**, choose what each button in the top bar opens. We suggest picking the pages that you visit most.
 4. Open **Customize ▸ Interface**.
 5. Under **Desktop** or **Mobile**, set the size of the buttons.
 
@@ -22,5 +22,5 @@ You can change the size and the layout of the interface to suit your screen and 
 
 ## Troubleshooting
 
-- On a phone, SillyBunny hides the settings that only apply to a wide window, such as **Quick Access Shortcuts**.
-- If you dragged a panel off your screen, go to **Interface ▸ MovingUI**, then select **Reset**.
+- Please note that on a phone, SillyBunny hides the settings that only apply to a wide window, such as **Quick Access Shortcuts**.
+- If you dragged a panel off your screen, don't worry! Go to **Interface ▸ MovingUI**, then select **Reset**.

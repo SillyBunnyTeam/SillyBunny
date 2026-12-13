@@ -2,7 +2,7 @@
 description: Copy a chat from one message to try a different direction, or save a checkpoint
 ---
 
-A *branch* is a copy of your chat that stops at the message you choose. It lets you ask "what if?" without any risk. Try a different decision, a different tone, or a different ending, while your original chat stays exactly as it was. A *checkpoint* is a bookmark on a message, which gives you a named place to return to.
+A *branch* is a copy of your chat that stops at the message you choose. Think of it as a way to ask "what if?" without any risk. Feel free to try a different decision, a different tone, or a different ending, while your original chat stays exactly as it was. A *checkpoint* is a bookmark on a message, which gives you a named place to return to.
 
 ## Steps
 
@@ -11,7 +11,7 @@ In Roleplay:
 1. Open the buttons of the message where you want the copy to stop.
 2. Select **Create branch**. SillyBunny opens the new chat, and you can continue from there.
 
-To mark a place that you can return to later, select **Create checkpoint**. To return to your original chat, open **Chat Actions**, then select **Back to parent chat**.
+If you'd like to mark a place that you can return to later, select **Create checkpoint**. To return to your original chat, open **Chat Actions**, then select **Back to parent chat**.
 
 In Conversation:
 
@@ -20,6 +20,6 @@ In Conversation:
 
 ## Troubleshooting
 
-- A temporary chat has no branches and no checkpoints. Save the chat first.
+- Please note that a temporary chat has no branches and no checkpoints. Save the chat first.
 - Conversation has no checkpoints.
-- A branch is a chat file like any other. You can find it, rename it, and delete it in **Chat History**.
+- Keep in mind that a branch is a chat file like any other. You can find it, rename it, and delete it in **Chat History**.

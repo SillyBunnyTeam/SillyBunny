@@ -2,21 +2,21 @@
 description: Put a picture behind the interface for every chat or for one chat
 ---
 
-A *background* is a picture behind the interface. It sets the mood: a tavern for a fantasy story, a city skyline for a modern one. You can set one background for every chat, or give a single chat a background of its own.
+A *background* is a picture behind the interface. It can set the mood for you. As an example: a tavern for a fantasy story, or a city skyline for a modern one. You can set one background for every chat, or give a single chat a background of its own.
 
 ## Steps
 
 1. Open **Customize ▸ Appearance**.
 2. Go to the **Background** group.
 3. Select a picture to use it.
-4. To use a picture of your own, select **Add Background**, then choose a file.
+4. If you'd like to use a picture of your own, select **Add Background**, then choose a file.
 
-To set a background for the open chat only, select the **Chat** tab first. SillyBunny then shows that background whenever you open that chat.
+If you only want a background for the open chat, select the **Chat** tab first. SillyBunny then shows that background whenever you open that chat.
 
-To rename, move, or delete a picture, open the menu on it. On a phone, touch and hold the picture. If you collect many backgrounds, sort them into folders with **Manage Folders**.
+To rename, move, or delete a picture, open the menu on it. On a phone, touch and hold the picture. If you collect many backgrounds, feel free to sort them into folders with **Manage Folders**.
 
 ## Troubleshooting
 
-- If the picture does not fill your window, change **Background Fitting**.
-- If your text is hard to read, raise **Background Blur** or lower **Background Opacity**.
-- When you delete a folder, SillyBunny keeps the pictures that were inside it.
+- If you notice that the picture doesn't fill your window, change **Background Fitting**.
+- If your text is hard to read, try raising **Background Blur** or lowering **Background Opacity**.
+- Don't worry about deleting a folder, as SillyBunny keeps the pictures that were inside it.
