@@ -1320,8 +1320,8 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | `generateGroupWrapper()` starts a routed turn for eligible sends, computes native activation, shows and saves the user message, calls `turn.prepare()` and replaces the native speakers with the plan. Each reply calls `startReply`/`finishReply` and runs with `suppressAutoContinue` and `suppressAutoSwipe`. `Generate()` and `StreamingProcessor` honour `suppressAutoSwipe` at the three auto-swipe checks. `renameGroupMember()` emits `CHARACTER_RENAMED_IN_PAST_CHAT` for every group chat and saves it when the host or a listener (`rename.markChanged()`) changed it. `groupSpeakerSelection`, made by `createGroupSpeakerSelection()`, holds the pick; its change callback emits `GROUP_SPEAKER_SELECTION_CHANGED`. `generateGroupWrapper()` reads the pick with `groupSpeakerSelection.getChid(group)` and clears it after a new reply. `getContext()` exposes `getSelectedGroupSpeakerAvatar`, `setSelectedGroupSpeakerAvatar` and `groupTurnRouting`. |
 | Protecting tests | `tests/group-turn-routing.test.js`, `tests/group-speaker-selection-api.test.js`, `tests/group-member-rename.test.js` (all on `tests/util/group-chats-sandbox.js`), `tests/story-mode-request-controls.test.js` (`suppressAutoSwipe` cases) |
 | Validation | 2026-12-12: `group-turn-routing` and `group-speaker-selection-api` unit tests, full unit suite, lint, `npm run check:frontend-budgets`, `composer-bar-controls.e2e.js`. |
-| Rollback path | Drop the routing branch and `prepare()` call from `generateGroupWrapper()`, the `suppressAutoSwipe` checks, the rename broadcast (emit only when the host rewrote a message), `groupSpeakerSelection` and the three `getContext()` members. No stored data changes. |
-| Last reviewed | 2026-12-12, theme and group speaker moves. |
+| Rollback path | Drop the routing branch and `prepare()` call from `generateGroupWrapper()`, the `suppressAutoSwipe` checks, the rename broadcast (emit only when the host rewrote a message), `groupSpeakerSelection` (updating the speaker bar and `authors-note.js` callers) and the three `getContext()` members. No stored data changes. |
+| Last reviewed | 2026-12-13, theme and group speaker moves. |
 | Owner | Group chat maintainer and generation lifecycle owner. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, and `public/css/promptmanager.css` - runtime In-Chat Agent prompt inspection
@@ -2168,15 +2168,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`syncAccentPresetState()` with its call in `applyThemeColor`, and the `.sb-accent-preset` click handler, which read `ACCENT_PRESET_COLORS` from the theme module; upstream has no accent presets] |
+| File | `public/scripts/keyboard.js` and `public/scripts/a11y.js` [`interactableSelectors` and `buttonSelectors`: a chevron inside its drawer header leaves them; `.inline-drawer-toggle:not(.ds-row, [aria-expanded], #sb-openai-prompt-manager .inline-drawer-toggle)` takes the Tab stop and the button role; display-only entity tag chips in `a11y.js` take no role]; `public/css/mobile-styles.css` [`#send_textarea` font size `max(16px, var(--mainFontSize))`]; `public/scripts/power-user.js` [`syncAccentPresetState()` calling `isAccentPresetPressed()` from `applyThemeColor`, and the `.sb-accent-preset` click handler reading `ACCENT_PRESET_COLORS` from the theme module; upstream has no accent presets] |
 | Area | Keyboard access to drawers; the composer on phones; Appearance accent presets. |
 | Divergence reason | A drawer is one Tab stop, its header, so its chevron leaves the keyboard and role lists and Enter does not click twice. The composer never goes under 16px on a phone, below which iOS zooms into a focused field. The accent preset that matches the accent is marked pressed. |
 | Target seam | The selector lists of `keyboard.js` and `a11y.js`; `applyThemeColor()`; `ACCENT_PRESET_COLORS` and `isAccentPresetPressed()` in `public/scripts/sillybunny-theme-css.js`. |
 | Adapter shape | A drawer is one Tab stop, its header. A header that names itself with `aria-expanded`, is a row that binds Enter itself, or is the hidden legacy Prompt Manager drawer `#sb-openai-prompt-manager .inline-drawer-toggle` is left out, so Enter does not click twice. The composer follows the text size and never goes under 16px, below which iOS zooms into a focused field. The accent preset that matches the accent carries `aria-pressed="true"` and a ring. |
 | Protecting tests | `tests/focus-rings-dialog-order.e2e.js`; `tests/dialogs-accessibility.e2e.js`; `tests/unit/sillybunny-entity-tag-accessibility.test.js`; `tests/audit/surface-audit.e2e.js` (`dialog.window.data-maid`, `editor.group` and list surfaces). |
-| Validation | 2026-12-12: `sillybunny-theme-css` and accent-profile unit tests, `home-contrast.e2e.js`. |
+| Validation | 2026-12-13: `focus-rings-dialog-order`, `dialogs-accessibility`, `sillybunny-theme-css` and accent-profile unit tests, `home-contrast.e2e.js`. |
 | Rollback path | Restore `.inline-drawer-icon` in the lists of `keyboard.js` and `a11y.js`; drop the marked `.inline-drawer-toggle:not(…)` entries and the tag chip exemption. Remove `syncAccentPresetState()` and its call (keep `ACCENT_PRESET_COLORS` in `sillybunny-theme-css.js`; the click handler reads it), and the `#send_textarea` rule in `mobile-styles.css`. |
-| Last reviewed | 2026-12-12, theme and group speaker moves. |
+| Last reviewed | 2026-12-13, theme and group speaker moves. |
 | Owner | UI overhaul integrator. |
 
 ### Capitalisation of SillyBunny-written labels in upstream-origin files
@@ -2258,15 +2258,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`sillybunny-theme-css.js` import; `applyAccentContrastPalette()` and `applyLandingContrastPalette()` with the `applyThemeColor()` calls to both; `syncThemeColorPickersFromState()` and `applySillyBunnyPalettePreset()` loops; `sb_accent_profiles` defaults; `normalizeAccentProfiles()` call in `loadPowerUserSettings()`; `applyThemeColors()` and `getThemePaletteObject()` read `THEME_COLOR_PROPERTIES`] |
+| File | `public/scripts/power-user.js` [`sillybunny-theme-css.js` import; `applyAccentContrastPalette()` and `applyLandingContrastPalette()` with the `applyThemeColor()` calls to both; `syncThemeColorPickersFromState()` and `applySillyBunnyPalettePreset()` loops; `sb_accent_profiles` and `ACCENT_PROFILE_SEED_VERSION` defaults; `hasAccentProfileSeedVersion` and `normalizeAccentProfiles()` in `loadPowerUserSettings()`; `applyThemeColors()` and `getThemePaletteObject()` reading `THEME_COLOR_PROPERTIES`] |
 | Area | Appearance: palette presets, accent contrast inks, surface tone, accent profiles. |
 | Divergence reason | SillyBunny writes `--sb-on-accent`, `--sb-on-solid-accent`, the landing inks and `data-sb-surface-tone` from the quote and blur tint colours, offers three palette presets, and keeps accent profiles. Upstream has none of these. |
-| Target seam | `public/scripts/sillybunny-theme-css.js`: `computeAccentInks()`, `computeSurfaceTone()`, `PALETTE_PRESETS`, `THEME_COLOR_PROPERTIES`, `normalizeAccentProfiles()`, `getSeedAccentProfiles()`. |
+| Target seam | `public/scripts/sillybunny-theme-css.js`: `computeAccentInks()`, `computeSurfaceTone()`, `PALETTE_PRESETS`, `THEME_COLOR_PROPERTIES`, `ACCENT_PROFILE_SEED_VERSION`, `normalizeAccentProfiles()`, `getSeedAccentProfiles()`. |
 | Adapter shape | The two apply functions pass the saved colours to the theme module and write the returned inks, tone and landing inks to `document.documentElement`, and do nothing when the result is `null`. `applyThemeColor()` calls both apply functions. The picker and preset loops read `THEME_COLOR_PROPERTIES` and `PALETTE_PRESETS`. The load step stores the profiles and seed version that `normalizeAccentProfiles()` returns, and saves when `changed` is true. The `power_user` defaults take the seeds from `getSeedAccentProfiles()`. |
 | Protecting tests | `tests/sillybunny-theme-css.test.js`; `tests/sillybunny-accent-profiles.test.js`; `tests/bundled-theme-text-contrast.test.js`; `tests/bundled-theme-message-contrast.test.js`; `tests/toast-theme-contrast.test.js`; `tests/home-contrast.e2e.js`. |
-| Validation | 2026-12-12: CSS outputs of 56 bundled themes, 406 quote/body pairs and 58 blur tints identical before and after; theme and accent-profile unit tests; `home-contrast.e2e.js`. |
-| Rollback path | Remove the two apply functions and their calls in `applyThemeColor()`, the palette preset handler, the `sb_accent_profiles` defaults and the normalise call, and drop those names from the import. |
-| Last reviewed | 2026-12-12, theme and group speaker moves. |
+| Validation | 2026-12-13: CSS outputs of 56 bundled themes, 406 quote/body pairs and 58 blur tints identical before and after; theme and accent-profile unit tests; `home-contrast.e2e.js`. |
+| Rollback path | Remove the two apply functions and their `applyThemeColor()` calls, the palette preset handler, `sb_accent_profiles` defaults, `hasAccentProfileSeedVersion` and normalise call; restore upstream's inline colour loops in `applyThemeColors()`, `getThemePaletteObject()` and `syncThemeColorPickersFromState()`, then drop those names from the import. |
+| Last reviewed | 2026-12-13, theme and group speaker moves. |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/power-user.js` - Reset Theme to Default Libadwaita Dark
