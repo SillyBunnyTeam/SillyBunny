@@ -19,8 +19,8 @@ const HELP = `${OPEN_HOSTS} .sbHelpDialog`;
 const SHORTCUTS = `${OPEN_HOSTS} .sbShortcutsDialog`;
 const MODE_TOGGLE = '#sb-mode-toggle';
 
-/** The first copy slot of a topic body. */
-const topicBody = (page, id) => page.locator(`${HELP} [data-sb-copy-slot="HELP-TOPIC-${id}"]`);
+/** The first heading of a topic page's body. Every topic's template has one, and a status page has none. */
+const topicBody = (page, id) => page.locator(`${HELP} .sbHelpPage[data-sb-help-view="topic"][data-sb-help-id="${id}"] > h4:first-of-type`);
 
 const TOPIC_PAGE = '.sbHelpPage[data-sb-help-view="topic"]';
 
@@ -41,20 +41,20 @@ async function openConnectTopic(page) {
 }
 
 /**
- * Records how topic pages enter the document. A page that has its body in place enters once, with the slot inside
- * it. A slot that enters on its own was swapped in after the page.
+ * Records how topic pages enter the document. A page that has its body in place enters once, with the body's headings
+ * inside it. A heading that enters on its own was swapped in after the page.
  */
 async function watchTopicPages(page) {
     await page.evaluate(() => {
         const pageSelector = '.sbHelpPage[data-sb-help-view="topic"]';
-        const slotSelector = '[data-sb-copy-slot^="HELP-TOPIC-"]:not([data-sb-copy-slot$="-DESC"])';
+        const slotSelector = `${pageSelector} > h4`;
         window.__topicPageEvents = [];
         new MutationObserver((records) => {
             for (const node of records.flatMap(record => [...record.addedNodes])) {
                 if (!(node instanceof Element)) continue;
                 const topicPage = node.matches(pageSelector) ? node : node.querySelector(pageSelector);
                 if (topicPage) {
-                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(slotSelector) !== null });
+                    window.__topicPageEvents.push({ event: 'page', id: topicPage.dataset.sbHelpId, slot: topicPage.querySelector(':scope > h4') !== null });
                 } else if (node.matches(slotSelector) || node.querySelector(slotSelector)) {
                     window.__topicPageEvents.push({ event: 'slot-after-page' });
                 }
@@ -583,15 +583,15 @@ for (const { name, options } of VIEWPORTS) {
                 await boot(page);
             });
 
-            test('a topic page shows the body of its template, which is still copy that is missing', async ({ page }) => {
+            test('a topic page shows the written body of its template, with no copy placeholder', async ({ page }) => {
                 const requested = page.waitForRequest(request => new URL(request.url()).pathname === '/scripts/templates/help/connect-to-a-model.html');
                 await openConnectTopic(page);
 
                 await requested;
                 const body = topicBody(page, 'connect-to-a-model');
                 await expect(body).toHaveCount(1);
-                await expect(body).toHaveText('TODO(copy)');
-                await expect(body).toHaveAttribute('data-sb-copy-placeholder', 'true');
+                await expect(body).toHaveText('Before You Start');
+                await expect(page.locator(`${HELP} ${TOPIC_PAGE} [data-sb-copy-placeholder]`)).toHaveCount(0);
             });
 
             test('the text of a topic page comes from the file of its template', async ({ page }) => {
@@ -621,7 +621,7 @@ for (const { name, options } of VIEWPORTS) {
                 await expect(page.locator(TOPIC_PAGE)).toHaveCount(0);
                 release();
 
-                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('TODO(copy)');
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('Before You Start');
                 await settle(page);
                 expect(await page.evaluate(() => window.__topicPageEvents)).toEqual([{ event: 'page', id: 'connect-to-a-model', slot: true }]);
             });
@@ -650,7 +650,7 @@ for (const { name, options } of VIEWPORTS) {
 
                 reachable = true;
                 await status.getByRole('button', { name: 'Try Again' }).click();
-                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('TODO(copy)');
+                await expect(topicBody(page, 'connect-to-a-model')).toHaveText('Before You Start');
                 await expect(page.locator(`${HELP} .sb-status-page`)).toHaveCount(0);
                 await expect(page.locator(`${HELP} ${TOPIC_PAGE} .sbHelpOpenPage button`)).toBeVisible();
                 const pageEvents = await page.evaluate(() => window.__topicPageEvents);
@@ -693,10 +693,11 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(78);
+                expect(results).toHaveLength(79);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
-                    expect(text, id).toContain(`data-sb-copy-slot="HELP-TOPIC-${id}"`);
+                    expect(text, id).toContain('<h4>');
+                    expect(text, id).not.toContain('data-sb-copy-placeholder');
                 }
             });
         });
