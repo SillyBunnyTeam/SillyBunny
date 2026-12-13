@@ -9,7 +9,7 @@ export const HELP_TOPIC_DESCRIPTIONS = Object.freeze({
     'ask-an-assistant': { text: 'TODO(copy)', written: false },
     'use-sillybunny-on-a-phone': { text: 'TODO(copy)', written: false },
     'keyboard-shortcuts': { text: 'TODO(copy)', written: false },
-    'connect-to-a-model': { text: 'TODO(copy)', written: false },
+    'connect-to-a-model': { text: 'Join SillyBunny to an AI model with an API key or a local server, then choose the model', written: true },
     'models-providers-and-api-keys': { text: 'TODO(copy)', written: false },
     'manage-api-keys': { text: 'TODO(copy)', written: false },
     'use-a-local-model': { text: 'TODO(copy)', written: false },

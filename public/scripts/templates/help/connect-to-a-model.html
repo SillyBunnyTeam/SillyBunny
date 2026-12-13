@@ -1,7 +1,23 @@
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-connect-to-a-model">TODO(copy)</p>
+<p>SillyBunny does not contain a model. Connect it to a model service before you chat. If you do not know which service to use, start with OpenRouter.</p>
 <h4>Before You Start</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-connect-to-a-model-BEFORE-YOU-START">TODO(copy)</p>
+<ul>
+<li>For a hosted service, get an API key from the service. Most hosted services charge for each request.</li>
+<li>For a model on your own computer, start its server first. A local server usually needs no key.</li>
+</ul>
 <h4>Steps</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-connect-to-a-model-STEPS">TODO(copy)</p>
+<ol class="sbHelpSteps">
+<li>Open <strong>Backend ▸ Connections</strong>, or press <kbd>Ctrl</kbd>+<kbd>U</kbd>.</li>
+<li>Select a <strong>Backend Type</strong>. If you are not sure, keep <strong>Chat Completions</strong>.</li>
+<li>Select <strong>Source</strong>, then select your service.</li>
+<li>Under <strong>Connection</strong>, paste your API key. For a local server, type its URL.</li>
+<li>Select <strong>Connect</strong>. The status line shows <strong>Valid</strong> when the connection works.</li>
+<li>Under <strong>Model</strong>, select the model that you want. If the list is empty, type the ID of the model.</li>
+</ol>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> With OpenRouter, you can select <strong>Authorize</strong> and skip the key. SillyBunny then gets a key from your OpenRouter account.</p></div>
+<div class="sbHelpNote" role="note"><p><strong>Note:</strong> SillyBunny hides your key after you select <strong>Connect</strong>. <strong>Test Message</strong> sends a real request, and a hosted service can charge you for it.</p></div>
 <h4>If It Does Not Work</h4>
-<p data-sb-copy-placeholder="true" data-sb-copy-slot="HELP-TOPIC-connect-to-a-model-IF-IT-DOES-NOT-WORK">TODO(copy)</p>
+<ul>
+<li>If <strong>Missing key</strong> shows, paste your key again, then select <strong>Connect</strong>.</li>
+<li>If the status line does not show <strong>Valid</strong>, make sure that the key and the URL are correct.</li>
+<li>If the message box shows <strong>Not connected to API!</strong>, select <strong>Show Me</strong>. SillyBunny opens <strong>Connections</strong>, and your message stays in the box.</li>
+</ul>
