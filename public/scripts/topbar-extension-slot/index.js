@@ -195,10 +195,6 @@ export function resolveCharacterBadgeMirrorPlan({ iconBadges = [], hostBadges = 
     return { moveKeys, removeKeys };
 }
 
-/**
- * Owns DOM adoption of third-party controls into `#sb-topbar-extension-slot` and badge
- * mirroring onto `#sb-character-toggle`.
- */
 export function createTopbarExtensionAdoptionController({
     getSlot,
     getTopSettingsHolder,

@@ -368,6 +368,17 @@ describe('createBottomChatBarController', () => {
         expectRemeasureAfter(() => { scaleState.desktopButtonScale = 110; });
         expectRemeasureAfter(() => { scaleState.compactMode = true; });
         expectRemeasureAfter(() => { barState.searchOpen = true; });
+        expectRemeasureAfter(() => {
+            const extraButton = document.createElement('button');
+            extraButton.type = 'button';
+            extraButton.className = 'sb-bottom-chat-btn';
+            extraButton.getBoundingClientRect = () => {
+                rectReads += 1;
+                return { width: buttonWidth, height: 32 };
+            };
+            bar.querySelector('.sb-bottom-chat-management-actions').append(extraButton);
+        });
+        bar.querySelector('.sb-bottom-chat-management-actions').lastElementChild.remove();
 
         const buttonObserver = resizeObservers.find(obs => foldableButtons.every(b => obs.targets.has(b)));
         expect(buttonObserver).toBeDefined();
@@ -469,5 +480,40 @@ describe('createBottomChatBarController', () => {
         expect(menuConfig.keyboard).toBe(true);
         expect(menuConfig.sections[0].items).toHaveLength(1);
         expect(menuConfig.sections[0].items[0].danger).toBe(true);
+    });
+
+    test('dispose detaches window/document listeners and cancels queued composer placement rAF', () => {
+        const invalidateChatFilesCache = jest.fn();
+        const cancelPendingPersonaPickerLoad = jest.fn();
+        const controller = createController({ invalidateChatFilesCache, cancelPendingPersonaPickerLoad });
+        controller.build();
+
+        window.dispatchEvent(new CustomEvent('sb:chat-list-mutated'));
+        expect(invalidateChatFilesCache).toHaveBeenCalledTimes(1);
+
+        controller.dispose();
+        expect(controller.getState().windowBindingsAttached).toBe(false);
+        expect(controller.getState().outsideClickBound).toBe(false);
+        expect(controller.getState().scheduleFit).toBeNull();
+
+        window.dispatchEvent(new CustomEvent('sb:chat-list-mutated'));
+        expect(invalidateChatFilesCache).toHaveBeenCalledTimes(1);
+
+        const cancelSpy = jest.spyOn(window, 'cancelAnimationFrame');
+        const originalRaf = window.requestAnimationFrame;
+        let queuedCallback = null;
+        window.requestAnimationFrame = cb => {
+            queuedCallback = cb;
+            return 42;
+        };
+        try {
+            const placement = createComposerControlPlacementController({ isMobileViewport: () => false });
+            placement.queue();
+            placement.dispose();
+            expect(cancelSpy).toHaveBeenCalledWith(42);
+            expect(queuedCallback).toBeInstanceOf(Function);
+        } finally {
+            window.requestAnimationFrame = originalRaf;
+        }
     });
 });

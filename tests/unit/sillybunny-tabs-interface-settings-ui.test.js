@@ -213,7 +213,6 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
         expect(document.getElementById('sb-topbar-custom-text-input').value).toBe('Hello');
         expect(callbacks.syncContentClampInput).toHaveBeenCalled();
 
-        // Re-injection refreshes values without duplicating the theme card.
         prefs.compactMode = false;
         setCurrentMessageStyle('bubbles');
         controller.injectThemePicker();
@@ -244,7 +243,6 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
             expect(range.value).toBe('60');
             expect(callbacks.setSurfaceTransparency).toHaveBeenLastCalledWith('60');
 
-            // Invalid counter resets back to the range value.
             counter.value = '';
             counter.dispatchEvent(new Event('change'));
             expect(counter.value).toBe('60');

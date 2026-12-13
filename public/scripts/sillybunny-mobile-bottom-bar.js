@@ -266,7 +266,7 @@ function detach() {
     state.select = null;
 }
 
-// buildBottomChatBar() rebuilds with replaceChildren(); the controls parked in the sheet are
+// createBottomChatBarController().build() rebuilds with replaceChildren(); the controls parked in the sheet are
 // then stale, so drop them and adopt the new ones.
 function handleBarMutation() {
     if (state.mobile && !state.active) {
@@ -511,6 +511,7 @@ const SB_COMPOSER_ADOPTED_ATTRIBUTE = 'data-sb-composer-adopted';
 export function createComposerControlPlacementController({ isMobileViewport }) {
     let observer = null;
     let syncQueued = false;
+    let rafId = 0;
 
     /**
      * Relocates third-party composer buttons between the rails. The right rail is a fixed two-button
@@ -571,7 +572,8 @@ export function createComposerControlPlacementController({ isMobileViewport }) {
         }
 
         syncQueued = true;
-        window.requestAnimationFrame(() => {
+        rafId = window.requestAnimationFrame(() => {
+            rafId = 0;
             syncQueued = false;
             place();
         });
@@ -596,6 +598,10 @@ export function createComposerControlPlacementController({ isMobileViewport }) {
     }
 
     function dispose() {
+        if (rafId && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(rafId);
+        }
+        rafId = 0;
         observer?.disconnect();
         observer = null;
         syncQueued = false;
@@ -711,6 +717,7 @@ export function createBottomChatBarController(deps) {
         boundEventSource: null,
         windowBindingsAttached: false,
         outsideClickBound: false,
+        listenerAbort: null,
         fitObserver: null,
         modeObserver: null,
         fitFrame: 0,
@@ -1243,6 +1250,13 @@ export function createBottomChatBarController(deps) {
         }, delay);
     }
 
+    function getListenerSignal() {
+        if (!barState.listenerAbort) {
+            barState.listenerAbort = new AbortController();
+        }
+        return barState.listenerAbort.signal;
+    }
+
     function bindWindowEvents() {
         if (barState.windowBindingsAttached) {
             return;
@@ -1264,18 +1278,19 @@ export function createBottomChatBarController(deps) {
             }
         };
 
-        window.addEventListener('pageshow', refreshWithContext, { passive: true });
-        window.addEventListener('focus', refreshWithContext, { passive: true });
-        window.addEventListener('resize', syncWithWindow, { passive: true });
+        const signal = getListenerSignal();
+        window.addEventListener('pageshow', refreshWithContext, { passive: true, signal });
+        window.addEventListener('focus', refreshWithContext, { passive: true, signal });
+        window.addEventListener('resize', syncWithWindow, { passive: true, signal });
         window.addEventListener('sb:chat-list-mutated', () => {
             invalidateChatFilesCache();
             scheduleRefresh(0);
-        });
+        }, { signal });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
                 refreshWithContext();
             }
-        });
+        }, { signal });
 
         barState.windowBindingsAttached = true;
     }
@@ -1476,7 +1491,7 @@ export function createBottomChatBarController(deps) {
                 }
                 // Cancel an in-flight lazy picker load when the user clicks outside before it mounts.
                 cancelPendingPersonaPickerLoad();
-            });
+            }, { signal: getListenerSignal() });
             barState.outsideClickBound = true;
         }
 
@@ -1491,6 +1506,11 @@ export function createBottomChatBarController(deps) {
         if (barState.fitFrame && typeof window.cancelAnimationFrame === 'function') {
             window.cancelAnimationFrame(barState.fitFrame);
         }
+        barState.listenerAbort?.abort();
+        barState.listenerAbort = null;
+        barState.windowBindingsAttached = false;
+        barState.outsideClickBound = false;
+        barState.scheduleFit = null;
         barState.fitObserver?.disconnect();
         barState.modeObserver?.disconnect();
         barState.buttonObserver?.disconnect();

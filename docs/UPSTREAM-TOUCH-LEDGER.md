@@ -2471,11 +2471,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/RossAscends-mods.js` [`OpenNavPanels()`: the `NavLockOn` and `NavOpened` condition, plus the `LAYOUT_MOBILE_QUERY` import] |
 | Area | `OpenNavPanels()`: the right panel opening on load when `NavLockOn` and `NavOpened` are `'true'`. |
 | Divergence reason | Upstream opens the right panel on load when it was pinned and open. In a narrow desktop window that opens it over the phone layout. SillyBunny applies the pin above the phone layout only. |
-| Target seam | `LAYOUT_MOBILE_QUERY` in `public/scripts/sillybunny-editor/breakpoints.js`; `createCharactersPinRow()` in `public/scripts/sillybunny-tabs.js` (the pin switch). |
+| Target seam | `LAYOUT_MOBILE_QUERY` in `public/scripts/sillybunny-editor/breakpoints.js`; `createCharactersPinRow()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js` (the pin switch). |
 | Adapter shape | One import and one extra condition, `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches`, under a `SillyBunny:` marker. Upstream's pin handler, `NavLockOn` and `#rm_button_panel_pin` are unchanged. The switch on Customize ▸ Interface ▸ Desktop proxies the hidden pin button. |
 | Protecting tests | `tests/unit/sillybunny-character-list.test.js`; `tests/sillybunny-settings-consistency.e2e.js`; `tests/character-list.e2e.js`. |
 | Validation | 2026-11-14: root and tests lint, full unit run, related e2e specs, settings inventory of Customize ▸ Interface. |
-| Rollback path | Remove the `LAYOUT_MOBILE_QUERY` import and the `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches` term in `OpenNavPanels()`. Keep `createCharactersPinRow()` in `sillybunny-tabs.js`; it proxies the pin button and does not read the condition. |
+| Rollback path | Remove the `LAYOUT_MOBILE_QUERY` import and the `!window.matchMedia(LAYOUT_MOBILE_QUERY).matches` term in `OpenNavPanels()`. Keep `createCharactersPinRow()` in `sillybunny-tabs/interface-settings-ui.js`; it proxies the pin button and does not read the condition. |
 | Last reviewed | 2026-11-14, UI polish sweep (tasks 4.4 and 4.12). |
 | Owner | UI overhaul integrator. |
 
@@ -2486,7 +2486,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/index.html` [`#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label removed, each under a `<!-- SillyBunny: … -->` marker] |
 | Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
 | Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. |
-| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
+| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
 | Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Bottom Bar groups itself; its two Paper Texture storage keys stay unread. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
 | Protecting tests | `tests/sillybunny-settings-consistency.e2e.js`; `tests/unit/sillybunny-interface-rows.test.js`; `tests/unit/sillybunny-settings-content.test.js` (group order, Bottom Bar); `tests/paper-texture-retired.test.js`; `tests/audit/settings-inventory.e2e.js`. |
 | Validation | 2026-12-06: root and `tests/` lint, design rules, budgets, contracts, `paper-texture-retired.test.js`, `sillybunny-settings-content.test.js`, Customize ▸ Interface settings inventory E2E. |

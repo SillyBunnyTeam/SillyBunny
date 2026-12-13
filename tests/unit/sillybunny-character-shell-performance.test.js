@@ -258,4 +258,92 @@ describe('Characters tab shell', () => {
         expect(loadedStylesheetIds).not.toContain('deferred-world-info-css');
         expect(loadedStylesheetIds).not.toContain('deferred-world-info-editor-css');
     });
+
+    test('cold character-panel load deduplicates failure toasts and cancels stale observer, import-preserve, and list-view work', async () => {
+        const { createDeferredModule, createLoadGate, createLazyController } = await import('../../public/scripts/deferred-module.js');
+        const loadError = new Error('chunk failed');
+        let characterPanelImporter = () => Promise.reject(loadError);
+
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const runWithImporter = async importer => {
+            characterPanelImporter = importer;
+            return importTabsModule({
+                mocks: {
+                    'scripts/deferred-module.js': {
+                        createDeferredModule,
+                        createLoadGate,
+                        createLazyController: (url, create, importModule) => createLazyController(
+                            url,
+                            create,
+                            String(url).includes('character-panel.js') ? () => characterPanelImporter() : importModule,
+                        ),
+                    },
+                },
+            });
+        };
+
+        loaded = await runWithImporter(() => Promise.reject(loadError));
+        consoleErrorSpy.mockClear();
+
+        const pending = loaded.shell.openTab('characters', 'world-info');
+        await expect(pending).rejects.toBe(loadError);
+        await loaded.flush();
+
+        expect(loaded.toastr.error).toHaveBeenCalledTimes(1);
+        expect(loaded.toastr.error).toHaveBeenCalledWith('chunk failed', undefined, { preventDuplicates: true });
+        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+        loaded.cleanup();
+        loaded = null;
+
+        const closeGate = deferred();
+        const closeStub = {
+            syncForMenuType: jest.fn(),
+            preserveCharacterImportTab: jest.fn(),
+            openCharacterImportTab: jest.fn(() => Promise.resolve(true)),
+            showCharacterListView: jest.fn(() => Promise.resolve(true)),
+            hidePanelsOnClose: jest.fn(),
+            bumpListViewRevision: jest.fn(),
+            syncCharacterListControls: jest.fn(),
+        };
+        loaded = await runWithImporter(() => closeGate.promise.then(() => ({ createCharacterPanelController: () => closeStub })));
+
+        const pendingImport = loaded.shell.openTab('characters', 'import');
+        await loaded.flush();
+        document.dispatchEvent(new CustomEvent('sillybunny:character-import-tab-preserve'));
+        await loaded.flush();
+
+        loaded.shell.closeCharacters();
+        closeGate.resolve();
+        expect(await pendingImport).toBe(false);
+        await loaded.flush();
+
+        expect(closeStub.openCharacterImportTab).not.toHaveBeenCalled();
+        expect(closeStub.syncForMenuType).not.toHaveBeenCalled();
+        expect(closeStub.preserveCharacterImportTab).not.toHaveBeenCalled();
+        loaded.cleanup();
+        loaded = null;
+
+        const listGate = deferred();
+        const listStub = {
+            syncForMenuType: jest.fn(),
+            preserveCharacterImportTab: jest.fn(),
+            showCharacterListView: jest.fn(() => Promise.resolve(true)),
+            hidePanelsOnClose: jest.fn(),
+            bumpListViewRevision: jest.fn(),
+            syncCharacterListControls: jest.fn(),
+        };
+        loaded = await runWithImporter(() => listGate.promise.then(() => ({ createCharacterPanelController: () => listStub })));
+
+        const pendingList = loaded.shell.openTab('characters', 'characters');
+        await loaded.flush();
+
+        document.getElementById('right-nav-panel').dataset.menuType = 'character_edit';
+        await loaded.flush();
+
+        listGate.resolve();
+        expect(await pendingList).toBe(false);
+        await loaded.flush();
+
+        expect(listStub.showCharacterListView).not.toHaveBeenCalled();
+    });
 });

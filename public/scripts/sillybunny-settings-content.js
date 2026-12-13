@@ -134,7 +134,7 @@ const SB_REQUIRED_SECTIONS = Object.freeze({
     ]),
 });
 
-/** Sections that must end up on Data & Security; derived from `SB_DATA_SECURITY_SECTIONS`. */
+/** Sections that must end up on Data & Security. */
 const SB_DATA_SECURITY_REQUIRED_SECTIONS = Object.freeze(
     SB_DATA_SECURITY_SECTIONS.map(selector => selector.slice(1)),
 );

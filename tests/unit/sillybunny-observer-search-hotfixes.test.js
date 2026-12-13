@@ -172,13 +172,24 @@ describe('Slice 1B observer scoping and leak fixes', () => {
 
             const runSearch = async query => {
                 searchInput.dispatchEvent(new Event('focus'));
+                results.textContent = '';
                 searchInput.value = query;
                 searchInput.dispatchEvent(new Event('input'));
-                await new Promise(resolve => setTimeout(resolve, 140));
-                await loaded.flush();
+                const deadline = Date.now() + 2000;
+                while (Date.now() < deadline) {
+                    await new Promise(resolve => setTimeout(resolve, 25));
+                    await loaded.flush();
+                    if (results.classList.contains('is-visible')
+                        && !results.hasAttribute('aria-busy')
+                        && results.textContent.trim().length > 0) {
+                        return;
+                    }
+                }
+                throw new Error(`Universal search did not finish for "${query}"`);
             };
 
             await runSearch('Zebra Chronometer');
+            expect(results.textContent).toContain('No Results Found');
             expect(results.textContent).not.toContain('Zebra Chronometer');
 
             const interfaceScroller = document.querySelector('[data-sb-panel="interface"] .sb-shell-panel-scroller');
@@ -190,6 +201,7 @@ describe('Slice 1B observer scoping and leak fixes', () => {
 
             // Confirm the cached index misses the row so the hit after openTab proves invalidation.
             await runSearch('Zebra Chronometer');
+            expect(results.textContent).toContain('No Results Found');
             expect(results.textContent).not.toContain('Zebra Chronometer');
 
             loaded.shell.openTab('right', 'interface');

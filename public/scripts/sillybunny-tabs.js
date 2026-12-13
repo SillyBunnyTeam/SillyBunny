@@ -133,7 +133,7 @@ let settingsPanelPromise;
 let appearanceModule = null;
 
 // SillyBunny: lazy sub-module loaders shrink the eager boot chunk by deferring panel builders,
-// universal search, chat management/search, and importer UI until first activation.
+// interface settings UI, character panel tabs, universal search, chat management/search, and importer UI until first activation.
 let samplingPanelController = null;
 let backendPanelsController = null;
 let interfaceSettingsUiController = null;
@@ -4671,6 +4671,7 @@ function isCharacterPanelOpen() {
 let characterListViewPromise = null;
 let characterPanelRevealPromise = null;
 let characterPanelActionToken = 0;
+let characterListViewActionToken = 0;
 
 function runCharacterPanelReveal(action) {
     const token = ++characterPanelActionToken;
@@ -4684,14 +4685,15 @@ function runCharacterPanelReveal(action) {
         return token === characterPanelActionToken ? action(controller) : false;
     });
     pending.catch(error => {
-        if (!controllerLoaded) logHeldPageFailure('Characters panel', error);
+        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
     });
     characterPanelRevealPromise = pending;
     return pending;
 }
 
 function showCharacterListView(view = 'characters') {
-    const token = ++characterPanelActionToken;
+    const actionToken = ++characterPanelActionToken;
+    const listToken = ++characterListViewActionToken;
     if (characterPanelController) {
         characterListViewPromise = characterPanelController.showCharacterListView(view);
         return characterListViewPromise;
@@ -4699,10 +4701,12 @@ function showCharacterListView(view = 'characters') {
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
         controllerLoaded = true;
-        return token === characterPanelActionToken ? controller.showCharacterListView(view) : false;
+        return actionToken === characterPanelActionToken && listToken === characterListViewActionToken
+            ? controller.showCharacterListView(view)
+            : false;
     });
     pending.catch(error => {
-        if (!controllerLoaded) logHeldPageFailure('Characters panel', error);
+        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
     });
     characterListViewPromise = pending;
     return pending;
@@ -4729,9 +4733,18 @@ function preserveCharacterImportTab() {
         characterPanelController.preserveCharacterImportTab();
         return;
     }
+    if (!isCharacterPanelOpen()) {
+        return;
+    }
+    const token = characterPanelActionToken;
     void loadCharacterPanelController()
-        .then(controller => controller.preserveCharacterImportTab())
-        .catch(error => logHeldPageFailure('Characters panel', error));
+        .then(controller => {
+            if (token !== characterPanelActionToken || !isCharacterPanelOpen()) {
+                return;
+            }
+            controller.preserveCharacterImportTab();
+        })
+        .catch(error => reportLazyModuleFailure('Characters panel', error));
 }
 
 function openCharacterEditorTab() {
@@ -4742,7 +4755,7 @@ function openCharacterEditorTab() {
     return loadCharacterPanelController()
         .then(controller => (token === characterPanelActionToken ? controller.openCharacterEditorTab() : false))
         .catch(error => {
-            logHeldPageFailure('Characters panel', error);
+            reportLazyModuleFailure('Characters panel', error);
             return false;
         });
 }
@@ -5004,7 +5017,10 @@ function syncCharacterShellTabs(activeTab = null) {
     // The Characters window shows its pages in one panel, so the page class follows the page that is shown.
     applyPageWidth(panel, getCharacterPanelTabConfig(normalizedTab));
 
-    if (normalizedTab !== 'characters' && normalizedTab !== 'groups') characterPanelController?.bumpListViewRevision();
+    if (normalizedTab !== 'characters' && normalizedTab !== 'groups') {
+        characterListViewActionToken += 1;
+        characterPanelController?.bumpListViewRevision();
+    }
 
     sbCharacterDrawerState.lastTab = normalizedTab;
 
@@ -5108,10 +5124,16 @@ function bindCharacterDrawerStateObserver() {
             const menuType = panel.dataset.menuType;
             if (characterPanelController) {
                 characterPanelController.syncForMenuType(menuType);
-            } else if (['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+            } else if (isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                const token = characterPanelActionToken;
                 void loadCharacterPanelController()
-                    .then(controller => controller.syncForMenuType(panel.dataset.menuType))
-                    .catch(error => logHeldPageFailure('Characters panel', error));
+                    .then(controller => {
+                        if (token !== characterPanelActionToken || !isCharacterPanelOpen()) {
+                            return;
+                        }
+                        controller.syncForMenuType(panel.dataset.menuType);
+                    })
+                    .catch(error => reportLazyModuleFailure('Characters panel', error));
             }
             syncCharacterTitlebarVisibility();
             syncCharacterShellTabs();
@@ -8396,6 +8418,7 @@ function deactivateSettingsPageRoot(shellKey) {
         shellState?.tabs.get(shellState.activeTabId)?.onDeactivate?.();
     } else {
         characterPanelActionToken++;
+        characterListViewActionToken++;
         // SillyBunny: upstream WI probes require layout in the closed page; aria-hidden still suspends adapter work
         characterPanelController?.hidePanelsOnClose();
     }

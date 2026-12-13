@@ -135,6 +135,7 @@ function roleOfKey(key, siblings, call) {
     if (key === 'title') {
         if (DIALOG_FACTORY.test(name) || GROUP_FACTORY.test(name)) return 'heading';
         if (ROW_FACTORY.test(name)) return siblings.has('label') ? 'tooltip' : 'row title';
+        if (siblings.has('id') && !siblings.has('rows') && (siblings.has('description') || siblings.has('key') || siblings.has('mode'))) return 'heading';
         return null;
     }
     if (key === 'label') {
