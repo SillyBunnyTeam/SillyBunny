@@ -129,7 +129,7 @@ The service worker caches the files under `public/css/`, `public/lib/`, `public/
 `css/sillybunny-theme.css`, `css/sillybunny-tabs.css` and `css/sillybunny-settings.css` are generated. Each is the join of the numbered parts (`NNN-name.css`) in the folder with the sheet's name, such as `css/sillybunny-tabs/`, in number order, with a marker comment before each part and a generated header.
 
 - Edit a part, then run `npm run stamp:css`. It writes the sheets, then the keys, which hash the composed text.
-- The command refuses a sheet that was edited by hand, and names the part. Make the change in the part, restore the sheet with `git checkout -- <sheet>`, and run the command again.
+- The command refuses a sheet that was edited by hand, and names the part. Make the change in the part, restore the sheet with `git checkout -- public/<sheet>`, and run the command again.
 - On a merge conflict in a sheet, take one side, then run `npm run stamp:css`. Resolve a conflict in a part as in any other file.
 - The page links the composed sheet, so the number of requests does not change. The build and the inputs hash leave the part folders out (`EXCLUDED_PUBLIC_DIRECTORIES` in `src/frontend-assets.js`). The design-rule audit scans the parts and not the composed sheets.
 - A rule of equal specificity wins by coming later, and the parts keep their order in the sheet. Number a new part so that its rules come where their ties need them.
