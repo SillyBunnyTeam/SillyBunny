@@ -186,7 +186,7 @@ test.describe('a popover that a tap opens', () => {
 
         await expect(page.locator('#sb-test-popover-field-1')).toBeVisible();
         expect(await page.evaluate(() => window.__sbFocusInTap)).not.toMatch(/^sb-test-popover-field-/);
-        // The frame that the popover moves its focus on has run by now.
+        // Wait past the opening frame so deferred auto-focus has run before checking that neither field took focus.
         await nextFrames(page, 6);
         await expect(page.locator('#sb-test-popover-field-0')).not.toBeFocused();
         await expect(page.locator('#sb-test-popover-field-1')).not.toBeFocused();

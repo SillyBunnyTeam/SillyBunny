@@ -695,7 +695,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         focusOnlyTextEntry(content, getInitialFocus());
     }
     requestAnimationFrame(() => {
-        // The focus that a one-field prompt took above stays where it is.
+        // Preserve synchronous one-field prompt focus so focusAutoTarget does not fall back to the popover on touch.
         if (open?.popover === popover && !popover.contains(document.activeElement)) {
             focusAutoTarget(getInitialFocus?.(), { fallback: popover });
         }
