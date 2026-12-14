@@ -59,10 +59,6 @@ import { t } from './i18n.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
-// SillyBunny: adopt preference radios into shared dialog rows without changing persistence.
-import { creatorStylesPreferenceOptions, externalMediaOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
-// SillyBunny: Data Bank presentation stays in a dedicated adapter so upstream attachment handlers remain source-compatible.
-import { decorateDataBankRow, frameDataBankManager, loadDataBankStyles } from './sillybunny-editor/adapters/data-bank-dialog.js';
 // SillyBunny: the Data Bank Add menu is presented as a bottom sheet on phones, on its upstream node.
 import { presentMenuAsSheet } from './sillybunny-editor/sheet-gestures.js';
 
@@ -759,7 +755,12 @@ async function openGlobalStylesPreferenceDialog() {
     const preference = new StylesPreference(entityId);
     const currentValue = preference.get();
 
-    const template = $(await renderTemplateAsync('globalStylesPreference'));
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [templateMarkup, { creatorStylesPreferenceOptions }] = await Promise.all([
+        renderTemplateAsync('globalStylesPreference'),
+        import('./sillybunny-editor/adapters/misc-dialogs.js'),
+    ]);
+    const template = $(templateMarkup);
     // SillyBunny: preserve the template controls and immediate-apply result contract.
     const dialogOptions = creatorStylesPreferenceOptions(template);
 
@@ -875,7 +876,12 @@ async function openExternalMediaOverridesDialog() {
         return;
     }
 
-    const template = $(await renderTemplateAsync('forbidMedia'));
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [templateMarkup, { externalMediaOptions }] = await Promise.all([
+        renderTemplateAsync('forbidMedia'),
+        import('./sillybunny-editor/adapters/misc-dialogs.js'),
+    ]);
+    const template = $(templateMarkup);
     // SillyBunny: keep delegated input handlers attached to the original radios.
     const dialogOptions = externalMediaOptions(template);
     template.find('.forbid_media_global_state_forbidden').toggle(power_user.forbid_external_media);
@@ -1407,6 +1413,8 @@ function isAttachmentDisabled(attachment) {
  * Opens the attachment manager.
  */
 async function openAttachmentManager() {
+    // SillyBunny: populated when the manager opens so startup does not load the Data Bank adapter.
+    let dataBankAdapter = null;
     /**
      * Renders a list of attachments.
      * @param {FileAttachment[]} attachments List of attachments
@@ -1475,7 +1483,7 @@ async function openAttachmentManager() {
             attachmentTemplate.find('.enableAttachmentButton').toggle(isDisabled).on('click', () => enableAttachment(attachment, renderAttachments));
             attachmentTemplate.find('.disableAttachmentButton').toggle(!isDisabled).on('click', () => disableAttachment(attachment, renderAttachments));
             // SillyBunny: keep upstream action nodes intact so the shared menu forwards to their existing handlers.
-            decorateDataBankRow(attachmentTemplate.get(0), {
+            dataBankAdapter.decorateDataBankRow(attachmentTemplate.get(0), {
                 view: attachmentTemplate.find('.viewAttachmentButton').get(0),
                 actions: [
                     ...(isDisabled
@@ -1633,9 +1641,14 @@ async function openAttachmentManager() {
     let sortOrder = accountStorage.getItem('DataBank_sortOrder') || 'desc';
     let filterString = '';
 
-    // SillyBunny: the rows are shared entity rows; their sheet loads while the attachments are verified and applies before the Window shows them.
-    const rowStylesReady = loadDataBankStyles();
-    const template = $(await renderExtensionTemplateAsync('attachments', 'manager', {}));
+    // SillyBunny: load the Data Bank adapter and template together; row styles load while attachments verify.
+    let templateMarkup;
+    [dataBankAdapter, templateMarkup] = await Promise.all([
+        import('./sillybunny-editor/adapters/data-bank-dialog.js'),
+        renderExtensionTemplateAsync('attachments', 'manager', {}),
+    ]);
+    const rowStylesReady = dataBankAdapter.loadDataBankStyles();
+    const template = $(templateMarkup);
     // SillyBunny: keep the shared frame handle beside the legacy template for lifecycle cleanup.
     let dataBankFrame = null;
 
@@ -1736,7 +1749,7 @@ async function openAttachmentManager() {
     await callGenericPopup(template, POPUP_TYPE.TEXT, '', {
         tier: 'window', title: t`Data Bank`, wide: true, large: true, okButton: 'Close', allowVerticalScrolling: true,
         onOpening: popup => {
-            dataBankFrame = frameDataBankManager(popup, {
+            dataBankFrame = dataBankAdapter.frameDataBankManager(popup, {
                 onSearch() {
                     dataBankFrame.report(template.find('.attachmentsList > .attachmentListItem').length, getDataBankAttachments(true).length);
                 },

@@ -35,6 +35,10 @@ function render(cards, { actions = createActions(), openPicker = jest.fn(), remo
 const cardOf = (panel, key) => panel.querySelector(`[data-sb-home-key="${key}"]`);
 const overlay = card => card.querySelector('.sbHomeCardOpen');
 const footButtons = card => [...card.querySelectorAll('.sbHomeFootButton')];
+const openCardMenu = async (card) => {
+    card.querySelector('.sbHomeRowMenu').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+};
 
 beforeEach(() => {
     lastMode = 'roleplay';
@@ -149,11 +153,10 @@ describe('a card with a file', () => {
         expect(actions.newChat).not.toHaveBeenCalled();
     });
 
-    test('opens the Assistant Menu with an item that starts the chat in the other mode, for this card', () => {
+    test('opens the Assistant Menu with an item that starts the chat in the other mode, for this card', async () => {
         const { panel, actions } = render([AVAILABLE_REISEN]);
-        const menuButton = cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu');
 
-        menuButton.click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         expect(openActionMenu).toHaveBeenCalledTimes(1);
         const [item] = openActionMenu.mock.calls[0][0].sections[0].items;
@@ -162,11 +165,11 @@ describe('a card with a file', () => {
         expect(actions.newChatInMode).toHaveBeenCalledWith(AVAILABLE_REISEN, 'conversation');
     });
 
-    test('offers Roleplay in the menu when Conversation was the last mode', () => {
+    test('offers Roleplay in the menu when Conversation was the last mode', async () => {
         lastMode = 'conversation';
         const { panel, actions } = render([AVAILABLE_REISEN]);
 
-        cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
         openActionMenu.mock.calls[0][0].sections[0].items[0].onSelect();
 
         expect(actions.newChatInMode).toHaveBeenCalledWith(AVAILABLE_REISEN, 'roleplay');
@@ -316,11 +319,11 @@ describe('a card with an update from the managed content', () => {
     const updatable = { ...AVAILABLE_REISEN, offers: UPDATE };
     const managedActions = () => ({ ...createActions(), restore: jest.fn(), update: jest.fn() });
 
-    test('has Update Available in the menu after the chat item, and runs Update for this card', () => {
+    test('has Update Available in the menu after the chat item, and runs Update for this card', async () => {
         const actions = managedActions();
         const { panel } = render([updatable], { actions });
 
-        cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
         const sections = openActionMenu.mock.calls[0][0].sections;
         sections[1].items[0].onSelect();
 
@@ -329,12 +332,12 @@ describe('a card with an update from the managed content', () => {
         expect(actions.restore).not.toHaveBeenCalled();
     });
 
-    test('gives the focus to the menu button before it asks, because the question returns it to the control that had it', () => {
+    test('gives the focus to the menu button before it asks, because the question returns it to the control that had it', async () => {
         const actions = managedActions();
         actions.update.mockImplementation(() => { actions.focusWhenAsked = document.activeElement; });
         const { panel } = render([updatable], { actions });
         const menuButton = cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu');
-        menuButton.click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         openActionMenu.mock.calls[0][0].sections[1].items[0].onSelect();
 
@@ -347,18 +350,18 @@ describe('a card with an update from the managed content', () => {
         expect([...cardOf(panel, 'assistant-reisen').querySelectorAll('.sbHomeFootLabel')].map(label => label.textContent)).toEqual(['Start New Chat', 'Temporary Chat']);
     });
 
-    test('has only the chat item when it has no update', () => {
+    test('has only the chat item when it has no update', async () => {
         const { panel } = render([AVAILABLE_REISEN], { actions: managedActions() });
 
-        cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         expect(openActionMenu.mock.calls[0][0].sections.map(section => section.items.length)).toEqual([1]);
     });
 
-    test('does not fail when the actions it was given have no Update, and has no such item', () => {
+    test('does not fail when the actions it was given have no Update, and has no such item', async () => {
         const { panel } = render([updatable]);
 
-        cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         expect(openActionMenu.mock.calls[0][0].sections.map(section => section.items.length)).toEqual([1]);
     });
@@ -494,18 +497,18 @@ describe('the third slot with a character chosen', () => {
         expect(actions.temporaryChat).toHaveBeenCalledWith(POINTER);
     });
 
-    test('has a menu with the chat item, Choose Another Assistant and Remove Assistant', () => {
+    test('has a menu with the chat item, Choose Another Assistant and Remove Assistant', async () => {
         const { panel } = render([POINTER]);
 
-        cardOf(panel, 'assistant-own').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-own'));
 
         const sections = openActionMenu.mock.calls[0][0].sections;
         expect(sections.map(section => section.items.map(item => item.label))).toEqual([['New Chat in Conversation'], ['Choose Another Assistant\u2026', 'Remove Assistant']]);
     });
 
-    test('opens the picker from Choose Another Assistant, and clears the choice from Remove Assistant', () => {
+    test('opens the picker from Choose Another Assistant, and clears the choice from Remove Assistant', async () => {
         const { panel, openPicker, removeAssistant } = render([POINTER]);
-        cardOf(panel, 'assistant-own').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-own'));
         const [, { items }] = openActionMenu.mock.calls[0][0].sections;
 
         items[0].onSelect();
@@ -515,11 +518,11 @@ describe('the third slot with a character chosen', () => {
         expect(removeAssistant).toHaveBeenCalledTimes(1);
     });
 
-    test('puts focus on its menu button before the picker opens, so the window gives it back there', () => {
+    test('puts focus on its menu button before the picker opens, so the window gives it back there', async () => {
         const { panel, openPicker } = render([POINTER]);
         const menuButton = cardOf(panel, 'assistant-own').querySelector('.sbHomeRowMenu');
         menuButton.focus = jest.fn(() => expect(openPicker).not.toHaveBeenCalled());
-        menuButton.click();
+        await openCardMenu(cardOf(panel, 'assistant-own'));
 
         openActionMenu.mock.calls[0][0].sections[1].items[0].onSelect();
 
@@ -527,10 +530,10 @@ describe('the third slot with a character chosen', () => {
         expect(openPicker).toHaveBeenCalledTimes(1);
     });
 
-    test('is the only card whose menu has the two choice items', () => {
+    test('is the only card whose menu has the two choice items', async () => {
         const { panel } = render([AVAILABLE_REISEN, POINTER]);
 
-        cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu').click();
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         expect(openActionMenu.mock.calls[0][0].sections.map(section => section.items.length)).toEqual([1]);
     });

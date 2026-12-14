@@ -2,7 +2,6 @@ import { characters, chat, this_chid } from '../../script.js';
 import { eventSource, event_types } from '../events.js';
 import { selected_group } from '../group-chats.js';
 import { createGreetingArt } from './greeting-art.js';
-import { openGreetingArtViewer } from './greeting-art-viewer.js';
 
 /** How long MESSAGE_DELETED has to stay quiet before the picture is checked. */
 const MESSAGE_DELETED_QUIET_MS = 50;
@@ -19,7 +18,11 @@ const chatElement = document.getElementById('chat');
 if (chatElement) {
     const greetingArt = createGreetingArt({
         chatElement,
-        openViewer: art => openGreetingArtViewer(art),
+        openViewer: (art) => {
+            import('./greeting-art-viewer.js')
+                .then(({ openGreetingArtViewer }) => openGreetingArtViewer(art))
+                .catch(error => console.error('Could not open the greeting art viewer.', error));
+        },
         readChat: () => ({
             avatar: characters[this_chid]?.avatar,
             message: chat[0],

@@ -41,6 +41,15 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/consta
     GROUP_ASIDE_RANDOM_CHANCE: 0,
     CONVERSATION_DETAILS_CLOSE_EVENT: 'sb:conversation-details-close',
     CONVERSATION_STORE_KEY: 'sillybunny_conversation',
+    CONVERSATION_KEY_PREFIX: 'sb_conv_thread_',
+    FOLLOWUP_COUNT_PREFIX: 'sb_conv_followup_count_',
+    LAST_AUTO_MESSAGE_PREFIX: 'sb_conv_last_auto_msg_',
+    LAST_PREVIEW_PREFIX: 'sb_conv_last_preview_',
+    LAST_SCHEDULE_TRIGGER_PREFIX: 'sb_conv_last_trigger_',
+    LAST_USER_ACTIVITY_PREFIX: 'sb_conv_last_user_activity_',
+    SCHEDULE_PREFIX: 'sb_conv_schedule_',
+    SETTINGS_KEY_PREFIX: 'sb_conv_settings_',
+    UNREAD_PREFIX: 'sb_conv_unread_',
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
     conversationData: data,

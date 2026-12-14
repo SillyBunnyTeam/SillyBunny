@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a scheduler. */
 import { describe, expect, jest, test } from '@jest/globals';
-import { remountWhenIdle } from '../../public/scripts/sillybunny-home/assistants-refresh.js';
+import { remountWhenIdle } from '../../public/scripts/sillybunny-home/managed-content.js';
 
 /** A schedule that holds its callbacks until the test runs them, so time is the test's. */
 function createClock() {

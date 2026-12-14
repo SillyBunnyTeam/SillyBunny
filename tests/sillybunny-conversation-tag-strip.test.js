@@ -1,7 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { summarizeChat } from '../public/scripts/sillybunny-conversation/conversation-summary.js';
-import { stripPreviewText } from '../public/scripts/sillybunny-conversation/preview-utils.js';
+import { stripPreviewText, summarizeChat } from '../public/scripts/sillybunny-conversation/conversation-summary.js';
 import { formatPromptText } from '../public/scripts/sillybunny-conversation/shared-helpers.js';
 import { summarizeChatRecords } from '../src/conversation-schema.js';
 

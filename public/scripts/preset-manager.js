@@ -26,8 +26,6 @@ import { convertNovelPreset } from './nai-settings.js';
 import { getChatCompletionPreset, getPresetApplicationPromise, oai_settings, openai_setting_names, openai_settings } from './openai.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
-// SillyBunny: adopt preset choices into shared dialog rows without changing their values.
-import { presetChoicesOptions } from './sillybunny-editor/adapters/preset-lorebook-dialogs.js';
 import { context_presets, getContextSettings, power_user } from './power-user.js';
 import {
     createPresetSelectTouchGuardState,
@@ -413,7 +411,12 @@ class PresetManager {
             return acc;
         }, {});
 
-        const html = $(await renderTemplateAsync('masterImport', { sections: sectionNames }));
+        // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
+        const [templateMarkup, { presetChoicesOptions }] = await Promise.all([
+            renderTemplateAsync('masterImport', { sections: sectionNames }),
+            import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+        ]);
+        const html = $(templateMarkup);
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
             // SillyBunny: templates remain the source of translated captions and native controls.
             ...presetChoicesOptions(html.filter('div')[0]),
@@ -458,7 +461,12 @@ class PresetManager {
             acc[key] = { key: key, name: section.name, checked: !['preset', 'srw'].includes(key) };
             return acc;
         }, {});
-        const html = $(await renderTemplateAsync('masterExport', { sections: sectionNames }));
+        // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
+        const [templateMarkup, { presetChoicesOptions }] = await Promise.all([
+            renderTemplateAsync('masterExport', { sections: sectionNames }),
+            import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+        ]);
+        const html = $(templateMarkup);
 
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
             // SillyBunny: preserve upstream export defaults and checked section values.
@@ -1315,6 +1323,8 @@ class PresetManager {
             </div>`,
         );
 
+        // SillyBunny: load the preset dialog adapter on demand so startup skips dialog-only code.
+        const { presetChoicesOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
         const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
             // SillyBunny: trailing checks, Select All and a Cancel-focused destructive response.
             ...presetChoicesOptions(html[0], { deletion: true }),

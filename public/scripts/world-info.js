@@ -31,9 +31,7 @@ import { detectEmbeddedLorebookCandidates, findMatchingLorebookName, getLinkedAu
 import { getTimedEffectWindow, getWorldInfoGroupNames, normalizeWorldInfoKey, normalizeWorldInfoProbability, passesWorldInfoProbability } from './world-info-scan-core.js';
 // SillyBunny: failed transfers must not leak optimistic entries into later saves
 import { captureWorldInfoMutation } from './sillybunny-world-info-model.js';
-// SillyBunny: native lorebook controls retain their handlers and results inside shared rows.
 import { createBanner } from './sillybunny-editor/banner.js'; // SillyBunny: the shared banner
-import { embeddedLorebookOptions, lorebookSelectOptions, lorebookSortingOptions } from './sillybunny-editor/adapters/preset-lorebook-dialogs.js';
 
 // SillyBunny divergence: World Info is integrated with the fork shell and auxiliary lorebook sources while retaining upstream scan helpers.
 export const world_info_insertion_strategy = {
@@ -2896,6 +2894,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
             },
         ];
 
+        // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+        const { lorebookSortingOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
         const popup = new Popup(contentEl, POPUP_TYPE.TEXT, null, {
             // SillyBunny: collect the same customInput IDs from one scrollable group of rows.
             ...lorebookSortingOptions(contentEl, customInputs),
@@ -6871,6 +6871,8 @@ export async function importEmbeddedWorldInfoBatch() {
     }
 
     const content = $(contentEl);
+    // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+    const { embeddedLorebookOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
     // SillyBunny: the adapter owns Select All/mixed state and removes the nested scrolling list.
     const confirm = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', { ...embeddedLorebookOptions(contentEl), okButton: t`Import`, cancelButton: t`Cancel`, wide: true });
 
@@ -7231,7 +7233,12 @@ export async function assignLorebookToChat({ shiftKey, altKey }) {
         return;
     }
 
-    const template = $(await renderTemplateAsync('chatLorebook'));
+    // SillyBunny: load the lorebook dialog adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, { lorebookSelectOptions }] = await Promise.all([
+        renderTemplateAsync('chatLorebook'),
+        import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+    ]);
+    const template = $(templateMarkup);
 
     const worldSelect = template.find('select');
     const chatName = template.find('.chat_name');

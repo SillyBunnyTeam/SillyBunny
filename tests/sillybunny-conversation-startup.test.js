@@ -10,30 +10,24 @@ const entry = path.join(publicScripts, 'sillybunny-conversation.js');
 
 // The modules that a start fetches for the mode: `tests/frontend-performance.e2e.js` counts every one of them against
 // STARTUP_RESOURCE_LIMIT. A module belongs here only when the page of a user who has no conversation needs it: the start
-// of the data module on SETTINGS_LOADED, the unread badges and the favicon, the notifications, Home's recents and the
-// import of the old browser data. The worker, the asides, the reply stream and the generation behind them are the
-// runtime (`runtime.js`), and the interface is the workspace (`chrome.js`). Both load through `lazy-parts.js`.
+// of the data module on SETTINGS_LOADED, the unread badges and the favicon, the notifications, and Home's recents.
+// Legacy localStorage migration loads only when legacy keys exist. The worker, the asides, the reply stream and the
+// generation behind them are the runtime (`runtime.js`), and the interface is the workspace (`chrome.js`). Both load
+// through `lazy-parts.js`.
 const STARTUP_MODULES = [
     'constants.js',
     'context.js',
     'conversation-data-browser.js',
     'conversation-data-merge.js',
-    'conversation-data-queue.js',
     'conversation-data.js',
-    'conversation-store-utils.js',
     'conversation-summary.js',
     'deletion-guards.js',
-    'index.js',
     'init.js',
     'lazy-parts.js',
-    'legacy-import.js',
-    'memory-utils.js',
     'notifications.js',
     'pending-reply.js',
-    'preview-utils.js',
     'reminders.js',
     'render-scheduler.js',
-    'schedule-utils.js',
     'settings-store.js',
     'state.js',
 ];
@@ -87,13 +81,13 @@ describe('the modules that the startup of Conversation Mode imports', () => {
         expect(startup.map(file => path.relative(conversationDirectory, file)).sort()).toEqual(STARTUP_MODULES);
     });
 
-    test('are the only ones of the mode that the module for the messages of the page imports, which is `message-menu.js`, with nothing of the runtime', () => {
-        // `sillybunny-message-actions.js` is loaded with the page, outside the entry of the mode, and imports the menu of a message.
+    test('do not pull any Conversation module into the Roleplay message actions entrypoint at startup', () => {
+        // `sillybunny-message-actions.js` loads with the page; the Conversation message menu initializes when the workspace opens.
         const startup = [...findStaticClosure(path.join(publicScripts, 'sillybunny-message-actions.js')).keys()]
             .filter(file => file.startsWith(conversationDirectory))
             .map(file => path.relative(conversationDirectory, file));
 
-        expect(startup).toEqual(['message-menu.js']);
+        expect(startup).toEqual([]);
     });
 
     test('reach the workspace and the runtime only through dynamic imports in lazy-parts.js', () => {

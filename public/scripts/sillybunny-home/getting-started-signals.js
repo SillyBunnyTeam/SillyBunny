@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { ASSISTANT_AVATARS, isBundledCard, pickCharacterVariant } from './bundled-cards.js';
+import { ASSISTANT_AVATARS, isBundledCard, pickCharacterVariant } from './assistant-registry.js';
 
 /**
  * The statuses of the connection that name a connection the app has not confirmed: a key that is saved but not

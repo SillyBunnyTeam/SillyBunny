@@ -2,18 +2,14 @@ import { t } from '../i18n.js';
 import { loadListEditorStyles } from '../sillybunny-editor/list-shell.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { createArtPanel, createHeroArt } from './art-layout.js';
+import { chooseHeroArt } from './art-sources.js';
 import { mountAssistants } from './assistants-view.js';
-import { fitCardFooters } from './footer-fit.js';
-import { captureHomeFocus, restoreHomeFocus } from './focus.js';
+import { beginPanelLifetime, fitCardFooters, fitHomeHeader } from './footer-fit.js';
+import { captureHomeFocus, getVisibleRegions, parseDisplayMode, restoreHomeFocus } from './focus.js';
 // Listens for the Getting Started signals from the moment the app loads, not from the first render of Home.
 import './getting-started-boot.js';
 import { getSharedGettingStartedState } from './getting-started.js';
-import { fitHomeHeader } from './header-fit.js';
-import { chooseHeroArt } from './hero-art.js';
-import { openHomeMenu } from './menu.js';
 import { openShellTarget } from './shell-targets.js';
-import { getVisibleRegions, parseDisplayMode } from './modes.js';
-import { beginPanelLifetime } from './panel-lifetime.js';
 import { describeTiles, mountTiles } from './tiles-view.js';
 // The APP_READY listener that opens Welcome has to exist before that event fires, so it is imported here, at load, and not on the first render of Home.
 import './welcome-boot.js';
@@ -150,7 +146,11 @@ function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChat
         openAbout,
     };
     button.addEventListener('click', (event) => {
-        openHomeMenu(button, { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() }, actions, { keyboard: event.detail === 0 });
+        const keyboard = event.detail === 0;
+        const menuState = { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() };
+        import('./menu.js')
+            .then(({ openHomeMenu }) => openHomeMenu(button, menuState, actions, { keyboard }))
+            .catch(error => console.error('Could not open the Home menu.', error));
     });
 }
 

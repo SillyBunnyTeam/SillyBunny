@@ -6,7 +6,7 @@ import { scheduleTimelineRender } from './render-scheduler.js';
 import { getSettings } from './settings-store.js';
 import { addConversationReminder, appendConversationChatMessage } from './conversation-store.js';
 
-export function parseConversationSlashCommand(text) {
+function parseConversationSlashCommand(text) {
     const value = String(text || '').trim();
     if (!value.startsWith('/')) {
         return null;
@@ -23,7 +23,7 @@ export function parseConversationSlashCommand(text) {
     };
 }
 
-export function parseConversationReminderArgs(args) {
+function parseConversationReminderArgs(args) {
     const value = String(args || '').trim();
     if (!value) {
         return null;
@@ -41,7 +41,7 @@ export function parseConversationReminderArgs(args) {
     return delay && memo ? { delay, memo } : null;
 }
 
-export function appendConversationOocNote(note, { avatar = getCurrentCharAvatar(), chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+function appendConversationOocNote(note, { avatar = getCurrentCharAvatar(), chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const text = String(note || '').trim();
     if (!avatar || !text) {
         return false;

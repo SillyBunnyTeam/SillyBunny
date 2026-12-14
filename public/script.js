@@ -332,8 +332,6 @@ import { evaluateMacros, getLastMessageId, initMacros } from './scripts/macros.j
 import { currentUser, setUserControls } from './scripts/user.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup, fixToastrForDialogs } from './scripts/popup.js';
 import { renderTemplate, renderTemplateAsync } from './scripts/templates.js';
-// SillyBunny: scenario overrides adopt their textareas into the shared Window rows.
-import { scenarioOverrideOptions } from './scripts/sillybunny-editor/adapters/window-content-dialogs.js';
 import { initScrapers } from './scripts/scrapers.js';
 import { initCustomSelectedSamplers, validateDisabledSamplers } from './scripts/samplerSelect.js';
 import { DragAndDropHandler } from './scripts/dragdrop.js';
@@ -382,10 +380,6 @@ import { DELETE_CHOICE, confirmMessageDeletion, confirmVerb } from './scripts/si
 import { getStoredChatName, isTemporaryChat, isTemporaryChatWith, reassertReservedChatName } from './scripts/sillybunny-temporary-chat-state.js';
 // SillyBunny: starting, saving and leaving a temporary chat; its functions run only after script.js has loaded.
 import { beginTemporaryChat, endTemporaryChat, leaveTemporaryChat, showTemporaryChatError } from './scripts/sillybunny-temporary-chat.js';
-// SillyBunny: character lorebook rows mirror the existing native selects and Select2 state.
-import { lorebookSelectOptions } from './scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js';
-// SillyBunny: screenshot spin rows preserve the existing parseInt/range-validation contract.
-import { messageScreenshotOptions } from './scripts/sillybunny-editor/adapters/misc-dialogs.js';
 // SillyBunny: the scroll sink asks this whether a greeting-only chat that is opening stays at its top. The module has no imports, so it adds no cycle.
 import { shouldHoldChatAtTop } from './scripts/sillybunny-home/greeting-art-opening.js';
 // SillyBunny: character editor controller
@@ -14098,6 +14092,8 @@ async function showMessageScreenshotRangePopup(messageId) {
         <small>${t`Single message: use the same message ID for both fields.`}</small>
     `;
 
+    // SillyBunny: load the screenshot dialog adapter on demand so startup skips dialog-only code.
+    const { messageScreenshotOptions } = await import('./scripts/sillybunny-editor/adapters/misc-dialogs.js');
     // SillyBunny: retain one adapter lifecycle for the Popup-owned screenshot fields.
     const dialogOptions = messageScreenshotOptions({ startId: MESSAGE_SCREENSHOT_INPUT_IDS.start, endId: MESSAGE_SCREENSHOT_INPUT_IDS.end });
     const popup = new Popup(content, POPUP_TYPE.CONFIRM, '', {
@@ -16045,7 +16041,12 @@ export async function setCharacterSettingsOverrides() {
     const systemPromptValue = chat_metadata.system_prompt || '';
     const isGroup = !!selected_group;
 
-    const $template = $(await renderTemplateAsync('scenarioOverride'));
+    // SillyBunny: load the override Window adapter alongside the template so startup skips dialog-only code.
+    const [templateMarkup, { scenarioOverrideOptions }] = await Promise.all([
+        renderTemplateAsync('scenarioOverride'),
+        import('./scripts/sillybunny-editor/adapters/window-content-dialogs.js'),
+    ]);
+    const $template = $(templateMarkup);
     $template.find('[data-group="true"]').toggle(isGroup);
     $template.find('[data-character="true"]').toggle(!isGroup);
     const pendingChanges = {
@@ -16697,6 +16698,8 @@ async function openCharacterWorldPopup() {
         extrasSelect.append(new Option(item, String(i), isSelected, isSelected));
     });
 
+    // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
+    const { lorebookSelectOptions } = await import('./scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js');
     const popup = new Popup(template, POPUP_TYPE.TEXT, '', {
         // SillyBunny: adopt both selects before the existing desktop Select2 initialization.
         ...lorebookSelectOptions(template[0], { character: true }),

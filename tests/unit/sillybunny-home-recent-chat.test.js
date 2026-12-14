@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
 import { describe, expect, test } from '@jest/globals';
-import { findRecentChatRow, readRecentChatIdentity, resolveRecentChatTarget } from '../../public/scripts/sillybunny-home/recent-chat.js';
+import { findRecentChatRow, readRecentChatIdentity, resolveRecentChatTarget } from '../../public/scripts/sillybunny-home/focus.js';
 
 function row(attributes = {}) {
     const element = document.createElement('article');

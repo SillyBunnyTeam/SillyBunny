@@ -1,8 +1,7 @@
 import { t } from '../i18n.js';
 import { getLastChatMode } from '../sillybunny-chat-mode-memory.js';
-import { createArtPlaceholder } from './art.js';
+import { createArtPlaceholder } from './art-sources.js';
 import { getAssistantSubtitle } from './assistant-copy.js';
-import { buildAssistantMenuSections, openAssistantMenu } from './menu.js';
 import { openShellTarget } from './shell-targets.js';
 
 function createElement(tag, className, text) {
@@ -178,7 +177,7 @@ function createAssistantCard(card, panel, { actions, getThumbnailUrl, openPicker
         footer.append(...createChatButtons(card, actions, disabled));
     }
 
-    if (buildAssistantMenuSections({ lastMode: getLastChatMode(), actions: menuActions, state: card.state }).length > 0) {
+    if (!disabled) {
         const menuButton = createMenuButton(`sb-home-${card.key}-menu`);
         if (card.kind === 'pointer') {
             menuActions.chooseAnother = () => {
@@ -198,7 +197,11 @@ function createAssistantCard(card, panel, { actions, getThumbnailUrl, openPicker
         // Reads as "Assistant Menu Reisen": the button's own name, then the card's title.
         menuButton.setAttribute('aria-labelledby', `${menuButton.id} ${titleId}`);
         menuButton.addEventListener('click', (event) => {
-            openAssistantMenu(menuButton, { lastMode: getLastChatMode(), actions: menuActions, state: card.state, offers: card.offers }, { keyboard: event.detail === 0, bounds: panel });
+            const keyboard = event.detail === 0;
+            const lastMode = getLastChatMode();
+            import('./menu.js')
+                .then(({ openAssistantMenu }) => openAssistantMenu(menuButton, { lastMode, actions: menuActions, state: card.state, offers: card.offers }, { keyboard, bounds: panel }))
+                .catch(error => console.error('Could not open the assistant menu.', error));
         });
         footer.append(menuButton);
     }

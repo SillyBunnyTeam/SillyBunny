@@ -12,7 +12,7 @@ import {
 } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { selectConversation } from './lazy-parts.js';
-import { stripPreviewText } from './preview-utils.js';
+import { stripPreviewText } from './conversation-summary.js';
 import { getSettings } from './settings-store.js';
 import { conversationState } from './state.js';
 

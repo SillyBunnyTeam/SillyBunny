@@ -39,7 +39,6 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.
         originalFaviconHref: '',
     },
 }));
-await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/preview-utils.js', () => ({ stripPreviewText: value => String(value || '') }));
 
 const { getUnreadCount } = await import('../public/scripts/sillybunny-conversation/notifications.js');
 

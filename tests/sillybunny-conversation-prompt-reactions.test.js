@@ -40,9 +40,7 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/shared
     getGroundedDialogueRulesPrompt: () => '',
 }));
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({
-    getConversationGroupMemorySummaries: () => [],
     getConversationMemorySummary: () => '',
-    getConversationSoloMemorySummary: () => null,
     getSettings: () => ({}),
     saveConversationMemorySummary: jest.fn(),
 }));
@@ -53,10 +51,12 @@ await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.
 await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     getConversationAttachmentSummary: () => '',
     getConversationFileAttachments: () => [],
+    getConversationGroupMemorySummaries: () => [],
     getConversationMediaAttachments: () => [],
     getConversationMediaDisplay: () => 'list',
     getConversationMediaIndex: () => 0,
     getConversationPromptMediaAttachments: () => [],
+    getConversationSoloMemorySummary: () => null,
     hasConversationMessageContent: message => Boolean(message?.mes),
 }));
 

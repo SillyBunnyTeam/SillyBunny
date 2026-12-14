@@ -114,10 +114,6 @@ export function openConversationWorkspaceForAvatar(avatar, options) {
     return withWorkspace(workspace => workspace.openConversationWorkspaceForAvatar(avatar, options));
 }
 
-export function openConversationWorkspaceFromWelcome() {
-    return withWorkspace(workspace => workspace.openConversationWorkspaceFromWelcome());
-}
-
 /**
  * Opens the workspace for the `sb:open-conversation-workspace` event, which names the conversation or leaves it to the
  * default, and carries the persona and the chat that were current when the event was sent.

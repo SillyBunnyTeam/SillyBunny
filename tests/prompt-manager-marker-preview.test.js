@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { getRenderedMarkerPrompt } from '../public/scripts/prompt-manager-marker-preview.js';
+import { getRenderedMarkerPrompt } from '../public/scripts/prompt-manager-lifecycle/index.js';
 
 function makeMessage(role, content) {
     return { role, content };

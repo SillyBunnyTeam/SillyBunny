@@ -39,9 +39,7 @@ import {
     getGroundedDialogueRulesPrompt,
 } from './shared-helpers.js';
 import {
-    getConversationGroupMemorySummaries,
     getConversationMemorySummary,
-    getConversationSoloMemorySummary,
     getSettings,
     saveConversationMemorySummary,
 } from './settings-store.js';
@@ -50,10 +48,12 @@ import { toSafeAttachmentUrl } from './safe-url.js';
 import {
     getConversationAttachmentSummary,
     getConversationFileAttachments,
+    getConversationGroupMemorySummaries,
     getConversationMediaAttachments,
     getConversationMediaDisplay,
     getConversationMediaIndex,
     getConversationPromptMediaAttachments,
+    getConversationSoloMemorySummary,
     hasConversationMessageContent,
 } from './conversation-store.js';
 

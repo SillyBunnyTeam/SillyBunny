@@ -1,6 +1,6 @@
 # Bars and fit decisions
 
-**Read this when you change:** `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-home/header-fit.js`, `public/scripts/sillybunny-tabs.js` (`fitTopbar`, `fitBottomChatBar`), `public/scripts/extensions/guided-generations/index.js`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-home.css`.
+**Read this when you change:** `public/scripts/sillybunny-home/footer-fit.js`, `public/scripts/sillybunny-tabs.js` (`fitTopbar`, `fitBottomChatBar`), `public/scripts/extensions/guided-generations/index.js`, `public/css/sillybunny-tabs.css`, `public/css/sillybunny-home.css`.
 
 ## Measuring whether a label or control fits
 

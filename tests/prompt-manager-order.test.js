@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { reorderPromptOrder } from '../public/scripts/prompt-manager-order.js';
+import { reorderPromptOrder } from '../public/scripts/prompt-manager-lifecycle/index.js';
 
 describe('prompt order with collapsed groups', () => {
     const order = [

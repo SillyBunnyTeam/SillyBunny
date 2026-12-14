@@ -45,7 +45,7 @@ function collectStaticModules(entrypoints) {
 }
 
 // Each eager module is one more request on every start (docs/lessons/startup-and-lazy-loading.md).
-const MAX_EAGER_MODULES = 445;
+const MAX_EAGER_MODULES = 410;
 const LIMIT_GUIDANCE = 'Load the new module on first use with createLazyController() or import(), as docs/lessons/startup-and-lazy-loading.md describes. '
     + 'When a module leaves the start-up graph, lower MAX_EAGER_MODULES in this file to the new count. '
     + 'Raise it only with the approval of a maintainer.';
@@ -90,6 +90,22 @@ describe('startup module graph', () => {
         const lazy = [
             'scripts/sillybunny-data-security.js',
             'scripts/sillybunny-tabs/persona-picker.js',
+            'scripts/sillybunny-conversation/legacy-import.js',
+            'scripts/sillybunny-conversation/conversation-store-utils.js',
+            'scripts/sillybunny-conversation/schedule-utils.js',
+            'scripts/sillybunny-conversation/message-menu.js',
+            'scripts/sillybunny-conversation/memory-utils.js',
+            'scripts/sillybunny-editor/adapters/data-bank-dialog.js',
+            'scripts/sillybunny-editor/adapters/misc-dialogs.js',
+            'scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js',
+            'scripts/sillybunny-editor/adapters/window-content-dialogs.js',
+            'scripts/sillybunny-editor/adapters/window-tools-dialogs.js',
+            'scripts/sillybunny-home/greeting-art-viewer.js',
+            'scripts/sillybunny-home/getting-started-toast.js',
+            'scripts/sillybunny-home/menu.js',
+            'scripts/sillybunny-home/assistant-chat.js',
+            'scripts/sillybunny-home/assistant-actions.js',
+            'scripts/sillybunny-home/assistant-managed-actions.js',
         ];
         for (const file of lazy) {
             expect(existsSync(path.join(publicRoot, file))).toBe(true);

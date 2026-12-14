@@ -1,8 +1,8 @@
 import { t } from '../i18n.js';
 import { openActionMenu } from '../sillybunny-action-menu.js';
-import { getHomeDestination } from './destinations.js';
+import { getVisibleRegions, parseDisplayMode } from './focus.js';
 import { NO_OFFERS } from './managed-content.js';
-import { getVisibleRegions, parseDisplayMode } from './modes.js';
+import { getHomeDestination } from './tiles-view.js';
 
 /**
  * @typedef {object} HomeMenuState
