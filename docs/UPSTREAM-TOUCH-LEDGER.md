@@ -4234,6 +4234,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-08. |
 | Owner | Documentation maintainer. |
 
+### `default/public/error/url-not-found.html` - 404 error page heading casing
+
+| Field | Value |
+| --- | --- |
+| File | `default/public/error/url-not-found.html` [`<title>` and `<h1>` casing] |
+| Area | Default 404 HTML error page title and heading casing. |
+| Divergence reason | Upstream uses lowercase `Not found` while `default/content/errors/url-not-found.html` uses title case `Not Found`. Aligning both avoids inconsistent 404 headings across default error templates. |
+| Target seam | `none: permanent hook` (two static HTML text nodes in the default 404 page). |
+| Adapter shape | Changes `<title>Not found</title>` and `<h1>Not found</h1>` to `Not Found` with an inline `<!-- SillyBunny: ... -->` comment marker. |
+| Protecting tests | `tests/unit/art-atomic-write.test.js` (404 heading parity); `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
+| Validation | 2026-12-14: root and `tests/` ESLint, `tests/unit/upstream-touch-ledger-format.test.js`, and 44 platform/default unit suites. |
+| Rollback path | Restore `Not found` in `default/public/error/url-not-found.html` and remove the inline marker comment. |
+| Last reviewed | 2026-12-14, `fix/platform-android-bootstrap-and-defaults`. |
+| Owner | Platform and defaults maintainer. |
+
 ### `public/scripts/world-info.js` and `src/endpoints/characters.js` - card records of imported lorebooks
 
 | Field | Value |
@@ -4428,21 +4443,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the markers, restore the seven `public/` files from `refs/remotes/upstream/release`, then delete the two scripts, the `stamp:css` script in `package.json` and their tests. To load settings rules at start, fold `css/sillybunny-settings/` into theme/tabs and remove the placeholder, `SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()` and `aria-busy` rule. |
 | Last reviewed | 2026-12-13, `build/content-stamped-css-cache-keys`. |
 | Owner | Frontend build maintainer. |
-
-### `default/public/error/url-not-found.html` - 404 error page heading casing
-
-| Field | Value |
-| --- | --- |
-| File | `default/public/error/url-not-found.html` [`<title>` and `<h1>` casing] |
-| Area | Default 404 HTML error page title and heading casing. |
-| Divergence reason | Upstream uses lowercase `Not found` while `default/content/errors/url-not-found.html` uses title case `Not Found`. Aligning both avoids inconsistent 404 headings across default error templates. |
-| Target seam | `none: permanent hook` (two static HTML text nodes in the default 404 page). |
-| Adapter shape | Changes `<title>Not found</title>` and `<h1>Not found</h1>` to `Not Found` with an inline `<!-- SillyBunny: ... -->` comment marker. |
-| Protecting tests | `tests/unit/art-atomic-write.test.js` (404 heading parity); `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
-| Validation | 2026-12-14: root and `tests/` ESLint, `tests/unit/upstream-touch-ledger-format.test.js`, and 44 platform/default unit suites. |
-| Rollback path | Restore `Not found` in `default/public/error/url-not-found.html` and remove the inline marker comment. |
-| Last reviewed | 2026-12-14, `fix/platform-android-bootstrap-and-defaults`. |
-| Owner | Platform and defaults maintainer. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
