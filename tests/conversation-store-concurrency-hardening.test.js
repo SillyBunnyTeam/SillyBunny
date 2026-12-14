@@ -298,6 +298,51 @@ describe('createChatFromMessages concurrency hardening', () => {
         expect(fs.existsSync(recoveryLatestPath('unlisted-rollback'))).toBe(false);
         expect(readConversation(user, conversationId).chats.map(item => item.id)).toEqual(['main']);
     });
+
+    test('discardUnlistedChat clears recovery state when the conversation folder disappears before locking', async () => {
+        const targetPath = chatFile('gone-before-lock');
+        const convDir = path.join(user.directories.conversations, conversationId);
+        const convJsonPath = path.join(convDir, 'conversation.json');
+        const originalRenameSync = fs.renameSync;
+        const originalRealpathSync = fs.realpathSync;
+        const originalLstatSync = fs.lstatSync;
+        let listingFailed = false;
+        let readyForExistsCheck = false;
+        let removed = false;
+
+        jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+            if (path.resolve(String(to)) === path.resolve(convJsonPath)) {
+                listingFailed = true;
+                throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+            }
+            return originalRenameSync(from, to);
+        });
+        jest.spyOn(fs, 'realpathSync').mockImplementation((target, ...rest) => {
+            if (listingFailed && path.resolve(String(target)) === path.resolve(targetPath)) {
+                readyForExistsCheck = true;
+            }
+            return originalRealpathSync(target, ...rest);
+        });
+        jest.spyOn(fs, 'lstatSync').mockImplementation((target, ...rest) => {
+            const stats = originalLstatSync(target, ...rest);
+            if (readyForExistsCheck && !removed && path.resolve(String(target)) === path.resolve(convDir)) {
+                removed = true;
+                // Remove the conversations root after the existence check succeeds so the folder lock fails with not_found.
+                fs.rmSync(user.directories.conversations, { recursive: true, force: true });
+            }
+            return stats;
+        });
+
+        await expect(createChatFromMessages(user, conversationId, {
+            id: 'gone-before-lock',
+            messages: messages(2, 'orphan'),
+        })).rejects.toMatchObject({ code: 'ENOSPC' });
+
+        expect(removed).toBe(true);
+        expect(console.warn).not.toHaveBeenCalled();
+        jest.restoreAllMocks();
+        expect(fs.existsSync(recoveryLatestPath('gone-before-lock'))).toBe(false);
+    });
 });
 
 describe('createConversation direct-conversation serialization', () => {
@@ -431,6 +476,122 @@ describe('deleteConversation serialization against in-flight chat saves', () => 
         await waitUntil(() => !fs.existsSync(convDirectory()));
         expect(fs.existsSync(convDirectory())).toBe(false);
         expect(fs.existsSync(recoveryLatestPath('main'))).toBe(false);
+    });
+
+    test('aborts deferred chat and folder removal when a conversation is recreated with the same id before chat locks are acquired', async () => {
+        const targetPath = chatFile('main');
+        let enteredSave;
+        const entered = new Promise(resolve => {
+            enteredSave = resolve;
+        });
+        let openSave;
+        const open = new Promise(resolve => {
+            openSave = resolve;
+        });
+        holdNextLock = {
+            matches: filePath => path.resolve(filePath) === path.resolve(targetPath),
+            entered: enteredSave,
+            open,
+        };
+
+        const firstSave = outcomeOf(saveChat(user, conversationId, 'main', chat(2, { prefix: 'old' }), { deferBackup: true }));
+        await entered;
+        expect(fs.existsSync(recoveryLatestPath('main'))).toBe(true);
+
+        deleteConversation(user, conversationId);
+
+        fs.rmSync(convDirectory(), { recursive: true, force: true });
+        createConversation(user, {
+            kind: 'group',
+            personaId: PERSONA,
+            characters: ['Nova.png', 'Orion.png'],
+            id: conversationId,
+            chats: [
+                { id: 'main', name: 'Recreated Main', createdAt: 500, records: chat(2, { prefix: 'fresh' }) },
+                { id: 'extra', name: 'Fresh Extra', createdAt: 600, records: chat(2, { prefix: 'extra' }) },
+            ],
+        });
+
+        openSave();
+        expect(await firstSave).toBeNull();
+
+        // Acquire both locks after releasing the save so queued deferred cleanup runs before the assertions.
+        await realLock.withChatFileLockAsync(targetPath, () => {}, { createDirectory: false });
+        await realLock.withChatFileLockAsync(convDirectory(), () => {}, { createDirectory: false });
+        await new Promise(resolve => setTimeout(resolve, 25));
+
+        expect(fs.existsSync(convDirectory())).toBe(true);
+        expect(fs.existsSync(targetPath)).toBe(true);
+        expect(readConversation(user, conversationId).chats.map(item => ({ id: item.id, name: item.name }))).toEqual([
+            { id: 'main', name: 'Recreated Main' },
+            { id: 'extra', name: 'Fresh Extra' },
+        ]);
+        const stored = loadChat(user, conversationId, 'main');
+        expect(stored).toHaveLength(3);
+        expect(stored[1].mes).toBe('fresh text 0');
+        expect(fs.existsSync(recoveryLatestPath('main'))).toBe(true);
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
+    test('aborts deferred folder removal when a conversation is recreated with the same id before the folder lock is acquired', async () => {
+        const targetPath = chatFile('main');
+        let enteredSave;
+        const entered = new Promise(resolve => {
+            enteredSave = resolve;
+        });
+        let openSave;
+        const open = new Promise(resolve => {
+            openSave = resolve;
+        });
+        let recreatedDone;
+        const recreated = new Promise(resolve => {
+            recreatedDone = resolve;
+        });
+        holdNextLock = {
+            matches: filePath => path.resolve(filePath) === path.resolve(targetPath),
+            entered: enteredSave,
+            open,
+        };
+        beforeNextLock = {
+            matches: filePath => path.resolve(filePath) === path.resolve(convDirectory()),
+            run: async () => {
+                fs.rmSync(convDirectory(), { recursive: true, force: true });
+                createConversation(user, {
+                    kind: 'group',
+                    personaId: PERSONA,
+                    characters: ['Nova.png', 'Orion.png'],
+                    id: conversationId,
+                    chats: [{ id: 'main', name: 'Recreated Before Folder Lock', createdAt: 700, records: chat(2, { prefix: 'reborn' }) }],
+                });
+                await saveChat(user, conversationId, 'main', chat(3, { prefix: 'reborn' }), { deferBackup: true });
+                recreatedDone();
+            },
+        };
+
+        const firstSave = outcomeOf(saveChat(user, conversationId, 'main', chat(2, { prefix: 'old' }), { deferBackup: true }));
+        await entered;
+
+        deleteConversation(user, conversationId);
+        openSave();
+        expect(await firstSave).toBeNull();
+        await recreated;
+
+        // Yield once before acquiring the folder lock so deferred cleanup enters the lock queue first.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await realLock.withChatFileLockAsync(convDirectory(), () => {}, { createDirectory: false });
+        await new Promise(resolve => setTimeout(resolve, 25));
+
+        expect(fs.existsSync(convDirectory())).toBe(true);
+        expect(readConversation(user, conversationId).chats).toHaveLength(1);
+        expect(readConversation(user, conversationId).chats[0]).toMatchObject({
+            id: 'main',
+            name: 'Recreated Before Folder Lock',
+        });
+        const stored = loadChat(user, conversationId, 'main');
+        expect(stored).toHaveLength(4);
+        expect(stored[1].mes).toBe('reborn text 0');
+        expect(fs.existsSync(recoveryLatestPath('main'))).toBe(true);
+        expect(console.error).not.toHaveBeenCalled();
     });
 
     test('waits for a cross-process chat file lock holder before deleting chat files and conversation directory', async () => {

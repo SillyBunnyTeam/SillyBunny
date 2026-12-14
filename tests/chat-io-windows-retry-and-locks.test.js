@@ -44,6 +44,7 @@ const {
     getChatRecoveryPaths,
     loadActiveChatWithRecovery,
     loadActiveChatWithRecoveryAsync,
+    registerChatLockOwner,
     writeLatestChatSnapshot,
 } = await import('../src/chat-recovery.js');
 const {
@@ -100,7 +101,7 @@ function makeWindowsError(code = 'EBUSY') {
     return Object.assign(new Error(`Simulated Windows ${code}`), { code });
 }
 
-describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hardening', () => {
+describe('Chat I/O Windows retries, locking races, and endpoint hardening', () => {
     let tempRoot;
     let directories;
     let uploadsDir;
@@ -112,7 +113,7 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
         app.use(express.json());
         app.use((request, _response, next) => {
             request.user = {
-                profile: { handle: 'cluster1a-user' },
+                profile: { handle: 'test-user' },
                 directories,
             };
             next();
@@ -133,7 +134,7 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
     });
 
     beforeEach(() => {
-        tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-cluster1a-'));
+        tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-chat-io-'));
         uploadsDir = path.join(tempRoot, '_uploads');
         directories = {
             backups: path.join(tempRoot, 'backups'),
@@ -196,7 +197,7 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
         });
     }
 
-    describe('Finding 1: Windows retry after Barrier #1 byte-0 poison and recovery snapshot preservation', () => {
+    describe('Windows in-place retry after Barrier #1 byte-0 poison and recovery snapshot preservation', () => {
         test('writeChatFileInPlaceFast retries after Barrier #1 transient EBUSY without failing pre-mutation checks', () => {
             withPlatform('win32', () => {
                 jest.spyOn(globalThis.Atomics, 'wait').mockImplementation(() => 'timed-out');
@@ -429,7 +430,7 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
         });
     });
 
-    describe('Finding 2: durable-file-write retries, unique fallback temp names, and symlink/hardlink guards', () => {
+    describe('Durable file writes, unique fallback temp names, and symlink/hardlink guards', () => {
         test('tryWriteFileSync invalidateBeforeWrite retries after Barrier #1 EBUSY without re-failing expectedFileHash', () => {
             withPlatform('win32', () => {
                 jest.spyOn(globalThis.Atomics, 'wait').mockImplementation(() => 'timed-out');
@@ -557,7 +558,7 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
         });
     });
 
-    describe('Finding 3: async delete locks and locked slow-path recovery', () => {
+    describe('Async delete locks and locked slow-path recovery', () => {
         test('POST /api/chats/delete waits for an active chat lock, releases before responding, and never recreates missing dirs', async () => {
             const owner = 'LockDeleteCard';
             const chatDir = path.join(directories.chats, owner);
@@ -744,9 +745,192 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
             expect(fs.existsSync(lockPath)).toBe(false);
             expect(fs.existsSync(`${lockPath}.owner.json`)).toBe(false);
         });
+
+        test('dead-owner cleanup does not match birthtimeNs === 0n when mtimeNs changed and registerChatLockOwner omits zero birthtime', () => {
+            const owner = 'ZeroBirthtimeCard';
+            const fileName = 'zero-birthtime.jsonl';
+            const chatDir = path.join(directories.chats, owner);
+            fs.mkdirSync(chatDir, { recursive: true });
+            const chatFile = path.join(chatDir, fileName);
+            const recoveryTarget = createCharacterChatTarget({
+                chatsDirectory: directories.chats,
+                backupDirectory: directories.backups,
+                owner,
+                filename: fileName,
+            });
+            const snapshotBytes = Buffer.from(makeChatJsonl('snapshot on overlayfs'), 'utf8');
+            writeLatestChatSnapshot(recoveryTarget, snapshotBytes);
+            const poisoned = Buffer.from(snapshotBytes);
+            poisoned[0] ^= 0xFF;
+            fs.writeFileSync(chatFile, poisoned);
+
+            const lockPath = getChatFileLockPath(chatFile);
+            const ownerPath = `${lockPath}.owner.json`;
+            fs.mkdirSync(lockPath);
+            const realLockStats = fs.lstatSync(lockPath, { bigint: true });
+            const zeroBirthStats = Object.assign(Object.create(Object.getPrototypeOf(realLockStats)), realLockStats, {
+                birthtimeNs: 0n,
+            });
+            const realLstatSync = fs.lstatSync.bind(fs);
+            jest.spyOn(fs, 'lstatSync').mockImplementation((target, options) => {
+                if (target === lockPath && options?.bigint) {
+                    return zeroBirthStats;
+                }
+                return realLstatSync(target, options);
+            });
+
+            const cleanup = registerChatLockOwner(chatFile);
+            const registeredRecord = JSON.parse(fs.readFileSync(ownerPath, 'utf8'));
+            expect(registeredRecord).not.toHaveProperty('lockBirthtimeNs');
+            expect(registeredRecord.lockIno).toBe(String(realLockStats.ino));
+            expect(registeredRecord.lockMtimeNs).toBe(String(realLockStats.mtimeNs));
+            cleanup();
+            expect(fs.existsSync(ownerPath)).toBe(false);
+
+            const exitedChild = spawnSync(process.execPath, ['-e', 'process.exit(0)']);
+            for (const candidateRecord of [
+                {
+                    pid: exitedChild.pid,
+                    lockIno: String(realLockStats.ino),
+                    lockBirthtimeNs: '0',
+                    lockMtimeNs: String(realLockStats.mtimeNs - 5_000_000_000n),
+                },
+                {
+                    pid: exitedChild.pid,
+                    lockIno: String(realLockStats.ino),
+                    lockMtimeNs: String(realLockStats.mtimeNs - 5_000_000_000n),
+                },
+            ]) {
+                fs.writeFileSync(ownerPath, JSON.stringify(candidateRecord), 'utf8');
+                const result = loadActiveChatWithRecovery(recoveryTarget);
+                expect(result).toMatchObject({
+                    status: 'corrupt',
+                    recovered: false,
+                    recoveryReason: 'locked',
+                });
+                expect(fs.existsSync(lockPath)).toBe(true);
+                expect(fs.existsSync(ownerPath)).toBe(true);
+            }
+        });
+
+        test('dead-owner cleanup leaves near-stale and future-skewed locks untouched for proper-lockfile', () => {
+            const owner = 'NearStaleLockCard';
+            const fileName = 'near-stale.jsonl';
+            const chatDir = path.join(directories.chats, owner);
+            fs.mkdirSync(chatDir, { recursive: true });
+            const chatFile = path.join(chatDir, fileName);
+            const recoveryTarget = createCharacterChatTarget({
+                chatsDirectory: directories.chats,
+                backupDirectory: directories.backups,
+                owner,
+                filename: fileName,
+            });
+            const snapshotBytes = Buffer.from(makeChatJsonl('snapshot near stale'), 'utf8');
+            writeLatestChatSnapshot(recoveryTarget, snapshotBytes);
+            const poisoned = Buffer.from(snapshotBytes);
+            poisoned[0] ^= 0xFF;
+            fs.writeFileSync(chatFile, poisoned);
+
+            const exitedChild = spawnSync(process.execPath, ['-e', 'process.exit(0)']);
+            const lockPath = getChatFileLockPath(chatFile);
+            const ownerPath = `${lockPath}.owner.json`;
+            fs.mkdirSync(lockPath);
+
+            const rmdirSpy = jest.spyOn(fs, 'rmdirSync');
+            // Use -291.5s so lockAgeMs stays past the 290s cutoff while remaining below 300s across lockFileSync's 5s retry budget.
+            for (const offsetMs of [-291_500, 120_000]) {
+                const timestamp = new Date(Date.now() + offsetMs);
+                fs.utimesSync(lockPath, timestamp, timestamp);
+                const lockStats = fs.lstatSync(lockPath, { bigint: true });
+                fs.writeFileSync(ownerPath, JSON.stringify({
+                    pid: exitedChild.pid,
+                    lockIno: String(lockStats.ino),
+                    ...(lockStats.birthtimeNs > 0n ? { lockBirthtimeNs: String(lockStats.birthtimeNs) } : {}),
+                    lockMtimeNs: String(lockStats.mtimeNs),
+                }), 'utf8');
+
+                const result = loadActiveChatWithRecovery(recoveryTarget);
+                expect(result).toMatchObject({
+                    status: 'corrupt',
+                    recovered: false,
+                    recoveryReason: 'locked',
+                });
+                expect(rmdirSpy).not.toHaveBeenCalled();
+                expect(fs.existsSync(lockPath)).toBe(true);
+                expect(fs.existsSync(ownerPath)).toBe(true);
+            }
+        });
+
+        test('registerChatLockOwner refuses symlink or directory owner paths and opens with O_NOFOLLOW', () => {
+            const owner = 'OwnerPathGuardCard';
+            const chatDir = path.join(directories.chats, owner);
+            fs.mkdirSync(chatDir, { recursive: true });
+            const chatFile = path.join(chatDir, 'guard.jsonl');
+            fs.writeFileSync(chatFile, makeChatJsonl('guard'), 'utf8');
+
+            const lockPath = getChatFileLockPath(chatFile);
+            const ownerPath = `${lockPath}.owner.json`;
+            fs.mkdirSync(lockPath);
+
+            fs.mkdirSync(ownerPath);
+            const openSpy = jest.spyOn(fs, 'openSync');
+            const dirCleanup = registerChatLockOwner(chatFile);
+            expect(openSpy).not.toHaveBeenCalled();
+            dirCleanup();
+            expect(fs.lstatSync(ownerPath).isDirectory()).toBe(true);
+            fs.rmdirSync(ownerPath);
+
+            // Simulate a symlink via lstatSync so the guard runs even when OS privileges prevent creating real symlinks.
+            const realLstatSync = fs.lstatSync.bind(fs);
+            const lstatSpy = jest.spyOn(fs, 'lstatSync').mockImplementation((target, options) => {
+                if (target === ownerPath) {
+                    return /** @type {any} */ ({ isSymbolicLink: () => true, isFile: () => false });
+                }
+                return realLstatSync(target, options);
+            });
+            const mockSymlinkCleanup = registerChatLockOwner(chatFile);
+            expect(openSpy).not.toHaveBeenCalled();
+            mockSymlinkCleanup();
+            lstatSpy.mockRestore();
+
+            const normalCleanup = registerChatLockOwner(chatFile);
+            const expectedFlags = fs.constants.O_WRONLY
+                | fs.constants.O_CREAT
+                | fs.constants.O_TRUNC
+                | (fs.constants.O_NOFOLLOW ?? 0);
+            expect(openSpy).toHaveBeenCalledWith(ownerPath, expectedFlags, 0o600);
+            expect(fs.existsSync(ownerPath)).toBe(true);
+            normalCleanup();
+            expect(fs.existsSync(ownerPath)).toBe(false);
+        });
+
+        describeWithFileSymlinks('when file symbolic links can be created', () => {
+            test('registerChatLockOwner refuses to follow a symlink at ownerPath', () => {
+                const owner = 'OwnerSymlinkCard';
+                const chatDir = path.join(directories.chats, owner);
+                fs.mkdirSync(chatDir, { recursive: true });
+                const chatFile = path.join(chatDir, 'symlink.jsonl');
+                fs.writeFileSync(chatFile, makeChatJsonl('symlink'), 'utf8');
+
+                const lockPath = getChatFileLockPath(chatFile);
+                const ownerPath = `${lockPath}.owner.json`;
+                const victimPath = path.join(tempRoot, 'owner-victim.txt');
+                fs.mkdirSync(lockPath);
+                fs.writeFileSync(victimPath, 'untouched-victim', 'utf8');
+                fs.symlinkSync(victimPath, ownerPath);
+
+                const cleanup = registerChatLockOwner(chatFile);
+                expect(fs.readFileSync(victimPath, 'utf8')).toBe('untouched-victim');
+                expect(fs.lstatSync(ownerPath).isSymbolicLink()).toBe(true);
+
+                cleanup();
+                expect(fs.lstatSync(ownerPath).isSymbolicLink()).toBe(true);
+                expect(fs.readFileSync(victimPath, 'utf8')).toBe('untouched-victim');
+            });
+        });
     });
 
-    describe('Finding 4: import fixes, group ID validation, bounded backupFunctions, and Windows case normalization', () => {
+    describe('Chat import formats, group ID validation, bounded backupFunctions, and Windows case normalization', () => {
         test('POST /api/chats/import supports CAI Tools and Kobold Lite formats, creates missing character dirs, and cleans temp uploads', async () => {
             const caiPayload = {
                 histories: {
@@ -878,6 +1062,36 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
             }
         });
 
+        test('POST /api/chats/get rejects dot segments and Windows reserved names before appending .jsonl', async () => {
+            const owner = 'GetGuardCard';
+            const chatDir = path.join(directories.chats, owner);
+            fs.mkdirSync(chatDir, { recursive: true });
+            fs.writeFileSync(path.join(chatDir, 'valid.jsonl'), makeChatJsonl('hello get'), 'utf8');
+
+            for (const badName of ['.', '..', '...', '.jsonl', '..jsonl', 'CON', 'NUL', 'PRN', 'AUX', 'COM1', 'CON.jsonl']) {
+                const res = await postJson('/api/chats/get', {
+                    avatar_url: `${owner}.png`,
+                    file_name: badName,
+                });
+                expect(res.status).toBe(400);
+            }
+
+            const emptyRes = await postJson('/api/chats/get', {
+                avatar_url: `${owner}.png`,
+                file_name: '',
+            });
+            expect(emptyRes.status).toBe(200);
+            await expect(emptyRes.json()).resolves.toEqual([]);
+
+            const validRes = await postJson('/api/chats/get', {
+                avatar_url: `${owner}.png`,
+                file_name: 'valid',
+            });
+            expect(validRes.status).toBe(200);
+            const records = await validRes.json();
+            expect(records[1].mes).toBe('hello get');
+        });
+
         test('backupFunctions LRU eviction flushes the oldest pending trailing backup once more than 512 distinct chats save', async () => {
             const firstDir = path.join(directories.chats, 'LruCard0');
             fs.mkdirSync(firstDir, { recursive: true });
@@ -908,14 +1122,37 @@ describe('Cluster 1A: chat I/O Windows retries, locking races, and endpoint hard
             jest.spyOn(console, 'error').mockImplementation(() => {});
 
             const startedAt = Date.now();
-            for (let index = 1; index <= 512; index++) {
+            for (let index = 1; index <= 511; index++) {
                 await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', `LruFiller${index}`, missingBackupDir, {
                     deferBackup: false,
                 });
             }
 
+            // Idle eviction timers use throttleInterval (1500ms) + 50ms, so watching 1550ms handles catches any timer re-armed by the evicted flush.
+            const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+            const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+            const evictionIdleTimers = new Set();
+            const setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay, ...args) => {
+                const handle = realSetTimeout(fn, delay, ...args);
+                if (delay === 1550) {
+                    evictionIdleTimers.add(handle);
+                }
+                return handle;
+            });
+            const clearTimeoutSpy = jest.spyOn(globalThis, 'clearTimeout').mockImplementation((handle) => {
+                evictionIdleTimers.delete(handle);
+                return realClearTimeout(handle);
+            });
+
+            await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', 'LruFiller512', missingBackupDir, {
+                deferBackup: false,
+            });
+            setTimeoutSpy.mockRestore();
+            clearTimeoutSpy.mockRestore();
+
             expect(Date.now() - startedAt).toBeLessThan(1200);
             expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(true);
+            expect(evictionIdleTimers.size).toBe(1);
             // Let the filler throttle timers expire before teardown so Jest exits without open timer handles.
             await new Promise(resolve => setTimeout(resolve, 1600));
         });

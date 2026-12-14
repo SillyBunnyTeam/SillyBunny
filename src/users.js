@@ -595,7 +595,6 @@ export async function initUserStorage(dataRoot) {
 }
 
 /**
- * Restricts secret file permissions to owner read/write on POSIX filesystems.
  * @param {string} filePath Path to the secret file
  */
 function restrictSecretFilePermissions(filePath) {
@@ -629,7 +628,7 @@ export function getCookieSecret(dataRoot) {
     const oldSecret = getConfigValue(STORAGE_KEYS.cookieSecret);
     if (oldSecret) {
         console.log('Migrating cookie secret from config.yaml...');
-        // SillyBunny: write cookie-secret.txt with owner-only mode 0600 on POSIX hosts.
+        // SillyBunny: prevent other local POSIX users from reading the signing secret and forging sessions.
         writeFileAtomicSync(cookieSecretPath, oldSecret, { encoding: 'utf8', mode: 0o600 });
         restrictSecretFilePermissions(cookieSecretPath);
         return oldSecret;
@@ -637,7 +636,7 @@ export function getCookieSecret(dataRoot) {
 
     console.warn(color.yellow('Cookie secret is missing from data root. Generating a new one...'));
     const secret = crypto.randomBytes(64).toString('base64');
-    // SillyBunny: write cookie-secret.txt with owner-only mode 0600 on POSIX hosts.
+    // SillyBunny: prevent other local POSIX users from reading the signing secret and forging sessions.
     writeFileAtomicSync(cookieSecretPath, secret, { encoding: 'utf8', mode: 0o600 });
     restrictSecretFilePermissions(cookieSecretPath);
     return secret;
@@ -705,7 +704,6 @@ export function getSessionCookieExpires(sessionTimeoutSeconds = getConfigValue('
 
 // SillyBunny: hash both strings to fixed-length digests so timingSafeEqual leaks neither length nor matching prefix.
 /**
- * Compares two strings in constant time.
  * @param {unknown} left First value to compare
  * @param {unknown} right Second value to compare
  * @returns {boolean} True when both inputs are strings with equal contents
@@ -721,7 +719,6 @@ export function timingSafeEqualStrings(left, right) {
 
 // SillyBunny: serialize rate-limited checks per key so concurrent bursts cannot all pass get() before consume() increments.
 /**
- * Runs an async task under a per-key queue lock.
  * @template T
  * @param {Map<string, Promise<void>>} locks Active tail promises keyed by rate-limit key
  * @param {string} key Rate-limit key to serialize on

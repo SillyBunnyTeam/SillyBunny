@@ -74,7 +74,7 @@ const CHARACTER_LOCK_STALE_MS = 60_000;
 const CHARACTER_LOCK_UPDATE_MS = 20_000;
 const RENAME_NAME_RETRY_LIMIT = 16;
 const CHAT_LOCK_LIST_RETRY_LIMIT = 5;
-const CHAT_LOCK_ENTRY_PATTERN = /^\.sillybunny-chat-[a-f0-9]{64}\.lock$/;
+const CHAT_LOCK_ENTRY_PATTERN = /^\.sillybunny-chat-[a-f0-9]{64}\.lock(?:\.owner\.json)?$/;
 const FORBIDDEN_ATTRIBUTE_FIELDS = new Set(['__proto__', 'constructor', 'prototype']);
 const heldCharacterLocksStorage = new AsyncLocalStorage();
 // SillyBunny: check endsWith('.png') instead of path.extname() so bare ".png" is not turned into ".png.png".
@@ -393,6 +393,60 @@ async function withLockedCharacterChatsAsync(chatsDirectory, callback) {
         }
     }
     return await callback(listCharacterChatFiles(chatsDirectory));
+}
+
+// SillyBunny: deleting a chat folder while per-chat .lock directories are held causes lock release to fail with ENOENT or ERELEASED, so remove only non-lock entries inside the chat lock and rmdir the empty folder after lock release.
+function removeNonLockDirectoryEntries(dirPath) {
+    let entries;
+    try {
+        entries = fs.readdirSync(dirPath);
+    } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+            return;
+        }
+        throw error;
+    }
+    for (const entry of entries) {
+        if (isChatLockEntryName(entry)) {
+            continue;
+        }
+        fs.rmSync(path.join(dirPath, entry), { recursive: true, force: true });
+    }
+}
+
+async function removeEmptyChatsDirectoryBestEffort(dirPath, warningMessage = '') {
+    for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+            await fsPromises.rmdir(dirPath);
+            return true;
+        } catch (error) {
+            if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+                return true;
+            }
+            if (error?.code === 'ENOTEMPTY' || error?.code === 'EEXIST' || error?.code === 'EBUSY' || error?.code === 'EPERM' || error?.code === 'EACCES') {
+                let entries = [];
+                try {
+                    entries = fs.readdirSync(dirPath);
+                } catch (readError) {
+                    if (readError?.code === 'ENOENT' || readError?.code === 'ENOTDIR') {
+                        return true;
+                    }
+                }
+                if (entries.some(entry => !isChatLockEntryName(entry))) {
+                    return false;
+                }
+                if (attempt < 3) {
+                    await new Promise(resolve => setTimeout(resolve, 15));
+                    continue;
+                }
+            }
+            if (warningMessage) {
+                console.warn(warningMessage, dirPath, error);
+            }
+            return false;
+        }
+    }
+    return false;
 }
 
 // SillyBunny: keep chat caches and _chat_recovery keyed to the renamed owner folder without creating _chat_recovery when no snapshots exist.
@@ -1883,7 +1937,7 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
         }
 
         const crop = uploadPath && typeof request.query?.crop === 'string' ? tryParse(request.query.crop) : undefined;
-        // SillyBunny: hold the per-character lock across directory creation and card write, and send the response only after release.
+        // SillyBunny: lock folder creation and card save so concurrent requests cannot race a partial character. Reply after release so later requests never hit an unreleased lock.
         const writeOutcome = await withCharacterFileLockAsync(avatarPath, async () => {
             if (!fs.existsSync(chatsPath)) fs.mkdirSync(chatsPath);
             const result = await writeCharacterData(
@@ -1932,8 +1986,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
     const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
 
     try {
-        // SillyBunny: lock source and destination avatars in canonical sorted order, and lock moved chat files,
-        // before modifying card files, chat folders, or sidecars; release all locks before sending the HTTP response.
+        // SillyBunny: lock both avatars and moved chats so opposite renames cannot deadlock and concurrent chat saves cannot race the move.
+        // Release every lock before replying so the next request never hits an unreleased lock.
         for (let attempt = 0; attempt < RENAME_NAME_RETRY_LIMIT; attempt++) {
             const newInternalName = getPngName(newName, request.user.directories);
             const newAvatarName = `${newInternalName}.png`;
@@ -1944,7 +1998,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
             }
 
             const sameChatsPath = toCanonicalLockKey(oldChatsPath) === toCanonicalLockKey(newChatsPath);
-            /** @type {{ enteredCallback: boolean, committedOutcome: { status: number, committed: boolean, newAvatarName: string, oldOwner: string, newOwner: string, movedChatFiles: string[], lastChatName: string } | null }} */
+            /** @type {{ enteredCallback: boolean, committedOutcome: { status: number, committed: boolean, newAvatarName: string } | null }} */
             const renameLockState = { enteredCallback: false, committedOutcome: null };
             let outcome;
 
@@ -1996,7 +2050,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
                         const newChatsExistedEmpty = checkedCollision.newChatsExistedEmpty;
                         let dateAddedMoved = false;
                         let lastChatMoveSnapshot = null;
-                        let chatsCopied = false;
+                        let chatsCopyStarted = false;
+                        let oldAvatarUnlinked = false;
                         let operationTime;
 
                         try {
@@ -2038,68 +2093,68 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
 
                             // Rename chats folder
                             if (!sameChatsPath && fs.existsSync(oldChatsPath)) {
-                                // Supplying a filter avoids a Node.js Windows copyDir crash while skipping held chat lock directories.
+                                // SillyBunny: mark copy started before fs.cpSync so rollback cleans partial destination files if the copy fails midway.
+                                chatsCopyStarted = true;
+                                // Supplying a filter avoids a Node.js Windows copyDir crash while skipping held chat lock directories and owner sidecars.
                                 // https://github.com/nodejs/node/issues/63970
                                 fs.cpSync(oldChatsPath, newChatsPath, { recursive: true, filter: sourcePath => !isChatLockPath(sourcePath) });
-                                chatsCopied = true;
-                                fs.rmSync(oldChatsPath, { recursive: true, force: true });
                             }
 
-                            // Remove the old character file
+                            // SillyBunny: unlink the old avatar before removing old chat files so an EBUSY unlink failure leaves old chats intact and rollback only deletes copied destination files.
                             fs.unlinkSync(oldAvatarPath);
-
-                            // SillyBunny: evict stale memory, index, and chat caches under the lock once the rename commits.
-                            evictCharacterCaches(oldAvatarPath, newAvatarPath);
-                            chatSizeCache.delete(oldChatsPath);
-                            chatSizeCache.delete(newChatsPath);
-                            for (const chatFileName of lockedChatFiles) {
-                                const oldChatPath = path.join(oldChatsPath, chatFileName);
-                                const newChatPath = path.join(newChatsPath, chatFileName);
-                                chatStateCache.invalidate(oldChatPath);
-                                chatStateCache.invalidate(newChatPath);
-                                chatInfoCache.invalidate(oldChatPath);
-                                chatInfoCache.invalidate(newChatPath);
-                            }
-
+                            oldAvatarUnlinked = true;
                             renameLockState.committedOutcome = {
                                 status: 200,
                                 committed: true,
                                 newAvatarName,
-                                oldOwner: path.basename(oldChatsPath),
-                                newOwner: path.basename(newChatsPath),
-                                movedChatFiles: lockedChatFiles,
-                                lastChatName: lastChatMoveSnapshot?.chatName ?? '',
                             };
+
+                            if (!sameChatsPath) {
+                                try {
+                                    removeNonLockDirectoryEntries(oldChatsPath);
+                                } catch (cleanupError) {
+                                    console.error('Could not remove old character chat files after rename.', cleanupError);
+                                }
+                            }
+
+                            // SillyBunny: evict caches and rekey recovery snapshots before releasing the locks so concurrent reads cannot serve stale cards and saves to the new owner cannot race snapshot rekeying.
+                            evictCharacterCaches(oldAvatarPath, newAvatarPath);
+                            chatSizeCache.delete(oldChatsPath);
+                            chatSizeCache.delete(newChatsPath);
+                            rekeyCharacterChatsCachesAndRecovery(
+                                request.user.directories,
+                                path.basename(oldChatsPath),
+                                path.basename(newChatsPath),
+                                lockedChatFiles,
+                                lastChatMoveSnapshot?.chatName ?? '',
+                            );
+
                             return renameLockState.committedOutcome;
                         } catch (err) {
-                            if (dateAddedMoved && fs.existsSync(oldAvatarPath)) {
-                                let chatsRestored = true;
-                                if (chatsCopied) {
+                            if (!oldAvatarUnlinked && fs.existsSync(oldAvatarPath)) {
+                                if (chatsCopyStarted) {
                                     try {
-                                        fs.cpSync(newChatsPath, oldChatsPath, { recursive: true, filter: sourcePath => !isChatLockPath(sourcePath) });
-                                        if (newChatsExistedEmpty) {
-                                            for (const entry of fs.readdirSync(newChatsPath)) {
-                                                fs.rmSync(path.join(newChatsPath, entry), { recursive: true, force: true });
-                                            }
-                                        } else {
-                                            fs.rmSync(newChatsPath, { recursive: true, force: true });
+                                        removeNonLockDirectoryEntries(newChatsPath);
+                                        if (!newChatsExistedEmpty) {
+                                            await removeEmptyChatsDirectoryBestEffort(
+                                                newChatsPath,
+                                                'Could not remove empty destination chats folder after a failed character rename: %s',
+                                            );
                                         }
+                                        chatSizeCache.delete(newChatsPath);
                                         for (const chatFileName of lockedChatFiles) {
-                                            chatStateCache.invalidate(path.join(oldChatsPath, chatFileName));
                                             chatStateCache.invalidate(path.join(newChatsPath, chatFileName));
-                                            chatInfoCache.invalidate(path.join(oldChatsPath, chatFileName));
                                             chatInfoCache.invalidate(path.join(newChatsPath, chatFileName));
                                         }
                                     } catch (rollbackError) {
-                                        chatsRestored = false;
-                                        console.error('Could not restore chats after a failed character rename.', rollbackError);
+                                        console.error('Could not clean up destination chats after a failed character rename.', rollbackError);
                                     }
                                 }
-                                if (chatsRestored) {
+                                if (dateAddedMoved) {
                                     try {
                                         fs.rmSync(newAvatarPath, { force: true });
                                         evictCharacterCaches(newAvatarPath);
-                                        // SillyBunny: roll back destination date-added and restore prior last-chat metadata after a failed rename.
+                                        // SillyBunny: remove staged destination metadata so a failed rename does not leak orphan sidecar entries or corrupt future cards with the same name.
                                         await removeEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
                                         if (lastChatMoveSnapshot) {
                                             await rollbackEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, lastChatMoveSnapshot);
@@ -2113,10 +2168,17 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
                         }
                     };
 
-                    if (!sameChatsPath && fs.existsSync(oldChatsPath)) {
-                        return await withLockedCharacterChatsAsync(oldChatsPath, performRename);
+                    const renameOutcome = (!sameChatsPath && fs.existsSync(oldChatsPath))
+                        ? await withLockedCharacterChatsAsync(oldChatsPath, performRename)
+                        : await performRename([]);
+
+                    if (renameOutcome?.committed && !sameChatsPath) {
+                        await removeEmptyChatsDirectoryBestEffort(
+                            oldChatsPath,
+                            'Could not remove empty old chats folder after character rename: %s',
+                        );
                     }
-                    return await performRename([]);
+                    return renameOutcome;
                 }, { createDirectory: false });
             } catch (lockError) {
                 if (renameLockState.committedOutcome?.committed) {
@@ -2135,13 +2197,6 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
             }
 
             if (outcome?.committed) {
-                rekeyCharacterChatsCachesAndRecovery(
-                    request.user.directories,
-                    outcome.oldOwner,
-                    outcome.newOwner,
-                    outcome.movedChatFiles,
-                    outcome.lastChatName,
-                );
                 if (oldAvatarName !== outcome.newAvatarName) {
                     try {
                         // SillyBunny: drop the old avatar's date-added entry asynchronously without blocking the event loop.
@@ -2219,7 +2274,7 @@ router.post('/edit', validateAvatarUrlMiddleware, async function (request, respo
         let enteredCallback = false;
         let outcome;
         try {
-            // SillyBunny: hold the per-character lock across the empty-definition guard and write, and respond only after release.
+            // SillyBunny: run the empty definition guard and save under one lock so concurrent edits cannot bypass the guard or clobber newer fields. Reply after release so later requests never hit an unreleased lock.
             outcome = await withCharacterFileLockAsync(avatarPath, async () => {
                 enteredCallback = true;
                 recoverFileWriteSync(avatarPath);
@@ -2310,7 +2365,7 @@ router.post('/edit-avatar', validateAvatarUrlMiddleware, async function (request
         let enteredCallback = false;
         let outcome;
         try {
-            // SillyBunny: hold the per-character lock across reading card metadata and writing the replacement avatar.
+            // SillyBunny: read card metadata and write the new avatar under one lock so an avatar change cannot overwrite concurrent text edits. Reply after release so later requests never hit an unreleased lock.
             outcome = await withCharacterFileLockAsync(characterPath, async () => {
                 enteredCallback = true;
                 recoverFileWriteSync(characterPath);
@@ -2402,7 +2457,7 @@ router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (requ
         let enteredCallback = false;
         let outcome;
         try {
-            // SillyBunny: serialize attribute edits under the per-character lock and send the HTTP response only after release.
+            // SillyBunny: lock the read and write together so concurrent edits to different attributes cannot overwrite each other. Reply after release so later requests never hit an unreleased lock.
             outcome = await withCharacterFileLockAsync(avatarPath, async () => {
                 enteredCallback = true;
                 recoverFileWriteSync(avatarPath);
@@ -2609,8 +2664,8 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
     const deleteLockState = { enteredCallback: false, committedOutcome: null };
     let outcome;
     try {
-        // SillyBunny: hold the per-character lock (and per-chat file locks when deleting chats) before removing files,
-        // evict character caches before releasing, and send the HTTP response only after all locks resolve.
+        // SillyBunny: lock the character and its chats so concurrent saves cannot recreate deleted files, and evict caches before release so a recreated card at the same path cannot serve stale data.
+        // Reply after release so later requests never hit an unreleased lock.
         outcome = await withCharacterFileLockAsync(avatarPath, async () => {
             deleteLockState.enteredCallback = true;
             try {
@@ -2642,9 +2697,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
                                 );
                             }
                         }
-                        if (fs.existsSync(chatsDirectory)) {
-                            await fs.promises.rm(chatsDirectory, { recursive: true, force: true });
-                        }
+                        removeNonLockDirectoryEntries(chatsDirectory);
                         chatSizeCache.delete(chatsDirectory);
                         for (const recoveryTarget of recoveryTargets) {
                             chatStateCache.invalidate(recoveryTarget.activePath);
@@ -2655,6 +2708,10 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
                             );
                         }
                     });
+                    await removeEmptyChatsDirectoryBestEffort(
+                        chatsDirectory,
+                        'Could not remove empty chats folder after character deletion: %s',
+                    );
                 } catch (err) {
                     console.error(err);
                     return { status: 500, deleted: false };
@@ -3077,9 +3134,9 @@ router.post('/import', async function (request, response) {
 
             let fileName;
             if (preservedAvatarPath) {
-                // SillyBunny: hold the per-character lock across recovery and replacement import, and send the HTTP response only after release.
+                // SillyBunny: lock replacement imports across recovery and overwrite so concurrent edits cannot interleave with the replaced card. Reply after release so later requests never hit an unreleased lock.
                 const importOutcome = await withCharacterFileLockAsync(preservedAvatarPath, async () => {
-                    // SillyBunny: recovery throws when the card's write-recovery record is damaged, and it runs before the import's try, so the error would leave the route.
+                    // SillyBunny: catch damaged write-recovery errors inside the lock so the route answers 500 instead of falling into the outer catch that returns 200 { error: true }.
                     try {
                         recoverFileWriteSync(preservedAvatarPath);
                     } catch (error) {

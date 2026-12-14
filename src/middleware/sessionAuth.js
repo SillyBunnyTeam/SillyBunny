@@ -87,9 +87,8 @@ export function validateSession(token) {
     };
 }
 
-// SillyBunny: re-check per-user account existence, enabled state, and password version on Bearer token use.
+// SillyBunny: deny Bearer tokens immediately after an account is disabled, deleted, or has its password changed.
 /**
- * Validates a Bearer session token against expiry and, in per-user mode, active account state.
  * @param {string} token Session token
  * @returns {Promise<{username: string, expires: number}|null>}
  */
@@ -130,9 +129,8 @@ export function destroySession(token) {
     sessions.delete(token);
 }
 
-// SillyBunny: revoke all Bearer tokens for an account on password change, recovery, disable, or delete.
+// SillyBunny: cut off existing Bearer sessions immediately when credentials rotate or access is revoked.
 /**
- * Revokes every active Bearer session belonging to the given user handle.
  * @param {string} handle Account handle
  * @returns {number} Number of revoked sessions
  */

@@ -30,6 +30,7 @@ import process from 'node:process';
 import sanitize from 'sanitize-filename';
 
 import { acquireChatFileLock, getChatFileLockPath, withChatFileLockAsync, withChatFileLocksAsync } from './chat-file-lock.js';
+import { sameFileIdentity } from './file-identity.js';
 import { hasPendingAsyncLock, isFileLockHeld, lockFileSync } from './file-lock.js';
 import {
     clearChatRecoveryState,
@@ -544,17 +545,51 @@ function tryAcquireChatFileLocksSync(chatFiles) {
     return { ordered, inProcessBusy, releaseAll };
 }
 
+function isSameDeletedConversationDirectory(directory, jsonPath, expectedStats) {
+    if (fs.existsSync(jsonPath)) {
+        return false;
+    }
+    let currentStats;
+    try {
+        currentStats = fs.lstatSync(directory, { bigint: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+            return false;
+        }
+        throw error;
+    }
+    if (!currentStats.isDirectory()) {
+        return false;
+    }
+    if (!sameFileIdentity(currentStats, expectedStats)) {
+        return false;
+    }
+    // Filesystems without true birthtime fall back to ctime, which changes when conversation.json is unlinked.
+    if (expectedStats.birthtimeNs > 0n && expectedStats.birthtimeNs !== expectedStats.ctimeNs && currentStats.birthtimeNs > 0n) {
+        return currentStats.birthtimeNs === expectedStats.birthtimeNs;
+    }
+    return true;
+}
+
 /**
  * Finishes removing a deleted conversation after in-process async chat saves release their chat locks.
  * Never throws because callers of synchronous `deleteConversation()` already returned.
  */
-function scheduleDeferredConversationRemoval(user, id, { chatIds, chatFiles, directory, chatsDirectory }) {
+function scheduleDeferredConversationRemoval(user, id, { chatIds, chatFiles, directory, chatsDirectory, directoryStats, jsonPath }) {
     const filePaths = chatFiles.map(item => item.filePath);
     (async () => {
         try {
+            if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                return;
+            }
             if (filePaths.length > 0 && directoryExists(chatsDirectory)) {
+                let aborted = false;
                 try {
                     await withChatFileLocksAsync(filePaths, () => {
+                        if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                            aborted = true;
+                            return;
+                        }
                         for (const chatId of chatIds) {
                             forgetChatRecoveryState(user, id, chatId);
                         }
@@ -567,27 +602,29 @@ function scheduleDeferredConversationRemoval(user, id, { chatIds, chatFiles, dir
                         throw error;
                     }
                 }
-            }
-            if (directoryExists(directory)) {
-                let releaseFolder = null;
-                try {
-                    releaseFolder = acquireExistingFileLockSync(directory);
-                } catch (error) {
-                    if (error?.code !== 'ENOENT') {
-                        throw error;
-                    }
-                }
-                try {
-                    if (directoryExists(directory)) {
-                        fs.rmSync(directory, { recursive: true, force: true });
-                    }
-                } finally {
-                    releaseFolder?.();
+                if (aborted) {
+                    return;
                 }
             }
-            conversationIndex.deleteFolder(chatsDirectory);
-            for (const chatId of chatIds) {
-                clearChatRecoveryStateAfterDelete(user, id, chatId);
+            if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                return;
+            }
+            try {
+                // Lock the conversation folder asynchronously so deferred removal serializes against folder creation without blocking the event loop.
+                await withChatFileLockAsync(directory, () => {
+                    if (!isSameDeletedConversationDirectory(directory, jsonPath, directoryStats)) {
+                        return;
+                    }
+                    fs.rmSync(directory, { recursive: true, force: true });
+                    conversationIndex.deleteFolder(chatsDirectory);
+                    for (const chatId of chatIds) {
+                        clearChatRecoveryStateAfterDelete(user, id, chatId);
+                    }
+                }, { createDirectory: false });
+            } catch (error) {
+                if (error?.code !== 'ENOENT') {
+                    throw error;
+                }
             }
         } catch (error) {
             console.error(`Could not finish removing deleted conversation ${id} after in-flight chat saves.`, error);
@@ -628,7 +665,16 @@ export function deleteConversation(user, id) {
     }
     let deferredCleanup = null;
     withConversationLock(user, id, () => {
-        if (!directoryExists(directory)) {
+        let directoryStats;
+        try {
+            directoryStats = fs.lstatSync(directory, { bigint: true });
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                throw notFound('The conversation');
+            }
+            throw error;
+        }
+        if (!directoryStats.isDirectory()) {
             throw notFound('The conversation');
         }
         const chatIds = collectConversationChatIds(user, id);
@@ -644,7 +690,7 @@ export function deleteConversation(user, id) {
             lockedChats.releaseAll();
             fs.rmSync(jsonPath, { force: true });
             conversationIndex.deleteFolder(chatsDirectory);
-            deferredCleanup = { chatIds, chatFiles: lockedChats.ordered, directory, chatsDirectory };
+            deferredCleanup = { chatIds, chatFiles: lockedChats.ordered, directory, chatsDirectory, directoryStats, jsonPath };
             return;
         }
 
@@ -912,7 +958,14 @@ async function discardUnlistedChat(user, conversationId, chatId) {
             clearChatRecoveryStateAfterDelete(user, conversationId, chatId);
             return;
         }
-        let listed = withConversationLock(user, conversationId, () => isChatListed(user, conversationId, chatId));
+        let listed = false;
+        try {
+            listed = withConversationLock(user, conversationId, () => isChatListed(user, conversationId, chatId));
+        } catch (error) {
+            if (!(error instanceof ConversationStoreError && error.code === 'not_found')) {
+                throw error;
+            }
+        }
         if (listed) {
             return;
         }

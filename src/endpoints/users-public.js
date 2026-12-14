@@ -207,6 +207,9 @@ router.post('/recover-step2', async (request, response) => {
                 return { status: 403, body: { error: 'Incorrect code' } };
             }
 
+            // SillyBunny: consume the recovery code synchronously before any await so concurrent cross-IP requests cannot reuse it.
+            MFA_CACHE.remove(user.handle);
+
             if (request.body.newPassword) {
                 const salt = getPasswordSalt();
                 user.password = getPasswordHash(request.body.newPassword, salt);
@@ -218,7 +221,7 @@ router.post('/recover-step2', async (request, response) => {
                 await storage.setItem(toKey(user.handle), user);
             }
 
-            // SillyBunny: revoke existing Bearer tokens when password recovery changes credentials.
+            // SillyBunny: cut off existing Bearer sessions immediately after password recovery rotates credentials.
             invalidateUserBearerSessions(user.handle);
 
             if (request.session && request.session.handle === user.handle) {
@@ -226,7 +229,6 @@ router.post('/recover-step2', async (request, response) => {
             }
 
             await recoverLimiter.delete(ip);
-            MFA_CACHE.remove(user.handle);
             return { status: 204, body: null };
         });
 

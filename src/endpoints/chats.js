@@ -252,7 +252,11 @@ function deleteBackupFunctionEntry(key, { flush = false } = {}) {
     entry.clearIdleTimer();
     backupFunctions.delete(key);
     if (flush) {
-        entry.flush();
+        try {
+            entry.flush();
+        } finally {
+            entry.clearIdleTimer();
+        }
     }
 }
 
@@ -287,6 +291,9 @@ function getBackupFunction(handle, name) {
     };
     const scheduleIdleEviction = () => {
         clearIdleTimer();
+        if (backupFunctions.get(key) !== entry) {
+            return;
+        }
         const idleMs = Math.max(0, Number.isFinite(throttleInterval) ? throttleInterval : 0) + 50;
         idleTimer = setTimeout(() => {
             idleTimer = null;
@@ -309,7 +316,11 @@ function getBackupFunction(handle, name) {
         invoke,
         flush: () => {
             clearIdleTimer();
-            throttled.flush();
+            try {
+                throttled.flush();
+            } finally {
+                clearIdleTimer();
+            }
         },
         clearIdleTimer,
     };
@@ -1741,7 +1752,13 @@ router.post('/get', validateAvatarUrlMiddleware, async function (request, respon
             return response.sendStatus(400);
         }
 
-        const sanitizedChatFileName = sanitize(`${request.body.file_name}.jsonl`);
+        const fileName = request.body.file_name;
+        // SillyBunny: reject dot segments and reserved names before appending .jsonl so sanitize('..jsonl') and sanitize('...jsonl') cannot pass.
+        const baseName = fileName.endsWith('.jsonl') ? fileName.slice(0, -6) : fileName;
+        if (!sanitize(baseName)) {
+            return response.sendStatus(400);
+        }
+        const sanitizedChatFileName = sanitize(`${fileName}.jsonl`);
         if (!sanitizedChatFileName) {
             return response.sendStatus(400);
         }
@@ -1891,7 +1908,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         if (!chatDir) {
             return response.sendStatus(400);
         }
-        // SillyBunny: reject dot segments and reserved names before appending .jsonl so sanitize('..jsonl') cannot pass.
+        // SillyBunny: reject dot segments and reserved names before appending .jsonl so sanitize('..jsonl') and sanitize('...jsonl') cannot pass.
         if (!sanitize(request.body.chatfile)) {
             return response.sendStatus(400);
         }
@@ -1910,7 +1927,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         }
         const recoveryTarget = createChatRecoveryTarget(request, false, sanitizedChatFileName);
 
-        // SillyBunny: serialize chat deletion under the async chat lock and reply only after lock release.
+        // SillyBunny: wait for queued saves before deleting so a concurrent save cannot resurrect the file, and reply after release so clients never observe a lingering lock.
         let chatFileDeleted = false;
         let enteredCallback = false;
         try {
@@ -2274,7 +2291,7 @@ router.post('/group/delete', async (request, response) => {
         const { chatFileName, chatFilePath } = groupChat;
         const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
 
-        // SillyBunny: serialize group chat deletion under the async chat lock and reply only after lock release.
+        // SillyBunny: wait for queued saves before deleting so a concurrent save cannot resurrect the file, and reply after release so clients never observe a lingering lock.
         let chatFileDeleted = false;
         let enteredCallback = false;
         try {

@@ -134,14 +134,37 @@ export function registerChatLockOwner(filePath) {
     try {
         const lockStats = fs.lstatSync(lockPath, { bigint: true });
         if (lockStats.isDirectory() && !lockStats.isSymbolicLink()) {
-            const payload = JSON.stringify({
+            try {
+                const ownerStats = fs.lstatSync(ownerPath);
+                if (ownerStats.isSymbolicLink() || !ownerStats.isFile()) {
+                    return () => {};
+                }
+            } catch (statError) {
+                if (statError?.code !== 'ENOENT') {
+                    throw statError;
+                }
+            }
+            const record = {
                 pid: process.pid,
                 lockIno: String(lockStats.ino),
-                lockBirthtimeNs: String(lockStats.birthtimeNs),
+                ...(lockStats.birthtimeNs > 0n ? { lockBirthtimeNs: String(lockStats.birthtimeNs) } : {}),
                 lockMtimeNs: String(lockStats.mtimeNs),
-            });
-            fs.writeFileSync(ownerPath, payload, 'utf8');
-            recorded = true;
+            };
+            const payload = JSON.stringify(record);
+            // O_NOFOLLOW is undefined on Windows, so the lstat check above blocks pre-existing symlinks on every platform.
+            const openFlags = fs.constants.O_WRONLY
+                | fs.constants.O_CREAT
+                | fs.constants.O_TRUNC
+                | (fs.constants.O_NOFOLLOW ?? 0);
+            const fd = fs.openSync(ownerPath, openFlags, 0o600);
+            try {
+                if (fs.fstatSync(fd).isFile()) {
+                    fs.writeFileSync(fd, payload, 'utf8');
+                    recorded = true;
+                }
+            } finally {
+                fs.closeSync(fd);
+            }
         }
     } catch {
         // Crash-owner metadata is best effort and must not block chat writes.
@@ -203,8 +226,17 @@ function clearOrphanedChatLockIfDeadOwner(filePath) {
         return false;
     }
 
+    // Leave locks near or past stale expiry to proper-lockfile so crash cleanup cannot remove a lock that another caller just reclaimed.
+    const lockAgeMs = Date.now() - Number(lockStats.mtimeNs / 1_000_000n);
+    if (!Number.isFinite(lockAgeMs) || lockAgeMs < -60_000 || lockAgeMs >= ACTIVE_CHAT_LOCK_STALE_MS - 10_000) {
+        return false;
+    }
+
     const matchesIno = lockStats.ino !== 0n && String(lockStats.ino) === record.lockIno;
-    const matchesBirthtime = record.lockBirthtimeNs !== undefined
+    // Filesystems without birth timestamps report 0n, so require a positive value before matching birthtime.
+    const matchesBirthtime = lockStats.birthtimeNs > 0n
+        && typeof record.lockBirthtimeNs === 'string'
+        && record.lockBirthtimeNs !== '0'
         && String(lockStats.birthtimeNs) === record.lockBirthtimeNs;
     const matchesMtime = String(lockStats.mtimeNs) === record.lockMtimeNs;
     if (!(matchesIno && (matchesBirthtime || matchesMtime)) && !(lockStats.ino === 0n && matchesMtime)) {

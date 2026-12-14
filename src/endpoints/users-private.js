@@ -1256,8 +1256,9 @@ router.post('/reset-step2', async (request, response) => {
                 return { ok: false, status: 400, error: 'Invalid handle' };
             }
 
-            await resetLimiter.delete(ip);
+            // SillyBunny: consume the reset code synchronously before any await so concurrent cross-IP requests cannot reuse it.
             RESET_CACHE.remove(request.user.profile.handle);
+            await resetLimiter.delete(ip);
             return { ok: true, status: 204, error: '' };
         });
 

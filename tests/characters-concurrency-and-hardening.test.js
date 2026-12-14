@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { read as readCard } from '../src/character-card-parser.js';
-import { acquireChatFileLockAsync } from '../src/chat-file-lock.js';
+import { acquireChatFileLockAsync, getChatFileLockPath } from '../src/chat-file-lock.js';
 import { chatInfoCache, chatStateCache, currentTimeNs } from '../src/chat-io-fastpath.js';
 import {
     createCharacterChatTarget,
@@ -143,7 +143,7 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
 
             const realStatSync = fs.statSync.bind(fs);
             let injected = false;
-            // Modify the card right before tryWriteFileSync commits, after the locked read captured expectedFileHash.
+            // Intercept the no-options statSync inside writeCharacterData because it runs after the locked read captures expectedFileHash and before tryWriteFileSync checks it, which creates a deterministic race window without timers.
             jest.spyOn(fs, 'statSync').mockImplementation((filePath, ...rest) => {
                 const stats = realStatSync(filePath, ...rest);
                 if (!injected && path.resolve(String(filePath)) === path.resolve(targetPath) && rest.length === 0) {
@@ -307,9 +307,118 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
             expect(fs.existsSync(oldAvatarPath)).toBe(true);
             expect(fs.existsSync(cardPath('Alicia.png'))).toBe(false);
             expect(fs.existsSync(path.join(chatsFolder('Alice'), 'kept.jsonl'))).toBe(true);
+            expect(fs.existsSync(chatsFolder('Alicia'))).toBe(false);
             expect(getEntityLastChat(harness.root, 'Alice.png')).toBe('kept');
             expect(getEntityLastChat(harness.root, 'Alicia.png')).toBeUndefined();
             expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
+        });
+
+        test('ignores .lock.owner.json sidecars in target chats folder and does not copy source .lock.owner.json files', async () => {
+            fs.mkdirSync(chatsFolder('Alice'), { recursive: true });
+            const oldChatPath = path.join(chatsFolder('Alice'), 'story.jsonl');
+            fs.writeFileSync(oldChatPath, CHAT_CONTENT);
+            const oldOwnerFile = `${getChatFileLockPath(oldChatPath)}.owner.json`;
+            fs.writeFileSync(oldOwnerFile, JSON.stringify({ pid: 999999 }), 'utf8');
+
+            fs.mkdirSync(chatsFolder('Alicia'), { recursive: true });
+            const newChatPath = path.join(chatsFolder('Alicia'), 'story.jsonl');
+            const newOwnerFile = `${getChatFileLockPath(newChatPath)}.owner.json`;
+            fs.writeFileSync(newOwnerFile, JSON.stringify({ pid: 999999 }), 'utf8');
+
+            const answer = await post('rename', { avatar_url: 'Alice.png', new_name: 'Alicia' });
+
+            expect(answer).toEqual({ status: 200, body: { avatar: 'Alicia.png' } });
+            expect(fs.readFileSync(newChatPath, 'utf8')).toBe(CHAT_CONTENT);
+            expect(fs.existsSync(path.join(chatsFolder('Alicia'), path.basename(oldOwnerFile)))).toBe(false);
+            expect(fs.existsSync(newOwnerFile)).toBe(true);
+            expect(fs.existsSync(oldChatPath)).toBe(false);
+            expect(fs.existsSync(oldOwnerFile)).toBe(true);
+            expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
+        });
+
+        test('cleans up partial copied chats after a mid-copy fs.cpSync failure so a retry rename succeeds', async () => {
+            fs.mkdirSync(chatsFolder('Alice'), { recursive: true });
+            fs.writeFileSync(path.join(chatsFolder('Alice'), 'chat-a.jsonl'), CHAT_CONTENT);
+            fs.writeFileSync(path.join(chatsFolder('Alice'), 'chat-b.jsonl'), CHAT_CONTENT);
+            await setEntityLastChatAsync(harness.root, 'Alice.png', 'chat-a');
+
+            const realCpSync = fs.cpSync.bind(fs);
+            let failedOnce = false;
+            const cpSpy = jest.spyOn(fs, 'cpSync').mockImplementation((source, destination, options) => {
+                if (!failedOnce && path.resolve(String(source)) === path.resolve(chatsFolder('Alice'))) {
+                    failedOnce = true;
+                    fs.mkdirSync(String(destination), { recursive: true });
+                    fs.writeFileSync(path.join(String(destination), 'chat-a.jsonl'), CHAT_CONTENT);
+                    throw Object.assign(new Error('Disk full during chat copy'), { code: 'ENOSPC' });
+                }
+                return realCpSync(source, destination, options);
+            });
+
+            const failedAnswer = await post('rename', { avatar_url: 'Alice.png', new_name: 'Alicia' });
+
+            expect(failedOnce).toBe(true);
+            expect(failedAnswer.status).toBe(500);
+            expect(fs.existsSync(cardPath('Alice.png'))).toBe(true);
+            expect(fs.existsSync(cardPath('Alicia.png'))).toBe(false);
+            expect(fs.existsSync(path.join(chatsFolder('Alice'), 'chat-a.jsonl'))).toBe(true);
+            expect(fs.existsSync(path.join(chatsFolder('Alice'), 'chat-b.jsonl'))).toBe(true);
+            expect(fs.existsSync(chatsFolder('Alicia'))).toBe(false);
+            expect(getEntityLastChat(harness.root, 'Alice.png')).toBe('chat-a');
+            expect(getEntityLastChat(harness.root, 'Alicia.png')).toBeUndefined();
+            expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
+
+            cpSpy.mockRestore();
+
+            const retryAnswer = await post('rename', { avatar_url: 'Alice.png', new_name: 'Alicia' });
+
+            expect(retryAnswer).toEqual({ status: 200, body: { avatar: 'Alicia.png' } });
+            expect(fs.existsSync(chatsFolder('Alice'))).toBe(false);
+            expect(fs.readdirSync(chatsFolder('Alicia')).sort()).toEqual(['chat-a.jsonl', 'chat-b.jsonl']);
+            expect(getEntityLastChat(harness.root, 'Alicia.png')).toBe('chat-a');
+            expect(lockEntriesIn(harness.directories.characters)).toEqual([]);
+        });
+
+        test('keeps held chat lock directories on disk until chat locks release during rename', async () => {
+            fs.mkdirSync(chatsFolder('Alice'), { recursive: true });
+            const oldChatPath = path.join(chatsFolder('Alice'), 'story.jsonl');
+            fs.writeFileSync(oldChatPath, CHAT_CONTENT);
+            const expectedLockPath = getChatFileLockPath(oldChatPath);
+
+            const realRmSync = fs.rmSync.bind(fs);
+            const realRmdir = fs.promises.rmdir.bind(fs.promises);
+            let oldChatRemovedWhileLockHeld = false;
+            let oldFolderRemovedAfterLockReleased = false;
+            const deletedProtectedPaths = [];
+
+            jest.spyOn(fs, 'rmSync').mockImplementation((targetPath, options) => {
+                const resolved = path.resolve(String(targetPath));
+                if (resolved === path.resolve(chatsFolder('Alice')) || resolved === path.resolve(expectedLockPath)) {
+                    deletedProtectedPaths.push(resolved);
+                }
+                const isOldChat = resolved === path.resolve(oldChatPath);
+                const lockHeldBefore = isOldChat && fs.existsSync(expectedLockPath);
+                const result = realRmSync(targetPath, options);
+                if (isOldChat && lockHeldBefore && fs.existsSync(expectedLockPath)) {
+                    oldChatRemovedWhileLockHeld = true;
+                }
+                return result;
+            });
+            jest.spyOn(fs.promises, 'rmdir').mockImplementation(async (targetPath, options) => {
+                if (path.resolve(String(targetPath)) === path.resolve(chatsFolder('Alice'))) {
+                    oldFolderRemovedAfterLockReleased = !fs.existsSync(expectedLockPath);
+                }
+                return realRmdir(targetPath, options);
+            });
+
+            const answer = await post('rename', { avatar_url: 'Alice.png', new_name: 'Alicia' });
+
+            expect(answer).toEqual({ status: 200, body: { avatar: 'Alicia.png' } });
+            expect(deletedProtectedPaths).toEqual([]);
+            expect(oldChatRemovedWhileLockHeld).toBe(true);
+            expect(oldFolderRemovedAfterLockReleased).toBe(true);
+            expect(fs.existsSync(chatsFolder('Alice'))).toBe(false);
+            expect(fs.existsSync(expectedLockPath)).toBe(false);
+            expect(console.error).not.toHaveBeenCalled();
         });
     });
 
@@ -412,9 +521,61 @@ describe('character routes concurrency, locking, integrity, and hardening', () =
             expect(fetched.status).toBe(200);
             expect(fetched.body.name).toBe('Recreated');
         });
+
+        test('keeps held chat lock directories on disk until chat locks release during delete', async () => {
+            fs.mkdirSync(chatsFolder('Alice'), { recursive: true });
+            const chatPath = path.join(chatsFolder('Alice'), 'story.jsonl');
+            fs.writeFileSync(chatPath, CHAT_CONTENT);
+            const expectedLockPath = getChatFileLockPath(chatPath);
+
+            const realRmSync = fs.rmSync.bind(fs);
+            const realPromisesRm = fs.promises.rm.bind(fs.promises);
+            const realRmdir = fs.promises.rmdir.bind(fs.promises);
+            let chatRemovedWhileLockHeld = false;
+            let chatsDirRemovedAfterLockReleased = false;
+            const deletedProtectedPaths = [];
+
+            jest.spyOn(fs, 'rmSync').mockImplementation((targetPath, options) => {
+                const resolved = path.resolve(String(targetPath));
+                if (resolved === path.resolve(chatsFolder('Alice')) || resolved === path.resolve(expectedLockPath)) {
+                    deletedProtectedPaths.push(resolved);
+                }
+                const isTargetChat = resolved === path.resolve(chatPath);
+                const lockHeldBefore = isTargetChat && fs.existsSync(expectedLockPath);
+                const result = realRmSync(targetPath, options);
+                if (isTargetChat && lockHeldBefore && fs.existsSync(expectedLockPath)) {
+                    chatRemovedWhileLockHeld = true;
+                }
+                return result;
+            });
+            jest.spyOn(fs.promises, 'rm').mockImplementation(async (targetPath, options) => {
+                const resolved = path.resolve(String(targetPath));
+                if (resolved === path.resolve(chatsFolder('Alice')) || resolved === path.resolve(expectedLockPath)) {
+                    deletedProtectedPaths.push(resolved);
+                }
+                return realPromisesRm(targetPath, options);
+            });
+            jest.spyOn(fs.promises, 'rmdir').mockImplementation(async (targetPath, options) => {
+                if (path.resolve(String(targetPath)) === path.resolve(chatsFolder('Alice'))) {
+                    chatsDirRemovedAfterLockReleased = !fs.existsSync(expectedLockPath);
+                }
+                return realRmdir(targetPath, options);
+            });
+
+            const answer = await post('delete', { avatar_url: 'Alice.png', delete_chats: true });
+
+            expect(answer.status).toBe(200);
+            expect(deletedProtectedPaths).toEqual([]);
+            expect(chatRemovedWhileLockHeld).toBe(true);
+            expect(chatsDirRemovedAfterLockReleased).toBe(true);
+            expect(fs.existsSync(cardPath('Alice.png'))).toBe(false);
+            expect(fs.existsSync(chatsFolder('Alice'))).toBe(false);
+            expect(fs.existsSync(expectedLockPath)).toBe(false);
+            expect(console.error).not.toHaveBeenCalled();
+        });
     });
 
-    describe('P2 route hardening', () => {
+    describe('route input validation, upload cleanup, and format compatibility', () => {
         test('cleans up temporary uploads in finally across rejected and failing create, edit, edit-avatar, and import requests', async () => {
             const samplePng = createImagePng();
 

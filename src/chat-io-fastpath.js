@@ -1043,7 +1043,7 @@ export function writeAtomicBackupFileSync(filePath, data, encoding = 'utf8') {
         if (renameResult.ok) {
             return safeLstatTuple(filePath);
         }
-        // SillyBunny: refuse in-place fallback writes onto symlinks or hard-linked targets.
+        // Unlike renameSync, copyFileSync and writeFileSync follow symlinks and overwrite shared hard-link aliases in place.
         assertSafeForInPlaceFallback(renameResult.error);
         const copyResult = runWithWindowsRetries(() => {
             assertSafeForInPlaceFallback(renameResult.error);

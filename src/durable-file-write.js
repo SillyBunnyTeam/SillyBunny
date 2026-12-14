@@ -622,7 +622,7 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             return;
         }
 
-        // SillyBunny: refuse in-place fallback writes onto symlinks or hard-linked targets.
+        // Unlike renameSync, copyFileSync and writeFileSync follow symlinks and overwrite shared hard-link aliases in place.
         assertSafeForInPlaceFallback();
 
         // Use a static format string so file paths with percent sequences are logged literally.

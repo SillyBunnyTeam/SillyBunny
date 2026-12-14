@@ -4433,7 +4433,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/chats.js` [`backupFunctions`, `getBackupFunction()`, `importCAIChat()`, `importKoboldLiteChat()`, `resolveGroupChatFile()`, `sendChatLoadResponse()`, `trySaveChat()`, `trySaveChatLocked()`, `POST /get`, `POST /delete`, `POST /import`, `POST /group/*`] |
+| File | `src/endpoints/chats.js` [`backupFunctions`, `getBackupFunction()`, `importCAIChat()`, `importKoboldLiteChat()`, `resolveGroupChatFile()`, `sendChatLoadResponse()`, `trySaveChat()`, `trySaveChatLocked()`, `updateChatRecords()`, `POST /get`, `POST /delete`, `POST /import`, `POST /group/*`] |
 | Area | Chat save retries, async delete and recovery locks, import cleanup, and group ID checks. |
 | Divergence reason | Post-mutation Windows retries could re-check stale hashes and delete `.latest.jsonl`. Upstream also lacks async locks on chat deletes and recovery loads, leaves `/import` hanging or leaking temp files, crashes on CAI imports and reserved group IDs, and keeps an unbounded backup throttle map. |
 | Target seam | `src/chat-io-fastpath.js`; `src/durable-file-write.js`; `src/chat-recovery.js` (`loadActiveChatWithRecoveryAsync()`, `registerChatLockOwner()`); `src/chat-backup-store.js`. |
@@ -4448,7 +4448,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/characters.js` [`withCharacterFileLockAsync()`, `withLockedCharacterChatsAsync()`, `evictCharacterCaches()`, `rekeyCharacterChatsCachesAndRecovery()`, `writeCharacterData()`, `mergeCharacterUpdate()`, `importFromJson()`, `POST /create`, `POST /rename`, `POST /edit*`, `POST /merge-attributes`, `POST /delete`, `POST /all`, `POST /import`, `POST /duplicate`] |
+| File | `src/endpoints/characters.js` [`withCharacterFileLockAsync()`, `withLockedCharacterChatsAsync()`, `evictCharacterCaches()`, `rekeyCharacterChatsCachesAndRecovery()`, `sanitiseFilenameForWindows()`, `getCardAssetFolder()`, `getPngName()`, `writeCharacterData()`, `mergeCharacterUpdate()`, `importFromYaml()`, `importFromCharX()`, `importFromByaf()`, `importFromJson()`, `importFromPng()`, `POST /create`, `POST /rename`, `POST /edit*`, `POST /merge-attributes`, `POST /delete`, `POST /all`, `POST /chats`, `POST /import`, `POST /duplicate`] |
 | Area | Character card concurrency locking, rename rollback, cache eviction, and input hardening. |
 | Divergence reason | Concurrent card edits, merges, renames, and deletes could corrupt PNG metadata, abandon or overwrite chats on rename, leave stale caches or recovery entries, leak temp uploads, accept prototype keys in `/edit-attribute`, drop uppercase `.PNG` files, or throw 500 on non-string names. |
 | Target seam | `src/file-lock.js` (`lockFileAsync()`); `src/chat-file-lock.js`; `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/entity-last-chat.js` (`stageEntityLastChatMoveAsync()`, `rollbackEntityLastChatMoveAsync()`); `src/sidecar-json-store.js`. |
