@@ -193,6 +193,7 @@ function makeConfig(overrides = {}) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockPlay.mockImplementation((_n, _f, opts) => { opts?.onEnd?.(); return { cancel: jest.fn() }; });
     localStorageMock.clear();
     Object.keys(localStorageStore).forEach(k => delete localStorageStore[k]);
     windowListeners.clear();
@@ -412,6 +413,134 @@ describe('createListEditor', () => {
             config.renderDetail.mockClear();
             await editor.selectItem(item);
             expect(config.renderDetail).not.toHaveBeenCalled();
+        });
+
+        test('animate: false reveals detail before renderDetail, skips open slide motion, and adopts width changes', async () => {
+            const seenBeforeRender = [];
+            const config = makeConfig({
+                renderDetail: jest.fn((detail) => {
+                    seenBeforeRender.push({
+                        hidden: detail.hidden,
+                        inert: detail.inert,
+                        sidebarWidth: detail.parentElement.style.getPropertyValue('--sb-list-editor-sidebar-width'),
+                    });
+                    detail.parentElement.clientWidth = 1200;
+                }),
+            });
+            const editor = createListEditor(config);
+            mockPlay.mockClear();
+
+            await editor.selectItem({ id: 1 }, { animate: false });
+
+            expect(seenBeforeRender).toEqual([{ hidden: false, inert: false, sidebarWidth: '300px' }]);
+            expect(mockPlay).not.toHaveBeenCalled();
+            expect(editor.root.style.getPropertyValue('--sb-list-editor-sidebar-width')).toBe('360px');
+            expect(editor.detail.classList.contains('sb-list-editor__detail--travelling')).toBe(false);
+            editor.destroy();
+        });
+
+        test('animate: false while already open skips the item-switch cross-fade', async () => {
+            const config = makeConfig({ fadeTarget: detail => detail });
+            const editor = createListEditor(config);
+            await editor.selectItem({ id: 1 }, { animate: false });
+            mockPlay.mockClear();
+
+            await editor.selectItem({ id: 2 }, { guard: false, animate: false });
+
+            expect(mockPlay).not.toHaveBeenCalled();
+            expect(editor.selectedItem).toEqual({ id: 2 });
+            editor.destroy();
+        });
+
+        test('animate: false restores detail hidden and inert when renderDetail throws', async () => {
+            const config = makeConfig({
+                renderDetail: jest.fn(() => { throw new Error('render failed'); }),
+            });
+            const editor = createListEditor(config);
+
+            await expect(editor.selectItem({ id: 1 }, { animate: false })).rejects.toThrow('render failed');
+            expect(editor.isOpen).toBe(false);
+            expect(editor.detail.hidden).toBe(true);
+            expect(editor.detail.inert).toBe(true);
+            editor.destroy();
+        });
+
+        test('a synchronous render with motion slides to the width read before the render', async () => {
+            const config = makeConfig({
+                renderDetail: jest.fn((detail) => { detail.parentElement.clientWidth = 1200; }),
+            });
+            const editor = createListEditor(config);
+            editor.root.clientWidth = 1000;
+            editor.sidebar.offsetWidth = 1000;
+            mockPlay.mockClear();
+
+            await editor.selectItem({ id: 1 });
+
+            const openCall = mockPlay.mock.calls.find(([node]) => node === editor.sidebar);
+            expect(openCall?.[1]).toEqual([{ width: '1000px' }, { width: '300px' }]);
+            editor.destroy();
+        });
+
+        test('navigate uses unscaled offsetWidth on selectItem and deselectItem when getBoundingClientRect is scaled', async () => {
+            const config = makeConfig();
+            const editor = createListEditor(config);
+            editor.root.clientWidth = 1000;
+            editor.sidebar.offsetWidth = 1000;
+            editor.sidebar.getBoundingClientRect = () => ({ width: 960, height: 0, top: 0, left: 0, right: 960, bottom: 0 });
+            mockPlay.mockClear();
+
+            await editor.selectItem({ id: 1 });
+            const openCall = mockPlay.mock.calls.find(([node]) => node === editor.sidebar);
+            expect(openCall?.[1]).toEqual([{ width: '1000px' }, { width: '300px' }]);
+
+            editor.sidebar.offsetWidth = 300;
+            editor.sidebar.getBoundingClientRect = () => ({ width: 288, height: 0, top: 0, left: 0, right: 288, bottom: 0 });
+            mockPlay.mockClear();
+
+            await editor.deselectItem();
+            const closeCall = mockPlay.mock.calls.find(([node]) => node === editor.sidebar);
+            expect(closeCall?.[1]).toEqual([{ width: '300px' }, { width: '1000px' }]);
+            editor.destroy();
+        });
+
+        test('container width changes during an active slide settle immediately while 1px jitter does not', async () => {
+            let resizeCallback = null;
+            global.ResizeObserver = class {
+                constructor(callback) { resizeCallback = callback; }
+                observe = jest.fn();
+                unobserve = jest.fn();
+                disconnect = jest.fn();
+            };
+            const cancelHandle = jest.fn();
+            mockPlay.mockImplementation(() => ({ cancel: cancelHandle }));
+
+            const config = makeConfig();
+            const editor = createListEditor(config);
+            try {
+                editor.root.clientWidth = 1000;
+                editor.sidebar.offsetWidth = 1000;
+                config.renderList.mockClear();
+
+                await editor.selectItem({ id: 1 });
+                expect(editor.isNavigating).toBe(true);
+                expect(editor.detail.classList.contains('sb-list-editor__detail--travelling')).toBe(true);
+
+                editor.root.clientWidth = 1001;
+                resizeCallback?.();
+                expect(editor.isNavigating).toBe(true);
+                expect(cancelHandle).not.toHaveBeenCalled();
+
+                editor.root.clientWidth = 1230;
+                resizeCallback?.();
+
+                expect(editor.isNavigating).toBe(false);
+                expect(cancelHandle).toHaveBeenCalled();
+                expect(editor.detail.classList.contains('sb-list-editor__detail--travelling')).toBe(false);
+                expect(editor.root.style.getPropertyValue('--sb-list-editor-sidebar-width')).toBe('369px');
+                expect(config.renderList).toHaveBeenCalledTimes(1);
+            } finally {
+                editor.destroy();
+            }
         });
     });
 
