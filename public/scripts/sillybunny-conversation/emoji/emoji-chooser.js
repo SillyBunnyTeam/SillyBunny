@@ -9,6 +9,7 @@
 import { loadStylesheetAsync } from '../../dynamic-styles.js';
 import { openPopover } from '../../sillybunny-action-menu.js';
 import { MENU_SHEET_QUERY } from '../../sillybunny-editor/breakpoints.js';
+import { isCoarseTouchDevice } from '../../sillybunny-editor/touch-focus.js';
 import { createChooserView } from './emoji-chooser-view.js';
 import { pushRecentEmoji, readRecentEmoji } from './emoji-store.js';
 import { whenStyled } from './emoji-style-ready.js';
@@ -25,7 +26,7 @@ function isSheet() {
 }
 
 function isTouch() {
-    return isSheet() || globalThis.matchMedia?.('(pointer: coarse)').matches === true;
+    return isSheet() || isCoarseTouchDevice();
 }
 
 /**
@@ -123,6 +124,14 @@ export function openEmojiChooser({ trigger, kind, onPick, isPicked, bounds = nul
                 onClose: finish,
             });
             loadTable(view);
+        })
+        .catch((error) => {
+            console.warn('Conversation Mode: the emoji chooser failed to open', error);
+            if (surface) {
+                surface.close();
+            } else {
+                finish();
+            }
         });
 
     return {

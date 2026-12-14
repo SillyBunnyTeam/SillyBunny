@@ -13,6 +13,7 @@
  */
 
 import { createStatusPage } from '../../sillybunny-editor/status-page.js';
+import { focusAutoTarget } from '../../sillybunny-editor/touch-focus.js';
 import { createGridModel, moveInGrid } from './emoji-grid-nav.js';
 import { searchRows } from './emoji-search.js';
 
@@ -856,7 +857,12 @@ export function createChooserView({
 
     function focusInitial() {
         const stop = root.querySelector('.sb-emoji-grid [tabindex="0"]');
-        (touch && stop ? stop : searchEntry).focus({ preventScroll: true });
+        const container = root.hasAttribute('tabindex') ? root : scroller;
+        if (touch) {
+            focusAutoTarget(stop, { fallback: container });
+            return;
+        }
+        focusAutoTarget(searchEntry, { fallback: stop ?? container });
     }
 
     function dispose() {

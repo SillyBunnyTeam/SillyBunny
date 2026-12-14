@@ -58,7 +58,13 @@ export function handleRoleplayCharacterMessage(messageId) {
     if (selected_group) {
         const sourceGroupId = String(selected_group || '');
         const roleplayGroup = getRoleplayGroupById(sourceGroupId);
-        const members = getCurrentGroupConversationMembers({ group: roleplayGroup, requireRoleplayReactions: true });
+        const personaId = getConversationPersonaId();
+        const members = getCurrentGroupConversationMembers({
+            group: roleplayGroup,
+            personaId,
+            requireRoleplayReactions: true,
+            useDirectSettings: true,
+        });
         const speaker = getCharacterForGroupChatMessage(chat[messageId]);
         const speakerMember = speaker?.avatar ? members.find(item => item.character?.avatar === speaker.avatar) : null;
         const chosenMember = speakerMember && Math.random() < 0.65
@@ -66,7 +72,6 @@ export function handleRoleplayCharacterMessage(messageId) {
             : members[Math.floor(Math.random() * members.length)];
         if (chosenMember?.character) {
             const reason = speakerMember?.character?.avatar === chosenMember.character.avatar ? 'reaction' : 'random';
-            const personaId = getConversationPersonaId();
             const request = captureGroupAsideRequest(chosenMember.character, {
                 personaId,
                 reason,
