@@ -198,9 +198,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
 
     /**
      * @param {import('./help-views.js').HelpView} target
-     * @param {{ focus: boolean }} options Whether focus follows to the new page. It stays on the sidebar row that was used.
+     * @param {{ focus: boolean, animate?: boolean }} options `focus` moves focus to the new page instead of keeping it on
+     *   the sidebar row. `animate: false` opens the split pane settled with no slide.
      */
-    async function showInPane(target, { focus }) {
+    async function showInPane(target, { focus, animate = true }) {
         const token = ++paneSelection;
         view = target;
         const key = getNavigationKey(target);
@@ -208,7 +209,7 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         if (editor.isOpen && editor.selectedKey === key) {
             renderPane();
         } else {
-            await editor.selectItem(entries.find(entry => entry.key === key));
+            await editor.selectItem(entries.find(entry => entry.key === key), { animate });
         }
         if (token !== paneSelection || !dialog.isOpen) {
             return;
@@ -323,7 +324,8 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         const target = initial ?? pages.at(-1)?.view ?? view;
         closePagesAbove(-1);
         editor.layout();
-        void showInPane(target, { focus: Boolean(initial) });
+        // Open settled in split view on desktop so the window scale or resize does not race a List-to-Split slide.
+        void showInPane(target, { focus: Boolean(initial), animate: false });
     }
 
     const syncDesktopScrollbars = () => {

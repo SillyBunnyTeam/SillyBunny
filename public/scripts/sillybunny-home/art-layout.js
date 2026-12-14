@@ -255,14 +255,21 @@ let stopScaleWatch = null;
 /**
  * What the host itself spends around its content, read where it is laid out. The host pads and spaces its children
  * by its own rules, which change with the density and the presentation of the window.
+ *
+ * `inset` is the padding at each edge of the host. A host that centres a narrower column inside wider padding names
+ * its edge padding in `--sb-art-base-inset`, so a panel is measured against the whole host and not the column;
+ * `padding` is then the end padding that centres the column.
  * @param {HTMLElement} host
- * @returns {{ inset: number, insetBlock: number, rowGap: number }}
+ * @returns {{ inset: number, padding: number, insetBlock: number, rowGap: number }}
  */
 function readHostMetrics(host) {
     const style = getComputedStyle(host);
     const read = value => Number.parseFloat(value) || 0;
+    const padding = read(style.paddingInlineEnd);
+    const baseInset = style.getPropertyValue('--sb-art-base-inset').trim();
     return {
-        inset: read(style.paddingInlineEnd),
+        inset: baseInset ? read(baseInset) : padding,
+        padding,
         insetBlock: read(style.paddingBlockStart) + read(style.paddingBlockEnd),
         rowGap: read(style.rowGap),
     };
@@ -272,10 +279,20 @@ function readHostMetrics(host) {
  * The width of the host between its paddings, as it would be without a panel. A panel adds to the start padding, so
  * the end padding stands for the start padding that a panel would replace: every host pads both sides alike.
  * @param {HTMLElement} host
- * @param {number} [inset] The end padding of the host, when the caller has read it already.
+ * @param {number} [inset] The padding at each edge of the host, when the caller has read it already.
  */
 function contentWidthOf(host, inset = readHostMetrics(host).inset) {
     return host.clientWidth - 2 * inset;
+}
+
+/**
+ * The width of the column that a banner stands in. A host that centres its column pads it more than its edge inset
+ * while no panel shows; while a panel shows, its padding holds the panel, so the edge inset stands for the column.
+ * @param {HTMLElement} host
+ * @param {ReturnType<typeof readHostMetrics>} metrics
+ */
+function bannerWidthOf(host, metrics) {
+    return contentWidthOf(host, host.dataset.sbArtMode === 'panel' ? metrics.inset : Math.max(metrics.inset, metrics.padding));
 }
 
 /**
@@ -610,7 +627,7 @@ function measurePanel(controller) {
     // A panel that asks for the banner has no widening and no choice to make, so it reads nothing else from the window
     // than the height of the viewport.
     if (controller.placement === 'banner') {
-        const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentWidthOf(host, metrics.inset), window.innerHeight);
+        const { widthFit, banner } = planBannerFor(controller.ids, fixed, bannerWidthOf(host, metrics), window.innerHeight);
         return banner
             ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside: null }
             : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside: null };
@@ -621,6 +638,7 @@ function measurePanel(controller) {
     // A window widens to hold the panel, and never narrows again while it is open, so moving between pages does not make it jump.
     const asideBefore = surface ? readDialogAside(surface) : 0;
     const contentBefore = contentWidthOf(host, metrics.inset);
+    const bannerBefore = bannerWidthOf(host, metrics);
     const availableHeight = availableHeightOf(host, surface, viewport.height);
     // The window grows no further than the width of the screen. A window that a style rule limits sooner shows it as a
     // small gain, which `planWidening` takes back.
@@ -645,9 +663,9 @@ function measurePanel(controller) {
     if (mode === 'panel') {
         return { kind: 'panel', mode, size, scale: fixed, fixed, metrics };
     }
-    // The widening is taken back, and the banner is as wide as the host was before it.
+    // The widening is taken back, and the banner is as wide as the host's column was before it.
     const restoreAside = surface && mayWiden ? { surface, aside: asideBefore } : null;
-    const { widthFit, banner } = planBannerFor(controller.ids, fixed, contentBefore, viewport.height);
+    const { widthFit, banner } = planBannerFor(controller.ids, fixed, bannerBefore, viewport.height);
     return banner
         ? { kind: 'panel', mode: 'banner', size, scale: banner.scale, fixed, rows: banner.rows, shown: banner.shown, fade: banner.fade, metrics, restoreAside }
         : { kind: 'panel', mode: 'hidden', size, scale: widthFit, fixed, metrics, restoreAside };
