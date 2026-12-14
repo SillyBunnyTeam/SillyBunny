@@ -2744,9 +2744,13 @@ class PromptManager {
             }
             const nextOrder = structuredClone(importedOrder);
             const existingList = this.serviceSettings.prompt_order.find(list => String(list.character_id) === String(character.id));
-            if (existingList && Array.isArray(existingList.order)) {
-                // SillyBunny: splice in place instead of Object.assign so importing a shorter order truncates trailing entries.
-                existingList.order.splice(0, existingList.order.length, ...nextOrder);
+            if (existingList) {
+                if (Array.isArray(existingList.order)) {
+                    // SillyBunny: splice in place instead of Object.assign so importing a shorter order truncates trailing entries.
+                    existingList.order.splice(0, existingList.order.length, ...nextOrder);
+                } else {
+                    existingList.order = nextOrder;
+                }
             } else {
                 this.addPromptOrderForCharacter(character, nextOrder);
             }

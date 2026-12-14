@@ -398,7 +398,10 @@ describe('extensions.js Wave 4 fixes', () => {
             if (String(url).includes('/api/extensions/discover')) {
                 return {
                     ok: true,
-                    json: async () => [{ name: 'sample', type: 'system', manifest: { display_name: 'Sample', loading_order: 1 } }],
+                    json: async () => [
+                        { name: 'sample', type: 'system', manifest: { display_name: 'Sample', loading_order: 1 } },
+                        { name: 'third-party/bulk-ext', type: 'local', manifest: { display_name: 'Bulk Ext', loading_order: 2 } },
+                    ],
                 };
             }
             return { ok: false, status: 404, json: async () => ({}) };
@@ -410,6 +413,11 @@ describe('extensions.js Wave 4 fixes', () => {
                 throw new Error('disk full');
             }
         });
+        const reloadMock = jest.fn();
+        Object.defineProperty(globalThis, 'location', {
+            configurable: true,
+            value: { ...window.location, reload: reloadMock },
+        });
 
         jest.resetModules();
         const $ = ensureJQuery();
@@ -418,6 +426,7 @@ describe('extensions.js Wave 4 fixes', () => {
         window.toastr = toastr;
         globalThis.fetch = fetchMock;
 
+        const showDeferred = deferred();
         class CapturingPopup {
             static util = { popups: [] };
             static show = { confirm: jest.fn(async () => true) };
@@ -429,7 +438,7 @@ describe('extensions.js Wave 4 fixes', () => {
                 popupInstances.push(this);
             }
             async show() {
-                return null;
+                return showDeferred.promise;
             }
         }
 
@@ -455,7 +464,12 @@ describe('extensions.js Wave 4 fixes', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/misc-dialogs.js'), () => ({ installExtensionOptions: () => ({}), switchBranchOptions: () => ({}) }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/status-page.js'), () => ({ setIconBusy: jest.fn(), spinnerMarkup: () => '' }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/extensions-manager-dialog.js'), () => ({
-            adaptExtensionsManager: jest.fn(() => ({})),
+            adaptExtensionsManager: jest.fn((_root, controls) => {
+                if (controls?.toggleAllExtensionsButton) {
+                    document.body.append(controls.toggleAllExtensionsButton);
+                }
+                return {};
+            }),
             loadExtensionsManagerStyles: jest.fn(async () => {}),
         }));
         await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
@@ -490,10 +504,15 @@ describe('extensions.js Wave 4 fixes', () => {
         await flushTick();
         expect(popupInstances).toHaveLength(1);
 
+        document.querySelector('[title="Bulk toggle third-party extensions."]')?.click();
         const onClosing = popupInstances[0].options.onClosing;
         expect(await onClosing()).toBe(true);
         expect(toastr.clear).toHaveBeenCalledWith('toast-1');
         expect(toastr.error).toHaveBeenCalled();
+
+        showDeferred.resolve(null);
+        await flushMicrotasks(15);
+        expect(reloadMock).not.toHaveBeenCalled();
 
         shouldFailSave = false;
         expect(await onClosing()).toBe(true);
@@ -1057,6 +1076,15 @@ describe('world-info.js Wave 4 fixes', () => {
         await flushMicrotasks(10);
         expect(editCalls).toHaveLength(1);
         expect(editCalls[0].init.keepalive).toBeUndefined();
+
+        editCalls.length = 0;
+        await worldInfo.saveWorldInfo('LoreA', { entries: { 0: { uid: 0, content: 'a'.repeat(40 * 1024) } } }, false);
+        await worldInfo.saveWorldInfo('LoreB', { entries: { 0: { uid: 0, content: 'b'.repeat(40 * 1024) } } }, false);
+        window.dispatchEvent(new Event('pagehide'));
+        await flushMicrotasks(10);
+        expect(editCalls).toHaveLength(2);
+        expect(editCalls[0].init.keepalive).toBe(true);
+        expect(editCalls[1].init.keepalive).toBeUndefined();
 
         const loaded2 = await worldInfo.loadWorldInfo('Lore');
         loaded2.entries[0].content = 'Fail flush';

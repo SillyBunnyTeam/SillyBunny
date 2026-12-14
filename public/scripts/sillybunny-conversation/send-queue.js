@@ -69,7 +69,7 @@ const OPEN_OVERLAY_SELECTOR = [
     'dialog[open]',
     '[role="dialog"]',
     '[role="alertdialog"]',
-    '.sb-dialog',
+    '.sb-dialog:not(.sb-side-panel)',
     '.sb-action-popover',
     '.sb-action-sheet',
     '.sb-conversation-picker',

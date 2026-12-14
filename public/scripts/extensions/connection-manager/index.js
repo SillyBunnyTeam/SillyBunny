@@ -913,7 +913,7 @@ async function selectConnectionProfilesForDeletion() {
         return [];
     }
 
-    // SillyBunny: a one-sentence caption ends without a period, and shared escapeHtml avoids duplicating HTML escaping.
+    // SillyBunny: a one-sentence caption ends without a period.
     const html = $(
         `<div class="flex-container flexFlowColumn flexGap10">
             <div>${t`Select the connection profiles you want to delete`}</div>
@@ -970,19 +970,25 @@ async function deleteAllConnectionProfiles() {
     }
 
     const selectedIds = new Set(profilesToDelete.map(profile => profile.id));
+    // SillyBunny: re-filter live profiles after confirmation so profiles removed while the dialog was open are not emitted twice.
+    const existingToDelete = extension_settings.connectionManager.profiles.filter(profile => selectedIds.has(profile.id));
+    if (existingToDelete.length === 0) {
+        return { deleted: false, clearedSelected: false };
+    }
+    const existingIds = new Set(existingToDelete.map(profile => profile.id));
     // SillyBunny: report whether deletion cleared the active profile so the handler emits LOADED(NONE) only then.
-    const clearedSelected = selectedIds.has(extension_settings.connectionManager.selectedProfile);
-    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !selectedIds.has(profile.id));
+    const clearedSelected = existingIds.has(extension_settings.connectionManager.selectedProfile);
+    extension_settings.connectionManager.profiles = extension_settings.connectionManager.profiles.filter(profile => !existingIds.has(profile.id));
     if (clearedSelected) {
         extension_settings.connectionManager.selectedProfile = null;
     }
     await saveSettings();
 
-    for (const profile of profilesToDelete) {
+    for (const profile of existingToDelete) {
         await eventSource.emit(event_types.CONNECTION_PROFILE_DELETED, profile);
     }
 
-    toastr.success(t`Deleted ${profilesToDelete.length} connection profile(s)`); // SillyBunny: no trailing period, by DESIGN.md
+    toastr.success(t`Deleted ${existingToDelete.length} connection profile(s)`); // SillyBunny: no trailing period, by DESIGN.md
     return { deleted: true, clearedSelected };
 }
 
@@ -1915,6 +1921,9 @@ export async function init() {
             return;
         }
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
+        if (applySequence !== profileApplySequence) {
+            return;
+        }
         if (!offerProfileReloadUndo(profile, sbKept)) { // SillyBunny: Undo when the Reload overwrote unsaved values, else upstream's toast.
             toastr.success('Connection profile reloaded', '', { timeOut: 1500 });
         }

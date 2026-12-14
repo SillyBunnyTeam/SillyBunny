@@ -271,7 +271,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             onPixelRatioChange();
             return;
         }
-        if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardOpen)) {
+        // Width changes are measured by chatElement's ResizeObserver after shell CSS settles so desktop resizes across breakpoints do not latch stale heights.
+        if (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardOpen) {
             measureRoom();
         }
     }

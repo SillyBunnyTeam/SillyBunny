@@ -2642,12 +2642,12 @@ function activateNaturalOrder(members, input, lastMessage, allowSelfResponses, i
     return memberIds;
 }
 
+// SillyBunny: check HTTP success before emitting events or mutating state, and clear the active chat only when deleting the selected group.
 /**
  * Deletes a group from the server by ID.
  * @param {string} id Group ID to delete
  * @returns {Promise<boolean>} Whether the group was deleted
  */
-// SillyBunny: check HTTP success before emitting events or mutating state, and clear the active chat only when deleting the selected group.
 async function deleteGroup(id) {
     const group = groups.find((x) => String(x.id) === String(id));
 

@@ -88,7 +88,7 @@ function escapeCssAttributeValue(value) {
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
         return CSS.escape(text);
     }
-    return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\d ').replace(/\n/g, '\\a ').replace(/\f/g, '\\c ');
 }
 
 /**
@@ -594,7 +594,7 @@ function scheduleExtensionsMenuSync() {
     }
 }
 
-// SillyBunny: keep a scoped MutationObserver attached to #extensionsMenu for two-way visibility sync without watching document.head.
+// SillyBunny: keep a scoped MutationObserver attached to #extensionsMenu for two-way visibility sync.
 function watchExtensionsMenu() {
     if (typeof document === 'undefined' || typeof $ !== 'function') {
         return;
@@ -1947,8 +1947,6 @@ async function showExtensionsDetails() {
                             if (isDisabled && !enable) continue;
                             if (!isDisabled && enable) continue;
 
-                            requiresReload = true;
-
                             await toggleHandler(name, false);
                         } catch (error) {
                             console.error(`Could not toggle extension ${name}:`, error);
@@ -1963,6 +1961,7 @@ async function showExtensionsDetails() {
                             stateChanged = false;
                             requiresReload = true;
                         } catch (error) {
+                            requiresReload = false;
                             console.error('Could not save extension settings:', error);
                             toastr.error(t`Could not save extension settings. See console for details.`);
                         }

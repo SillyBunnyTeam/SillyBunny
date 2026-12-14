@@ -113,7 +113,7 @@ const WORLD_INFO_KEEPALIVE_MAX_BYTES = 60 * 1024;
 let unloadFlushListenersAttached = false;
 let worldInfoEditor = null;
 
-// SillyBunny: store bounded monotonic version counters instead of full book objects so invalidated books can be garbage-collected.
+// SillyBunny: store bounded monotonic version counters rather than book references so invalidated books can be garbage-collected.
 function bumpWorldInfoCacheVersion(name) {
     if (worldInfoCacheVersions.has(name)) {
         worldInfoCacheVersions.delete(name);
@@ -133,6 +133,7 @@ function flushPendingWorldInfoSavesOnUnload() {
     pendingWorldInfoSaves.clear();
     syncWorldInfoUnloadFlushListeners();
     const encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+    let remainingKeepaliveBytes = WORLD_INFO_KEEPALIVE_MAX_BYTES;
     for (const [name, pending] of entries) {
         clearTimeout(pending.timer);
         try {
@@ -143,8 +144,9 @@ function flushPendingWorldInfoSavesOnUnload() {
                 headers: getRequestHeaders(),
                 body,
             };
-            if (byteLength <= WORLD_INFO_KEEPALIVE_MAX_BYTES) {
+            if (byteLength <= remainingKeepaliveBytes) {
                 requestInit.keepalive = true;
+                remainingKeepaliveBytes -= byteLength;
             }
             Promise.resolve(fetch('/api/worldinfo/edit', requestInit)).then(response => {
                 if (response?.ok && pending.snapshot) {

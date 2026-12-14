@@ -4463,14 +4463,14 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/group-chats.js` [`getGroupAvatar()`, `deleteGroup()`, `restoreGroupMemberFocus()`, `select_group_chats()`, `validateGroup()`, `getGroupChat()`, `getCurrentChatCompletionModelSettingKey()`, `runWithGroupMemberModelOverride()`, `toggleGroupFavoriteById()`, `uploadGroupAvatar()`, `restoreGroupAvatar()`, `renameGroupMember()`, `deleteGroupChatByName()`, `deleteGroupChat()`, `saveGroupBookmarkChat()`, `modifyGroupMember()`, `doCurMemberListPopout()`, `printGroupMembers()`, `reconcileGroupCharacterRows()`, `openGroupEditor()`, `rememberQueuedGroupChatIntegrity()`] |
+| File | `public/scripts/group-chats.js` [`getGroupAvatar()`, `deleteGroup()`, `restoreGroupMemberFocus()`, `select_group_chats()`, `validateGroup()`, `getGroupChat()`, `getCurrentChatCompletionModelSettingKey()`, `runWithGroupMemberModelOverride()`, `toggleGroupFavoriteById()`, `uploadGroupAvatar()`, `restoreGroupAvatar()`, `renameGroupMember()`, `renameGroupChat()`, `deleteGroupChatByName()`, `deleteGroupChat()`, `saveGroupBookmarkChat()`, `modifyGroupMember()`, `mountGroupListSearch()`, `filterGroupMemberList()`, `reportGroupList()`, `doCurMemberListPopout()`, `printGroupMembers()`, `reconcileGroupCharacterRows()`, `openGroupEditor()`, `rememberQueuedGroupChatIntegrity()`] |
 | Area | Group avatar safety, persistence races, touch focus, popout sync, and render performance. |
 | Divergence reason | Upstream interpolates raw group attributes, wipes active chat on unrelated group delete, pops mobile keyboards on member focus, passes `.each()` indexes to `resetScrollHeight`, runs unbounded validation and busy layout polling, misses newer provider keys, duplicates popout filter IDs, and leaves integrity maps unbounded. |
 | Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`focusAutoTarget`); `none: permanent hook` (inline upstream guards). |
 | Adapter shape | `group-chats.js` imports eager `focusAutoTarget` and marks each fix with `// SillyBunny:`. Avatars use `.attr()`; `deleteGroup`, chat deletes, and bookmark saves verify HTTP success and roll back; edits serialize via `enqueueGroupEditSave`; member renames sync `disabled_members`, `member_models`, and `groupChatSaveQueue`; `getGroupChat` bounds `/api/chats/group/info` concurrency and drops stale loads; `openGroupEditor` observes layout instead of polling; popout renames its filter ID and syncs empty pages; `reconcileGroupCharacterRows` uses O(1) maps; integrity cache caps at 64 entries. |
 | Protecting tests | `tests/unit/wave4-groups-promptmanager-fixes.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/unit/sillybunny-character-list-groups.test.js`; `tests/group-member-rename.test.js`; `tests/group-stale-chat-recovery-client.test.js`; `tests/chat-integrity-group-wiring.test.js`; `tests/startup-module-graph.test.js`. |
 | Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E on desktop and mobile. |
-| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/group-chats.js`, remove the `focusAutoTarget` import, delete `tests/unit/wave4-groups-promptmanager-fixes.test.js`, and restore `tests/unit/sillybunny-group-list-adapters.test.js`. |
+| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/group-chats.js`, remove the `focusAutoTarget` import, revert `#rm_group_members_filter_popout` updates in `public/scripts/sillybunny-editor/navigation.js`, `tests/fixtures/copy-baseline.json`, and `tests/group-editor-member-lists.e2e.js`, delete `tests/unit/wave4-groups-promptmanager-fixes.test.js`, and restore `tests/unit/sillybunny-group-list-adapters.test.js`. |
 | Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
 | Owner | UI shell and group-chats integrator. |
 
@@ -4478,7 +4478,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/PromptManager.js` [`createQuickEdit()`, `loadMessagesIntoInspectForm()`, `renderPromptManager()`, `import()`, `showPopup()`, `hidePopup()`, `clearPopupTimers()`, `render()`, `populateSourcePromptTokenCounts()`, `handleDeletePrompt()`, `getPromptIndexById()`, `handleToggle()`, `destroySortableList()`, `makeDraggable()`] |
+| File | `public/scripts/PromptManager.js` [`createQuickEdit()`, `updateQuickEdit()`, `loadMessagesIntoInspectForm()`, `renderPromptManager()`, `import()`, `showPopup()`, `hidePopup()`, `clearPopupTimers()`, `render()`, `populateSourcePromptTokenCounts()`, `handleDeletePrompt()`, `getPromptIndexById()`, `handleToggle()`, `destroySortableList()`, `makeDraggable()`] |
 | Area | Prompt Manager XSS safety, order import integrity, async render lifecycle, and sortable cleanup. |
 | Divergence reason | Upstream interpolates untrusted prompt fields into HTML, keeps stale trailing `prompt_order` entries on shorter imports, leaks popup timers and overlapping `100ms` render pollers, drops unhandled dry-run rejections, overwrites newer token counts, evaluates triggers with `undefined`, returns `-1` from `getPromptIndexById`, and leaks sortable instances. |
 | Target seam | `none: permanent hook` (direct guards inside upstream `PromptManager` methods). |
@@ -4493,7 +4493,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `selectConnectionProfilesForDeletion()`; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
 | Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |

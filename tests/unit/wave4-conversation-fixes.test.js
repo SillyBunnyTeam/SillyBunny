@@ -812,6 +812,15 @@ describe('Finding 2: touch focus policy and send-queue focus preservation', () =
         expect(document.activeElement).toBe(composer);
         closedDialog.remove();
 
+        const sidePanel = document.createElement('aside');
+        sidePanel.className = 'sb-side-panel sb-dialog sb-dialog--window';
+        sidePanel.setAttribute('role', 'complementary');
+        document.body.append(sidePanel);
+        otherButton.blur();
+        await runQueueOnce(activeItem());
+        expect(document.activeElement).toBe(composer);
+        sidePanel.remove();
+
         const dialog = document.createElement('dialog');
         dialog.setAttribute('open', '');
         document.body.append(dialog);
