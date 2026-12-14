@@ -175,16 +175,6 @@ export function isLorebookEnabled(bookName, s = getSettings()) {
         && Array.isArray(s.enabledLorebooks) && s.enabledLorebooks.includes(bookName);
 }
 
-export function setLorebookEnabled(bookName, enabled) {
-    const s = getSettings();
-    if (!Array.isArray(s.enabledLorebooks)) s.enabledLorebooks = [];
-    if (enabled && !s.enabledLorebooks.includes(bookName)) {
-        s.enabledLorebooks.push(bookName);
-    } else if (!enabled) {
-        s.enabledLorebooks = s.enabledLorebooks.filter(b => b !== bookName);
-    }
-}
-
 function getToolStates() {
     const s = getSettings();
     if (!s.toolStates || typeof s.toolStates !== 'object') {

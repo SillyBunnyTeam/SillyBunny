@@ -552,7 +552,7 @@ export class ChatStateCache {
 /**
  * Bounded stat-tuple LRU cache for `getChatInfo` summaries.
  */
-export class ChatInfoCache {
+class ChatInfoCache {
     /**
      * @param {number} [maxEntries]
      * @param {number} [maxBytes]

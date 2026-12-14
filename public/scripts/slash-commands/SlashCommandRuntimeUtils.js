@@ -6,7 +6,7 @@ function isSlashCommandClosureLike(value) {
     ;
 }
 
-export function isTrueBoolean(arg) {
+function isTrueBoolean(arg) {
     return ['on', 'true', '1'].includes(arg?.trim?.()?.toLowerCase?.() ?? '');
 }
 

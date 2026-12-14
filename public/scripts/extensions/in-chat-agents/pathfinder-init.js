@@ -1,4 +1,4 @@
-import { isLorebookEnabled, setLorebookEnabled, clearAllTrees } from './pathfinder/tree-store.js';
+import { clearAllTrees } from './pathfinder/tree-store.js';
 import { initEntryManagerAPIs, onPathfinderWorldInfoUpdated } from './pathfinder/entry-manager.js';
 import { getSummaryMemoryState } from './pathfinder/summary-memory-store.js';
 import { initActivityFeed } from './pathfinder/activity-feed.js';
@@ -111,10 +111,4 @@ export function teardownPathfinder() {
 }
 
 export { runDiagnostics };
-export { isLorebookEnabled, setLorebookEnabled };
 export { getPathfinderToolDefinitions };
-
-// Export pipeline-related functions for external use
-export { initPromptEditorUI, refreshPromptEditorUI } from './pathfinder/prompts/prompt-editor-ui.js';
-export { runPipeline } from './pathfinder/prompts/pipeline-runner.js';
-export { getAllPrompts, getPrompt, savePrompt } from './pathfinder/prompts/prompt-store.js';
