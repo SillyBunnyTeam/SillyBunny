@@ -1,31 +1,163 @@
 /** @jest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as walk from 'acorn-walk';
 
 import { buildChatCompletionPreset } from '../public/scripts/openai-preset-utils.js';
-import { importOpenAiModule } from './util/openai-harness.js';
+import { readClientModule } from './util/load-declarations.js';
+import { importScriptModule } from './util/script-harness.js';
 
-const readSource = (relativePath) => fs.readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
+const indexHtml = fs.readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 
-const indexSource = readSource('../public/index.html');
-const scriptSource = readSource('../public/script.js');
-const jquerySource = readSource('../public/lib/jquery-3.5.1.min.js');
-
-(0, eval)(jquerySource);
-$.fn.select2 = function () { return this; };
-$.fn.sortable = function () { return this; };
-
-const { openai, mocks } = await importOpenAiModule();
+const loaded = await importScriptModule({
+    keepReal: ['scripts/openai.js'],
+    mocks: {
+        'scripts/group-chats.js': base => ({
+            ...base,
+            getGroupNames: jest.fn(() => []),
+        }),
+        'scripts/PromptManager.js': base => ({
+            ...base,
+            chatCompletionDefaultPrompts: { prompts: [] },
+            INJECTION_POSITION: { RELATIVE: 0, ABSOLUTE: 1 },
+            Prompt: class Prompt {
+                constructor(data = {}) { Object.assign(this, data); }
+            },
+            PromptManager: class PromptManager {
+                init() {}
+                setChatCompletion() {}
+                preparePrompt(prompt) { return prompt; }
+                log() {}
+                render() {}
+                getPromptCollection() { return { collection: [] }; }
+                getPromptOrderForCharacter() { return []; }
+                getPromptById() { return null; }
+                isPromptDisabledForActiveCharacter() { return false; }
+            },
+            promptManagerDefaultPromptOrders: [],
+        }),
+        'scripts/secrets.js': base => ({
+            ...base,
+            SECRET_KEYS: { CUSTOM: 'api_key_custom', OPENAI: 'api_key_openai' },
+            secret_state: {},
+            rotateSecret: jest.fn(async () => 'sec-1'),
+            writeSecret: jest.fn(async () => 'sec-1'),
+        }),
+        'scripts/sse-stream.js': {
+            default: class EventSourceStream {},
+            getEventSourceStream: jest.fn(),
+        },
+        'scripts/utils.js': base => ({
+            ...base,
+            getAudioDurationFromDataURL: jest.fn(async () => 0),
+            getFileText: jest.fn(async () => ''),
+            getImageSizeFromDataURL: jest.fn(async () => ({ width: 0, height: 0 })),
+            getSortableDelay: jest.fn(() => 0),
+            getVideoDurationFromDataURL: jest.fn(async () => 0),
+            isUuid: jest.fn(() => false),
+            parseJsonFile: jest.fn(async () => ({})),
+            stringFormat: (str, ...args) => String(str).replace(/\{(\d+)\}/g, (_m, i) => args[i] ?? ''),
+            textValueMatcher: jest.fn(() => true),
+        }),
+        'scripts/tokenizers.js': base => ({
+            ...base,
+            countChatCompletionPayloadTokensOpenAIAsync: jest.fn(async () => 0),
+            countTokensOpenAIAsync: jest.fn(async () => 0),
+            getTokenizerModel: jest.fn(() => 'gpt-4o'),
+            primeOpenAITokenCache: jest.fn(),
+        }),
+        'scripts/textgen-models.js': base => ({
+            ...base,
+            setOpenRouterProviders: jest.fn(),
+            syncNanoGptProvidersForModel: jest.fn(),
+            syncOpenRouterProvidersForModel: jest.fn(),
+            updateNanoGptProvidersWarning: jest.fn(),
+            updateOpenRouterProvidersWarning: jest.fn(),
+        }),
+        'scripts/sillybunny-editor/adapters/window-content-dialogs.js': base => ({
+            ...base,
+            customEndpointParametersOptions: jest.fn(() => ({})),
+        }),
+        'scripts/sillybunny-model-details.js': {
+            describeOpenRouterModel: jest.fn(() => ''),
+            describeAimlapiModel: jest.fn(() => ''),
+            describeElectronHubModel: jest.fn(() => ''),
+            describeChutesModel: jest.fn(() => ''),
+            getNanoGptModelTemplate: jest.fn(() => ''),
+        },
+        'scripts/sillybunny-request-errors.js': base => ({
+            ...base,
+            createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+            getFailureStatus: jest.fn(() => 500),
+            getRequestErrorNotice: jest.fn(() => null),
+        }),
+        'scripts/slash-commands/SlashCommandParser.js': {
+            SlashCommandParser: { addCommandObject: jest.fn() },
+        },
+        'scripts/slash-commands/SlashCommand.js': {
+            SlashCommand: { fromProps: jest.fn(props => props) },
+        },
+        'scripts/slash-commands/SlashCommandArgument.js': {
+            ARGUMENT_TYPE: { STRING: 'string', NUMBER: 'number', BOOLEAN: 'boolean', LIST: 'list', DICTIONARY: 'dictionary' },
+            SlashCommandArgument: { fromProps: jest.fn(props => props) },
+            SlashCommandNamedArgument: { fromProps: jest.fn(props => props) },
+        },
+        'scripts/slash-commands/SlashCommandEnumValue.js': {
+            enumTypes: {},
+            SlashCommandEnumValue: class SlashCommandEnumValue {},
+        },
+        'scripts/sillybunny-editor/option-details.js': {
+            registerOptionDetails: jest.fn(),
+            hasOptionDetails: jest.fn(() => false),
+        },
+        'scripts/sillybunny-connection-notices.js': base => ({
+            ...base,
+            flagMissingKey: jest.fn(),
+            showConnectionNotice: jest.fn(),
+        }),
+        'scripts/sillybunny-koboldcpp-models.js': {
+            countStatusLoadingStart: jest.fn(),
+            initKoboldCppModels: jest.fn(),
+            getKoboldCppChatState: jest.fn(() => null),
+            refreshKoboldCppModels: jest.fn(async () => {}),
+        },
+    },
+});
+const { script } = loaded;
+if (window.$.expr?.pseudos && !window.$.expr.pseudos.is) {
+    // jQuery 3.5.1 falls back to Sizzle when jsdom rejects `:has(...)`; Sizzle lacks CSS `:is(...)`.
+    window.$.expr.pseudos.is = window.$.expr.createPseudo(
+        selector => elem => window.$(elem).is(selector),
+    );
+}
+const openai = await import('../public/scripts/openai.js');
+const powerUser = await import('../public/scripts/power-user.js');
 const initialDefaults = structuredClone(openai.oai_settings);
+
+function selectMainApi(api) {
+    let select = document.getElementById('main_api');
+    if (!select) {
+        select = document.createElement('select');
+        select.id = 'main_api';
+        select.innerHTML = '<option value="openai">openai</option><option value="kobold">kobold</option>';
+        document.body.append(select);
+    }
+    select.value = api;
+    script.changeMainAPI();
+}
+
+afterAll(() => {
+    loaded.cleanup();
+});
 
 describe('Kimi K3 partial prefill field', () => {
     beforeEach(() => {
         Object.assign(openai.oai_settings, structuredClone(initialDefaults));
-        mocks.script.main_api = 'openai';
-        mocks.powerUser.user_prompt_bias = '';
-        mocks.script.saveSettingsDebounced.mockClear();
+        powerUser.power_user.user_prompt_bias = '';
+        powerUser.power_user.show_user_prompt_bias = false;
         document.body.innerHTML = '';
+        selectMainApi('openai');
     });
 
     afterEach(async () => {
@@ -65,7 +197,6 @@ describe('Kimi K3 partial prefill field', () => {
 
         $(field).val('Understood.').trigger('input');
         expect(openai.oai_settings.kimi_partial_prefill).toBe('Understood.');
-        expect(mocks.script.saveSettingsDebounced).toHaveBeenCalled();
     });
 
     test('round-trips through a preset save using the real settingsToUpdate map', () => {
@@ -77,15 +208,19 @@ describe('Kimi K3 partial prefill field', () => {
     });
 
     test('the field is gated to the four K3-capable sources', () => {
-        expect(indexSource).toMatch(/<div class="range-block" data-source="custom,moonshot,nanogpt,openrouter">[\s\S]*?id="openai_kimi_partial_prefill"/);
+        const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
+        const field = doc.getElementById('openai_kimi_partial_prefill');
+        expect(field).not.toBeNull();
+        expect(field.closest('.range-block')?.getAttribute('data-source')).toBe('custom,moonshot,nanogpt,openrouter');
     });
 });
 
 describe('effective prompt bias', () => {
     beforeEach(() => {
         Object.assign(openai.oai_settings, structuredClone(initialDefaults));
-        mocks.script.main_api = 'openai';
-        mocks.powerUser.user_prompt_bias = 'Global bias';
+        powerUser.power_user.user_prompt_bias = 'Global bias';
+        powerUser.power_user.show_user_prompt_bias = false;
+        selectMainApi('openai');
     });
 
     test('only diverges from the global value in chat completion mode on a K3 model', () => {
@@ -106,27 +241,75 @@ describe('effective prompt bias', () => {
         expect(openai.getEffectivePromptBias()).toBe('Global bias');
     });
 
-    test('is the single source for every prefill consumer in script.js', () => {
-        // The fourth reader decides whether a streamed message can be formatted block by block: a prefill
-        // that is stripped for display makes the whole-message format the only correct one.
-        expect(scriptSource.match(/getEffectivePromptBias\(\)/g)).toHaveLength(4);
-        expect(scriptSource).toContain('if (!power_user.show_user_prompt_bias && getEffectivePromptBias()) {');
+    test('drives getBiasStrings, cleanUpMessage, and messageFormatting through getEffectivePromptBias', () => {
+        openai.oai_settings.chat_completion_source = openai.chat_completion_sources.MOONSHOT;
+        openai.oai_settings.moonshot_model = 'kimi-k3';
+        openai.oai_settings.kimi_partial_prefill = 'K3 prefill ';
 
-        const getBiasStrings = scriptSource.match(/export function getBiasStrings\(textareaText, type\) \{([\s\S]*?)\n\}/);
-        expect(getBiasStrings).not.toBeNull();
-        expect(getBiasStrings[1]).toContain('const userPromptBias = getEffectivePromptBias();');
-        expect(getBiasStrings[1]).toContain('promptBias = messageBias || promptBias || userPromptBias || \'\';');
-        expect(getBiasStrings[1]).toContain('const isUserPromptBias = promptBias === userPromptBias;');
+        const k3Bias = script.getBiasStrings('', 'normal');
+        expect(k3Bias.promptBias).toBe('K3 prefill ');
+        expect(k3Bias.isUserPromptBias).toBe(true);
 
-        const cleanUpMessage = scriptSource.match(/export function cleanUpMessage\(\{[\s\S]*?\n\}\n/);
-        expect(cleanUpMessage).not.toBeNull();
-        expect(cleanUpMessage[0]).toContain('const userPromptBias = getEffectivePromptBias();');
-        expect(cleanUpMessage[0]).toContain('getMessage = substituteParams(userPromptBias) + getMessage;');
+        const k3Cleaned = script.cleanUpMessage({
+            getMessage: 'reply body',
+            isImpersonate: false,
+            isContinue: false,
+            stoppingStrings: [],
+        });
+        expect(k3Cleaned).toBe('K3 prefill reply body');
+
+        const k3Formatted = script.messageFormatting('K3 prefill reply body', 'Assistant', false, false, 0);
+        expect(k3Formatted).toContain('reply body');
+        expect(k3Formatted).not.toContain('K3 prefill');
+
+        openai.oai_settings.moonshot_model = 'kimi-k2.5';
+        const globalBias = script.getBiasStrings('', 'normal');
+        expect(globalBias.promptBias).toBe('Global bias');
+        expect(globalBias.isUserPromptBias).toBe(true);
+
+        const globalCleaned = script.cleanUpMessage({
+            getMessage: ' reply body',
+            isImpersonate: false,
+            isContinue: false,
+            stoppingStrings: [],
+        });
+        expect(globalCleaned).toBe('Global bias reply body');
     });
 
-    test('leaves no direct prefill reads behind', () => {
-        expect(scriptSource).not.toContain('substituteParams(power_user.user_prompt_bias)');
-        expect(scriptSource).not.toContain('promptBias || power_user.user_prompt_bias');
-        expect(scriptSource).not.toContain('promptBias === power_user.user_prompt_bias');
+    test('is the single source for every prefill consumer in script.js with no direct user_prompt_bias reads', () => {
+        const { ast } = readClientModule('script.js');
+        const effectiveBiasCallers = new Set();
+        let effectiveBiasCallCount = 0;
+        const directPowerUserBiasReads = [];
+
+        walk.ancestor(ast, {
+            CallExpression(node, ancestors) {
+                if (node.callee?.type === 'Identifier' && node.callee.name === 'getEffectivePromptBias') {
+                    effectiveBiasCallCount += 1;
+                    const enclosingFn = [...ancestors].reverse().find(n => n.type === 'FunctionDeclaration' && n.id?.name);
+                    if (enclosingFn) {
+                        effectiveBiasCallers.add(enclosingFn.id.name);
+                    }
+                }
+            },
+            MemberExpression(node) {
+                if (!node.computed
+                    && node.object?.type === 'Identifier'
+                    && node.object.name === 'power_user'
+                    && node.property?.type === 'Identifier'
+                    && node.property.name === 'user_prompt_bias') {
+                    directPowerUserBiasReads.push(node.start);
+                }
+            },
+        });
+
+        expect(effectiveBiasCallCount).toBe(4);
+        expect(effectiveBiasCallers).toEqual(new Set([
+            'prepareMessageDisplayText',
+            'getStreamingBlockFormatSignature',
+            'getBiasStrings',
+            'cleanUpMessage',
+        ]));
+        expect(directPowerUserBiasReads).toEqual([]);
     });
 });

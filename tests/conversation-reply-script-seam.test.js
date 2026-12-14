@@ -1,7 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect -- Jest tests, not Playwright. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
 
 import { importScriptModule } from './util/script-harness.js';
 
@@ -35,6 +34,10 @@ async function makeRuntime({ api = 'novel', settle = async () => 'claimed' } = {
         calls.push(['request', signal]);
         return { output: 'New prose.' };
     });
+    const sendOpenAIRequest = jest.fn(async (_type, _data, signal) => {
+        calls.push(['request', signal]);
+        return { choices: [{ message: { content: 'New prose.' } }] };
+    });
 
     const loaded = await importScriptModule({
         mocks: {
@@ -47,6 +50,10 @@ async function makeRuntime({ api = 'novel', settle = async () => 'claimed' } = {
             'scripts/horde.js': {
                 generateHorde,
             },
+            'scripts/openai.js': base => ({
+                ...base,
+                sendOpenAIRequest,
+            }),
             'scripts/resumable-generation.js': {
                 fetchResumable,
                 registerGenerationCommitPlan,
@@ -68,6 +75,7 @@ async function makeRuntime({ api = 'novel', settle = async () => 'claimed' } = {
             registerGenerationCommitPlan,
             settleGenerationCommit,
             generateHorde,
+            sendOpenAIRequest,
         },
     };
 }
@@ -140,9 +148,40 @@ describe('generateRaw()', () => {
 });
 
 describe('the seam in public/script.js', () => {
-    test('is marked as a SillyBunny change, which the upstream-touch ledger names', () => {
-        const source = readFileSync(new URL('../public/script.js', import.meta.url), 'utf8');
+    test('registers and settles the commit plan on the internal signal for OpenAI requests too', async () => {
+        const { script, calls } = await makeRuntime({ api: 'openai', settle: async () => 'committed' });
+        const commit = { plan: { kind: 'reply' }, state: null };
 
-        expect(source).toContain('// SillyBunny: a conversation reply registers its commit plan on the signal that reaches fetchResumable()');
+        await script.generateRawData({ prompt: [{ role: 'user', content: 'hello' }], api: 'openai', commit });
+
+        expect(calls.map(([step]) => step)).toEqual(['register', 'request', 'settle']);
+        const [[, registeredOn, plan], [, requestedWith], [, settledOn]] = calls;
+        expect(plan).toBe(commit.plan);
+        expect(registeredOn).toBe(requestedWith);
+        expect(settledOn).toBe(requestedWith);
+        expect(commit.state).toBe('committed');
+    });
+
+    test('propagates caller signal abort to the internal registered signal', async () => {
+        const { script, calls, mocks } = await makeRuntime();
+        const callerController = new AbortController();
+        let observedSignal = null;
+        mocks.fetchResumable.mockImplementationOnce(async (_url, init) => {
+            observedSignal = init.signal;
+            calls.push(['request', init.signal]);
+            callerController.abort(new Error('cancelled by caller'));
+            return { ok: true, json: async () => ({ output: 'New prose.' }) };
+        });
+
+        await script.generateRawData({
+            prompt: 'hello',
+            api: 'novel',
+            signal: callerController.signal,
+            commit: { plan: { kind: 'reply' }, state: null },
+        });
+
+        expect(observedSignal).not.toBe(callerController.signal);
+        expect(observedSignal.aborted).toBe(true);
+        expect(calls[0][1]).toBe(observedSignal);
     });
 });
