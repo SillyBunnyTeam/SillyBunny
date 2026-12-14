@@ -294,4 +294,63 @@ describe('createGenerationLifecycle', () => {
         expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
         expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
     });
+
+    test('re-entrant endRun during abortAgentRequests does not reopen POST_PROCESSING or clear stopRequested', () => {
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+        });
+
+        const armReentrantAbort = () => {
+            const controller = new AbortController();
+            lifecycle.trackAgentRequestController(controller);
+            lifecycle.enterPromptTransform();
+            controller.signal.addEventListener('abort', () => {
+                lifecycle.leavePromptTransform();
+                lifecycle.endRun({ currentChatId: 'chat-a' });
+            }, { once: true });
+        };
+
+        const ctx1 = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+        lifecycle.endRun({ generationContext: ctx1, currentChatId: 'chat-a' });
+        armReentrantAbort();
+        lifecycle.terminateForCancel();
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.isStopRequested()).toBe(true);
+        expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
+
+        const ctx2 = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+        armReentrantAbort();
+        expect(lifecycle.terminateForStop({ generationContext: ctx2, currentChatId: 'chat-a' })).toBe(true);
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.isStopRequested()).toBe(true);
+        expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
+
+        const fresh = createGenerationLifecycle({ getCurrentChatId: () => 'chat-a' });
+        const freshController = new AbortController();
+        fresh.trackAgentRequestController(freshController);
+        fresh.enterPromptTransform();
+        freshController.signal.addEventListener('abort', () => {
+            fresh.leavePromptTransform();
+            fresh.endRun({ currentChatId: 'chat-a' });
+        }, { once: true });
+        fresh.terminateForChatChange('chat-b');
+        expect(fresh.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(fresh.isInvalidatedByChatChange()).toBe(true);
+    });
 });

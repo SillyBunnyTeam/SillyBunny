@@ -385,7 +385,6 @@ export function normalizeCompanionKitResponse(rawResult, fallbackKit) {
 }
 
 /**
- * Makes an LLM call for prompt refinement or kit generation, using CMRS if a profile is selected.
  * @param {string} systemPrompt
  * @param {string} userPrompt
  * @param {string} [connectionProfile]

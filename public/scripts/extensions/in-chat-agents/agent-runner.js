@@ -3561,9 +3561,6 @@ function scheduleMessageRefresh(messageIndex, expectedMessage, options = {}) {
     messageRefreshScheduler.schedule(messageIndex, expectedMessage, options);
 }
 
-/**
- * Tears down active timers, observers, event listeners, queued manual runs, and in-flight requests.
- */
 export function disposeAgentRunner() {
     if (chatChangedRafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
         globalThis.cancelAnimationFrame(chatChangedRafId);
@@ -4033,6 +4030,9 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 if (!isTargetCurrent()) {
                     return;
                 }
+                if (isCancelled() || result.status === 'cancelled') {
+                    break;
+                }
                 if (result.changed) {
                     message.mes = result.nextMessageText;
                     await syncPromptTransformMessageStateAsync(message, messageIndex);
@@ -4044,9 +4044,6 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 }
                 promptRuns.push(result);
                 currentPromptTransformText = result.nextMessageText;
-                if (isCancelled()) {
-                    break;
-                }
             } catch (error) {
                 if (!isTargetCurrent()) {
                     return;
@@ -5326,6 +5323,10 @@ function onChatChangedToolSync() {
     resetAutoSummaryCount();
 
     if (!areAgentsGloballyEnabled()) {
+        if (chatChangedRafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+            globalThis.cancelAnimationFrame(chatChangedRafId);
+        }
+        chatChangedRafId = null;
         syncToolAgentRegistrations();
         return;
     }
@@ -5336,6 +5337,9 @@ function onChatChangedToolSync() {
 
     chatChangedRafId = requestAnimationFrame(() => {
         chatChangedRafId = null;
+        if (!agentRunnerInitialized) {
+            return;
+        }
         lifecycle.resetToolRecursionDepth();
         const revision = pathfinderChatSyncRevision;
         void (async () => {

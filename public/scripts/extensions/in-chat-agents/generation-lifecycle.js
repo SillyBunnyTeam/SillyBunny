@@ -58,8 +58,7 @@ export function createMessageRefreshScheduler({ getMessage, refresh }) {
 }
 
 /**
- * Owns the single active generation run, recovery timers, cancellation revisions,
- * abort controllers, sticky status toasts, and deferred post-processing queue.
+ * Owns single-run generation state, recovery timers, cancellation revisions, and sticky toasts.
  *
  * @param {object} [deps]
  * @param {() => string} [deps.getCurrentChatId]
@@ -365,10 +364,11 @@ export function createGenerationLifecycle({
 
     function abortAgentRequests(reason = 'Agent generation cancelled.') {
         const error = reason instanceof Error ? reason : new Error(String(reason));
-        for (const controller of activeAgentRequestAbortControllers) {
+        const controllers = [...activeAgentRequestAbortControllers];
+        activeAgentRequestAbortControllers.clear();
+        for (const controller of controllers) {
             controller.abort(error);
         }
-        activeAgentRequestAbortControllers.clear();
     }
 
     function trackPathfinderRetrievalController(controller) {
@@ -384,16 +384,17 @@ export function createGenerationLifecycle({
     function abortPathfinderRetrieval(reason = 'Pathfinder retrieval cancelled.', { silent = false } = {}) {
         const error = reason instanceof Error ? reason : new Error(String(reason));
         const activeRun = pathfinderRetrievalRun;
+        const controllers = [...activePathfinderRetrievalAbortControllers];
         pathfinderRetrievalRun = null;
-        activeRun?.controller?.abort(error);
+        activePathfinderRetrievalAbortControllers.clear();
 
         // Clear the sticky retrieval toast alongside aborting the run so callers cannot orphan it.
         clearPathfinderRetrievalToast();
 
-        for (const controller of activePathfinderRetrievalAbortControllers) {
+        activeRun?.controller?.abort(error);
+        for (const controller of controllers) {
             controller.abort(error);
         }
-        activePathfinderRetrievalAbortControllers.clear();
         if (!silent) {
             notifyActivityChanged();
         }
@@ -599,8 +600,6 @@ export function createGenerationLifecycle({
 
         stopRequested = true;
         cancelRevision++;
-        invalidateToolApprovals();
-        abortAgentRequests();
         stoppedRunId = runId;
         if (Number.isInteger(stoppedMessageIndex) && stoppedMessageIndex >= 0) {
             stoppedStreamingMessageIndexes.add(stoppedMessageIndex);
@@ -608,12 +607,14 @@ export function createGenerationLifecycle({
         state = GENERATION_LIFECYCLE_STATE.IDLE;
         lastMainGenerationEndedAt = now;
         pendingGenerationSnapshot = null;
-        clearAllRecoveryTimers();
+        pendingPreGenerationInterceptRuns = [];
         clearDeferredPostProcessing();
+        invalidateToolApprovals();
+        abortAgentRequests();
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled because generation stopped.', { silent: true });
+        clearAllRecoveryTimers();
         clearAllPromptTransformToasts();
         clearInitialGenerationToast();
-        pendingPreGenerationInterceptRuns = [];
-        abortPathfinderRetrieval('Pathfinder retrieval cancelled because generation stopped.', { silent: true });
         notifyActivityChanged();
         return true;
     }
@@ -622,18 +623,18 @@ export function createGenerationLifecycle({
         const wasActive = isActive();
         cancelRevision++;
         stopRequested = true;
+        stoppedRunId = runId;
         if (isRunActive()) {
-            stoppedRunId = runId;
             lastMainGenerationEndedAt = now;
         }
         state = GENERATION_LIFECYCLE_STATE.IDLE;
         pendingGenerationSnapshot = null;
         pendingPreGenerationInterceptRuns = [];
+        clearDeferredPostProcessing();
         invalidateToolApprovals();
         abortAgentRequests('Agent generation cancelled by user.');
         abortPathfinderRetrieval('Pathfinder retrieval cancelled by user.', { silent: true });
         clearAllRecoveryTimers();
-        clearDeferredPostProcessing();
         clearAllPromptTransformToasts();
         clearInitialGenerationToast();
         notifyActivityChanged();
@@ -641,16 +642,12 @@ export function createGenerationLifecycle({
     }
 
     function terminateForChatChange(currentChatId = getCurrentChatId()) {
-        if (isRunActive() || pendingGenerationSnapshot || deferredPostProcessingQueue.size > 0) {
+        if (isRunActive() || isActive() || pendingGenerationSnapshot || deferredPostProcessingQueue.size > 0) {
             invalidatedByChatChange = true;
         }
 
         state = GENERATION_LIFECYCLE_STATE.IDLE;
         cancelRevision++;
-        clearDeferredPostProcessing();
-        invalidateToolApprovals();
-        abortAgentRequests();
-        abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
         stopRequested = false;
         swipeNavigationPending = false;
         generationStartChatId = currentChatId;
@@ -663,6 +660,10 @@ export function createGenerationLifecycle({
         activatedLore = null;
         stoppedStreamingMessageIndexes.clear();
         processedPostProcessingRunsByIndex.clear();
+        clearDeferredPostProcessing();
+        invalidateToolApprovals();
+        abortAgentRequests();
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
         clearAllRecoveryTimers();
         clearInitialGenerationToast();
         clearAllPromptTransformToasts();

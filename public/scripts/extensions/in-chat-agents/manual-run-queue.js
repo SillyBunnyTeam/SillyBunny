@@ -46,6 +46,10 @@ export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOr
                     break;
                 }
 
+                if (isPromptTransformOrRetrievalActive()) {
+                    continue;
+                }
+
                 const queuedRun = queue.shift();
                 if (!queuedRun) {
                     continue;

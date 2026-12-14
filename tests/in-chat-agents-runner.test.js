@@ -196,6 +196,7 @@ describe('in-chat agent post-processing runner', () => {
         globalThis.HTMLTextAreaElement = class HTMLTextAreaElement {};
         globalThis.HTMLElement = class HTMLElement {};
         globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+        globalThis.cancelAnimationFrame = clearTimeout;
         globalThis.toastr = {
             clear: jest.fn(),
             error: jest.fn(),
@@ -527,6 +528,7 @@ describe('in-chat agent post-processing runner', () => {
         delete globalThis.HTMLSelectElement;
         delete globalThis.HTMLElement;
         delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
         delete globalThis.toastr;
         delete globalThis.$;
         delete globalThis.window;
@@ -7794,6 +7796,7 @@ Helper context.`;
         expect(chat[0].mes).toBe('First pass output');
         expect(saveChatDebounced).toHaveBeenCalled();
         expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(1);
+        expect(chat[0].extra.inChatAgentPromptRuns).toHaveLength(1);
         expect(chatMetadata.agent_first_hit).toBeUndefined();
     });
 

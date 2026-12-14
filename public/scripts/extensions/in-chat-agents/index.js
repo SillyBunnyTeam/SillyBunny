@@ -1057,7 +1057,7 @@ function updateAgentGenerationSendControls(active = isAgentGenerationActive()) {
     }
 
     if (!is_send_press && !is_group_generating) {
-        activateSendButtons();
+        activateSendButtons({ emitGenerationEnded: false });
     }
 }
 
@@ -2346,16 +2346,20 @@ async function reconcileBundledAgentsOnce() {
             return;
         }
         const mesId = $(this).closest('.mes').attr('mesid');
+        if (mesId == null || mesId === '') {
+            return;
+        }
         const messageIndex = Number(mesId);
         const startChatId = getCurrentChatId();
         const expectedMessage = chat[messageIndex];
         if (!Number.isInteger(messageIndex) || !expectedMessage) {
             return;
         }
+        const startSwipeId = expectedMessage.swipe_id;
         openingPromptTransformHistory = true;
         try {
             const { openPromptTransformHistoryPopup } = await loadPromptTransformHistoryUi();
-            if (getCurrentChatId() !== startChatId || chat[messageIndex] !== expectedMessage) {
+            if (getCurrentChatId() !== startChatId || chat[messageIndex] !== expectedMessage || expectedMessage.swipe_id !== startSwipeId) {
                 return;
             }
             await openPromptTransformHistoryPopup(messageIndex);
