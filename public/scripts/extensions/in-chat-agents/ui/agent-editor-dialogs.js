@@ -22,6 +22,12 @@ export function createAgentEditorDialogs({
         try {
             const result = await action(current);
             return current() ? result : null;
+        } catch (error) {
+            if (current()) {
+                console.error('[InChatAgents] Agent editor dialog failed:', error);
+                globalThis.toastr?.error(String(error?.message || error));
+            }
+            return null;
         } finally {
             busy = false;
             if (current() && focus?.isConnected) focus.focus({ preventScroll: true });
@@ -233,7 +239,9 @@ export function createAgentEditorDialogs({
             }
         }),
         tracker: (agent, notes) => run(async () => {
-            if (!services.parseTrackerFormat(notes.format)) {
+            const parsedFormat = await services.parseTrackerFormat(notes.format);
+            if (!current()) return null;
+            if (!parsedFormat) {
                 globalThis.toastr?.warning(t`Paste a tracker example with at least one opening tag like [TRACKER|Field]`);
                 return null;
             }
@@ -248,8 +256,10 @@ export function createAgentEditorDialogs({
             };
             let kit = await services.generateTrackerKitWithAI(args);
             if (!current()) return null;
+            const initialPreview = await services.buildTrackerPreviewPopupContent(kit, notes.format);
+            if (!current()) return null;
             const popup = new Popup(
-                services.buildTrackerPreviewPopupContent(kit, notes.format),
+                initialPreview,
                 POPUP_TYPE.CONFIRM,
                 '',
                 {
@@ -276,11 +286,13 @@ export function createAgentEditorDialogs({
                                     });
                                     if (!current() || !popup.dlg?.open) return;
                                     kit = regenerated;
-                                    $(popup.content).empty().append(services.buildTrackerPreviewPopupContent(
+                                    const refreshedPreview = await services.buildTrackerPreviewPopupContent(
                                         kit,
                                         notes.format,
                                         extraInstructions,
-                                    ));
+                                    );
+                                    if (!current() || !popup.dlg?.open) return;
+                                    $(popup.content).empty().append(refreshedPreview);
                                 } catch (error) {
                                     if (current() && popup.dlg?.open) globalThis.toastr?.error(error.message);
                                 } finally {

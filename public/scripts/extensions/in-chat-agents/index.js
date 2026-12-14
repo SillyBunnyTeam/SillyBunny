@@ -1,8 +1,7 @@
-import { DiffMatchPatch, DOMPurify } from '../../../lib.js';
 import { extension_settings, renderExtensionTemplateAsync, getContext } from '../../extensions.js';
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../popup.js';
-import { download, escapeHtml, escapeRegex } from '../../utils.js';
-import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, generateQuietPrompt, is_send_press, normalizeContentText, saveChatDebounced, substituteParams } from '../../../script.js';
+import { download, escapeHtml } from '../../utils.js';
+import { activateSendButtons, CLIENT_VERSION, chat, deactivateSendButtons, getCurrentChatId, getRequestHeaders, is_send_press, normalizeContentText, saveChatDebounced, substituteParams } from '../../../script.js';
 import { eventSource, event_types } from '../../events.js';
 import { is_group_generating } from '../../group-chats.js';
 import {
@@ -20,7 +19,6 @@ import {
     AGENT_CATEGORIES,
     AGENT_SUBCATEGORIES,
     DEFAULT_AGENT_MAX_TOKENS,
-    MAX_AGENT_MAX_TOKENS,
     getGlobalSettings,
     getAutoSeededTemplateIds,
     initializeScopedAgentEnableState,
@@ -34,7 +32,6 @@ import {
     isPathfinderSubmoduleEnabled,
     findTemplateForAgentSnapshot,
     reconcileScopedEnabledAgentIdsFromLegacyFlags,
-    resolveConnectionProfileForRequest,
     setAgentEnabledForCurrentScope,
     setGlobalSettings,
     setPathfinderSubmoduleEnabled,
@@ -58,20 +55,15 @@ import {
     initAgentRunner,
     isAgentGenerationActive,
     onAgentGenerationStateChanged,
-    getPreGenerationInterceptHistoryForMessage,
     getAgentGenerationCancelRevision,
-    getPromptTransformHistoryForMessage,
     refreshRegexSnapshotsForAgent,
     runAgentOnTarget,
     runTrackerFixOnMessage,
     syncToolAgentRegistrations,
-    undoPromptTransform,
-    redoPromptTransform,
 } from './agent-runner.js';
 import {
     AGENT_REGEX_PLACEMENT,
     AGENT_REGEX_SUBSTITUTE,
-    applyRegexScriptList,
     createDefaultRegexScript,
     normalizeRegexScript,
 } from './regex-scripts.js';
@@ -83,12 +75,7 @@ import {
     LENGTH_TRIMMER_TEMPLATE_ID,
     TRANSLATOR_TEMPLATE_ID,
 } from './agent-prompt-context.js';
-import { buildFallbackPromptText, extractProfileResponseText } from './llm-utils.js';
-import { appendHelperPrefillMessages } from '../helper-prefill.js';
-import {
-    getConnectionManagerRequestService,
-    populateConnectionProfileSelect,
-} from './profile-utils.js';
+import { populateConnectionProfileSelect } from './profile-utils.js';
 import { collectRecentCompanionResults, getCompanionResults, initCompanionRunner, getLatestValidCompanionMessageIndex, runTrackerCompanionsOnMessage, runCompanionsOnMessage, COMPANION_RESULTS_UPDATED_EVENT, syncCompanionChatHistoryConfig } from './companion/companion-runner.js';
 import { resolveCompanionContentMacros } from './companion/companion-macros.js';
 import { createAgentSettingsControls } from './settings-controls.js';
@@ -196,6 +183,8 @@ let pathfinderExtensionsMountRevision = 0;
 let fixTrackersRunning = false;
 let refreshAgentsPanels = () => {};
 let dialogAdaptersPromise;
+let kitGeneratorPromise;
+let promptTransformHistoryPromise;
 
 function loadDialogAdapters() {
     if (dialogAdaptersPromise) return dialogAdaptersPromise;
@@ -205,6 +194,24 @@ function loadDialogAdapters() {
         throw error;
     });
     return dialogAdaptersPromise;
+}
+
+function loadKitGenerator() {
+    if (kitGeneratorPromise) return kitGeneratorPromise;
+    kitGeneratorPromise = import('./kit-generator.js').catch(error => {
+        kitGeneratorPromise = null;
+        throw error;
+    });
+    return kitGeneratorPromise;
+}
+
+function loadPromptTransformHistoryUi() {
+    if (promptTransformHistoryPromise) return promptTransformHistoryPromise;
+    promptTransformHistoryPromise = import('./prompt-transform-history-ui.js').catch(error => {
+        promptTransformHistoryPromise = null;
+        throw error;
+    });
+    return promptTransformHistoryPromise;
 }
 
 const REMOVED_BUNDLED_GROUP_IDS = new Set([
@@ -718,7 +725,7 @@ async function registerAgentListUi(settingsStore, settingsFields) {
             ],
             preview: previewPreGenerationPrompt,
             feedback: previewCompanionFeedbackPrompt,
-            refine: refinePromptWithAI,
+            refine: (...args) => loadKitGenerator().then(mod => mod.refinePromptWithAI(...args)),
             createRegex: createDefaultRegexScript,
             normalizeRegex: normalizeRegexScript,
             regexSubstitutions: [
@@ -733,10 +740,10 @@ async function registerAgentListUi(settingsStore, settingsFields) {
                 [AGENT_REGEX_PLACEMENT.WORLD_INFO, t`World Info`],
                 [AGENT_REGEX_PLACEMENT.REASONING, t`Reasoning`],
             ],
-            generateCompanionKitWithAI,
-            generateTrackerKitWithAI,
-            parseTrackerFormat,
-            buildTrackerPreviewPopupContent,
+            generateCompanionKitWithAI: (...args) => loadKitGenerator().then(mod => mod.generateCompanionKitWithAI(...args)),
+            generateTrackerKitWithAI: (...args) => loadKitGenerator().then(mod => mod.generateTrackerKitWithAI(...args)),
+            parseTrackerFormat: (...args) => loadKitGenerator().then(mod => mod.parseTrackerFormat(...args)),
+            buildTrackerPreviewPopupContent: (...args) => loadKitGenerator().then(mod => mod.buildTrackerPreviewPopupContent(...args)),
         },
     });
 }
@@ -1667,724 +1674,6 @@ function handleExportAll() {
     download(JSON.stringify(data, null, 2), 'in-chat-agents.json', 'application/json');
 }
 
-// ===================== Utilities =====================
-
-function normalizeMultilineInput(value) {
-    return String(value ?? '').replace(/\r\n?/g, '\n').trim();
-}
-
-function toTitleCase(value) {
-    return String(value ?? '')
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/\b\w/g, char => char.toUpperCase());
-}
-
-function slugifyIdentifier(value, fallback = 'tracker_data') {
-    const slug = String(value ?? '')
-        .trim()
-        .toLowerCase()
-        .replace(/^agent_/i, '')
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '');
-
-    return slug || fallback;
-}
-
-function escapeRegexPattern(value) {
-    return escapeRegex(String(value ?? ''));
-}
-
-function parseTrackerFormat(formatText) {
-    const normalized = normalizeMultilineInput(formatText);
-    if (!normalized) {
-        return null;
-    }
-
-    const lines = normalized
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean);
-
-    const openLine = lines.find(line => /^\[[^\]]+\]$/.test(line) && !/^\[\/[^\]]+\]$/.test(line));
-    if (!openLine) {
-        return null;
-    }
-
-    const closeLine = [...lines].reverse().find(line => /^\[\/[^\]]+\]$/.test(line)) ?? '';
-    const openInner = openLine.slice(1, -1).trim();
-    const openParts = openInner.split('|').map(part => part.trim());
-    const tagToken = openParts[0] ?? '';
-    const closeTag = closeLine
-        ? closeLine.slice(2, -1).trim()
-        : (tagToken.includes(':') ? tagToken.split(':')[0].trim() : tagToken);
-    const baseTag = (closeTag || tagToken.split(':')[0] || tagToken || 'TRACKER').trim();
-
-    return {
-        normalized,
-        lines,
-        openLine,
-        closeLine,
-        tagToken,
-        closeTag,
-        baseTag,
-        headerFields: openParts.slice(1).filter(Boolean),
-        bodyLines: lines.filter(line => line !== openLine && (!closeLine || line !== closeLine)),
-    };
-}
-
-function buildTrackerPromptScaffold(agentName, description, definition, rulesText) {
-    const title = agentName?.trim() || `${toTitleCase(definition.baseTag)} Tracker`;
-    const descriptionText = description?.trim()
-        || `Track ${toTitleCase(definition.baseTag).toLowerCase()} changes when they become relevant.`;
-    const customRules = normalizeMultilineInput(rulesText)
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
-        .map(line => line.startsWith('-') ? line : `- ${line}`);
-
-    const ruleLines = [
-        '- Keep the opening and closing tags exactly as shown.',
-        definition.headerFields.length > 0
-            ? `- Keep the pipe-separated field order exactly as shown: ${definition.headerFields.join(' | ')}.`
-            : '',
-        definition.bodyLines.length > 0
-            ? '- Preserve any extra body lines or labels exactly as shown, and do not leave required lines empty.'
-            : '',
-        '- Only emit this tracker when it becomes relevant or meaningfully changes.',
-        ...customRules,
-    ].filter(Boolean);
-
-    return [
-        `### ${title}`,
-        descriptionText,
-        'Use this EXACT format:',
-        definition.normalized,
-        'Rules:',
-        ...ruleLines,
-    ].join('\n');
-}
-
-function buildGenericTrackerRegexScript(definition, trackerTitle) {
-    const openToken = escapeRegexPattern(definition.tagToken);
-    const closeToken = escapeRegexPattern(definition.closeTag || definition.baseTag);
-    const headerCaptures = definition.headerFields.map(() => '([^|\\]]+)').join('\\|');
-    const openPattern = definition.headerFields.length > 0
-        ? `\\[${openToken}\\|${headerCaptures}\\]`
-        : `\\[${openToken}\\]`;
-    const bodyPattern = definition.closeLine
-        ? `\\n*([\\s\\S]*?)(?:\\n*\\[\\/${closeToken}\\])(?=\\n|$)`
-        : '(?:\\n*([\\s\\S]*?))?(?=\\n|$)';
-    const bodyGroupIndex = definition.headerFields.length + 1;
-    const bodyLabel = definition.bodyLines.find(line => line.includes(':'))?.split(':')[0]?.trim() || 'Details';
-    const summaryValue = definition.headerFields.length > 0
-        ? '<span style="opacity:0.82">·</span> <span style="color:#f8f8f2">$1</span>'
-        : '';
-    const fieldGrid = definition.headerFields.length > 0
-        ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin-bottom:${definition.bodyLines.length > 0 ? '10px' : '0'}">${definition.headerFields.map((field, index) => `
-                <div style="padding:8px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(159,195,239,0.18);border-radius:8px">
-                    <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#9fc3ef;margin-bottom:4px">${escapeHtml(field)}</div>
-                    <div style="color:#f8f8f2;font-size:11px">$${index + 1}</div>
-                </div>
-            `).join('')}</div>`
-        : '';
-    const bodyBlock = `
-        <div style="padding:9px 11px;background:rgba(255,255,255,0.04);border-left:3px solid #7ba3d4;border-radius:8px;white-space:pre-line">
-            <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#9fc3ef;margin-bottom:4px">${escapeHtml(bodyLabel)}</div>
-            <div style="color:#f8f8f2">$${bodyGroupIndex}</div>
-        </div>
-    `;
-
-    return normalizeRegexScript({
-        scriptName: `Render ${trackerTitle}`,
-        findRegex: `/${openPattern}${bodyPattern}/g`,
-        replaceString: `<details style="margin:10px 0"><summary style="padding:10px 13px;background:linear-gradient(135deg,rgba(21,26,34,0.97),rgba(43,78,126,0.68));border-radius:12px;border:1px solid rgba(123,163,212,0.5);box-shadow:0 10px 24px rgba(0,0,0,0.28);color:#9fc3ef;font-family:monospace;font-size:11px;cursor:pointer">${escapeHtml(trackerTitle)} ${summaryValue}</summary><div style="padding:13px;background:linear-gradient(180deg,rgba(20,22,28,0.97),rgba(34,37,46,0.96));border-radius:0 0 12px 12px;border:1px solid rgba(123,163,212,0.32);border-top:none;font-size:11px;line-height:1.68;color:#f8f8f2">${fieldGrid}${bodyBlock}</div></details>`,
-        placement: [AGENT_REGEX_PLACEMENT.AI_OUTPUT],
-        disabled: false,
-        markdownOnly: true,
-        promptOnly: false,
-        runOnEdit: true,
-        substituteRegex: AGENT_REGEX_SUBSTITUTE.NONE,
-        minDepth: null,
-        maxDepth: null,
-    });
-}
-
-function buildTrackerFallbackKit({ agentName, description, formatText, rulesText }) {
-    const definition = parseTrackerFormat(formatText);
-    if (!definition) {
-        return null;
-    }
-
-    const trackerTitle = agentName?.trim() || `${toTitleCase(definition.baseTag)} Tracker`;
-    const extractPattern = definition.closeLine
-        ? `\\[${escapeRegexPattern(definition.tagToken)}(?:\\|[^\\]]*)?\\][\\s\\S]*?\\[\\/${escapeRegexPattern(definition.closeTag || definition.baseTag)}\\]`
-        : `\\[${escapeRegexPattern(definition.tagToken)}(?:\\|[^\\]]*)?\\]`;
-
-    return {
-        name: trackerTitle,
-        description: description?.trim() || `Custom ${toTitleCase(definition.baseTag).toLowerCase()} tracker`,
-        phase: 'pre',
-        prompt: buildTrackerPromptScaffold(agentName, description, definition, rulesText),
-        postProcess: {
-            enabled: true,
-            type: 'extract',
-            extractPattern,
-            extractVariable: slugifyIdentifier(`${definition.baseTag}_data`),
-        },
-        regexScripts: [buildGenericTrackerRegexScript(definition, trackerTitle)],
-        usedFallback: true,
-    };
-}
-
-function extractJsonObject(text) {
-    const trimmed = String(text ?? '').trim();
-    if (!trimmed) {
-        return '';
-    }
-
-    const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fencedMatch?.[1]) {
-        return fencedMatch[1].trim();
-    }
-
-    const start = trimmed.indexOf('{');
-    const end = trimmed.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-        return trimmed.slice(start, end + 1).trim();
-    }
-
-    return trimmed;
-}
-
-function normalizeTrackerKitResponse(rawResult, fallbackKit) {
-    const rawPostProcess = rawResult?.postProcess && typeof rawResult.postProcess === 'object'
-        ? rawResult.postProcess
-        : {};
-    const normalizedScripts = Array.isArray(rawResult?.regexScripts)
-        ? rawResult.regexScripts
-            .map(script => normalizeRegexScript({
-                ...script,
-                placement: Array.isArray(script?.placement) && script.placement.length > 0
-                    ? script.placement
-                    : [AGENT_REGEX_PLACEMENT.AI_OUTPUT],
-                markdownOnly: script?.markdownOnly === undefined ? true : Boolean(script.markdownOnly),
-                promptOnly: Boolean(script?.promptOnly),
-                runOnEdit: script?.runOnEdit === undefined ? true : Boolean(script.runOnEdit),
-            }))
-            .filter(script => script.findRegex?.trim())
-        : [];
-
-    return {
-        ...fallbackKit,
-        name: typeof rawResult?.name === 'string' && rawResult.name.trim() ? rawResult.name.trim() : fallbackKit.name,
-        description: typeof rawResult?.description === 'string' && rawResult.description.trim() ? rawResult.description.trim() : fallbackKit.description,
-        phase: ['pre', 'post', 'both'].includes(String(rawResult?.phase)) ? String(rawResult.phase) : fallbackKit.phase,
-        prompt: typeof rawResult?.prompt === 'string' && rawResult.prompt.trim() ? rawResult.prompt.trim() : fallbackKit.prompt,
-        postProcess: {
-            ...fallbackKit.postProcess,
-            enabled: true,
-            type: 'extract',
-            extractPattern: typeof rawPostProcess.extractPattern === 'string' && rawPostProcess.extractPattern.trim()
-                ? rawPostProcess.extractPattern.trim()
-                : fallbackKit.postProcess.extractPattern,
-            extractVariable: slugifyIdentifier(
-                typeof rawPostProcess.extractVariable === 'string' && rawPostProcess.extractVariable.trim()
-                    ? rawPostProcess.extractVariable.trim()
-                    : fallbackKit.postProcess.extractVariable,
-                fallbackKit.postProcess.extractVariable,
-            ),
-        },
-        regexScripts: normalizedScripts.length > 0 ? normalizedScripts : fallbackKit.regexScripts,
-        usedFallback: false,
-    };
-}
-
-function buildTrackerHtmlPreviewNode(generatedKit, sampleText) {
-    const sampleOutput = normalizeMultilineInput(sampleText);
-    let renderedOutput = sampleOutput;
-    let previewError = '';
-
-    try {
-        renderedOutput = applyRegexScriptList(
-            sampleOutput,
-            generatedKit.regexScripts,
-            AGENT_REGEX_PLACEMENT.AI_OUTPUT,
-            {
-                isMarkdown: true,
-                substituteParamsFn: substituteParams,
-            },
-        );
-    } catch (error) {
-        previewError = error instanceof Error ? error.message : String(error);
-    }
-
-    const hasRenderedPreview = Boolean(renderedOutput && renderedOutput !== sampleOutput && !previewError);
-    const previewNode = $(`
-        <div class="ica--editor-section ica--regex-subsection">
-            <div class="ica--tracker-preview-heading">
-                <strong>HTML Preview</strong>
-                <span class="ica--tracker-preview-status">${hasRenderedPreview ? 'Rendered from sample' : 'No regex match'}</span>
-            </div>
-            <div class="ica--regex-note">Rendered from the pasted tracker format example, using the generated regex beautifier.</div>
-            <div class="ica--tracker-preview-frame"></div>
-            ${previewError ? `<div class="ica--regex-note">Preview failed: ${escapeHtml(previewError)}</div>` : ''}
-            ${!hasRenderedPreview && !previewError ? '<div class="ica--regex-note">No generated regex matched the sample, so the raw tracker example is shown instead.</div>' : ''}
-        </div>
-    `);
-    const previewFrame = previewNode.find('.ica--tracker-preview-frame').get(0);
-
-    if (previewFrame) {
-        previewFrame.innerHTML = hasRenderedPreview
-            ? DOMPurify.sanitize(renderedOutput)
-            : `<pre class="ica--tracker-preview-source">${escapeHtml(sampleOutput || '(empty tracker sample)')}</pre>`;
-    }
-
-    return previewNode;
-}
-
-function buildTrackerPreviewPopupContent(generatedKit, sampleText, extraInstructions = '') {
-    const regexItems = generatedKit.regexScripts
-        .map(script => `<li><strong>${escapeHtml(script.scriptName || 'Regex Script')}</strong><br><code>${escapeHtml(script.findRegex || '')}</code></li>`)
-        .join('');
-    const previewContent = $(`
-        <div class="ica--regex-editor">
-            ${generatedKit.usedFallback ? '<div class="ica--regex-note"><strong>Fallback scaffold used.</strong> The builder produced a safe starter kit locally because the AI response was unavailable or invalid. You can still apply and tweak it.</div>' : ''}
-            <div class="ica--tracker-preview-slot"></div>
-            <div class="ica--editor-section ica--regex-subsection">
-                <strong>Prompt</strong>
-                <pre class="ica--tracker-preview-prompt">${escapeHtml(generatedKit.prompt)}</pre>
-            </div>
-            <div class="ica--editor-section ica--regex-subsection">
-                <strong>Extraction</strong>
-                <div class="ica--regex-note"><b>Variable:</b> <code>${escapeHtml(generatedKit.postProcess.extractVariable)}</code></div>
-                <pre class="ica--tracker-preview-extraction">${escapeHtml(generatedKit.postProcess.extractPattern)}</pre>
-            </div>
-            <div class="ica--editor-section ica--regex-subsection">
-                <strong>Regex Beautifiers</strong>
-                <ul style="margin:0;padding-left:18px">${regexItems || '<li>No regex scripts generated.</li>'}</ul>
-            </div>
-            <div class="ica--editor-section ica--regex-subsection">
-                <label>Extra Instructions for Regeneration <small>(optional)</small>
-                    <textarea id="ica--tracker-builder-extra-instructions" class="text_pole textarea_compact" rows="4" placeholder="Example: Make the card denser, use warmer colors, and put note text first."></textarea>
-                </label>
-                <div class="ica--regex-note">Use Regenerate to update the tracker kit and preview before applying it.</div>
-            </div>
-        </div>
-    `);
-
-    previewContent.find('.ica--tracker-preview-slot').replaceWith(buildTrackerHtmlPreviewNode(generatedKit, sampleText));
-    previewContent.find('#ica--tracker-builder-extra-instructions').val(extraInstructions);
-
-    return previewContent;
-}
-
-function buildCompanionFallbackKit({ agentName, description, currentPrompt, goalText }) {
-    const name = agentName?.trim() || 'Companion Agent';
-    const goal = normalizeContentText(goalText || description || currentPrompt || 'watch for useful side notes').trim();
-    const prompt = currentPrompt?.trim() || [
-        'Read the latest assistant reply and recent context as a companion note taker.',
-        `Goal: ${goal}`,
-        'Write a concise side note for the user. Focus only on evidence present in the chat. Do not rewrite the assistant reply and do not invent new facts.',
-        'Return markdown bullets. If there is nothing useful to add, write exactly: No companion note needed.',
-    ].join('\n');
-
-    return {
-        name,
-        description: description?.trim() || 'Companion note saved under assistant replies',
-        prompt,
-        companion: getCompanionConfig({
-            companion: {
-                trigger: 'manual',
-                displayMode: 'card',
-                format: 'markdown',
-                contextMessages: 10,
-                includeHistory: true,
-                historyDepth: 2,
-                feedback: { enabled: false, depth: 1 },
-                batch: false,
-                maxTokens: MAX_AGENT_MAX_TOKENS,
-            },
-        }),
-        usedFallback: true,
-    };
-}
-
-function normalizeCompanionKitResponse(rawResult, fallbackKit) {
-    return {
-        ...fallbackKit,
-        name: typeof rawResult?.name === 'string' && rawResult.name.trim() ? rawResult.name.trim() : fallbackKit.name,
-        description: typeof rawResult?.description === 'string' && rawResult.description.trim() ? rawResult.description.trim() : fallbackKit.description,
-        prompt: typeof rawResult?.prompt === 'string' && rawResult.prompt.trim() ? rawResult.prompt.trim() : fallbackKit.prompt,
-        companion: getCompanionConfig({ companion: rawResult?.companion ?? fallbackKit.companion }),
-        usedFallback: false,
-    };
-}
-
-async function generateCompanionKitWithAI({ agentName, description, currentPrompt, goalText, connectionProfile = '' }) {
-    const fallbackKit = buildCompanionFallbackKit({ agentName, description, currentPrompt, goalText });
-    const systemPrompt = `You build companion agents for SillyBunny's in-chat agents extension. Return strict JSON only, with no markdown fences and no explanation.
-
-The JSON shape must be:
-{
-  "name": "Companion name",
-  "description": "Short description",
-  "prompt": "Full companion prompt text",
-  "companion": {
-    "trigger": "auto",
-    "displayMode": "card",
-    "format": "markdown",
-    "contextMessages": 10,
-    "includeHistory": true,
-    "historyDepth": 2,
-    "feedback": { "enabled": false, "depth": 1 },
-    "batch": false,
-    "maxTokens": 64000
-  }
-}
-
-Requirements:
-- Companion agents run after the main assistant reply and save a separate note card.
-- The prompt must never ask the model to rewrite or continue the assistant reply.
-- Prefer concise markdown unless the user specifically needs HTML or plain text.
-- Use trigger "manual" for occasional diagnostics and "auto" for notes that should run after most replies.
-- Use displayMode "hidden" only when the note is mainly for feedback into future generations.
-- Keep maxTokens between 512 and 64000. Use 64000 by default unless the user asks for a smaller, cheaper companion.`;
-
-    const userPrompt = [
-        `Agent name: ${agentName || '(blank)'}`,
-        `Description: ${description || '(blank)'}`,
-        '',
-        'Companion goal:',
-        goalText || '(none)',
-        '',
-        'Existing prompt text to preserve if useful:',
-        currentPrompt || '(none)',
-    ].join('\n');
-
-    try {
-        const rawResponse = await refineLLMCall(systemPrompt, userPrompt, connectionProfile);
-        const parsedResponse = JSON.parse(extractJsonObject(rawResponse));
-        return normalizeCompanionKitResponse(parsedResponse, fallbackKit);
-    } catch (error) {
-        console.warn('[InChatAgents] Custom companion generation fell back to local scaffold.', error);
-        return fallbackKit;
-    }
-}
-
-function buildPromptTransformDiffMarkup(beforeText, afterText) {
-    const dmp = new DiffMatchPatch();
-    const diffs = dmp.diff_main(String(beforeText ?? ''), String(afterText ?? ''));
-    dmp.diff_cleanupSemantic(diffs);
-
-    return diffs.map(([operation, text]) => {
-        const escapedText = escapeHtml(text);
-        if (operation === 1) {
-            return `<span class="ica-transform-diff-part--ins">${escapedText}</span>`;
-        }
-        if (operation === -1) {
-            return `<span class="ica-transform-diff-part--del">${escapedText}</span>`;
-        }
-        return `<span>${escapedText}</span>`;
-    }).join('');
-}
-
-function getPreGenerationInterceptModeLabel(entry) {
-    const mode = String(entry?.applyMode ?? 'replace');
-    const timing = entry?.timing === 'post-main-generation' ? 'post-main' : 'pre-gen';
-    if (mode === 'wrap') {
-        return `${timing} wrap`;
-    }
-    if (mode === 'patch') {
-        return `${timing} patch`;
-    }
-    return `${timing} replace`;
-}
-
-function parseChatInterceptSummaryMessages(value) {
-    let parsed;
-    try {
-        parsed = JSON.parse(String(value ?? ''));
-    } catch {
-        return { ok: false, reason: 'parse-error' };
-    }
-
-    if (!Array.isArray(parsed)) {
-        return { ok: false, reason: 'shape-error' };
-    }
-
-    const messages = [];
-    for (const [index, message] of parsed.entries()) {
-        if (!message || typeof message !== 'object' || Array.isArray(message)) {
-            return { ok: false, reason: 'shape-error' };
-        }
-
-        if (typeof message.role !== 'string' || typeof message.content !== 'string') {
-            return { ok: false, reason: 'shape-error' };
-        }
-
-        messages.push({
-            index,
-            role: message.role,
-            content: message.content,
-        });
-    }
-
-    return { ok: true, messages };
-}
-
-export function summarizeChatInterceptChange(beforeText, afterText) {
-    const beforeResult = parseChatInterceptSummaryMessages(beforeText);
-    const afterResult = parseChatInterceptSummaryMessages(afterText);
-
-    if (!beforeResult.ok) {
-        return { ok: false, reason: beforeResult.reason };
-    }
-
-    if (!afterResult.ok) {
-        return { ok: false, reason: afterResult.reason };
-    }
-
-    const beforeMessages = beforeResult.messages;
-    const afterMessages = afterResult.messages;
-    const matchedBefore = new Set();
-    const matchedAfter = new Set();
-
-    for (const beforeMessage of beforeMessages) {
-        const afterMessage = afterMessages.find(candidate =>
-            !matchedAfter.has(candidate.index) &&
-            candidate.role === beforeMessage.role &&
-            candidate.content === beforeMessage.content,
-        );
-
-        if (!afterMessage) {
-            continue;
-        }
-
-        matchedBefore.add(beforeMessage.index);
-        matchedAfter.add(afterMessage.index);
-    }
-
-    const changes = [];
-    for (const beforeMessage of beforeMessages) {
-        if (matchedBefore.has(beforeMessage.index)) {
-            continue;
-        }
-
-        const afterMessage = afterMessages[beforeMessage.index];
-        if (!afterMessage || matchedAfter.has(afterMessage.index)) {
-            continue;
-        }
-
-        matchedBefore.add(beforeMessage.index);
-        matchedAfter.add(afterMessage.index);
-        changes.push({
-            changeKind: 'modified',
-            role: afterMessage.role || beforeMessage.role,
-            beforeIndex: beforeMessage.index,
-            afterIndex: afterMessage.index,
-            beforeContent: beforeMessage.content,
-            afterContent: afterMessage.content,
-        });
-    }
-
-    for (const beforeMessage of beforeMessages) {
-        if (matchedBefore.has(beforeMessage.index)) {
-            continue;
-        }
-
-        changes.push({
-            changeKind: 'removed',
-            role: beforeMessage.role,
-            beforeIndex: beforeMessage.index,
-            afterIndex: null,
-            beforeContent: beforeMessage.content,
-            afterContent: '',
-        });
-    }
-
-    for (const afterMessage of afterMessages) {
-        if (matchedAfter.has(afterMessage.index)) {
-            continue;
-        }
-
-        changes.push({
-            changeKind: 'added',
-            role: afterMessage.role,
-            beforeIndex: null,
-            afterIndex: afterMessage.index,
-            beforeContent: '',
-            afterContent: afterMessage.content,
-        });
-    }
-
-    const changeKindOrder = {
-        removed: 0,
-        modified: 1,
-        added: 2,
-    };
-    changes.sort((left, right) => {
-        const leftIndex = left.afterIndex ?? left.beforeIndex ?? 0;
-        const rightIndex = right.afterIndex ?? right.beforeIndex ?? 0;
-        if (leftIndex !== rightIndex) {
-            return leftIndex - rightIndex;
-        }
-
-        return changeKindOrder[left.changeKind] - changeKindOrder[right.changeKind];
-    });
-
-    return { ok: true, changes };
-}
-
-function buildPreGenerationChatChangeMarkup(change) {
-    let diffMarkup = '';
-    if (change.changeKind === 'added') {
-        diffMarkup = `<span class="ica-transform-diff-part--ins">${escapeHtml(change.afterContent)}</span>`;
-    } else if (change.changeKind === 'removed') {
-        diffMarkup = `<span class="ica-transform-diff-part--del">${escapeHtml(change.beforeContent)}</span>`;
-    } else {
-        diffMarkup = buildPromptTransformDiffMarkup(change.beforeContent, change.afterContent);
-    }
-
-    return `
-        <div class="ica-preintercept-message-change">
-            <div class="ica-preintercept-message-header">
-                <span class="ica-preintercept-role">${escapeHtml(change.role || 'message')}</span>
-                <span class="ica-preintercept-change-kind">${escapeHtml(change.changeKind)}</span>
-            </div>
-            <div class="ica-transform-diff">${diffMarkup}</div>
-        </div>
-    `;
-}
-
-function buildPreGenerationInterceptSummaryMarkup(entry) {
-    const beforeText = entry.beforeText ?? '';
-    const outputText = String(entry.outputText ?? '').trim();
-    const afterText = entry.contextFormat === 'chat' && entry.status === 'error' && outputText
-        ? outputText
-        : entry.afterText ?? '';
-
-    if (entry.contextFormat !== 'chat') {
-        return `
-            <div class="ica-transform-output-title">Prompt Diff</div>
-            <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(beforeText, afterText)}</div>
-        `;
-    }
-
-    try {
-        const summary = summarizeChatInterceptChange(beforeText, afterText);
-        if (!summary.ok) {
-            return `
-                <div class="ica-preintercept-fallback-notice">Could not summarize chat messages; showing raw diff.</div>
-                <div class="ica-transform-output-title">Context Diff</div>
-                <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(beforeText, afterText)}</div>
-            `;
-        }
-
-        const changesMarkup = summary.changes.length > 0
-            ? summary.changes.map(buildPreGenerationChatChangeMarkup).join('')
-            : '<div class="ica-preintercept-empty">No effective change.</div>';
-
-        return `
-            <div class="ica-transform-output-title">Chat Changes</div>
-            ${changesMarkup}
-        `;
-    } catch (error) {
-        console.warn('[InChatAgents] Failed to summarize pre-generation intercept history entry:', error);
-        return `
-            <div class="ica-preintercept-fallback-notice">Could not summarize chat messages; showing raw diff.</div>
-            <div class="ica-transform-output-title">Context Diff</div>
-            <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(beforeText, afterText)}</div>
-        `;
-    }
-}
-
-function buildPreGenerationInterceptEntryMarkup(entry, i) {
-    const timestamp = entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '';
-    const status = String(entry.status ?? 'changed');
-    const statusText = status === 'error'
-        ? `Error: ${entry.error || 'unknown error'}`
-        : `${entry.changed ? 'Changed' : 'No visible change'} the ${entry.contextFormat === 'chat' ? 'chat message array' : 'text prompt'}`;
-    const modeLabel = getPreGenerationInterceptModeLabel(entry);
-    const output = String(entry.outputText ?? '').trim();
-
-    return `
-        <div class="ica-transform-history-entry ica-preintercept-history-entry" data-index="${i}">
-            <h5>${escapeHtml(entry.agentName || 'Agent')} <small>(${escapeHtml(modeLabel)})</small></h5>
-            <small>${escapeHtml(timestamp)}${timestamp ? ' · ' : ''}${escapeHtml(statusText)}</small>
-            ${buildPreGenerationInterceptSummaryMarkup(entry)}
-            <details class="ica-preintercept-raw">
-                <summary>Raw agent output</summary>
-                <pre class="ica-transform-diff">${escapeHtml(output)}</pre>
-            </details>
-        </div>
-    `;
-}
-
-async function openPromptTransformHistoryPopup(messageIndex) {
-    if (!Number.isInteger(Number(messageIndex)) || !chat[messageIndex]) {
-        return;
-    }
-
-    const message = chat[Number(messageIndex)];
-    const preGenerationHistory = getPreGenerationInterceptHistoryForMessage(message);
-    const history = getPromptTransformHistoryForMessage(message);
-    if ((!Array.isArray(preGenerationHistory) || preGenerationHistory.length === 0) && (!Array.isArray(history) || history.length === 0)) {
-        toastr.info('No agent document history available');
-        return;
-    }
-
-    const preGenerationEntries = preGenerationHistory.map(buildPreGenerationInterceptEntryMarkup).join('');
-    const postGenerationEntries = history.map((entry, i) => {
-        const timestamp = entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '';
-        return `
-            <div class="ica-transform-history-entry" data-index="${i}">
-                <h5>${escapeHtml(entry.agentName || 'Agent')} <small>(${escapeHtml(entry.mode || 'replace')})</small></h5>
-                <small>${escapeHtml(`Order ${entry.order ?? 'n/a'} | Model: ${entry.modelLabel || entry.profileLabel || 'Current model'}`)}</small>
-                <small>${timestamp}</small>
-                <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(entry.beforeText ?? '', entry.afterText ?? '')}</div>
-                <div class="ica-transform-actions">
-                    <button class="ica-undo-btn menu_button" data-mesid="${messageIndex}">Undo</button>
-                    <button class="ica-redo-btn menu_button" data-mesid="${messageIndex}">Redo</button>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    const html = $(`<div class="ica-transform-history">
-        ${preGenerationEntries ? `<section class="ica-transform-history-section"><h4>Generation Intercepts</h4>${preGenerationEntries}</section>` : ''}
-        ${postGenerationEntries ? `<section class="ica-transform-history-section"><h4>Post-Generation Changes</h4>${postGenerationEntries}</section>` : ''}
-    </div>`);
-
-    html.find('.ica-undo-btn').on('click', async function () {
-        const idx = Number($(this).data('mesid'));
-        if (await undoPromptTransform(idx)) {
-            toastr.success('Transform undone');
-        } else {
-            toastr.warning('Could not undo transform');
-        }
-    });
-
-    html.find('.ica-redo-btn').on('click', async function () {
-        const idx = Number($(this).data('mesid'));
-        if (await redoPromptTransform(idx)) {
-            toastr.success('Transform redone');
-        } else {
-            toastr.warning('Could not redo transform');
-        }
-    });
-
-    await new Popup(html, POPUP_TYPE.TEXT, '', {
-        tier: 'window',
-        title: t`View Agent Changes`,
-        wide: true,
-        large: true,
-        allowVerticalScrolling: true,
-        leftAlign: true,
-    }).show();
-}
-
 // ===================== Pathfinder Editor =====================
 
 function getPathfinderSettingsAgent() {
@@ -2648,262 +1937,6 @@ function populateGlobalExecutionModeDropdown() {
 
 function populateGlobalHelperPrefillField() {
     $('#ica--helperPrefillMessages').val(getGlobalSettings().helperPrefillMessages || '');
-}
-
-/**
- * Makes an LLM call for prompt refinement, using CMRS if a profile is selected.
- * @param {string} systemPrompt
- * @param {string} userPrompt
- * @returns {Promise<string>}
- */
-async function refineLLMCall(systemPrompt, userPrompt, connectionProfile = '') {
-    const profileId = await resolveConnectionProfileForRequest(connectionProfile);
-    const messages = appendHelperPrefillMessages([
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-    ], getGlobalSettings().helperPrefillMessages);
-
-    if (!profileId) {
-        return await generateQuietPrompt({
-            quietPrompt: buildFallbackPromptText(messages),
-            skipWIAN: true,
-        });
-    }
-
-    const CMRS = getConnectionManagerRequestService();
-
-    if (!CMRS) {
-        return await generateQuietPrompt({
-            quietPrompt: buildFallbackPromptText(messages),
-            skipWIAN: true,
-        });
-    }
-
-    try {
-        const response = await CMRS.sendRequest(profileId, messages, DEFAULT_AGENT_MAX_TOKENS, {
-            extractData: true,
-            includePreset: true,
-            includeInstruct: true,
-            stream: false,
-        });
-        const responseText = extractProfileResponseText(response);
-        if (responseText.trim()) {
-            return responseText;
-        }
-    } catch (error) {
-        console.warn(`[InChatAgents] Prompt refinement via profile "${profileId}" failed, retrying with fallback prompt formatting.`, error);
-    }
-
-    let fallbackPrompt = '';
-    if (typeof CMRS.constructPrompt === 'function') {
-        try {
-            fallbackPrompt = CMRS.constructPrompt(messages, profileId) ?? '';
-        } catch (error) {
-            console.warn(`[InChatAgents] Failed to construct fallback prompt for profile "${profileId}" during prompt refinement.`, error);
-        }
-    }
-    const fallbackRequestPrompt = Array.isArray(fallbackPrompt)
-        ? fallbackPrompt
-        : (normalizeContentText(fallbackPrompt).trim() ? normalizeContentText(fallbackPrompt) : buildFallbackPromptText(messages));
-    const fallbackResponse = await CMRS.sendRequest(
-        profileId,
-        fallbackRequestPrompt,
-        DEFAULT_AGENT_MAX_TOKENS,
-        {
-            extractData: true,
-            includePreset: true,
-            includeInstruct: false,
-            stream: false,
-        },
-    );
-    return extractProfileResponseText(fallbackResponse);
-}
-
-async function generateTrackerKitWithAI({
-    agentName,
-    description,
-    currentPrompt,
-    formatText,
-    rulesText,
-    styleNotes,
-    connectionProfile = '',
-    extraInstructions = '',
-}) {
-    const fallbackKit = buildTrackerFallbackKit({ agentName, description, formatText, rulesText });
-    if (!fallbackKit) {
-        throw new Error('Tracker format example is missing a valid opening tag.');
-    }
-
-    const systemPrompt = `You build custom tracker agent kits for SillyBunny's in-chat agents extension. Return strict JSON only, with no markdown fences and no explanation.
-
-The JSON shape must be:
-{
-  "name": "Tracker name",
-  "description": "Short description",
-  "phase": "pre",
-  "prompt": "Full tracker prompt text",
-  "postProcess": {
-    "enabled": true,
-    "type": "extract",
-    "extractPattern": "regex string",
-    "extractVariable": "snake_case_variable"
-  },
-  "regexScripts": [
-    {
-      "scriptName": "Human-readable name",
-      "findRegex": "/pattern/g",
-      "replaceString": "<details>...</details>",
-      "placement": [2],
-      "markdownOnly": true,
-      "promptOnly": false,
-      "runOnEdit": true,
-      "disabled": false
-    }
-  ]
-}
-
-Requirements:
-- This is a tracker, so phase should usually be "pre".
-- The prompt must instruct the model to use the exact tracker format and obey the supplied rules.
-- extractPattern must capture the full tracker block, including body lines and closing tags when present.
-- extractVariable must be snake_case and must not include the "agent_" prefix.
-- regexScripts must be valid ST-style regex scripts for AI output rendering.
-- Use inline HTML/CSS only in replaceString. No script tags.
-- Preserve the tracker's body text in the rendered output; do not drop note/detail lines.
-- Keep the rendered output compact, readable, and visually consistent with SillyBunny's existing tracker cards.
-- Prefer one regex script unless multiple variants are genuinely needed.
-- Escape backslashes correctly for JSON.`;
-
-    const userPrompt = [
-        `Agent name: ${agentName || '(blank)'}`,
-        `Description: ${description || '(blank)'}`,
-        '',
-        'Tracker format example:',
-        formatText,
-        '',
-        'Additional behavior rules:',
-        rulesText || '(none)',
-        '',
-        'HTML/style notes:',
-        styleNotes || '(none)',
-        '',
-        'Existing prompt text to preserve if useful:',
-        currentPrompt || '(none)',
-        '',
-        'Extra custom instructions for this generation:',
-        extraInstructions || '(none)',
-    ].join('\n');
-
-    try {
-        const rawResponse = await refineLLMCall(systemPrompt, userPrompt, connectionProfile);
-        const parsedResponse = JSON.parse(extractJsonObject(rawResponse));
-        return normalizeTrackerKitResponse(parsedResponse, fallbackKit);
-    } catch (error) {
-        console.warn('[InChatAgents] Custom tracker generation fell back to local scaffold.', error);
-        return fallbackKit;
-    }
-}
-
-/**
- * Opens a refinement mode picker and calls the LLM to refine the given prompt.
- * @param {string} currentPrompt - The current agent prompt text
- * @param {string} category - Agent category
- * @param {string} phase - Agent phase
- * @returns {Promise<string|null>} - Refined prompt or null if cancelled
- */
-async function refinePromptWithAI(currentPrompt, category, phase, connectionProfile = '', isCurrent = () => true) {
-    if (!isCurrent()) return null;
-    if (!currentPrompt.trim()) {
-        toastr.warning('Write a prompt first before refining');
-        return null;
-    }
-
-    const modes = [
-        { label: 'Improve clarity', instruction: 'Make this prompt clearer and more effective for an LLM. Preserve the original intent.' },
-        { label: 'Make concise', instruction: 'Shorten this prompt while preserving all meaning. Every token counts in context.' },
-        { label: 'Add specificity', instruction: 'Add more detailed, specific instructions to make this prompt more effective.' },
-        { label: 'Fix anti-slop', instruction: 'Add guards against common AI writing tics (purple prose, cliches, repetitive body language) while preserving the original prompt.' },
-    ];
-
-    const modeHtml = modes.map((m, i) =>
-        `<label class="checkbox_label"><input type="radio" name="ica-refine-mode" value="${i}" ${i === 0 ? 'checked' : ''} /><span>${m.label}</span></label>`,
-    ).join('');
-
-    const html = $(`
-        <div>
-            <p>Choose How to Refine This Prompt:</p>
-            ${modeHtml}
-            <label class="checkbox_label"><input type="radio" name="ica-refine-mode" value="custom" /><span>Custom Instruction:</span></label>
-            <input type="text" id="ica--refine-custom" class="text_pole" placeholder="Your custom refinement instruction…" />
-        </div>
-    `);
-
-    const { prepareRefinePromptDialog } = await loadDialogAdapters();
-    prepareRefinePromptDialog(html);
-    const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
-        okButton: t`Refine`,
-        cancelButton: t`Cancel`,
-        tier: 'dialog',
-        title: t`Refine`,
-    }).show();
-
-    if (result !== POPUP_RESULT.AFFIRMATIVE || !isCurrent()) return null;
-
-    const selectedVal = html.find('input[name="ica-refine-mode"]:checked').val();
-    let instruction;
-    if (selectedVal === 'custom') {
-        instruction = html.find('#ica--refine-custom').val()?.toString().trim();
-        if (!instruction) {
-            toastr.warning('Please enter a custom instruction');
-            return null;
-        }
-    } else {
-        instruction = modes[Number(selectedVal)].instruction;
-    }
-
-    const systemPrompt = 'You are a prompt engineering assistant for a roleplay chat application. The user has written a prompt module that will be injected into an LLM\'s context during roleplay generation. Improve it based on their request. Use {{char}} and {{user}} macros where appropriate. Be concise -- every token counts. Output ONLY the improved prompt text, nothing else.';
-
-    const userText = `Here is my current prompt:\n---\n${currentPrompt}\n---\nCategory: ${category}\nPhase: ${phase}\n\nRequest: ${instruction}`;
-
-    toastr.info('Refining prompt…', '', { timeOut: 0, extendedTimeOut: 0 });
-
-    try {
-        const refined = await refineLLMCall(systemPrompt, userText, connectionProfile);
-        toastr.clear();
-        if (!isCurrent()) return null;
-
-        if (!refined || !refined.trim()) {
-            toastr.error('AI returned an empty response');
-            return null;
-        }
-
-        // Show diff popup
-        const diffHtml = $(`
-            <div>
-                <h4>Original</h4>
-                <pre style="white-space:pre-wrap;max-height:200px;overflow-y:auto;padding:8px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;">${escapeHtml(currentPrompt)}</pre>
-                <h4>Refined</h4>
-                <pre style="white-space:pre-wrap;max-height:200px;overflow-y:auto;padding:8px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;">${escapeHtml(refined.trim())}</pre>
-            </div>
-        `);
-
-        const acceptResult = await new Popup(diffHtml, POPUP_TYPE.CONFIRM, '', {
-            okButton: t`Accept`,
-            cancelButton: t`Cancel`,
-            tier: 'dialog',
-            title: t`Refine`,
-            wide: true,
-        }).show();
-
-        if (acceptResult === POPUP_RESULT.AFFIRMATIVE) {
-            return refined.trim();
-        }
-        return null;
-    } catch (e) {
-        toastr.clear();
-        toastr.error('Refinement failed: ' + e.message);
-        return null;
-    }
 }
 
 // ===================== Initialization =====================
@@ -3304,7 +2337,13 @@ async function reconcileBundledAgentsOnce() {
     $(document).on('click', '.agent-transform-badge, .mes_view_agent_changes', async function () {
         const mesId = $(this).closest('.mes').attr('mesid');
         const messageIndex = Number(mesId);
-        await openPromptTransformHistoryPopup(messageIndex);
+        try {
+            const { openPromptTransformHistoryPopup } = await loadPromptTransformHistoryUi();
+            await openPromptTransformHistoryPopup(messageIndex);
+        } catch (error) {
+            console.error('[InChatAgents] Could not load agent changes history:', error);
+            toastr.error(String(error?.message || error));
+        }
     });
 
     $(document).on('click', '.mes_fix_trackers', async function () {
