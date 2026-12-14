@@ -384,4 +384,30 @@ describe('createGenerationLifecycle', () => {
         await waitAbort;
         expect(resolvedOnAbort).toBe(true);
     });
+
+    test('createMessageRefreshScheduler merges deferBackup on same target and isolates different targets at same index', async () => {
+        jest.useFakeTimers();
+        const msgA = { mes: 'chat-a' };
+        const msgB = { mes: 'chat-b' };
+        let liveMsg = msgA;
+        const refresh = jest.fn(async () => {});
+        const scheduler = createMessageRefreshScheduler({
+            getMessage: () => liveMsg,
+            refresh,
+        });
+
+        scheduler.schedule(0, msgA, { deferBackup: false, skipReloadFallback: false });
+        scheduler.schedule(0, msgA, { deferBackup: true, skipReloadFallback: true });
+        jest.runAllTimers();
+        await Promise.resolve();
+        expect(refresh).toHaveBeenCalledWith(0, msgA, { deferBackup: false, skipReloadFallback: false });
+
+        refresh.mockClear();
+        scheduler.schedule(0, msgA, { deferBackup: false, skipReloadFallback: false });
+        liveMsg = msgB;
+        scheduler.schedule(0, msgB, { deferBackup: true, skipReloadFallback: true });
+        jest.runAllTimers();
+        await Promise.resolve();
+        expect(refresh).toHaveBeenCalledWith(0, msgB, { deferBackup: true, skipReloadFallback: true });
+    });
 });

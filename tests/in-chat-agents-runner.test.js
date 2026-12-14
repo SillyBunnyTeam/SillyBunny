@@ -8100,4 +8100,64 @@ Helper context.`;
         expect(generateQuietPrompt).toHaveBeenCalledTimes(1);
         expect(chat[0].mes).toBe('Original tracker text');
     });
+
+    test('runTrackerFixOnMessage clears stale stopRequested when idle so a failing tracker still reports an error and runs later trackers', async () => {
+        enabledAgents = [
+            {
+                id: 'tracker-first',
+                name: 'Tracker First',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'First tracker',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'tracker-second',
+                name: 'Tracker Second',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Second tracker',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        generateQuietPrompt
+            .mockRejectedValueOnce(new Error('Provider 500'))
+            .mockResolvedValueOnce('Repaired by second tracker');
+
+        const { initAgentRunner, runTrackerFixOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Stopped reply without trackers',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.GENERATION_STOPPED);
+
+        await runTrackerFixOnMessage(0);
+
+        expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
+        expect(chat[0].mes).toBe('Repaired by second tracker');
+        expect(globalThis.toastr.success).toHaveBeenCalledWith(
+            expect.stringContaining('1 error'),
+            'Trackers fixed',
+        );
+    });
 });

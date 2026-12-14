@@ -19,7 +19,7 @@ export const GENERATION_LIFECYCLE_STATE = Object.freeze({
  * }}
  */
 export function createMessageRefreshScheduler({ getMessage, refresh }) {
-    /** @type {Map<number, { timeoutId: ReturnType<typeof setTimeout>, skipReloadFallback: boolean }>} */
+    /** @type {Map<number, { timeoutId: ReturnType<typeof setTimeout>, expectedMessage: object, deferBackup: boolean, skipReloadFallback: boolean }>} */
     const pending = new Map();
 
     function schedule(messageIndex, expectedMessage, { deferBackup = false, skipReloadFallback = false } = {}) {
@@ -28,10 +28,14 @@ export function createMessageRefreshScheduler({ getMessage, refresh }) {
             clearTimeout(existingRefresh.timeoutId);
         }
 
+        const isSameTarget = existingRefresh?.expectedMessage === expectedMessage;
         // Preserve full-fallback refresh when a bookkeeping-only refresh replaces it on the same tick.
-        const mergedSkipReloadFallback = existingRefresh
+        const mergedSkipReloadFallback = isSameTarget
             ? (existingRefresh.skipReloadFallback && skipReloadFallback)
             : skipReloadFallback;
+        const mergedDeferBackup = isSameTarget
+            ? (existingRefresh.deferBackup && deferBackup)
+            : deferBackup;
 
         const timeoutId = setTimeout(async () => {
             pending.delete(messageIndex);
@@ -42,13 +46,18 @@ export function createMessageRefreshScheduler({ getMessage, refresh }) {
             }
 
             try {
-                await refresh(messageIndex, liveMessage, { deferBackup, skipReloadFallback: mergedSkipReloadFallback });
+                await refresh(messageIndex, liveMessage, { deferBackup: mergedDeferBackup, skipReloadFallback: mergedSkipReloadFallback });
             } catch (error) {
                 console.warn('[InChatAgents] Deferred message refresh failed:', error);
             }
         }, 0);
 
-        pending.set(messageIndex, { timeoutId, skipReloadFallback: mergedSkipReloadFallback });
+        pending.set(messageIndex, {
+            timeoutId,
+            expectedMessage,
+            deferBackup: mergedDeferBackup,
+            skipReloadFallback: mergedSkipReloadFallback,
+        });
     }
 
     function cancelAll() {
@@ -226,7 +235,9 @@ export function createGenerationLifecycle({
         clearDeferredFlushTimer();
         deferredPostProcessingTimeout = setTimeout(() => {
             deferredPostProcessingTimeout = null;
-            void callback();
+            Promise.resolve()
+                .then(callback)
+                .catch(error => console.warn('[InChatAgents] Deferred post-processing flush failed:', error));
         }, delayMs);
     }
 

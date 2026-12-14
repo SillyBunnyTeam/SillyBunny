@@ -809,6 +809,7 @@ function isCurrentGenerationChatStale() {
 }
 
 function clearPendingPostProcessingForChatChange() {
+    messageRefreshScheduler.cancelAll();
     manualRunQueue?.cancel();
     pendingManualRunLoadTokens.clear();
     lifecycle.terminateForChatChange(getCurrentSnapshotChatId());
@@ -5777,7 +5778,15 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
         return;
     }
 
+    lifecycle.clearStopIfIdle();
+    const fixChatId = getCurrentChatId();
+    const fixCancelRevision = cancelRevision;
+    const isFixCancelled = () => lifecycle.getCancelRevision() !== fixCancelRevision;
+
     await commitOpenEditorForMessage(messageIndex);
+    if (isFixCancelled() || getCurrentChatId() !== fixChatId) {
+        return;
+    }
 
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
@@ -5785,11 +5794,8 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
     }
 
     const generationType = 'normal';
-    const fixChatId = getCurrentChatId();
-    const fixCancelRevision = cancelRevision;
     const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
     const fixSwipeId = getEffectiveSwipeId(message);
-    const isFixCancelled = () => lifecycle.getCancelRevision() !== fixCancelRevision;
     const isFixTargetCurrent = () => getCurrentChatId() === fixChatId
         && chat[messageIndex] === message
         && getEffectiveSwipeId(message) === fixSwipeId;
@@ -5977,6 +5983,19 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
         return;
     }
 
+    if (promptRuns.length > 0 && updatePromptTransformRuns(message, promptRuns)) {
+        chatStateChanged = true;
+    }
+
+    let promptHistoryChanged = false;
+    for (const run of promptRuns) {
+        promptHistoryChanged = updatePromptTransformHistory(message, run) || promptHistoryChanged;
+    }
+
+    if (promptHistoryChanged) {
+        chatStateChanged = true;
+    }
+
     if (isFixCancelled()) {
         if (chatStateChanged || regexSnapshotChanged) {
             syncAssistantMessageStateToSwipe(message, messageIndex);
@@ -6041,19 +6060,6 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
                 break;
             }
         }
-    }
-
-    if (promptRuns.length > 0 && updatePromptTransformRuns(message, promptRuns)) {
-        chatStateChanged = true;
-    }
-
-    let promptHistoryChanged = false;
-    for (const run of promptRuns) {
-        promptHistoryChanged = updatePromptTransformHistory(message, run) || promptHistoryChanged;
-    }
-
-    if (promptHistoryChanged) {
-        chatStateChanged = true;
     }
 
     if (!isFixTargetCurrent()) {
