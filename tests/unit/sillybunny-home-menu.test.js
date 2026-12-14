@@ -6,7 +6,7 @@ jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
 }));
 const openActionMenu = jest.fn();
 jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
-const { buildAssistantMenuSections, buildChatMenuSections, buildHomeMenuSections, getOtherChatMode, openAssistantMenu, openChatMenu } = await import('../../public/scripts/sillybunny-home/menu.js');
+const { buildAssistantMenuSections, buildChatMenuSections, buildHomeMenuSections, getOtherChatMode, openAssistantMenu, openChatMenu, openHomeMenu } = await import('../../public/scripts/sillybunny-home/menu.js');
 
 function allActions() {
     return {
@@ -329,9 +329,21 @@ describe('Assistant menu', () => {
         expect(openActionMenu).toHaveBeenCalledWith(expect.objectContaining({ trigger, bounds, keyboard: true, title: 'Assistant Menu' }));
     });
 
-    test('aligns the popover to the end of the button, which sits at the end of the card footer', () => {
+    test('aligns the popover to the end of the button, which sits at the end of its card footer', () => {
         openAssistantMenu({}, { lastMode: 'roleplay', actions: assistantActions() });
 
         expect(openActionMenu).toHaveBeenCalledWith(expect.objectContaining({ alignment: 'end' }));
+    });
+
+    test('skips opening any Home menu when its trigger or bounds are detached', () => {
+        openActionMenu.mockClear();
+
+        openHomeMenu({ isConnected: false }, { displayMode: 'full' }, allActions());
+        openChatMenu({ isConnected: false }, { rename: jest.fn(), remove: jest.fn() });
+        openChatMenu({ isConnected: true }, { rename: jest.fn(), remove: jest.fn() }, { bounds: { isConnected: false } });
+        openAssistantMenu({ isConnected: false }, { lastMode: 'roleplay', actions: assistantActions() });
+        openAssistantMenu({ isConnected: true }, { lastMode: 'roleplay', actions: assistantActions() }, { bounds: { isConnected: false } });
+
+        expect(openActionMenu).not.toHaveBeenCalled();
     });
 });

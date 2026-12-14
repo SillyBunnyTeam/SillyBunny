@@ -219,14 +219,17 @@ describe('Slice 1C streaming, reasoning and scroll hotfixes', () => {
         handler.state = ReasoningState.Thinking;
         handler.updateDom(1);
         expect(messageFormatting).toHaveBeenCalledTimes(1);
+        expect(morphdomMock).toHaveBeenCalledTimes(1);
 
         handler.state = ReasoningState.Done;
         handler.updateDom(1);
         expect(messageFormatting).toHaveBeenCalledTimes(2);
+        expect(morphdomMock).toHaveBeenCalledTimes(2);
 
         handler.updateDom(1);
         handler.updateDom(1);
         expect(messageFormatting).toHaveBeenCalledTimes(2);
+        expect(morphdomMock).toHaveBeenCalledTimes(2);
     });
 
     test('in-chat agents capture stream regex snapshots once per stream and render mounted companion rows only', async () => {

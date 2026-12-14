@@ -630,6 +630,9 @@ function setWelcomePanelMode(root, mode, { persist = true } = {}) {
     }
 }
 
+// SillyBunny: deduplicate clicks while menu.js loads so rapid clicks do not toggle the menu closed on arrival.
+const pendingChatMenuTriggers = new WeakSet();
+
 /** @type {import('./sillybunny-home/focus.js').HomeFocusTarget|null} */
 let rememberedHomeFocus = null;
 
@@ -860,7 +863,7 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
             menuButton.addEventListener('click', (event) => {
                 event.stopPropagation();
                 const chatItem = menuButton.closest('.recentChat');
-                if (!(menuButton instanceof HTMLElement) || !chatItem) {
+                if (!(menuButton instanceof HTMLElement) || !chatItem || pendingChatMenuTriggers.has(menuButton)) {
                     return;
                 }
                 const target = resolveRecentChatTarget(chatItem, chats);
@@ -870,14 +873,21 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
                 };
                 const keyboard = event.detail === 0;
                 const bounds = menuButton.closest('.welcomePanel');
+                pendingChatMenuTriggers.add(menuButton);
                 // SillyBunny: load the Home menu module on click so startup skips menu-only code.
                 import('./sillybunny-home/menu.js')
-                    .then(({ openChatMenu }) => openChatMenu(
-                        menuButton,
-                        { rename: startAction(renameRecentChat), remove: startAction(deleteRecentChat) },
-                        { keyboard, bounds },
-                    ))
-                    .catch(error => console.error('Could not open the chat menu.', error));
+                    .then(({ openChatMenu }) => {
+                        if (!menuButton.isConnected || (bounds && !bounds.isConnected)) {
+                            return;
+                        }
+                        openChatMenu(
+                            menuButton,
+                            { rename: startAction(renameRecentChat), remove: startAction(deleteRecentChat) },
+                            { keyboard, bounds },
+                        );
+                    })
+                    .catch(error => console.error('Could not open the chat menu.', error))
+                    .finally(() => pendingChatMenuTriggers.delete(menuButton));
             });
         });
         fragment.querySelectorAll('.recentChat .pinChat').forEach((pinButton) => {

@@ -101,6 +101,9 @@ export function buildChatMenuSections({ rename, remove }) {
  * @param {Element|null} [options.bounds=null] The popover stays inside this element.
  */
 export function openChatMenu(trigger, actions, { keyboard = false, bounds = null } = {}) {
+    if (!trigger || trigger.isConnected === false || bounds?.isConnected === false) {
+        return;
+    }
     openActionMenu({
         trigger,
         title: t`Chat Menu`,
@@ -167,6 +170,9 @@ export function buildAssistantMenuSections({ lastMode, actions, state = 'availab
  * @param {Element|null} [options.bounds=null] The popover stays inside this element.
  */
 export function openAssistantMenu(trigger, { lastMode, actions, state, offers }, { keyboard = false, bounds = null } = {}) {
+    if (!trigger || trigger.isConnected === false || bounds?.isConnected === false) {
+        return;
+    }
     openActionMenu({
         trigger,
         title: t`Assistant Menu`,
@@ -188,6 +194,9 @@ export function openAssistantMenu(trigger, { lastMode, actions, state, offers },
  * @param {boolean} [options.keyboard=false] Focus the first item, for a keyboard activation.
  */
 export function openHomeMenu(trigger, state, actions, { keyboard = false } = {}) {
+    if (!trigger || trigger.isConnected === false) {
+        return;
+    }
     openActionMenu({
         trigger,
         title: t`Main Menu`,

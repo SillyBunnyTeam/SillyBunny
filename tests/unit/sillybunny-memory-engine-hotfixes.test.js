@@ -66,8 +66,10 @@ describe('Slice 1E: chat recovery line-streaming validation without record reten
         fs.mkdirSync(directories.backups, { recursive: true });
 
         let server;
+        let restoreConfigFilePath;
         try {
             const { setConfigFilePath } = await import('../../src/util.js');
+            restoreConfigFilePath = setConfigFilePath;
             setConfigFilePath(configPath);
             const { router: chatsRouter } = await import('../../src/endpoints/chats.js');
 
@@ -116,6 +118,7 @@ describe('Slice 1E: chat recovery line-streaming validation without record reten
             if (server) {
                 await new Promise(resolve => server.close(resolve));
             }
+            restoreConfigFilePath?.(DEFAULT_CONFIG_PATH);
             fs.rmSync(tempRoot, { recursive: true, force: true });
         }
     });

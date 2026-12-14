@@ -1,8 +1,9 @@
+/* global globalThis */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 
 const publicScripts = fileURLToPath(new URL('../public/scripts/', import.meta.url));
 const conversationDirectory = path.join(publicScripts, 'sillybunny-conversation') + path.sep;
@@ -98,5 +99,121 @@ describe('the modules that the startup of Conversation Mode imports', () => {
         expect(staticTargets).not.toContain('./chrome.js');
         expect(staticTargets).not.toContain('./runtime.js');
         expect(dynamicTargets.sort()).toEqual(['./chrome.js', './runtime.js']);
+    });
+
+    test('completes startup when accessing localStorage throws SecurityError', async () => {
+        jest.resetModules();
+        const prevWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+        const prevLocalStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+        const importLegacyLocalStorage = jest.fn(async () => 'none');
+        const updateConversationNotificationIndicators = jest.fn();
+        const startConversationWorker = jest.fn();
+        const scheduleInterfaceRefresh = jest.fn();
+
+        try {
+            Object.defineProperty(globalThis, 'window', {
+                configurable: true,
+                value: {
+                    addEventListener: jest.fn(),
+                    removeEventListener: jest.fn(),
+                    dispatchEvent: jest.fn(),
+                },
+            });
+            Object.defineProperty(globalThis, 'localStorage', {
+                configurable: true,
+                get() {
+                    throw Object.assign(new Error('Storage access is restricted'), { name: 'SecurityError' });
+                },
+            });
+
+            await jest.unstable_mockModule('../public/scripts/events.js', () => ({
+                eventSource: { on: jest.fn() },
+                event_types: {
+                    APP_READY: 'app_ready',
+                    CHARACTER_DELETED: 'character_deleted',
+                    CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+                    CHARACTER_RENAMED: 'character_renamed',
+                    CHAT_CHANGED: 'chat_changed',
+                    CHAT_LOADED: 'chat_loaded',
+                    GENERATION_ENDED: 'generation_ended',
+                    GENERATION_STARTED: 'generation_started',
+                    GENERATION_STOPPED: 'generation_stopped',
+                    ONLINE_STATUS_CHANGED: 'online_status_changed',
+                    PERSONA_CHANGED: 'persona_changed',
+                    PERSONA_DELETED: 'persona_deleted',
+                    SETTINGS_LOADED: 'settings_loaded',
+                    USER_MESSAGE_RENDERED: 'user_message_rendered',
+                },
+            }));
+            await jest.unstable_mockModule('../public/scripts/extensions.js', () => ({ extension_settings: {} }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/context.js', () => ({
+                getConversationGroupById: () => null,
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
+                conversationData: { onRemoval: jest.fn(), subscribe: jest.fn(), whenReady: () => Promise.resolve() },
+                installConversationDataHooks: jest.fn(),
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/deletion-guards.js', () => ({
+                generationTargets: new Set(),
+                installPageLeaveEffects: jest.fn(),
+                installRemovalEffects: jest.fn(),
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({
+                bindWorkspacePrefetch: jest.fn(),
+                disableConversationModeForCurrentCharacter: jest.fn(),
+                handleRoleplayCharacterMessage: jest.fn(),
+                handleRoleplayUserMessage: jest.fn(),
+                installConversationReplyStream: jest.fn(),
+                openConversationWorkspaceFromRequest: jest.fn(),
+                selectConversation: jest.fn(),
+                startConversationWorker,
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/legacy-import.js', () => ({
+                importLegacyLocalStorage,
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/notifications.js', () => ({
+                getActiveConversationKey: () => '',
+                updateConversationNotificationIndicators,
+                updateModeToggleUnread: jest.fn(),
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
+                scheduleConversationListRender: jest.fn(),
+                scheduleInterfaceRefresh,
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/settings-store.js', () => ({
+                hasAnyConversationModeUsage: () => true,
+            }));
+            await jest.unstable_mockModule('../public/scripts/sillybunny-conversation/state.js', () => ({
+                conversationState: {
+                    autoWorkerStarted: false,
+                    conversationReplyTarget: null,
+                    conversationSelectedGroupId: null,
+                    conversationWorkspaceOpen: false,
+                    initialized: false,
+                },
+                sendQueue: [],
+                setExternalConversationGenerationActive: jest.fn(),
+            }));
+
+            const { init } = await import('../public/scripts/sillybunny-conversation/init.js');
+            init();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(importLegacyLocalStorage).not.toHaveBeenCalled();
+            expect(updateConversationNotificationIndicators).toHaveBeenCalled();
+            expect(startConversationWorker).toHaveBeenCalledTimes(1);
+            expect(scheduleInterfaceRefresh).toHaveBeenCalledTimes(1);
+        } finally {
+            if (prevLocalStorageDescriptor) {
+                Object.defineProperty(globalThis, 'localStorage', prevLocalStorageDescriptor);
+            } else {
+                delete globalThis.localStorage;
+            }
+            if (prevWindowDescriptor) {
+                Object.defineProperty(globalThis, 'window', prevWindowDescriptor);
+            } else {
+                delete globalThis.window;
+            }
+        }
     });
 });

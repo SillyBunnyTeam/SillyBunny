@@ -16,12 +16,18 @@ const MESSAGE_DELETED_QUIET_MS = 50;
 const chatElement = document.getElementById('chat');
 
 if (chatElement) {
+    let openingViewer = false;
     const greetingArt = createGreetingArt({
         chatElement,
         openViewer: (art) => {
+            if (openingViewer) {
+                return;
+            }
+            openingViewer = true;
             import('./greeting-art-viewer.js')
                 .then(({ openGreetingArtViewer }) => openGreetingArtViewer(art))
-                .catch(error => console.error('Could not open the greeting art viewer.', error));
+                .catch(error => console.error('Could not open the greeting art viewer.', error))
+                .finally(() => { openingViewer = false; });
         },
         readChat: () => ({
             avatar: characters[this_chid]?.avatar,

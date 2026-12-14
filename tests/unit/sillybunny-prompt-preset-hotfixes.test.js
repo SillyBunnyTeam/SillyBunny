@@ -582,28 +582,35 @@ describe('Slice 1D: prompt editor indexing and deferred flush', () => {
             PROMPT_EDITOR_UTILITY_FIELDS: [],
         }));
 
+        const realStringify = JSON.stringify;
         const stringifySpy = jest.spyOn(JSON, 'stringify');
-        const { initializePromptEditor } = await import('../../public/scripts/sillybunny-prompt-editor.js');
-        const column = document.createElement('div');
-        document.body.append(column);
-        initializePromptEditor(column);
-        await new Promise(resolve => setTimeout(resolve, 25));
+        try {
+            const { initializePromptEditor } = await import('../../public/scripts/sillybunny-prompt-editor.js');
+            const column = document.createElement('div');
+            document.body.append(column);
+            initializePromptEditor(column);
+            await new Promise(resolve => setTimeout(resolve, 25));
 
-        document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'left', tabId: 'editor' } }));
-        await new Promise(resolve => setTimeout(resolve, 25));
+            document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'left', tabId: 'editor' } }));
+            await new Promise(resolve => setTimeout(resolve, 25));
 
-        expect(flushDeferredRender).toHaveBeenCalledWith({ force: true });
-        expect(column.querySelector('[data-prompt-id="main"]')).not.toBeNull();
-        expect(column.querySelector('[data-prompt-id="custom"]')).not.toBeNull();
-        expect(column.querySelector('[data-prompt-id="runtimeAgents"]')?.textContent).toContain('7');
+            expect(flushDeferredRender).toHaveBeenCalledWith({ force: true });
+            expect(column.querySelector('[data-prompt-id="main"]')).not.toBeNull();
+            expect(column.querySelector('[data-prompt-id="custom"]')).not.toBeNull();
+            expect(column.querySelector('[data-prompt-id="runtimeAgents"]')?.textContent).toContain('7');
 
-        const serializedPromptBodies = stringifySpy.mock.calls.filter(([arg]) => {
-            try {
-                return JSON.stringify(arg)?.includes('LARGE_PROMPT_SENTINEL_CONTENT');
-            } catch {
-                return false;
-            }
-        });
-        expect(serializedPromptBodies).toHaveLength(0);
+            const stringifyCalls = stringifySpy.mock.calls.slice();
+            stringifySpy.mockRestore();
+            const serializedPromptBodies = stringifyCalls.filter(([arg]) => {
+                try {
+                    return realStringify(arg)?.includes('LARGE_PROMPT_SENTINEL_CONTENT');
+                } catch {
+                    return false;
+                }
+            });
+            expect(serializedPromptBodies).toHaveLength(0);
+        } finally {
+            stringifySpy.mockRestore();
+        }
     });
 });

@@ -44,21 +44,25 @@ const LEGACY_STORAGE_PREFIXES = Object.freeze([
 ]);
 
 function needsLegacyLocalStorageImport() {
-    if (typeof localStorage === 'undefined') {
-        return false;
-    }
-    const migrated = Boolean(extension_settings[CONVERSATION_STORE_KEY]?.localStorageMigrated);
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i) || '';
-        if (migrated) {
-            if (key.startsWith(UNREAD_PREFIX)) {
+    try {
+        if (typeof localStorage === 'undefined') {
+            return false;
+        }
+        const migrated = Boolean(extension_settings[CONVERSATION_STORE_KEY]?.localStorageMigrated);
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i) || '';
+            if (migrated) {
+                if (key.startsWith(UNREAD_PREFIX)) {
+                    return true;
+                }
+            } else if (LEGACY_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))) {
                 return true;
             }
-        } else if (LEGACY_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))) {
-            return true;
         }
+        return false;
+    } catch {
+        return false;
     }
-    return false;
 }
 
 function hasConversationRuntimeUsage() {
@@ -183,13 +187,13 @@ export function init() {
 
     // The page does not wait for the conversations: the rest of the mode starts when the list has arrived.
     void conversationData.whenReady().then(async () => {
-        if (needsLegacyLocalStorageImport()) {
-            try {
+        try {
+            if (needsLegacyLocalStorageImport()) {
                 const { importLegacyLocalStorage } = await import('./legacy-import.js');
                 await importLegacyLocalStorage();
-            } catch (error) {
-                console.error('Conversation Mode: the old browser data could not be moved', error);
             }
+        } catch (error) {
+            console.error('Conversation Mode: the old browser data could not be moved', error);
         }
         updateConversationNotificationIndicators();
         if (hasAnyConversationModeUsage()) {

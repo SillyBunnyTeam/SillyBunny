@@ -621,10 +621,14 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
                 } else if (name === 'getTokenCount') {
                     syncGetTokenCountCalls += 1;
                 } else if (name === 'getMessagesTokenCount') {
-                    const guardedByOpenAiCheck = ancestors.some(anc => (
-                        (anc.type === 'ConditionalExpression' && isMainApiOpenAiCheck(anc.test, '==='))
-                        || (anc.type === 'IfStatement' && isMainApiOpenAiCheck(anc.test, '!=='))
-                    ));
+                    const guardedByOpenAiCheck = ancestors.some((anc, index) => {
+                        const child = ancestors[index + 1];
+                        if (anc.type === 'ConditionalExpression' || anc.type === 'IfStatement') {
+                            return (isMainApiOpenAiCheck(anc.test, '===') && child === anc.alternate)
+                                || (isMainApiOpenAiCheck(anc.test, '!==') && child === anc.consequent);
+                        }
+                        return false;
+                    });
                     messageTokenCountCallSites.push(guardedByOpenAiCheck);
                 }
             },

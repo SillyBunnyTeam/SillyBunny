@@ -15,6 +15,8 @@ import { describeTiles, mountTiles } from './tiles-view.js';
 import './welcome-boot.js';
 import { openAbout, openAssistantPicker, openBundledExtras, openGettingStarted, openHelp, openKeyboardShortcuts, showWelcome } from './windows.js';
 
+const pendingMenuTriggers = new WeakSet();
+
 /**
  * @typedef {object} HomeContext
  * @property {string} version The displayed client version.
@@ -146,11 +148,21 @@ function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChat
         openAbout,
     };
     button.addEventListener('click', (event) => {
+        if (pendingMenuTriggers.has(button)) {
+            return;
+        }
         const keyboard = event.detail === 0;
         const menuState = { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() };
+        pendingMenuTriggers.add(button);
         import('./menu.js')
-            .then(({ openHomeMenu }) => openHomeMenu(button, menuState, actions, { keyboard }))
-            .catch(error => console.error('Could not open the Home menu.', error));
+            .then(({ openHomeMenu }) => {
+                if (!button.isConnected) {
+                    return;
+                }
+                openHomeMenu(button, menuState, actions, { keyboard });
+            })
+            .catch(error => console.error('Could not open the Home menu.', error))
+            .finally(() => pendingMenuTriggers.delete(button));
     });
 }
 

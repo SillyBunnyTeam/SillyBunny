@@ -495,7 +495,7 @@ function resolveDynamicFolderTargets(fromFile, node, existingFiles) {
     return matches;
 }
 
-function inspectIdentifierUses(subtree, varName, declNode, skipParamSelf = true) {
+function inspectIdentifierUses(subtree, varName, declNode, { skipParamSelf = true, parentMap = null, fullAst = null, seenCalls = null } = {}) {
     const named = new Set();
     let wildcard = false;
     walkAst(subtree, (node, parent, parentKey) => {
@@ -517,9 +517,36 @@ function inspectIdentifierUses(subtree, varName, declNode, skipParamSelf = true)
             if (skipParamSelf && (parent.type === 'FunctionDeclaration' || parent.type === 'FunctionExpression' || parent.type === 'ArrowFunctionExpression') && parentKey === 'params') return;
             if (parent.type === 'RestElement' && parentKey === 'argument') return;
 
+            if (parent.type === 'AwaitExpression' && parentKey === 'argument' && parentMap && fullAst) {
+                if (!seenCalls?.has(parent)) {
+                    const nextSeenCalls = new Set(seenCalls);
+                    nextSeenCalls.add(parent);
+                    const subUses = inspectLoadedModuleExpression(node, parentMap, fullAst, nextSeenCalls);
+                    if (subUses.wildcard) wildcard = true;
+                    else for (const name of subUses.named) named.add(name);
+                }
+                return;
+            }
             if (parent.type === 'MemberExpression' && parentKey === 'object') {
                 if (!parent.computed && parent.property.type === 'Identifier') {
-                    named.add(parent.property.name);
+                    const propName = parent.property.name;
+                    if (propName === 'then' || propName === 'catch' || propName === 'finally') {
+                        const callInfo = parentMap?.get(parent);
+                        if (callInfo && callInfo.node.type === 'CallExpression' && callInfo.key === 'callee') {
+                            const callNode = callInfo.node;
+                            if (!seenCalls?.has(callNode)) {
+                                const nextSeenCalls = new Set(seenCalls);
+                                nextSeenCalls.add(callNode);
+                                const subUses = propName === 'then'
+                                    ? inspectThenCall(callNode, parentMap, fullAst, nextSeenCalls)
+                                    : inspectLoadedModuleExpression(callNode, parentMap, fullAst, nextSeenCalls);
+                                if (subUses.wildcard) wildcard = true;
+                                else for (const name of subUses.named) named.add(name);
+                            }
+                            return;
+                        }
+                    }
+                    named.add(propName);
                     return;
                 }
                 if (parent.computed && parent.property.type === 'Literal' && typeof parent.property.value === 'string') {
@@ -549,14 +576,14 @@ function inspectIdentifierUses(subtree, varName, declNode, skipParamSelf = true)
             }
             if (parent.type === 'UnaryExpression' && (parent.operator === '!' || parent.operator === 'typeof')) return;
             if ((parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') && parentKey === 'test') return;
-            if (parent.type === 'LogicalExpression' && parentKey === 'left') return;
+            if (parent.type === 'LogicalExpression' && parentKey === 'left' && parent.operator === '&&') return;
         }
         wildcard = true;
     });
     return { named, wildcard };
 }
 
-function inspectCallbackParam(fnNode) {
+function inspectCallbackParam(fnNode, parentMap = null, fullAst = null, seenCalls = null) {
     if (!fnNode.params || fnNode.params.length === 0) return { named: new Set(), wildcard: false };
     const firstParam = fnNode.params[0];
     if (firstParam.type === 'ObjectPattern') {
@@ -564,12 +591,20 @@ function inspectCallbackParam(fnNode) {
         return keys ? { named: keys, wildcard: false } : { named: new Set(), wildcard: true };
     }
     if (firstParam.type === 'Identifier') {
-        return inspectIdentifierUses(fnNode.body, firstParam.name, firstParam);
+        return inspectIdentifierUses(fnNode.body, firstParam.name, firstParam, { parentMap, fullAst, seenCalls });
     }
     return { named: new Set(), wildcard: true };
 }
 
-function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
+function inspectThenCall(callNode, parentMap, fullAst, seenCalls = null) {
+    const callback = callNode.arguments[0];
+    if (callback && (callback.type === 'ArrowFunctionExpression' || callback.type === 'FunctionExpression')) {
+        return inspectCallbackParam(callback, parentMap, fullAst, seenCalls);
+    }
+    return { named: new Set(), wildcard: true };
+}
+
+function inspectLoadedModuleExpression(exprNode, parentMap, fullAst, seenCalls = null) {
     let current = exprNode;
     let parentInfo = parentMap.get(current);
     if (parentInfo && parentInfo.node.type === 'AwaitExpression' && parentInfo.key === 'argument') {
@@ -584,24 +619,22 @@ function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
 
     const { node: parent, key } = parentInfo;
     if (parent.type === 'ExpressionStatement') return { named: new Set(), wildcard: false };
-    if (parent.type === 'UnaryExpression' && parent.operator === 'void') return { named: new Set(), wildcard: false };
+    if (parent.type === 'UnaryExpression' && (parent.operator === 'void' || parent.operator === '!' || parent.operator === 'typeof')) return { named: new Set(), wildcard: false };
+    if ((parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') && key === 'test') return { named: new Set(), wildcard: false };
+    if (parent.type === 'LogicalExpression' && key === 'left' && parent.operator === '&&') return { named: new Set(), wildcard: false };
 
     if (parent.type === 'MemberExpression' && key === 'object') {
         if (!parent.computed && parent.property.type === 'Identifier') {
             if (parent.property.name === 'then') {
                 const callInfo = parentMap.get(parent);
                 if (callInfo && callInfo.node.type === 'CallExpression' && callInfo.key === 'callee') {
-                    const callback = callInfo.node.arguments[0];
-                    if (callback && (callback.type === 'ArrowFunctionExpression' || callback.type === 'FunctionExpression')) {
-                        return inspectCallbackParam(callback);
-                    }
-                    return { named: new Set(), wildcard: true };
+                    return inspectThenCall(callInfo.node, parentMap, fullAst, seenCalls);
                 }
             }
             if (parent.property.name === 'catch' || parent.property.name === 'finally') {
                 const callInfo = parentMap.get(parent);
                 if (callInfo && callInfo.node.type === 'CallExpression' && callInfo.key === 'callee') {
-                    return inspectLoadedModuleExpression(callInfo.node, parentMap, fullAst);
+                    return inspectLoadedModuleExpression(callInfo.node, parentMap, fullAst, seenCalls);
                 }
             }
             return { named: new Set([parent.property.name]), wildcard: false };
@@ -618,7 +651,7 @@ function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
             return keys ? { named: keys, wildcard: false } : { named: new Set(), wildcard: true };
         }
         if (parent.id.type === 'Identifier') {
-            return inspectIdentifierUses(fullAst, parent.id.name, parent.id);
+            return inspectIdentifierUses(fullAst, parent.id.name, parent.id, { parentMap, fullAst, seenCalls });
         }
         return { named: new Set(), wildcard: true };
     }
@@ -629,7 +662,7 @@ function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
             return keys ? { named: keys, wildcard: false } : { named: new Set(), wildcard: true };
         }
         if (parent.left.type === 'Identifier') {
-            return inspectIdentifierUses(fullAst, parent.left.name, parent.left);
+            return inspectIdentifierUses(fullAst, parent.left.name, parent.left, { parentMap, fullAst, seenCalls });
         }
         return { named: new Set(), wildcard: true };
     }
@@ -650,15 +683,20 @@ function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
                 promiseNode = outer.node;
                 outer = parentMap.get(promiseNode);
             }
-            if (outer && outer.node.type === 'VariableDeclarator' && outer.key === 'init' && outer.node.id.type === 'ArrayPattern') {
-                const targetPattern = outer.node.id.elements[elementIndex];
+            const arrayPattern = (outer && outer.node.type === 'VariableDeclarator' && outer.key === 'init' && outer.node.id.type === 'ArrayPattern')
+                ? outer.node.id
+                : (outer && outer.node.type === 'AssignmentExpression' && outer.key === 'right' && outer.node.left.type === 'ArrayPattern')
+                    ? outer.node.left
+                    : null;
+            if (arrayPattern) {
+                const targetPattern = arrayPattern.elements[elementIndex];
                 if (!targetPattern) return { named: new Set(), wildcard: false };
                 if (targetPattern.type === 'ObjectPattern') {
                     const keys = extractObjectPatternKeys(targetPattern);
                     return keys ? { named: keys, wildcard: false } : { named: new Set(), wildcard: true };
                 }
                 if (targetPattern.type === 'Identifier') {
-                    return inspectIdentifierUses(fullAst, targetPattern.name, targetPattern);
+                    return inspectIdentifierUses(fullAst, targetPattern.name, targetPattern, { parentMap, fullAst, seenCalls });
                 }
             }
             if (outer && outer.node.type === 'MemberExpression' && outer.key === 'object' && !outer.node.computed && outer.node.property.name === 'then') {
@@ -672,7 +710,7 @@ function inspectLoadedModuleExpression(exprNode, parentMap, fullAst) {
                         return keys ? { named: keys, wildcard: false } : { named: new Set(), wildcard: true };
                     }
                     if (targetPattern.type === 'Identifier') {
-                        return inspectIdentifierUses(callback.body, targetPattern.name, targetPattern);
+                        return inspectIdentifierUses(callback.body, targetPattern.name, targetPattern, { parentMap, fullAst, seenCalls });
                     }
                 }
             }
@@ -849,7 +887,7 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
                     } else if (spec.type === 'ImportDefaultSpecifier') {
                         addNamedUse(target, 'default', relativePath, fromTest);
                     } else if (spec.type === 'ImportNamespaceSpecifier') {
-                        recordUses(target, inspectIdentifierUses(ast, spec.local.name, spec.local), relativePath, fromTest);
+                        recordUses(target, inspectIdentifierUses(ast, spec.local.name, spec.local, { parentMap, fullAst: ast }), relativePath, fromTest);
                     }
                 }
             }
@@ -869,6 +907,7 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
         }
 
         const loaderFunctions = new Map();
+        const lazyParts = new Map();
         const handledImportNodes = new Set();
 
         walkAst(ast, node => {
@@ -895,7 +934,9 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
                         if (arg0.type === 'ArrowFunctionExpression' || arg0.type === 'FunctionExpression') {
                             const info = getLoaderTargetFromFunction(arg0, relativePath, stringBindings, urlBindings, parentMap, existingFiles);
                             if (info) {
-                                loaderFunctions.set(node.id.name, { target: info.target, decl: node.id });
+                                const declParent = parentMap.get(node)?.node;
+                                const isExported = declParent ? parentMap.get(declParent)?.node?.type === 'ExportNamedDeclaration' : false;
+                                lazyParts.set(node.id.name, { target: info.target, decl: node.id, isExported });
                                 handledImportNodes.add(info.importNode);
                             }
                         }
@@ -908,7 +949,7 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
                     if (target) {
                         const callback = node.arguments[1];
                         if (callback && (callback.type === 'ArrowFunctionExpression' || callback.type === 'FunctionExpression')) {
-                            recordUses(target, inspectCallbackParam(callback), relativePath, fromTest);
+                            recordUses(target, inspectCallbackParam(callback, parentMap, ast), relativePath, fromTest);
                         } else {
                             addWildcardUse(target, relativePath, fromTest);
                         }
@@ -965,6 +1006,33 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
                 if (parent && parent.type === 'CallExpression' && key === 'callee') {
                     recordUses(target, inspectLoadedModuleExpression(parent, parentMap, ast), relativePath, fromTest);
                     return;
+                }
+                escaped = true;
+            });
+            if (escaped) addWildcardUse(target, relativePath, fromTest);
+        }
+
+        for (const [partName, { target, decl, isExported }] of lazyParts) {
+            let escaped = isExported;
+            walkAst(ast, (node, parent, key) => {
+                if (node.type !== 'Identifier' || node.name !== partName || node === decl) return;
+                if (parent && parent.type === 'MemberExpression' && key === 'property' && !parent.computed) return;
+                if (parent && parent.type === 'Property' && key === 'key' && !parent.computed) return;
+                if (parent && parent.type === 'ExportSpecifier' && key === 'local') {
+                    escaped = true;
+                    return;
+                }
+                if (parent && parent.type === 'MemberExpression' && key === 'object' && !parent.computed && parent.property.type === 'Identifier') {
+                    if (parent.property.name === 'load') {
+                        const callInfo = parentMap.get(parent);
+                        if (callInfo && callInfo.node.type === 'CallExpression' && callInfo.key === 'callee') {
+                            recordUses(target, inspectLoadedModuleExpression(callInfo.node, parentMap, ast), relativePath, fromTest);
+                            return;
+                        }
+                    } else if (parent.property.name === 'loaded') {
+                        recordUses(target, inspectLoadedModuleExpression(parent, parentMap, ast), relativePath, fromTest);
+                        return;
+                    }
                 }
                 escaped = true;
             });
@@ -1222,6 +1290,51 @@ describe('exports of SillyBunny modules', () => {
         expect(result.testsOnly).toEqual([
             { file: 'public/scripts/sillybunny-mod.js', name: 'testOnly', callers: ['tests/mod.test.js'] },
         ]);
+    });
+
+    test('AST resolution handles promise variables, logical escapes, Promise.all assignments, and createLazyPart', () => {
+        const result = analyzeGraph({
+            files: new Map([
+                ['public/scripts/sillybunny-promise.js', 'export const fromThen = 1;\nexport const fromCatch = 2;\nexport const fromAwait = 3;\nexport const unusedPromiseExport = 4;\n'],
+                ['public/scripts/sillybunny-and.js', 'export const kept = 1;\nexport const dead = 2;\n'],
+                ['public/scripts/sillybunny-or.js', 'export const a = 1;\nexport const b = 2;\n'],
+                ['public/scripts/sillybunny-nullish.js', 'export const c = 1;\nexport const d = 2;\n'],
+                ['public/scripts/sillybunny-assign-all.js', 'export const usedAssign = 1;\nexport const deadAssign = 2;\n'],
+                ['public/scripts/sillybunny-lazy-part.js', 'export const fromLoad = 1;\nexport const fromLoaded = 2;\nexport const deadPart = 3;\n'],
+                ['public/script.js', [
+                    'import * as andNs from \'./scripts/sillybunny-and.js\';',
+                    'import * as orNs from \'./scripts/sillybunny-or.js\';',
+                    'import * as nullishNs from \'./scripts/sillybunny-nullish.js\';',
+                    'const part = createLazyPart(() => import(\'./scripts/sillybunny-lazy-part.js\'));',
+                    'export async function run(fallback) {',
+                    '    const p = import(\'./scripts/sillybunny-promise.js\');',
+                    '    p.then(({ fromThen }) => fromThen);',
+                    '    p.catch(() => ({})).then(({ fromCatch }) => fromCatch);',
+                    '    p.finally(() => {});',
+                    '    const { fromAwait } = await p;',
+                    '    let assignMod;',
+                    '    let other;',
+                    '    [assignMod, other] = await Promise.all([import(\'./scripts/sillybunny-assign-all.js\'), Promise.resolve(1)]);',
+                    '    if (part.loaded) { part.loaded.fromLoaded; }',
+                    '    await part.load().then(({ fromLoad }) => fromLoad);',
+                    '    return [andNs && andNs.kept, orNs || fallback, nullishNs ?? fallback, fromAwait, assignMod.usedAssign, other];',
+                    '}',
+                ].join('\n')],
+            ]),
+            isModule: isSillyBunnyModule,
+            isTest: isTestCaller,
+        });
+
+        expect(result.totallyUnused).toEqual([
+            { file: 'public/scripts/sillybunny-and.js', name: 'dead' },
+            { file: 'public/scripts/sillybunny-assign-all.js', name: 'deadAssign' },
+            { file: 'public/scripts/sillybunny-lazy-part.js', name: 'deadPart' },
+            { file: 'public/scripts/sillybunny-promise.js', name: 'unusedPromiseExport' },
+        ]);
+        expect(result.usage.get('public/scripts/sillybunny-promise.js')?.prodNamed.has('then')).toBe(false);
+        expect(result.usage.get('public/scripts/sillybunny-or.js')?.prodWildcard.has('public/script.js')).toBe(true);
+        expect(result.usage.get('public/scripts/sillybunny-nullish.js')?.prodWildcard.has('public/script.js')).toBe(true);
+        expect(result.usage.get('public/scripts/sillybunny-and.js')?.prodWildcard.size).toBe(0);
     });
 
     test('the scan covers expanded SillyBunny modules, root and public callers, and excludes upstream and vendored files', () => {

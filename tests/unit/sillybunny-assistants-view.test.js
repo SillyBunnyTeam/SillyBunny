@@ -35,9 +35,17 @@ function render(cards, { actions = createActions(), openPicker = jest.fn(), remo
 const cardOf = (panel, key) => panel.querySelector(`[data-sb-home-key="${key}"]`);
 const overlay = card => card.querySelector('.sbHomeCardOpen');
 const footButtons = card => [...card.querySelectorAll('.sbHomeFootButton')];
+async function waitForCalls(mockFn, expectedCalls, timeoutMs = 1000) {
+    const deadline = Date.now() + timeoutMs;
+    while (mockFn.mock.calls.length < expectedCalls && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
+}
+
 const openCardMenu = async (card) => {
+    const before = openActionMenu.mock.calls.length;
     card.querySelector('.sbHomeRowMenu').click();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await waitForCalls(openActionMenu, before + 1);
 };
 
 beforeEach(() => {
@@ -536,5 +544,25 @@ describe('the third slot with a character chosen', () => {
         await openCardMenu(cardOf(panel, 'assistant-reisen'));
 
         expect(openActionMenu.mock.calls[0][0].sections.map(section => section.items.length)).toEqual([1]);
+    });
+
+    test('deduplicates rapid double-clicks while menu.js loads and drops clicks whose trigger detaches first', async () => {
+        const { panel } = render([AVAILABLE_REISEN]);
+        const menuButton = cardOf(panel, 'assistant-reisen').querySelector('.sbHomeRowMenu');
+
+        menuButton.click();
+        menuButton.click();
+        await waitForCalls(openActionMenu, 1);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(openActionMenu).toHaveBeenCalledTimes(1);
+
+        await openCardMenu(cardOf(panel, 'assistant-reisen'));
+        expect(openActionMenu).toHaveBeenCalledTimes(2);
+
+        openActionMenu.mockClear();
+        menuButton.click();
+        panel.remove();
+        await new Promise(resolve => setTimeout(resolve, 15));
+        expect(openActionMenu).not.toHaveBeenCalled();
     });
 });

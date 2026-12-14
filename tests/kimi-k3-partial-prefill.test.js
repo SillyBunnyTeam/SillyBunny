@@ -10,8 +10,16 @@ import { importScriptModule } from './util/script-harness.js';
 
 const indexHtml = fs.readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 
+const mockFetch = jest.fn(async (url) => {
+    if (url === '/api/settings/get') {
+        return { ok: true, status: 200, json: async () => ({ result: 'file not find' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ result: 'ok', _version: 1 }) };
+});
+
 const loaded = await importScriptModule({
     keepReal: ['scripts/openai.js'],
+    fetch: mockFetch,
     mocks: {
         'scripts/group-chats.js': base => ({
             ...base,
@@ -134,6 +142,7 @@ if (window.$.expr?.pseudos && !window.$.expr.pseudos.is) {
 const openai = await import('../public/scripts/openai.js');
 const powerUser = await import('../public/scripts/power-user.js');
 const initialDefaults = structuredClone(openai.oai_settings);
+await script.getSettings();
 
 function selectMainApi(api) {
     let select = document.getElementById('main_api');
@@ -156,11 +165,14 @@ describe('Kimi K3 partial prefill field', () => {
         Object.assign(openai.oai_settings, structuredClone(initialDefaults));
         powerUser.power_user.user_prompt_bias = '';
         powerUser.power_user.show_user_prompt_bias = false;
+        mockFetch.mockClear();
         document.body.innerHTML = '';
         selectMainApi('openai');
     });
 
     afterEach(async () => {
+        script.saveSettingsDebounced.cancel?.();
+        jest.useRealTimers();
         document.body.innerHTML = '';
         await Promise.resolve();
     });
@@ -178,7 +190,8 @@ describe('Kimi K3 partial prefill field', () => {
         expect(initialDefaults.kimi_partial_prefill).toBe('');
     });
 
-    test('writes back to settings on input and survives the settings drawer rebuild', () => {
+    test('writes back to settings on input, schedules settings persistence, and survives the settings drawer rebuild', async () => {
+        jest.useFakeTimers();
         document.body.innerHTML = `
             <div id="openai_settings">
                 <div id="range_block_openai">
@@ -197,6 +210,11 @@ describe('Kimi K3 partial prefill field', () => {
 
         $(field).val('Understood.').trigger('input');
         expect(openai.oai_settings.kimi_partial_prefill).toBe('Understood.');
+
+        await jest.runOnlyPendingTimersAsync();
+        const saveCalls = mockFetch.mock.calls.filter(([url]) => url === '/api/settings/save');
+        expect(saveCalls).toHaveLength(1);
+        expect(JSON.parse(saveCalls[0][1].body).oai_settings.kimi_partial_prefill).toBe('Understood.');
     });
 
     test('round-trips through a preset save using the real settingsToUpdate map', () => {

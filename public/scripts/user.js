@@ -689,15 +689,18 @@ async function resetEverything(callback) {
         let password = '';
         let code = '';
 
-        const template = $(await renderTemplateAsync('userReset'));
+        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+        const [templateMarkup, { accountFormOptions }] = await Promise.all([
+            renderTemplateAsync('userReset'),
+            import('./sillybunny-editor/adapters/misc-dialogs.js'),
+        ]);
+        const template = $(templateMarkup);
         template.find('input[name="password"]').on('input', function () {
             password = String($(this).val());
         });
         template.find('input[name="code"]').on('input', function () {
             code = String($(this).val());
         });
-        // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
-        const { accountFormOptions } = await import('./sillybunny-editor/adapters/misc-dialogs.js');
         const confirm = await callGenericPopup(
             template,
             POPUP_TYPE.CONFIRM,
