@@ -4,6 +4,7 @@ import { openDialog } from '../sillybunny-editor/dialog.js';
 import { LAYOUT_MOBILE_QUERY } from '../sillybunny-editor/breakpoints.js';
 import { createListEditor, isListEditorCollapsed } from '../sillybunny-editor/list-shell.js';
 import { createPrefGroup, createRow } from '../sillybunny-editor/rows.js';
+import { syncClassicScrollbars } from '../sillybunny-settings-content.js';
 import { ensureWindowStyles } from '../sillybunny-window-styles.js';
 import {
     createLinkRow,
@@ -190,16 +191,17 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
 
     /**
      * @param {import('./help-views.js').HelpView} target
-     * @param {{ focus: boolean }} options Whether focus follows to the new page. It stays on the sidebar row that was used.
+     * @param {{ focus: boolean, animate?: boolean }} options `focus` moves focus to the new page instead of keeping it on
+     *   the sidebar row. `animate: false` opens the split pane settled with no slide.
      */
-    async function showInPane(target, { focus }) {
+    async function showInPane(target, { focus, animate = true }) {
         view = target;
         const key = getNavigationKey(target);
         const used = document.activeElement;
         if (editor.isOpen && editor.selectedKey === key) {
             renderPane();
         } else {
-            await editor.selectItem(entries.find(entry => entry.key === key));
+            await editor.selectItem(entries.find(entry => entry.key === key), { animate });
         }
         markCurrent();
         if (focus) {
@@ -293,18 +295,29 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         if (!editor || !dialog.isOpen) {
             return;
         }
+        const initial = startingView;
+        startingView = null;
         if (collapsed) {
             if (editor.isOpen) {
                 editor.deselectNow();
                 getViewAncestry(view).forEach(pushPage);
+            } else if (initial) {
+                getViewAncestry(initial).forEach(pushPage);
             }
             return;
         }
-        const target = pages.at(-1)?.view ?? view;
+        const target = initial ?? pages.at(-1)?.view ?? view;
         closePagesAbove(-1);
         editor.layout();
-        void showInPane(target, { focus: false });
+        // Open settled in split view on desktop so the window scale or resize does not race a List-to-Split slide.
+        void showInPane(target, { focus: Boolean(initial), animate: false });
     }
+
+    const syncDesktopScrollbars = () => {
+        if (dialog.isOpen && !phone.matches) {
+            syncClassicScrollbars();
+        }
+    };
 
     function syncLayout() {
         if (!dialog.isOpen || pagesNode.clientWidth === 0) {
@@ -313,22 +326,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         const collapsed = isCollapsed();
         if (collapsed !== collapsedNow) {
             collapsedNow = collapsed;
+            if (!collapsed) {
+                syncDesktopScrollbars();
+            }
             reconcileLayout(collapsed);
-            showStartingView();
-        }
-    }
-
-    /** Opens the page that the window was asked to open at, the first time the layout is known. A narrow window stacks the pages above it. */
-    function showStartingView() {
-        const target = startingView;
-        startingView = null;
-        if (!target) {
-            return;
-        }
-        if (collapsedNow) {
-            getViewAncestry(target).forEach(pushPage);
-        } else {
-            void showInPane(target, { focus: true });
         }
     }
 
@@ -357,11 +358,13 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     const layoutWatcher = new ResizeObserver(syncLayout);
     layoutWatcher.observe(pagesNode);
     phone.addEventListener('change', syncLayout);
+    window.addEventListener('focus', syncDesktopScrollbars, { passive: true });
     syncLayout();
 
     void dialog.closed.then(() => {
         layoutWatcher.disconnect();
         phone.removeEventListener('change', syncLayout);
+        window.removeEventListener('focus', syncDesktopScrollbars);
         editor.destroy();
     });
     return dialog;
