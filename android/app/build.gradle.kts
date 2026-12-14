@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.Base64
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -73,8 +76,15 @@ val releaseSigningValues = releaseSigningVariables.associateWith {
 }
 val hasReleaseSigning = releaseSigningValues.values.any { !it.isNullOrBlank() }
 val releaseKeystoreFile = rootProject.file(".gradle/signing/release.keystore")
+val cleanupReleaseSigning = tasks.register("cleanupReleaseSigning") {
+    onlyIf { hasReleaseSigning }
+    doLast {
+        Files.deleteIfExists(releaseKeystoreFile.toPath())
+    }
+}
 val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
     onlyIf { hasReleaseSigning }
+    finalizedBy(cleanupReleaseSigning)
     doLast {
         val missing = releaseSigningVariables.filter { releaseSigningValues[it].isNullOrBlank() }
         require(missing.isEmpty()) {
@@ -88,13 +98,55 @@ val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
             error("ANDROID_KEYSTORE_B64 must be a Base64-encoded keystore.")
         }
         // Keep the ignored key outside build/ so `clean assembleRelease` cannot remove it mid-build.
-        releaseKeystoreFile.parentFile.mkdirs()
-        releaseKeystoreFile.writeBytes(keystoreBytes)
+        val keystorePath = releaseKeystoreFile.toPath()
+        val parentPath = releaseKeystoreFile.parentFile.toPath()
+        releaseKeystoreFile.deleteOnExit()
+        try {
+            try {
+                val dirPermissions = PosixFilePermissions.fromString("rwx------")
+                val filePermissions = PosixFilePermissions.fromString("rw-------")
+                Files.createDirectories(parentPath, PosixFilePermissions.asFileAttribute(dirPermissions))
+                Files.setPosixFilePermissions(parentPath, dirPermissions)
+                Files.deleteIfExists(keystorePath)
+                Files.createFile(keystorePath, PosixFilePermissions.asFileAttribute(filePermissions))
+                Files.setPosixFilePermissions(keystorePath, filePermissions)
+            } catch (_: UnsupportedOperationException) {
+                // Non-POSIX filesystems reject POSIX attributes, so fall back to owner-only flags.
+                Files.createDirectories(parentPath)
+                Files.deleteIfExists(keystorePath)
+                Files.createFile(keystorePath)
+                releaseKeystoreFile.setReadable(false, false)
+                releaseKeystoreFile.setWritable(false, false)
+                releaseKeystoreFile.setExecutable(false, false)
+                releaseKeystoreFile.setReadable(true, true)
+                releaseKeystoreFile.setWritable(true, true)
+            }
+            Files.write(keystorePath, keystoreBytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+        } catch (error: Throwable) {
+            Files.deleteIfExists(keystorePath)
+            throw error
+        }
     }
 }
 
-tasks.matching { it.name == "validateSigningRelease" }.configureEach {
-    dependsOn(prepareReleaseSigning)
+if (hasReleaseSigning) {
+    val releaseSigningConsumers = setOf(
+        "validateSigningRelease",
+        "packageRelease",
+        "packageReleaseUniversalApk",
+        "signReleaseBundle",
+        "assembleRelease",
+        "bundleRelease",
+    )
+    tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+        dependsOn(prepareReleaseSigning)
+    }
+    tasks.matching { it.name in releaseSigningConsumers }.configureEach {
+        val consumer = this
+        cleanupReleaseSigning.configure {
+            mustRunAfter(consumer)
+        }
+    }
 }
 
 android {
