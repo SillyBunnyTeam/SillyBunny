@@ -78,6 +78,19 @@ const activeExtensionDedupKeys = new Set();
  */
 const activatingExtensionDedupKeys = new Set();
 
+// SillyBunny: track in-flight module script loads by element id so concurrent activations share one promise and retries recover from errors.
+/** @type {Map<string, Promise<void>>} */
+const inFlightExtensionScripts = new Map();
+
+// SillyBunny: escape extension identifiers inside CSS attribute selectors even in minimal runtimes without CSS.escape.
+function escapeCssAttributeValue(value) {
+    const text = String(value ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(text);
+    }
+    return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
 /**
  * Errors that occurred while loading extensions.
  * @type {Set<string>}
@@ -275,34 +288,40 @@ export function saveMetadataDebounced() {
     cancelDebouncedMetadataSave();
 
     saveMetadataTimeout = setTimeout(async () => {
-        const newContext = getContext();
+        saveMetadataTimeout = null;
+        // SillyBunny: catch async timer failures so rejected metadata saves never become unhandled promise rejections.
+        try {
+            const newContext = getContext();
 
-        if (groupId !== newContext.groupId) {
-            console.warn('Group changed, not saving metadata');
-            return;
+            if (groupId !== newContext.groupId) {
+                console.warn('Group changed, not saving metadata');
+                return;
+            }
+
+            if (chatId !== newContext.chatId) {
+                console.warn('Chat changed, not saving metadata');
+                return;
+            }
+
+            if (!groupId && characterId !== newContext.characterId) {
+                console.warn('Character changed, not saving metadata');
+                return;
+            }
+
+            // SillyBunny: reopening or reloading the same chat keeps every check above satisfied while
+            // the messages are cleared and not yet reloaded. Saving there writes an empty chat over the
+            // populated file, which the server refuses. The generation changes on every chat load.
+            if (generation !== getChatGeneration()) {
+                console.warn('Chat reloaded, not saving metadata');
+                return;
+            }
+
+            console.debug('Saving metadata...');
+            await newContext.saveMetadata();
+            console.debug('Saved metadata...');
+        } catch (error) {
+            console.error('Failed to save metadata:', error);
         }
-
-        if (chatId !== newContext.chatId) {
-            console.warn('Chat changed, not saving metadata');
-            return;
-        }
-
-        if (!groupId && characterId !== newContext.characterId) {
-            console.warn('Character changed, not saving metadata');
-            return;
-        }
-
-        // SillyBunny: reopening or reloading the same chat keeps every check above satisfied while
-        // the messages are cleared and not yet reloaded. Saving there writes an empty chat over the
-        // populated file, which the server refuses. The generation changes on every chat load.
-        if (generation !== getChatGeneration()) {
-            console.warn('Chat reloaded, not saving metadata');
-            return;
-        }
-
-        console.debug('Saving metadata...');
-        await newContext.saveMetadata();
-        console.debug('Saved metadata...');
     }, debounce_timeout.relaxed);
 }
 
@@ -514,17 +533,14 @@ function applyBundledOptInDefaults({ migrateLegacy = false, initializeProcessedI
     return changed;
 }
 
-// SillyBunny: observe #extensionsMenu mutations instead of running a permanent 1s setInterval poller when empty.
+// SillyBunny: observe #extensionsMenu mutations instead of running a permanent setInterval poller.
 let extensionsMenuObserver = null;
 let extensionsMenuBodyObserver = null;
-let extensionsMenuHeadObserver = null;
 let extensionsMenuSyncPending = false;
 
 function disconnectExtensionsMenuAuxObservers() {
     extensionsMenuBodyObserver?.disconnect();
     extensionsMenuBodyObserver = null;
-    extensionsMenuHeadObserver?.disconnect();
-    extensionsMenuHeadObserver = null;
 }
 
 function disconnectExtensionsMenuObservers() {
@@ -533,12 +549,12 @@ function disconnectExtensionsMenuObservers() {
     disconnectExtensionsMenuAuxObservers();
 }
 
-function syncExtensionsMenuAuxObservers(menu, hasMenuItems) {
-    if (hasMenuItems || !menu || menu.childElementCount === 0 || typeof MutationObserver !== 'function') {
+function syncExtensionsMenuAuxObservers(menu) {
+    if (!menu || menu.childElementCount === 0 || typeof MutationObserver !== 'function') {
         disconnectExtensionsMenuAuxObservers();
         return;
     }
-    // SillyBunny: watch body classes and head stylesheets while hidden wand items exist because CSS rules such as body.groupSpeakerControlsHidden can reveal them without mutating #extensionsMenu.
+    // SillyBunny: watch body class and style while wand items exist because rules such as body.groupSpeakerControlsHidden toggle item visibility without mutating #extensionsMenu.
     if (!extensionsMenuBodyObserver && document.body) {
         extensionsMenuBodyObserver = new MutationObserver(scheduleExtensionsMenuSync);
         extensionsMenuBodyObserver.observe(document.body, {
@@ -546,52 +562,15 @@ function syncExtensionsMenuAuxObservers(menu, hasMenuItems) {
             attributeFilter: ['class', 'style'],
         });
     }
-    if (!extensionsMenuHeadObserver && document.head) {
-        const attachedHeadLinkLoadListeners = new WeakSet();
-        let observer = null;
-        const attachHeadLinkLoadListener = (node) => {
-            if (node?.tagName?.toUpperCase?.() === 'LINK' && String(node.rel || '').toLowerCase().split(/\s+/).includes('stylesheet') && !attachedHeadLinkLoadListeners.has(node) && typeof node.addEventListener === 'function') {
-                attachedHeadLinkLoadListeners.add(node);
-                node.addEventListener('load', () => {
-                    attachedHeadLinkLoadListeners.delete(node);
-                    if (extensionsMenuHeadObserver !== observer) return;
-                    scheduleExtensionsMenuSync();
-                }, { once: true });
-            }
-        };
-        observer = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                if (mutation.type === 'attributes') {
-                    attachHeadLinkLoadListener(mutation.target);
-                } else {
-                    for (const node of mutation.addedNodes ?? []) {
-                        attachHeadLinkLoadListener(node);
-                    }
-                }
-            }
-            scheduleExtensionsMenuSync();
-        });
-        extensionsMenuHeadObserver = observer;
-        extensionsMenuHeadObserver.observe(document.head, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['rel', 'href', 'disabled', 'media'],
-        });
-    }
 }
 
 function showHideExtensionsMenu() {
     const menu = document.getElementById('extensionsMenu');
-    // Get the number of menu items that are not hidden
-    const hasMenuItems = $('#extensionsMenu').children().filter((_, child) => $(child).css('display') !== 'none').length > 0;
+    // SillyBunny: check hidden alongside display so visibility sync works consistently across DOM implementations.
+    const hasMenuItems = $('#extensionsMenu').children().filter((_, child) => !child.hidden && $(child).css('display') !== 'none').length > 0;
 
-    // SillyBunny: stop observing once a visible wand item shows the button so observers do not stay attached, or arm body and head observers while hidden children can still be revealed by CSS.
-    if (hasMenuItems) {
-        disconnectExtensionsMenuObservers();
-    } else {
-        syncExtensionsMenuAuxObservers(menu, false);
-    }
+    // SillyBunny: keep #extensionsMenu observed in both directions so removing or hiding all items hides the wand button again.
+    syncExtensionsMenuAuxObservers(menu);
 
     // Show or hide the menu button
     $('#extensionsMenuButton').toggle(hasMenuItems);
@@ -615,26 +594,26 @@ function scheduleExtensionsMenuSync() {
     }
 }
 
-// SillyBunny: attach a scoped MutationObserver on #extensionsMenu until at least one visible menu item appears.
+// SillyBunny: keep a scoped MutationObserver attached to #extensionsMenu for two-way visibility sync without watching document.head.
 function watchExtensionsMenu() {
     if (typeof document === 'undefined' || typeof $ !== 'function') {
         return;
     }
-    if (showHideExtensionsMenu()) {
-        return;
-    }
+    showHideExtensionsMenu();
     const menu = document.getElementById('extensionsMenu');
     if (!menu || typeof MutationObserver !== 'function') {
+        disconnectExtensionsMenuObservers();
         return;
     }
-    extensionsMenuObserver?.disconnect();
+    disconnectExtensionsMenuObservers();
     extensionsMenuObserver = new MutationObserver(scheduleExtensionsMenuSync);
     extensionsMenuObserver.observe(menu, {
         childList: true,
         subtree: true,
         attributes: true,
+        attributeFilter: ['style', 'class', 'hidden'],
     });
-    syncExtensionsMenuAuxObservers(menu, false);
+    syncExtensionsMenuAuxObservers(menu);
 }
 
 if (typeof document !== 'undefined') {
@@ -740,34 +719,51 @@ export async function doExtrasFetch(endpoint, args = {}) {
 
 /**
  * Discovers extensions from the API.
- * @returns {Promise<{name: string, type: string, manifest?: object}[]>}
+ * @returns {Promise<{name: string, type: string, manifest?: object}[]|null>}
  */
 async function discoverExtensions() {
     try {
-        // SillyBunny: consume early <head> prefetch when available and request inline manifests (?manifests=1).
+        // SillyBunny: fall back to a live network request if the boot prefetch JSON fails, and return null when all discovery attempts fail.
         const prefetched = globalThis.__sbBootPrefetch?.extensionsDiscover;
         if (prefetched && typeof prefetched.then === 'function') {
             delete globalThis.__sbBootPrefetch.extensionsDiscover;
             const prefetchedResponse = await prefetched.catch(() => null);
             if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
-                return await prefetchedResponse.json();
+                try {
+                    const prefetchedExtensions = await prefetchedResponse.json();
+                    if (Array.isArray(prefetchedExtensions)) {
+                        return prefetchedExtensions;
+                    }
+                } catch (err) {
+                    console.warn('Prefetched extension discovery failed; falling back to network:', err);
+                }
             }
         }
 
-        let response = await fetch('/api/extensions/discover?manifests=1');
-        if (!response.ok) {
-            response = await fetch('/api/extensions/discover');
+        let response = await fetch('/api/extensions/discover?manifests=1').catch(() => null);
+        if (response?.ok) {
+            try {
+                const extensions = await response.json();
+                if (Array.isArray(extensions)) {
+                    return extensions;
+                }
+            } catch (err) {
+                console.warn('Inline manifest discovery failed; retrying plain discovery:', err);
+            }
         }
 
+        response = await fetch('/api/extensions/discover');
         if (response.ok) {
             const extensions = await response.json();
-            return extensions;
-        } else {
-            return [];
+            if (Array.isArray(extensions)) {
+                return extensions;
+            }
         }
+
+        return null;
     } catch (err) {
         console.error(err);
-        return [];
+        return null;
     }
 }
 
@@ -828,7 +824,7 @@ function onToggleAllExtensions(extensionsToToggle, toggleContainer) {
             }
 
             toggleContainer
-                .find(`.extension_block[data-name="${name.replace('third-party', '')}"] .extension_toggle input`)
+                .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                 .prop('checked', enable)
                 .toggleClass('toggle_enable', !enable)
                 .toggleClass('toggle_disable', enable)
@@ -989,13 +985,38 @@ function getExtensionSettingsTitle(element) {
 }
 
 function getExtensionSettingsStructureKey(element) {
-    const identifiers = [...element.querySelectorAll('[id]')]
-        .slice(0, 12)
-        .map(node => node.id)
-        .filter(Boolean)
-        .join('|');
+    // SillyBunny: include inner IDs, input names, and headings so distinct drawers with similar markup get distinct fingerprints.
+    const tokens = [];
+    for (const node of element.querySelectorAll('[id]')) {
+        if (node.id) {
+            tokens.push(`id:${node.id.toLowerCase()}`);
+            if (tokens.length >= 12) {
+                break;
+            }
+        }
+    }
+    let nameCount = 0;
+    for (const node of element.querySelectorAll('[name]')) {
+        const controlName = node.getAttribute('name');
+        if (controlName) {
+            tokens.push(`name:${controlName.toLowerCase()}`);
+            if (++nameCount >= 12) {
+                break;
+            }
+        }
+    }
+    let headingCount = 0;
+    for (const node of element.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, .inline-drawer-header')) {
+        const headingText = getNormalizedSettingsText(node.textContent);
+        if (headingText) {
+            tokens.push(`heading:${headingText}`);
+            if (++headingCount >= 6) {
+                break;
+            }
+        }
+    }
 
-    return identifiers ? `structure:${identifiers}` : '';
+    return tokens.length ? `structure:${tokens.join('|')}` : '';
 }
 
 function getExtensionSettingsClassKey(element) {
@@ -1022,14 +1043,20 @@ function getExtensionSettingsDedupeKey(element) {
         return `title:${title}`;
     }
 
+    // SillyBunny: combine non-generic wrapper classes with inner structure or text so unrelated drawers sharing a wrapper class stay intact.
+    const structureKey = getExtensionSettingsStructureKey(element);
     const classKey = getExtensionSettingsClassKey(element);
-    if (classKey) {
-        return classKey;
+    if (classKey && structureKey) {
+        return `${classKey}|${structureKey}`;
     }
 
-    const structureKey = getExtensionSettingsStructureKey(element);
     if (structureKey) {
         return structureKey;
+    }
+
+    if (classKey) {
+        const text = getNormalizedSettingsText(element.textContent).slice(0, 120);
+        return text ? `${classKey}|text:${text}` : '';
     }
 
     return '';
@@ -1476,31 +1503,69 @@ function addExtensionScript(name, manifest) {
         return Promise.resolve();
     }
 
-    return new Promise((resolve, reject) => {
-        // SillyBunny: the bare URL (resolved through the import map when active) keeps the entry module and the files that import it on one module instance.
-        const url = buildExtensionModuleUrl(name, manifest.js);
-        const resolvedUrl = resolveModuleUrlThroughImportMap(url);
-        const id = sanitizeSelector(`${name}-js`);
-        let ready = false;
+    // SillyBunny: the bare URL (resolved through the import map when active) keeps the entry module and the files that import it on one module instance.
+    const url = buildExtensionModuleUrl(name, manifest.js);
+    const resolvedUrl = resolveModuleUrlThroughImportMap(url);
+    const id = sanitizeSelector(`${name}-js`);
 
-        if ($(`script[id="${id}"]`).length === 0) {
-            const script = document.createElement('script');
-            script.id = id;
-            script.type = 'module';
-            script.src = resolvedUrl;
-            script.async = true;
-            script.onerror = function (err) {
-                reject(createExtensionScriptLoadError(name, url, err));
-            };
-            script.onload = function () {
-                if (!ready) {
-                    ready = true;
-                    resolve();
-                }
-            };
+    // SillyBunny: share in-flight loads, resolve already-loaded scripts immediately, and remove failed tags so retries can reload.
+    const existingPromise = inFlightExtensionScripts.get(id);
+    if (existingPromise) {
+        return existingPromise;
+    }
+
+    const existingScript = document.getElementById(id);
+    if (existingScript && existingScript.tagName?.toUpperCase?.() === 'SCRIPT') {
+        return Promise.resolve();
+    }
+
+    let settled = false;
+    const loadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.id = id;
+        script.type = 'module';
+        script.src = resolvedUrl;
+        script.async = true;
+        script.onerror = function (err) {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            inFlightExtensionScripts.delete(id);
+            if (typeof script.remove === 'function') {
+                script.remove();
+            } else {
+                script.parentNode?.removeChild?.(script);
+            }
+            reject(createExtensionScriptLoadError(name, url, err));
+        };
+        script.onload = function () {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            if (script.dataset) {
+                script.dataset.sbLoaded = 'true';
+            }
+            inFlightExtensionScripts.delete(id);
+            resolve();
+        };
+        try {
             document.body.appendChild(script);
+        } catch (err) {
+            if (!settled) {
+                settled = true;
+                inFlightExtensionScripts.delete(id);
+                reject(createExtensionScriptLoadError(name, url, err));
+            }
         }
     });
+
+    if (!settled) {
+        inFlightExtensionScripts.set(id, loadPromise);
+    }
+
+    return loadPromise;
 }
 
 /**
@@ -1575,39 +1640,44 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
     const displayVersion = manifest.version || '';
     const extensionHomePage = getExtensionHomePage(manifest);
     const externalId = name.replace('third-party', '');
+    // SillyBunny: escape extension identifiers and metadata before interpolating into HTML attributes or text.
+    const escapedName = escapeHtml(name);
+    const escapedExternalId = escapeHtml(externalId);
+    const escapedDisplayName = escapeHtml(displayName);
+    const escapedDisplayVersion = escapeHtml(displayVersion);
     let originHtml = '';
     if (isExternal) {
         originHtml = extensionHomePage
-            ? `<a href="${extensionHomePage}" target="_blank" rel="noopener noreferrer">`
+            ? `<a href="${escapeHtml(extensionHomePage)}" target="_blank" rel="noopener noreferrer">`
             : '<a>';
     }
 
     let toggleElement = isActive || isDisabled ?
-        '<input type="checkbox" title="' + t`Click to toggle` + `" data-name="${name}" class="sb-switch ${isActive ? 'toggle_disable' : 'toggle_enable'} ${checkboxClass}" ${isActive ? 'checked' : ''}>` :
-        `<input type="checkbox" title="Cannot enable extension" data-name="${name}" class="sb-switch extension_missing ${checkboxClass}" disabled>`;
+        `<input type="checkbox" title="${escapeHtml(t`Click to toggle`)}" data-name="${escapedName}" class="sb-switch ${isActive ? 'toggle_disable' : 'toggle_enable'} ${checkboxClass}" ${isActive ? 'checked' : ''}>` :
+        `<input type="checkbox" title="Cannot enable extension" data-name="${escapedName}" class="sb-switch extension_missing ${checkboxClass}" disabled>`;
     // SillyBunny: retain native checked state and identify each switch by its extension's name.
-    toggleElement = toggleElement.replace('<input ', `<input role="switch" aria-label="${escapeHtml(displayName)}" `);
+    toggleElement = toggleElement.replace('<input ', `<input role="switch" aria-label="${escapedDisplayName}" `);
 
-    let deleteButton = isExternal ? `<button class="btn_delete menu_button" data-name="${externalId}" data-i18n="[title]Delete" title="Delete"><i class="fa-fw fa-solid fa-trash-can"></i></button>` : '';
-    let cleanButton = isExternal && hasExtensionHook(externalId, 'clean') ? `<button class="btn_clean menu_button" data-name="${externalId}" data-i18n="[title]Clean extension data" title="Clean extension data"><i class="fa-fw fa-solid fa-broom"></i></button>` : '';
-    let reinstallButton = isExternal ? `<button class="btn_reinstall menu_button" data-name="${externalId}" data-i18n="[title]Reinstall" title="Reinstall"><i class="fa-fw fa-solid fa-rotate-right"></i></button>` : '';
-    let updateButton = isExternal ? `<button class="btn_update menu_button displayNone" data-name="${externalId}" title="Update available"><i class="fa-solid fa-download fa-fw"></i></button>` : '';
-    let moveButton = isExternal && isUserAdmin ? `<button class="btn_move menu_button" data-name="${externalId}" data-i18n="[title]Move" title="Move"><i class="fa-solid fa-folder-tree fa-fw"></i></button>` : '';
-    let branchButton = isExternal && isUserAdmin ? `<button class="btn_branch menu_button" data-name="${externalId}" data-i18n="[title]Switch branch" title="Switch branch"><i class="fa-solid fa-code-branch fa-fw"></i></button>` : '';
+    let deleteButton = isExternal ? `<button class="btn_delete menu_button" data-name="${escapedExternalId}" data-i18n="[title]Delete" title="Delete"><i class="fa-fw fa-solid fa-trash-can"></i></button>` : '';
+    let cleanButton = isExternal && hasExtensionHook(externalId, 'clean') ? `<button class="btn_clean menu_button" data-name="${escapedExternalId}" data-i18n="[title]Clean extension data" title="Clean extension data"><i class="fa-fw fa-solid fa-broom"></i></button>` : '';
+    let reinstallButton = isExternal ? `<button class="btn_reinstall menu_button" data-name="${escapedExternalId}" data-i18n="[title]Reinstall" title="Reinstall"><i class="fa-fw fa-solid fa-rotate-right"></i></button>` : '';
+    let updateButton = isExternal ? `<button class="btn_update menu_button displayNone" data-name="${escapedExternalId}" title="Update available"><i class="fa-solid fa-download fa-fw"></i></button>` : '';
+    let moveButton = isExternal && isUserAdmin ? `<button class="btn_move menu_button" data-name="${escapedExternalId}" data-i18n="[title]Move" title="Move"><i class="fa-solid fa-folder-tree fa-fw"></i></button>` : '';
+    let branchButton = isExternal && isUserAdmin ? `<button class="btn_branch menu_button" data-name="${escapedExternalId}" data-i18n="[title]Switch branch" title="Switch branch"><i class="fa-solid fa-code-branch fa-fw"></i></button>` : '';
     let modulesInfo = '';
 
     if (isActive && Array.isArray(manifest.optional)) {
         const optional = new Set(manifest.optional);
         modules.forEach(x => optional.delete(x));
         if (optional.size > 0) {
-            const optionalString = DOMPurify.sanitize([...optional].join(', '));
+            const optionalString = escapeHtml([...optional].join(', '));
             modulesInfo = '<div class="extension_modules">' + t`Optional modules:` + ` <span class="optional">${optionalString}</span></div>`;
         }
     } else if (!isDisabled) { // Neither active nor disabled
         const requirements = new Set(manifest.requires);
         modules.forEach(x => requirements.delete(x));
         if (requirements.size > 0) {
-            const requirementsString = DOMPurify.sanitize([...requirements].join(', '));
+            const requirementsString = escapeHtml([...requirements].join(', '));
             modulesInfo = `<div class="extension_modules">Missing modules: <span class="failure">${requirementsString}</span></div>`;
         }
     }
@@ -1616,15 +1686,15 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
 
     let extensionHtml = `
         <!-- SillyBunny: retain delegated controls while sharing preference-row geometry. -->
-        <div class="extension_block ds-row ds-row-switch" data-name="${externalId}">
+        <div class="extension_block ds-row ds-row-switch" data-name="${escapedExternalId}">
             <div class="extension_icon">
                 ${extensionIcon}
             </div>
             <div class="extension_text_block ds-row-text">
                 ${originHtml}
                 <span class="${isActive ? 'extension_enabled' : isDisabled ? 'extension_disabled' : 'extension_missing'}">
-                    <span class="extension_name">${DOMPurify.sanitize(displayName)}</span>
-                    <span class="extension_version">${DOMPurify.sanitize(displayVersion)}</span>
+                    <span class="extension_name">${escapedDisplayName}</span>
+                    <span class="extension_version">${escapedDisplayVersion}</span>
                     ${modulesInfo}
                 </span>
                 ${isExternal ? '</a>' : ''}
@@ -1800,7 +1870,7 @@ async function showExtensionsDetails() {
                     const { name } = extension;
 
                     htmlExternal
-                        .find(`.extension_block[data-name="${name.replace('third-party', '')}"] .extension_toggle input`)
+                        .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                         .off('click')
                         .one('click', () => {
                             extensionsToToggle = extensionsToToggle.filter(ext => ext.name !== name);
@@ -1818,7 +1888,7 @@ async function showExtensionsDetails() {
                     const isDisabled = isExtensionDisabled(name);
 
                     htmlExternal
-                        .find(`.extension_block[data-name="${name.replace('third-party', '')}"] .extension_toggle input`)
+                        .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                         .prop('checked', !isDisabled)
                         .toggleClass('toggle_enable', isDisabled)
                         .toggleClass('toggle_disable', !isDisabled)
@@ -1867,30 +1937,43 @@ async function showExtensionsDetails() {
                     return false;
                 }
 
-                for (const extension of extensionsToToggle) {
-                    const { name, toggleHandler, enable } = extension;
-                    const isDisabled = isExtensionDisabled(name);
+                waitingForSave = true;
+                let toast = null;
+                // SillyBunny: always reset waitingForSave and clear the toast so a save failure never traps the modal open.
+                try {
+                    for (const extension of extensionsToToggle) {
+                        const { name, toggleHandler, enable } = extension;
+                        const isDisabled = isExtensionDisabled(name);
 
-                    try {
-                        if (isDisabled && !enable) continue;
-                        if (!isDisabled && enable) continue;
+                        try {
+                            if (isDisabled && !enable) continue;
+                            if (!isDisabled && enable) continue;
 
-                        requiresReload = true;
+                            requiresReload = true;
 
-                        await toggleHandler(name, false);
-                    } catch (error) {
-                        console.error(`Could not toggle extension ${name}:`, error);
-                        toastr.error(t`Could not toggle extension ${name}. See console for details.`);
+                            await toggleHandler(name, false);
+                        } catch (error) {
+                            console.error(`Could not toggle extension ${name}:`, error);
+                            toastr.error(t`Could not toggle extension ${name}. See console for details.`);
+                        }
                     }
-                }
 
-                if (stateChanged) {
-                    waitingForSave = true;
-                    const toast = toastr.info(t`The page will be reloaded shortly...`, t`Extensions state changed`);
-                    await saveSettings();
-                    toastr.clear(toast);
+                    if (stateChanged) {
+                        toast = toastr.info(t`The page will be reloaded shortly...`, t`Extensions state changed`);
+                        try {
+                            await saveSettings();
+                            stateChanged = false;
+                            requiresReload = true;
+                        } catch (error) {
+                            console.error('Could not save extension settings:', error);
+                            toastr.error(t`Could not save extension settings. See console for details.`);
+                        }
+                    }
+                } finally {
+                    if (toast) {
+                        toastr.clear(toast);
+                    }
                     waitingForSave = false;
-                    requiresReload = true;
                 }
 
                 return true;
@@ -1930,9 +2013,11 @@ async function onUpdateClick() {
 
     const icon = $(this).find('i');
     setIconBusy(icon[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
-    await updateExtension(extensionName, false);
-    // updateExtension eats the error, but we can at least stop the spinner
-    setIconBusy(icon[0], false);
+    try {
+        await updateExtension(extensionName, false);
+    } finally {
+        setIconBusy(icon[0], false);
+    }
 }
 
 /**
@@ -2050,7 +2135,7 @@ async function cleanExtension(extensionName) {
 }
 
 async function onReinstallClick() {
-    const extensionName = $(this).data('name');
+    const extensionName = String($(this).data('name') ?? '');
     const isCurrentUserAdmin = isAdmin();
     const isGlobal = getExtensionType(extensionName) === 'global';
     if (isGlobal && !isCurrentUserAdmin) {
@@ -2058,14 +2143,27 @@ async function onReinstallClick() {
         return;
     }
 
+    // SillyBunny: resolve third-party manifest keys regardless of whether the button passed a leading slash or full name.
+    const fullExtensionName = Object.hasOwn(manifests, extensionName)
+        ? extensionName
+        : extensionName.startsWith('third-party/')
+            ? extensionName
+            : extensionName.startsWith('/')
+                ? getFullExtensionName(extensionName)
+                : `third-party/${extensionName}`;
+    const apiExtensionName = fullExtensionName.startsWith('third-party/')
+        ? fullExtensionName.slice('third-party/'.length)
+        : extensionName.replace(/^\/+/, '');
+
     // Get the extension manifest to retrieve the repo URL
-    const manifest = manifests[extensionName];
+    const manifest = manifests[fullExtensionName];
     if (!manifest) {
         toastr.error(t`Cannot find extension manifest for ${extensionName}`);
         return;
     }
 
-    const repoUrl = manifest.homepage || manifest.homePage;
+    // SillyBunny: validate the repository URL protocol via getExtensionHomePage and escape popup HTML interpolation.
+    const repoUrl = getExtensionHomePage(manifest);
     if (!repoUrl) {
         toastr.error(t`Cannot find repository URL for ${extensionName}`);
         return;
@@ -2073,7 +2171,7 @@ async function onReinstallClick() {
 
     // Confirm with user
     const confirmation = await callGenericPopup(
-        t`This will delete and reinstall ${extensionName} from ${repoUrl}. Any local changes will be lost. Continue?`,
+        t`This will delete and reinstall ${escapeHtml(extensionName)} from ${escapeHtml(repoUrl)}. Any local changes will be lost. Continue?`,
         POPUP_TYPE.CONFIRM,
         '',
         // SillyBunny: names the response with a verb (confirmVerb).
@@ -2088,13 +2186,13 @@ async function onReinstallClick() {
         // Delete the extension
         // SillyBunny: capitalisation by DESIGN.md
         toastr.info(t`Deleting ${extensionName}…`, t`Reinstalling extension`);
-        await callExtensionHook(extensionName, 'delete');
+        await callExtensionHook(fullExtensionName, 'delete');
 
         const deleteResponse = await fetch('/api/extensions/delete', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({
-                extensionName,
+                extensionName: apiExtensionName,
                 global: isGlobal,
             }),
         });
@@ -2107,7 +2205,10 @@ async function onReinstallClick() {
         // Reinstall the extension
         // SillyBunny: capitalisation by DESIGN.md
         toastr.info(t`Installing ${extensionName}…`, t`Reinstalling extension`);
-        await installExtension(repoUrl, isGlobal);
+        const installed = await installExtension(repoUrl, isGlobal);
+        if (!installed) {
+            throw new Error(t`Extension installation failed`);
+        }
 
         toastr.success(t`Extension ${extensionName} reinstalled successfully`);
         delay(1000).then(() => location.reload());
@@ -2171,9 +2272,11 @@ async function onMoveClick() {
     const destination = source === 'global' ? 'local' : 'global';
 
     const confirmationHeader = t`Move extension`;
+    // SillyBunny: escape extensionName before Popup.show.confirm renders HTML.
+    const escapedExtensionName = escapeHtml(extensionName);
     const confirmationText = source == 'global'
-        ? t`Are you sure you want to move ${extensionName} to your local extensions? This will make it available only for you.`
-        : t`Are you sure you want to move ${extensionName} to the global extensions? This will make it available for all users.`;
+        ? t`Are you sure you want to move ${escapedExtensionName} to your local extensions? This will make it available only for you.`
+        : t`Are you sure you want to move ${escapedExtensionName} to the global extensions? This will make it available for all users.`;
 
     // SillyBunny: names the response with a verb (confirmVerb).
     const confirmation = await Popup.show.confirm(confirmationHeader, confirmationText, confirmVerb(t`Move`));
@@ -2182,8 +2285,21 @@ async function onMoveClick() {
         return;
     }
 
-    setIconBusy($(this).find('i')[0], true); // SillyBunny: the shared spinner in place of a spinning glyph
-    await moveExtension(extensionName, source, destination);
+    const button = this;
+    const icon = $(this).find('i')[0];
+    if (button instanceof HTMLButtonElement) {
+        button.disabled = true;
+    }
+    setIconBusy(icon, true); // SillyBunny: the shared spinner in place of a spinning glyph
+    try {
+        await moveExtension(extensionName, source, destination);
+    } finally {
+        // SillyBunny: always clear the busy spinner and re-enable the button when moving completes or fails.
+        setIconBusy(icon, false);
+        if (button instanceof HTMLButtonElement) {
+            button.disabled = false;
+        }
+    }
 }
 
 /**
@@ -2280,6 +2396,10 @@ async function getExtensionVersion(extensionName, abortSignal) {
             }),
             signal: abortSignal,
         });
+
+        if (!response.ok) {
+            return undefined;
+        }
 
         const data = await response.json();
         return data;
@@ -2425,7 +2545,7 @@ export async function installExtension(url, global, branch = '') {
         const text = await request.text();
         toastr.warning(text || request.statusText, t`Extension installation failed`, { timeOut: 5000 });
         console.error('Extension installation failed', request.status, request.statusText, text);
-        return;
+        return false;
     }
 
     const response = await request.json();
@@ -2465,7 +2585,9 @@ export async function loadExtensionSettings(settings, versionChanged, enableAuto
 
     // Activate offline extensions
     await eventSource.emit(event_types.EXTENSIONS_FIRST_LOAD);
-    const extensions = await discoverExtensions();
+    const discoveredExtensions = await discoverExtensions();
+    const discoverySucceeded = Array.isArray(discoveredExtensions);
+    const extensions = discoverySucceeded ? discoveredExtensions : [];
     extensionNames = extensions.map(x => x.name);
     extensionTypes = Object.fromEntries(extensions.map(x => [x.name, x.type]));
     const inlineManifests = new Map();
@@ -2485,28 +2607,31 @@ export async function loadExtensionSettings(settings, versionChanged, enableAuto
         namesWithoutManifest.forEach(name => delete extensionTypes[name]);
     }
 
-    // Clean stale entries from disabledExtensions list
-    const originalDisabledCount = extension_settings.disabledExtensions.length;
-    extension_settings.disabledExtensions = extension_settings.disabledExtensions.filter(name => {
-        // SillyBunny: normalized aliases survive third-party-to-bundled promotion.
-        const exists = extensionNames.some(extensionName => areExtensionIdsEqual(name, extensionName));
-        if (!exists) {
-            console.log(`[Extensions] Removed stale disabled extension: ${name}`);
+    // SillyBunny: skip pruning disabledExtensions and one-time migrations when discovery fails so transient errors never wipe user preferences.
+    if (discoverySucceeded) {
+        // Clean stale entries from disabledExtensions list
+        const originalDisabledCount = extension_settings.disabledExtensions.length;
+        extension_settings.disabledExtensions = extension_settings.disabledExtensions.filter(name => {
+            // SillyBunny: normalized aliases survive third-party-to-bundled promotion.
+            const exists = extensionNames.some(extensionName => areExtensionIdsEqual(name, extensionName));
+            if (!exists) {
+                console.log(`[Extensions] Removed stale disabled extension: ${name}`);
+            }
+            return exists;
+        });
+        const removedCount = originalDisabledCount - extension_settings.disabledExtensions.length;
+
+        const unlockMigrationChanged = clearStaleLockedExtensionDisables();
+        const bundledOptInChanged = applyBundledOptInDefaults({
+            migrateLegacy: shouldInitializeProcessedIds,
+            initializeProcessedIds: shouldInitializeProcessedIds,
+        });
+
+        if (unlockMigrationChanged || bundledOptInChanged || removedCount > 0) {
+            saveSettingsDebounced();
         }
-        return exists;
-    });
-    const removedCount = originalDisabledCount - extension_settings.disabledExtensions.length;
-
-    const unlockMigrationChanged = clearStaleLockedExtensionDisables();
-    const bundledOptInChanged = applyBundledOptInDefaults({
-        migrateLegacy: shouldInitializeProcessedIds,
-        initializeProcessedIds: shouldInitializeProcessedIds,
-    });
-
-    if (unlockMigrationChanged || bundledOptInChanged || removedCount > 0) {
-        saveSettingsDebounced();
+        bundledOptInSettingsLoaded = true;
     }
-    bundledOptInSettingsLoaded = true;
 
     scheduleExtensionAssetPrefetch();
 
@@ -2574,7 +2699,7 @@ async function checkForUpdatesManual(sortFn, abortSignal) {
         const promise = enqueueVersionCheck(async () => {
             try {
                 const data = await getExtensionVersion(externalId, abortSignal);
-                const extensionBlock = document.querySelector(`.extension_block[data-name="${externalId}"]`);
+                const extensionBlock = document.querySelector(`.extension_block[data-name="${escapeCssAttributeValue(externalId)}"]`);
                 if (extensionBlock && data) {
                     if (data.isUpToDate === false) {
                         const buttonElement = extensionBlock.querySelector('.btn_update');
@@ -2606,7 +2731,7 @@ async function checkForUpdatesManual(sortFn, abortSignal) {
                     }
 
                     const versionElement = extensionBlock.querySelector('.extension_version');
-                    if (versionElement) {
+                    if (versionElement && typeof branch === 'string' && typeof commitHash === 'string' && branch && commitHash) {
                         versionElement.textContent += ` (${branch}-${commitHash.substring(0, 7)})`;
                     }
                 }
@@ -2657,7 +2782,8 @@ async function checkForExtensionUpdates(force) {
             const promise = enqueueVersionCheck(async () => {
                 try {
                     const data = await getExtensionVersion(id.replace('third-party', ''));
-                    if (!data.isUpToDate) {
+                    // SillyBunny: guard missing version payloads so failed checks do not throw or report false updates.
+                    if (data?.isUpToDate === false) {
                         updatesAvailable.push(manifest.display_name);
                     }
                 } catch (error) {
@@ -2747,6 +2873,21 @@ export async function runGenerationInterceptors(chat, contextSize, type) {
     return aborted;
 }
 
+// SillyBunny: tolerate malformed character json_data so extension field writes still update live card objects.
+function parseCharacterJsonData(character) {
+    if (!character?.json_data) {
+        return null;
+    }
+
+    try {
+        const parsed = JSON.parse(character.json_data);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (error) {
+        console.warn('Failed to parse character json_data:', character.avatar, error);
+        return null;
+    }
+}
+
 /**
  * Writes a field to the character's data extensions object.
  * @param {number|string} characterId Index in the character array
@@ -2809,7 +2950,7 @@ export async function writeExtensionField(characterId, key, value, { throwOnErro
         }
     }
 
-    const jsonData = character.json_data ? JSON.parse(character.json_data) : null;
+    const jsonData = parseCharacterJsonData(character);
     if (isUnset) {
         deleteValueByPath(character, extensionPath);
     } else {
@@ -2906,8 +3047,8 @@ export async function writeExtensionFieldBulk(avatars, key, value, { filterPath 
             setValueByPath(character, extensionPath, value);
         }
 
-        if (character.json_data) {
-            const jsonData = JSON.parse(character.json_data);
+        const jsonData = parseCharacterJsonData(character);
+        if (jsonData) {
             if (isUnset) {
                 deleteValueByPath(jsonData, extensionPath);
             } else {
@@ -2977,7 +3118,7 @@ export async function openThirdPartyExtensionMenu(suggestUrl = '') {
 
 export async function initExtensions() {
     await addExtensionsButtonAndMenu();
-    $('#extensionsMenuButton').css('display', 'flex');
+    // SillyBunny: leave #extensionsMenuButton visibility to watchExtensionsMenu so an empty wand menu does not flash at boot.
 
     $('#extensions_connect').on('click', connectClickHandler);
     $('#extensions_autoconnect').on('input', autoConnectInputHandler);
