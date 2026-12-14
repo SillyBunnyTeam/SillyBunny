@@ -40,7 +40,7 @@ async function selectCharacter(page, { avatar, name }) {
         await context.selectCharacterById(index, { switchMenu: false });
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     }, avatar);
-    await page.waitForFunction(name => document.getElementById('sb-topbar-title')?.textContent === name, name);
+    await page.waitForFunction(name => document.getElementById('sb-topbar-title')?.textContent?.includes(name), name);
     await settle(page);
 }
 

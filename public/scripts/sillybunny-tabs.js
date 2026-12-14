@@ -1816,6 +1816,16 @@ function normalizeTopbarLabelParts(value, fallback = []) {
     return normalizedParts.length ? normalizedParts : fallbackParts;
 }
 
+// Phones keep Character Name alone by default because the narrow header bar has little room for a token count.
+function getDefaultTopbarLabelParts() {
+    return isMobileViewport() ? ['char'] : ['ctx', 'char'];
+}
+
+function hasStoredTopbarLabelParts() {
+    return safeGetItem(SB_STORAGE_KEYS.topbarLabelDesktopParts) !== null
+        || safeGetItem(SB_STORAGE_KEYS.topbarLabelMobilePart) !== null;
+}
+
 /**
  * The stored list of label parts. A browser that has no list but stored a phone value gets a list of that one part, and an
  * empty phone value gives an empty list, which shows the default label.
@@ -1828,11 +1838,27 @@ function readTopbarLabelParts() {
 
     const phonePart = safeGetItem(SB_STORAGE_KEYS.topbarLabelMobilePart);
     if (phonePart === null) {
-        return ['char'];
+        return getDefaultTopbarLabelParts();
     }
 
     const part = normalizeTopbarLabelPart(phonePart, '');
     return part ? [part] : [];
+}
+
+function syncDefaultTopbarLabelParts() {
+    if (hasStoredTopbarLabelParts()) {
+        return;
+    }
+
+    const nextParts = getDefaultTopbarLabelParts();
+    const currentParts = sbState.topbarLabel.desktopParts;
+    if (currentParts.length === nextParts.length && currentParts.every((part, index) => part === nextParts[index])) {
+        return;
+    }
+
+    sbState.topbarLabel.desktopParts = nextParts;
+    updateThemePickerUi();
+    scheduleTopbarContextRefresh(0);
 }
 
 /** Writes the list that `readTopbarLabelParts` derived from a phone value, so that the phone key is not read again. */
@@ -6162,6 +6188,7 @@ window.addEventListener('resize', syncCharacterToggleGhostRect, { passive: true 
 window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
     // The icons-only setting is in force on the desktop layout only, so crossing the breakpoint re-applies the whole preference.
     applyTopbarIconsOnlyPreference();
+    syncDefaultTopbarLabelParts();
     updateTopBarBrand();
     // Crossing the breakpoint also decides which rail third-party composer buttons belong in.
     queueComposerControlPlacement();
