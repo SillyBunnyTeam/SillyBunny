@@ -504,7 +504,9 @@ describe('extensions.js Wave 4 fixes', () => {
         await flushTick();
         expect(popupInstances).toHaveLength(1);
 
-        document.querySelector('[title="Bulk toggle third-party extensions."]')?.click();
+        const bulkToggleButton = document.querySelector('[title="Bulk toggle third-party extensions."]');
+        expect(bulkToggleButton).not.toBeNull();
+        bulkToggleButton.click();
         const onClosing = popupInstances[0].options.onClosing;
         expect(await onClosing()).toBe(true);
         expect(toastr.clear).toHaveBeenCalledWith('toast-1');

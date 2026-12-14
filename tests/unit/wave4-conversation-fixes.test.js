@@ -816,7 +816,8 @@ describe('Finding 2: touch focus policy and send-queue focus preservation', () =
         sidePanel.className = 'sb-side-panel sb-dialog sb-dialog--window';
         sidePanel.setAttribute('role', 'complementary');
         document.body.append(sidePanel);
-        otherButton.blur();
+        composer.blur();
+        expect(document.activeElement).not.toBe(composer);
         await runQueueOnce(activeItem());
         expect(document.activeElement).toBe(composer);
         sidePanel.remove();

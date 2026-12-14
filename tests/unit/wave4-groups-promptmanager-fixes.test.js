@@ -755,7 +755,6 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
             await groupChats.saveGroupChat('g-cap', false);
         }
 
-        // chat-0 was evicted because 69 newer chat files exceeded the 64-entry cap; chat-69 remains cached.
         groupChats.groups[0].chat_id = 'chat-0';
         delete state.chat_metadata.integrity;
         await groupChats.saveGroupChat('g-cap', false);
