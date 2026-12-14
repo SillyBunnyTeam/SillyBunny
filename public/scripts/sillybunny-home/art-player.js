@@ -439,6 +439,9 @@ export function startArtMotion(figure, { loadScene, urlOf, random = Math.random,
         sceneLoad ??= loadScene();
         sceneLoad
             .then((scene) => {
+                if (stopped) {
+                    return null;
+                }
                 const unit = readUnit(figure);
                 if (unit === null) {
                     return null;

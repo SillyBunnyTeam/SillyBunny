@@ -1,14 +1,12 @@
+import { t } from '../i18n.js';
 import { getGreetingArtAlt } from './assistant-copy.js';
 import { createOpeningHold } from './greeting-art-opening.js';
 import { pixelCssSize, pixelStep, largestStepThatFits } from './pixel-art.js';
 import { GREETING_ART_HEIGHT_SHARE, GREETING_ART_MIN_FIT, findGreetingArt, pickPixelStep, sourceFor } from './greeting-art-rules.js';
-import { getVisibleViewportRect } from '../viewport-coordinator.js';
+import { getVisibleViewportRect, isKeyboardOpen, subscribeViewport } from '../viewport-coordinator.js';
 
 const FIGURE_CLASS = 'sbGreetingArt';
 const GREETING_SELECTOR = ':scope > .mes[mesid="0"]';
-const ENLARGE_LABEL = 'Enlarge Picture';
-/** The height that the keyboard has to take from the viewport to count; the same as `MOBILE_IOS_KEYBOARD_MIN_HEIGHT_PX`. */
-const KEYBOARD_MIN_HEIGHT_PX = 80;
 
 /**
  * @typedef {object} ChatReading
@@ -65,9 +63,10 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     let observers = [];
     /** @type {MediaQueryList | null} */
     let pixelRatio = null;
+    /** @type {(() => void) | null} */
+    let unsubscribeViewport = null;
     let wasVisualNovel = false;
     let started = false;
-    let stableViewportHeight = 0;
 
     const opening = createOpeningHold({
         chatElement,
@@ -130,17 +129,11 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     }
 
     /**
-     * Whether an on-screen keyboard is covering the chat: a chat composer has focus and the visible viewport is
-     * much shorter than the tallest one seen while no composer had focus. Every platform shrinks `#chat` for it, but
-     * by different means (the layout viewport, the visual viewport, a shell inset), so the chat's own height cannot
-     * tell it from the tray opening.
+     * Reads keyboard state through ViewportCoordinator so Android WebView host insets, orientation changes,
+     * and split-screen resizes stay accurate without caching a stale viewport height.
      */
     function keyboardIsOpen() {
-        const height = getVisibleViewportRect({ win, doc }).height;
-        const typing = doc.activeElement instanceof HTMLElement && doc.activeElement.closest('#form_sheld') !== null
-            && (doc.activeElement.isContentEditable || /^(INPUT|TEXTAREA)$/.test(doc.activeElement.tagName));
-        if (!typing) stableViewportHeight = height;
-        return typing && stableViewportHeight - height > KEYBOARD_MIN_HEIGHT_PX;
+        return isKeyboardOpen(getVisibleViewportRect({ win, doc }));
     }
 
     function apply(figure, image, art, scale) {
@@ -178,7 +171,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         const open = doc.createElement('button');
         open.type = 'button';
         open.className = `${FIGURE_CLASS}Open`;
-        open.setAttribute('aria-label', ENLARGE_LABEL);
+        open.setAttribute('aria-label', t`Enlarge Picture`);
         open.setAttribute('aria-haspopup', 'dialog');
         open.addEventListener('click', () => openViewer(art));
 
@@ -244,6 +237,16 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         if ((win.devicePixelRatio || 1) !== room.dpr) onPixelRatioChange();
     }
 
+    function onViewportChange() {
+        if ((win.devicePixelRatio || 1) !== room.dpr) {
+            onPixelRatioChange();
+            return;
+        }
+        if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardIsOpen())) {
+            measureRoom();
+        }
+    }
+
     // Visual Novel mode changes the height of the chat and not its width.
     function onBodyClassChange() {
         const isVisualNovel = doc.body.classList.contains('waifuMode');
@@ -284,6 +287,7 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             wasVisualNovel = doc.body.classList.contains('waifuMode');
             doc.addEventListener('sb:chat-style-updated', measureRoom);
             win.addEventListener('resize', onWindowResize);
+            unsubscribeViewport = subscribeViewport(onViewportChange);
             watchPixelRatio();
             sync();
         },
@@ -294,6 +298,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             observers = [];
             doc.removeEventListener('sb:chat-style-updated', measureRoom);
             win.removeEventListener('resize', onWindowResize);
+            unsubscribeViewport?.();
+            unsubscribeViewport = null;
             pixelRatio?.removeEventListener('change', onPixelRatioChange);
             pixelRatio = null;
             opening.release();

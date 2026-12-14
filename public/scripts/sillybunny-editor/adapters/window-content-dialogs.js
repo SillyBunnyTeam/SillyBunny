@@ -40,6 +40,13 @@ function stripTrailingColon(node) {
     lastTextNode.textContent = lastTextNode.textContent.replace(/[:：](\s*)$/u, '$1');
 }
 
+function disposeSelectRow(row) {
+    if (!row) return;
+    // Callers may read the source select after Popup resolves, so keep the select in place while disconnecting its observer.
+    row.row.replaceWith(row.control);
+    row.destroy();
+}
+
 function windowOptions(root, options = {}) {
     return {
         tier: 'window',
@@ -76,18 +83,20 @@ export function snapshotsOptions(source) {
     heading.remove();
     root.classList.add('sb-dialog-rows', 'sb-window-snapshots');
     const decorateSnapshots = () => list.querySelectorAll('.snapshot').forEach(snapshot => snapshot.classList.add('ds-pref-group', 'sb-window-snapshot'));
-    const observer = new MutationObserver(decorateSnapshots);
-    observer.observe(list, { childList: true });
-    decorateSnapshots();
+    let observer = null;
     return windowOptions(root, {
         size: 'content',
         title: t`Settings Snapshots`,
         onOpening(popup) {
+            decorateSnapshots();
+            observer?.disconnect();
+            observer = new MutationObserver(decorateSnapshots);
+            observer.observe(list, { childList: true });
             action.classList.remove('menu_button', 'menu_button_icon');
             action.classList.add('sb-dialog__icon-button');
             action.setAttribute('aria-label', t`Make a Snapshot`);
             action.querySelector('span')?.setAttribute('hidden', '');
-            const header = popup.dlg.querySelector(':scope > .sb-dialog__header');
+            const header = popup?.dlg?.querySelector(':scope > .sb-dialog__header');
             if (!(header instanceof HTMLElement)) return;
             const headerEnd = document.createElement('div');
             headerEnd.className = 'sb-dialog__header-end';
@@ -96,7 +105,10 @@ export function snapshotsOptions(source) {
             headerEnd.append(action, popup.closeButton);
             header.append(headerEnd);
         },
-        onClose() { observer.disconnect(); },
+        onClose() {
+            observer?.disconnect();
+            observer = null;
+        },
     });
 }
 
@@ -209,16 +221,19 @@ export function adminPanelOptions(source) {
     adaptNewUserForm(root);
     root.classList.add('sb-dialog-rows');
     usersList.classList.add('sb-dialog-rows');
-    const observer = new MutationObserver(() => usersList.querySelectorAll('.userAccount').forEach(decorateAdminRow));
-    observer.observe(usersList, { childList: true });
-    usersList.querySelectorAll('.userAccount').forEach(decorateAdminRow);
+    const decorateUsers = () => usersList.querySelectorAll('.userAccount').forEach(decorateAdminRow);
+    let observer = null;
     return windowOptions(root, {
         size: 'content',
         title: textOf(title),
         newUserForm: () => form,
         restoreNewUserForm: () => restoreUserForm(formContainer, form),
         onOpening(popup) {
-            const header = popup.dlg.querySelector(':scope > .sb-dialog__header');
+            decorateUsers();
+            observer?.disconnect();
+            observer = new MutationObserver(decorateUsers);
+            observer.observe(usersList, { childList: true });
+            const header = popup?.dlg?.querySelector(':scope > .sb-dialog__header');
             if (!(header instanceof HTMLElement)) return;
             const headerEnd = document.createElement('div');
             headerEnd.className = 'sb-dialog__header-end';
@@ -230,7 +245,8 @@ export function adminPanelOptions(source) {
             root.querySelector('.adminNav')?.remove();
         },
         onClose() {
-            observer.disconnect();
+            observer?.disconnect();
+            observer = null;
         },
     });
 }
@@ -321,9 +337,11 @@ export function customEndpointParametersOptions(source) {
     const presetLabel = preset.closest('label');
     const formatLabel = format.closest('label');
     const nameLabel = parameterName.closest('label');
+    const presetRow = createLabeledSelectRow(preset, presetLabel);
+    const formatRow = createLabeledSelectRow(format, formatLabel);
     const reasoningRows = [
-        createLabeledSelectRow(preset, presetLabel),
-        createLabeledSelectRow(format, formatLabel),
+        presetRow,
+        formatRow,
         createLabeledInputRow(parameterName, nameLabel?.querySelector('span')),
     ];
     const valueRows = [
@@ -342,5 +360,10 @@ export function customEndpointParametersOptions(source) {
     const title = root.querySelector(':scope > h3');
     root.classList.add('sb-dialog-rows');
     root.replaceChildren(...[title, bodyGroup.section, reasoningGroup.section].filter(Boolean));
-    return windowOptions(root);
+    return windowOptions(root, {
+        onClose() {
+            disposeSelectRow(presetRow);
+            disposeSelectRow(formatRow);
+        },
+    });
 }

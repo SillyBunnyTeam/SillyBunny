@@ -22,11 +22,20 @@ let stylesPromise = null;
  * @returns {Promise<void>}
  */
 export async function loadSecretKeyManagerStyles() {
-    stylesPromise ??= Promise.all(DEFERRED_SHEETS.map(sheet =>
-        loadStylesheetAsync(sheet.href, { id: sheet.id }).catch(error => {
-            console.warn(`Failed to load ${sheet.href}:`, error);
-        }),
-    )).then(() => undefined);
+    if (!stylesPromise) {
+        let hadFailure = false;
+        const pending = Promise.all(DEFERRED_SHEETS.map(sheet =>
+            loadStylesheetAsync(sheet.href, { id: sheet.id }).catch(error => {
+                hadFailure = true;
+                console.warn(`Failed to load ${sheet.href}:`, error);
+            }),
+        )).then(() => {
+            if (hadFailure && stylesPromise === pending) {
+                stylesPromise = null;
+            }
+        });
+        stylesPromise = pending;
+    }
     return stylesPromise;
 }
 
@@ -320,9 +329,7 @@ export function createSecretKeyManagerAdapter(source, { key, name }) {
                 alignment: 'end',
                 bounds: row.closest('.sb-dialog') ?? activeDialog,
                 sections: [{ items: primaryItems }, { items: destructiveItems }],
-                onClose: () => menuButton.setAttribute('aria-expanded', 'false'),
             });
-            menuButton.setAttribute('aria-expanded', 'true');
         };
 
         menuButton.addEventListener('click', event => {

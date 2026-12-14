@@ -248,9 +248,12 @@ function createTrail(section, navigate) {
  * @typedef {Map<string, string | null>} TopicBodies
  */
 
+/** @type {WeakMap<TopicBodies, Map<string, Promise<void>>>} */
+const inFlightLoads = new WeakMap();
+
 /**
  * Loads the template of a topic. A topic with no template, or one that is loaded already, returns null: there is
- * nothing to wait for.
+ * nothing to wait for. Concurrent requests for the same topic share one in-flight promise.
  * @param {import('./topics.js').HelpTopic} topic
  * @param {TopicBodies} bodies Filled by this call.
  * @returns {Promise<void> | null}
@@ -259,13 +262,28 @@ function loadTopicBody(topic, bodies) {
     if (!topic.template || bodies.has(topic.id)) {
         return null;
     }
+    let pending = inFlightLoads.get(bodies);
+    if (!pending) {
+        pending = new Map();
+        inFlightLoads.set(bodies, pending);
+    }
+    const existing = pending.get(topic.id);
+    if (existing) {
+        return existing;
+    }
     const { id, template } = topic;
-    return renderTemplateAsync(template).then((markup) => {
+    const promise = renderTemplateAsync(template).then((markup) => {
         if (typeof markup !== 'string') {
             console.error(`The Help topic "${id}" could not load its template "${template}"; its page shows Topic Not Loaded.`);
         }
         bodies.set(id, typeof markup === 'string' ? markup : null);
+    }).finally(() => {
+        if (pending.get(id) === promise) {
+            pending.delete(id);
+        }
     });
+    pending.set(id, promise);
+    return promise;
 }
 
 /**

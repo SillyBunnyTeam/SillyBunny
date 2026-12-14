@@ -64,13 +64,18 @@ describe('the figures of a panel', () => {
         expect(stops[0].stop).not.toHaveBeenCalled();
     });
 
-    test('leaving the document does not end the motion, because the panel can come back', () => {
+    test('leaving the document stops the motion, and returning re-attaches it', () => {
         const { panel } = createArtPanel(['gs-reisen']);
         document.body.append(panel);
 
         panel.remove();
 
-        expect(stops[0].stop).not.toHaveBeenCalled();
+        expect(stops[0].stop).toHaveBeenCalledTimes(1);
+
+        document.body.append(panel);
+
+        expect(attachArtMotion).toHaveBeenCalledTimes(2);
+        expect(stops[1].stop).not.toHaveBeenCalled();
     });
 });
 

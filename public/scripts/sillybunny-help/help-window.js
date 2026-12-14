@@ -108,7 +108,12 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
 
     // The target opens only after Help has gone, as Show Me does, so focus and the inert backdrop are settled first.
     // The return is set once Help is closed, so a close that Help refuses leaves no stale return behind.
+    let openingPage = false;
     function openPage(topic) {
+        if (openingPage) {
+            return;
+        }
+        openingPage = true;
         void dialog.close('open-page');
         void dialog.closed.then(() => {
             rememberHelpReturn(topic.id);
@@ -189,11 +194,14 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         }
     }
 
+    let paneSelection = 0;
+
     /**
      * @param {import('./help-views.js').HelpView} target
      * @param {{ focus: boolean }} options Whether focus follows to the new page. It stays on the sidebar row that was used.
      */
     async function showInPane(target, { focus }) {
+        const token = ++paneSelection;
         view = target;
         const key = getNavigationKey(target);
         const used = document.activeElement;
@@ -201,6 +209,9 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
             renderPane();
         } else {
             await editor.selectItem(entries.find(entry => entry.key === key));
+        }
+        if (token !== paneSelection || !dialog.isOpen) {
+            return;
         }
         markCurrent();
         if (focus) {
@@ -244,6 +255,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     }
 
     function goUpTo(target) {
+        if (pages.length === 0) {
+            pushPage(target);
+            return;
+        }
         const found = pages.findIndex(entry => isSameView(entry.view, target));
         const keep = Math.max(found, 0);
         if (found < 0) {
@@ -294,17 +309,21 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         if (!editor || !dialog.isOpen) {
             return;
         }
+        const initial = startingView;
+        startingView = null;
         if (collapsed) {
             if (editor.isOpen) {
                 editor.deselectNow();
                 getViewAncestry(view).forEach(pushPage);
+            } else if (initial) {
+                getViewAncestry(initial).forEach(pushPage);
             }
             return;
         }
-        const target = pages.at(-1)?.view ?? view;
+        const target = initial ?? pages.at(-1)?.view ?? view;
         closePagesAbove(-1);
         editor.layout();
-        void showInPane(target, { focus: false });
+        void showInPane(target, { focus: Boolean(initial) });
     }
 
     const syncDesktopScrollbars = () => {
@@ -324,21 +343,6 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
                 syncDesktopScrollbars();
             }
             reconcileLayout(collapsed);
-            showStartingView();
-        }
-    }
-
-    /** Opens the page that the window was asked to open at, the first time the layout is known. A narrow window stacks the pages above it. */
-    function showStartingView() {
-        const target = startingView;
-        startingView = null;
-        if (!target) {
-            return;
-        }
-        if (collapsedNow) {
-            getViewAncestry(target).forEach(pushPage);
-        } else {
-            void showInPane(target, { focus: true });
         }
     }
 

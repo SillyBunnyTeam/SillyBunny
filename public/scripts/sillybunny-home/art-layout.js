@@ -229,10 +229,22 @@ export function planArtMode({ contentWidth, availableHeight, panelWidth, panelHe
  * @property {HTMLElement | null} host The element that holds the panel as a child: a window body, a Help page, or the Home empty state.
  * @property {boolean} seen Whether the panel has been in the document.
  * @property {boolean} alignQueued
+ * @property {number} [alignFrame] Pending alignment animation frame handle.
+ * @property {boolean} [motionStopped] True after `stop` ends figure motion so a reconnect re-attaches it.
+ * @property {{ mode: ArtMode, size: { panelWidth: number, panelHeight: number }, metrics: { inset: number, insetBlock: number, rowGap: number } } | null} [lastHostPlan]
  * @property {'panel' | 'hero'} [kind] A hero is one figure fitted to the width of its band, with no panel, mode or window.
  * @property {ArtPlacement} [placement] `banner` keeps a panel a banner at every width. A hero has none.
  * @property {(() => void) | null} [cancelWait] Ends the wait for the pages of the window to stop moving.
  */
+
+const HOST_ART_PROPERTIES = Object.freeze([
+    '--sb-art-w',
+    '--sb-art-h',
+    '--sb-art-gap',
+    '--sb-art-inset',
+    '--sb-art-inset-block',
+    '--sb-art-row-gap',
+]);
 
 /** @type {Set<ArtController>} */
 const controllers = new Set();
@@ -383,6 +395,7 @@ function widenForPanel({ host, surface, panelWidth, asideBefore, contentBefore, 
 function setFigures(controller, ids) {
     controller.figures.forEach(({ motion }) => motion?.stop());
     controller.ids = ids;
+    controller.motionStopped = false;
     controller.figures = ids.map((id) => {
         const figure = createPixelFigure(id);
         return { id, figure, motion: attachArtMotion(figure, id) };
@@ -429,19 +442,15 @@ function sizeFigures(controller, scale, rows, shown) {
  * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
  *   content, read before any write of this layout so that no read has to follow a write.
  */
-function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, metrics }) {
-    const { panel, host } = controller;
-    panel.dataset.sbArtMode = mode;
-    if (mode !== 'hidden') {
-        sizeFigures(controller, scale, rows, shown);
-        setFade(panel, fade);
-        panel.dataset.sbArtFit = describeFit(scale, fixed);
-        // Whether the motion can play depends on the fit, which the line above has just set.
-        controller.figures.forEach(({ motion }) => motion?.refresh());
+function clearHostState(host) {
+    delete host.dataset.sbArtMode;
+    host.classList.remove('sbArtHost');
+    for (const name of HOST_ART_PROPERTIES) {
+        host.style.removeProperty(name);
     }
-    if (!host) {
-        return;
-    }
+}
+
+function applyHostState(host, { mode, size, metrics }) {
     // These writes come after every read of the layout, because the style sheets hold many `:has()` rules and a write
     // followed by a read restyles the whole document.
     host.classList.add('sbArtHost');
@@ -457,9 +466,26 @@ function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, me
         host.style.setProperty('--sb-art-row-gap', `${metrics.rowGap}px`);
         return;
     }
-    for (const name of ['--sb-art-w', '--sb-art-h', '--sb-art-gap', '--sb-art-inset', '--sb-art-inset-block', '--sb-art-row-gap']) {
+    for (const name of HOST_ART_PROPERTIES) {
         host.style.removeProperty(name);
     }
+}
+
+function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, metrics }) {
+    const { panel, host } = controller;
+    panel.dataset.sbArtMode = mode;
+    controller.lastHostPlan = { mode, size, metrics };
+    if (mode !== 'hidden') {
+        sizeFigures(controller, scale, rows, shown);
+        setFade(panel, fade);
+        panel.dataset.sbArtFit = describeFit(scale, fixed);
+        // Whether the motion can play depends on the fit, which the line above has just set.
+        controller.figures.forEach(({ motion }) => motion?.refresh());
+    }
+    if (!host) {
+        return;
+    }
+    applyHostState(host, { mode, size, metrics });
 }
 
 function adoptHost(controller) {
@@ -469,8 +495,7 @@ function adoptHost(controller) {
     }
     if (controller.host) {
         resizeObserver?.unobserve(controller.host);
-        delete controller.host.dataset.sbArtMode;
-        controller.host.classList.remove('sbArtHost');
+        clearHostState(controller.host);
     }
     controller.host = host;
     resizeObserver?.observe(host);
@@ -574,7 +599,9 @@ function measurePanel(controller) {
     // A host that is not drawn, such as a page that a slide has covered, has no width to decide on. It keeps its mode,
     // so the page does not come back in the wrong one.
     if (!host || host.clientWidth === 0) {
-        return null;
+        return host && controller.lastHostPlan && !host.dataset.sbArtMode
+            ? { kind: 'panel', restoreHost: controller.lastHostPlan }
+            : null;
     }
     const fixed = readFixedScale();
     const size = measureArtPanel(controller.ids, fixed);
@@ -630,6 +657,12 @@ function measurePanel(controller) {
  * @param {NonNullable<ReturnType<typeof measurePanel>>} plan
  */
 function applyPanel(controller, plan) {
+    if (plan.restoreHost) {
+        if (controller.host) {
+            applyHostState(controller.host, plan.restoreHost);
+        }
+        return;
+    }
     if (plan.restoreAside) {
         writeDialogAside(plan.restoreAside.surface, plan.restoreAside.aside);
     }
@@ -681,12 +714,13 @@ function queueAlignment(controller) {
     controller.alignQueued = true;
     let waited = 0;
     const tick = () => {
+        controller.alignFrame = 0;
         if (!controller.panel.isConnected) {
             controller.alignQueued = false;
             return;
         }
         if (hasTransformedAncestor(controller.panel) && waited++ < ALIGN_WAIT_FRAMES) {
-            requestAnimationFrame(tick);
+            controller.alignFrame = requestAnimationFrame(tick);
             return;
         }
         controller.alignQueued = false;
@@ -694,25 +728,42 @@ function queueAlignment(controller) {
             alignToDevicePixels(figure);
         }
     };
-    requestAnimationFrame(tick);
+    controller.alignFrame = requestAnimationFrame(tick);
 }
 
 /**
- * Takes a controller out of the layout, and the observers with it when it was the last. A controller that is put
- * back by `register` starts them again.
+ * Takes a controller out of the layout, stops figure motion, and releases shared observers when it was the last.
+ * A controller that is put back by `register` starts them again.
  * @param {ArtController} controller
  */
 function stop(controller) {
     controllers.delete(controller);
+    for (const entry of controller.figures) {
+        entry.motion?.stop();
+        entry.motion = null;
+    }
+    controller.motionStopped = true;
+    if (controller.alignFrame) {
+        cancelAnimationFrame(controller.alignFrame);
+        controller.alignFrame = 0;
+    }
+    controller.alignQueued = false;
     controller.cancelWait?.();
     controller.cancelWait = null;
     if (controller.host) {
         resizeObserver?.unobserve(controller.host);
+        if (controller.kind !== 'hero') {
+            clearHostState(controller.host);
+        }
         controller.host = null;
     }
     resizeObserver?.unobserve(controller.panel);
     if (controllers.size > 0) {
         return;
+    }
+    if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
     }
     stopScaleWatch?.();
     stopScaleWatch = null;
@@ -738,7 +789,6 @@ function run() {
     const plans = [];
     for (const controller of [...controllers]) {
         if (controller.seen && !controller.panel.isConnected) {
-            controller.figures.forEach(({ motion }) => motion?.stop());
             stop(controller);
             continue;
         }
@@ -832,7 +882,7 @@ export function createArtPanel(ids, options) {
     panel.setAttribute('aria-hidden', 'true');
     panel.dataset.sbArtMode = 'banner';
     /** @type {ArtController} */
-    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, cancelWait: null, placement };
+    const controller = { panel, ids: [], figures: [], host: null, seen: false, alignQueued: false, alignFrame: 0, motionStopped: false, lastHostPlan: null, cancelWait: null, placement };
     const place = (next) => {
         setFigures(controller, next);
         panel.style.setProperty('--sb-art-pad', `${PANEL_PADDING}px`);
@@ -850,6 +900,12 @@ export function createArtPanel(ids, options) {
     place(ids);
     panel.bind({
         connected() {
+            if (controller.motionStopped) {
+                controller.motionStopped = false;
+                for (const entry of controller.figures) {
+                    entry.motion = attachArtMotion(entry.figure, entry.id);
+                }
+            }
             register(controller);
             layout(controller);
         },
@@ -864,7 +920,9 @@ export function createArtPanel(ids, options) {
                 return;
             }
             place(next);
-            scheduleLayout();
+            if (controllers.has(controller)) {
+                scheduleLayout();
+            }
         },
     };
 }
@@ -888,12 +946,11 @@ export function createHeroArt(id) {
     // Sized for the fixed step before it is in the document, and fitted to its band as soon as the band has a width.
     sizePixelFigure(figure, readFixedScale());
     /** @type {ArtController} */
-    const controller = { kind: 'hero', panel, ids: [id], figures: [{ id, figure, motion: attachArtMotion(figure, id) }], host: null, seen: false, alignQueued: false, cancelWait: null };
+    const controller = { kind: 'hero', panel, ids: [id], figures: [{ id, figure, motion: attachArtMotion(figure, id) }], host: null, seen: false, alignQueued: false, alignFrame: 0, motionStopped: false, lastHostPlan: null, cancelWait: null };
     register(controller);
     return {
         panel,
         stop() {
-            controller.figures.forEach(({ motion }) => motion?.stop());
             stop(controller);
         },
     };
