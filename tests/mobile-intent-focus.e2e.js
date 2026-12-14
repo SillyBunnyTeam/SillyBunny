@@ -130,6 +130,49 @@ test.describe('a tap that asks to type focuses the field on a touch device', () 
         await page.locator('dialog.popup[open] .popup-button-cancel').tap();
         await page.evaluate(() => window.__sbTwoFieldPrompt);
     });
+
+    test('Add Secret keeps the keyboard closed on touch while Rename Secret focuses and selects its only field', async ({ page, baseURL }) => {
+        test.setTimeout(120000);
+        await bootApp(page, baseURL);
+        await page.evaluate(async () => {
+            const { Popup } = await import('/scripts/popup.js');
+            const { adaptAddSecretOptions, adaptRenameSecretOptions } = await import('/scripts/sillybunny-editor/adapters/secret-key-manager-dialog.js');
+            const addBtn = document.createElement('button');
+            addBtn.id = 'sb-test-add-secret';
+            addBtn.textContent = 'Add Secret';
+            addBtn.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;width:140px;height:48px';
+            addBtn.addEventListener('click', () => {
+                window.__sbAddSecret = Popup.show.input('Add Secret', 'Secret Value', '', {
+                    ...adaptAddSecretOptions({ mainLabel: 'Secret Value' }),
+                    customInputs: [{ id: 'newSecretLabel', type: 'text', label: 'Label (Optional)' }],
+                });
+            });
+            const renameBtn = document.createElement('button');
+            renameBtn.id = 'sb-test-rename-secret';
+            renameBtn.textContent = 'Rename Secret';
+            renameBtn.style.cssText = 'position:fixed;top:140px;left:20px;z-index:99999;width:140px;height:48px';
+            renameBtn.addEventListener('click', () => {
+                window.__sbRenameSecret = Popup.show.input('Rename Secret', 'Enter new label:', 'Primary', adaptRenameSecretOptions());
+            });
+            document.body.append(addBtn, renameBtn);
+        });
+
+        await page.locator('#sb-test-add-secret').tap();
+        const addInput = page.locator('dialog.popup[open] textarea.popup-input');
+        await expect(addInput).toBeVisible();
+        await expect(page.locator('#newSecretLabel')).toBeVisible();
+        await expect(addInput).not.toBeFocused();
+        await page.locator('dialog.popup[open] .popup-button-cancel').tap();
+        await page.evaluate(() => window.__sbAddSecret);
+
+        await page.locator('#sb-test-rename-secret').tap();
+        const renameInput = page.locator('dialog.popup[open] textarea.popup-input');
+        await expect(renameInput).toBeVisible();
+        await expect(renameInput).toBeFocused();
+        expect(await renameInput.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('Primary');
+        await page.locator('dialog.popup[open] .popup-button-cancel').tap();
+        await page.evaluate(() => window.__sbRenameSecret);
+    });
 });
 
 /** Mounts #sb-test-popover and stores the active element's id or tag name in window.__sbFocusInTap inside the click task. */
