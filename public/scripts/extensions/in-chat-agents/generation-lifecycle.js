@@ -381,7 +381,7 @@ export function createGenerationLifecycle({
         notifyActivityChanged();
     }
 
-    function abortPathfinderRetrieval(reason = 'Pathfinder retrieval cancelled.') {
+    function abortPathfinderRetrieval(reason = 'Pathfinder retrieval cancelled.', { silent = false } = {}) {
         const error = reason instanceof Error ? reason : new Error(String(reason));
         const activeRun = pathfinderRetrievalRun;
         pathfinderRetrievalRun = null;
@@ -394,7 +394,9 @@ export function createGenerationLifecycle({
             controller.abort(error);
         }
         activePathfinderRetrievalAbortControllers.clear();
-        notifyActivityChanged();
+        if (!silent) {
+            notifyActivityChanged();
+        }
     }
 
     function trackToolApproval(controller, isCurrent) {
@@ -427,9 +429,10 @@ export function createGenerationLifecycle({
     }
 
     function leavePromptTransform(onBecameIdle) {
+        const wasPositive = internalPromptTransformDepth > 0;
         internalPromptTransformDepth = Math.max(0, internalPromptTransformDepth - 1);
         notifyActivityChanged();
-        if (internalPromptTransformDepth === 0) {
+        if (wasPositive && internalPromptTransformDepth === 0) {
             resolvePromptTransformIdleWaiters();
             onBecameIdle?.();
         }
@@ -472,7 +475,7 @@ export function createGenerationLifecycle({
         isRecursiveToolPass = false,
         now = Date.now(),
     }) {
-        abortPathfinderRetrieval();
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
 
         state = GENERATION_LIFECYCLE_STATE.STARTING;
         currentMainGenerationType = generationType;
@@ -607,22 +610,29 @@ export function createGenerationLifecycle({
         clearAllPromptTransformToasts();
         clearInitialGenerationToast();
         pendingPreGenerationInterceptRuns = [];
-        abortPathfinderRetrieval('Pathfinder retrieval cancelled because generation stopped.');
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled because generation stopped.', { silent: true });
         notifyActivityChanged();
         return true;
     }
 
-    function terminateForCancel() {
+    function terminateForCancel({ now = Date.now() } = {}) {
         const wasActive = isActive();
         cancelRevision++;
         stopRequested = true;
+        if (isRunActive()) {
+            stoppedRunId = runId;
+            lastMainGenerationEndedAt = now;
+        }
+        state = GENERATION_LIFECYCLE_STATE.IDLE;
+        pendingGenerationSnapshot = null;
+        pendingPreGenerationInterceptRuns = [];
         invalidateToolApprovals();
+        abortAgentRequests('Agent generation cancelled by user.');
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled by user.', { silent: true });
         clearAllRecoveryTimers();
         clearDeferredPostProcessing();
         clearAllPromptTransformToasts();
         clearInitialGenerationToast();
-        abortAgentRequests('Agent generation cancelled by user.');
-        abortPathfinderRetrieval('Pathfinder retrieval cancelled by user.');
         notifyActivityChanged();
         return { wasActive };
     }
@@ -636,7 +646,7 @@ export function createGenerationLifecycle({
         cancelRevision++;
         invalidateToolApprovals();
         abortAgentRequests();
-        abortPathfinderRetrieval();
+        abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
         stopRequested = false;
         swipeNavigationPending = false;
         generationStartChatId = currentChatId;
@@ -653,11 +663,11 @@ export function createGenerationLifecycle({
     }
 
     function dispose() {
+        internalPromptTransformDepth = 0;
+        resolvePromptTransformIdleWaiters();
         terminateForChatChange('');
         postProcessingInFlightKeys.clear();
         activeToolApprovals.clear();
-        internalPromptTransformDepth = 0;
-        resolvePromptTransformIdleWaiters();
         toolSyncDuringGeneration = false;
         pendingToolSync = false;
         toolRecursionDepth = 0;

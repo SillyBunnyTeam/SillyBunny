@@ -140,7 +140,7 @@ let postGenerationRecoveryCleanup = null;
 const registeredEventListeners = [];
 let manualRunQueue = null;
 let manualRunQueuePromise = null;
-let pendingManualRunLoads = 0;
+const pendingManualRunLoadTokens = new Set();
 let chatChangedRafId = null;
 const pathfinderRetrievalCacheSession = uuidv4();
 // ponytail: invalidate all retrieval caches on book changes; use per-book revisions only if this becomes costly.
@@ -166,7 +166,7 @@ const lifecycle = createGenerationLifecycle({
     getCurrentChatId: getCurrentSnapshotChatId,
     bodyGeneratingFlagGraceMs: BODY_GENERATING_FLAG_GRACE_MS,
     latestAssistantFallbackWindowMs: LATEST_ASSISTANT_POST_PROCESSING_FALLBACK_WINDOW_MS,
-    isManualQueueActive: () => pendingManualRunLoads > 0 || Boolean(manualRunQueue?.isActive()),
+    isManualQueueActive: () => pendingManualRunLoadTokens.size > 0 || Boolean(manualRunQueue?.isActive()),
     dismissToast: (toast, options) => {
         if (options) {
             globalThis.toastr?.clear?.(toast, options);
@@ -297,29 +297,36 @@ function getManualRunQueue() {
         return manualRunQueuePromise;
     }
 
-    manualRunQueuePromise = import('./manual-run-queue.js')
+    const loadPromise = import('./manual-run-queue.js')
         .then(({ createManualRunQueue }) => {
-            manualRunQueue = createManualRunQueue({
+            const queue = createManualRunQueue({
                 execute: executeManualAgentRun,
                 waitForIdle: lifecycle.waitForPromptTransformIdle,
                 isPromptTransformOrRetrievalActive: lifecycle.isPromptTransformOrRetrievalActive,
                 onChange: notifyAgentGenerationStateChanged,
                 notice: message => toastr.info(message),
             });
-            return manualRunQueue;
+            if (manualRunQueuePromise === loadPromise) {
+                manualRunQueue = queue;
+            }
+            return queue;
         })
         .catch(error => {
-            manualRunQueuePromise = null;
+            if (manualRunQueuePromise === loadPromise) {
+                manualRunQueuePromise = null;
+            }
             throw error;
         });
 
-    return manualRunQueuePromise;
+    manualRunQueuePromise = loadPromise;
+    return loadPromise;
 }
 
 export function cancelAgentGeneration() {
     const wasActive = isAgentGenerationActive();
     const hadActiveManualRun = Boolean(manualRunQueue?.hasActiveRun());
     const queuedCount = manualRunQueue?.cancel() ?? 0;
+    pendingManualRunLoadTokens.clear();
 
     lifecycle.terminateForCancel();
     releaseToolAgentRegistrations();
@@ -327,7 +334,6 @@ export function cancelAgentGeneration() {
     clearPathfinderExtensionPrompts();
 
     const stopped = wasActive || hadActiveManualRun ? stopGeneration() : false;
-    notifyAgentGenerationStateChanged();
 
     if (stopped || wasActive || queuedCount > 0) {
         toastr.info(queuedCount > 0 ? `Stopping agent generation and clearing ${queuedCount} queued run${queuedCount === 1 ? '' : 's'}…` : 'Stopping agent generation…');
@@ -410,18 +416,19 @@ function enqueueManualAgentRun(agentId, target) {
         return manualRunQueue.enqueue(agentId, target, { parallel, cancelRevision });
     }
 
-    pendingManualRunLoads++;
+    const loadToken = Symbol('manual-run-load');
+    pendingManualRunLoadTokens.add(loadToken);
     notifyAgentGenerationStateChanged();
 
     return getManualRunQueue().then(queue => {
-        pendingManualRunLoads = Math.max(0, pendingManualRunLoads - 1);
-        if (cancelRevision !== lifecycle.getCancelRevision()) {
+        const stillPending = pendingManualRunLoadTokens.delete(loadToken);
+        if (!stillPending || cancelRevision !== lifecycle.getCancelRevision()) {
             notifyAgentGenerationStateChanged();
             return null;
         }
         return queue.enqueue(agentId, target, { parallel, cancelRevision });
     }, error => {
-        pendingManualRunLoads = Math.max(0, pendingManualRunLoads - 1);
+        pendingManualRunLoadTokens.delete(loadToken);
         notifyAgentGenerationStateChanged();
         throw error;
     });
@@ -802,6 +809,7 @@ function isCurrentGenerationChatStale() {
 
 function clearPendingPostProcessingForChatChange() {
     manualRunQueue?.cancel();
+    pendingManualRunLoadTokens.clear();
     lifecycle.terminateForChatChange(getCurrentSnapshotChatId());
     clearInChatAgentExtensionPrompts();
     releaseToolAgentRegistrations();
@@ -3086,7 +3094,11 @@ export async function runAsInternalPromptTransform(requestFn, signal = null) {
     const finish = () => {
         if (!active) return;
         active = false;
-        lifecycle.leavePromptTransform(() => scheduleDeferredPostProcessingFlush(0));
+        lifecycle.leavePromptTransform(() => {
+            if (lifecycle.getDeferredPostProcessingSize() > 0 && !lifecycle.isStopRequested()) {
+                scheduleDeferredPostProcessingFlush(0);
+            }
+        });
     };
     signal?.addEventListener('abort', finish, { once: true });
     try {
@@ -3556,12 +3568,13 @@ export function disposeAgentRunner() {
         globalThis.cancelAnimationFrame(chatChangedRafId);
     }
     chatChangedRafId = null;
+    pathfinderChatSyncRevision++;
 
     messageRefreshScheduler.cancelAll();
     manualRunQueue?.cancel();
     manualRunQueue = null;
     manualRunQueuePromise = null;
-    pendingManualRunLoads = 0;
+    pendingManualRunLoadTokens.clear();
 
     postGenerationRecoveryCleanup?.();
     postGenerationRecoveryCleanup = null;
@@ -3578,6 +3591,7 @@ export function disposeAgentRunner() {
     lifecycle.dispose();
     if (agentRunnerInitialized) {
         setAgentGenerationContextProvider(null);
+        setPromptStorePersistHook(null);
     }
     agentRunnerInitialized = false;
 }
@@ -3876,10 +3890,8 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
 
     const startChatId = getCurrentSnapshotChatId();
     const startCancelRevision = lifecycle.getCancelRevision();
-    const isStale = () => lifecycle.getCancelRevision() !== startCancelRevision
-        || lifecycle.isStopRequested()
-        || getCurrentSnapshotChatId() !== startChatId
-        || chat[messageIndex] !== message;
+    const isTargetCurrent = () => getCurrentSnapshotChatId() === startChatId && chat[messageIndex] === message;
+    const isCancelled = () => lifecycle.getCancelRevision() !== startCancelRevision || lifecycle.isStopRequested();
 
     const swipeId = Number(message?.swipe_id);
     const inFlightKey = `${startChatId}:${messageIndex}:${Number.isInteger(swipeId) ? swipeId : 0}`;
@@ -3911,7 +3923,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             await syncPromptTransformMessageStateAsync(message, messageIndex);
             await refreshMessageAfterMutation(messageIndex, message, { deferBackup: true });
             chatStateChanged = true;
-            if (isStale()) return;
+            if (!isTargetCurrent()) return;
         }
 
         // Companions normally run last so they see the post-transform reply; the concurrent
@@ -3948,14 +3960,14 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             await syncPromptTransformMessageStateAsync(message, messageIndex);
             chatStateChanged = true;
             messageDisplayChanged = true;
-            if (isStale()) return;
+            if (!isTargetCurrent()) return;
         }
         let appendBatch = [];
         const flushAppendBatch = async () => {
             if (appendBatch.length === 0) {
                 return;
             }
-            if (isStale()) {
+            if (!isTargetCurrent() || isCancelled()) {
                 appendBatch = [];
                 return;
             }
@@ -3971,7 +3983,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 messageIndex,
                 { cancelRevision: startCancelRevision },
             );
-            if (isStale()) {
+            if (!isTargetCurrent()) {
                 return;
             }
             promptRuns.push(...batchResult.results);
@@ -3984,8 +3996,11 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         };
 
         for (const agent of promptTransformAgents) {
-            if (isStale()) {
+            if (!isTargetCurrent()) {
                 return;
+            }
+            if (isCancelled()) {
+                break;
             }
 
             if (getPromptTransformMode(agent) === 'append') {
@@ -3994,13 +4009,16 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             }
 
             await flushAppendBatch();
-            if (isStale()) {
+            if (!isTargetCurrent()) {
                 return;
+            }
+            if (isCancelled()) {
+                break;
             }
 
             try {
                 const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex);
-                if (isStale()) {
+                if (!isTargetCurrent()) {
                     return;
                 }
                 promptRuns.push(result);
@@ -4010,8 +4028,11 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                     chatStateChanged = true;
                     messageDisplayChanged = true;
                 }
+                if (isCancelled()) {
+                    break;
+                }
             } catch (error) {
-                if (isStale()) {
+                if (!isTargetCurrent()) {
                     return;
                 }
                 promptRuns.push({
@@ -4024,11 +4045,14 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                     runner: 'error',
                     timestamp: new Date().toISOString(),
                 });
+                if (isCancelled()) {
+                    break;
+                }
             }
         }
 
         await flushAppendBatch();
-        if (isStale()) {
+        if (!isTargetCurrent()) {
             return;
         }
 
@@ -4043,6 +4067,17 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
 
         if (promptHistoryChanged) {
             chatStateChanged = true;
+        }
+
+        if (isCancelled()) {
+            if (chatStateChanged) {
+                syncAssistantMessageStateToSwipe(message, messageIndex);
+                saveChatDebouncedForAgent({ deferBackup: false });
+            }
+            if (messageDisplayChanged) {
+                scheduleMessageRefresh(messageIndex, message, { deferBackup: true });
+            }
+            return;
         }
 
         for (const agent of utilityAgents) {
@@ -4099,7 +4134,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
 
         if (concurrentCompanionStage) {
             await concurrentCompanionStage;
-        } else if (!isStale() && companionRuntime?.runCompanionStage) {
+        } else if (isTargetCurrent() && !isCancelled() && companionRuntime?.runCompanionStage) {
             try {
                 await companionRuntime.runCompanionStage({ ...companionStageArgs, activeAgents });
             } catch (error) {
@@ -5354,6 +5389,39 @@ async function onWorldInfoRenamedOrDeleted(oldName, newName = '') {
     syncToolAgentRegistrations();
 }
 
+async function applyUndoRedoTransformText(message, messageIndex, nextText) {
+    const startChatId = getCurrentSnapshotChatId();
+    const startSwipeId = message.swipe_id;
+    const hadSwipeInfo = Boolean(getActiveSwipeInfo(message));
+
+    message.mes = nextText;
+    await syncPromptTransformMessageStateAsync(message, messageIndex);
+
+    if (getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
+        return false;
+    }
+    if (hadSwipeInfo && message.swipe_id !== startSwipeId) {
+        return false;
+    }
+
+    const swipeInfo = getActiveSwipeInfo(message);
+    if (swipeInfo) {
+        // Seed swipe_info.extra only when ensureSwipes() just initialized it so swipe-only metadata is preserved.
+        if (!hadSwipeInfo) {
+            swipeInfo.extra = cloneAgentExtraValue(message.extra ?? {});
+        } else if (swipeInfo.extra && typeof swipeInfo.extra === 'object') {
+            delete swipeInfo.extra.display_text;
+            if (message.extra?.token_count !== undefined) {
+                swipeInfo.extra.token_count = message.extra.token_count;
+            }
+        }
+    }
+
+    saveChatDebouncedForAgent();
+    scheduleMessageRefresh(messageIndex, message);
+    return true;
+}
+
 export async function undoPromptTransform(messageIndex) {
     const message = chat[messageIndex];
     if (!message || message.is_user || message.is_system) {
@@ -5368,12 +5436,7 @@ export async function undoPromptTransform(messageIndex) {
     }
 
     const lastEntry = appliedHistory[appliedHistory.length - 1];
-    message.mes = lastEntry.beforeText;
-    await syncPromptTransformMessageStateAsync(message, messageIndex);
-    syncAssistantMessageStateToSwipe(message, messageIndex);
-    saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
-    return true;
+    return await applyUndoRedoTransformText(message, messageIndex, lastEntry.beforeText);
 }
 
 export async function redoPromptTransform(messageIndex) {
@@ -5395,12 +5458,7 @@ export async function redoPromptTransform(messageIndex) {
     }
 
     const nextEntry = redoHistory[0];
-    message.mes = nextEntry.afterText;
-    await syncPromptTransformMessageStateAsync(message, messageIndex);
-    syncAssistantMessageStateToSwipe(message, messageIndex);
-    saveChatDebouncedForAgent();
-    scheduleMessageRefresh(messageIndex, message);
-    return true;
+    return await applyUndoRedoTransformText(message, messageIndex, nextEntry.afterText);
 }
 
 /**
@@ -5610,6 +5668,9 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     if (result.changed) {
         message.mes = result.nextMessageText;
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
+            return null;
+        }
     }
 
     const promptTransformRunsChanged = updatePromptTransformRuns(message, [result]);

@@ -279,7 +279,7 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
             <div class="ica-transform-history-entry" data-index="${i}">
                 <h5>${escapeHtml(entry.agentName || 'Agent')} <small>(${escapeHtml(entry.mode || 'replace')})</small></h5>
                 <small>${escapeHtml(`Order ${entry.order ?? 'n/a'} | Model: ${entry.modelLabel || entry.profileLabel || 'Current model'}`)}</small>
-                <small>${timestamp}</small>
+                <small>${escapeHtml(timestamp)}</small>
                 <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(entry.beforeText ?? '', entry.afterText ?? '')}</div>
                 <div class="ica-transform-actions">
                     <button class="ica-undo-btn menu_button" data-mesid="${messageIndex}">Undo</button>

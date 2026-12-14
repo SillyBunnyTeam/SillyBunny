@@ -233,6 +233,65 @@ describe('createGenerationLifecycle', () => {
         expect(disposeIdleResolved).toBe(true);
         expect(lifecycle.getInternalPromptTransformDepth()).toBe(0);
         expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
-        expect(listenerStates.length).toBeGreaterThan(0);
+        expect(listenerStates[listenerStates.length - 1]).toBe(false);
+
+        const lateIdleCallback = jest.fn();
+        lifecycle.leavePromptTransform(lateIdleCallback);
+        expect(lateIdleCallback).not.toHaveBeenCalled();
+    });
+
+    test('terminateForCancel resets GENERATING and POST_PROCESSING to IDLE and clears timers after request aborts', () => {
+        jest.useFakeTimers();
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+        });
+
+        const ctx = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+        lifecycle.markGenerating();
+        lifecycle.pushPreGenerationInterceptRuns([{ agentId: 'pre-1' }]);
+
+        const orphanedCb = jest.fn();
+        const controller = new AbortController();
+        lifecycle.trackAgentRequestController(controller);
+        lifecycle.enterPromptTransform();
+        controller.signal.addEventListener('abort', () => {
+            lifecycle.leavePromptTransform(() => lifecycle.scheduleDeferredFlush(0, orphanedCb));
+        }, { once: true });
+
+        lifecycle.terminateForCancel();
+
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.isRunActive()).toBe(false);
+        expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
+        expect(lifecycle.takePreGenerationInterceptRuns()).toEqual([]);
+        expect(lifecycle.endRun({ generationContext: ctx, currentChatId: 'chat-a' }))
+            .toEqual({ accepted: false, outcome: 'stale-context' });
+
+        jest.runAllTimers();
+        expect(orphanedCb).not.toHaveBeenCalled();
+
+        const ctx2 = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+        lifecycle.endRun({ generationContext: ctx2, currentChatId: 'chat-a' });
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.POST_PROCESSING);
+
+        lifecycle.terminateForCancel();
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
     });
 });

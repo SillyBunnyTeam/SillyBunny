@@ -7667,4 +7667,188 @@ Helper context.`;
         await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
         expect(chat[0].mes).toBe('After dispose\n[post processed]');
     });
+
+    test('CHAT_CHANGED during in-flight processReceivedMessage prevents extract utility agents from mutating the new chat', async () => {
+        enabledAgents = [
+            {
+                id: 'agent-post-rw',
+                name: 'Post Rewriter',
+                phase: 'post',
+                prompt: 'Rewrite {{original}}',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-post-extract',
+                name: 'Extractor',
+                phase: 'post',
+                prompt: '',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: true,
+                    type: 'extract',
+                    extractPattern: '\\[FLAG\\]',
+                    extractVariable: 'flag_data',
+                    promptTransformEnabled: false,
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        let resolveQuiet;
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => { resolveQuiet = resolve; }));
+
+        const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A reply [FLAG]',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => typeof resolveQuiet === 'function');
+
+        currentChatId = 'chat-b';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B untouched',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        resolveQuiet('Late Chat A rewrite [FLAG]');
+        await processing;
+
+        expect(chat[0].mes).toBe('Chat B untouched');
+        expect(chatMetadata.agent_flag_data).toBeUndefined();
+    });
+
+    test('same-chat cancel between post-generation transforms persists earlier edits and skips remaining transforms and extractors', async () => {
+        enabledAgents = [
+            {
+                id: 'agent-rw-1',
+                name: 'Rewriter 1',
+                phase: 'post',
+                prompt: 'First pass {{original}}',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-rw-2',
+                name: 'Rewriter 2',
+                phase: 'post',
+                prompt: 'Second pass {{original}}',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-extract-after',
+                name: 'Extractor',
+                phase: 'post',
+                prompt: '',
+                injection: { order: 30 },
+                postProcess: {
+                    enabled: true,
+                    type: 'extract',
+                    extractPattern: 'First',
+                    extractVariable: 'first_hit',
+                    promptTransformEnabled: false,
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const {
+            cancelAgentGeneration,
+            getPromptTransformHistoryForMessage,
+            initAgentRunner,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original reply',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => resolvers.length === 1);
+        resolvers.shift()('First pass output');
+
+        await waitFor(() => resolvers.length === 1);
+        cancelAgentGeneration();
+        resolvers.shift()('Cancelled second pass');
+        await processing;
+
+        expect(chat[0].mes).toBe('First pass output');
+        expect(saveChatDebounced).toHaveBeenCalled();
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(1);
+        expect(chatMetadata.agent_first_hit).toBeUndefined();
+    });
+
+    test('undoPromptTransform and redoPromptTransform preserve swipe-only extra metadata without clobbering swipe_info', async () => {
+        const {
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe 1 rewrite',
+            is_user: false,
+            is_system: false,
+            swipe_id: 1,
+            swipes: ['Swipe 0', 'Swipe 1 rewrite'],
+            swipe_info: [
+                { extra: {} },
+                {
+                    extra: {
+                        inChatAgentTransformHistory: [
+                            { agentName: 'Polisher', beforeText: 'Swipe 1 original', afterText: 'Swipe 1 rewrite' },
+                        ],
+                        swipeOnlyFlag: 'keep-me',
+                    },
+                },
+            ],
+            extra: {
+                inChatAgentTransformHistory: [],
+            },
+        });
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Swipe 1 original');
+        expect(chat[0].swipe_info[1].extra.swipeOnlyFlag).toBe('keep-me');
+        expect(chat[0].swipe_info[1].extra.inChatAgentTransformHistory).toHaveLength(1);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Swipe 1 rewrite');
+        expect(chat[0].swipe_info[1].extra.swipeOnlyFlag).toBe('keep-me');
+    });
 });

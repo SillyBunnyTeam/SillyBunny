@@ -1,15 +1,14 @@
 /**
- * Starts manual agent runs requested by the user. In sequential mode runs wait in a FIFO queue
- * drained one at a time. In parallel mode each run starts immediately and increments a live counter.
+ * Coordinates manual agent runs in FIFO sequential mode or immediate parallel mode.
  *
  * @template TTarget
  * @template TResult
  * @param {object} deps
- * @param {(agentId: string, target: TTarget, cancelRevision: number) => Promise<TResult>} deps.execute Runs one agent on one target.
- * @param {() => Promise<void>} deps.waitForIdle Resolves when no prompt transform is running.
- * @param {() => boolean} deps.isPromptTransformOrRetrievalActive True while a prompt transform or Pathfinder retrieval is active.
- * @param {() => void} deps.onChange Called each time the active state of the queue may have changed.
- * @param {(message: string) => void} deps.notice Displays a status notice to the user.
+ * @param {(agentId: string, target: TTarget, cancelRevision: number) => Promise<TResult>} deps.execute
+ * @param {() => Promise<void>} deps.waitForIdle Resolves when no prompt transform is active so sequential runs do not overlap it.
+ * @param {() => boolean} deps.isPromptTransformOrRetrievalActive
+ * @param {() => void} deps.onChange
+ * @param {(message: string) => void} deps.notice
  */
 export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOrRetrievalActive, onChange, notice }) {
     /** @type {Array<{ agentId: string, target: TTarget, cancelRevision: number, resolve: (result: TResult | null) => void, reject: (error: unknown) => void }>} */

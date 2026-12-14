@@ -885,6 +885,9 @@ async function handleCompanionAction(event) {
         try {
             const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
             await sendCompanionResultToLorebook(result?.content);
+        } catch (error) {
+            console.error('[InChatAgents] Could not load lorebook sender:', error);
+            toastr.error('Could not send entries to the lorebook.');
         } finally {
             button.prop('disabled', false);
         }

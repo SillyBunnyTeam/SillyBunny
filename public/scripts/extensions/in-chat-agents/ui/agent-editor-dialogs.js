@@ -294,7 +294,7 @@ export function createAgentEditorDialogs({
                                     if (!current() || !popup.dlg?.open) return;
                                     $(popup.content).empty().append(refreshedPreview);
                                 } catch (error) {
-                                    if (current() && popup.dlg?.open) globalThis.toastr?.error(error.message);
+                                    if (current() && popup.dlg?.open) globalThis.toastr?.error(String(error?.message || error));
                                 } finally {
                                     button.disabled = false;
                                 }

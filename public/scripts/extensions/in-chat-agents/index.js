@@ -2340,15 +2340,27 @@ async function reconcileBundledAgentsOnce() {
         }
     });
 
+    let openingPromptTransformHistory = false;
     $(document).on('click', '.agent-transform-badge, .mes_view_agent_changes', async function () {
+        if (openingPromptTransformHistory) {
+            return;
+        }
         const mesId = $(this).closest('.mes').attr('mesid');
         const messageIndex = Number(mesId);
+        const startChatId = getCurrentChatId();
+        const expectedMessage = chat[messageIndex];
+        openingPromptTransformHistory = true;
         try {
             const { openPromptTransformHistoryPopup } = await loadPromptTransformHistoryUi();
+            if (getCurrentChatId() !== startChatId || chat[messageIndex] !== expectedMessage) {
+                return;
+            }
             await openPromptTransformHistoryPopup(messageIndex);
         } catch (error) {
             console.error('[InChatAgents] Could not load agent changes history:', error);
             toastr.error(String(error?.message || error));
+        } finally {
+            openingPromptTransformHistory = false;
         }
     });
 
