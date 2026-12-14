@@ -1,0 +1,235 @@
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import {
+    GENERATION_LIFECYCLE_STATE,
+    createGenerationLifecycle,
+    createMessageRefreshScheduler,
+} from '../../public/scripts/extensions/in-chat-agents/generation-lifecycle.js';
+
+afterEach(() => {
+    jest.useRealTimers();
+});
+
+describe('createMessageRefreshScheduler', () => {
+    test('coalesces same-index refreshes and preserves full-fallback over bookkeeping-only requests', async () => {
+        jest.useFakeTimers();
+        const message = { mes: 'Hello' };
+        const refresh = jest.fn(async () => {});
+        const scheduler = createMessageRefreshScheduler({
+            getMessage: index => (index === 0 ? message : undefined),
+            refresh,
+        });
+
+        scheduler.schedule(0, message, { deferBackup: true, skipReloadFallback: false });
+        scheduler.schedule(0, message, { deferBackup: false, skipReloadFallback: true });
+
+        await jest.runAllTimersAsync();
+
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledWith(0, message, { deferBackup: false, skipReloadFallback: false });
+    });
+
+    test('skips refresh when the message reference changed or cancelAll ran', async () => {
+        jest.useFakeTimers();
+        let currentMessage = { mes: 'First' };
+        const refresh = jest.fn(async () => {});
+        const scheduler = createMessageRefreshScheduler({
+            getMessage: () => currentMessage,
+            refresh,
+        });
+
+        const firstMessage = currentMessage;
+        scheduler.schedule(0, firstMessage);
+        currentMessage = { mes: 'Replaced' };
+        await jest.runAllTimersAsync();
+        expect(refresh).not.toHaveBeenCalled();
+
+        scheduler.schedule(0, currentMessage);
+        scheduler.cancelAll();
+        await jest.runAllTimersAsync();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+});
+
+describe('createGenerationLifecycle', () => {
+    test('transitions cleanly across IDLE -> STARTING -> PREPARING -> GENERATING -> POST_PROCESSING -> IDLE', () => {
+        let chatId = 'chat-a';
+        const dismissedToasts = [];
+        const dismissDomToasts = jest.fn();
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => chatId,
+            bodyGeneratingFlagGraceMs: 1500,
+            dismissToast: toast => dismissedToasts.push(toast),
+            dismissDomPromptTransformToasts: dismissDomToasts,
+        });
+
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.isRunActive()).toBe(false);
+
+        const ctx = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 2,
+            lastAssistantIndex: 1,
+            lastAssistantMessage: { mes: 'prev' },
+            lastAssistantRevision: 'rev-1',
+            now: 1000,
+        });
+
+        expect(ctx).toEqual({ chatId: 'chat-a', runId: 1, cancelRevision: 0 });
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.STARTING);
+        expect(lifecycle.isRunActive()).toBe(true);
+        expect(lifecycle.isToolSyncDeferred()).toBe(true);
+
+        lifecycle.markPreparing();
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.PREPARING);
+        lifecycle.markGenerating();
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.GENERATING);
+
+        expect(lifecycle.endRun({ generationContext: { ...ctx, runId: 999 }, currentChatId: 'chat-a', now: 2000 }))
+            .toEqual({ accepted: false, outcome: 'stale-context' });
+
+        expect(lifecycle.endRun({ generationContext: ctx, currentChatId: 'chat-a', now: 2000 }))
+            .toEqual({ accepted: true, outcome: 'post-processing' });
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.POST_PROCESSING);
+        expect(lifecycle.isRunActive()).toBe(false);
+        expect(lifecycle.isBodyGenerationFlagBlocking(true, 2500)).toBe(true);
+        expect(lifecycle.isBodyGenerationFlagBlocking(true, 4000)).toBe(false);
+
+        expect(lifecycle.completePostProcessingIfIdle()).toBe(true);
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.getPendingGenerationSnapshot()).toBeNull();
+        expect(dismissDomToasts).toHaveBeenCalled();
+
+        chatId = 'chat-b';
+        expect(lifecycle.isChatStale()).toBe(true);
+    });
+
+    test('beginRun clears stale deferred queue from the previous run and abortPathfinderRetrieval clears its sticky toast', () => {
+        jest.useFakeTimers();
+        const dismissedToasts = [];
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+            dismissToast: toast => dismissedToasts.push(toast),
+        });
+
+        lifecycle.setDeferredPostProcessing(0, { messageIndex: 0 });
+        const deferredCb = jest.fn();
+        lifecycle.scheduleDeferredFlush(10, deferredCb);
+
+        const retrievalToast = { id: 'pf-toast' };
+        const retrievalController = new AbortController();
+        lifecycle.setPathfinderRetrievalRun({ controller: retrievalController });
+        lifecycle.trackPathfinderRetrievalController(retrievalController);
+        lifecycle.showPathfinderRetrievalToast(() => retrievalToast);
+
+        lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: [], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+
+        expect(lifecycle.getDeferredPostProcessingSize()).toBe(0);
+        expect(retrievalController.signal.aborted).toBe(true);
+        expect(lifecycle.getPathfinderRetrievalRun()).toBeNull();
+        expect(dismissedToasts).toContain(retrievalToast);
+
+        jest.runAllTimers();
+        expect(deferredCb).not.toHaveBeenCalled();
+    });
+
+    test('terminateForChatChange clears sticky toasts, swipe flag, intercept runs, stopped indexes, and timers', () => {
+        jest.useFakeTimers();
+        const dismissedToasts = [];
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+            dismissToast: toast => dismissedToasts.push(toast),
+        });
+
+        lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: ['a1'], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: -1,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+
+        const initToast = { id: 'init' };
+        const pfToast = { id: 'pf' };
+        const reqController = new AbortController();
+        lifecycle.showInitialGenerationToast(() => initToast);
+        lifecycle.showPathfinderRetrievalToast(() => pfToast);
+        lifecycle.trackAgentRequestController(reqController);
+        lifecycle.setSwipeNavigationPending(true);
+        lifecycle.markStreamingMessageStopped(3);
+        lifecycle.pushPreGenerationInterceptRuns([{ agentId: 'pre-1' }]);
+        const timerCb = jest.fn();
+        lifecycle.schedulePostGenerationRecovery(50, timerCb);
+
+        lifecycle.terminateForChatChange('chat-b');
+
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(lifecycle.isInvalidatedByChatChange()).toBe(true);
+        expect(lifecycle.isSwipeNavigationPending()).toBe(false);
+        expect(lifecycle.isStreamingMessageMarkedStopped(3)).toBe(false);
+        expect(lifecycle.takePreGenerationInterceptRuns()).toEqual([]);
+        expect(reqController.signal.aborted).toBe(true);
+        expect(dismissedToasts).toEqual(expect.arrayContaining([initToast, pfToast]));
+
+        jest.runAllTimers();
+        expect(timerCb).not.toHaveBeenCalled();
+    });
+
+    test('terminateForStop, terminateForCancel, prompt-transform idle waiters, and dispose work atomically', async () => {
+        const listenerStates = [];
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+        });
+        lifecycle.onActivityChanged(active => listenerStates.push(active));
+
+        const ctx = lifecycle.beginRun({
+            generationType: 'normal',
+            chatId: 'chat-a',
+            activationSnapshot: { generationType: 'normal', activeAgentIds: [], chatId: 'chat-a' },
+            chatLength: 1,
+            lastAssistantIndex: 0,
+            lastAssistantMessage: null,
+            lastAssistantRevision: '',
+        });
+
+        expect(lifecycle.terminateForStop({ generationContext: { ...ctx, runId: 99 }, currentChatId: 'chat-a' })).toBe(false);
+        expect(lifecycle.terminateForStop({ generationContext: ctx, currentChatId: 'chat-a', stoppedMessageIndex: 2 })).toBe(true);
+        expect(lifecycle.isStopRequested()).toBe(true);
+        expect(lifecycle.isStreamingMessageMarkedStopped(2)).toBe(true);
+
+        lifecycle.enterPromptTransform();
+        expect(lifecycle.isActive()).toBe(true);
+        let idleResolved = false;
+        const idlePromise = lifecycle.waitForPromptTransformIdle().then(() => { idleResolved = true; });
+        const onIdle = jest.fn();
+        lifecycle.leavePromptTransform(onIdle);
+        await idlePromise;
+        expect(idleResolved).toBe(true);
+        expect(onIdle).toHaveBeenCalledTimes(1);
+
+        lifecycle.enterPromptTransform();
+        const cancelResult = lifecycle.terminateForCancel();
+        expect(cancelResult).toEqual({ wasActive: true });
+        expect(lifecycle.getCancelRevision()).toBe(2);
+
+        let disposeIdleResolved = false;
+        const disposeWait = lifecycle.waitForPromptTransformIdle().then(() => { disposeIdleResolved = true; });
+        lifecycle.dispose();
+        await disposeWait;
+        expect(disposeIdleResolved).toBe(true);
+        expect(lifecycle.getInternalPromptTransformDepth()).toBe(0);
+        expect(lifecycle.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
+        expect(listenerStates.length).toBeGreaterThan(0);
+    });
+});
