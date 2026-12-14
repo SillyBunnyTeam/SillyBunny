@@ -2349,6 +2349,9 @@ async function reconcileBundledAgentsOnce() {
         const messageIndex = Number(mesId);
         const startChatId = getCurrentChatId();
         const expectedMessage = chat[messageIndex];
+        if (!Number.isInteger(messageIndex) || !expectedMessage) {
+            return;
+        }
         openingPromptTransformHistory = true;
         try {
             const { openPromptTransformHistoryPopup } = await loadPromptTransformHistoryUi();

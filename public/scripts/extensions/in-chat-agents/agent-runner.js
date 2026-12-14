@@ -3891,7 +3891,10 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
 
     const startChatId = getCurrentSnapshotChatId();
     const startCancelRevision = lifecycle.getCancelRevision();
-    const isTargetCurrent = () => getCurrentSnapshotChatId() === startChatId && chat[messageIndex] === message;
+    let startSwipeId = message.swipe_id;
+    const isTargetCurrent = () => getCurrentSnapshotChatId() === startChatId
+        && chat[messageIndex] === message
+        && message.swipe_id === startSwipeId;
     const isCancelled = () => lifecycle.getCancelRevision() !== startCancelRevision || lifecycle.isStopRequested();
 
     const swipeId = Number(message?.swipe_id);
@@ -3903,6 +3906,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
     lifecycle.addPostProcessingInFlight(inFlightKey);
     try {
         syncAssistantMessageTextToSwipe(message);
+        startSwipeId = message.swipe_id;
 
         const resolvedActivationSnapshot = activationSnapshot
             ? cloneActivationSnapshot(activationSnapshot, generationType)
@@ -3983,18 +3987,22 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 generationType,
                 currentPromptTransformText,
                 messageIndex,
-                { cancelRevision: startCancelRevision },
+                { applyToMessage: false, cancelRevision: startCancelRevision },
             );
             if (!isTargetCurrent() || batchResult.cancelled) {
                 return;
             }
-            promptRuns.push(...batchResult.results);
-            currentPromptTransformText = batchResult.nextMessageText;
-
             if (batchResult.changed) {
+                message.mes = batchResult.nextMessageText;
+                await syncPromptTransformMessageStateAsync(message, messageIndex);
+                if (!isTargetCurrent()) {
+                    return;
+                }
                 chatStateChanged = true;
                 messageDisplayChanged = true;
             }
+            promptRuns.push(...batchResult.results);
+            currentPromptTransformText = batchResult.nextMessageText;
         };
 
         for (const agent of promptTransformAgents) {
@@ -4019,17 +4027,23 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             }
 
             try {
-                const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex);
+                const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex, {
+                    applyToMessage: false,
+                });
                 if (!isTargetCurrent()) {
                     return;
                 }
-                promptRuns.push(result);
-                currentPromptTransformText = result.nextMessageText;
-
                 if (result.changed) {
+                    message.mes = result.nextMessageText;
+                    await syncPromptTransformMessageStateAsync(message, messageIndex);
+                    if (!isTargetCurrent()) {
+                        return;
+                    }
                     chatStateChanged = true;
                     messageDisplayChanged = true;
                 }
+                promptRuns.push(result);
+                currentPromptTransformText = result.nextMessageText;
                 if (isCancelled()) {
                     break;
                 }
@@ -5659,6 +5673,8 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     }
 
     const generationType = 'normal';
+    const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
+    const startSwipeId = getEffectiveSwipeId(message);
     const regexSnapshotChanged = refreshRegexSnapshotForAgentOnMessage(agent.id, messageIndex, {
         generationType,
         includeForcedAgent: true,
@@ -5669,14 +5685,25 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     const result = await runPromptTransformAgent(agent, message, generationType, null, messageIndex, {
         applyToMessage: false,
     });
-    if (lifecycle.getCancelRevision() !== cancelRevision || getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
+    if (
+        lifecycle.getCancelRevision() !== cancelRevision
+        || getCurrentSnapshotChatId() !== startChatId
+        || chat[messageIndex] !== message
+        || getEffectiveSwipeId(message) !== startSwipeId
+    ) {
         return null;
     }
 
     if (result.changed) {
         message.mes = result.nextMessageText;
+        syncPromptTransformMessageState(message, messageIndex);
+        const effectiveSwipeId = getEffectiveSwipeId(message);
         await syncPromptTransformMessageStateAsync(message, messageIndex);
-        if (getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
+        if (
+            getCurrentSnapshotChatId() !== startChatId
+            || chat[messageIndex] !== message
+            || getEffectiveSwipeId(message) !== effectiveSwipeId
+        ) {
             return null;
         }
     }

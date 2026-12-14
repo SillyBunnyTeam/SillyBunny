@@ -119,6 +119,15 @@ describe('in-chat-agents prompt-transform-history-ui', () => {
             changes: [expect.objectContaining({ changeKind: 'removed', role: 'system', beforeContent: 'Gone' })],
         });
 
+        const additionSummary = historyUi.summarizeChatInterceptChange(
+            JSON.stringify([{ role: 'user', content: 'Keep' }]),
+            JSON.stringify([{ role: 'user', content: 'Keep' }, { role: 'system', content: 'Added note' }]),
+        );
+        expect(additionSummary).toEqual({
+            ok: true,
+            changes: [expect.objectContaining({ changeKind: 'added', role: 'system', afterContent: 'Added note' })],
+        });
+
         expect(historyUi.summarizeChatInterceptChange('{}', '[]')).toEqual({ ok: false, reason: 'shape-error' });
         expect(historyUi.summarizeChatInterceptChange('[{"role":"user"}]', '[]')).toEqual({ ok: false, reason: 'shape-error' });
     });

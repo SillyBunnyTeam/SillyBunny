@@ -7886,18 +7886,24 @@ Helper context.`;
             extra: {},
         });
 
-        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
-        await waitFor(() => resolvers.length === 2);
+        const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+        try {
+            const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            await waitFor(() => resolvers.length === 2);
 
-        resolvers.shift()('[Note A]');
-        await Promise.resolve();
-        cancelAgentGeneration();
-        resolvers.shift()('[Note B]');
-        await processing;
+            resolvers.shift()('[Note A]');
+            await waitFor(() => infoSpy.mock.calls.some(args => String(args[0] ?? '').includes('"Append 1"')));
+            cancelAgentGeneration();
+            resolvers.shift()('[Note B]');
+            await processing;
 
-        expect(chat[0].mes).toBe('Original reply');
-        expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
-        await expect(redoPromptTransform(0)).resolves.toBe(false);
+            expect(chat[0].mes).toBe('Original reply');
+            expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
+            expect(chat[0].extra.inChatAgentPromptRuns).toBeUndefined();
+            await expect(redoPromptTransform(0)).resolves.toBe(false);
+        } finally {
+            infoSpy.mockRestore();
+        }
     });
 
     test('undoPromptTransform and redoPromptTransform preserve history and regex snapshots on legacy swipes without swipe_info.extra', async () => {
@@ -7942,5 +7948,48 @@ Helper context.`;
         await expect(redoPromptTransform(0)).resolves.toBe(true);
         expect(chat[0].mes).toBe('Rewritten legacy reply');
         expect(getAgentExtraValue(chat[0], 'inChatAgents')).toEqual({ activeAgentIds: ['a1'] });
+    });
+
+    test('switching swipes mid-transform prevents late post-generation and manual results from overwriting the new swipe', async () => {
+        useManualTransformAgents();
+        enabledAgents[0].conditions.generationTypes = ['normal'];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe 0 text',
+            is_user: false,
+            is_system: false,
+            swipe_id: 0,
+            swipes: ['Swipe 0 text', 'Swipe 1 untouched'],
+            swipe_info: [{ extra: {} }, { extra: {} }],
+            extra: {},
+        });
+
+        const postRun = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => resolvers.length === 1);
+
+        chat[0].swipe_id = 1;
+        chat[0].mes = 'Swipe 1 untouched';
+        resolvers.shift()('Late Swipe 0 rewrite');
+        await postRun;
+
+        expect(chat[0].mes).toBe('Swipe 1 untouched');
+        expect(chat[0].swipes[1]).toBe('Swipe 1 untouched');
+
+        const manualRun = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => resolvers.length === 1);
+
+        chat[0].swipe_id = 0;
+        chat[0].mes = 'Swipe 0 text';
+        resolvers.shift()('Late manual Swipe 1 rewrite');
+        await expect(manualRun).resolves.toBeNull();
+        expect(chat[0].mes).toBe('Swipe 0 text');
+        expect(chat[0].swipes[0]).toBe('Swipe 0 text');
     });
 });

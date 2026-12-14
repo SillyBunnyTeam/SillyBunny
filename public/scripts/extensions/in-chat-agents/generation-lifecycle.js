@@ -475,7 +475,9 @@ export function createGenerationLifecycle({
         isRecursiveToolPass = false,
         now = Date.now(),
     }) {
-        abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
+        if (pathfinderRetrievalRun || activePathfinderRetrievalAbortControllers.size > 0) {
+            abortPathfinderRetrieval();
+        }
 
         state = GENERATION_LIFECYCLE_STATE.STARTING;
         currentMainGenerationType = generationType;
@@ -652,6 +654,10 @@ export function createGenerationLifecycle({
         stopRequested = false;
         swipeNavigationPending = false;
         generationStartChatId = currentChatId;
+        generationStartChatLength = 0;
+        generationStartLastAssistantIndex = -1;
+        generationStartLastAssistantMessage = null;
+        generationStartLastAssistantRevision = '';
         pendingGenerationSnapshot = null;
         pendingPreGenerationInterceptRuns = [];
         activatedLore = null;
@@ -666,6 +672,7 @@ export function createGenerationLifecycle({
     function dispose() {
         internalPromptTransformDepth = 0;
         resolvePromptTransformIdleWaiters();
+        invalidateToolApprovals(true);
         terminateForChatChange('');
         postProcessingInFlightKeys.clear();
         activeToolApprovals.clear();

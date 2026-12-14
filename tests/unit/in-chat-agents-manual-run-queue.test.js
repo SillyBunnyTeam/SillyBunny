@@ -96,4 +96,26 @@ describe('createManualRunQueue', () => {
         expect(execute).toHaveBeenCalledTimes(1);
         expect(queue.isActive()).toBe(false);
     });
+
+    test('waits for prompt-transform idle before draining and drops queued runs cancelled during waitForIdle', async () => {
+        const idleGate = deferred();
+        const execute = jest.fn(async () => 'ran');
+        const queue = createManualRunQueue({
+            execute,
+            waitForIdle: () => idleGate.promise,
+            isPromptTransformOrRetrievalActive: () => true,
+            onChange: () => {},
+            notice: () => {},
+        });
+
+        const queued = queue.enqueue('a1', 0, { parallel: false, cancelRevision: 1 });
+        await Promise.resolve();
+        expect(execute).not.toHaveBeenCalled();
+
+        expect(queue.cancel()).toBe(1);
+        idleGate.resolve();
+        expect(await queued).toBeNull();
+        expect(execute).not.toHaveBeenCalled();
+        expect(queue.isActive()).toBe(false);
+    });
 });

@@ -260,11 +260,12 @@ function buildPreGenerationInterceptEntryMarkup(entry, i) {
 }
 
 export async function openPromptTransformHistoryPopup(messageIndex) {
-    if (!Number.isInteger(Number(messageIndex)) || !chat[messageIndex]) {
+    const numericMessageIndex = Number(messageIndex);
+    if (!Number.isInteger(numericMessageIndex) || !chat[numericMessageIndex]) {
         return;
     }
 
-    const message = chat[Number(messageIndex)];
+    const message = chat[numericMessageIndex];
     const preGenerationHistory = getPreGenerationInterceptHistoryForMessage(message);
     const history = getPromptTransformHistoryForMessage(message);
     if ((!Array.isArray(preGenerationHistory) || preGenerationHistory.length === 0) && (!Array.isArray(history) || history.length === 0)) {
@@ -282,8 +283,8 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
                 <small>${escapeHtml(timestamp)}</small>
                 <div class="ica-transform-diff">${buildPromptTransformDiffMarkup(entry.beforeText ?? '', entry.afterText ?? '')}</div>
                 <div class="ica-transform-actions">
-                    <button class="ica-undo-btn menu_button" data-mesid="${messageIndex}">Undo</button>
-                    <button class="ica-redo-btn menu_button" data-mesid="${messageIndex}">Redo</button>
+                    <button class="ica-undo-btn menu_button" data-mesid="${numericMessageIndex}">Undo</button>
+                    <button class="ica-redo-btn menu_button" data-mesid="${numericMessageIndex}">Redo</button>
                 </div>
             </div>
         `;
