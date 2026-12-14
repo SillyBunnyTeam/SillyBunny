@@ -4,7 +4,7 @@ import {
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
     OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
-} from '../public/scripts/chat-render-lifecycle/offscreen-messages.js';
+} from '../public/scripts/chat-render-lifecycle/message-dom.js';
 
 function createFakeResizeObserverConstructor() {
     const instances = [];
