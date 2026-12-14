@@ -191,16 +191,17 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
 
     /**
      * @param {import('./help-views.js').HelpView} target
-     * @param {{ focus: boolean }} options Whether focus follows to the new page. It stays on the sidebar row that was used.
+     * @param {{ focus: boolean, animate?: boolean }} options `focus` moves focus to the new page instead of keeping it on
+     *   the sidebar row. `animate: false` opens the split pane settled with no slide.
      */
-    async function showInPane(target, { focus }) {
+    async function showInPane(target, { focus, animate = true }) {
         view = target;
         const key = getNavigationKey(target);
         const used = document.activeElement;
         if (editor.isOpen && editor.selectedKey === key) {
             renderPane();
         } else {
-            await editor.selectItem(entries.find(entry => entry.key === key));
+            await editor.selectItem(entries.find(entry => entry.key === key), { animate });
         }
         markCurrent();
         if (focus) {
@@ -294,17 +295,22 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         if (!editor || !dialog.isOpen) {
             return;
         }
+        const initial = startingView;
+        startingView = null;
         if (collapsed) {
             if (editor.isOpen) {
                 editor.deselectNow();
                 getViewAncestry(view).forEach(pushPage);
+            } else if (initial) {
+                getViewAncestry(initial).forEach(pushPage);
             }
             return;
         }
-        const target = pages.at(-1)?.view ?? view;
+        const target = initial ?? pages.at(-1)?.view ?? view;
         closePagesAbove(-1);
         editor.layout();
-        void showInPane(target, { focus: false });
+        // Open settled in split view on desktop so the window scale or resize does not race a List-to-Split slide.
+        void showInPane(target, { focus: Boolean(initial), animate: false });
     }
 
     const syncDesktopScrollbars = () => {
@@ -324,21 +330,6 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
                 syncDesktopScrollbars();
             }
             reconcileLayout(collapsed);
-            showStartingView();
-        }
-    }
-
-    /** Opens the page that the window was asked to open at, the first time the layout is known. A narrow window stacks the pages above it. */
-    function showStartingView() {
-        const target = startingView;
-        startingView = null;
-        if (!target) {
-            return;
-        }
-        if (collapsedNow) {
-            getViewAncestry(target).forEach(pushPage);
-        } else {
-            void showInPane(target, { focus: true });
         }
     }
 

@@ -245,6 +245,8 @@ export function createListEditor(config) {
     const mobile = matchMedia(LAYOUT_MOBILE_QUERY);
     const clampWidth = value => Math.max(minWidth, Math.min(maxWidth, value));
     const listWidth = (containerWidth = root.clientWidth) => clampWidth(sidebarWidth || containerWidth * defaultWidth);
+    // offsetWidth ignores ancestor scale transforms while a dialog opens, whereas getBoundingClientRect scales with them.
+    const layoutWidth = element => element.offsetWidth || element.getBoundingClientRect().width;
 
     // --- Layout ---
 
@@ -315,9 +317,9 @@ export function createListEditor(config) {
     }
 
     function navigate(opening, startListWidth, knownWidth = null) {
-        const frame = { handles: [], remaining: 2, startFrame: 0 };
-        transition = frame;
         const containerWidth = knownWidth ?? root.clientWidth;
+        const frame = { handles: [], remaining: 2, startFrame: 0, containerWidth };
+        transition = frame;
         const targetListWidth = listWidth(containerWidth);
         detail.hidden = false;
         detail.inert = !opening;
@@ -393,11 +395,12 @@ export function createListEditor(config) {
 
     /**
      * @param {unknown} item
-     * @param {{ guard?: boolean, force?: boolean, isCurrent?: () => boolean, transition?: boolean }} [options] `guard: false` skips the leave guard
-     *   (the caller already ran it); `force` re-renders when the same key is already open.
+     * @param {{ guard?: boolean, force?: boolean, isCurrent?: () => boolean, transition?: boolean, animate?: boolean }} [options]
+     *   `guard: false` skips the leave guard (the caller already ran it); `force` re-renders when the same key is already
+     *   open; `animate: false` skips open slide and item-switch motion and reveals the detail pane before `renderDetail`.
      * @returns {Promise<boolean>} Whether this selection is now displayed.
      */
-    async function selectItem(item, { guard = true, force = false, isCurrent: requestIsCurrent = () => true, transition = transitionItemSwitch } = {}) {
+    async function selectItem(item, { guard = true, force = false, isCurrent: requestIsCurrent = () => true, transition = transitionItemSwitch, animate = true } = {}) {
         if (!requestIsCurrent()) return false;
         const key = getKey(item);
         if (isOpen && Object.is(key, selectedKey) && !force) return true;
@@ -405,7 +408,8 @@ export function createListEditor(config) {
         if (!requestIsCurrent()) return false;
         cancelTransition();
         const wasOpen = isOpen;
-        const startWidth = sidebar.getBoundingClientRect().width;
+        const shouldSlide = !wasOpen && animate;
+        const startWidth = layoutWidth(sidebar);
         const startRootWidth = root.clientWidth;
         const token = ++renderToken;
         isOpen = true;
@@ -414,6 +418,11 @@ export function createListEditor(config) {
         returnKey = key;
         root.dataset.open = 'true';
         detail.replaceChildren();
+        if (!wasOpen && !animate) {
+            detail.hidden = false;
+            detail.inert = false;
+            layout();
+        }
         const isCurrent = () => token === renderToken && requestIsCurrent();
         try {
             const pending = renderDetail(detail, item, { isCurrent });
@@ -423,11 +432,12 @@ export function createListEditor(config) {
             throw error;
         }
         if (!isCurrent()) return false;
-        layout(startRootWidth || null);
-        if (!wasOpen) navigate(true, startWidth, startRootWidth || null);
-        else {
+        const currentRootWidth = root.clientWidth || startRootWidth || null;
+        layout(currentRootWidth);
+        if (shouldSlide) navigate(true, startWidth, currentRootWidth);
+        else if (wasOpen) {
             const target = fadeTarget?.(detail) ?? detail;
-            if (transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
+            if (animate && transition && target) play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST });
         }
         if (avoidsAutoTextFocus()) {
             blurActiveTextEntry();
@@ -450,7 +460,7 @@ export function createListEditor(config) {
         if (!isOpen) return true;
         if (guard && !(await allowLeave())) return false;
         cancelTransition();
-        const startWidth = sidebar.getBoundingClientRect().width;
+        const startWidth = layoutWidth(sidebar);
         const startRootWidth = root.clientWidth;
         renderToken++;
         isOpen = false;
@@ -564,7 +574,19 @@ export function createListEditor(config) {
 
     // --- Resize ---
 
-    const resizeObserver = new ResizeObserver(scheduleLayout);
+    const onResize = () => {
+        // Settle an active slide when the container width changes so pixel-locked panes do not leave a gap until onEnd.
+        if (transition && root.clientWidth && Math.abs(root.clientWidth - transition.containerWidth) > 1) {
+            refreshPending = false;
+            cancelTransition();
+            layout();
+            if (pointerActive) refreshPending = true;
+            else renderList(sidebar);
+            return;
+        }
+        scheduleLayout();
+    };
+    const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(root);
     const onMobileChange = () => { cancelTransition(); scheduleLayout(); };
     mobile.addEventListener('change', onMobileChange);
