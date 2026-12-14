@@ -209,4 +209,43 @@ describe('in-chat-agents prompt-transform-history-ui', () => {
         await Promise.resolve();
         expect(globalThis.toastr.warning).toHaveBeenCalledWith('Could not redo transform');
     });
+
+    test('openPromptTransformHistoryPopup ignores overlapping undo/redo clicks while an action is pending', async () => {
+        mockChat.push({ mes: 'Transformed reply' });
+        getPromptTransformHistoryForMessageMock.mockReturnValue([
+            {
+                agentName: 'Polisher',
+                mode: 'replace',
+                order: 1,
+                beforeText: 'Draft',
+                afterText: 'Transformed reply',
+            },
+        ]);
+
+        let resolveUndo;
+        undoPromptTransformMock.mockImplementation(() => new Promise(resolve => { resolveUndo = resolve; }));
+
+        await historyUi.openPromptTransformHistoryPopup(0);
+        const content = popupCalls[0].content;
+        const undoBtn = content.find('.ica-undo-btn');
+        const redoBtn = content.find('.ica-redo-btn');
+
+        undoBtn.trigger('click');
+        expect(undoBtn.prop('disabled')).toBe(true);
+        expect(redoBtn.prop('disabled')).toBe(true);
+
+        undoBtn.trigger('click');
+        redoBtn.trigger('click');
+        expect(undoPromptTransformMock).toHaveBeenCalledTimes(1);
+        expect(redoPromptTransformMock).not.toHaveBeenCalled();
+
+        resolveUndo(true);
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(undoBtn.prop('disabled')).toBe(false);
+        expect(redoBtn.prop('disabled')).toBe(false);
+        expect(globalThis.toastr.success).toHaveBeenCalledWith('Transform undone');
+        expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+    });
 });

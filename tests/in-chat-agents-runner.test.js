@@ -7995,4 +7995,52 @@ Helper context.`;
         expect(chat[0].mes).toBe('Swipe 0 text');
         expect(chat[0].swipes[0]).toBe('Swipe 0 text');
     });
+
+    test('focus, visibility, and render events after a chat switch do not abort a new manual run in the destination chat', async () => {
+        useManualTransformAgents();
+        enabledAgents[0].conditions.generationTypes = ['normal'];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A message',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+
+        currentChatId = 'chat-destination';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B original',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED, 'chat-destination');
+
+        const manualRun = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => resolvers.length === 1);
+
+        for (const handler of windowListeners.get('focus') ?? []) {
+            handler();
+        }
+        emitDocumentEvent('visibilitychange');
+        await eventSource.emit(eventTypes.CHARACTER_MESSAGE_RENDERED, 0);
+        await eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+
+        resolvers.shift()('Chat B rewritten');
+        const result = await manualRun;
+        expect(result).toBeTruthy();
+        expect(result.changed).toBe(true);
+        expect(chat[0].mes).toBe('Chat B rewritten');
+    });
 });

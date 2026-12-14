@@ -1190,10 +1190,16 @@ async function handlePanelAction(event) {
         }
 
         const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
+        const startSwipeId = Number.isInteger(startMessage?.swipe_id) ? startMessage.swipe_id : 0;
         button.prop('disabled', true);
         try {
             const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
-            if (chat[messageIndex] !== startMessage || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId) {
+            const currentSwipeId = Number.isInteger(startMessage?.swipe_id) ? startMessage.swipe_id : 0;
+            if (
+                chat[messageIndex] !== startMessage
+                || currentSwipeId !== startSwipeId
+                || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId
+            ) {
                 return;
             }
             await sendCompanionResultToLorebook(result.content);

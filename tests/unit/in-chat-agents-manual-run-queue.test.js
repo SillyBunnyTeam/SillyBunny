@@ -1,4 +1,5 @@
 import { describe, expect, jest, test } from '@jest/globals';
+import { createGenerationLifecycle } from '../../public/scripts/extensions/in-chat-agents/generation-lifecycle.js';
 import { createManualRunQueue } from '../../public/scripts/extensions/in-chat-agents/manual-run-queue.js';
 
 function deferred() {
@@ -116,6 +117,64 @@ describe('createManualRunQueue', () => {
         idleGate.resolve();
         expect(await queued).toBeNull();
         expect(execute).not.toHaveBeenCalled();
+        expect(queue.isActive()).toBe(false);
+    });
+
+    test('suspends sequential runs during Pathfinder retrieval without spinning and executes once retrieval ends', async () => {
+        const lifecycle = createGenerationLifecycle({ getCurrentChatId: () => 'chat-a' });
+        const retrievalController = new AbortController();
+        lifecycle.trackPathfinderRetrievalController(retrievalController);
+
+        const execute = jest.fn(async agentId => `ran-${agentId}`);
+        const queue = createManualRunQueue({
+            execute,
+            waitForIdle: lifecycle.waitForPromptTransformIdle,
+            isPromptTransformOrRetrievalActive: lifecycle.isPromptTransformOrRetrievalActive,
+            onChange: () => {},
+            notice: () => {},
+        });
+
+        const queued = queue.enqueue('a1', 0, { parallel: false, cancelRevision: 1 });
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect(execute).not.toHaveBeenCalled();
+
+        lifecycle.untrackPathfinderRetrievalController(retrievalController);
+        expect(await queued).toBe('ran-a1');
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(queue.isActive()).toBe(false);
+    });
+
+    test('runs a newly enqueued sequential task after cancel while an in-flight run is still finishing', async () => {
+        const firstGate = deferred();
+        const secondGate = deferred();
+        const order = [];
+        const queue = createManualRunQueue({
+            execute: async agentId => {
+                order.push(agentId);
+                return agentId === 'first' ? await firstGate.promise : await secondGate.promise;
+            },
+            waitForIdle: async () => {},
+            isPromptTransformOrRetrievalActive: () => false,
+            onChange: () => {},
+            notice: () => {},
+        });
+
+        const first = queue.enqueue('first', 0, { parallel: false, cancelRevision: 1 });
+        const dropped = queue.enqueue('dropped', 0, { parallel: false, cancelRevision: 1 });
+        await Promise.resolve();
+        expect(order).toEqual(['first']);
+
+        expect(queue.cancel()).toBe(1);
+        expect(await dropped).toBeNull();
+
+        const next = queue.enqueue('next', 0, { parallel: false, cancelRevision: 2 });
+        firstGate.resolve('done-first');
+        expect(await first).toBe('done-first');
+
+        await Promise.resolve();
+        expect(order).toEqual(['first', 'next']);
+        secondGate.resolve('done-next');
+        expect(await next).toBe('done-next');
         expect(queue.isActive()).toBe(false);
     });
 });

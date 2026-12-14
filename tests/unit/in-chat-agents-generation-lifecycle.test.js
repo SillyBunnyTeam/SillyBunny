@@ -353,4 +353,35 @@ describe('createGenerationLifecycle', () => {
         expect(fresh.getState()).toBe(GENERATION_LIFECYCLE_STATE.IDLE);
         expect(fresh.isInvalidatedByChatChange()).toBe(true);
     });
+
+    test('waitForPromptTransformIdle waits for active Pathfinder retrieval controllers to untrack or abort', async () => {
+        const lifecycle = createGenerationLifecycle({
+            getCurrentChatId: () => 'chat-a',
+        });
+
+        const controllerA = new AbortController();
+        lifecycle.trackPathfinderRetrievalController(controllerA);
+        expect(lifecycle.getInternalPromptTransformDepth()).toBe(0);
+        expect(lifecycle.isPromptTransformOrRetrievalActive()).toBe(true);
+
+        let resolvedOnUntrack = false;
+        const waitUntrack = lifecycle.waitForPromptTransformIdle().then(() => { resolvedOnUntrack = true; });
+        await Promise.resolve();
+        expect(resolvedOnUntrack).toBe(false);
+
+        lifecycle.untrackPathfinderRetrievalController(controllerA);
+        await waitUntrack;
+        expect(resolvedOnUntrack).toBe(true);
+
+        const controllerB = new AbortController();
+        lifecycle.trackPathfinderRetrievalController(controllerB);
+        let resolvedOnAbort = false;
+        const waitAbort = lifecycle.waitForPromptTransformIdle().then(() => { resolvedOnAbort = true; });
+        await Promise.resolve();
+        expect(resolvedOnAbort).toBe(false);
+
+        lifecycle.abortPathfinderRetrieval('cancelled');
+        await waitAbort;
+        expect(resolvedOnAbort).toBe(true);
+    });
 });

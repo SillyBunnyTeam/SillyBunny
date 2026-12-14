@@ -1413,8 +1413,11 @@ function scheduleLatestAssistantPostProcessingFallback(delayMs = DEFERRED_POST_P
 }
 
 function hasPostGenerationRecoveryWork() {
-    if (lifecycle.isInvalidatedByChatChange() || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return false;
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return false;
     }
 
@@ -1447,8 +1450,11 @@ function schedulePostGenerationRecoveryCheck(delayMs = 0) {
 }
 
 function hasRecoverableAssistantPostProcessingCandidate() {
-    if (lifecycle.isInvalidatedByChatChange() || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return false;
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return false;
     }
 
@@ -1709,8 +1715,11 @@ function isGenerationAssistantCandidate(messageIndex, message) {
 }
 
 function queueLatestAssistantPostProcessingFromSnapshot() {
-    if (lifecycle.isInvalidatedByChatChange() || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return { queued: false, retry: false };
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return { queued: false, retry: false };
     }
 
@@ -3708,7 +3717,9 @@ function onGenerationEnded(_chatLength, generationContext) {
     }
 
     if (result.outcome === 'chat-changed') {
-        clearPendingPostProcessingForChatChange();
+        if (isCurrentGenerationChatStale()) {
+            clearPendingPostProcessingForChatChange();
+        }
         observePostGenerationRecoveryTargets();
         return;
     }
@@ -4170,8 +4181,11 @@ async function onMessageReceived(messageIndex, generationType) {
         return;
     }
 
-    if (lifecycle.isInvalidatedByChatChange() || isCurrentGenerationChatStale()) {
+    if (isCurrentGenerationChatStale()) {
         clearPendingPostProcessingForChatChange();
+        return;
+    }
+    if (lifecycle.isInvalidatedByChatChange()) {
         return;
     }
 
@@ -5773,8 +5787,12 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
     const generationType = 'normal';
     const fixChatId = getCurrentChatId();
     const fixCancelRevision = cancelRevision;
+    const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
+    const fixSwipeId = getEffectiveSwipeId(message);
     const isFixCancelled = () => lifecycle.getCancelRevision() !== fixCancelRevision;
-    const isFixTargetCurrent = () => getCurrentChatId() === fixChatId && chat[messageIndex] === message;
+    const isFixTargetCurrent = () => getCurrentChatId() === fixChatId
+        && chat[messageIndex] === message
+        && getEffectiveSwipeId(message) === fixSwipeId;
     const enabledAgents = getEnabledAgents();
     const trackerAgents = enabledAgents.filter(agent => !isCompanionAgent(agent) && isTrackerFixAgent(agent));
 
@@ -5839,7 +5857,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
             messageIndex,
             { applyToMessage: false, cancelRevision: fixCancelRevision },
         );
-        if (!isFixTargetCurrent()) return;
+        if (!isFixTargetCurrent() || batchResult.cancelled) return;
         promptRuns.push(...batchResult.results);
         currentPromptTransformText = batchResult.nextMessageText;
 
@@ -5864,6 +5882,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
                 applyToMessage: false,
             });
             if (!isFixTargetCurrent()) return;
+            if (isFixCancelled() || result.status === 'cancelled') break;
             promptRuns.push(result);
             currentPromptTransformText = result.nextMessageText;
 

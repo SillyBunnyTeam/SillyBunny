@@ -5,7 +5,7 @@
  * @template TResult
  * @param {object} deps
  * @param {(agentId: string, target: TTarget, cancelRevision: number) => Promise<TResult>} deps.execute
- * @param {() => Promise<void>} deps.waitForIdle Resolves when no prompt transform is active so sequential runs do not overlap it.
+ * @param {() => Promise<void>} deps.waitForIdle Resolves when no prompt transform or retrieval is active so sequential runs do not overlap them.
  * @param {() => boolean} deps.isPromptTransformOrRetrievalActive
  * @param {() => void} deps.onChange
  * @param {(message: string) => void} deps.notice
@@ -82,7 +82,7 @@ export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOr
     }
 
     /**
-     * Starts a run or queues it in sequential mode. Resolves with `null` when a cancel drops a queued run.
+     * Resolves with `null` when a cancel drops a queued run.
      * @param {string} agentId
      * @param {TTarget} target
      * @param {{ parallel: boolean, cancelRevision: number }} runSettings

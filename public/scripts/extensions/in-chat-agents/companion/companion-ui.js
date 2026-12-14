@@ -881,11 +881,17 @@ async function handleCompanionAction(event) {
 
     if (action === 'send-to-lorebook') {
         const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
+        const startSwipeId = Number.isInteger(message?.swipe_id) ? message.swipe_id : 0;
         const button = $(event.currentTarget);
         button.prop('disabled', true);
         try {
             const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
-            if (chat[messageIndex] !== message || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId) {
+            const currentSwipeId = Number.isInteger(message?.swipe_id) ? message.swipe_id : 0;
+            if (
+                chat[messageIndex] !== message
+                || currentSwipeId !== startSwipeId
+                || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId
+            ) {
                 return;
             }
             await sendCompanionResultToLorebook(result?.content);

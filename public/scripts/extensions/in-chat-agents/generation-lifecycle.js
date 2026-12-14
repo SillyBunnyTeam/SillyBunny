@@ -379,6 +379,7 @@ export function createGenerationLifecycle({
     function untrackPathfinderRetrievalController(controller) {
         activePathfinderRetrievalAbortControllers.delete(controller);
         notifyActivityChanged();
+        resolvePromptTransformIdleWaitersIfIdle();
     }
 
     function abortPathfinderRetrieval(reason = 'Pathfinder retrieval cancelled.', { silent = false } = {}) {
@@ -395,6 +396,7 @@ export function createGenerationLifecycle({
         for (const controller of controllers) {
             controller.abort(error);
         }
+        resolvePromptTransformIdleWaitersIfIdle();
         if (!silent) {
             notifyActivityChanged();
         }
@@ -429,18 +431,25 @@ export function createGenerationLifecycle({
         }
     }
 
+    function resolvePromptTransformIdleWaitersIfIdle() {
+        if (isPromptTransformOrRetrievalActive()) {
+            return;
+        }
+        resolvePromptTransformIdleWaiters();
+    }
+
     function leavePromptTransform(onBecameIdle) {
         const wasPositive = internalPromptTransformDepth > 0;
         internalPromptTransformDepth = Math.max(0, internalPromptTransformDepth - 1);
         notifyActivityChanged();
         if (wasPositive && internalPromptTransformDepth === 0) {
-            resolvePromptTransformIdleWaiters();
+            resolvePromptTransformIdleWaitersIfIdle();
             onBecameIdle?.();
         }
     }
 
     function waitForPromptTransformIdle() {
-        if (internalPromptTransformDepth === 0) {
+        if (!isPromptTransformOrRetrievalActive()) {
             return Promise.resolve();
         }
         return new Promise(resolve => promptTransformIdleResolvers.add(resolve));
@@ -672,9 +681,9 @@ export function createGenerationLifecycle({
 
     function dispose() {
         internalPromptTransformDepth = 0;
-        resolvePromptTransformIdleWaiters();
         invalidateToolApprovals(true);
         terminateForChatChange('');
+        resolvePromptTransformIdleWaiters();
         postProcessingInFlightKeys.clear();
         activeToolApprovals.clear();
         toolSyncDuringGeneration = false;
@@ -770,7 +779,6 @@ export function createGenerationLifecycle({
 
         trackAgentRequestController,
         untrackAgentRequestController,
-        abortAgentRequests,
 
         getPathfinderRetrievalRun: () => pathfinderRetrievalRun,
         setPathfinderRetrievalRun: run => { pathfinderRetrievalRun = run; },
@@ -788,7 +796,6 @@ export function createGenerationLifecycle({
         clearPathfinderRetrievalToast,
         trackPromptTransformToast,
         clearPromptTransformToast,
-        clearAllPromptTransformToasts,
 
         scheduleDeferredFlush,
         scheduleLatestAssistantFallback,
@@ -799,7 +806,6 @@ export function createGenerationLifecycle({
         schedulePostGenerationRecovery,
         clearPostGenerationRecovery,
         scheduleMissedGenerationEndRecovery,
-        clearMissedGenerationEndRecovery,
 
         beginRun,
         markPreparing,

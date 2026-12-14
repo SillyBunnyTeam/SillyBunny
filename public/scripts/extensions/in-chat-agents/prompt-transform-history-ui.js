@@ -295,22 +295,34 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
         ${postGenerationEntries ? `<section class="ica-transform-history-section"><h4>Post-Generation Changes</h4>${postGenerationEntries}</section>` : ''}
     </div>`);
 
-    html.find('.ica-undo-btn').on('click', async function () {
-        const idx = Number($(this).data('mesid'));
-        if (await undoPromptTransform(idx)) {
-            toastr.success('Transform undone');
-        } else {
-            toastr.warning('Could not undo transform');
+    let historyActionPending = false;
+    const actionButtons = html.find('.ica-undo-btn, .ica-redo-btn');
+
+    const runHistoryAction = async (button, action, successText, failureText) => {
+        if (historyActionPending) {
+            return;
         }
+        historyActionPending = true;
+        actionButtons.prop('disabled', true);
+        try {
+            const idx = Number($(button).data('mesid'));
+            if (await action(idx)) {
+                toastr.success(successText);
+            } else {
+                toastr.warning(failureText);
+            }
+        } finally {
+            historyActionPending = false;
+            actionButtons.prop('disabled', false);
+        }
+    };
+
+    html.find('.ica-undo-btn').on('click', function () {
+        return runHistoryAction(this, undoPromptTransform, 'Transform undone', 'Could not undo transform');
     });
 
-    html.find('.ica-redo-btn').on('click', async function () {
-        const idx = Number($(this).data('mesid'));
-        if (await redoPromptTransform(idx)) {
-            toastr.success('Transform redone');
-        } else {
-            toastr.warning('Could not redo transform');
-        }
+    html.find('.ica-redo-btn').on('click', function () {
+        return runHistoryAction(this, redoPromptTransform, 'Transform redone', 'Could not redo transform');
     });
 
     await new Popup(html, POPUP_TYPE.TEXT, '', {
