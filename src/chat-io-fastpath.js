@@ -755,7 +755,9 @@ class BackupDedupeCache {
 
     _makeKey(directory, prefix) {
         const dirKey = normalizePathKey(directory);
-        return `${dirKey}\0${prefix}`;
+        // SillyBunny: NTFS filenames are case-insensitive, so normalize backup prefixes on Windows.
+        const prefixKey = process.platform === 'win32' ? prefix.toLowerCase() : prefix;
+        return `${dirKey}\0${prefixKey}`;
     }
 
     get(directory, prefix) {
@@ -1014,7 +1016,24 @@ export function writeAtomicBackupFileSync(filePath, data, encoding = 'utf8') {
         return safeLstatTuple(filePath);
     }
 
-    const tempFilePath = `${filePath}.tmp`;
+    // SillyBunny: use a per-process unique temp name so concurrent backup writers do not collide.
+    const tempFilePath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    const assertSafeForInPlaceFallback = (cause) => {
+        let targetStats = null;
+        try {
+            targetStats = fs.lstatSync(filePath, { bigint: true });
+        } catch (statError) {
+            if (statError?.code !== 'ENOENT') {
+                throw statError;
+            }
+        }
+        if (targetStats && (targetStats.isSymbolicLink() || !targetStats.isFile())) {
+            throw Object.assign(new Error(`Refused to overwrite a non-regular file or symlink in place: ${filePath}`), { code: 'EINVAL', cause });
+        }
+        if (targetStats && targetStats.nlink !== 1n) {
+            throw Object.assign(new Error(`Refused to overwrite a hard-linked file in place: ${filePath}`), { code: 'EMLINK', cause });
+        }
+    };
     try {
         const writeTempResult = runWithWindowsRetries(() => fs.writeFileSync(tempFilePath, data, encoding));
         if (!writeTempResult.ok) {
@@ -1024,11 +1043,20 @@ export function writeAtomicBackupFileSync(filePath, data, encoding = 'utf8') {
         if (renameResult.ok) {
             return safeLstatTuple(filePath);
         }
-        const copyResult = runWithWindowsRetries(() => fs.copyFileSync(tempFilePath, filePath));
+        // SillyBunny: refuse in-place fallback writes onto symlinks or hard-linked targets.
+        assertSafeForInPlaceFallback(renameResult.error);
+        const copyResult = runWithWindowsRetries(() => {
+            assertSafeForInPlaceFallback(renameResult.error);
+            fs.copyFileSync(tempFilePath, filePath);
+        });
         if (copyResult.ok) {
             return safeLstatTuple(filePath);
         }
-        const directResult = runWithWindowsRetries(() => fs.writeFileSync(filePath, data, encoding));
+        assertSafeForInPlaceFallback(copyResult.error);
+        const directResult = runWithWindowsRetries(() => {
+            assertSafeForInPlaceFallback(copyResult.error);
+            fs.writeFileSync(filePath, data, encoding);
+        });
         if (directResult.ok) {
             return safeLstatTuple(filePath);
         }
@@ -1078,18 +1106,32 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
     getRollbackBuffer = undefined,
 } = {}) {
     const dataLength = dataBuffer.byteLength;
+    // SillyBunny: keep mutation state across Windows retries so Barrier #1 byte-0 poison does not fail pre-mutation checks on retry.
+    let targetMutated = false;
+    let readOriginalData = null;
+    let verifiedIdentity = expectedFileIdentity ?? null;
+
+    const markTargetMutated = (error) => {
+        if (error && typeof error === 'object') {
+            try {
+                error.targetMutated = true;
+            } catch {
+                // Keep the original error when its properties cannot be modified.
+            }
+        }
+        return error;
+    };
 
     const writeInPlace = () => {
         const fileDescriptor = fs.openSync(filePath, 'r+');
         let operationFailed = false;
-        let targetMutated = false;
-        let readOriginalData = null;
+        let descriptorMatchesTarget = false;
 
         try {
             const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
             const pathStats = fs.lstatSync(filePath, { bigint: true });
-            const matchesExpectedIdentity = !expectedFileIdentity
-                || sameFileIdentity(descriptorStats, expectedFileIdentity);
+            const matchesExpectedIdentity = !verifiedIdentity
+                || sameFileIdentity(descriptorStats, verifiedIdentity);
             if (!descriptorStats.isFile() || !pathStats.isFile()
                 || !sameFileIdentity(descriptorStats, pathStats)
                 || !matchesExpectedIdentity) {
@@ -1099,24 +1141,28 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
                 throw Object.assign(new Error(`Refused to overwrite a hard-linked file: ${filePath}`), { code: 'EMLINK' });
             }
 
-            const descriptorTuple = extractStatTuple(descriptorStats);
-            const pathTuple = extractStatTuple(pathStats);
-            if (expectedStatTuple && isReliablePathStatTuple(expectedStatTuple)) {
-                if (!statTuplesEqual(descriptorTuple, expectedStatTuple) || !statTuplesEqual(pathTuple, expectedStatTuple)) {
-                    throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
+            if (!targetMutated) {
+                const descriptorTuple = extractStatTuple(descriptorStats);
+                const pathTuple = extractStatTuple(pathStats);
+                if (expectedStatTuple && isReliablePathStatTuple(expectedStatTuple)) {
+                    if (!statTuplesEqual(descriptorTuple, expectedStatTuple) || !statTuplesEqual(pathTuple, expectedStatTuple)) {
+                        throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
+                    }
+                } else if (expectedFileHash) {
+                    readOriginalData = Buffer.alloc(Number(descriptorStats.size));
+                    let offset = 0;
+                    while (offset < readOriginalData.byteLength) {
+                        const bytesRead = fs.readSync(fileDescriptor, readOriginalData, offset, readOriginalData.byteLength - offset, offset);
+                        if (bytesRead === 0) break;
+                        offset += bytesRead;
+                    }
+                    if (computeSha256(readOriginalData) !== expectedFileHash) {
+                        throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
+                    }
                 }
-            } else if (expectedFileHash) {
-                readOriginalData = Buffer.alloc(Number(descriptorStats.size));
-                let offset = 0;
-                while (offset < readOriginalData.byteLength) {
-                    const bytesRead = fs.readSync(fileDescriptor, readOriginalData, offset, readOriginalData.byteLength - offset, offset);
-                    if (bytesRead === 0) break;
-                    offset += bytesRead;
-                }
-                if (computeSha256(readOriginalData) !== expectedFileHash) {
-                    throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
-                }
+                verifiedIdentity ??= { dev: descriptorStats.dev, ino: descriptorStats.ino };
             }
+            descriptorMatchesTarget = true;
 
             if (dataLength > 0) {
                 targetMutated = true;
@@ -1167,15 +1213,16 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
             return withValidationTime(extractStatTuple(finalDescriptorStats));
         } catch (error) {
             operationFailed = true;
-            if (targetMutated && ['EMLINK', 'ESTALE'].includes(error?.code)) {
+            if (targetMutated && descriptorMatchesTarget && ['EMLINK', 'ESTALE'].includes(error?.code)) {
                 const rollbackData = readOriginalData ?? (typeof getRollbackBuffer === 'function' ? getRollbackBuffer() : null);
                 if (rollbackData) {
                     try {
                         writeAllSync(fileDescriptor, rollbackData);
                         resizeFileSync(fileDescriptor, rollbackData.byteLength);
                         fs.fsyncSync(fileDescriptor);
+                        targetMutated = false;
                     } catch (rollbackError) {
-                        throw new AggregateError([error, rollbackError], `Failed to write and restore ${filePath}.`);
+                        throw markTargetMutated(new AggregateError([error, rollbackError], `Failed to write and restore ${filePath}.`));
                     }
                 }
             }
@@ -1191,11 +1238,18 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
         }
     };
 
-    const retryResult = runWithWindowsRetries(writeInPlace);
-    if (retryResult.ok) {
-        return retryResult.value;
+    try {
+        const retryResult = runWithWindowsRetries(writeInPlace);
+        if (retryResult.ok) {
+            return retryResult.value;
+        }
+        throw targetMutated ? markTargetMutated(retryResult.error) : retryResult.error;
+    } catch (error) {
+        if (targetMutated) {
+            markTargetMutated(error);
+        }
+        throw error;
     }
-    throw retryResult.error;
 }
 
 /**
@@ -1344,9 +1398,12 @@ export function ensureBackupMtimeAfterSync(backupFilePath, newestExistingMtime =
  * @returns {{ fileName: string, filePath: string, mtimeNs: bigint, mtimeMs: number, tuple: object|null }|null}
  */
 export function getLatestBackupFileInfo(directory, prefix) {
+    const isWin32 = process.platform === 'win32';
+    const normalizedPrefix = isWin32 ? prefix.toLowerCase() : prefix;
     let best = null;
     for (const fileName of fs.readdirSync(directory)) {
-        if (!fileName.startsWith(prefix)) {
+        const candidateName = isWin32 ? fileName.toLowerCase() : fileName;
+        if (!candidateName.startsWith(normalizedPrefix)) {
             continue;
         }
         const filePath = path.join(directory, fileName);
@@ -1437,8 +1494,17 @@ export function pruneBackupsByPrefix(directory, prefix, limit, excludedPrefixes 
         return;
     }
     const safeLimit = Math.floor(Math.max(0, limit));
+    const isWin32 = process.platform === 'win32';
+    const normalizedPrefix = isWin32 ? prefix.toLowerCase() : prefix;
+    const normalizedExcluded = isWin32
+        ? excludedPrefixes.map(excluded => excluded.toLowerCase())
+        : excludedPrefixes;
     const matchingFiles = fs.readdirSync(directory)
-        .filter(file => file.startsWith(prefix) && !excludedPrefixes.some(excluded => file.startsWith(excluded)));
+        .filter((file) => {
+            const candidate = isWin32 ? file.toLowerCase() : file;
+            return candidate.startsWith(normalizedPrefix)
+                && !normalizedExcluded.some(excluded => candidate.startsWith(excluded));
+        });
 
     if (matchingFiles.length <= safeLimit) {
         return;

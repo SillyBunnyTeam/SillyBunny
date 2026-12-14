@@ -341,17 +341,32 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
         const encoding = typeof options === 'string' ? options : options?.encoding || 'utf8';
         const dataBuffer = Buffer.isBuffer(data) ? data : Buffer.from(data, encoding);
         const dataLength = dataBuffer.byteLength;
+        // SillyBunny: keep mutation state across Windows retries so retries do not re-check pre-mutation hashes against already-mutated bytes.
+        let targetMutated = false;
+        let originalData = null;
+        let recoveryPath = null;
+        let verifiedIdentity = expectedFileIdentity ?? null;
+
+        const markTargetMutated = (error) => {
+            if (error && typeof error === 'object') {
+                try {
+                    error.targetMutated = true;
+                } catch {
+                    // Keep the original error when its properties cannot be modified.
+                }
+            }
+            return error;
+        };
+
         const writeInPlace = () => {
             const fileDescriptor = fs.openSync(filePath, 'r+');
             let operationFailed = false;
-            let recoveryPath;
-            let originalData;
-            let targetMutated = false;
+            let descriptorMatchesTarget = false;
             try {
                 const descriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
                 const pathStats = fs.lstatSync(filePath, { bigint: true });
-                const matchesExpectedIdentity = !expectedFileIdentity
-                    || sameFileIdentity(descriptorStats, expectedFileIdentity);
+                const matchesExpectedIdentity = !verifiedIdentity
+                    || sameFileIdentity(descriptorStats, verifiedIdentity);
                 if (!descriptorStats.isFile() || !pathStats.isFile()
                     || !sameFileIdentity(descriptorStats, pathStats)
                     || !matchesExpectedIdentity) {
@@ -361,16 +376,20 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                     throw Object.assign(new Error(`Refused to overwrite a hard-linked file: ${filePath}`), { code: 'EMLINK' });
                 }
 
-                originalData = Buffer.alloc(Number(descriptorStats.size));
-                let offset = 0;
-                while (offset < originalData.byteLength) {
-                    const bytesRead = fs.readSync(fileDescriptor, originalData, offset, originalData.byteLength - offset, offset);
-                    if (bytesRead === 0) break;
-                    offset += bytesRead;
+                if (!targetMutated) {
+                    originalData = Buffer.alloc(Number(descriptorStats.size));
+                    let offset = 0;
+                    while (offset < originalData.byteLength) {
+                        const bytesRead = fs.readSync(fileDescriptor, originalData, offset, originalData.byteLength - offset, offset);
+                        if (bytesRead === 0) break;
+                        offset += bytesRead;
+                    }
+                    if (expectedFileHash && hashFileWriteData(originalData) !== expectedFileHash) {
+                        throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
+                    }
+                    verifiedIdentity ??= { dev: descriptorStats.dev, ino: descriptorStats.ino };
                 }
-                if (expectedFileHash && hashFileWriteData(originalData) !== expectedFileHash) {
-                    throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
-                }
+                descriptorMatchesTarget = true;
 
                 if (invalidateBeforeWrite && dataLength > 0) {
                     targetMutated = true;
@@ -392,35 +411,38 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                         throw error;
                     }
                 } else {
-                    recoveryPath = getFileWriteRecoveryPath(filePath);
-                    const recoveryRecord = {
-                        version: 1,
-                        dev: String(descriptorStats.dev),
-                        ino: String(descriptorStats.ino),
-                        originalHash: hashFileWriteData(originalData),
-                        nextHash: hashFileWriteData(dataBuffer),
-                        originalData: originalData.toString('base64'),
-                    };
-                    // dev/ino alone does not survive the gap between the crash that
-                    // strands this record and the start that reads it. Deleting a card frees its
-                    // inode and the next file created in that directory can be handed the very same
-                    // one - on ext4 that is not a rare draw but the normal outcome - so a card the
-                    // user replaced in the meantime would look like the interrupted write and get
-                    // stamped back to the old bytes. A creation time is not recycled along with the
-                    // inode, so it tells the two apart.
-                    //
-                    // Only a creation time this file proves is real gets recorded. Filesystems
-                    // without one report ctime in its place, and every write moves that, so a
-                    // recovery reading it back would refuse the interrupted card it exists to
-                    // restore. A card already modified since it was created has the two apart and
-                    // settles it; a card still carrying its original bytes cannot, and its first
-                    // identity-preserving write falls back to dev/ino as before. That gap closes
-                    // for good on the write after it.
-                    if (descriptorStats.birthtimeNs !== descriptorStats.ctimeNs) {
-                        recoveryRecord.birthtime = String(descriptorStats.birthtimeNs);
+                    if (!recoveryPath) {
+                        const nextRecoveryPath = getFileWriteRecoveryPath(filePath);
+                        const recoveryRecord = {
+                            version: 1,
+                            dev: String(descriptorStats.dev),
+                            ino: String(descriptorStats.ino),
+                            originalHash: hashFileWriteData(originalData),
+                            nextHash: hashFileWriteData(dataBuffer),
+                            originalData: originalData.toString('base64'),
+                        };
+                        // dev/ino alone does not survive the gap between the crash that
+                        // strands this record and the start that reads it. Deleting a card frees its
+                        // inode and the next file created in that directory can be handed the very same
+                        // one - on ext4 that is not a rare draw but the normal outcome - so a card the
+                        // user replaced in the meantime would look like the interrupted write and get
+                        // stamped back to the old bytes. A creation time is not recycled along with the
+                        // inode, so it tells the two apart.
+                        //
+                        // Only a creation time this file proves is real gets recorded. Filesystems
+                        // without one report ctime in its place, and every write moves that, so a
+                        // recovery reading it back would refuse the interrupted card it exists to
+                        // restore. A card already modified since it was created has the two apart and
+                        // settles it; a card still carrying its original bytes cannot, and its first
+                        // identity-preserving write falls back to dev/ino as before. That gap closes
+                        // for good on the write after it.
+                        if (descriptorStats.birthtimeNs !== descriptorStats.ctimeNs) {
+                            recoveryRecord.birthtime = String(descriptorStats.birthtimeNs);
+                        }
+                        writeFileAtomicSync(nextRecoveryPath, JSON.stringify(recoveryRecord), 'utf8');
+                        fsyncDirectorySync(path.dirname(nextRecoveryPath));
+                        recoveryPath = nextRecoveryPath;
                     }
-                    writeFileAtomicSync(recoveryPath, JSON.stringify(recoveryRecord), 'utf8');
-                    fsyncDirectorySync(path.dirname(recoveryPath));
 
                     targetMutated = true;
                     writeAllSync(fileDescriptor, dataBuffer);
@@ -436,7 +458,8 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                 }
             } catch (error) {
                 operationFailed = true;
-                const shouldRestoreOriginal = targetMutated && (recoveryPath || ['EMLINK', 'ESTALE'].includes(error?.code));
+                const shouldRestoreOriginal = targetMutated && descriptorMatchesTarget
+                    && (recoveryPath || ['EMLINK', 'ESTALE'].includes(error?.code));
                 if (shouldRestoreOriginal && originalData) {
                     try {
                         writeAllSync(fileDescriptor, originalData);
@@ -444,9 +467,11 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
                         fs.fsyncSync(fileDescriptor);
                         if (recoveryPath) {
                             removeFileWriteRecovery(recoveryPath);
+                            recoveryPath = null;
                         }
+                        targetMutated = false;
                     } catch (rollbackError) {
-                        throw new AggregateError([error, rollbackError], `Failed to write and restore ${filePath}.`);
+                        throw markTargetMutated(new AggregateError([error, rollbackError], `Failed to write and restore ${filePath}.`));
                     }
                 }
                 throw error;
@@ -462,14 +487,22 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             }
             if (recoveryPath) {
                 removeFileWriteRecovery(recoveryPath);
+                recoveryPath = null;
             }
         };
 
-        if (runWithWindowsRetries(writeInPlace)) {
-            return;
-        }
+        try {
+            if (runWithWindowsRetries(writeInPlace)) {
+                return;
+            }
 
-        throw lastError;
+            throw targetMutated ? markTargetMutated(lastError) : lastError;
+        } catch (error) {
+            if (targetMutated) {
+                markTargetMutated(error);
+            }
+            throw error;
+        }
     }
 
     const assertExpectedPathState = () => {
@@ -548,8 +581,24 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
         console.debug('Atomic write failed for %s. Falling back to a temp file rename.', filePath, lastError?.code);
     }
 
-    // Keep the existing file intact while retrying a Windows-safe replacement.
-    const tempFilePath = `${filePath}.tmp`;
+    // SillyBunny: use a per-process unique temp name so concurrent fallback writes do not collide on one shared path.
+    const tempFilePath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+    const assertSafeForInPlaceFallback = () => {
+        let targetStats = null;
+        try {
+            targetStats = fs.lstatSync(filePath, { bigint: true });
+        } catch (statError) {
+            if (statError?.code !== 'ENOENT') {
+                throw statError;
+            }
+        }
+        if (targetStats && (targetStats.isSymbolicLink() || !targetStats.isFile())) {
+            throw Object.assign(new Error(`Refused to overwrite a non-regular file or symlink in place: ${filePath}`), { code: 'EINVAL', cause: lastError });
+        }
+        if (targetStats && targetStats.nlink !== 1n) {
+            throw Object.assign(new Error(`Refused to overwrite a hard-linked file in place: ${filePath}`), { code: 'EMLINK', cause: lastError });
+        }
+    };
     const cleanupTempFile = () => {
         try {
             if (fs.existsSync(tempFilePath)) {
@@ -573,18 +622,29 @@ export function tryWriteFileSync(filePath, data, options = typeof data === 'stri
             return;
         }
 
+        // SillyBunny: refuse in-place fallback writes onto symlinks or hard-linked targets.
+        assertSafeForInPlaceFallback();
+
         // Use a static format string so file paths with percent sequences are logged literally.
         console.warn('Temp file rename failed for %s. Falling back to a copy replacement.', filePath, lastError?.code);
-        if (runWithWindowsRetries(() => fs.copyFileSync(tempFilePath, filePath))) {
+        if (runWithWindowsRetries(() => {
+            assertSafeForInPlaceFallback();
+            fs.copyFileSync(tempFilePath, filePath);
+        })) {
             if (durable) {
                 finishDurableWriteSync(filePath);
             }
             return;
         }
 
+        assertSafeForInPlaceFallback();
+
         // Use a static format string so file paths with percent sequences are logged literally.
         console.warn('Temp file copy failed for %s. Falling back to a direct write.', filePath, lastError?.code);
-        if (runWithWindowsRetries(() => fs.writeFileSync(filePath, data, options))) {
+        if (runWithWindowsRetries(() => {
+            assertSafeForInPlaceFallback();
+            fs.writeFileSync(filePath, data, options);
+        })) {
             if (durable) {
                 finishDurableWriteSync(filePath);
             }

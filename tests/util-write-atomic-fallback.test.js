@@ -489,8 +489,10 @@ describe('tryWriteFileSync atomic fallback', () => {
         tryWriteFileSync(filePath, 'payload', 'utf8');
 
         expect(writeFileSpy).toHaveBeenCalledTimes(1);
-        expect(writeFileSpy).toHaveBeenCalledWith(`${filePath}.tmp`, 'payload', 'utf8');
-        expect(renameSpy.mock.calls.at(-1)).toEqual([`${filePath}.tmp`, filePath]);
+        const tempPath = writeFileSpy.mock.calls[0][0];
+        expect(tempPath).toMatch(new RegExp(`^${filePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.${process.pid}\\.[0-9a-f]{16}\\.tmp$`));
+        expect(writeFileSpy).toHaveBeenCalledWith(tempPath, 'payload', 'utf8');
+        expect(renameSpy.mock.calls.at(-1)).toEqual([tempPath, filePath]);
     });
 
     test('copies the temp file when temp-file rename retries are exhausted', () => {
@@ -505,10 +507,12 @@ describe('tryWriteFileSync atomic fallback', () => {
 
         tryWriteFileSync(filePath, 'payload', 'utf8');
 
-        expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([`${filePath}.tmp`]);
-        expect(copyFileSpy).toHaveBeenCalledWith(`${filePath}.tmp`, filePath);
+        const tempPath = writeFileSpy.mock.calls[0][0];
+        expect(tempPath).toMatch(new RegExp(`^${filePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.${process.pid}\\.[0-9a-f]{16}\\.tmp$`));
+        expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([tempPath]);
+        expect(copyFileSpy).toHaveBeenCalledWith(tempPath, filePath);
         expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), filePath, 'EBUSY');
-        expect(fs.existsSync(`${filePath}.tmp`)).toBe(false);
+        expect(fs.existsSync(tempPath)).toBe(false);
         expect(fs.readFileSync(filePath, 'utf8')).toBe('payload');
     });
 
@@ -526,9 +530,11 @@ describe('tryWriteFileSync atomic fallback', () => {
 
         tryWriteFileSync(filePath, 'payload', 'utf8');
 
-        expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([`${filePath}.tmp`, filePath]);
+        const tempPath = writeFileSpy.mock.calls[0][0];
+        expect(tempPath).toMatch(new RegExp(`^${filePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.${process.pid}\\.[0-9a-f]{16}\\.tmp$`));
+        expect(writeFileSpy.mock.calls.map(call => call[0])).toEqual([tempPath, filePath]);
         expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file rename failed'), filePath, 'EBUSY');
         expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Temp file copy failed'), filePath, 'EPERM');
-        expect(fs.existsSync(`${filePath}.tmp`)).toBe(false);
+        expect(fs.existsSync(tempPath)).toBe(false);
     });
 });
