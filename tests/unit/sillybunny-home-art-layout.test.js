@@ -856,6 +856,22 @@ describe('createArtPanel', () => {
         host.remove();
     });
 
+    test('uses --sb-art-base-inset instead of centering paddingInlineEnd when measuring available width', () => {
+        window.innerHeight = 2000;
+        const host = hostOfWidth(1100);
+        host.style.paddingInlineEnd = '350px';
+        host.style.setProperty('--sb-art-base-inset', '16px');
+        const { panel } = createArtPanel(['help-reisen']);
+
+        host.append(panel);
+        document.body.append(host);
+
+        expect(panel.dataset.sbArtMode).toBe('panel');
+        expect(host.dataset.sbArtMode).toBe('panel');
+        expect(host.style.getPropertyValue('--sb-art-inset')).toBe('16px');
+        host.remove();
+    });
+
     test('swaps its figures for another set, and leaves them alone when the set is the same', () => {
         const { panel, setArts } = createArtPanel(['gs-reisen']);
         const first = panel.firstElementChild;

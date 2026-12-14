@@ -457,9 +457,11 @@ kbd.sbKeys > kbd,
     gap: 16px;
 }
 
-.sbHelpPage:focus,
-.sbHelpPageTitle:focus {
+/* Pages and titles take programmatic focus for screen-reader announcements, so suppress the dialog tabindex ring. */
+.sb-dialog.sbHelpDialog .sbHelpPage:is(:focus, :focus-visible),
+.sb-dialog.sbHelpDialog .sbHelpPageTitle:is(:focus, :focus-visible) {
     outline: none;
+    box-shadow: none;
 }
 
 .sbHelpPage > p {
@@ -468,6 +470,11 @@ kbd.sbKeys > kbd,
 
 .sbHelpPage > .sb-editor-section {
     flex: none;
+}
+
+/* Keep consecutive Help groups 24px apart instead of combining the 16px page gap and the 16px dialog section margin. */
+.sbHelpDialog .sbHelpPage > :is(.ds-pref-group, .sb-editor-section) + :is(.ds-pref-group, .sb-editor-section, .ds-pref-group-header) {
+    margin-top: calc(24px - 16px);
 }
 
 .sbHelpDetail > .sbHelpPage {
@@ -479,13 +486,29 @@ kbd.sbKeys > kbd,
     overscroll-behavior: contain;
 }
 
-/* Inline padding centres the 75ch reading column so that the scrollbar stays at the pane edge and topic blocks stay direct children of .sbHelpPage. */
-.sbHelpDetail > .sbHelpPage[data-sb-help-view='topic'] {
+/* Inline padding centres the 75ch column so that the scrollbar stays at the pane edge and page blocks stay direct children of .sbHelpPage. */
+.sbHelpDetail > .sbHelpPage:is([data-sb-help-view='topic'], [data-sb-help-view='section']) {
+    padding-block: 24px;
     padding-inline: max(16px, calc((100% - 75ch) / 2));
 }
 
+/* Overview declares its 16px edge floor in --sb-art-base-inset so art-layout measures the full detail pane instead of the centred padding. */
+.sbHelpDetail > .sbHelpPage[data-sb-help-view='index'] {
+    --sb-art-base-inset: 16px;
+    padding-inline: max(16px, calc((100% - 75ch) / 2));
+}
+
+@container sbart (min-width: 520px) {
+    /* Centre the panel plus 75ch column with a live percentage expression because --sb-art-inset holds the fixed edge floor. */
+    .sbArtSurface .sbHelpDetail > .sbHelpPage[data-sb-help-view='index'][data-sb-art-mode='panel'] {
+        --sb-help-index-inset: max(16px, calc((100% - 75ch - var(--sb-art-w) - var(--sb-art-gap)) / 2));
+        padding-inline-start: calc(var(--sb-art-w) + var(--sb-art-gap) + var(--sb-help-index-inset));
+        padding-inline-end: var(--sb-help-index-inset);
+    }
+}
+
 /* Keep both scrollbar gutters when classic scrollbars take space so that the scrollbar does not shift the centred column toward the start edge. */
-:root[data-sb-classic-scrollbars] .sbHelpDetail > .sbHelpPage[data-sb-help-view='topic'] {
+:root[data-sb-classic-scrollbars] .sbHelpDetail > .sbHelpPage:is([data-sb-help-view='topic'], [data-sb-help-view='section'], [data-sb-help-view='index']) {
     scrollbar-gutter: stable both-edges;
 }
 
@@ -494,6 +517,10 @@ kbd.sbKeys > kbd,
     font-size: var(--sb-type-headline);
     font-weight: 800;
     line-height: 1.18;
+}
+
+.sbHelpTrail + .sbHelpPageTitle {
+    margin-block-start: calc(var(--spacing-xs) - 16px);
 }
 
 /* Most bundled themes style a bare `h1` to `h3` in their custom CSS: a bar beside it, a rule under it, or the accent colour.
@@ -603,7 +630,7 @@ kbd.sbKeys > kbd,
 /* A sub-heading is a group heading (the Title role). The page gap sits above and below it, so a negative margin draws it
    toward the text that it names. It is an `h3` on a page that has no title heading of its own, and an `h4` under the title. */
 .sbHelpPage[data-sb-help-view='topic'] > :is(h3, h4):not(.sbHelpPageTitle) {
-    margin: var(--spacing-xs) 0 calc(-1 * var(--spacing-xs));
+    margin: var(--spacing-md) 0 calc(-1 * var(--spacing-xs));
     font-size: var(--sb-type-title);
     font-weight: 700;
     line-height: 1.18;
@@ -769,6 +796,12 @@ kbd.sbKeys > kbd,
     border-block-end: 2px solid var(--sb-shell-border);
 }
 
+.sbHelpPage[data-sb-help-view='topic'] > :not(.sb-editor-section) + .sb-editor-section {
+    margin-block-start: calc(var(--spacing-xl) - 16px);
+    padding-block-start: var(--spacing-xl);
+    border-block-start: 1px solid var(--sb-shell-border);
+}
+
 @media (prefers-contrast: more) {
     /* The outline of the steps is their only edge, and at 6% it is under the 3:1 of a non-text edge. */
     .sbHelpPage[data-sb-help-view='topic'] > ol.sbHelpSteps {
@@ -786,6 +819,10 @@ kbd.sbKeys > kbd,
 
     .sbHelpPage[data-sb-help-view='topic'] > .sbHelpTable :is(th, td) {
         border-color: CanvasText;
+    }
+
+    .sbHelpPage[data-sb-help-view='topic'] > :not(.sb-editor-section) + .sb-editor-section {
+        border-block-start-color: CanvasText;
     }
 }
 
@@ -860,23 +897,39 @@ body.reduced-motion .sbHomeFlatButton {
     }
 }
 
-/* The actions of a row (Show Me, Skip, Install) are secondary buttons, as the buttons of the other windows are, so they do
-   not read as labels. Learn More stays flat because it is a link under the title. A pressed Skip is the toggle fill. */
-:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls) > .sbHomeFlatButton {
+/* Row actions (Show Me, Skip, Install) and topic open-page buttons use secondary fills so they do not read as labels.
+   Learn More stays flat as a link under the title. A pressed Skip uses the toggle fill. */
+:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls, .sbHelpOpenPage) > .sbHomeFlatButton {
     background: var(--sb-raised-bg);
 }
 
-:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls) > .sbHomeFlatButton[aria-pressed='true'] {
-    background: var(--sb-raised-active-bg);
-}
-
-:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls) > .sbHomeFlatButton:active {
+:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls, .sbHelpOpenPage) > .sbHomeFlatButton[aria-pressed='true'] {
     background: var(--sb-raised-active-bg);
 }
 
 @media (hover: hover) {
-    :is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls) > .sbHomeFlatButton:not([aria-pressed='true']):hover {
+    :is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls, .sbHelpOpenPage) > .sbHomeFlatButton:where(:not([aria-pressed='true'])):hover {
         background: var(--sb-raised-hover-bg);
+    }
+}
+
+:is(.sbHomeStepRow .ds-row-suffix, .sbBundledExtraControls, .sbHelpOpenPage) > .sbHomeFlatButton:active {
+    background: var(--sb-raised-active-bg);
+}
+
+.sbHelpOpenPage > .sbHomeFlatButton {
+    max-inline-size: 100%;
+    min-height: 38px;
+    padding: 9px 12px;
+    font-size: var(--sb-type-control);
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+@media (pointer: coarse) {
+    .sbHelpOpenPage > .sbHomeFlatButton {
+        min-height: 44px;
+        padding-inline: var(--sb-flat-button-inline);
     }
 }
 

@@ -249,8 +249,10 @@ let stopScaleWatch = null;
 function readHostMetrics(host) {
     const style = getComputedStyle(host);
     const read = value => Number.parseFloat(value) || 0;
+    // Hosts that centre content with paddingInline declare their edge floor in --sb-art-base-inset so art-layout measures full pane width.
+    const baseInset = style.getPropertyValue('--sb-art-base-inset').trim();
     return {
-        inset: read(style.paddingInlineEnd),
+        inset: baseInset ? read(baseInset) : read(style.paddingInlineEnd),
         insetBlock: read(style.paddingBlockStart) + read(style.paddingBlockEnd),
         rowGap: read(style.rowGap),
     };
