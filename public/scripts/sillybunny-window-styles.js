@@ -1,7 +1,7 @@
 import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { loadCodeFace } from './sillybunny-code-face.js';
 
-const WINDOWS_STYLESHEET = { href: 'css/sillybunny-windows.css?v=2186ccd2f4', id: 'deferred-windows-css' };
+const WINDOWS_STYLESHEET = { href: 'css/sillybunny-windows.css?v=1bbfd0f07d', id: 'deferred-windows-css' };
 
 /**
  * The Welcome, Help, About and Keyboard Shortcuts windows take their row styles from the deferred

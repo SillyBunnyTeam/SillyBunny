@@ -458,8 +458,8 @@ kbd.sbKeys > kbd,
 }
 
 /* Pages and titles take programmatic focus for screen-reader announcements, so suppress the dialog tabindex ring. */
-.sb-dialog.sbHelpDialog .sbHelpPage:is(:focus, :focus-visible),
-.sb-dialog.sbHelpDialog .sbHelpPageTitle:is(:focus, :focus-visible) {
+.sb-dialog.sbHelpDialog .sbHelpPage:focus,
+.sb-dialog.sbHelpDialog .sbHelpPageTitle:focus {
     outline: none;
     box-shadow: none;
 }
@@ -477,25 +477,23 @@ kbd.sbKeys > kbd,
     margin-top: calc(24px - 16px);
 }
 
+/* Inline padding centres the 75ch column so that the scrollbar stays at the pane edge and page blocks stay direct children of .sbHelpPage. */
 .sbHelpDetail > .sbHelpPage {
     box-sizing: border-box;
     flex: 1 1 0;
     min-height: 0;
-    padding: 16px;
+    padding: 16px max(16px, calc((100% - 75ch) / 2));
     overflow-y: auto;
     overscroll-behavior: contain;
 }
 
-/* Inline padding centres the 75ch column so that the scrollbar stays at the pane edge and page blocks stay direct children of .sbHelpPage. */
 .sbHelpDetail > .sbHelpPage:is([data-sb-help-view='topic'], [data-sb-help-view='section']) {
     padding-block: 24px;
-    padding-inline: max(16px, calc((100% - 75ch) / 2));
 }
 
 /* Overview declares its 16px edge floor in --sb-art-base-inset so art-layout measures the full detail pane instead of the centred padding. */
 .sbHelpDetail > .sbHelpPage[data-sb-help-view='index'] {
     --sb-art-base-inset: 16px;
-    padding-inline: max(16px, calc((100% - 75ch) / 2));
 }
 
 @container sbart (min-width: 520px) {
@@ -508,7 +506,7 @@ kbd.sbKeys > kbd,
 }
 
 /* Keep both scrollbar gutters when classic scrollbars take space so that the scrollbar does not shift the centred column toward the start edge. */
-:root[data-sb-classic-scrollbars] .sbHelpDetail > .sbHelpPage:is([data-sb-help-view='topic'], [data-sb-help-view='section'], [data-sb-help-view='index']) {
+:root[data-sb-classic-scrollbars] .sbHelpDetail > .sbHelpPage {
     scrollbar-gutter: stable both-edges;
 }
 

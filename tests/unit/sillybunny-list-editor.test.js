@@ -465,6 +465,22 @@ describe('createListEditor', () => {
             editor.destroy();
         });
 
+        test('a synchronous render with motion slides to the width read before the render', async () => {
+            const config = makeConfig({
+                renderDetail: jest.fn((detail) => { detail.parentElement.clientWidth = 1200; }),
+            });
+            const editor = createListEditor(config);
+            editor.root.clientWidth = 1000;
+            editor.sidebar.offsetWidth = 1000;
+            mockPlay.mockClear();
+
+            await editor.selectItem({ id: 1 });
+
+            const openCall = mockPlay.mock.calls.find(([node]) => node === editor.sidebar);
+            expect(openCall?.[1]).toEqual([{ width: '1000px' }, { width: '300px' }]);
+            editor.destroy();
+        });
+
         test('navigate uses unscaled offsetWidth on selectItem and deselectItem when getBoundingClientRect is scaled', async () => {
             const config = makeConfig();
             const editor = createListEditor(config);

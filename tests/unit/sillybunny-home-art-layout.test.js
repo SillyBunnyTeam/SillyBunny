@@ -872,6 +872,23 @@ describe('createArtPanel', () => {
         host.remove();
     });
 
+    test('fits a banner to the centred column of a host with --sb-art-base-inset, not to the whole host', () => {
+        window.innerHeight = 2000;
+        // The host is 1100px wide and centres a 150px column, which is narrower than the 196px of the art at its fixed step.
+        const host = hostOfWidth(1100);
+        host.style.paddingInlineEnd = '475px';
+        host.style.setProperty('--sb-art-base-inset', '16px');
+        const { panel } = createArtPanel(['help-reisen'], { placement: 'banner' });
+
+        host.append(panel);
+        document.body.append(host);
+
+        expect(panel.dataset.sbArtMode).toBe('banner');
+        expect(panel.dataset.sbArtFit).not.toBe('fixed');
+        expect(Number.parseFloat(panel.firstElementChild.style.width)).toBeLessThanOrEqual(150);
+        host.remove();
+    });
+
     test('swaps its figures for another set, and leaves them alone when the set is the same', () => {
         const { panel, setArts } = createArtPanel(['gs-reisen']);
         const first = panel.firstElementChild;

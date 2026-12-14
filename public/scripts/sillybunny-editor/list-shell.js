@@ -316,6 +316,15 @@ export function createListEditor(config) {
         flushRefresh();
     }
 
+    /** Ends a slide at once in its settled layout. The list renders now, or after a row drag ends, as `flushRefresh` does. */
+    function settleTransition() {
+        refreshPending = false;
+        cancelTransition();
+        layout();
+        if (pointerActive) refreshPending = true;
+        else renderList(sidebar);
+    }
+
     function navigate(opening, startListWidth, knownWidth = null) {
         const containerWidth = knownWidth ?? root.clientWidth;
         const frame = { handles: [], remaining: 2, startFrame: 0, containerWidth };
@@ -334,10 +343,7 @@ export function createListEditor(config) {
         }
         const finish = () => {
             if (transition !== frame || --frame.remaining) return;
-            transition = null;
-            cancelTransition();
-            layout();
-            renderList(sidebar);
+            settleTransition();
         };
         const start = () => {
             if (transition !== frame) return;
@@ -424,15 +430,19 @@ export function createListEditor(config) {
             layout();
         }
         const isCurrent = () => token === renderToken && requestIsCurrent();
+        let awaited = false;
         try {
             const pending = renderDetail(detail, item, { isCurrent });
-            if (pending && typeof pending.then === 'function') await pending;
+            awaited = Boolean(pending && typeof pending.then === 'function');
+            if (awaited) await pending;
         } catch (error) {
             if (isCurrent()) deselectNow();
             throw error;
         }
         if (!isCurrent()) return false;
-        const currentRootWidth = root.clientWidth || startRootWidth || null;
+        // The root can change width only while a render awaits or while the detail already shows. Otherwise the width read
+        // before the render stands, because a read here would force a layout right after the render's DOM writes.
+        const currentRootWidth = (awaited || !animate ? root.clientWidth : 0) || startRootWidth || null;
         layout(currentRootWidth);
         if (shouldSlide) navigate(true, startWidth, currentRootWidth);
         else if (wasOpen) {
@@ -575,13 +585,9 @@ export function createListEditor(config) {
     // --- Resize ---
 
     const onResize = () => {
-        // Settle an active slide when the container width changes so pixel-locked panes do not leave a gap until onEnd.
+        // A slide holds both panes at pixel widths taken from the old container width, so a new width settles it at once.
         if (transition && root.clientWidth && Math.abs(root.clientWidth - transition.containerWidth) > 1) {
-            refreshPending = false;
-            cancelTransition();
-            layout();
-            if (pointerActive) refreshPending = true;
-            else renderList(sidebar);
+            settleTransition();
             return;
         }
         scheduleLayout();

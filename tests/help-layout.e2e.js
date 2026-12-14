@@ -553,7 +553,7 @@ test.describe('Help centres and clamps its views in wide and ultrawide detail pa
     const variant = { viewport: '1920x1080', density: 'normal', reducedMotion: 'reduce' };
     test.use(variantContextOptions(variant));
 
-    test('centres topic, section, and Overview columns while keeping scrollbars at the pane edge and refining topic blocks', async ({ page, baseURL }) => {
+    test('centres topic, section, and Overview columns while keeping scrollbars at the pane edge and refining topic blocks', async ({ page, baseURL, browserName }) => {
         await bootSurfaceApp(page, baseURL, { variant });
         // Wide page width brings the Help Window to its 1440px ceiling so that the detail pane exceeds 75ch.
         await page.evaluate(() => {
@@ -598,7 +598,8 @@ test.describe('Help centres and clamps its views in wide and ultrawide detail pa
             expect(Math.abs(block.width - section.expectedWidth), `section ${name} matches the 75ch measure`).toBeLessThanOrEqual(1.5);
         }
 
-        // Open a real topic with an Open button and See Also via keyboard so programmatic heading focus triggers :focus-visible.
+        // Open a real topic with an Open button and See Also via keyboard. In Chromium the heading that takes focus by script then
+        // matches :focus-visible, which is when the dialog draws its ring; Firefox does not match it there.
         await showPage(page, 'Models and Connections', 'section');
         const topicRow = page.locator(`${HELP} [data-sb-editor-field="help-section-topic-connect-to-a-model"]`);
         await topicRow.focus();
@@ -635,7 +636,7 @@ test.describe('Help centres and clamps its views in wide and ultrawide detail pa
             };
         });
         expect(topicPolish.titleFocused, 'programmatic navigation keeps screen-reader focus on the topic title').toBe(true);
-        expect(topicPolish.titleFocusVisible, 'keyboard navigation triggers :focus-visible so suppression is exercised').toBe(true);
+        expect(topicPolish.titleFocusVisible || browserName !== 'chromium', 'keyboard navigation triggers :focus-visible in Chromium so suppression is exercised').toBe(true);
         expect(topicPolish.titleBoxShadow, 'topic title does not draw the dialog tabindex focus box').toBe('none');
         expect(topicPolish.titleOutline, 'topic title keeps outline suppressed').toBe('none');
         expect(topicPolish.buttonBackground, 'Open button uses the raised secondary fill').toBe(topicPolish.raisedBg);
@@ -839,7 +840,11 @@ test.describe('Help desktop open animation stays settled with motion enabled', (
             };
             requestAnimationFrame(sample);
             const handle = await openHelpWindow(id ? { topicId: id } : {});
-            await new Promise(resolve => setTimeout(resolve, 600));
+            // At least 600 ms and eight frames: a loaded browser paints fewer frames in the same time.
+            const started = performance.now();
+            while (performance.now() - started < 600 || (frames.length < 8 && performance.now() - started < 5000)) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
             running = false;
             await handle.close();
             await handle.closed;
