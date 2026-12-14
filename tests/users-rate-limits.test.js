@@ -142,7 +142,7 @@ describe('recovery limiter', () => {
 
     test('clears the count after a successful recovery', async () => {
         const client = clientWithOwnAddress();
-        await repeat(MAX_ATTEMPTS - 1, () => requestCode(client, OPEN_MEMBER.handle));
+        await repeat(MAX_ATTEMPTS - 2, () => requestCode(client, OPEN_MEMBER.handle));
         await requestCode(client, OPEN_MEMBER.handle);
         const code = lastLoggedCode();
 

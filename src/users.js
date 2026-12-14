@@ -15,13 +15,14 @@ import _ from 'lodash';
 import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import sanitize from 'sanitize-filename';
 import ipMatching from 'ip-matching';
+import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
 
 import { USER_DIRECTORY_TEMPLATE, DEFAULT_USER, PUBLIC_DIRECTORIES, SETTINGS_FILE, UPLOADS_DIRECTORY } from './constants.js';
 import { getConfigValue, color, delay, generateTimestamp, invalidateFirefoxCache, isPathUnderParent, recoverFileWriteSync, setPermissionsSync } from './util.js';
 import { allowKeysExposure, readSecret, writeSecret, SECRETS_FILE } from './endpoints/secrets.js';
 import { getContentOfType } from './endpoints/content-manager.js';
 import { serverDirectory } from './server-directory.js';
-import { filterValidIpPatterns, getIpFromRequest } from './express-common.js';
+import { filterValidIpPatterns, getIpAddress, getIpFromRequest, retryAfter } from './express-common.js';
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
 import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipEntryName, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate, Unix modes and cleaned names for the backup ZIP entries.
@@ -34,7 +35,22 @@ const AUTHELIA_AUTH = getConfigValue('sso.autheliaAuth', false, 'boolean');
 const AUTHENTIK_AUTH = getConfigValue('sso.authentikAuth', false, 'boolean');
 const PER_USER_BASIC_AUTH = getConfigValue('perUserBasicAuth', false, 'boolean');
 const ANON_CSRF_SECRET = crypto.randomBytes(64).toString('base64');
-const TRUSTED_PROXIES = filterValidIpPatterns(getConfigValue('sso.trustedProxies', ['127.0.0.1', '::1']) ?? [], (entry, message) => `${color.red('Warning')}: Ignoring invalid sso.trustedProxies entry ${color.yellow(entry)} - ${message}`);
+// SillyBunny: preserve the explicit ['*'] wildcard documented in config.yaml before validating IP/CIDR entries.
+const RAW_TRUSTED_PROXIES = getConfigValue('sso.trustedProxies', ['127.0.0.1', '::1']);
+const TRUSTED_PROXIES = !Array.isArray(RAW_TRUSTED_PROXIES)
+    ? RAW_TRUSTED_PROXIES
+    : (RAW_TRUSTED_PROXIES.length === 1 && RAW_TRUSTED_PROXIES[0] === '*')
+        ? ['*']
+        : filterValidIpPatterns(RAW_TRUSTED_PROXIES, (entry, message) => `${color.red('Warning')}: Ignoring invalid sso.trustedProxies entry ${color.yellow(entry)} - ${message}`);
+const PREFER_REAL_IP_HEADER = !!getConfigValue('rateLimiting.preferRealIpHeader', false, 'boolean');
+const BASIC_AUTH_ATTEMPTS = getConfigValue('rateLimiting.basicAuthMaxAttempts', 5, 'number');
+
+const basicAuthLimiter = new RateLimiterMemory({
+    points: BASIC_AUTH_ATTEMPTS > 0 ? BASIC_AUTH_ATTEMPTS : Number.MAX_SAFE_INTEGER,
+    duration: 60,
+});
+/** @type {Map<string, Promise<void>>} */
+const basicAuthLocks = new Map();
 
 /**
  * Cache for user directories.
@@ -579,6 +595,21 @@ export async function initUserStorage(dataRoot) {
 }
 
 /**
+ * Restricts secret file permissions to owner read/write on POSIX filesystems.
+ * @param {string} filePath Path to the secret file
+ */
+function restrictSecretFilePermissions(filePath) {
+    if (process.platform === 'win32') {
+        return;
+    }
+    try {
+        fs.chmodSync(filePath, 0o600);
+    } catch {
+        // Ignore filesystems that do not support POSIX file modes.
+    }
+}
+
+/**
  * Get the cookie secret from the config. If it doesn't exist, generate a new one.
  * @param {string} dataRoot The root directory for user data
  * @returns {string} The cookie secret
@@ -589,6 +620,8 @@ export function getCookieSecret(dataRoot) {
     if (fs.existsSync(cookieSecretPath)) {
         const stat = fs.statSync(cookieSecretPath);
         if (stat.size > 0) {
+            // SillyBunny: tighten legacy cookie-secret.txt permissions on POSIX hosts so other local users cannot sign sessions.
+            restrictSecretFilePermissions(cookieSecretPath);
             return fs.readFileSync(cookieSecretPath, 'utf8');
         }
     }
@@ -596,13 +629,17 @@ export function getCookieSecret(dataRoot) {
     const oldSecret = getConfigValue(STORAGE_KEYS.cookieSecret);
     if (oldSecret) {
         console.log('Migrating cookie secret from config.yaml...');
-        writeFileAtomicSync(cookieSecretPath, oldSecret, { encoding: 'utf8' });
+        // SillyBunny: write cookie-secret.txt with owner-only mode 0600 on POSIX hosts.
+        writeFileAtomicSync(cookieSecretPath, oldSecret, { encoding: 'utf8', mode: 0o600 });
+        restrictSecretFilePermissions(cookieSecretPath);
         return oldSecret;
     }
 
     console.warn(color.yellow('Cookie secret is missing from data root. Generating a new one...'));
     const secret = crypto.randomBytes(64).toString('base64');
-    writeFileAtomicSync(cookieSecretPath, secret, { encoding: 'utf8' });
+    // SillyBunny: write cookie-secret.txt with owner-only mode 0600 on POSIX hosts.
+    writeFileAtomicSync(cookieSecretPath, secret, { encoding: 'utf8', mode: 0o600 });
+    restrictSecretFilePermissions(cookieSecretPath);
     return secret;
 }
 
@@ -647,24 +684,100 @@ export function getSessionCookieAge() {
 /**
  * Get the session cookie expiration date for the current request.
  * Uses Date setters rather than millisecond arithmetic so Bun doesn't overflow large values.
+ * @param {number} [sessionTimeoutSeconds] Optional cached sessionTimeout value in seconds
  * @returns {Date|undefined} The cookie expiration date, or undefined for a session cookie
  */
-export function getSessionCookieExpires() {
-    const configValue = getConfigValue('sessionTimeout', -1, 'number');
-
-    if (configValue === 0) {
+export function getSessionCookieExpires(sessionTimeoutSeconds = getConfigValue('sessionTimeout', -1, 'number')) {
+    if (sessionTimeoutSeconds === 0) {
         return undefined;
     }
 
     const expires = new Date();
 
-    if (configValue > 0) {
-        expires.setUTCSeconds(expires.getUTCSeconds() + configValue);
+    if (sessionTimeoutSeconds > 0) {
+        expires.setUTCSeconds(expires.getUTCSeconds() + sessionTimeoutSeconds);
         return expires;
     }
 
     expires.setUTCDate(expires.getUTCDate() + 400);
     return expires;
+}
+
+// SillyBunny: hash both strings to fixed-length digests so timingSafeEqual leaks neither length nor matching prefix.
+/**
+ * Compares two strings in constant time.
+ * @param {unknown} left First value to compare
+ * @param {unknown} right Second value to compare
+ * @returns {boolean} True when both inputs are strings with equal contents
+ */
+export function timingSafeEqualStrings(left, right) {
+    if (typeof left !== 'string' || typeof right !== 'string') {
+        return false;
+    }
+    const leftDigest = crypto.createHash('sha256').update(left).digest();
+    const rightDigest = crypto.createHash('sha256').update(right).digest();
+    return crypto.timingSafeEqual(leftDigest, rightDigest);
+}
+
+// SillyBunny: serialize rate-limited checks per key so concurrent bursts cannot all pass get() before consume() increments.
+/**
+ * Runs an async task under a per-key queue lock.
+ * @template T
+ * @param {Map<string, Promise<void>>} locks Active tail promises keyed by rate-limit key
+ * @param {string} key Rate-limit key to serialize on
+ * @param {() => Promise<T>} task Async work to execute exclusively for this key
+ * @returns {Promise<T>}
+ */
+export async function withRateLimitLock(locks, key, task) {
+    const previous = locks.get(key) ?? Promise.resolve();
+    /** @type {() => void} */
+    let release = () => {};
+    const current = new Promise((resolve) => {
+        release = () => resolve(undefined);
+    });
+    const tail = previous.then(() => current, () => current);
+    locks.set(key, tail);
+    await previous.catch(() => {});
+    try {
+        return await task();
+    } finally {
+        release();
+        if (locks.get(key) === tail) {
+            locks.delete(key);
+        }
+    }
+}
+
+/**
+ * Checks Basic Auth credentials under the shared per-IP rate limiter and lock.
+ * @template T
+ * @param {import('express').Request} request Request object
+ * @param {() => Promise<T>} verifyFn Returns a truthy value for valid credentials, or falsy for invalid credentials
+ * @returns {Promise<T>}
+ * @throws {RateLimiterRes} When the client IP has reached basicAuthMaxAttempts
+ */
+export async function runBasicAuthCheck(request, verifyFn) {
+    if (BASIC_AUTH_ATTEMPTS <= 0) {
+        return verifyFn();
+    }
+
+    const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
+    return withRateLimitLock(basicAuthLocks, ip, async () => {
+        const rateLimit = await basicAuthLimiter.get(ip);
+        // SillyBunny: reject as soon as consumedPoints reaches points so exhausted clients cannot verify credentials.
+        if (rateLimit !== null && rateLimit.consumedPoints >= basicAuthLimiter.points) {
+            throw rateLimit;
+        }
+
+        const matched = await verifyFn();
+        if (matched) {
+            await basicAuthLimiter.delete(ip);
+            return matched;
+        }
+
+        await basicAuthLimiter.consume(ip);
+        return matched;
+    });
 }
 
 /**
@@ -958,20 +1071,67 @@ async function basicUserLogin(request) {
         .split(':');
     const password = passwordParts.join(':');
 
-    const userHandles = await getAllUserHandles();
-    for (const userHandle of userHandles) {
-        if (username === userHandle) {
-            const user = await storage.getItem(toKey(userHandle));
-            // Verify pass again here just to be sure
-            if (user && user.enabled && user.password && user.password === getPasswordHash(password, user.salt)) {
-                request.session.handle = userHandle;
-                request.session.version = getAccountVersion(user);
-                return true;
+    // SillyBunny: throttle GET /login Basic Auth with the shared limiter even when listen is false, and compare hashes in constant time.
+    const matchedUser = await runBasicAuthCheck(request, async () => {
+        const userHandles = await getAllUserHandles();
+        for (const userHandle of userHandles) {
+            if (username === userHandle) {
+                const user = await storage.getItem(toKey(userHandle));
+                // Verify pass again here just to be sure
+                if (user && user.enabled && user.password && timingSafeEqualStrings(user.password, getPasswordHash(password, user.salt))) {
+                    return user;
+                }
             }
         }
+        return null;
+    });
+
+    if (matchedUser) {
+        request.session.handle = matchedUser.handle;
+        request.session.version = getAccountVersion(matchedUser);
+        return true;
     }
 
     return false;
+}
+
+// SillyBunny: validate cookie sessions against active user records before Basic Auth bypasses authentication.
+/**
+ * Checks whether a request cookie session maps to an enabled account with a matching account version.
+ * Clears stale handle and version fields when the account is missing, disabled, or rotated.
+ * @param {import('express').Request} request Request object
+ * @returns {Promise<boolean>} True when the session belongs to an active account
+ */
+export async function hasActiveUserSession(request) {
+    const session = request.session;
+    if (!session) {
+        return false;
+    }
+
+    const handle = session.handle;
+    if (typeof handle !== 'string' || !handle) {
+        if (handle !== undefined && handle !== null) {
+            session.handle = null;
+            session.version = null;
+        }
+        return false;
+    }
+
+    /** @type {User} */
+    const user = await storage.getItem(toKey(handle));
+    if (!user || !user.enabled) {
+        session.handle = null;
+        session.version = null;
+        return false;
+    }
+
+    if (Object.hasOwn(session, 'version') && !timingSafeEqualStrings(session.version, getAccountVersion(user))) {
+        session.handle = null;
+        session.version = null;
+        return false;
+    }
+
+    return true;
 }
 
 /**
@@ -1016,6 +1176,12 @@ export async function setUserDataMiddleware(request, response, next) {
         return next();
     }
 
+    if (typeof handle !== 'string') {
+        request.session.handle = null;
+        request.session.version = null;
+        return next();
+    }
+
     /** @type {User} */
     let user;
     // SillyBunny: Express 4 does not catch a rejection from async middleware, so a failed read answers here or the request stays open.
@@ -1028,16 +1194,22 @@ export async function setUserDataMiddleware(request, response, next) {
 
     if (!user) {
         console.error('User not found:', handle);
+        // SillyBunny: clear deleted-account handles from session cookies so stale cookies cannot linger.
+        request.session.handle = null;
+        request.session.version = null;
         return next();
     }
 
     if (!user.enabled) {
         console.error('User is disabled:', handle);
+        // SillyBunny: clear disabled-account handles from session cookies so stale cookies cannot linger.
+        request.session.handle = null;
+        request.session.version = null;
         return next();
     }
 
     if (Object.hasOwn(request.session, 'version')) {
-        if (request.session.version !== getAccountVersion(user)) {
+        if (!timingSafeEqualStrings(request.session.version, getAccountVersion(user))) {
             console.warn('User data has changed since the session was created. Invalidating session for user:', handle);
             request.session.handle = null;
             request.session.csrfToken = null;
@@ -1096,6 +1268,11 @@ export async function loginPageMiddleware(request, response) {
             return response.redirect('/');
         }
     } catch (error) {
+        if (error instanceof RateLimiterRes) {
+            // SillyBunny: answer 429 with Retry-After when GET /login Basic Auth hits the shared rate limit.
+            console.error('Auto-login failed: Rate limited from', getIpAddress(request, PREFER_REAL_IP_HEADER));
+            return retryAfter(response, error).status(429).json({ error: 'Too many attempts. Try again later or contact your admin.' });
+        }
         console.error('Error during auto-login:', error);
     }
 
@@ -2104,8 +2281,9 @@ async function getAllUsers() {
     /**
      * @type {User[]}
      */
-    const users = await storage.values();
-    return users;
+    // SillyBunny: filter by KEY_PREFIX so avatar:* blobs and other non-user keys are not returned as users.
+    const users = await storage.values(x => x.key.startsWith(KEY_PREFIX));
+    return users.filter(x => x && typeof x === 'object');
 }
 
 /**

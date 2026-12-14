@@ -4429,6 +4429,51 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-13, `build/content-stamped-css-cache-keys`. |
 | Owner | Frontend build maintainer. |
 
+### `src/endpoints/chats.js` - Windows retry recovery preservation, delete locking, and import hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`backupFunctions`, `getBackupFunction()`, `importCAIChat()`, `importKoboldLiteChat()`, `resolveGroupChatFile()`, `sendChatLoadResponse()`, `trySaveChat()`, `trySaveChatLocked()`, `POST /get`, `POST /delete`, `POST /import`, `POST /group/*`] |
+| Area | Chat save retries, async delete and recovery locks, import cleanup, and group ID checks. |
+| Divergence reason | Post-mutation Windows retries could re-check stale hashes and delete `.latest.jsonl`. Upstream also lacks async locks on chat deletes and recovery loads, leaves `/import` hanging or leaking temp files, crashes on CAI imports and reserved group IDs, and keeps an unbounded backup throttle map. |
+| Target seam | `src/chat-io-fastpath.js`; `src/durable-file-write.js`; `src/chat-recovery.js` (`loadActiveChatWithRecoveryAsync()`, `registerChatLockOwner()`); `src/chat-backup-store.js`. |
+| Adapter shape | `trySaveChatLocked()` skips `repairRejectedChatRecoverySnapshot()` when `error.targetMutated` is set. `POST /delete` and `POST /group/delete` run inside `withChatFileLockAsync(..., { createDirectory: false })` and reply after release. `sendChatLoadResponse()` and `POST /group/info` await `loadActiveChatWithRecoveryAsync()`. `resolveGroupChatFile()` rejects reserved device names and dot segments with 400. `POST /import` validates `file_type`, ensures the chat folder exists, and removes temp uploads in `finally`. `importCAIChat()` and `importKoboldLiteChat()` fix reference bugs, and `backupFunctions` uses a 512-entry LRU cap with idle cleanup. |
+| Protecting tests | `tests/chat-io-windows-retry-and-locks.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-recovery.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/chat-backup-ring-prune.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/chats.js` and the paired changes in `src/chat-io-fastpath.js`, `src/durable-file-write.js`, `src/chat-recovery.js`, and `src/chat-backup-store.js`, then delete `tests/chat-io-windows-retry-and-locks.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server storage and chat reliability maintainer. |
+
+### `src/endpoints/characters.js` - per-character locking, rename integrity, and route hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` [`withCharacterFileLockAsync()`, `withLockedCharacterChatsAsync()`, `evictCharacterCaches()`, `rekeyCharacterChatsCachesAndRecovery()`, `writeCharacterData()`, `mergeCharacterUpdate()`, `importFromJson()`, `POST /create`, `POST /rename`, `POST /edit*`, `POST /merge-attributes`, `POST /delete`, `POST /all`, `POST /import`, `POST /duplicate`] |
+| Area | Character card concurrency locking, rename rollback, cache eviction, and input hardening. |
+| Divergence reason | Concurrent card edits, merges, renames, and deletes could corrupt PNG metadata, abandon or overwrite chats on rename, leave stale caches or recovery entries, leak temp uploads, accept prototype keys in `/edit-attribute`, drop uppercase `.PNG` files, or throw 500 on non-string names. |
+| Target seam | `src/file-lock.js` (`lockFileAsync()`); `src/chat-file-lock.js`; `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/entity-last-chat.js` (`stageEntityLastChatMoveAsync()`, `rollbackEntityLastChatMoveAsync()`); `src/sidecar-json-store.js`. |
+| Adapter shape | Per-character async locks serialize card RMW with `expectedFileHash` verification and reply after release. `POST /rename` locks both avatars and moved chats, returns 409 on non-empty target chat collisions, rekeys `_chat_recovery` and caches, and restores `entity-last-chat.json` on rollback. `POST /delete` locks card and chats and evicts `memoryCache` and `characterIndex`. `POST /edit-attribute` checks `Object.hasOwn()`, blocks prototype keys, and handles V1 cards. Upload routes unlink temp files in `finally`, `POST /all` matches `.png` case-insensitively, Gradio import uses `char_name`, and request fields validate strings before `sanitize()`. |
+| Protecting tests | `tests/characters-concurrency-and-hardening.test.js`; `tests/sidecar-json-store.test.js`; `tests/entity-last-chat.test.js`; `tests/character-route-inputs.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/character-card-metadata-preservation.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/characters.js` and the paired updates in `src/entity-last-chat.js` and `src/sidecar-json-store.js`, then remove `tests/characters-concurrency-and-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server and data compatibility integrator. |
+
+### `src/server-main.js`, `src/users.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - auth, CSRF, session, and rate-limit hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`/api/cookies/clear`, `ensureSecureSessionCookies()`, `cookieSession`]; `src/users.js` [`RAW_TRUSTED_PROXIES`, `getCookieSecret()`, `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `basicUserLogin()`, `setUserDataMiddleware()`, `getAllUsers()`]; `src/middleware/basicAuth.js`; `src/middleware/sessionAuth.js`; `src/endpoints/users-public.js`; `src/endpoints/users-private.js`; `src/endpoints/users-admin.js` |
+| Area | Authentication, CSRF order, Bearer revocation, rate limiters, cookies, and account routes. |
+| Divergence reason | Upstream allows pre-CSRF cookie clears, stale cookie Basic Auth bypasses, unrevoked unbounded Bearer tokens, rate-limit burst races, off-by-one lockouts, discreet-login handle leaks, unthrottled `/login` Basic Auth, loose secret modes, broken wildcard SSO proxies, reserved handles, and unguarded `/reset-step2`. |
+| Target seam | `none: permanent hook` (security boundaries across the upstream Express stack, session middleware, and account routers). |
+| Adapter shape | `server-main.js` mounts `/api/cookies/clear` post-CSRF with `request.user` and header caps, applies `Secure` for SSL and trusted HTTPS proxies, and reuses `getSessionCookieExpires()`. `users.js` provides `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `0o600` cookie secrets, wildcard `sso.trustedProxies` support, and `KEY_PREFIX` filtering in `getAllUsers()`. `basicAuth.js` and `sessionAuth.js` enforce live account checks, bounded Bearer maps, and revocation. `users-public.js`, `users-private.js`, and `users-admin.js` add discreet-login parity, locked limiters, Bearer revocation on password change or disable/delete, reserved-handle rejection, and `/reset-step2` folder and index cleanup. |
+| Protecting tests | `tests/server-auth-and-security-hardening.test.js`; `tests/launch-token-server-wiring.test.js`; `tests/middleware-basic-auth.test.js`; `tests/middleware-session-auth.test.js`; `tests/session-auth-routes.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/users-public-routes.test.js`; `tests/users-private-routes.test.js`; `tests/users-admin-routes.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks across the seven server files, restore the prior test assertions in `tests/launch-token-server-wiring.test.js`, `tests/middleware-basic-auth.test.js`, and `tests/users-rate-limits.test.js`, and delete `tests/server-auth-and-security-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server security maintainer. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?
