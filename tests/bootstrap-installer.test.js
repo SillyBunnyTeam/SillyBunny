@@ -5,19 +5,22 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { nativeTmpDir } from './util/platform-capabilities.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bootstrapDir = path.join(repoRoot, 'scripts', 'bootstrap');
 const installerPath = path.join(bootstrapDir, 'install.sh');
+const powershellPath = path.join(bootstrapDir, 'Install-SillyBunny.ps1');
 const installerSource = readFileSync(installerPath, 'utf8');
-const powershellSource = readFileSync(path.join(bootstrapDir, 'Install-SillyBunny.ps1'), 'utf8');
+const powershellSource = readFileSync(powershellPath, 'utf8');
 const cmdSource = readFileSync(path.join(bootstrapDir, 'Install-SillyBunny.cmd'), 'utf8');
 const releaseWorkflow = readFileSync(path.join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8');
 const smokeWorkflow = readFileSync(path.join(repoRoot, '.github', 'workflows', 'bootstrap-smoke.yml'), 'utf8');
 
-// The behavioural suite drives install.sh against a local fixture repository.
-// Windows runners cover Install-SillyBunny.ps1 in bootstrap-smoke.yml instead.
+// The POSIX behavioural suite drives install.sh against a local fixture repository.
+// The Windows behavioural suite drives Install-SillyBunny.ps1 directly on win32 runners.
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
+const describeWin32 = process.platform === 'win32' ? describe : describe.skip;
 
 describe('bootstrap installer sources', () => {
     test('install.sh runs only from main() on its last line', () => {
@@ -53,6 +56,29 @@ describe('bootstrap installer sources', () => {
     test('the Windows installer never calls exit, so `irm | iex` keeps the user\'s window open', () => {
         expect(powershellSource).not.toMatch(/^\s*exit\b/m);
         expect(powershellSource.trimEnd().split('\n').at(-1)).toMatch(/^Install-SillyBunny /);
+    });
+
+    test('the Windows installer disables the wizard for all CLI options and invokes release asset seeding non-fatally', () => {
+        for (const paramName of ['Dir', 'Ref', 'Repo', 'MigrateFrom', 'NoStart', 'Runtime']) {
+            expect(powershellSource).toContain(`-not $PSBoundParameters.ContainsKey('${paramName}')`);
+        }
+        expect(powershellSource).toContain('if (-not $Runtime -and $wizResult.Runtime)');
+        expect(powershellSource).toContain('function Invoke-ReleaseAssetSeed');
+        expect(powershellSource).toContain('scripts\\seed-release-assets.js');
+        expect(powershellSource).toContain('SILLYBUNNY_SKIP_RELEASE_ASSETS');
+        expect(powershellSource).toContain('SILLYBUNNY_RELEASE_ASSET_BASE_URL');
+        expect(powershellSource).toContain('dist\\.release-assets-none');
+        const cloneAt = powershellSource.indexOf('Invoke-Git -c advice.detachedHead=false clone');
+        const seedAt = powershellSource.indexOf('Invoke-ReleaseAssetSeed $Dir', cloneAt);
+        const startAt = powershellSource.indexOf('Start-SillyBunny $Dir', seedAt);
+        expect(cloneAt).toBeGreaterThan(-1);
+        expect(seedAt).toBeGreaterThan(cloneAt);
+        expect(startAt).toBeGreaterThan(seedAt);
+    });
+
+    test('install.sh validates relative dataRoot segments without unquoted expansion', () => {
+        expect(installerSource).not.toMatch(/for\s+seg\s+in\s+\$data_root\b/);
+        expect(installerSource).toContain('local rest="$data_root" seg has_real_segment=0');
     });
 
     test('the .cmd wrapper bypasses the execution policy for its own run and uses CRLF', () => {
@@ -284,6 +310,23 @@ describePosix('install.sh against a fixture repository', () => {
         expect(existsSync(target)).toBe(false);
     });
 
+    test('--migrate-from keeps spaces and glob characters literal when validating relative dataRoot', () => {
+        const spacedDir = makeOldInstall('old-spaced-root', 'dataRoot: "./my data"\n');
+        writeFile(path.join(spacedDir, 'my data', 'default-user', 'settings.json'), '{"spaced":true}\n');
+        const spacedTarget = path.join(workDir, 'migrated-spaced');
+
+        const spacedResult = runInstaller(['--dir', spacedTarget, '--migrate-from', spacedDir, '--no-start']);
+        expect(spacedResult.status).toBe(0);
+        expect(existsSync(path.join(spacedTarget, 'my data', 'default-user', 'settings.json'))).toBe(true);
+
+        const globTraversalDir = makeOldInstall('old-glob-traversal', 'dataRoot: "./*/.."\n');
+        const globTarget = path.join(workDir, 'migrated-glob-traversal');
+        const globResult = runInstaller(['--dir', globTarget, '--migrate-from', globTraversalDir, '--no-start']);
+        expect(globResult.status).not.toBe(0);
+        expect(globResult.output).toContain('dataRoot outside its folder');
+        expect(existsSync(globTarget)).toBe(false);
+    });
+
     test('an old ZIP install at the target is refused with the migration command', () => {
         const oldDir = makeOldInstall('old-at-target', 'dataRoot: ./data\n');
         const before = snapshot(oldDir);
@@ -368,5 +411,172 @@ describePosix('install.sh against a fixture repository', () => {
         expect(runInstaller(['--bogus']).output).toContain('Unknown option: --bogus');
         expect(runInstaller(['--ref']).output).toContain('--ref needs a value.');
         expect(runInstaller(['--dir', '--no-start']).output).toContain('--dir needs a value.');
+    });
+});
+
+describeWin32('Install-SillyBunny.ps1 against a fixture repository (Windows)', () => {
+    let workDir;
+    let fixtureRepo;
+    let gitEnv;
+
+    function git(cwd, ...args) {
+        const result = spawnSync('git', args, { cwd, env: gitEnv, encoding: 'utf8' });
+        if (result.status !== 0) {
+            throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+        }
+        return result.stdout.trim();
+    }
+
+    function writeFile(filePath, content) {
+        mkdirSync(path.dirname(filePath), { recursive: true });
+        writeFileSync(filePath, content);
+    }
+
+    function runPsInstaller(args, extraEnv = {}) {
+        const env = { ...gitEnv };
+        delete env.SILLYBUNNY_RELEASE_ASSET_BASE_URL;
+        delete env.SILLYBUNNY_SKIP_RELEASE_ASSETS;
+        delete env.SILLYBUNNY_USE_BUN;
+        delete env.SILLYBUNNY_USE_NODE;
+        Object.assign(env, extraEnv);
+        const result = spawnSync('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            powershellPath,
+            ...args,
+        ], {
+            cwd: workDir,
+            env,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 60000,
+        });
+        return { status: result.status, output: `${result.stdout}${result.stderr}` };
+    }
+
+    beforeAll(() => {
+        workDir = mkdtempSync(path.join(nativeTmpDir(), 'sb-win-bootstrap-'));
+        const gitConfig = path.join(workDir, 'gitconfig');
+        writeFileSync(gitConfig, '');
+        gitEnv = { ...process.env };
+        for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
+            delete gitEnv[key];
+        }
+        Object.assign(gitEnv, {
+            GIT_CONFIG_NOSYSTEM: '1',
+            GIT_CONFIG_GLOBAL: gitConfig,
+            GIT_AUTHOR_NAME: 'test',
+            GIT_AUTHOR_EMAIL: 'test@example.com',
+            GIT_COMMITTER_NAME: 'test',
+            GIT_COMMITTER_EMAIL: 'test@example.com',
+        });
+
+        fixtureRepo = path.join(workDir, 'fixture');
+        const fakeSeeder = [
+            'import fs from "node:fs";',
+            'const logPath = process.env.TEST_SEED_LOG;',
+            'if (logPath) fs.appendFileSync(logPath, JSON.stringify(process.argv.slice(2)) + "\\n");',
+            'if (process.env.TEST_SEED_FAIL === "1") process.exit(23);',
+        ].join('\n');
+
+        writeFile(path.join(fixtureRepo, 'package.json'), '{\n    "name": "sillybunny",\n    "version": "2.4.0",\n    "type": "module"\n}\n');
+        writeFile(path.join(fixtureRepo, 'scripts', 'seed-release-assets.js'), `${fakeSeeder}\n`);
+        writeFile(path.join(fixtureRepo, 'Start.bat'), [
+            '@echo off',
+            'if defined TEST_START_LOG (',
+            '  >>"%TEST_START_LOG%" echo USE_BUN=%SILLYBUNNY_USE_BUN%;USE_NODE=%SILLYBUNNY_USE_NODE%',
+            ')',
+            'exit /b 0',
+        ].join('\r\n') + '\r\n');
+        git(workDir, 'init', '--quiet', '--initial-branch=release', fixtureRepo);
+        git(fixtureRepo, 'add', '-A');
+        git(fixtureRepo, 'commit', '--quiet', '-m', 'release 2.4.0');
+        git(fixtureRepo, 'tag', 'v2.4.0');
+        git(fixtureRepo, 'checkout', '--quiet', '-b', 'staging');
+        writeFile(path.join(fixtureRepo, 'package.json'), '{\n    "name": "sillybunny",\n    "version": "2.5.0-dev",\n    "type": "module"\n}\n');
+        git(fixtureRepo, 'commit', '--quiet', '-am', 'staging dev');
+        git(fixtureRepo, 'checkout', '--quiet', 'release');
+    });
+
+    afterAll(() => {
+        if (workDir) {
+            rmSync(workDir, { recursive: true, force: true });
+        }
+    });
+
+    test('passing -Runtime and -Repo without -Dir or -NoStart skips the wizard and preserves -Runtime', () => {
+        const fakeHome = path.join(workDir, 'home-runtime');
+        const startLog = path.join(workDir, 'start-runtime.log');
+        mkdirSync(fakeHome, { recursive: true });
+
+        const { status, output } = runPsInstaller(['-Repo', fixtureRepo, '-Runtime', 'node'], {
+            USERPROFILE: fakeHome,
+            TEST_START_LOG: startLog,
+        });
+
+        expect(status).toBe(0);
+        expect(output).not.toContain('[SillyBunny] Setup');
+        expect(existsSync(path.join(fakeHome, 'SillyBunny', '.git'))).toBe(true);
+        expect(readFileSync(startLog, 'utf8').trim()).toBe('USE_BUN=;USE_NODE=1');
+    });
+
+    test('Invoke-ReleaseAssetSeed seeds release and pinned tags non-fatally while skipping custom repos, staging, and opt-out', () => {
+        const logFile = path.join(workDir, 'win-seed.log');
+        const readLog = () => (existsSync(logFile)
+            ? readFileSync(logFile, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
+            : []);
+        const resetLog = () => rmSync(logFile, { force: true });
+
+        resetLog();
+        const customDir = path.join(workDir, 'win-seed-custom');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', customDir, '-Ref', 'release', '-NoStart'], {
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        resetLog();
+        const releaseDir = path.join(workDir, 'win-seed-release');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', releaseDir, '-Ref', 'release', '-NoStart'], {
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', releaseDir, '--tag', 'v2.4.0']]);
+
+        resetLog();
+        const tagDir = path.join(workDir, 'win-seed-tag');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', tagDir, '-Ref', 'v2.4.0', '-NoStart'], {
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', tagDir, '--tag', 'v2.4.0']]);
+
+        resetLog();
+        const stagingDir = path.join(workDir, 'win-seed-staging');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', stagingDir, '-Ref', 'staging', '-NoStart'], {
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        resetLog();
+        const skipDir = path.join(workDir, 'win-seed-skip');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', skipDir, '-Ref', 'release', '-NoStart'], {
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            SILLYBUNNY_SKIP_RELEASE_ASSETS: '1',
+            TEST_SEED_LOG: logFile,
+        }).status).toBe(0);
+        expect(readLog()).toEqual([]);
+
+        resetLog();
+        const failDir = path.join(workDir, 'win-seed-fail');
+        expect(runPsInstaller(['-Repo', fixtureRepo, '-Dir', failDir, '-Ref', 'release', '-NoStart'], {
+            SILLYBUNNY_RELEASE_ASSET_BASE_URL: 'http://127.0.0.1:1/releases',
+            TEST_SEED_LOG: logFile,
+            TEST_SEED_FAIL: '1',
+        }).status).toBe(0);
+        expect(readLog()).toEqual([['--optional', '--repo', failDir, '--tag', 'v2.4.0']]);
     });
 });

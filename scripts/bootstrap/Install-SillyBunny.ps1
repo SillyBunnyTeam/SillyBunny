@@ -1,4 +1,4 @@
-# SillyBunny bootstrap installer for Windows.
+﻿# SillyBunny bootstrap installer for Windows.
 #
 # Runs before the repository exists, either through Install-SillyBunny.cmd or as
 #   irm https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.ps1 | iex
@@ -182,6 +182,98 @@ function Install-SillyBunny {
             $ErrorActionPreference = $previousPreference
         }
         if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') failed." }
+    }
+
+    function Invoke-GitOptional {
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $output = & git @args 2>$null
+            if ($LASTEXITCODE -ne 0 -or $null -eq $output) { return '' }
+            $first = $output | Select-Object -First 1
+            if ($null -eq $first) { return '' }
+            return ([string]$first).Trim()
+        } finally {
+            $ErrorActionPreference = $previousPreference
+        }
+    }
+
+    function Test-OfficialRepo([string]$RepoUrl) {
+        $normalized = $RepoUrl.TrimEnd('/')
+        if ($normalized.EndsWith('.git', [StringComparison]::OrdinalIgnoreCase)) {
+            $normalized = $normalized.Substring(0, $normalized.Length - 4)
+        }
+        return $normalized -ceq 'https://github.com/SillyBunnyTeam/SillyBunny'
+    }
+
+    # Best-effort seeding of prebuilt dist/lib and dist/frontend tarballs so Windows installs match install.sh.
+    function Invoke-ReleaseAssetSeed([string]$Target) {
+        if ("$($env:SILLYBUNNY_SKIP_RELEASE_ASSETS)".Trim() -match '^(?i:1|true|yes|on)$') {
+            return
+        }
+        if ([string]::IsNullOrWhiteSpace($env:SILLYBUNNY_RELEASE_ASSET_BASE_URL) -and -not (Test-OfficialRepo $Repo)) {
+            return
+        }
+
+        $seedScript = Join-Path $Target 'scripts\seed-release-assets.js'
+        if (-not (Test-Path -LiteralPath $seedScript -PathType Leaf)) {
+            return
+        }
+
+        $runtimeBin = ''
+        if ($Runtime -eq 'node') {
+            if (Test-Command 'node') { $runtimeBin = 'node' }
+            elseif (Test-Command 'bun') { $runtimeBin = 'bun' }
+        } else {
+            if (Test-Command 'bun') { $runtimeBin = 'bun' }
+            elseif (Test-Command 'node') { $runtimeBin = 'node' }
+        }
+        if (-not $runtimeBin) {
+            return
+        }
+
+        $releaseTag = Invoke-GitOptional -C $Target describe --tags --exact-match HEAD
+        if ($releaseTag -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            $releaseTag = ''
+            $currentBranch = Invoke-GitOptional -C $Target symbolic-ref --short -q HEAD
+            if (-not $currentBranch -and $Ref -match '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+                $releaseTag = $Ref
+            } elseif ($currentBranch -ceq 'release') {
+                $pkgPath = Join-Path $Target 'package.json'
+                if (Test-Path -LiteralPath $pkgPath -PathType Leaf) {
+                    try {
+                        $pkg = Get-Content -LiteralPath $pkgPath -Raw | ConvertFrom-Json
+                        $versionProp = $pkg.PSObject.Properties['version']
+                        if ($null -ne $versionProp -and "$($versionProp.Value)" -match '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+                            $releaseTag = "v$($versionProp.Value)"
+                        }
+                    } catch {
+                        # Skip optional asset seeding when package.json cannot be parsed.
+                    }
+                }
+            }
+        }
+        if (-not $releaseTag) {
+            return
+        }
+
+        $noAssetsStamp = Join-Path $Target 'dist\.release-assets-none'
+        if (Test-Path -LiteralPath $noAssetsStamp -PathType Leaf) {
+            $stampLines = @(Get-Content -LiteralPath $noAssetsStamp -TotalCount 1 -ErrorAction SilentlyContinue)
+            if ($stampLines.Count -gt 0 -and "$($stampLines[0])".Trim() -ceq $releaseTag) {
+                return
+            }
+        }
+
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $runtimeBin $seedScript --optional --repo $Target --tag $releaseTag
+        } catch {
+            # Ignore seeding failures so the clone falls back to raw public/.
+        } finally {
+            $ErrorActionPreference = $previousPreference
+        }
     }
 
     # Data root relative to the install folder, or an absolute path.
@@ -406,7 +498,7 @@ function Install-SillyBunny {
         if ($wizResult.Dir)          { $Dir         = $wizResult.Dir }
         if ($wizResult.MigrateFrom)  { $MigrateFrom = $wizResult.MigrateFrom }
         if ($wizResult.NoStart)      { $NoStart      = $true }
-        if ($wizResult.Runtime)      { $Runtime      = $wizResult.Runtime }
+        if (-not $Runtime -and $wizResult.Runtime) { $Runtime = $wizResult.Runtime }
     }
 
     if (-not $Dir) { $Dir = Join-Path $env:USERPROFILE 'SillyBunny' }
@@ -457,15 +549,20 @@ function Install-SillyBunny {
 
     if ($MigrateFrom) { Copy-OldInstall $MigrateFrom $Dir }
 
+    Invoke-ReleaseAssetSeed $Dir
+
     Start-SillyBunny $Dir
 }
 
-# Show the wizard when no user-facing parameters were explicitly passed and the
+# Show the wizard only when no script parameters were explicitly passed and the
 # session is interactive (double-clicked .cmd or run directly in a console).
 $runWizard = (
     -not $PSBoundParameters.ContainsKey('Dir') -and
+    -not $PSBoundParameters.ContainsKey('Ref') -and
+    -not $PSBoundParameters.ContainsKey('Repo') -and
     -not $PSBoundParameters.ContainsKey('MigrateFrom') -and
     -not $PSBoundParameters.ContainsKey('NoStart') -and
+    -not $PSBoundParameters.ContainsKey('Runtime') -and
     [Environment]::UserInteractive
 )
 
