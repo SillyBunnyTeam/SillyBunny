@@ -77,30 +77,39 @@ val releaseSigningValues = releaseSigningVariables.associateWith {
 val hasReleaseSigning = releaseSigningValues.values.any { !it.isNullOrBlank() }
 val releaseKeystoreFile = rootProject.file(".gradle/signing/release.keystore")
 val cleanupReleaseSigning = tasks.register("cleanupReleaseSigning") {
-    onlyIf { hasReleaseSigning }
+    val signingEnabled = hasReleaseSigning
+    val keystoreFile = releaseKeystoreFile
+    notCompatibleWithConfigurationCache("Release signing deletes an ephemeral secret keystore.")
+    onlyIf { signingEnabled }
     doLast {
-        Files.deleteIfExists(releaseKeystoreFile.toPath())
+        Files.deleteIfExists(keystoreFile.toPath())
     }
 }
 val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
-    onlyIf { hasReleaseSigning }
+    val signingEnabled = hasReleaseSigning
+    val keystoreFile = releaseKeystoreFile
+    val signingVarNames = releaseSigningVariables
+    val signingVarProviders = releaseSigningVariables.associateWith { providers.environmentVariable(it) }
+    notCompatibleWithConfigurationCache("Release signing handles ephemeral keystore secrets that must not be stored in the configuration cache.")
+    onlyIf { signingEnabled }
     finalizedBy(cleanupReleaseSigning)
     doLast {
-        val missing = releaseSigningVariables.filter { releaseSigningValues[it].isNullOrBlank() }
+        val values = signingVarNames.associateWith { signingVarProviders.getValue(it).orNull }
+        val missing = signingVarNames.filter { values[it].isNullOrBlank() }
         require(missing.isEmpty()) {
-            "Release signing requires all of: ${releaseSigningVariables.joinToString()}."
+            "Release signing requires all of: ${signingVarNames.joinToString()}."
         }
         val keystoreBytes = try {
             Base64.getDecoder().decode(
-                releaseSigningValues.getValue("ANDROID_KEYSTORE_B64")!!.filterNot { it.isWhitespace() },
+                values.getValue("ANDROID_KEYSTORE_B64")!!.filterNot { it.isWhitespace() },
             )
         } catch (_: IllegalArgumentException) {
             error("ANDROID_KEYSTORE_B64 must be a Base64-encoded keystore.")
         }
         // Keep the ignored key outside build/ so `clean assembleRelease` cannot remove it mid-build.
-        val keystorePath = releaseKeystoreFile.toPath()
-        val parentPath = releaseKeystoreFile.parentFile.toPath()
-        releaseKeystoreFile.deleteOnExit()
+        val keystorePath = keystoreFile.toPath()
+        val parentPath = keystoreFile.parentFile.toPath()
+        keystoreFile.deleteOnExit()
         try {
             try {
                 val dirPermissions = PosixFilePermissions.fromString("rwx------")
@@ -115,15 +124,15 @@ val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
                 Files.createDirectories(parentPath)
                 Files.deleteIfExists(keystorePath)
                 Files.createFile(keystorePath)
-                releaseKeystoreFile.setReadable(false, false)
-                releaseKeystoreFile.setWritable(false, false)
-                releaseKeystoreFile.setExecutable(false, false)
-                releaseKeystoreFile.setReadable(true, true)
-                releaseKeystoreFile.setWritable(true, true)
+                keystoreFile.setReadable(false, false)
+                keystoreFile.setWritable(false, false)
+                keystoreFile.setExecutable(false, false)
+                keystoreFile.setReadable(true, true)
+                keystoreFile.setWritable(true, true)
             }
             Files.write(keystorePath, keystoreBytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
         } catch (error: Throwable) {
-            Files.deleteIfExists(keystorePath)
+            runCatching { Files.deleteIfExists(keystorePath) }
             throw error
         }
     }
@@ -134,6 +143,7 @@ if (hasReleaseSigning) {
         "validateSigningRelease",
         "packageRelease",
         "packageReleaseUniversalApk",
+        "makeApkFromBundleForRelease",
         "signReleaseBundle",
         "assembleRelease",
         "bundleRelease",
@@ -141,11 +151,8 @@ if (hasReleaseSigning) {
     tasks.matching { it.name == "validateSigningRelease" }.configureEach {
         dependsOn(prepareReleaseSigning)
     }
-    tasks.matching { it.name in releaseSigningConsumers }.configureEach {
-        val consumer = this
-        cleanupReleaseSigning.configure {
-            mustRunAfter(consumer)
-        }
+    cleanupReleaseSigning.configure {
+        mustRunAfter(tasks.matching { it.name in releaseSigningConsumers })
     }
 }
 

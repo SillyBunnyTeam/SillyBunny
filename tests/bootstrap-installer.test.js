@@ -17,8 +17,6 @@ const cmdSource = readFileSync(path.join(bootstrapDir, 'Install-SillyBunny.cmd')
 const releaseWorkflow = readFileSync(path.join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8');
 const smokeWorkflow = readFileSync(path.join(repoRoot, '.github', 'workflows', 'bootstrap-smoke.yml'), 'utf8');
 
-// The POSIX behavioural suite drives install.sh against a local fixture repository.
-// The Windows behavioural suite drives Install-SillyBunny.ps1 directly on win32 runners.
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 const describeWin32 = process.platform === 'win32' ? describe : describe.skip;
 
@@ -33,6 +31,12 @@ describe('bootstrap installer sources', () => {
         expect(installerSource).toContain('DEFAULT_REF=\'release\'');
         expect(installerSource).toContain('clone --filter=blob:none --branch "$ref" -- "$repo" "$install_dir"');
         expect(installerSource).toContain('bash "$install_dir/scripts/self-update.sh" --optional');
+    });
+
+    test('the Windows installer is UTF-8 without BOM so irm | iex parses CmdletBinding cleanly', () => {
+        const rawBytes = readFileSync(powershellPath);
+        expect(rawBytes.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF]))).toBe(false);
+        expect(powershellSource.startsWith('\uFEFF')).toBe(false);
     });
 
     test('the Windows installer pins portable Git by version and SHA-256', () => {
@@ -578,5 +582,23 @@ describeWin32('Install-SillyBunny.ps1 against a fixture repository (Windows)', (
             TEST_SEED_FAIL: '1',
         }).status).toBe(0);
         expect(readLog()).toEqual([['--optional', '--repo', failDir, '--tag', 'v2.4.0']]);
+    });
+
+    test('Install-SillyBunny.ps1 parses via ScriptBlock::Create as used by irm | iex', () => {
+        const result = spawnSync(
+            'powershell.exe',
+            [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                '[void][scriptblock]::Create([System.IO.File]::ReadAllText($env:SB_PS_PATH, [System.Text.UTF8Encoding]::new($false)))',
+            ],
+            {
+                encoding: 'utf8',
+                windowsHide: true,
+                env: { ...process.env, SB_PS_PATH: powershellPath },
+            },
+        );
+        expect(result.status).toBe(0);
     });
 });

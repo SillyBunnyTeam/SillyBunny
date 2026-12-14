@@ -130,7 +130,6 @@ class UpdateRepository(
         var fetched = 0
         var sawCurrent = false
         var networkFailure = false
-        var rateLimited = false
         // The API lists newest releases first, so a manifest that failed before any current one may be newer.
         var networkFailureAboveCurrent = false
         var rateLimitedAboveCurrent = false
@@ -153,7 +152,6 @@ class UpdateRepository(
             val body = try {
                 http.fetchJson(releaseManifestUrl)
             } catch (_: UpdateRateLimitedException) {
-                rateLimited = true
                 if (!sawCurrent) rateLimitedAboveCurrent = true
                 break
             } catch (_: Exception) {
@@ -194,7 +192,6 @@ class UpdateRepository(
             sawCurrent && !networkFailureAboveCurrent && !rateLimitedAboveCurrent -> UpdateCheckResult.UpToDate
             rateLimitedAboveCurrent -> failed(UpdateCheckFailure.RATE_LIMITED)
             networkFailure -> failed(UpdateCheckFailure.NETWORK)
-            rateLimited -> failed(UpdateCheckFailure.RATE_LIMITED)
             invalidManifest -> failed(UpdateCheckFailure.INVALID_MANIFEST)
             else -> UpdateCheckResult.UpToDate
         }

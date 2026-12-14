@@ -4438,7 +4438,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Upstream uses lowercase `Not found` while `default/content/errors/url-not-found.html` uses title case `Not Found`. Aligning both avoids inconsistent 404 headings across default error templates. |
 | Target seam | `none: permanent hook` (two static HTML text nodes in the default 404 page). |
 | Adapter shape | Changes `<title>Not found</title>` and `<h1>Not found</h1>` to `Not Found` with an inline `<!-- SillyBunny: ... -->` comment marker. |
-| Protecting tests | `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
+| Protecting tests | `tests/unit/art-atomic-write.test.js` (404 heading parity); `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
 | Validation | 2026-12-14: root and `tests/` ESLint, `tests/unit/upstream-touch-ledger-format.test.js`, and 44 platform/default unit suites. |
 | Rollback path | Restore `Not found` in `default/public/error/url-not-found.html` and remove the inline marker comment. |
 | Last reviewed | 2026-12-14, `fix/platform-android-bootstrap-and-defaults`. |

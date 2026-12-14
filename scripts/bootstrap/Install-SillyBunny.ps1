@@ -1,4 +1,4 @@
-﻿# SillyBunny bootstrap installer for Windows.
+# SillyBunny bootstrap installer for Windows.
 #
 # Runs before the repository exists, either through Install-SillyBunny.cmd or as
 #   irm https://github.com/SillyBunnyTeam/SillyBunny/releases/latest/download/Install-SillyBunny.ps1 | iex
@@ -233,10 +233,10 @@ function Install-SillyBunny {
         }
 
         $releaseTag = Invoke-GitOptional -C $Target describe --tags --exact-match HEAD
-        if ($releaseTag -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+        if ($releaseTag -cnotmatch '^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
             $releaseTag = ''
             $currentBranch = Invoke-GitOptional -C $Target symbolic-ref --short -q HEAD
-            if (-not $currentBranch -and $Ref -match '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            if (-not $currentBranch -and $Ref -cmatch '^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
                 $releaseTag = $Ref
             } elseif ($currentBranch -ceq 'release') {
                 $pkgPath = Join-Path $Target 'package.json'
@@ -244,7 +244,7 @@ function Install-SillyBunny {
                     try {
                         $pkg = Get-Content -LiteralPath $pkgPath -Raw | ConvertFrom-Json
                         $versionProp = $pkg.PSObject.Properties['version']
-                        if ($null -ne $versionProp -and "$($versionProp.Value)" -match '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+                        if ($null -ne $versionProp -and "$($versionProp.Value)" -cmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
                             $releaseTag = "v$($versionProp.Value)"
                         }
                     } catch {
@@ -272,6 +272,7 @@ function Install-SillyBunny {
         } catch {
             # Ignore seeding failures so the clone falls back to raw public/.
         } finally {
+            $global:LASTEXITCODE = 0
             $ErrorActionPreference = $previousPreference
         }
     }
