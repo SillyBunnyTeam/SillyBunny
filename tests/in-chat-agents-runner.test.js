@@ -8043,4 +8043,61 @@ Helper context.`;
         expect(result.changed).toBe(true);
         expect(chat[0].mes).toBe('Chat B rewritten');
     });
+
+    test('runTrackerFixOnMessage stops before launching a following rewrite transform when cancelled mid-append-batch', async () => {
+        enabledAgents = [
+            {
+                id: 'tracker-append',
+                name: 'Tracker Append',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Append tracker block',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'tracker-rewrite',
+                name: 'Tracker Rewrite',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Rewrite tracker block',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { cancelAgentGeneration, initAgentRunner, runTrackerFixOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original tracker text',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const fixPromise = runTrackerFixOnMessage(0);
+        await waitFor(() => resolvers.length === 1);
+
+        cancelAgentGeneration();
+        resolvers.shift()('[TRACKER] late append');
+        await fixPromise;
+
+        expect(generateQuietPrompt).toHaveBeenCalledTimes(1);
+        expect(chat[0].mes).toBe('Original tracker text');
+    });
 });

@@ -311,6 +311,9 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
             } else {
                 toastr.warning(failureText);
             }
+        } catch (error) {
+            console.error('[InChatAgents] Could not update prompt transform history:', error);
+            toastr.error(String(error?.message || error));
         } finally {
             historyActionPending = false;
             actionButtons.prop('disabled', false);

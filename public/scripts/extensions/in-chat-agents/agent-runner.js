@@ -5836,6 +5836,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
     if (currentPromptTransformText !== normalizeContentText(message.mes)) {
         message.mes = currentPromptTransformText;
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (!isFixTargetCurrent()) return;
         chatStateChanged = true;
         messageDisplayChanged = true;
     }
@@ -5876,6 +5877,8 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
         }
 
         await flushAppendBatch();
+        if (!isFixTargetCurrent()) return;
+        if (isFixCancelled()) break;
 
         try {
             const result = await runPromptTransformAgent(agent, message, generationType, currentPromptTransformText, messageIndex, {
@@ -5910,6 +5913,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
     if (currentPromptTransformText !== message.mes) {
         message.mes = currentPromptTransformText;
         await syncPromptTransformMessageStateAsync(message, messageIndex);
+        if (!isFixTargetCurrent()) return;
         chatStateChanged = true;
         messageDisplayChanged = true;
     }
@@ -5942,7 +5946,8 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
                 applyToMessage: false,
             });
             if (!isFixTargetCurrent()) return;
-            if (!String(result.outputText ?? '').trim() || result.status === 'error' || result.status === 'cancelled') {
+            if (isFixCancelled() || result.status === 'cancelled') break;
+            if (!String(result.outputText ?? '').trim() || result.status === 'error') {
                 trackerRepairErrors++;
                 continue;
             }
@@ -5958,6 +5963,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
             message.mes = merged.text;
             currentPromptTransformText = merged.text;
             await syncPromptTransformMessageStateAsync(message, messageIndex);
+            if (!isFixTargetCurrent()) return;
             chatStateChanged = true;
             messageDisplayChanged = true;
             trackerRepairs++;

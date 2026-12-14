@@ -2355,11 +2355,12 @@ async function reconcileBundledAgentsOnce() {
         if (!Number.isInteger(messageIndex) || !expectedMessage) {
             return;
         }
-        const startSwipeId = expectedMessage.swipe_id;
+        const startSwipeId = Number.isInteger(expectedMessage?.swipe_id) ? expectedMessage.swipe_id : 0;
         openingPromptTransformHistory = true;
         try {
             const { openPromptTransformHistoryPopup } = await loadPromptTransformHistoryUi();
-            if (getCurrentChatId() !== startChatId || chat[messageIndex] !== expectedMessage || expectedMessage.swipe_id !== startSwipeId) {
+            const currentSwipeId = Number.isInteger(expectedMessage?.swipe_id) ? expectedMessage.swipe_id : 0;
+            if (getCurrentChatId() !== startChatId || chat[messageIndex] !== expectedMessage || currentSwipeId !== startSwipeId) {
                 return;
             }
             await openPromptTransformHistoryPopup(messageIndex);

@@ -80,6 +80,7 @@ beforeEach(() => {
         info: jest.fn(),
         warning: jest.fn(),
         success: jest.fn(),
+        error: jest.fn(),
     };
     mockChat.length = 0;
     popupCalls.length = 0;
@@ -247,5 +248,15 @@ describe('in-chat-agents prompt-transform-history-ui', () => {
         expect(redoBtn.prop('disabled')).toBe(false);
         expect(globalThis.toastr.success).toHaveBeenCalledWith('Transform undone');
         expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        undoPromptTransformMock.mockRejectedValueOnce(new Error('token sync failed'));
+        undoBtn.trigger('click');
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('token sync failed');
+        expect(undoBtn.prop('disabled')).toBe(false);
+        expect(redoBtn.prop('disabled')).toBe(false);
+        errorSpy.mockRestore();
     });
 });

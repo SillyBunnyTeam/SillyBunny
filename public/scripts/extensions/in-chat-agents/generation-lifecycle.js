@@ -41,7 +41,11 @@ export function createMessageRefreshScheduler({ getMessage, refresh }) {
                 return;
             }
 
-            await refresh(messageIndex, liveMessage, { deferBackup, skipReloadFallback: mergedSkipReloadFallback });
+            try {
+                await refresh(messageIndex, liveMessage, { deferBackup, skipReloadFallback: mergedSkipReloadFallback });
+            } catch (error) {
+                console.warn('[InChatAgents] Deferred message refresh failed:', error);
+            }
         }, 0);
 
         pending.set(messageIndex, { timeoutId, skipReloadFallback: mergedSkipReloadFallback });
