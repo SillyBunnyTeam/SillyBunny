@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, tes
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -54,6 +55,7 @@ const {
 } = await import('../src/endpoints/chats.js');
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+const gracefulFs = createRequire(new URL('../src/file-lock.js', import.meta.url))('graceful-fs');
 const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.skip;
 
 function withPlatform(platform, fn) {
@@ -1245,6 +1247,107 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
             expect(infoBody.mes).toBe('new group msg');
             const { quarantinePaths } = getChatRecoveryPaths(recoveryTarget);
             expect(quarantinePaths.every(p => !fs.existsSync(p))).toBe(true);
+        });
+
+        test('POST /api/chats/get, /delete, and /group/delete handle POSIX ENAMETOOLONG lock errors without returning 500', async () => {
+            const longAvatar = 'a'.repeat(300);
+            const longAvatarPng = `${longAvatar}.png`;
+            const longChatDir = path.resolve(directories.chats, longAvatar);
+            const groupLockPath = getChatFileLockPath(path.join(directories.groupChats, 'long-group.jsonl'));
+            const makeNameTooLong = () => Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
+
+            const realLstatSync = fs.lstatSync.bind(fs);
+            jest.spyOn(fs, 'lstatSync').mockImplementation((target, ...rest) => {
+                if (typeof target === 'string' && path.resolve(target).startsWith(longChatDir)) {
+                    throw makeNameTooLong();
+                }
+                return realLstatSync(target, ...rest);
+            });
+
+            const realMkdir = gracefulFs.mkdir.bind(gracefulFs);
+            jest.spyOn(gracefulFs, 'mkdir').mockImplementation((target, ...args) => {
+                const callback = args[args.length - 1];
+                if (typeof target === 'string' && (path.resolve(target).startsWith(longChatDir) || path.resolve(target) === path.resolve(groupLockPath))) {
+                    callback(makeNameTooLong());
+                    return;
+                }
+                return realMkdir(target, ...args);
+            });
+
+            const realMkdirSync = gracefulFs.mkdirSync.bind(gracefulFs);
+            jest.spyOn(gracefulFs, 'mkdirSync').mockImplementation((target, ...args) => {
+                if (typeof target === 'string' && path.resolve(target).startsWith(longChatDir)) {
+                    throw makeNameTooLong();
+                }
+                return realMkdirSync(target, ...args);
+            });
+
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            const getRes = await postJson('/api/chats/get', { avatar_url: longAvatar, file_name: 'seed' });
+            expect(getRes.status).toBe(422);
+
+            const getPngRes = await postJson('/api/chats/get', { avatar_url: longAvatarPng, file_name: 'seed' });
+            expect(getPngRes.status).toBe(422);
+
+            const syncTarget = createCharacterChatTarget({
+                chatsDirectory: directories.chats,
+                backupDirectory: directories.backups,
+                owner: longAvatar,
+                filename: 'seed.jsonl',
+            });
+            const syncResult = loadActiveChatWithRecovery(syncTarget);
+            expect(syncResult).toMatchObject({
+                status: 'corrupt',
+                reason: 'read-error',
+                errorCode: 'ENAMETOOLONG',
+                recovered: false,
+                recoveryReason: 'no-snapshot',
+            });
+
+            const deleteRes = await postJson('/api/chats/delete', { avatar_url: longAvatar, chatfile: 'seed.jsonl' });
+            expect(deleteRes.status).toBe(400);
+
+            const groupDeleteRes = await postJson('/api/chats/group/delete', { id: 'long-group' });
+            expect(groupDeleteRes.status).toBe(400);
+        });
+
+        test('loadActiveChatWithRecovery sync and async rethrow ENAMETOOLONG without recreating directories when a snapshot is recoverable', async () => {
+            const recoveryTarget = createCharacterChatTarget({
+                chatsDirectory: directories.chats,
+                backupDirectory: directories.backups,
+                owner: 'PathMaxCard',
+                filename: 'chat.jsonl',
+            });
+            writeLatestChatSnapshot(recoveryTarget, Buffer.from(makeChatJsonl('recoverable line', 'pm1'), 'utf8'));
+
+            const targetLockPath = path.resolve(getChatFileLockPath(recoveryTarget.activePath));
+            const makeNameTooLong = () => Object.assign(new Error('ENAMETOOLONG: name too long'), { code: 'ENAMETOOLONG' });
+
+            const realMkdir = gracefulFs.mkdir.bind(gracefulFs);
+            jest.spyOn(gracefulFs, 'mkdir').mockImplementation((target, ...args) => {
+                const callback = args[args.length - 1];
+                if (typeof target === 'string' && path.resolve(target) === targetLockPath) {
+                    callback(makeNameTooLong());
+                    return;
+                }
+                return realMkdir(target, ...args);
+            });
+
+            const realMkdirSync = gracefulFs.mkdirSync.bind(gracefulFs);
+            jest.spyOn(gracefulFs, 'mkdirSync').mockImplementation((target, ...args) => {
+                if (typeof target === 'string' && path.resolve(target) === targetLockPath) {
+                    throw makeNameTooLong();
+                }
+                return realMkdirSync(target, ...args);
+            });
+
+            const fsMkdirSyncSpy = jest.spyOn(fs, 'mkdirSync');
+
+            expect(() => loadActiveChatWithRecovery(recoveryTarget)).toThrow(/ENAMETOOLONG/);
+            await expect(loadActiveChatWithRecoveryAsync(recoveryTarget)).rejects.toThrow(/ENAMETOOLONG/);
+            expect(fsMkdirSyncSpy).not.toHaveBeenCalledWith(recoveryTarget.activeDirectory, { recursive: true });
+            expect(fs.existsSync(recoveryTarget.activeDirectory)).toBe(false);
         });
     });
 });

@@ -1973,7 +1973,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
             if (chatFileDeleted) {
                 // SillyBunny: the file is deleted already, so a failed lock release (for example rmdir EPERM on Windows) must not turn the answer into a 500.
                 console.error('Could not release the chat file lock after a delete:', lockError);
-            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR')) {
+            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR' || lockError?.code === 'ENAMETOOLONG')) {
                 console.error('The chat file was not deleted.');
                 return response.sendStatus(400);
             } else {
@@ -2337,7 +2337,7 @@ router.post('/group/delete', async (request, response) => {
             if (chatFileDeleted) {
                 // SillyBunny: the file is deleted already, so a failed lock release (for example rmdir EPERM on Windows) must not turn the answer into a 500.
                 console.error('Could not release the group chat file lock after a delete:', lockError);
-            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR')) {
+            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR' || lockError?.code === 'ENAMETOOLONG')) {
                 console.error('The group chat file was not deleted.');
                 return response.sendStatus(400);
             } else {

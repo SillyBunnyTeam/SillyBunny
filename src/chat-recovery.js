@@ -108,6 +108,10 @@ function acquireActiveChatFileLockSync(filePath) {
     });
 }
 
+function isMissingOrInvalidLockDirectoryError(error) {
+    return error?.code === 'ENOENT' || error?.code === 'ENOTDIR' || error?.code === 'ENAMETOOLONG';
+}
+
 function getChatLockOwnerPath(lockPath) {
     return `${lockPath}${LOCK_OWNER_SUFFIX}`;
 }
@@ -1414,10 +1418,13 @@ export function loadActiveChatWithRecovery(target) {
                 quarantinePath: null,
             };
         }
-        if (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR') {
+        if (isMissingOrInvalidLockDirectoryError(lockError)) {
             const inspection = inspectRecoverySnapshot(normalizedTarget, fastResult.active);
             if (!inspection.recoverable) {
                 return inspection.result;
+            }
+            if (lockError?.code === 'ENAMETOOLONG') {
+                throw lockError;
             }
             ensureActiveDirectory(normalizedTarget);
             try {
@@ -1494,10 +1501,13 @@ export async function loadActiveChatWithRecoveryAsync(target) {
     if (firstAttempt.ok) {
         return firstAttempt.value;
     }
-    if (firstAttempt.beforeLock && (firstAttempt.error?.code === 'ENOENT' || firstAttempt.error?.code === 'ENOTDIR')) {
+    if (firstAttempt.beforeLock && isMissingOrInvalidLockDirectoryError(firstAttempt.error)) {
         const inspection = inspectRecoverySnapshot(normalizedTarget, fastResult.active);
         if (!inspection.recoverable) {
             return inspection.result;
+        }
+        if (firstAttempt.error?.code === 'ENAMETOOLONG') {
+            throw firstAttempt.error;
         }
         ensureActiveDirectory(normalizedTarget);
         const secondAttempt = await runUnderAsyncLock();
