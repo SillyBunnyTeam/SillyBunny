@@ -52,6 +52,7 @@ import {
     cancelAgentGeneration,
     buildPromptDynamicMacros,
     deactivatePathfinderRuntime,
+    disposeAgentRunner,
     initAgentRunner,
     isAgentGenerationActive,
     onAgentGenerationStateChanged,
@@ -2112,6 +2113,11 @@ async function reconcileBundledAgentsOnce() {
     try {
         initCompanionRunner();
         initAgentRunner();
+        window.addEventListener('pagehide', event => {
+            if (!event.persisted) {
+                disposeAgentRunner();
+            }
+        });
     } catch (err) {
         console.error('[InChatAgents] Agent runner initialization failed:', err);
     }

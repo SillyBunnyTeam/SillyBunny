@@ -488,7 +488,12 @@ export function createGenerationLifecycle({
         invalidateToolApprovals();
         stoppedRunId = -1;
         stoppedStreamingMessageIndexes.clear();
-        deferredPostProcessingQueue.clear();
+        // Retain deferred entries for the same chat so consecutive group speakers still post-process.
+        for (const [messageIndex, entry] of deferredPostProcessingQueue) {
+            if (entry?.activationSnapshot?.chatId !== chatId) {
+                deferredPostProcessingQueue.delete(messageIndex);
+            }
+        }
         clearAllRecoveryTimers();
         clearAllPromptTransformToasts();
         clearInitialGenerationToast();

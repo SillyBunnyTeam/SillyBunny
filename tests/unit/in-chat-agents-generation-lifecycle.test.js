@@ -105,7 +105,7 @@ describe('createGenerationLifecycle', () => {
         expect(lifecycle.isChatStale()).toBe(true);
     });
 
-    test('beginRun clears stale deferred queue from the previous run and abortPathfinderRetrieval clears its sticky toast', () => {
+    test('beginRun keeps same-chat deferred items for group turns, prunes other-chat items, and abortPathfinderRetrieval clears its sticky toast', () => {
         jest.useFakeTimers();
         const dismissedToasts = [];
         const lifecycle = createGenerationLifecycle({
@@ -113,7 +113,8 @@ describe('createGenerationLifecycle', () => {
             dismissToast: toast => dismissedToasts.push(toast),
         });
 
-        lifecycle.setDeferredPostProcessing(0, { messageIndex: 0 });
+        lifecycle.setDeferredPostProcessing(0, { messageIndex: 0, activationSnapshot: { chatId: 'chat-a' } });
+        lifecycle.setDeferredPostProcessing(1, { messageIndex: 1, activationSnapshot: { chatId: 'chat-old' } });
         const deferredCb = jest.fn();
         lifecycle.scheduleDeferredFlush(10, deferredCb);
 
@@ -133,7 +134,9 @@ describe('createGenerationLifecycle', () => {
             lastAssistantRevision: '',
         });
 
-        expect(lifecycle.getDeferredPostProcessingSize()).toBe(0);
+        expect(lifecycle.getDeferredPostProcessingSize()).toBe(1);
+        expect(lifecycle.hasDeferredPostProcessing(0)).toBe(true);
+        expect(lifecycle.hasDeferredPostProcessing(1)).toBe(false);
         expect(retrievalController.signal.aborted).toBe(true);
         expect(lifecycle.getPathfinderRetrievalRun()).toBeNull();
         expect(dismissedToasts).toContain(retrievalToast);

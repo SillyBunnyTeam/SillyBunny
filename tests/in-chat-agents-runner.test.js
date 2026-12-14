@@ -518,8 +518,8 @@ describe('in-chat agent post-processing runner', () => {
         // Cancel the runner's pending timers while their fake/real clock is still active, so none
         // fire after the globals below are deleted. jest.resetModules() in beforeEach keeps this
         // import on the same module instance the test used.
-        const { resetAgentRunnerTimersForTests } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
-        resetAgentRunnerTimersForTests();
+        const { disposeAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        disposeAgentRunner();
         jest.useRealTimers();
         delete globalThis.document;
         delete globalThis.addEventListener;
@@ -7477,5 +7477,194 @@ Helper context.`;
         cancelAgentGeneration();
         await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk6');
         expect(chat[0].extra.inChatAgents).toBeDefined();
+    });
+
+    test('redoPromptTransform restores single and multi-step undone transforms and drops stale redo branches after manual edits', async () => {
+        const {
+            getPromptTransformHistoryForMessage,
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Step 2',
+            is_user: false,
+            is_system: false,
+            extra: {
+                inChatAgentTransformHistory: [
+                    { agentName: 'Polisher', beforeText: 'Original', afterText: 'Step 1' },
+                    { agentName: 'Translator', beforeText: 'Step 1', afterText: 'Step 2' },
+                ],
+            },
+        });
+
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 1');
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(2);
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Original');
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(2);
+        await expect(undoPromptTransform(0)).resolves.toBe(false);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 1');
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 2');
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+
+        chat[0].mes = 'User manual edit';
+        expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
+        await expect(undoPromptTransform(0)).resolves.toBe(false);
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+    });
+
+    test('dry-run GENERATION_STARTED preserves swipeNavigationPending so swipe browsing still skips post-processing', async () => {
+        useAppendPostAgent();
+        const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe B',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.MESSAGE_SWIPED, { messageId: 0 });
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, true);
+        await eventSource.emit(eventTypes.CHARACTER_MESSAGE_RENDERED, 0, 'normal');
+
+        expect(chat[0].mes).toBe('Swipe B');
+    });
+
+    test('CHAT_CHANGED cancels queued manual runs and stops in-flight post-processing from mutating the new chat', async () => {
+        useManualTransformAgents();
+        globalSettings.appendAgentsExecutionMode = 'sequential';
+        enabledAgents.push({
+            id: 'agent-post-extract',
+            name: 'Extractor',
+            phase: 'post',
+            prompt: '',
+            injection: { order: 200 },
+            postProcess: {
+                enabled: true,
+                type: 'extract',
+                extractPattern: '\\[FLAG\\]',
+                extractVariable: 'flag_data',
+                promptTransformEnabled: false,
+            },
+            conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+        });
+
+        const quietResolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => quietResolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A reply [FLAG]',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const firstManual = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => generateQuietPrompt.mock.calls.length === 1);
+        const queuedManual = runAgentOnMessage('agent-manual-b', 0);
+
+        currentChatId = 'chat-b';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B untouched',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        await expect(queuedManual).resolves.toBeNull();
+        quietResolvers.shift()('Late Chat A rewrite');
+        await expect(firstManual).resolves.toBeNull();
+        expect(chat[0].mes).toBe('Chat B untouched');
+        expect(chatMetadata.agent_flag_data).toBeUndefined();
+    });
+
+    test('onImpersonateReady ignores late rewrites when cancelled before completion', async () => {
+        enabledAgents = [{
+            id: 'agent-impersonate-polish',
+            name: 'Polisher',
+            sourceTemplateId: 'tpl-prose-polisher',
+            phase: 'post',
+            prompt: 'Polish {{original}}',
+            injection: { order: 100 },
+            postProcess: {
+                enabled: false,
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+            },
+            conditions: {
+                triggerKeywords: [],
+                triggerProbability: 100,
+                generationTypes: ['impersonate'],
+            },
+        }];
+
+        let resolveQuiet;
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => { resolveQuiet = resolve; }));
+
+        const textarea = {
+            value: 'Draft user line',
+            dispatchEvent: jest.fn(),
+        };
+        const originalQuerySelector = globalThis.document.querySelector;
+        globalThis.document.querySelector = jest.fn(selector => (selector === '#send_textarea' ? textarea : originalQuerySelector?.(selector) ?? null));
+
+        const { cancelAgentGeneration, initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        const impersonatePromise = eventSource.emit(eventTypes.IMPERSONATE_READY, 'Draft user line');
+        await waitFor(() => typeof resolveQuiet === 'function');
+
+        cancelAgentGeneration();
+        resolveQuiet('Cancelled polished line');
+        await impersonatePromise;
+
+        expect(textarea.value).toBe('Draft user line');
+        expect(textarea.dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    test('disposeAgentRunner unsubscribes runner listeners so re-initializing does not duplicate event delivery', async () => {
+        useAppendPostAgent();
+        const { disposeAgentRunner, initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        initAgentRunner();
+        const subscribedCount = eventSource.on.mock.calls.length;
+        expect(subscribedCount).toBeGreaterThan(0);
+
+        disposeAgentRunner();
+        expect(eventSource.removeListener.mock.calls.length).toBe(subscribedCount);
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'After dispose',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        expect(chat[0].mes).toBe('After dispose');
+
+        initAgentRunner();
+        await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        expect(chat[0].mes).toBe('After dispose\n[post processed]');
     });
 });
