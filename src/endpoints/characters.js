@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { promises as fsPromises } from 'node:fs';
@@ -30,10 +32,14 @@ import { deleteConversationsOfCharacter, renameCharacterInConversations } from '
 import { CharacterIndex } from '../character-index.js';
 // SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
 import { createEntityDateAddedAsync, ensureEntityDateAddedAsync, prepareEntityDateAddedMoveAsync, reconcileEntityDateAddedAsync, removeEntityDateAddedAsync } from '../entity-date-added.js';
-import { getEntityLastChat, prepareEntityLastChatMoveAsync, readEntityLastChats, removeEntityLastChatAsync, setEntityLastChatAsync } from '../entity-last-chat.js';
+import { getEntityLastChat, readEntityLastChats, removeEntityLastChatAsync, rollbackEntityLastChatMoveAsync, setEntityLastChatAsync, stageEntityLastChatMoveAsync } from '../entity-last-chat.js';
 import { localizeCharacterExternalMedia } from '../external-media-import.js';
 import { restoreExternalMediaUrls } from '../external-media-manifest.js';
 import { isImageFile } from '../image-file-type.js';
+// SillyBunny: serialize per-character and per-chat mutations across concurrent routes without stalling the event loop.
+import { withChatFileLocksAsync } from '../chat-file-lock.js';
+import { chatInfoCache, chatStateCache, computeSha256 } from '../chat-io-fastpath.js';
+import { lockFileAsync } from '../file-lock.js';
 // SillyBunny: a card record made here must equal the one that the next save of the book writes.
 import { buildCardEntries, repairCardRecords, serializeWorldInfoEntry, WORLD_INFO_POSITIONS } from '../../public/scripts/world-info-character-book.js';
 // SillyBunny: tolerate libuv < 1.51 Windows stat/lstat dev === 0 when matching against fstat dev.
@@ -41,10 +47,12 @@ import { runtimeHasZeroPathStatDev, sameFileIdentity } from '../file-identity.js
 import {
     clearChatRecoveryState,
     createCharacterChatTarget,
+    getChatRecoveryPaths,
     isChatRecoverable,
     markChatDeleted,
     readChatJsonlStrict,
     runChatRecoveryBestEffort,
+    writeLatestChatSnapshot,
 } from '../chat-recovery.js';
 
 // With 100 MB limit it would take roughly 3000 characters to reach this limit
@@ -61,14 +69,27 @@ const BULK_MERGE_CONCURRENCY = 8;
 const EXTENSION_UNSET_VALUE = '__@@UNSET@@__';
 const CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE = 'allow_empty_definition_save';
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+// SillyBunny: keep character lock leases long enough for image re-encodes and reject prototype keys in attribute edits.
+const CHARACTER_LOCK_STALE_MS = 60_000;
+const CHARACTER_LOCK_UPDATE_MS = 20_000;
+const RENAME_NAME_RETRY_LIMIT = 16;
+const CHAT_LOCK_LIST_RETRY_LIMIT = 5;
+const CHAT_LOCK_ENTRY_PATTERN = /^\.sillybunny-chat-[a-f0-9]{64}\.lock$/;
+const FORBIDDEN_ATTRIBUTE_FIELDS = new Set(['__proto__', 'constructor', 'prototype']);
+const heldCharacterLocksStorage = new AsyncLocalStorage();
 // SillyBunny: check endsWith('.png') instead of path.extname() so bare ".png" is not turned into ".png.png".
 const getPngFileName = fileName => fileName.toLowerCase().endsWith('.png')
     ? fileName
     : `${fileName}.png`;
 // SillyBunny: allow POSIX-valid character names while keeping avatar access inside the character folder.
-export const sanitiseFilenameForWindows = (filename) => process.platform === 'win32'
-    ? sanitize(filename, { replacement: sanitizeSafeCharacterReplacements }) || 'character'
-    : filename;
+export const sanitiseFilenameForWindows = (filename) => {
+    if (typeof filename !== 'string') {
+        return 'character';
+    }
+    return process.platform === 'win32'
+        ? sanitize(filename, { replacement: sanitizeSafeCharacterReplacements }) || 'character'
+        : filename;
+};
 // SillyBunny: reject dot stems such as ..png and ...png so avatar names stay direct PNG children of directory.
 /**
  * Resolves a character avatar file name to a direct PNG child inside the characters directory.
@@ -187,6 +208,252 @@ const isSameFile = (firstPath, secondPath) => {
 // SillyBunny: a SQLite index that can be deleted and rebuilt at any time replaces upstream's node-persist DiskCache.
 export const characterIndex = new CharacterIndex({ enabled: useDiskCache });
 
+// SillyBunny: serialize per-character card mutations without blocking the event loop, using canonical sorted order for multi-card operations such as rename.
+const isChatLockEntryName = name => CHAT_LOCK_ENTRY_PATTERN.test(name);
+const isChatLockPath = filePath => isChatLockEntryName(path.basename(filePath));
+const toCanonicalLockKey = filePath => {
+    const resolved = path.resolve(filePath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+};
+const getCharacterFileLockPath = avatarPath => {
+    const resolvedPath = path.resolve(avatarPath);
+    const lockKey = process.platform === 'win32' ? resolvedPath.toLowerCase() : resolvedPath;
+    return path.join(path.dirname(resolvedPath), `.sillybunny-character-${crypto.createHash('sha256').update(lockKey).digest('hex')}.lock`);
+};
+
+async function withCharacterFileLocksAsync(avatarPaths, callback, { createDirectory = false } = {}) {
+    const heldKeys = heldCharacterLocksStorage.getStore();
+    const targets = [...new Map(avatarPaths.map(avatarPath => {
+        const resolvedPath = path.resolve(avatarPath);
+        const lockPath = getCharacterFileLockPath(resolvedPath);
+        return [toCanonicalLockKey(lockPath), { filePath: resolvedPath, lockPath }];
+    })).entries()]
+        .filter(([key]) => !heldKeys?.has(key))
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+
+    if (targets.length === 0) {
+        return await callback();
+    }
+
+    const releases = [];
+    try {
+        for (const [queueKey, target] of targets) {
+            releases.push(await lockFileAsync({
+                filePath: target.filePath,
+                lockPath: target.lockPath,
+                directory: path.dirname(target.filePath),
+                createDirectory,
+                queueKey,
+                stale: CHARACTER_LOCK_STALE_MS,
+                update: CHARACTER_LOCK_UPDATE_MS,
+            }));
+        }
+    } catch (error) {
+        for (const release of releases.reverse()) {
+            try {
+                await release();
+            } catch {
+                // Continue releasing earlier locks so a release failure does not hide the acquire error.
+            }
+        }
+        throw error;
+    }
+
+    const nextHeldKeys = new Set(heldKeys);
+    for (const [queueKey] of targets) {
+        nextHeldKeys.add(queueKey);
+    }
+
+    let callbackError;
+    let hasCallbackError = false;
+    let callbackResult;
+    try {
+        callbackResult = await heldCharacterLocksStorage.run(nextHeldKeys, callback);
+    } catch (error) {
+        callbackError = error;
+        hasCallbackError = true;
+    }
+
+    let firstReleaseError;
+    for (const release of releases.reverse()) {
+        try {
+            await release();
+        } catch (error) {
+            firstReleaseError ??= error;
+        }
+    }
+
+    if (hasCallbackError) {
+        throw callbackError;
+    }
+    if (firstReleaseError) {
+        throw firstReleaseError;
+    }
+    return callbackResult;
+}
+
+function withCharacterFileLockAsync(avatarPath, callback, options = {}) {
+    return withCharacterFileLocksAsync([avatarPath], callback, options);
+}
+
+// SillyBunny: evict memoryCache and characterIndex together so renamed or deleted cards are never served from stale entries.
+function evictMemoryCache(...filePaths) {
+    const matchers = [];
+    for (const filePath of filePaths) {
+        if (typeof filePath === 'string' && filePath) {
+            matchers.push({ exact: filePath, prefix: `${filePath}-` });
+        }
+    }
+    if (matchers.length === 0) {
+        return;
+    }
+    for (const key of memoryCache.keys()) {
+        if (matchers.some(({ exact, prefix }) => key === exact || key.startsWith(prefix))) {
+            memoryCache.delete(key);
+        }
+    }
+}
+
+function evictCharacterCaches(...filePaths) {
+    evictMemoryCache(...filePaths);
+    for (const filePath of filePaths) {
+        if (typeof filePath === 'string' && filePath) {
+            characterIndex.delete(filePath);
+        }
+    }
+}
+
+// SillyBunny: remove temporary multer uploads in finally blocks so failed or rejected routes never leak files in uploads/.
+function removeTempUpload(uploadPath) {
+    if (!uploadPath) {
+        return;
+    }
+    try {
+        fs.rmSync(uploadPath, { force: true });
+    } catch (cleanupError) {
+        console.warn('Could not remove temporary upload: %s', uploadPath, cleanupError);
+    }
+}
+
+// SillyBunny: serialize character chat copies and deletes against concurrent chat saves without recreating missing folders.
+function listCharacterChatFiles(chatsDirectory) {
+    let entries;
+    try {
+        entries = fs.readdirSync(chatsDirectory, { withFileTypes: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
+            return [];
+        }
+        throw error;
+    }
+    return entries
+        .filter(entry => entry.isFile() && path.extname(entry.name) === '.jsonl')
+        .map(entry => entry.name)
+        .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+async function withLockedCharacterChatsAsync(chatsDirectory, callback) {
+    for (let attempt = 0; attempt < CHAT_LOCK_LIST_RETRY_LIMIT; attempt++) {
+        const chatFiles = listCharacterChatFiles(chatsDirectory);
+        if (chatFiles.length === 0) {
+            return await callback([]);
+        }
+
+        const chatPaths = chatFiles.map(fileName => path.join(chatsDirectory, fileName));
+        let enteredCallback = false;
+        let retryList = false;
+        let callbackCompleted = false;
+        let callbackResult;
+        try {
+            callbackResult = await withChatFileLocksAsync(chatPaths, async () => {
+                enteredCallback = true;
+                const currentFiles = listCharacterChatFiles(chatsDirectory);
+                const sameFiles = currentFiles.length === chatFiles.length
+                    && currentFiles.every((fileName, index) => fileName === chatFiles[index]);
+                if (!sameFiles && attempt < CHAT_LOCK_LIST_RETRY_LIMIT - 1) {
+                    retryList = true;
+                    return undefined;
+                }
+                const result = await callback(currentFiles);
+                callbackCompleted = true;
+                return result;
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (callbackCompleted) {
+                console.error('Could not release chat file locks after character chat update:', lockError);
+                return callbackResult;
+            }
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
+                return await callback([]);
+            }
+            throw lockError;
+        }
+        if (!retryList) {
+            return callbackResult;
+        }
+    }
+    return await callback(listCharacterChatFiles(chatsDirectory));
+}
+
+// SillyBunny: keep chat caches and _chat_recovery keyed to the renamed owner folder without creating _chat_recovery when no snapshots exist.
+function rekeyCharacterChatsCachesAndRecovery(directories, oldOwner, newOwner, chatFileNames, fallbackLastChatName = '') {
+    const candidateFiles = new Set(chatFileNames);
+    if (typeof fallbackLastChatName === 'string' && fallbackLastChatName) {
+        const sanitizedFallback = sanitize(`${fallbackLastChatName.replace(/\.jsonl$/i, '')}.jsonl`);
+        if (sanitizedFallback) {
+            candidateFiles.add(sanitizedFallback);
+        }
+    }
+
+    const oldDir = path.join(directories.chats, oldOwner);
+    const newDir = path.join(directories.chats, newOwner);
+    for (const chatFileName of candidateFiles) {
+        const oldChatPath = path.join(oldDir, chatFileName);
+        const newChatPath = path.join(newDir, chatFileName);
+        chatStateCache.invalidate(oldChatPath);
+        chatStateCache.invalidate(newChatPath);
+        chatInfoCache.invalidate(oldChatPath);
+        chatInfoCache.invalidate(newChatPath);
+
+        if (!isChatBackupEnabled || oldOwner === newOwner || !directories.backups) {
+            continue;
+        }
+
+        const oldTarget = createCharacterChatTarget({
+            chatsDirectory: directories.chats,
+            backupDirectory: directories.backups,
+            owner: oldOwner,
+            filename: chatFileName,
+            maxRecoveryStates: maxTotalChatBackups,
+        });
+        const oldPaths = getChatRecoveryPaths(oldTarget);
+        const oldStatePaths = [oldPaths.latestPath, oldPaths.tombstonePath, ...oldPaths.quarantinePaths];
+        if (!fs.existsSync(oldPaths.directory) || !oldStatePaths.some(filePath => fs.existsSync(filePath))) {
+            continue;
+        }
+
+        const isMovedActiveFile = chatFileNames.includes(chatFileName);
+        const newTarget = createCharacterChatTarget({
+            chatsDirectory: directories.chats,
+            backupDirectory: directories.backups,
+            owner: newOwner,
+            filename: chatFileName,
+            maxRecoveryStates: maxTotalChatBackups,
+        });
+        runChatRecoveryBestEffort(() => {
+            if (isMovedActiveFile || isChatRecoverable(oldTarget)) {
+                if (fs.existsSync(oldPaths.latestPath)) {
+                    const latest = readChatJsonlStrict(oldPaths.latestPath, { collectRecords: false });
+                    if (latest.status === 'ok') {
+                        writeLatestChatSnapshot(newTarget, latest.data);
+                    }
+                }
+                clearChatRecoveryState(oldTarget);
+            }
+        }, 'Failed to rekey chat recovery state after character rename; continuing.');
+    }
+}
+
 /**
  * Gets the cache key for the specified image file.
  * @param {string} inputFile - Path to the image file
@@ -253,10 +520,23 @@ async function readCharacterData(inputFile, inputFormat = 'png', { fileStat: kno
  * @param {string} outputFile - Target image file name, with or without a PNG extension
  * @param {import('express').Request} request - Express request obejct
  * @param {Crop|undefined} crop - Crop parameters
- * @param {{preserveDateAdded?: boolean, preserveFileIdentity?: boolean}} [writeOptions]
+ * @param {{preserveDateAdded?: boolean, preserveFileIdentity?: boolean, alreadyLocked?: boolean, expectedFileHash?: string, existingFileBytes?: Buffer}} [writeOptions]
  * @returns {Promise<boolean>} - True if the operation was successful
  */
-async function writeCharacterData(inputFile, data, outputFile, request, crop = undefined, { preserveDateAdded = false, preserveFileIdentity = false } = {}) {
+async function writeCharacterData(
+    inputFile,
+    data,
+    outputFile,
+    request,
+    crop = undefined,
+    {
+        preserveDateAdded = false,
+        preserveFileIdentity = false,
+        alreadyLocked = false,
+        expectedFileHash: callerExpectedFileHash = undefined,
+        existingFileBytes: callerExistingFileBytes = undefined,
+    } = {},
+) {
     try {
         const outputImageName = getPngFileName(outputFile);
         // SillyBunny: callers can pass names that come from imported card data, so write only a PNG file directly inside the characters folder.
@@ -264,110 +544,120 @@ async function writeCharacterData(inputFile, data, outputFile, request, crop = u
         if (!outputImagePath) {
             throw new Error(`Invalid character file name: ${outputImageName}`);
         }
-        const fileExists = fs.existsSync(outputImagePath);
-        let expectedFileIdentity;
-        let shouldPreserveFileIdentity = preserveFileIdentity;
-        let shouldReplaceFileOnly = false;
 
-        if (preserveFileIdentity && !fileExists) {
-            throw new Error(`Character card does not exist: ${outputImageName}`);
-        }
+        const runWrite = async () => {
+            const fileExists = fs.existsSync(outputImagePath);
+            let expectedFileIdentity;
+            let expectedFileHash = callerExpectedFileHash;
+            let existingFileBytes = callerExistingFileBytes;
+            let shouldPreserveFileIdentity = preserveFileIdentity;
+            let shouldReplaceFileOnly = false;
 
-        if (preserveFileIdentity) {
-            recoverFileWriteSync(outputImagePath);
-            const activeFileStats = fs.lstatSync(outputImagePath, { bigint: true });
-            shouldPreserveFileIdentity = activeFileStats.isFile() && activeFileStats.nlink === 1n;
-            shouldReplaceFileOnly = !activeFileStats.isFile() || activeFileStats.nlink !== 1n;
-            expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
-        }
-
-        /**
-         * Read the image, resize, and save it as a PNG into the buffer.
-         * @returns {Promise<Buffer>} Image buffer
-         */
-        const getInputImage = async () => {
-            try {
-                let rawImage;
-                // SillyBunny: metadata-only card edits must not rebuild an existing PNG through Jimp.
-                const editsExistingCard = typeof inputFile === 'string' && isSameFile(inputFile, outputImagePath);
-                if (editsExistingCard && (crop === undefined || crop === null)) {
-                    rawImage = await fsPromises.readFile(inputFile);
-                    if (isPngBuffer(rawImage)) {
-                        return rawImage;
-                    }
-                }
-
-                if (Buffer.isBuffer(inputFile)) {
-                    return await parseImageBuffer(inputFile, crop);
-                }
-                if (rawImage) {
-                    return await parseImageBuffer(rawImage, crop);
-                }
-
-                return await tryReadImage(inputFile, crop);
-            } catch (error) {
-                // SillyBunny: pass dynamic file paths as format arguments so untrusted names cannot inject console format specifiers.
-                if (Buffer.isBuffer(inputFile)) {
-                    console.warn('Failed to read image buffer. Using a fallback image.', error);
-                } else {
-                    console.warn('Failed to read image: %s. Using a fallback image.', inputFile, error);
-                }
-                return await fs.promises.readFile(DEFAULT_AVATAR_PATH);
+            if (preserveFileIdentity && !fileExists) {
+                throw new Error(`Character card does not exist: ${outputImageName}`);
             }
-        };
 
-        const inputImage = await getInputImage();
+            if (fileExists) {
+                recoverFileWriteSync(outputImagePath);
+                const activeFileStats = fs.lstatSync(outputImagePath, { bigint: true });
+                if (preserveFileIdentity) {
+                    shouldPreserveFileIdentity = activeFileStats.isFile() && activeFileStats.nlink === 1n;
+                    shouldReplaceFileOnly = !activeFileStats.isFile() || activeFileStats.nlink !== 1n;
+                } else {
+                    shouldReplaceFileOnly = true;
+                }
+                expectedFileIdentity = { dev: activeFileStats.dev, ino: activeFileStats.ino };
+                // SillyBunny: hash the on-disk bytes read under the lock so tryWriteFileSync rejects uncoordinated external overwrites.
+                if (!existingFileBytes) {
+                    existingFileBytes = await fsPromises.readFile(outputImagePath);
+                }
+                if (!expectedFileHash) {
+                    expectedFileHash = computeSha256(existingFileBytes);
+                }
+            }
 
-        // Get the chunks
-        const outputImage = write(inputImage, data);
-        const operationTime = Date.now();
-        const migrationFallback = fileExists ? getCharacterDateAddedFallback(fs.statSync(outputImagePath)) : operationTime;
+            /**
+             * Read the image, resize, and save it as a PNG into the buffer.
+             * @returns {Promise<Buffer>} Image buffer
+             */
+            const getInputImage = async () => {
+                try {
+                    let rawImage;
+                    // SillyBunny: metadata-only card edits must not rebuild an existing PNG through Jimp.
+                    const editsExistingCard = typeof inputFile === 'string' && isSameFile(inputFile, outputImagePath);
+                    if (editsExistingCard && (crop === undefined || crop === null)) {
+                        rawImage = existingFileBytes ?? await fsPromises.readFile(inputFile);
+                        if (isPngBuffer(rawImage)) {
+                            return rawImage;
+                        }
+                    }
 
-        if (preserveFileIdentity) {
-            if (fs.readFileSync(outputImagePath).equals(outputImage)) {
+                    if (Buffer.isBuffer(inputFile)) {
+                        return await parseImageBuffer(inputFile, crop);
+                    }
+                    if (rawImage) {
+                        return await parseImageBuffer(rawImage, crop);
+                    }
+
+                    return await tryReadImage(inputFile, crop);
+                } catch (error) {
+                    // SillyBunny: pass dynamic file paths as format arguments so untrusted names cannot inject console format specifiers.
+                    if (Buffer.isBuffer(inputFile)) {
+                        console.warn('Failed to read image buffer. Using a fallback image.', error);
+                    } else {
+                        console.warn('Failed to read image: %s. Using a fallback image.', inputFile, error);
+                    }
+                    return await fs.promises.readFile(DEFAULT_AVATAR_PATH);
+                }
+            };
+
+            const inputImage = await getInputImage();
+
+            // Get the chunks
+            const outputImage = write(inputImage, data);
+            const operationTime = Date.now();
+            const migrationFallback = fileExists ? getCharacterDateAddedFallback(fs.statSync(outputImagePath)) : operationTime;
+
+            if (preserveFileIdentity && existingFileBytes && existingFileBytes.equals(outputImage)) {
                 return true;
             }
-        }
 
-        // SillyBunny: ensure date-added metadata before evicting caches so no await separates eviction from tryWriteFileSync.
-        if (fileExists) {
-            await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
-        }
-
-        // Reset the cache only when the card actually changed.
-        // SillyBunny: also evict outputImagePath when inputFile is a Buffer or an upload path, so memoryCache hits cannot serve stale data on coarse-mtime filesystems.
-        const outputKeyPrefix = `${outputImagePath}-`;
-        const inputKeyPrefix = typeof inputFile === 'string' ? `${inputFile}-` : null;
-        for (const key of memoryCache.keys()) {
-            if (
-                key === outputImagePath ||
-                key.startsWith(outputKeyPrefix) ||
-                (inputKeyPrefix && (key === inputFile || key.startsWith(inputKeyPrefix)))
-            ) {
-                memoryCache.delete(key);
+            // SillyBunny: ensure date-added metadata before evicting caches so no await separates eviction from tryWriteFileSync.
+            if (fileExists) {
+                await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, migrationFallback, operationTime);
             }
-        }
-        // SillyBunny: a file system with coarse timestamps can give the edited card the same size and mtime, so the index cannot detect the change.
-        characterIndex.delete(outputImagePath);
 
-        tryWriteFileSync(outputImagePath, outputImage, undefined, {
-            preserveFileIdentity: shouldPreserveFileIdentity,
-            expectedFileIdentity,
-            replaceFileOnly: shouldReplaceFileOnly,
-        });
-        if (!fileExists) {
-            try {
-                // SillyBunny: record new character date-added asynchronously so concurrent saves do not stall the event loop.
-                if (preserveDateAdded) {
-                    await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
-                } else {
-                    await createEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
+            // Reset the cache only when the card actually changed.
+            // SillyBunny: also evict outputImagePath when inputFile is a Buffer or an upload path, so memoryCache hits cannot serve stale data on coarse-mtime filesystems.
+            evictMemoryCache(outputImagePath, typeof inputFile === 'string' ? inputFile : '');
+            // SillyBunny: a file system with coarse timestamps can give the edited card the same size and mtime, so the index cannot detect the change.
+            characterIndex.delete(outputImagePath);
+
+            tryWriteFileSync(outputImagePath, outputImage, undefined, {
+                preserveFileIdentity: shouldPreserveFileIdentity,
+                expectedFileIdentity,
+                expectedFileHash,
+                replaceFileOnly: shouldReplaceFileOnly,
+            });
+            if (!fileExists) {
+                try {
+                    // SillyBunny: record new character date-added asynchronously so concurrent saves do not stall the event loop.
+                    if (preserveDateAdded) {
+                        await ensureEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime, operationTime);
+                    } else {
+                        await createEntityDateAddedAsync(getEntityDateAddedRoot(request.user.directories), 'characters', outputImageName, operationTime);
+                    }
+                } catch (metadataError) {
+                    console.error('Could not record date-added metadata after creating a character.', metadataError);
                 }
-            } catch (metadataError) {
-                console.error('Could not record date-added metadata after creating a character.', metadataError);
             }
-        }
-        return true;
+            return true;
+        };
+
+        // SillyBunny: serialize direct character writes under the per-character lock unless the route already holds it across a wider read-modify-write.
+        return alreadyLocked
+            ? await runWrite()
+            : await withCharacterFileLockAsync(outputImagePath, runWrite, { createDirectory: !preserveFileIdentity });
     } catch (err) {
         console.error(err);
         return false;
@@ -406,44 +696,70 @@ function applyUnsetSentinels(target, update, prefix = '') {
 }
 
 async function mergeCharacterUpdate(avatarPath, avatar, updateData, request, shouldSkip = () => false) {
-    const pngStringData = await readCharacterData(avatarPath);
+    // SillyBunny: lock the character across read, merge, validate, and write so concurrent or batched merges cannot drop updates.
+    let enteredCallback = false;
+    try {
+        return await withCharacterFileLockAsync(avatarPath, async () => {
+            enteredCallback = true;
+            recoverFileWriteSync(avatarPath);
+            if (!fs.existsSync(avatarPath)) {
+                return { ok: false, error: 'Invalid character file.' };
+            }
 
-    if (!pngStringData) {
-        return { ok: false, error: 'Invalid character file.' };
+            const existingFileBytes = await fsPromises.readFile(avatarPath);
+            const expectedFileHash = computeSha256(existingFileBytes);
+            const pngStringData = await readCharacterData(avatarPath);
+
+            if (!pngStringData) {
+                return { ok: false, error: 'Invalid character file.' };
+            }
+
+            let character = JSON.parse(pngStringData);
+
+            if (shouldSkip(character)) {
+                return { ok: false, skipped: true };
+            }
+
+            const update = structuredClone(updateData);
+            _.unset(update, 'json_data');
+            _.unset(update, 'avatar');
+            _.unset(character, 'json_data');
+
+            const beforeMerge = structuredClone(character);
+            character = deepMerge(character, update);
+            applyUnsetSentinels(character, update);
+            deleteUnsetSentinels(character);
+
+            // SillyBunny: writing re-encodes the whole PNG and drops the character caches,
+            // so a merge that changed nothing must not touch the file.
+            if (_.isEqual(character, beforeMerge)) {
+                return { ok: true, unchanged: true };
+            }
+
+            const validator = new TavernCardValidator(character);
+            if (!validator.validate()) {
+                return { ok: false, error: validator.lastValidationError ?? 'Validation failed' };
+            }
+
+            const writeSucceeded = await writeCharacterData(
+                avatarPath,
+                JSON.stringify(character),
+                avatar,
+                request,
+                undefined,
+                { preserveFileIdentity: true, alreadyLocked: true, expectedFileHash, existingFileBytes },
+            );
+            if (!writeSucceeded) {
+                return { ok: false, error: 'Failed to write character data.' };
+            }
+            return { ok: true };
+        }, { createDirectory: false });
+    } catch (error) {
+        if (!enteredCallback && error?.code === 'ENOENT') {
+            return { ok: false, error: 'Invalid character file.' };
+        }
+        throw error;
     }
-
-    let character = JSON.parse(pngStringData);
-
-    if (shouldSkip(character)) {
-        return { ok: false, skipped: true };
-    }
-
-    const update = structuredClone(updateData);
-    _.unset(update, 'json_data');
-    _.unset(update, 'avatar');
-    _.unset(character, 'json_data');
-
-    const beforeMerge = structuredClone(character);
-    character = deepMerge(character, update);
-    applyUnsetSentinels(character, update);
-    deleteUnsetSentinels(character);
-
-    // SillyBunny: writing re-encodes the whole PNG and drops the character caches,
-    // so a merge that changed nothing must not touch the file.
-    if (_.isEqual(character, beforeMerge)) {
-        return { ok: true, unchanged: true };
-    }
-
-    const validator = new TavernCardValidator(character);
-    if (!validator.validate()) {
-        return { ok: false, error: validator.lastValidationError ?? 'Validation failed' };
-    }
-
-    const writeSucceeded = await writeCharacterData(avatarPath, JSON.stringify(character), avatar, request, undefined, { preserveFileIdentity: true });
-    if (!writeSucceeded) {
-        return { ok: false, error: 'Failed to write character data.' };
-    }
-    return { ok: true };
 }
 
 /**
@@ -1130,9 +1446,13 @@ function getImportAvatarPath(directories, preservedFileName) {
  */
 async function importFromYaml(uploadPath, context, preservedFileName) {
     const fileText = fs.readFileSync(uploadPath, 'utf8');
-    fs.unlinkSync(uploadPath);
+    removeTempUpload(uploadPath);
     const yamlData = yaml.parse(fileText);
     console.info('Importing from YAML');
+    // SillyBunny: reject non-object YAML cards or non-string names before sanitize() throws.
+    if (!yamlData || typeof yamlData !== 'object' || typeof yamlData.name !== 'string') {
+        return '';
+    }
     yamlData.name = sanitize(yamlData.name);
     const fileName = preservedFileName || getPngName(yamlData.name, context.request.user.directories);
     let char = convertToV2({
@@ -1166,7 +1486,7 @@ async function importFromYaml(uploadPath, context, preservedFileName) {
  * @returns {string|null} The sanitized card name, else the file name, or null if that does not name a folder directly inside the characters and user images folders
  */
 function getCardAssetFolder(name, fileName, directories) {
-    const folder = sanitize(name) || fileName;
+    const folder = (typeof name === 'string' ? sanitize(name) : '') || fileName;
     const isChildFolder = directory => path.dirname(path.resolve(directory, folder)) === path.resolve(directory);
     return isChildFolder(directories.characters) && isChildFolder(directories.userImages) ? folder : null;
 }
@@ -1183,7 +1503,7 @@ async function importFromCharX(uploadPath, { request }, preservedFileName) {
     const fileBuffer = fs.readFileSync(uploadPath);
     // Create a properly-sized ArrayBuffer (Node's buffer pool can cause oversized .buffer)
     const data = getArrayBufferSlice(fileBuffer);
-    fs.unlinkSync(uploadPath);
+    removeTempUpload(uploadPath);
 
     const parser = new CharXParser(data);
     const { card, avatar, auxiliaryAssets, extractedBuffers } = await parser.parse();
@@ -1192,7 +1512,8 @@ async function importFromCharX(uploadPath, { request }, preservedFileName) {
     let processedCard = readFromV2(card);
     unsetPrivateFields(processedCard);
     processedCard.create_date = new Date().toISOString();
-    processedCard.name = sanitize(processedCard.name);
+    // SillyBunny: guard sanitize() against non-string names inside untrusted archive cards.
+    processedCard.name = typeof processedCard.name === 'string' ? sanitize(processedCard.name) : '';
 
     const fileName = preservedFileName || getPngName(processedCard.name, request.user.directories);
     // Use the actual character name for asset folders, not the unique filename
@@ -1224,12 +1545,16 @@ async function importFromCharX(uploadPath, { request }, preservedFileName) {
 
 async function importFromByaf(uploadPath, { request }, preservedFileName) {
     const data = getArrayBufferSlice(await fsPromises.readFile(uploadPath));
-    await fsPromises.unlink(uploadPath);
+    removeTempUpload(uploadPath);
     console.info('Importing from BYAF');
 
     const byafData = await new ByafParser(data).parse();
     const card = readFromV2(byafData.card);
-    const fileName = preservedFileName || getPngName(sanitize(byafData.character.displayName || card.name, { replacement: sanitizeSafeCharacterReplacements }), request.user.directories);
+    // SillyBunny: guard sanitize() against non-string display or card names inside untrusted BYAF archives.
+    const rawByafName = typeof byafData.character?.displayName === 'string' && byafData.character.displayName
+        ? byafData.character.displayName
+        : (typeof card.name === 'string' ? card.name : '');
+    const fileName = preservedFileName || getPngName(sanitize(rawByafName, { replacement: sanitizeSafeCharacterReplacements }), request.user.directories);
     // SillyBunny: optionally download external media on import before scenario chats and card data are persisted.
     await localizeCharacterExternalMedia(card, {
         request,
@@ -1250,7 +1575,10 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
          * @param {Partial<ByafScenario>} scenario
         */
         const createChatAsCurrentPersona = (scenario) => {
-            const chatName = sanitize(`${scenario.title || card.name} - ${humanizedDateTime()} imported.jsonl`, { replacement: sanitizeSafeCharacterReplacements });
+            const scenarioTitle = typeof scenario.title === 'string' && scenario.title
+                ? scenario.title
+                : (typeof card.name === 'string' ? card.name : 'character');
+            const chatName = sanitize(`${scenarioTitle} - ${humanizedDateTime()} imported.jsonl`, { replacement: sanitizeSafeCharacterReplacements });
             const filePath = path.resolve(byafChatsDir, chatName);
             if (!chatName || path.dirname(filePath) !== byafChatsDir) {
                 throw new Error(`Invalid BYAF chat file name: ${chatName}`);
@@ -1308,7 +1636,8 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
             const altImagesFolder = path.resolve(request.user.directories.characters, iconFolderName);
             if (!fs.existsSync(altImagesFolder)) fs.mkdirSync(altImagesFolder, { recursive: true });
             const extension = path.extname(icon.filename) || '.png';
-            const file = getUniqueName(`${sanitize(icon.label, { replacement: sanitizeSafeCharacterReplacements }) || 'alt'}`, (name) => fs.existsSync(path.join(altImagesFolder, `${name}${extension}`)));
+            const rawIconLabel = typeof icon.label === 'string' ? sanitize(icon.label, { replacement: sanitizeSafeCharacterReplacements }) : '';
+            const file = getUniqueName(`${rawIconLabel || 'alt'}`, (name) => fs.existsSync(path.join(altImagesFolder, `${name}${extension}`)));
             if (Buffer.isBuffer(icon.image)) {
                 const targetIconPath = path.resolve(altImagesFolder, `${file}${extension}`);
                 if (path.dirname(targetIconPath) !== altImagesFolder) {
@@ -1334,19 +1663,29 @@ async function importFromByaf(uploadPath, { request }, preservedFileName) {
  */
 async function importFromJson(uploadPath, { request }, preservedFileName) {
     const data = fs.readFileSync(uploadPath, 'utf8');
-    fs.unlinkSync(uploadPath);
+    removeTempUpload(uploadPath);
 
     let jsonData = JSON.parse(data);
+    // SillyBunny: reject non-object JSON payloads before inspecting fields or calling sanitize().
+    if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) {
+        return '';
+    }
     const avatarPath = getImportAvatarPath(request.user.directories, preservedFileName);
 
     if (jsonData.spec !== undefined) {
         console.info(`Importing from ${jsonData.spec} json`);
         importRisuSprites(request.user.directories, jsonData);
         unsetPrivateFields(jsonData);
-        if (jsonData.data?.name) {
+        if (typeof jsonData.data?.name === 'string' && jsonData.data.name) {
             jsonData.data.name = sanitize(jsonData.data.name);
         }
-        jsonData.name = sanitize(jsonData.data?.name || jsonData.name);
+        const rawV2Name = typeof jsonData.data?.name === 'string' && jsonData.data.name
+            ? jsonData.data.name
+            : (typeof jsonData.name === 'string' ? jsonData.name : undefined);
+        if (rawV2Name === undefined) {
+            return '';
+        }
+        jsonData.name = sanitize(rawV2Name);
         jsonData = readFromV2(jsonData);
         jsonData.create_date = new Date().toISOString();
         const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
@@ -1357,8 +1696,11 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
         return result ? pngName : '';
     } else if (jsonData.name !== undefined) {
         console.info('Importing from v1 json');
+        if (typeof jsonData.name !== 'string') {
+            return '';
+        }
         jsonData.name = sanitize(jsonData.name);
-        if (jsonData.creator_notes) {
+        if (typeof jsonData.creator_notes === 'string') {
             jsonData.creator_notes = jsonData.creator_notes.replace('Creator\'s notes go here.', '');
         }
         const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
@@ -1386,8 +1728,11 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
     } else if (jsonData.char_name !== undefined) {
         //json Pygmalion notepad
         console.info('Importing from gradio json');
+        if (typeof jsonData.char_name !== 'string') {
+            return '';
+        }
         jsonData.char_name = sanitize(jsonData.char_name);
-        if (jsonData.creator_notes) {
+        if (typeof jsonData.creator_notes === 'string') {
             jsonData.creator_notes = jsonData.creator_notes.replace('Creator\'s notes go here.', '');
         }
         const pngName = preservedFileName || getPngName(jsonData.char_name, request.user.directories);
@@ -1398,7 +1743,8 @@ async function importFromJson(uploadPath, { request }, preservedFileName) {
             'personality': '',
             'first_mes': jsonData.char_greeting ?? '',
             'avatar': 'none',
-            'chat': jsonData.name + ' - ' + humanizedDateTime(),
+            // SillyBunny: Gradio cards store the character name in char_name, so build the default chat name from char_name instead of undefined.
+            'chat': `${jsonData.char_name || jsonData.name || ''} - ${humanizedDateTime()}`,
             'mes_example': jsonData.example_dialogue ?? '',
             'scenario': jsonData.world_scenario ?? '',
             'create_date': new Date().toISOString(),
@@ -1431,8 +1777,18 @@ async function importFromPng(uploadPath, { request }, preservedFileName) {
     if (imgData === undefined) throw new Error('Failed to read character data');
 
     let jsonData = JSON.parse(imgData);
+    if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) {
+        throw new Error('Invalid character card data');
+    }
 
-    jsonData.name = sanitize(jsonData.data?.name || jsonData.name);
+    // SillyBunny: verify the embedded card name is a string before calling sanitize().
+    const rawPngName = typeof jsonData.data?.name === 'string' && jsonData.data.name
+        ? jsonData.data.name
+        : (typeof jsonData.name === 'string' ? jsonData.name : undefined);
+    if (rawPngName === undefined) {
+        throw new Error('Invalid character card name');
+    }
+    jsonData.name = sanitize(rawPngName);
     const pngName = preservedFileName || getPngName(jsonData.name, request.user.directories);
 
     if (jsonData.spec !== undefined) {
@@ -1445,12 +1801,12 @@ async function importFromPng(uploadPath, { request }, preservedFileName) {
         await localizeCharacterExternalMedia(jsonData, { request, fileName: pngName });
         const char = JSON.stringify(jsonData);
         const result = await writeCharacterData(uploadPath, char, pngName, request);
-        fs.unlinkSync(uploadPath);
+        removeTempUpload(uploadPath);
         return result ? pngName : '';
     } else if (jsonData.name !== undefined) {
         console.info('Found a v1 character file.');
 
-        if (jsonData.creator_notes) {
+        if (typeof jsonData.creator_notes === 'string') {
             jsonData.creator_notes = jsonData.creator_notes.replace('Creator\'s notes go here.', '');
         }
 
@@ -1474,7 +1830,7 @@ async function importFromPng(uploadPath, { request }, preservedFileName) {
         await localizeCharacterExternalMedia(char, { request, fileName: pngName });
         const charJSON = JSON.stringify(char);
         const result = await writeCharacterData(uploadPath, charJSON, pngName, request);
-        fs.unlinkSync(uploadPath);
+        removeTempUpload(uploadPath);
         return result ? pngName : '';
     }
 
@@ -1484,19 +1840,14 @@ async function importFromPng(uploadPath, { request }, preservedFileName) {
 export const router = express.Router();
 
 router.post('/create', getFileNameValidationFunction('file_name'), async function (request, response) {
+    // SillyBunny: remove any temporary upload in finally so validation rejections and errors never leak files in uploads/.
+    const uploadPath = request.file ? path.join(request.file.destination, request.file.filename) : null;
     try {
-        if (!request.body) return response.sendStatus(400);
-
-        const cleanupUpload = () => {
-            if (request.file) {
-                fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
-            }
-        };
+        if (!request.body || typeof request.body !== 'object') return response.sendStatus(400);
 
         // SillyBunny: the file name also names the card's chats folder, so reject names that sanitise to nothing or strip to a dot segment such as ..png or ...png.
         if (request.body.file_name !== undefined && request.body.file_name !== '') {
             if (typeof request.body.file_name !== 'string') {
-                cleanupUpload();
                 return response.sendStatus(400);
             }
             const rawFileName = request.body.file_name;
@@ -1506,51 +1857,61 @@ router.post('/create', getFileNameValidationFunction('file_name'), async functio
                 || !resolveCharacterAvatarPath(request.user.directories.characters, rawAvatarName)
                 || !resolveCharacterChatsPath(request.user.directories.chats, rawAvatarName)
             ) {
-                cleanupUpload();
                 return response.sendStatus(400);
             }
         }
 
+        // SillyBunny: sanitize() throws on non-string values, so reject wrong-typed character names with 400.
+        if (typeof request.body.ch_name !== 'string') {
+            return response.sendStatus(400);
+        }
         request.body.ch_name = sanitize(request.body.ch_name);
 
-        const char = JSON.stringify(charaFormatData(request.body, request.user.directories));
+        let char;
+        try {
+            char = JSON.stringify(charaFormatData(request.body, request.user.directories));
+        } catch (error) {
+            console.warn('Error: the character data could not be formatted.', error);
+            return response.sendStatus(400);
+        }
         const internalName = request.body.file_name || getPngName(request.body.ch_name, request.user.directories);
         const avatarName = getPngFileName(internalName);
         const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, avatarName);
         const chatsPath = resolveCharacterChatsPath(request.user.directories.chats, avatarName);
         if (!avatarPath || !chatsPath) {
-            cleanupUpload();
             return response.sendStatus(400);
         }
 
-        if (!fs.existsSync(chatsPath)) fs.mkdirSync(chatsPath);
+        const crop = uploadPath && typeof request.query?.crop === 'string' ? tryParse(request.query.crop) : undefined;
+        // SillyBunny: hold the per-character lock across directory creation and card write, and send the response only after release.
+        const writeOutcome = await withCharacterFileLockAsync(avatarPath, async () => {
+            if (!fs.existsSync(chatsPath)) fs.mkdirSync(chatsPath);
+            const result = await writeCharacterData(
+                uploadPath ?? DEFAULT_AVATAR_PATH,
+                char,
+                internalName,
+                request,
+                crop,
+                { alreadyLocked: true },
+            );
+            return { ok: result };
+        }, { createDirectory: true });
 
-        if (!request.file) {
-            const result = await writeCharacterData(DEFAULT_AVATAR_PATH, char, internalName, request);
-            if (!result) {
-                return response.status(500).send('Failed to write character data');
-            }
-            // SillyBunny: return plain text so the avatar file name is not rendered as HTML.
-            return response.type('text/plain').send(avatarName);
-        } else {
-            const crop = tryParse(request.query.crop);
-            const uploadPath = path.join(request.file.destination, request.file.filename);
-            const result = await writeCharacterData(uploadPath, char, internalName, request, crop);
-            fs.unlinkSync(uploadPath);
-            if (!result) {
-                return response.status(500).send('Failed to write character data');
-            }
-            // SillyBunny: return plain text so the avatar file name is not rendered as HTML.
-            return response.type('text/plain').send(avatarName);
+        if (!writeOutcome.ok) {
+            return response.status(500).send('Failed to write character data');
         }
+        // SillyBunny: return plain text so the avatar file name is not rendered as HTML.
+        return response.type('text/plain').send(avatarName);
     } catch (err) {
         console.error(err);
         response.sendStatus(500);
+    } finally {
+        removeTempUpload(uploadPath);
     }
 });
 
 router.post('/rename', validateAvatarUrlMiddleware, async function (request, response) {
-    if (!request.body.avatar_url || !request.body.new_name) {
+    if (!request.body || !request.body.avatar_url || !request.body.new_name) {
         return response.sendStatus(400);
     }
 
@@ -1568,221 +1929,433 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
         return response.sendStatus(400);
     }
 
-    const newInternalName = getPngName(newName, request.user.directories);
-    const newAvatarName = `${newInternalName}.png`;
-    const newAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, newAvatarName);
-    const newChatsPath = resolveCharacterChatsPath(request.user.directories.chats, newAvatarName);
-    if (!newAvatarPath || !newChatsPath) {
-        return response.sendStatus(400);
-    }
     const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
-    let dateAddedMoved = false;
-    let chatsCopied = false;
-    let oldDateAdded;
-    let operationTime;
 
     try {
-        operationTime = Date.now();
-        // SillyBunny: move date-added metadata asynchronously before renaming so concurrent requests do not block on Atomics.wait.
-        oldDateAdded = await ensureEntityDateAddedAsync(
-            dateAddedRoot,
-            'characters',
-            oldAvatarName,
-            getCharacterDateAddedFallback(fs.statSync(oldAvatarPath)),
-            operationTime,
-        );
-        await prepareEntityDateAddedMoveAsync(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
-        dateAddedMoved = true;
+        // SillyBunny: lock source and destination avatars in canonical sorted order, and lock moved chat files,
+        // before modifying card files, chat folders, or sidecars; release all locks before sending the HTTP response.
+        for (let attempt = 0; attempt < RENAME_NAME_RETRY_LIMIT; attempt++) {
+            const newInternalName = getPngName(newName, request.user.directories);
+            const newAvatarName = `${newInternalName}.png`;
+            const newAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, newAvatarName);
+            const newChatsPath = resolveCharacterChatsPath(request.user.directories.chats, newAvatarName);
+            if (!newAvatarPath || !newChatsPath) {
+                return response.sendStatus(400);
+            }
 
-        // Read old file, replace name int it
-        const rawOldData = await readCharacterData(oldAvatarPath);
-        if (rawOldData === undefined) throw new Error('Failed to read character file');
+            const sameChatsPath = toCanonicalLockKey(oldChatsPath) === toCanonicalLockKey(newChatsPath);
+            /** @type {{ enteredCallback: boolean, committedOutcome: { status: number, committed: boolean, newAvatarName: string, oldOwner: string, newOwner: string, movedChatFiles: string[], lastChatName: string } | null }} */
+            const renameLockState = { enteredCallback: false, committedOutcome: null };
+            let outcome;
 
-        const oldData = getCharaCardV2(JSON.parse(rawOldData), request.user.directories);
-        // SillyBunny: carry the sidecar's last opened chat onto the new avatar name,
-        // falling back to the card for installs that predate the sidecar.
-        await prepareEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
-        _.set(oldData, 'data.name', newName);
-        _.set(oldData, 'name', newName);
-        const newData = JSON.stringify(oldData);
+            try {
+                outcome = await withCharacterFileLocksAsync([oldAvatarPath, newAvatarPath], async () => {
+                    renameLockState.enteredCallback = true;
+                    recoverFileWriteSync(oldAvatarPath);
+                    if (!fs.existsSync(oldAvatarPath)) {
+                        return { status: 400 };
+                    }
+                    if (fs.existsSync(newAvatarPath)) {
+                        return { retryName: true };
+                    }
 
-        // Write data to new location
-        const writeSucceeded = await writeCharacterData(oldAvatarPath, newData, newInternalName, request, undefined, { preserveDateAdded: true });
-        if (!writeSucceeded) {
-            throw new Error('Failed to write renamed character data.');
+                    const inspectChatsCollision = () => {
+                        if (sameChatsPath || !fs.existsSync(oldChatsPath)) {
+                            return { conflict: false, newChatsExistedEmpty: false };
+                        }
+                        let newChatsStats;
+                        try {
+                            newChatsStats = fs.lstatSync(newChatsPath);
+                        } catch (error) {
+                            if (error?.code === 'ENOENT') {
+                                return { conflict: false, newChatsExistedEmpty: false };
+                            }
+                            throw error;
+                        }
+                        if (!newChatsStats.isDirectory()) {
+                            return { conflict: true, newChatsExistedEmpty: false };
+                        }
+                        const existingNewEntries = fs.readdirSync(newChatsPath).filter(entry => !isChatLockEntryName(entry));
+                        if (existingNewEntries.length > 0) {
+                            return { conflict: true, newChatsExistedEmpty: false };
+                        }
+                        return { conflict: false, newChatsExistedEmpty: true };
+                    };
+
+                    const initialCollision = inspectChatsCollision();
+                    if (initialCollision.conflict) {
+                        return { status: 409, body: { error: 'Target chat folder already exists and is not empty.' } };
+                    }
+
+                    const performRename = async (lockedChatFiles) => {
+                        const checkedCollision = inspectChatsCollision();
+                        if (checkedCollision.conflict) {
+                            return { status: 409, body: { error: 'Target chat folder already exists and is not empty.' } };
+                        }
+
+                        const newChatsExistedEmpty = checkedCollision.newChatsExistedEmpty;
+                        let dateAddedMoved = false;
+                        let lastChatMoveSnapshot = null;
+                        let chatsCopied = false;
+                        let operationTime;
+
+                        try {
+                            operationTime = Date.now();
+                            // SillyBunny: move date-added metadata asynchronously before renaming so concurrent requests do not block on Atomics.wait.
+                            const oldDateAdded = await ensureEntityDateAddedAsync(
+                                dateAddedRoot,
+                                'characters',
+                                oldAvatarName,
+                                getCharacterDateAddedFallback(fs.statSync(oldAvatarPath)),
+                                operationTime,
+                            );
+                            await prepareEntityDateAddedMoveAsync(dateAddedRoot, 'characters', oldAvatarName, newAvatarName, oldDateAdded, operationTime);
+                            dateAddedMoved = true;
+
+                            // Read old file, replace name int it
+                            const rawOldData = await readCharacterData(oldAvatarPath);
+                            if (rawOldData === undefined) throw new Error('Failed to read character file');
+
+                            const oldData = getCharaCardV2(JSON.parse(rawOldData), request.user.directories);
+                            // SillyBunny: stage the new last-opened chat without deleting the old entry so a rollback can restore the exact prior state.
+                            lastChatMoveSnapshot = await stageEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, oldData?.chat);
+                            _.set(oldData, 'data.name', newName);
+                            _.set(oldData, 'name', newName);
+                            const newData = JSON.stringify(oldData);
+
+                            // Write data to new location
+                            const writeSucceeded = await writeCharacterData(
+                                oldAvatarPath,
+                                newData,
+                                newInternalName,
+                                request,
+                                undefined,
+                                { preserveDateAdded: true, alreadyLocked: true },
+                            );
+                            if (!writeSucceeded) {
+                                throw new Error('Failed to write renamed character data.');
+                            }
+
+                            // Rename chats folder
+                            if (!sameChatsPath && fs.existsSync(oldChatsPath)) {
+                                // Supplying a filter avoids a Node.js Windows copyDir crash while skipping held chat lock directories.
+                                // https://github.com/nodejs/node/issues/63970
+                                fs.cpSync(oldChatsPath, newChatsPath, { recursive: true, filter: sourcePath => !isChatLockPath(sourcePath) });
+                                chatsCopied = true;
+                                fs.rmSync(oldChatsPath, { recursive: true, force: true });
+                            }
+
+                            // Remove the old character file
+                            fs.unlinkSync(oldAvatarPath);
+
+                            // SillyBunny: evict stale memory, index, and chat caches under the lock once the rename commits.
+                            evictCharacterCaches(oldAvatarPath, newAvatarPath);
+                            chatSizeCache.delete(oldChatsPath);
+                            chatSizeCache.delete(newChatsPath);
+                            for (const chatFileName of lockedChatFiles) {
+                                const oldChatPath = path.join(oldChatsPath, chatFileName);
+                                const newChatPath = path.join(newChatsPath, chatFileName);
+                                chatStateCache.invalidate(oldChatPath);
+                                chatStateCache.invalidate(newChatPath);
+                                chatInfoCache.invalidate(oldChatPath);
+                                chatInfoCache.invalidate(newChatPath);
+                            }
+
+                            renameLockState.committedOutcome = {
+                                status: 200,
+                                committed: true,
+                                newAvatarName,
+                                oldOwner: path.basename(oldChatsPath),
+                                newOwner: path.basename(newChatsPath),
+                                movedChatFiles: lockedChatFiles,
+                                lastChatName: lastChatMoveSnapshot?.chatName ?? '',
+                            };
+                            return renameLockState.committedOutcome;
+                        } catch (err) {
+                            if (dateAddedMoved && fs.existsSync(oldAvatarPath)) {
+                                let chatsRestored = true;
+                                if (chatsCopied) {
+                                    try {
+                                        fs.cpSync(newChatsPath, oldChatsPath, { recursive: true, filter: sourcePath => !isChatLockPath(sourcePath) });
+                                        if (newChatsExistedEmpty) {
+                                            for (const entry of fs.readdirSync(newChatsPath)) {
+                                                fs.rmSync(path.join(newChatsPath, entry), { recursive: true, force: true });
+                                            }
+                                        } else {
+                                            fs.rmSync(newChatsPath, { recursive: true, force: true });
+                                        }
+                                        for (const chatFileName of lockedChatFiles) {
+                                            chatStateCache.invalidate(path.join(oldChatsPath, chatFileName));
+                                            chatStateCache.invalidate(path.join(newChatsPath, chatFileName));
+                                            chatInfoCache.invalidate(path.join(oldChatsPath, chatFileName));
+                                            chatInfoCache.invalidate(path.join(newChatsPath, chatFileName));
+                                        }
+                                    } catch (rollbackError) {
+                                        chatsRestored = false;
+                                        console.error('Could not restore chats after a failed character rename.', rollbackError);
+                                    }
+                                }
+                                if (chatsRestored) {
+                                    try {
+                                        fs.rmSync(newAvatarPath, { force: true });
+                                        evictCharacterCaches(newAvatarPath);
+                                        // SillyBunny: roll back destination date-added and restore prior last-chat metadata after a failed rename.
+                                        await removeEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
+                                        if (lastChatMoveSnapshot) {
+                                            await rollbackEntityLastChatMoveAsync(dateAddedRoot, oldAvatarName, newAvatarName, lastChatMoveSnapshot);
+                                        }
+                                    } catch (rollbackError) {
+                                        console.error('Could not clean up date-added metadata after a failed character rename.', rollbackError);
+                                    }
+                                }
+                            }
+                            throw err;
+                        }
+                    };
+
+                    if (!sameChatsPath && fs.existsSync(oldChatsPath)) {
+                        return await withLockedCharacterChatsAsync(oldChatsPath, performRename);
+                    }
+                    return await performRename([]);
+                }, { createDirectory: false });
+            } catch (lockError) {
+                if (renameLockState.committedOutcome?.committed) {
+                    // SillyBunny: the rename committed on disk, so a failed lock release must not turn the response into 500.
+                    console.error('Could not release character locks after rename:', lockError);
+                    outcome = renameLockState.committedOutcome;
+                } else if (!renameLockState.enteredCallback && lockError?.code === 'ENOENT') {
+                    return response.sendStatus(400);
+                } else {
+                    throw lockError;
+                }
+            }
+
+            if (outcome?.retryName) {
+                continue;
+            }
+
+            if (outcome?.committed) {
+                rekeyCharacterChatsCachesAndRecovery(
+                    request.user.directories,
+                    outcome.oldOwner,
+                    outcome.newOwner,
+                    outcome.movedChatFiles,
+                    outcome.lastChatName,
+                );
+                if (oldAvatarName !== outcome.newAvatarName) {
+                    try {
+                        // SillyBunny: drop the old avatar's date-added entry asynchronously without blocking the event loop.
+                        await removeEntityDateAddedAsync(dateAddedRoot, 'characters', oldAvatarName);
+                    } catch (metadataError) {
+                        console.error('Could not remove stale date-added metadata after character rename.', metadataError);
+                    }
+                    try {
+                        // SillyBunny: drop the old avatar's last-chat entry only after the file rename committed.
+                        await removeEntityLastChatAsync(dateAddedRoot, oldAvatarName);
+                    } catch (metadataError) {
+                        console.error('Could not remove stale last-chat metadata after character rename.', metadataError);
+                    }
+                }
+                try {
+                    invalidateThumbnail(request.user.directories, 'avatar', oldAvatarName);
+                } catch (thumbnailError) {
+                    console.error('Could not remove stale thumbnail after character rename.', thumbnailError);
+                }
+                // SillyBunny: the card is renamed for good here, and the call answers a count and never throws, so it cannot undo the rename.
+                await renameCharacterInConversations(request.user, oldAvatarName, outcome.newAvatarName);
+
+                // Return new avatar name to ST
+                return response.send({ avatar: outcome.newAvatarName });
+            }
+
+            if (outcome?.body !== undefined) {
+                return response.status(outcome.status).send(outcome.body);
+            }
+            return response.sendStatus(outcome?.status ?? 500);
         }
 
-        // Rename chats folder
-        if (fs.existsSync(oldChatsPath) && !fs.existsSync(newChatsPath)) {
-            // Supplying a filter avoids a Node.js Windows copyDir crash while preserving all entries.
-            // https://github.com/nodejs/node/issues/63970
-            fs.cpSync(oldChatsPath, newChatsPath, { recursive: true, filter: () => true });
-            chatsCopied = true;
-            fs.rmSync(oldChatsPath, { recursive: true, force: true });
-        }
-
-        // Remove the old character file
-        fs.unlinkSync(oldAvatarPath);
-        try {
-            // SillyBunny: drop the old avatar's date-added entry asynchronously without blocking the event loop.
-            await removeEntityDateAddedAsync(dateAddedRoot, 'characters', oldAvatarName);
-        } catch (metadataError) {
-            console.error('Could not remove stale date-added metadata after character rename.', metadataError);
-        }
-
-        // SillyBunny: the card is renamed for good here, and the call answers a count and never throws, so it cannot undo the rename.
-        await renameCharacterInConversations(request.user, oldAvatarName, newAvatarName);
-
-        // Return new avatar name to ST
-        return response.send({ avatar: newAvatarName });
+        return response.status(409).send({ error: 'Could not allocate a unique character filename.' });
     } catch (err) {
-        if (dateAddedMoved && fs.existsSync(oldAvatarPath)) {
-            let chatsRestored = true;
-            if (chatsCopied) {
-                try {
-                    fs.cpSync(newChatsPath, oldChatsPath, { recursive: true, filter: () => true });
-                    fs.rmSync(newChatsPath, { recursive: true, force: true });
-                } catch (rollbackError) {
-                    chatsRestored = false;
-                    console.error('Could not restore chats after a failed character rename.', rollbackError);
-                }
-            }
-            if (chatsRestored) {
-                try {
-                    fs.rmSync(newAvatarPath, { force: true });
-                    // SillyBunny: roll back destination sidecar entries asynchronously without blocking the event loop when rename fails.
-                    await removeEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
-                    await removeEntityLastChatAsync(dateAddedRoot, newAvatarName);
-                } catch (rollbackError) {
-                    console.error('Could not clean up date-added metadata after a failed character rename.', rollbackError);
-                }
-            }
-        }
         console.error(err);
         return response.sendStatus(500);
     }
 });
 
 router.post('/edit', validateAvatarUrlMiddleware, async function (request, response) {
-    if (!request.body) {
-        console.warn('Error: no response body detected');
-        response.status(400).send('Error: no response body detected');
-        return;
-    }
-
-    if (request.body.ch_name === '' || request.body.ch_name === undefined || request.body.ch_name === '.') {
-        console.warn('Error: invalid name.');
-        response.status(400).send('Error: invalid name.');
-        return;
-    }
-
-    // SillyBunny: keep avatar edits confined to direct PNG files inside the characters folder.
-    const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
-    if (!avatarPath) {
-        if (request.file) {
-            fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
+    // SillyBunny: remove any temporary upload in finally so validation rejections, 409 guards, and errors never leak files.
+    const uploadPath = request.file ? path.join(request.file.destination, request.file.filename) : null;
+    try {
+        if (!request.body || typeof request.body !== 'object') {
+            console.warn('Error: no response body detected');
+            return response.status(400).send('Error: no response body detected');
         }
-        return response.sendStatus(400);
-    }
 
-    if (request.body[CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE] !== 'true') {
+        if (typeof request.body.ch_name !== 'string' || request.body.ch_name === '' || request.body.ch_name === '.') {
+            console.warn('Error: invalid name.');
+            return response.status(400).send('Error: invalid name.');
+        }
+
+        // SillyBunny: keep avatar edits confined to direct PNG files inside the characters folder.
+        const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
+        if (!avatarPath) {
+            return response.sendStatus(400);
+        }
+
+        // SillyBunny: formatting throws for a json_data that parses to a primitive and for a field that cannot become a string,
+        // so a body that cannot be formatted gets 400 instead of an error that leaves the route.
+        let char;
         try {
-            const currentCharacter = tryParse(await readCharacterData(avatarPath));
-            const suspiciousEmptyFields = getSuspiciousEmptyCharacterDefinitionFields(currentCharacter, request.body);
+            char = charaFormatData(request.body, request.user.directories);
+            char.chat = request.body.chat;
+            char.create_date = request.body.create_date;
+            char = JSON.stringify(char);
+        } catch (error) {
+            console.warn('Error: the character data could not be formatted.', error);
+            return response.sendStatus(400);
+        }
+        const targetFile = request.body.avatar_url;
+        const crop = uploadPath && typeof request.query?.crop === 'string' ? tryParse(request.query.crop) : undefined;
 
-            if (suspiciousEmptyFields.length > 0) {
-                const fieldList = suspiciousEmptyFields.map(field => field.label).join(', ');
-                const message = [
-                    'SillyBunny blocked this character save because previously populated definition fields were submitted empty:',
-                    `${fieldList}.`,
-                    'Reload the page before editing this character again, or confirm the save if you intentionally cleared those fields.',
-                ].join(' ');
+        let enteredCallback = false;
+        let outcome;
+        try {
+            // SillyBunny: hold the per-character lock across the empty-definition guard and write, and respond only after release.
+            outcome = await withCharacterFileLockAsync(avatarPath, async () => {
+                enteredCallback = true;
+                recoverFileWriteSync(avatarPath);
+                if (!fs.existsSync(avatarPath)) {
+                    return { status: 400 };
+                }
 
-                console.warn(`Blocked suspicious empty character definition save for ${request.body.avatar_url}: ${fieldList}`);
-                response.status(409).send(message);
-                return;
+                const existingFileBytes = await fsPromises.readFile(avatarPath);
+                const expectedFileHash = computeSha256(existingFileBytes);
+
+                if (request.body[CHARACTER_EMPTY_DEFINITION_SAVE_OVERRIDE] !== 'true') {
+                    try {
+                        const currentCharacter = tryParse(await readCharacterData(avatarPath));
+                        const suspiciousEmptyFields = getSuspiciousEmptyCharacterDefinitionFields(currentCharacter, request.body);
+
+                        if (suspiciousEmptyFields.length > 0) {
+                            const fieldList = suspiciousEmptyFields.map(field => field.label).join(', ');
+                            const message = [
+                                'SillyBunny blocked this character save because previously populated definition fields were submitted empty:',
+                                `${fieldList}.`,
+                                'Reload the page before editing this character again, or confirm the save if you intentionally cleared those fields.',
+                            ].join(' ');
+
+                            console.warn(`Blocked suspicious empty character definition save for ${request.body.avatar_url}: ${fieldList}`);
+                            return { status: 409, body: message };
+                        }
+                    } catch (err) {
+                        console.warn('Could not inspect existing character data before edit save.', err);
+                    }
+                }
+
+                const writeSucceeded = await writeCharacterData(
+                    uploadPath ?? avatarPath,
+                    char,
+                    targetFile,
+                    request,
+                    crop,
+                    { preserveFileIdentity: true, alreadyLocked: true, expectedFileHash, existingFileBytes },
+                );
+                if (!writeSucceeded) throw new Error('Failed to write character data.');
+                return { status: 200, updatedImage: Boolean(uploadPath) };
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
+                return response.sendStatus(400);
             }
-        } catch (err) {
-            console.warn('Could not inspect existing character data before edit save.', err);
+            throw lockError;
         }
-    }
 
-    // SillyBunny: formatting throws for a json_data that parses to a primitive and for a field that cannot become a string,
-    // so a body that cannot be formatted gets 400 instead of an error that leaves the route.
-    let char;
-    try {
-        char = charaFormatData(request.body, request.user.directories);
-        char.chat = request.body.chat;
-        char.create_date = request.body.create_date;
-        char = JSON.stringify(char);
-    } catch (error) {
-        console.warn('Error: the character data could not be formatted.', error);
-        return response.sendStatus(400);
-    }
-    const targetFile = request.body.avatar_url;
-
-    try {
-        let writeSucceeded;
-        if (!request.file) {
-            writeSucceeded = await writeCharacterData(avatarPath, char, targetFile, request, undefined, { preserveFileIdentity: true });
-        } else {
-            const crop = tryParse(request.query.crop);
-            const newAvatarPath = path.join(request.file.destination, request.file.filename);
+        if (outcome.updatedImage) {
             invalidateThumbnail(request.user.directories, 'avatar', request.body.avatar_url);
-            writeSucceeded = await writeCharacterData(newAvatarPath, char, targetFile, request, crop, { preserveFileIdentity: true });
-            fs.unlinkSync(newAvatarPath);
         }
-        if (!writeSucceeded) throw new Error('Failed to write character data.');
-
-        return response.sendStatus(200);
+        if (outcome.body !== undefined) {
+            return response.status(outcome.status).send(outcome.body);
+        }
+        return response.sendStatus(outcome.status);
     } catch (err) {
         console.error('An error occurred, character edit invalidated.', err);
         return response.sendStatus(500);
+    } finally {
+        removeTempUpload(uploadPath);
     }
 });
 
 router.post('/edit-avatar', validateAvatarUrlMiddleware, async function (request, response) {
+    // SillyBunny: remove any temporary upload in finally so early rejections and write errors never leak files.
+    const uploadPath = request.file ? path.join(request.file.destination, request.file.filename) : null;
     try {
-        if (!request.file) {
+        if (!uploadPath) {
             return response.status(400).send('Error: no file uploaded');
         }
 
-        if (!request.body || !request.body.avatar_url) {
+        if (!request.body || typeof request.body.avatar_url !== 'string' || !request.body.avatar_url) {
             return response.status(400).send('Error: no avatar_url in request body');
         }
 
-        const uploadPath = path.join(request.file.destination, request.file.filename);
         if (!fs.existsSync(uploadPath)) {
             return response.status(400).send('Error: uploaded file does not exist');
         }
         const characterPath = resolveCharacterAvatarPath(request.user.directories.characters, request.body.avatar_url);
         if (!characterPath) {
-            fs.rmSync(uploadPath, { force: true });
             return response.status(400).send('Error: invalid avatar_url');
         }
-        if (!fs.existsSync(characterPath)) {
-            return response.status(400).send('Error: character file does not exist');
-        }
-        const data = await readCharacterData(characterPath);
-        if (!data) {
-            return response.status(400).send('Error: failed to read character data');
-        }
 
-        const crop = tryParse(request.query.crop);
+        const crop = typeof request.query?.crop === 'string' ? tryParse(request.query.crop) : undefined;
         const fileName = request.body.avatar_url;
-        const writeSucceeded = await writeCharacterData(uploadPath, data, fileName, request, crop, { preserveFileIdentity: true });
 
-        // Remove uploaded temp file
-        fs.unlinkSync(uploadPath);
-        if (!writeSucceeded) throw new Error('Failed to write character avatar data.');
+        let enteredCallback = false;
+        let outcome;
+        try {
+            // SillyBunny: hold the per-character lock across reading card metadata and writing the replacement avatar.
+            outcome = await withCharacterFileLockAsync(characterPath, async () => {
+                enteredCallback = true;
+                recoverFileWriteSync(characterPath);
+                if (!fs.existsSync(characterPath)) {
+                    return { status: 400, body: 'Error: character file does not exist' };
+                }
 
-        // Reset thumbnail cache
-        invalidateThumbnail(request.user.directories, 'avatar', request.body.avatar_url);
+                const existingFileBytes = await fsPromises.readFile(characterPath);
+                const expectedFileHash = computeSha256(existingFileBytes);
+                const data = await readCharacterData(characterPath);
+                if (!data) {
+                    return { status: 400, body: 'Error: failed to read character data' };
+                }
 
-        return response.sendStatus(200);
+                const writeSucceeded = await writeCharacterData(
+                    uploadPath,
+                    data,
+                    fileName,
+                    request,
+                    crop,
+                    { preserveFileIdentity: true, alreadyLocked: true, expectedFileHash, existingFileBytes },
+                );
+                if (!writeSucceeded) throw new Error('Failed to write character avatar data.');
+                return { status: 200, updatedImage: true };
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
+                return response.status(400).send('Error: character file does not exist');
+            }
+            throw lockError;
+        }
+
+        if (outcome.updatedImage) {
+            // Reset thumbnail cache
+            invalidateThumbnail(request.user.directories, 'avatar', request.body.avatar_url);
+        }
+        if (outcome.body !== undefined) {
+            return response.status(outcome.status).send(outcome.body);
+        }
+        return response.sendStatus(outcome.status);
     } catch (err) {
         console.error('An error occurred while editing avatar', err);
         return response.sendStatus(500);
+    } finally {
+        removeTempUpload(uploadPath);
     }
 });
 
@@ -1798,19 +2371,26 @@ router.post('/edit-avatar', validateAvatarUrlMiddleware, async function (request
  */
 router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (request, response) {
     console.debug(request.body);
-    if (!request.body) {
+    if (!request.body || typeof request.body !== 'object') {
         console.warn('Error: no response body detected');
         return response.status(400).send('Error: no response body detected');
     }
 
-    if (request.body.ch_name === '' || request.body.ch_name === undefined || request.body.ch_name === '.') {
+    if (typeof request.body.ch_name !== 'string' || request.body.ch_name === '' || request.body.ch_name === '.') {
         console.warn('Error: invalid name.');
         return response.status(400).send('Error: invalid name.');
     }
 
-    if (request.body.field === 'json_data') {
+    const field = request.body.field;
+    if (field === 'json_data') {
         console.warn('Error: cannot edit json_data field.');
         return response.status(400).send('Error: cannot edit json_data field.');
+    }
+
+    // SillyBunny: reject non-string and prototype-pollution keys before inspecting or mutating the parsed card object.
+    if (typeof field !== 'string' || !field || FORBIDDEN_ATTRIBUTE_FIELDS.has(field)) {
+        console.warn('Error: invalid field.');
+        return response.status(400).send('Error: invalid field.');
     }
 
     try {
@@ -1818,23 +2398,63 @@ router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (requ
         if (!avatarPath) {
             return response.status(400).send('Error: invalid avatar_url.');
         }
-        const charJSON = await readCharacterData(avatarPath);
-        if (typeof charJSON !== 'string') throw new Error('Failed to read character file');
 
-        const char = JSON.parse(charJSON);
-        //check if the field exists
-        if (char[request.body.field] === undefined && char.data[request.body.field] === undefined) {
-            console.warn('Error: invalid field.');
-            response.status(400).send('Error: invalid field.');
-            return;
+        let enteredCallback = false;
+        let outcome;
+        try {
+            // SillyBunny: serialize attribute edits under the per-character lock and send the HTTP response only after release.
+            outcome = await withCharacterFileLockAsync(avatarPath, async () => {
+                enteredCallback = true;
+                recoverFileWriteSync(avatarPath);
+                if (!fs.existsSync(avatarPath)) {
+                    return { status: 400, body: 'Error: character file does not exist.' };
+                }
+
+                const existingFileBytes = await fsPromises.readFile(avatarPath);
+                const expectedFileHash = computeSha256(existingFileBytes);
+                const charJSON = await readCharacterData(avatarPath);
+                if (typeof charJSON !== 'string') throw new Error('Failed to read character file');
+
+                const char = JSON.parse(charJSON);
+                if (!char || typeof char !== 'object' || Array.isArray(char)) {
+                    throw new Error('Failed to read character file');
+                }
+                // SillyBunny: use Object.hasOwn() so inherited Object.prototype keys are rejected, and handle V1 cards that have no char.data.
+                const hasV2Data = char.data !== null && typeof char.data === 'object' && !Array.isArray(char.data);
+                const hasTopLevelField = Object.hasOwn(char, field) && char[field] !== undefined;
+                const hasV2Field = hasV2Data && Object.hasOwn(char.data, field) && char.data[field] !== undefined;
+                if (!hasTopLevelField && !hasV2Field) {
+                    console.warn('Error: invalid field.');
+                    return { status: 400, body: 'Error: invalid field.' };
+                }
+                char[field] = request.body.value;
+                if (hasV2Data && field !== 'data') {
+                    char.data[field] = request.body.value;
+                }
+                const newCharJSON = JSON.stringify(char);
+                const targetFile = request.body.avatar_url;
+                const writeSucceeded = await writeCharacterData(
+                    avatarPath,
+                    newCharJSON,
+                    targetFile,
+                    request,
+                    undefined,
+                    { preserveFileIdentity: true, alreadyLocked: true, expectedFileHash, existingFileBytes },
+                );
+                if (!writeSucceeded) throw new Error('Failed to write character data.');
+                return { status: 200 };
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
+                return response.status(400).send('Error: character file does not exist.');
+            }
+            throw lockError;
         }
-        char[request.body.field] = request.body.value;
-        char.data[request.body.field] = request.body.value;
-        let newCharJSON = JSON.stringify(char);
-        const targetFile = request.body.avatar_url;
-        const writeSucceeded = await writeCharacterData(avatarPath, newCharJSON, targetFile, request, undefined, { preserveFileIdentity: true });
-        if (!writeSucceeded) throw new Error('Failed to write character data.');
-        return response.sendStatus(200);
+
+        if (outcome.body !== undefined) {
+            return response.status(outcome.status).send(outcome.body);
+        }
+        return response.sendStatus(outcome.status);
     } catch (err) {
         console.error('An error occurred, character edit invalidated.', err);
         return response.sendStatus(500);
@@ -1854,6 +2474,9 @@ router.post('/edit-attribute', validateAvatarUrlMiddleware, async function (requ
  * */
 router.post('/merge-attributes', getFileNameValidationFunction('avatar'), async function (request, response) {
     try {
+        if (!request.body || typeof request.body !== 'object') {
+            return response.sendStatus(400);
+        }
         if (Array.isArray(request.body.avatars)) {
             const { avatars, data, filter } = request.body;
 
@@ -1967,21 +2590,12 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
     if (typeof request.body.delete_chats === 'object' && request.body.delete_chats !== null) {
         return response.sendStatus(400);
     }
+    const deleteChats = request.body.delete_chats == true;
 
     const avatarPath = resolveCharacterAvatarPath(request.user.directories.characters, avatar);
     if (!avatarPath) {
         console.error('Malicious filename prevented');
         return response.sendStatus(403);
-    }
-
-    try {
-        recoverFileWriteSync(avatarPath);
-    } catch (error) {
-        console.error('Could not recover character before deletion.', error);
-        return response.sendStatus(500);
-    }
-    if (!fs.existsSync(avatarPath)) {
-        return response.sendStatus(400);
     }
 
     const chatsDirectory = resolveCharacterChatsPath(request.user.directories.chats, avatar);
@@ -1991,50 +2605,94 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
     }
     const dir_name = path.basename(chatsDirectory);
 
-    /** @type {ReturnType<typeof createCharacterChatTarget>[]} */
-    let recoveryTargets = [];
-    if (request.body.delete_chats == true) {
-        try {
-            const owner = dir_name;
-            if (fs.existsSync(chatsDirectory)) {
-                const chatFiles = await fs.promises.readdir(chatsDirectory, { withFileTypes: true });
-                recoveryTargets = chatFiles
-                    .filter(entry => entry.isFile() && path.extname(entry.name) === '.jsonl')
-                    .map(chatFile => createCharacterChatTarget({
-                        chatsDirectory: request.user.directories.chats,
-                        backupDirectory: request.user.directories.backups,
-                        owner,
-                        filename: chatFile.name,
-                        maxRecoveryStates: maxTotalChatBackups,
-                    }));
+    /** @type {{ enteredCallback: boolean, committedOutcome: { status: number, deleted: boolean } | null }} */
+    const deleteLockState = { enteredCallback: false, committedOutcome: null };
+    let outcome;
+    try {
+        // SillyBunny: hold the per-character lock (and per-chat file locks when deleting chats) before removing files,
+        // evict character caches before releasing, and send the HTTP response only after all locks resolve.
+        outcome = await withCharacterFileLockAsync(avatarPath, async () => {
+            deleteLockState.enteredCallback = true;
+            try {
+                recoverFileWriteSync(avatarPath);
+            } catch (error) {
+                console.error('Could not recover character before deletion.', error);
+                return { status: 500, deleted: false };
             }
-            if (isChatBackupEnabled) {
-                for (const recoveryTarget of recoveryTargets) {
-                    runChatRecoveryBestEffort(
-                        () => markChatDeleted(recoveryTarget),
-                        'Failed to mark chat recovery state for deletion; continuing with character deletion.',
-                    );
+            if (!fs.existsSync(avatarPath)) {
+                return { status: 400, deleted: false };
+            }
+
+            if (deleteChats) {
+                try {
+                    const owner = dir_name;
+                    await withLockedCharacterChatsAsync(chatsDirectory, async (lockedChatFiles) => {
+                        const recoveryTargets = lockedChatFiles.map(chatFileName => createCharacterChatTarget({
+                            chatsDirectory: request.user.directories.chats,
+                            backupDirectory: request.user.directories.backups,
+                            owner,
+                            filename: chatFileName,
+                            maxRecoveryStates: maxTotalChatBackups,
+                        }));
+                        if (isChatBackupEnabled) {
+                            for (const recoveryTarget of recoveryTargets) {
+                                runChatRecoveryBestEffort(
+                                    () => markChatDeleted(recoveryTarget),
+                                    'Failed to mark chat recovery state for deletion; continuing with character deletion.',
+                                );
+                            }
+                        }
+                        if (fs.existsSync(chatsDirectory)) {
+                            await fs.promises.rm(chatsDirectory, { recursive: true, force: true });
+                        }
+                        chatSizeCache.delete(chatsDirectory);
+                        for (const recoveryTarget of recoveryTargets) {
+                            chatStateCache.invalidate(recoveryTarget.activePath);
+                            chatInfoCache.invalidate(recoveryTarget.activePath);
+                            runChatRecoveryBestEffort(
+                                () => clearChatRecoveryState(recoveryTarget),
+                                'Failed to clear chat recovery state after character deletion.',
+                            );
+                        }
+                    });
+                } catch (err) {
+                    console.error(err);
+                    return { status: 500, deleted: false };
                 }
             }
-            await fs.promises.rm(chatsDirectory, { recursive: true, force: true });
-            for (const recoveryTarget of recoveryTargets) {
-                runChatRecoveryBestEffort(
-                    () => clearChatRecoveryState(recoveryTarget),
-                    'Failed to clear chat recovery state after character deletion.',
-                );
+
+            try {
+                fs.unlinkSync(avatarPath);
+            } catch (error) {
+                console.error('Could not delete character.', error);
+                return { status: 500, deleted: false };
             }
-        } catch (err) {
-            console.error(err);
+
+            // SillyBunny: evict the deleted card from memoryCache and characterIndex while holding the lock so later reads never observe stale data.
+            evictCharacterCaches(avatarPath);
+            if (deleteChats) {
+                chatSizeCache.delete(chatsDirectory);
+            }
+            deleteLockState.committedOutcome = { status: 200, deleted: true };
+            return deleteLockState.committedOutcome;
+        }, { createDirectory: false });
+    } catch (lockError) {
+        if (deleteLockState.committedOutcome?.deleted) {
+            // SillyBunny: the card is already unlinked, so a lock release error must not turn the response into 500.
+            console.error('Could not release character lock after deletion:', lockError);
+            outcome = deleteLockState.committedOutcome;
+        } else if (!deleteLockState.enteredCallback && lockError?.code === 'ENOENT') {
+            return response.sendStatus(400);
+        } else {
+            console.error('Could not lock character for deletion.', lockError);
             return response.sendStatus(500);
         }
     }
 
-    try {
-        fs.unlinkSync(avatarPath);
-    } catch (error) {
-        console.error('Could not delete character.', error);
-        return response.sendStatus(500);
+    if (!outcome?.deleted) {
+        return response.sendStatus(outcome?.status ?? 500);
     }
+
     try {
         // SillyBunny: remove deleted character sidecar entries asynchronously so deletes do not stall the event loop.
         await removeEntityDateAddedAsync(
@@ -2057,7 +2715,7 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
         console.error('Could not remove the thumbnail after character deletion.', thumbnailError);
     }
     // SillyBunny: the card is deleted for good, so the call that follows answers a count and never throws, like the thumbnail above.
-    if (request.body.delete_chats == true) {
+    if (deleteChats) {
         deleteConversationsOfCharacter(request.user, avatar);
     }
 
@@ -2120,7 +2778,8 @@ router.post('/all', async function (request, response) {
     try {
         recoverFileWritesInDirectorySync(request.user.directories.characters);
         const files = fs.readdirSync(request.user.directories.characters);
-        const pngFiles = files.filter(file => file.endsWith('.png'));
+        // SillyBunny: match .png extensions case-insensitively so uppercase filenames such as Card.PNG are listed and indexed.
+        const pngFiles = files.filter(file => path.extname(file).toLowerCase() === '.png');
         // SillyBunny: this listing is where the index finds cards that were deleted or renamed, also outside the app.
         characterIndex.pruneDirectory(request.user.directories.characters, pngFiles);
         const fileStats = new Map();
@@ -2227,8 +2886,12 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
             return response.sendStatus(400);
         }
         const characterDirectory = path.basename(chatsDirectory);
+        // SillyBunny: reject non-string file_name values before String() or sanitize() throws a 500.
+        if (request.body.file_name !== undefined && request.body.file_name !== null && typeof request.body.file_name !== 'string') {
+            return response.sendStatus(400);
+        }
         const requestedFileName = request.body.file_name
-            ? sanitize(`${String(request.body.file_name).replace(/\.jsonl$/i, '')}.jsonl`)
+            ? sanitize(`${request.body.file_name.replace(/\.jsonl$/i, '')}.jsonl`)
             : '';
         const recoveryTarget = requestedFileName
             ? createCharacterChatTarget({
@@ -2313,7 +2976,7 @@ router.post('/chats', validateAvatarUrlMiddleware, async function (request, resp
  */
 export function getPngName(file, directories) {
     // SillyBunny: sanitise on every platform, so that a caller that skips sanitising still gets a single file name.
-    file = sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) || 'character';
+    file = (typeof file === 'string' ? sanitize(file, { replacement: sanitizeSafeCharacterReplacements }) : '') || 'character';
     // SillyBunny: drop trailing .png suffixes via endsWith() so bare ".png" and dot stems fall back to "character".
     while (file.toLowerCase().endsWith('.png')) {
         file = file.slice(0, -'.png'.length);
@@ -2371,70 +3034,92 @@ function getPreservedName(request) {
 }
 
 router.post('/import', async function (request, response) {
-    if (!request.body || !request.file) return response.sendStatus(400);
-
-    const uploadPath = path.join(request.file.destination, request.file.filename);
-    // SillyBunny: reject preserved names containing NUL bytes before recovery or import writes anything.
-    if (typeof request.body.preserved_name === 'string' && request.body.preserved_name.includes('\0')) {
-        fs.rmSync(uploadPath, { force: true });
-        return response.sendStatus(400);
-    }
-    const format = request.body.file_type;
-    const preservedFileName = getPreservedName(request);
-
-    if (preservedFileName) {
-        const preservedAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, `${preservedFileName}.png`);
-        if (!preservedAvatarPath) {
-            fs.rmSync(uploadPath, { force: true });
-            return response.sendStatus(400);
-        }
-        // SillyBunny: recovery throws when the card's write-recovery record is damaged, and it runs before the import's try, so the error would leave the route.
-        try {
-            recoverFileWriteSync(preservedAvatarPath);
-        } catch (error) {
-            console.error('Could not recover character before import.', error);
-            return response.sendStatus(500);
-        }
-    }
-
-    const formatImportFunctions = {
-        'yaml': importFromYaml,
-        'yml': importFromYaml,
-        'json': importFromJson,
-        'png': importFromPng,
-        'charx': importFromCharX,
-        'byaf': importFromByaf,
-    };
-
+    // SillyBunny: always delete the temporary multer upload in finally so rejected or failed imports never leak files in uploads/.
+    const uploadPath = request.file ? path.join(request.file.destination, request.file.filename) : null;
     try {
-        // SillyBunny: look the format up among the listed formats only, never among the members that every object inherits.
-        const importFunction = Object.hasOwn(formatImportFunctions, format) ? formatImportFunctions[format] : undefined;
-
-        if (!importFunction) {
-            throw new Error(`Unsupported format: ${format}`);
-        }
-
-        const fileName = await importFunction(uploadPath, { request, response }, preservedFileName);
-
-        if (!fileName) {
-            console.warn('Failed to import character');
+        if (!request.body || typeof request.body !== 'object' || !uploadPath) {
             return response.sendStatus(400);
         }
+
+        // SillyBunny: reject preserved names containing NUL bytes before recovery or import writes anything.
+        if (typeof request.body.preserved_name === 'string' && request.body.preserved_name.includes('\0')) {
+            return response.sendStatus(400);
+        }
+        const format = request.body.file_type;
+        const preservedFileName = getPreservedName(request);
+        let preservedAvatarPath = null;
 
         if (preservedFileName) {
-            invalidateThumbnail(request.user.directories, 'avatar', `${preservedFileName}.png`);
+            preservedAvatarPath = resolveCharacterAvatarPath(request.user.directories.characters, `${preservedFileName}.png`);
+            if (!preservedAvatarPath) {
+                return response.sendStatus(400);
+            }
         }
 
-        response.send({ file_name: fileName });
-    } catch (err) {
-        console.error(err);
-        response.send({ error: true });
+        const formatImportFunctions = {
+            'yaml': importFromYaml,
+            'yml': importFromYaml,
+            'json': importFromJson,
+            'png': importFromPng,
+            'charx': importFromCharX,
+            'byaf': importFromByaf,
+        };
+
+        try {
+            // SillyBunny: look the format up among the listed formats only, never among the members that every object inherits.
+            const importFunction = typeof format === 'string' && Object.hasOwn(formatImportFunctions, format)
+                ? formatImportFunctions[format]
+                : undefined;
+
+            if (!importFunction) {
+                throw new Error(`Unsupported format: ${format}`);
+            }
+
+            let fileName;
+            if (preservedAvatarPath) {
+                // SillyBunny: hold the per-character lock across recovery and replacement import, and send the HTTP response only after release.
+                const importOutcome = await withCharacterFileLockAsync(preservedAvatarPath, async () => {
+                    // SillyBunny: recovery throws when the card's write-recovery record is damaged, and it runs before the import's try, so the error would leave the route.
+                    try {
+                        recoverFileWriteSync(preservedAvatarPath);
+                    } catch (error) {
+                        console.error('Could not recover character before import.', error);
+                        return { recoveryError: true };
+                    }
+                    const importedName = await importFunction(uploadPath, { request, response }, preservedFileName);
+                    return { recoveryError: false, fileName: importedName };
+                }, { createDirectory: false });
+
+                if (importOutcome.recoveryError) {
+                    return response.sendStatus(500);
+                }
+                fileName = importOutcome.fileName;
+            } else {
+                fileName = await importFunction(uploadPath, { request, response }, preservedFileName);
+            }
+
+            if (!fileName) {
+                console.warn('Failed to import character');
+                return response.sendStatus(400);
+            }
+
+            if (preservedFileName) {
+                invalidateThumbnail(request.user.directories, 'avatar', `${preservedFileName}.png`);
+            }
+
+            return response.send({ file_name: fileName });
+        } catch (err) {
+            console.error(err);
+            return response.send({ error: true });
+        }
+    } finally {
+        removeTempUpload(uploadPath);
     }
 });
 
 router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, response) {
     try {
-        if (!request.body.avatar_url) {
+        if (!request.body || typeof request.body.avatar_url !== 'string' || !request.body.avatar_url) {
             console.warn('avatar URL not found in request body');
             console.debug(request.body);
             return response.sendStatus(400);
@@ -2443,39 +3128,66 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
         if (!filename) {
             return response.sendStatus(400);
         }
-        if (!fs.existsSync(filename)) {
-            console.error('file for dupe not found', filename);
-            return response.sendStatus(404);
-        }
-        let suffix = 1;
-        let newFilename = filename;
-
-        // If filename ends with a _number, increment the number
-        const nameParts = path.basename(filename, path.extname(filename)).split('_');
-        const lastPart = nameParts[nameParts.length - 1];
-
-        let baseName;
-
-        if (!isNaN(Number(lastPart)) && nameParts.length > 1) {
-            suffix = parseInt(lastPart) + 1;
-            baseName = nameParts.slice(0, -1).join('_'); // construct baseName without suffix
-        } else {
-            baseName = nameParts.join('_'); // original filename is completely the baseName
-        }
-
-        newFilename = path.join(request.user.directories.characters, `${baseName}_${suffix}${path.extname(filename)}`);
-
-        while (fs.existsSync(newFilename)) {
-            let suffixStr = '_' + suffix;
-            newFilename = path.join(request.user.directories.characters, `${baseName}${suffixStr}${path.extname(filename)}`);
-            suffix++;
-        }
 
         const operationTime = Date.now();
         const dateAddedRoot = getEntityDateAddedRoot(request.user.directories);
+        let enteredCallback = false;
+        let outcome;
+        try {
+            // SillyBunny: hold the source character lock across recovery and copy so duplicate never reads a mid-write card.
+            outcome = await withCharacterFileLockAsync(filename, async () => {
+                enteredCallback = true;
+                if (!fs.existsSync(filename)) {
+                    console.error('file for dupe not found', filename);
+                    return { status: 404 };
+                }
+
+                let suffix = 1;
+                // If filename ends with a _number, increment the number
+                const nameParts = path.basename(filename, path.extname(filename)).split('_');
+                const lastPart = nameParts[nameParts.length - 1];
+                let baseName;
+                if (!isNaN(Number(lastPart)) && nameParts.length > 1) {
+                    suffix = parseInt(lastPart) + 1;
+                    baseName = nameParts.slice(0, -1).join('_'); // construct baseName without suffix
+                } else {
+                    baseName = nameParts.join('_'); // original filename is completely the baseName
+                }
+
+                recoverFileWriteSync(filename);
+                let newFilename;
+                for (let attempt = 0; attempt < RENAME_NAME_RETRY_LIMIT; attempt++) {
+                    newFilename = path.join(request.user.directories.characters, `${baseName}_${suffix}${path.extname(filename)}`);
+                    while (fs.existsSync(newFilename)) {
+                        suffix++;
+                        newFilename = path.join(request.user.directories.characters, `${baseName}_${suffix}${path.extname(filename)}`);
+                    }
+                    try {
+                        fs.copyFileSync(filename, newFilename, fs.constants.COPYFILE_EXCL);
+                        return { status: 200, newFilename };
+                    } catch (copyError) {
+                        if (copyError?.code === 'EEXIST' && attempt < RENAME_NAME_RETRY_LIMIT - 1) {
+                            suffix++;
+                            continue;
+                        }
+                        throw copyError;
+                    }
+                }
+                throw new Error('Could not allocate a unique duplicate character filename.');
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (!enteredCallback && lockError?.code === 'ENOENT') {
+                return response.sendStatus(404);
+            }
+            throw lockError;
+        }
+
+        if (outcome.status !== 200) {
+            return response.sendStatus(outcome.status);
+        }
+
+        const newFilename = outcome.newFilename;
         const newAvatarName = path.basename(newFilename);
-        recoverFileWriteSync(filename);
-        fs.copyFileSync(filename, newFilename, fs.constants.COPYFILE_EXCL);
         try {
             // SillyBunny: record duplicated character creation date asynchronously without blocking the event loop.
             await createEntityDateAddedAsync(dateAddedRoot, 'characters', newAvatarName, operationTime);
@@ -2483,7 +3195,7 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
             console.error('Could not record date-added metadata after duplicating a character.', metadataError);
         }
         console.info(`${filename} was copied to ${newFilename}`);
-        response.send({ path: path.parse(newFilename).base });
+        return response.send({ path: path.parse(newFilename).base });
     } catch (error) {
         console.error(error);
         return response.send({ error: true });
@@ -2492,7 +3204,7 @@ router.post('/duplicate', validateAvatarUrlMiddleware, async function (request, 
 
 router.post('/export', validateAvatarUrlMiddleware, async function (request, response) {
     try {
-        if (!request.body.format || !request.body.avatar_url) {
+        if (!request.body || typeof request.body.format !== 'string' || !request.body.format || typeof request.body.avatar_url !== 'string' || !request.body.avatar_url) {
             return response.sendStatus(400);
         }
 
