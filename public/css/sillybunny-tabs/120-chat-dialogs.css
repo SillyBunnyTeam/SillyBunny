@@ -73,6 +73,7 @@
     display: flex;
     position: static;
     width: 100%;
+    max-width: none;
     height: auto;
     max-height: none;
     min-height: 0;
@@ -94,6 +95,8 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    width: 100%;
+    min-width: 0;
 }
 
 .sb-chat-history-list-page #select_chat_div {
