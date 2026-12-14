@@ -10,11 +10,13 @@ import { importScriptModule } from './util/script-harness.js';
 
 const indexHtml = fs.readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
 
+let savedSettingsVersion = 0;
+
 const mockFetch = jest.fn(async (url) => {
     if (url === '/api/settings/get') {
         return { ok: true, status: 200, json: async () => ({ result: 'file not find' }) };
     }
-    return { ok: true, status: 200, json: async () => ({ result: 'ok', _version: 1 }) };
+    return { ok: true, status: 200, json: async () => ({ result: 'ok', version: ++savedSettingsVersion }) };
 });
 
 const loaded = await importScriptModule({
@@ -208,13 +210,19 @@ describe('Kimi K3 partial prefill field', () => {
         expect(field).not.toBeNull();
         expect(field.closest('.inline-drawer-content')).not.toBeNull();
 
-        $(field).val('Understood.').trigger('input');
-        expect(openai.oai_settings.kimi_partial_prefill).toBe('Understood.');
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            $(field).val('Understood.').trigger('input');
+            expect(openai.oai_settings.kimi_partial_prefill).toBe('Understood.');
 
-        await jest.runOnlyPendingTimersAsync();
-        const saveCalls = mockFetch.mock.calls.filter(([url]) => url === '/api/settings/save');
-        expect(saveCalls).toHaveLength(1);
-        expect(JSON.parse(saveCalls[0][1].body).oai_settings.kimi_partial_prefill).toBe('Understood.');
+            await jest.runOnlyPendingTimersAsync();
+            const saveCalls = mockFetch.mock.calls.filter(([url]) => url === '/api/settings/save');
+            expect(saveCalls).toHaveLength(1);
+            expect(JSON.parse(saveCalls[0][1].body).oai_settings.kimi_partial_prefill).toBe('Understood.');
+            expect(errorSpy).not.toHaveBeenCalled();
+        } finally {
+            errorSpy.mockRestore();
+        }
     });
 
     test('round-trips through a preset save using the real settingsToUpdate map', () => {
