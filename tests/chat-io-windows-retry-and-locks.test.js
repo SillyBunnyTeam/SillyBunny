@@ -16,7 +16,7 @@ import { setConfigFilePath } from '../src/util.js';
 import { canCreateFileSymlinks } from './util/platform-capabilities.js';
 
 setConfigFilePath(fileURLToPath(new URL('../default/config.yaml', import.meta.url)));
-process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL = '1500';
+const BACKUP_THROTTLE_INTERVAL_MS = 30_000;
 
 const {
     backupDedupeCache,
@@ -48,14 +48,28 @@ const {
     registerChatLockOwner,
     writeLatestChatSnapshot,
 } = await import('../src/chat-recovery.js');
+const hadThrottleIntervalEnv = Object.hasOwn(process.env, 'SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL');
+const previousThrottleIntervalEnv = process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL;
+process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL = String(BACKUP_THROTTLE_INTERVAL_MS);
+let chatsModule;
+try {
+    chatsModule = await import('../src/endpoints/chats.js');
+} finally {
+    if (hadThrottleIntervalEnv) {
+        process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL = previousThrottleIntervalEnv;
+    } else {
+        delete process.env.SILLYTAVERN_BACKUPS_CHAT_THROTTLEINTERVAL;
+    }
+}
 const {
     IntegrityMismatchError,
     router: chatsRouter,
     trySaveChat,
-} = await import('../src/endpoints/chats.js');
+} = chatsModule;
 
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
-const gracefulFs = createRequire(new URL('../src/file-lock.js', import.meta.url))('graceful-fs');
+const fileLockRequire = createRequire(new URL('../src/file-lock.js', import.meta.url));
+const gracefulFs = createRequire(fileLockRequire.resolve('proper-lockfile'))('graceful-fs');
 const describeWithFileSymlinks = canCreateFileSymlinks() ? describe : describe.skip;
 
 function withPlatform(platform, fn) {
@@ -749,6 +763,7 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
         });
 
         test('dead-owner cleanup does not match birthtimeNs === 0n when mtimeNs changed and registerChatLockOwner omits zero birthtime', () => {
+            jest.spyOn(globalThis.Atomics, 'wait').mockImplementation(() => 'timed-out');
             const owner = 'ZeroBirthtimeCard';
             const fileName = 'zero-birthtime.jsonl';
             const chatDir = path.join(directories.chats, owner);
@@ -816,6 +831,7 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
         });
 
         test('dead-owner cleanup leaves near-stale and future-skewed locks untouched for proper-lockfile', () => {
+            jest.spyOn(globalThis.Atomics, 'wait').mockImplementation(() => 'timed-out');
             const owner = 'NearStaleLockCard';
             const fileName = 'near-stale.jsonl';
             const chatDir = path.join(directories.chats, owner);
@@ -1095,68 +1111,91 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
         });
 
         test('backupFunctions LRU eviction flushes the oldest pending trailing backup once more than 512 distinct chats save', async () => {
-            const firstDir = path.join(directories.chats, 'LruCard0');
-            fs.mkdirSync(firstDir, { recursive: true });
-            const firstFile = path.join(firstDir, 'chat0.jsonl');
-
-            const firstSave = await trySaveChat(makeChatPayload('v1'), firstFile, false, 'lru-user', 'LruCard0', directories.backups, {
-                deferBackup: false,
-            });
-            await trySaveChat(makeChatPayload('v2-pending-trailing', firstSave.integrity), firstFile, false, 'lru-user', 'LruCard0', directories.backups, {
-                deferBackup: false,
-            });
-
-            const readCard0Backups = () => fs.readdirSync(directories.backups)
-                .filter(name => name.startsWith('chat_lrucard0_'))
-                .map(name => fs.readFileSync(path.join(directories.backups, name), 'utf8'));
-
-            expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(false);
-
-            // An unchanged file and missing backup folder skip disk I/O so all 512 fills finish inside the throttle window.
-            const fillerDir = path.join(directories.chats, 'Filler');
-            fs.mkdirSync(fillerDir, { recursive: true });
-            const fillerFile = path.join(fillerDir, 'shared.jsonl');
-            const fillerSeed = await trySaveChat(makeChatPayload('filler-static'), fillerFile, false, 'lru-user', 'FillerSeed', directories.backups, {
-                deferBackup: true,
-            });
-            const missingBackupDir = path.join(tempRoot, 'missing-filler-backups');
-            const fillerPayload = makeChatPayload('filler-static', fillerSeed.integrity);
-            jest.spyOn(console, 'error').mockImplementation(() => {});
-
-            const startedAt = Date.now();
-            for (let index = 1; index <= 511; index++) {
-                await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', `LruFiller${index}`, missingBackupDir, {
-                    deferBackup: false,
-                });
-            }
-
-            // Idle eviction timers use throttleInterval (1500ms) + 50ms, so watching 1550ms handles catches any timer re-armed by the evicted flush.
             const realSetTimeout = globalThis.setTimeout.bind(globalThis);
             const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+            const trackedTimers = new Set();
+            const idleEvictionCallbacks = new Map();
             const evictionIdleTimers = new Set();
+            let watchEvictionIdleTimers = false;
+            // Idle eviction timers use BACKUP_THROTTLE_INTERVAL_MS + 50 ms, so watching that delay catches any timer re-armed by the evicted flush.
+            const idleEvictionDelayMs = BACKUP_THROTTLE_INTERVAL_MS + 50;
             const setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout').mockImplementation((fn, delay, ...args) => {
                 const handle = realSetTimeout(fn, delay, ...args);
-                if (delay === 1550) {
-                    evictionIdleTimers.add(handle);
+                if (delay === BACKUP_THROTTLE_INTERVAL_MS || delay === idleEvictionDelayMs || fn?.name === 'timerExpired') {
+                    trackedTimers.add(handle);
+                }
+                if (delay === idleEvictionDelayMs) {
+                    idleEvictionCallbacks.set(handle, () => fn(...args));
+                    if (watchEvictionIdleTimers) {
+                        evictionIdleTimers.add(handle);
+                    }
                 }
                 return handle;
             });
             const clearTimeoutSpy = jest.spyOn(globalThis, 'clearTimeout').mockImplementation((handle) => {
+                trackedTimers.delete(handle);
+                idleEvictionCallbacks.delete(handle);
                 evictionIdleTimers.delete(handle);
                 return realClearTimeout(handle);
             });
 
-            await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', 'LruFiller512', missingBackupDir, {
-                deferBackup: false,
-            });
-            setTimeoutSpy.mockRestore();
-            clearTimeoutSpy.mockRestore();
+            try {
+                const firstDir = path.join(directories.chats, 'LruCard0');
+                fs.mkdirSync(firstDir, { recursive: true });
+                const firstFile = path.join(firstDir, 'chat0.jsonl');
 
-            expect(Date.now() - startedAt).toBeLessThan(1200);
-            expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(true);
-            expect(evictionIdleTimers.size).toBe(1);
-            // Let the filler throttle timers expire before teardown so Jest exits without open timer handles.
-            await new Promise(resolve => setTimeout(resolve, 1600));
+                const firstSave = await trySaveChat(makeChatPayload('v1'), firstFile, false, 'lru-user', 'LruCard0', directories.backups, {
+                    deferBackup: false,
+                });
+                await trySaveChat(makeChatPayload('v2-pending-trailing', firstSave.integrity), firstFile, false, 'lru-user', 'LruCard0', directories.backups, {
+                    deferBackup: false,
+                });
+
+                const readCard0Backups = () => fs.readdirSync(directories.backups)
+                    .filter(name => name.startsWith('chat_lrucard0_'))
+                    .map(name => fs.readFileSync(path.join(directories.backups, name), 'utf8'));
+
+                expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(false);
+
+                // An unchanged file and missing backup folder skip disk I/O so all 512 fills finish inside the throttle window.
+                const fillerDir = path.join(directories.chats, 'Filler');
+                fs.mkdirSync(fillerDir, { recursive: true });
+                const fillerFile = path.join(fillerDir, 'shared.jsonl');
+                const fillerSeed = await trySaveChat(makeChatPayload('filler-static'), fillerFile, false, 'lru-user', 'FillerSeed', directories.backups, {
+                    deferBackup: true,
+                });
+                const missingBackupDir = path.join(tempRoot, 'missing-filler-backups');
+                const fillerPayload = makeChatPayload('filler-static', fillerSeed.integrity);
+                jest.spyOn(console, 'error').mockImplementation(() => {});
+
+                for (let index = 1; index <= 511; index++) {
+                    await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', `LruFiller${index}`, missingBackupDir, {
+                        deferBackup: false,
+                    });
+                }
+
+                expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(false);
+
+                watchEvictionIdleTimers = true;
+                await trySaveChat(fillerPayload, fillerFile, false, 'lru-user', 'LruFiller512', missingBackupDir, {
+                    deferBackup: false,
+                });
+                watchEvictionIdleTimers = false;
+
+                expect(readCard0Backups().some(body => body.includes('v2-pending-trailing'))).toBe(true);
+                expect(evictionIdleTimers.size).toBe(1);
+            } finally {
+                setTimeoutSpy.mockRestore();
+                clearTimeoutSpy.mockRestore();
+                for (const handle of trackedTimers) {
+                    realClearTimeout(handle);
+                }
+                trackedTimers.clear();
+                for (const evict of [...idleEvictionCallbacks.values()]) {
+                    evict();
+                }
+                idleEvictionCallbacks.clear();
+            }
         });
 
         test('deferred backup path tracking and backup prefix matching normalize case on win32', () => {
@@ -1265,9 +1304,11 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
             });
 
             const realMkdir = gracefulFs.mkdir.bind(gracefulFs);
+            let injectedAsyncErrors = 0;
             jest.spyOn(gracefulFs, 'mkdir').mockImplementation((target, ...args) => {
                 const callback = args[args.length - 1];
                 if (typeof target === 'string' && (path.resolve(target).startsWith(longChatDir) || path.resolve(target) === path.resolve(groupLockPath))) {
+                    injectedAsyncErrors++;
                     callback(makeNameTooLong());
                     return;
                 }
@@ -1275,8 +1316,10 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
             });
 
             const realMkdirSync = gracefulFs.mkdirSync.bind(gracefulFs);
+            let injectedSyncErrors = 0;
             jest.spyOn(gracefulFs, 'mkdirSync').mockImplementation((target, ...args) => {
                 if (typeof target === 'string' && path.resolve(target).startsWith(longChatDir)) {
+                    injectedSyncErrors++;
                     throw makeNameTooLong();
                 }
                 return realMkdirSync(target, ...args);
@@ -1286,9 +1329,11 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
 
             const getRes = await postJson('/api/chats/get', { avatar_url: longAvatar, file_name: 'seed' });
             expect(getRes.status).toBe(422);
+            expect(await getRes.json()).toEqual({ error: 'corrupt' });
 
             const getPngRes = await postJson('/api/chats/get', { avatar_url: longAvatarPng, file_name: 'seed' });
             expect(getPngRes.status).toBe(422);
+            expect(await getPngRes.json()).toEqual({ error: 'corrupt' });
 
             const syncTarget = createCharacterChatTarget({
                 chatsDirectory: directories.chats,
@@ -1307,9 +1352,14 @@ describe('Chat I/O Windows retries, locking races, and endpoint hardening', () =
 
             const deleteRes = await postJson('/api/chats/delete', { avatar_url: longAvatar, chatfile: 'seed.jsonl' });
             expect(deleteRes.status).toBe(400);
+            await deleteRes.text();
 
             const groupDeleteRes = await postJson('/api/chats/group/delete', { id: 'long-group' });
             expect(groupDeleteRes.status).toBe(400);
+            await groupDeleteRes.text();
+
+            expect(injectedAsyncErrors).toBe(4);
+            expect(injectedSyncErrors).toBe(1);
         });
 
         test('loadActiveChatWithRecovery sync and async rethrow ENAMETOOLONG without recreating directories when a snapshot is recoverable', async () => {
