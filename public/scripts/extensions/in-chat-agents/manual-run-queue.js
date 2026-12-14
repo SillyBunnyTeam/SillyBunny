@@ -131,6 +131,9 @@ export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOr
     function cancel() {
         const queuedCount = clearQueue();
         cancelRequested = true;
+        if (queuedCount > 0) {
+            onChange();
+        }
         return queuedCount;
     }
 

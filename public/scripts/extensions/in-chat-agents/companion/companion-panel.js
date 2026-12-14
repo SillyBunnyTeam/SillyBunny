@@ -1182,18 +1182,23 @@ async function handlePanelAction(event) {
     }
 
     if (action === 'panel-send-to-lorebook' && agentId && Number.isInteger(messageIndex)) {
-        const result = getCompanionResults(chat[messageIndex])[agentId];
+        const startMessage = chat[messageIndex];
+        const result = getCompanionResults(startMessage)[agentId];
         if (!result) {
             toastr.warning('No stored state to send');
             return;
         }
 
+        const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
         button.prop('disabled', true);
         try {
             const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
+            if (chat[messageIndex] !== startMessage || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId) {
+                return;
+            }
             await sendCompanionResultToLorebook(result.content);
         } catch (error) {
-            console.error('[InChatAgents] Could not load lorebook sender:', error);
+            console.error('[InChatAgents] Could not send companion note to lorebook:', error);
             toastr.error('Could not send entries to the lorebook.');
         } finally {
             button.prop('disabled', false);

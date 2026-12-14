@@ -880,13 +880,17 @@ async function handleCompanionAction(event) {
     }
 
     if (action === 'send-to-lorebook') {
+        const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
         const button = $(event.currentTarget);
         button.prop('disabled', true);
         try {
             const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
+            if (chat[messageIndex] !== message || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId) {
+                return;
+            }
             await sendCompanionResultToLorebook(result?.content);
         } catch (error) {
-            console.error('[InChatAgents] Could not load lorebook sender:', error);
+            console.error('[InChatAgents] Could not send companion note to lorebook:', error);
             toastr.error('Could not send entries to the lorebook.');
         } finally {
             button.prop('disabled', false);

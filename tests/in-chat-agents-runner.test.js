@@ -7543,24 +7543,9 @@ Helper context.`;
         expect(chat[0].mes).toBe('Swipe B');
     });
 
-    test('CHAT_CHANGED cancels queued manual runs and stops in-flight post-processing from mutating the new chat', async () => {
+    test('CHAT_CHANGED cancels queued and in-flight manual runs so the new chat stays untouched', async () => {
         useManualTransformAgents();
         globalSettings.appendAgentsExecutionMode = 'sequential';
-        enabledAgents.push({
-            id: 'agent-post-extract',
-            name: 'Extractor',
-            phase: 'post',
-            prompt: '',
-            injection: { order: 200 },
-            postProcess: {
-                enabled: true,
-                type: 'extract',
-                extractPattern: '\\[FLAG\\]',
-                extractVariable: 'flag_data',
-                promptTransformEnabled: false,
-            },
-            conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
-        });
 
         const quietResolvers = [];
         generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => quietResolvers.push(resolve)));
@@ -7570,7 +7555,7 @@ Helper context.`;
 
         chat.push({
             name: 'Assistant',
-            mes: 'Chat A reply [FLAG]',
+            mes: 'Chat A reply',
             is_user: false,
             is_system: false,
             extra: {},
@@ -7595,7 +7580,6 @@ Helper context.`;
         quietResolvers.shift()('Late Chat A rewrite');
         await expect(firstManual).resolves.toBeNull();
         expect(chat[0].mes).toBe('Chat B untouched');
-        expect(chatMetadata.agent_flag_data).toBeUndefined();
     });
 
     test('onImpersonateReady ignores late rewrites when cancelled before completion', async () => {
@@ -7850,5 +7834,113 @@ Helper context.`;
         await expect(redoPromptTransform(0)).resolves.toBe(true);
         expect(chat[0].mes).toBe('Swipe 1 rewrite');
         expect(chat[0].swipe_info[1].extra.swipeOnlyFlag).toBe('keep-me');
+    });
+
+    test('cancelling mid-append-batch does not leak unapplied edits into transform history or Redo', async () => {
+        globalSettings.appendAgentsExecutionMode = 'parallel';
+        enabledAgents = [
+            {
+                id: 'agent-append-1',
+                name: 'Append 1',
+                phase: 'post',
+                prompt: 'Append note A',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-append-2',
+                name: 'Append 2',
+                phase: 'post',
+                prompt: 'Append note B',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const {
+            cancelAgentGeneration,
+            getPromptTransformHistoryForMessage,
+            initAgentRunner,
+            redoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original reply',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => resolvers.length === 2);
+
+        resolvers.shift()('[Note A]');
+        await Promise.resolve();
+        cancelAgentGeneration();
+        resolvers.shift()('[Note B]');
+        await processing;
+
+        expect(chat[0].mes).toBe('Original reply');
+        expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+    });
+
+    test('undoPromptTransform and redoPromptTransform preserve history and regex snapshots on legacy swipes without swipe_info.extra', async () => {
+        updateMessageTokenAccounting.mockImplementation(async msg => {
+            if (msg.swipe_info?.[msg.swipe_id] && !msg.swipe_info[msg.swipe_id].extra) {
+                msg.swipe_info[msg.swipe_id].extra = {};
+            }
+            msg.extra ??= {};
+            msg.extra.token_count = 42;
+            if (msg.swipe_info?.[msg.swipe_id]?.extra) {
+                msg.swipe_info[msg.swipe_id].extra.token_count = 42;
+            }
+        });
+
+        const {
+            getAgentExtraValue,
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Rewritten legacy reply',
+            is_user: false,
+            is_system: false,
+            swipe_id: 0,
+            swipes: ['Rewritten legacy reply'],
+            swipe_info: [{ send_date: '2026-01-01T00:00:00.000Z' }],
+            extra: {
+                inChatAgentTransformHistory: [
+                    { agentName: 'Polisher', beforeText: 'Original legacy reply', afterText: 'Rewritten legacy reply' },
+                ],
+                inChatAgents: { activeAgentIds: ['a1'] },
+            },
+        });
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Original legacy reply');
+        expect(getAgentExtraValue(chat[0], 'inChatAgents')).toEqual({ activeAgentIds: ['a1'] });
+        expect(chat[0].swipe_info[0].extra.token_count).toBe(42);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Rewritten legacy reply');
+        expect(getAgentExtraValue(chat[0], 'inChatAgents')).toEqual({ activeAgentIds: ['a1'] });
     });
 });

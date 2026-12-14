@@ -315,6 +315,7 @@ function getManualRunQueue() {
             if (manualRunQueuePromise === loadPromise) {
                 manualRunQueuePromise = null;
             }
+            console.error('[InChatAgents] Could not load manual run queue:', error);
             throw error;
         });
 
@@ -3921,6 +3922,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
         if (typeof cleanedAuxiliaryEchoes === 'string' && cleanedAuxiliaryEchoes !== normalizeContentText(message.mes)) {
             message.mes = cleanedAuxiliaryEchoes;
             await syncPromptTransformMessageStateAsync(message, messageIndex);
+            if (!isTargetCurrent()) return;
             await refreshMessageAfterMutation(messageIndex, message, { deferBackup: true });
             chatStateChanged = true;
             if (!isTargetCurrent()) return;
@@ -3983,7 +3985,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
                 messageIndex,
                 { cancelRevision: startCancelRevision },
             );
-            if (!isTargetCurrent()) {
+            if (!isTargetCurrent() || batchResult.cancelled) {
                 return;
             }
             promptRuns.push(...batchResult.results);
@@ -5391,29 +5393,35 @@ async function onWorldInfoRenamedOrDeleted(oldName, newName = '') {
 
 async function applyUndoRedoTransformText(message, messageIndex, nextText) {
     const startChatId = getCurrentSnapshotChatId();
-    const startSwipeId = message.swipe_id;
-    const hadSwipeInfo = Boolean(getActiveSwipeInfo(message));
+    const initialSwipeInfo = getActiveSwipeInfo(message);
+    const hadSwipeExtra = Boolean(initialSwipeInfo?.extra && typeof initialSwipeInfo.extra === 'object');
 
     message.mes = nextText;
+    // Initialize swipes and seed swipe_info.extra synchronously before awaiting token accounting
+    // so rapid Undo/Redo clicks and legacy swipes without .extra keep their transform history.
+    syncPromptTransformMessageState(message, messageIndex);
+    const seededSwipeInfo = getActiveSwipeInfo(message);
+    if (seededSwipeInfo && !hadSwipeExtra) {
+        seededSwipeInfo.extra = cloneAgentExtraValue(message.extra ?? {});
+    }
+    const effectiveSwipeId = message.swipe_id;
+
     await syncPromptTransformMessageStateAsync(message, messageIndex);
 
-    if (getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
-        return false;
-    }
-    if (hadSwipeInfo && message.swipe_id !== startSwipeId) {
+    if (
+        getCurrentSnapshotChatId() !== startChatId
+        || chat[messageIndex] !== message
+        || message.swipe_id !== effectiveSwipeId
+        || normalizeContentText(message.mes) !== normalizeContentText(nextText)
+    ) {
         return false;
     }
 
     const swipeInfo = getActiveSwipeInfo(message);
-    if (swipeInfo) {
-        // Seed swipe_info.extra only when ensureSwipes() just initialized it so swipe-only metadata is preserved.
-        if (!hadSwipeInfo) {
-            swipeInfo.extra = cloneAgentExtraValue(message.extra ?? {});
-        } else if (swipeInfo.extra && typeof swipeInfo.extra === 'object') {
-            delete swipeInfo.extra.display_text;
-            if (message.extra?.token_count !== undefined) {
-                swipeInfo.extra.token_count = message.extra.token_count;
-            }
+    if (swipeInfo?.extra && typeof swipeInfo.extra === 'object') {
+        delete swipeInfo.extra.display_text;
+        if (message.extra?.token_count !== undefined) {
+            swipeInfo.extra.token_count = message.extra.token_count;
         }
     }
 

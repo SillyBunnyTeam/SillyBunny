@@ -605,6 +605,7 @@ export function createGenerationLifecycle({
         }
         state = GENERATION_LIFECYCLE_STATE.IDLE;
         lastMainGenerationEndedAt = now;
+        pendingGenerationSnapshot = null;
         clearAllRecoveryTimers();
         clearDeferredPostProcessing();
         clearAllPromptTransformToasts();
@@ -644,6 +645,7 @@ export function createGenerationLifecycle({
 
         state = GENERATION_LIFECYCLE_STATE.IDLE;
         cancelRevision++;
+        clearDeferredPostProcessing();
         invalidateToolApprovals();
         abortAgentRequests();
         abortPathfinderRetrieval('Pathfinder retrieval cancelled.', { silent: true });
@@ -655,7 +657,6 @@ export function createGenerationLifecycle({
         activatedLore = null;
         stoppedStreamingMessageIndexes.clear();
         processedPostProcessingRunsByIndex.clear();
-        clearDeferredPostProcessing();
         clearAllRecoveryTimers();
         clearInitialGenerationToast();
         clearAllPromptTransformToasts();
