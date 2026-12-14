@@ -30,7 +30,6 @@ import {
     runCompanionAgentOnMessage,
     runCompanionsOnMessage,
 } from './companion-runner.js';
-import { isLorebookAgent, sendCompanionResultToLorebook } from './lorebook-sender.js';
 import {
     cleanCompanionAgentName,
     editCompanionResult,
@@ -48,6 +47,7 @@ import {
     isAssistantMessage,
     isChatOnlyAgent,
     isChatroomAgent,
+    isLorebookAgent,
     isPlotCompassAgent,
     normalizeChatOnlyInput,
     normalizeChatroomReply,
@@ -1190,6 +1190,7 @@ async function handlePanelAction(event) {
 
         button.prop('disabled', true);
         try {
+            const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
             await sendCompanionResultToLorebook(result.content);
         } finally {
             button.prop('disabled', false);

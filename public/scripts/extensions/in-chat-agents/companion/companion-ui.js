@@ -20,7 +20,6 @@ import {
 } from '../agent-store.js';
 import { AGENT_REGEX_PLACEMENT, applyRegexScriptList } from '../regex-scripts.js';
 import { resolveCompanionContentMacros } from './companion-macros.js';
-import { isLorebookAgent, sendCompanionResultToLorebook } from './lorebook-sender.js';
 import {
     COMPANION_RESULTS_UPDATED_EVENT,
     deleteCompanionResult,
@@ -38,6 +37,7 @@ import {
     isAssistantMessage,
     isChatOnlyAgent,
     isChatroomAgent,
+    isLorebookAgent,
     isPlotCompassAgent,
     isSuppressedCompanionResult,
     isValidCompanionMessage,
@@ -883,6 +883,7 @@ async function handleCompanionAction(event) {
         const button = $(event.currentTarget);
         button.prop('disabled', true);
         try {
+            const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
             await sendCompanionResultToLorebook(result?.content);
         } finally {
             button.prop('disabled', false);
