@@ -599,13 +599,12 @@ function watchExtensionsMenu() {
     if (typeof document === 'undefined' || typeof $ !== 'function') {
         return;
     }
+    disconnectExtensionsMenuObservers();
     showHideExtensionsMenu();
     const menu = document.getElementById('extensionsMenu');
     if (!menu || typeof MutationObserver !== 'function') {
-        disconnectExtensionsMenuObservers();
         return;
     }
-    disconnectExtensionsMenuObservers();
     extensionsMenuObserver = new MutationObserver(scheduleExtensionsMenuSync);
     extensionsMenuObserver.observe(menu, {
         childList: true,
@@ -613,7 +612,6 @@ function watchExtensionsMenu() {
         attributes: true,
         attributeFilter: ['style', 'class', 'hidden'],
     });
-    syncExtensionsMenuAuxObservers(menu);
 }
 
 if (typeof document !== 'undefined') {
@@ -2482,7 +2480,7 @@ async function switchExtensionBranch(extensionName, isGlobal, branch) {
  * Installs a third-party extension via the API.
  * @param {string} url Extension repository URL
  * @param {boolean} global Is the extension global?
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>}
  */
 export async function installExtension(url, global, branch = '') {
     try {

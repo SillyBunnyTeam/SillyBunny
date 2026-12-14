@@ -90,6 +90,9 @@ function hasOpenOverlay() {
         return false;
     }
     for (const node of document.querySelectorAll(OPEN_OVERLAY_SELECTOR)) {
+        if (node.tagName === 'DIALOG' && !node.open) {
+            continue;
+        }
         if (node instanceof HTMLElement && !node.hidden && !node.closest('[hidden], [inert]')) {
             return true;
         }

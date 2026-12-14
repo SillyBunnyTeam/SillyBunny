@@ -3,10 +3,11 @@ import { getGreetingArtAlt } from './assistant-copy.js';
 import { createOpeningHold } from './greeting-art-opening.js';
 import { pixelCssSize, pixelStep, largestStepThatFits } from './pixel-art.js';
 import { GREETING_ART_HEIGHT_SHARE, GREETING_ART_MIN_FIT, findGreetingArt, pickPixelStep, sourceFor } from './greeting-art-rules.js';
-import { getVisibleViewportRect, isKeyboardOpen, subscribeViewport } from '../viewport-coordinator.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, getVisibleViewportRect, isKeyboardOpen, isTextEntryElement, subscribeViewport } from '../viewport-coordinator.js';
 
 const FIGURE_CLASS = 'sbGreetingArt';
 const GREETING_SELECTOR = ':scope > .mes[mesid="0"]';
+const PINCH_ZOOM_SCALE_MAX = 1.01;
 
 /**
  * @typedef {object} ChatReading
@@ -67,6 +68,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     let unsubscribeViewport = null;
     let wasVisualNovel = false;
     let started = false;
+    let stableViewportWidth = 0;
+    let stableViewportHeight = 0;
 
     const opening = createOpeningHold({
         chatElement,
@@ -128,12 +131,37 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
             : { mode: 'smooth', step: null, source: '2x', cssWidth, cssHeight };
     }
 
+    function isTypingInComposer() {
+        const active = doc.activeElement;
+        return Boolean(active instanceof Element && active.closest('#form_sheld') !== null && isTextEntryElement(active));
+    }
+
+    function syncStableViewportBaseline(rect, typing) {
+        const baselineHeight = rect.scale <= PINCH_ZOOM_SCALE_MAX ? rect.height : rect.layoutHeight;
+        if (!typing || rect.layoutWidth !== stableViewportWidth) {
+            stableViewportWidth = rect.layoutWidth;
+            stableViewportHeight = baselineHeight;
+        } else if (baselineHeight > stableViewportHeight) {
+            stableViewportHeight = baselineHeight;
+        }
+    }
+
     /**
-     * Reads keyboard state through ViewportCoordinator so Android WebView host insets, orientation changes,
-     * and split-screen resizes stay accurate without caching a stale viewport height.
+     * Detects an open on-screen keyboard across browser and WebView resize modes.
+     * Checks ViewportCoordinator for visual-viewport shrinks, Firefox offsetTop pans,
+     * and Android WebView host insets while ignoring pinch-zoom outside composer typing.
+     * Tracks a width-keyed baseline height so layout-viewport resizes during composer
+     * typing keep the greeting art stable without going stale across width or non-typing resizes.
      */
     function keyboardIsOpen() {
-        return isKeyboardOpen(getVisibleViewportRect({ win, doc }));
+        const rect = getVisibleViewportRect({ win, doc });
+        const typing = isTypingInComposer();
+        syncStableViewportBaseline(rect, typing);
+        const coordinatorKeyboard = isKeyboardOpen(rect) && (typing || rect.scale <= PINCH_ZOOM_SCALE_MAX);
+        const layoutViewportKeyboard = typing
+            && rect.layoutWidth === stableViewportWidth
+            && stableViewportHeight - rect.height > KEYBOARD_OPEN_MIN_HEIGHT_PX;
+        return coordinatorKeyboard || layoutViewportKeyboard;
     }
 
     function apply(figure, image, art, scale) {
@@ -238,11 +266,12 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
     }
 
     function onViewportChange() {
+        const keyboardOpen = keyboardIsOpen();
         if ((win.devicePixelRatio || 1) !== room.dpr) {
             onPixelRatioChange();
             return;
         }
-        if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardIsOpen())) {
+        if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardOpen)) {
             measureRoom();
         }
     }
@@ -285,6 +314,9 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
                 if (chatElement.offsetWidth !== room.width || (fitsToRoom() && chatElement.clientHeight !== room.height && !keyboardIsOpen())) measureRoom();
             }, chatElement);
             wasVisualNovel = doc.body.classList.contains('waifuMode');
+            const initialRect = getVisibleViewportRect({ win, doc });
+            stableViewportWidth = initialRect.layoutWidth;
+            stableViewportHeight = initialRect.scale <= PINCH_ZOOM_SCALE_MAX ? initialRect.height : initialRect.layoutHeight;
             doc.addEventListener('sb:chat-style-updated', measureRoom);
             win.addEventListener('resize', onWindowResize);
             unsubscribeViewport = subscribeViewport(onViewportChange);
@@ -294,6 +326,8 @@ export function createGreetingArt({ chatElement, readChat, openViewer, shellElem
         stop() {
             if (!started) return;
             started = false;
+            stableViewportWidth = 0;
+            stableViewportHeight = 0;
             for (const observer of observers) observer.disconnect();
             observers = [];
             doc.removeEventListener('sb:chat-style-updated', measureRoom);

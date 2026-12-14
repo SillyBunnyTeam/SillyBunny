@@ -804,10 +804,19 @@ describe('Finding 2: touch focus policy and send-queue focus preservation', () =
             expect(document.activeElement).toBe(target);
         }
 
+        const closedDialog = document.createElement('dialog');
+        closedDialog.className = 'popup';
+        document.body.append(closedDialog);
+        otherButton.blur();
+        await runQueueOnce(activeItem());
+        expect(document.activeElement).toBe(composer);
+        closedDialog.remove();
+
         const dialog = document.createElement('dialog');
         dialog.setAttribute('open', '');
         document.body.append(dialog);
         otherButton.blur();
+        composer.blur();
         await runQueueOnce(activeItem());
         expect(document.activeElement).not.toBe(composer);
         dialog.remove();
@@ -1167,8 +1176,8 @@ describe('Finding 5: secondary leaks and missing guards', () => {
         expect(warn).toHaveBeenCalled();
     });
 
-    test('prompt replaces all {{char}} and {{user}} occurrences in authors_note and clears pending memory summary timers on teardown', async () => {
-        await seedData([makeConversation()]);
+    test('prompt replaces all {{char}} and {{user}} occurrences in authors_note and clears pending memory summary timers on removal and teardown', async () => {
+        const { data } = await seedData([makeConversation()]);
         jest.useFakeTimers();
 
         const systemPrompt = buildConversationSystemPrompt({
@@ -1178,6 +1187,12 @@ describe('Finding 5: secondary leaks and missing guards', () => {
         expect(systemPrompt).not.toContain('{{char}}');
         expect(systemPrompt).not.toContain('{{user}}');
 
+        scheduleConversationMemorySummary('alice.png', { chatId: 'main' });
+        expect(memorySummaryTimers.size).toBe(1);
+        await data.deleteConversation('conv_direct_alice');
+        expect(memorySummaryTimers.size).toBe(0);
+
+        await seedData([makeConversation()]);
         scheduleConversationMemorySummary('alice.png', { chatId: 'main' });
         expect(memorySummaryTimers.size).toBe(1);
         clearConversationMemorySummaryTimers({ conversationId: 'conv_direct_alice', chatId: 'main' });

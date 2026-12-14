@@ -873,7 +873,9 @@ function anchorConversationTimelineToBottom(timeline, renderConversationKey) {
         timerIds.add(timerId);
     };
 
-    applyScroll();
+    if (!applyScroll()) {
+        return;
+    }
     scheduleFrame(() => {
         if (!applyScroll()) {
             return;

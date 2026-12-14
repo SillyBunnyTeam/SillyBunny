@@ -154,6 +154,8 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         });
 
         const { groupChats, eventSource, mocks } = await importGroupChatsModule({ fetch: fetchMock });
+        mountGroupDom();
+        document.querySelector('#rm_button_selected_ch h2').textContent = 'Active';
         eventSource.on(mocks.script.event_types.GROUP_CHAT_DELETED, chatId => emittedDeletes.push(chatId));
 
         groupChats.groups.push(
@@ -161,6 +163,8 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
             { id: 'g2', name: 'Other', chat_id: 'chat-2', chats: ['chat-2', 'chat-2b'], members: ['bob.png'] },
         );
         await groupChats.openGroupById('g1', { switchMenu: false });
+        groupChats.select_group_chats('g2', false);
+        document.querySelector('#rm_button_selected_ch h2').textContent = 'Active';
         mocks.script.clearChat.mockClear();
         mocks.script.resetChatState.mockClear();
 
@@ -175,6 +179,7 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         expect(emittedDeletes).toEqual(['chat-2', 'chat-2b']);
         expect(groupChats.groups.map(g => g.id)).toEqual(['g1']);
         expect(groupChats.selected_group).toBe('g1');
+        expect(document.querySelector('#rm_button_selected_ch h2').textContent).toBe('Active');
         expect(mocks.script.clearChat).not.toHaveBeenCalled();
         expect(mocks.script.resetChatState).not.toHaveBeenCalled();
 
@@ -182,6 +187,7 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         await expect(groupChats.deleteGroup('g1')).resolves.toBe(true);
         expect(emittedDeletes).toEqual(['chat-1']);
         expect(groupChats.selected_group).toBeNull();
+        expect(document.querySelector('#rm_button_selected_ch h2').textContent).toBe('');
         expect(mocks.script.clearChat).toHaveBeenCalledTimes(1);
         expect(mocks.script.resetChatState).toHaveBeenCalledTimes(1);
     });
@@ -527,15 +533,20 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         expect(state.chat[0]).toMatchObject({ name: 'Robert', original_avatar: 'robert.png' });
     });
 
-    test('deleteGroupChatByName, deleteGroupChat, and saveGroupBookmarkChat preserve local state on server failure', async () => {
+    test('deleteGroupChatByName, deleteGroupChat, and saveGroupBookmarkChat preserve local state on server failure and keep deletion committed if follow-up load fails', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
+        let allowDelete = false;
         const fetchMock = jest.fn(async (url) => {
-            if (url === '/api/chats/group/delete') return { ok: false, status: 500, statusText: 'Server Error' };
+            if (url === '/api/chats/group/delete') {
+                return allowDelete
+                    ? { ok: true, status: 200, json: async () => ({ ok: true }) }
+                    : { ok: false, status: 500, statusText: 'Server Error' };
+            }
             if (url === '/api/chats/group/save') return { ok: false, status: 500, statusText: 'Save Error' };
             return { ok: true, status: 200, json: async () => ({ ok: true }) };
         });
 
-        const { groupChats, state } = await importGroupChatsModule({ fetch: fetchMock });
+        const { groupChats, state, mocks } = await importGroupChatsModule({ fetch: fetchMock });
         groupChats.groups.push({
             id: 'g-rb',
             name: 'Rollback Group',
@@ -555,6 +566,12 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
 
         await expect(groupChats.saveGroupBookmarkChat('g-rb', 'bookmark-1', null, undefined)).resolves.toBe(false);
         expect(groupChats.groups[0].chats).toEqual(['chat-a', 'chat-b']);
+
+        allowDelete = true;
+        mocks.script.clearChat.mockRejectedValueOnce(new Error('follow-up open failed'));
+        await expect(groupChats.deleteGroupChat('g-rb', 'chat-a')).rejects.toThrow('follow-up open failed');
+        expect(groupChats.groups[0].chats).toEqual(['chat-b']);
+        expect(groupChats.groups[0].chat_id).toBe('');
     });
 
     test('explicit-save draft unshallows newly added members in both edit and create modes', async () => {
@@ -623,6 +640,45 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         expect(popoutRows.childElementCount).toBe(0);
         expect(popoutRows.nextElementSibling?.classList.contains('sb-status-page')).toBe(true);
         expect(popoutRows.nextElementSibling?.dataset.state).toBe('empty');
+    });
+
+    test('editor navigation exempts #rm_group_members_filter_popout from capture-phase Escape', async () => {
+        jest.resetModules();
+        await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-action-menu.js'), () => ({
+            isActionMenuOpen: () => false,
+        }));
+        await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-editor/picker.js'), () => ({
+            isPickerOpen: () => false,
+        }));
+        await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-editor/leave-dialog.js'), () => ({
+            askLeaveEditor: jest.fn(async () => 'stay'),
+        }));
+
+        const { registerEditorNavigation } = await import('../../public/scripts/sillybunny-editor/navigation.js');
+        const close = jest.fn();
+        const unregister = registerEditorNavigation({
+            session: { isDirty: () => false, flushDraft: () => {}, save: async () => true, discard: () => {} },
+            isActive: () => true,
+            close,
+        });
+
+        try {
+            const popoutField = document.createElement('input');
+            popoutField.id = 'rm_group_members_filter_popout';
+            const onKeydown = jest.fn();
+            popoutField.addEventListener('keydown', onKeydown);
+            document.body.append(popoutField);
+
+            const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+            popoutField.dispatchEvent(event);
+            await flushMicrotasks();
+
+            expect(event.defaultPrevented).toBe(false);
+            expect(onKeydown).toHaveBeenCalledTimes(1);
+            expect(close).not.toHaveBeenCalled();
+        } finally {
+            unregister();
+        }
     });
 
     test('reconcileGroupCharacterRows maps character indices in O(1) without per-row characters.indexOf calls and openGroupEditor uses ResizeObserver without delay polling', async () => {
@@ -1069,7 +1125,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         manager.render(true);
         expect(waitUntilConditionMock).toHaveBeenCalledTimes(1);
 
-        // Hide the surface while waiting for generation.
         document.querySelector('.sb-shell-panel').classList.remove('sb-shell-panel-active');
         resolveWait(true);
         await flushTimersAndMicrotasks();
@@ -1077,7 +1132,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         expect(manager.tryGenerate).not.toHaveBeenCalled();
         expect(manager.pendingDeferredRender).toEqual({ afterTryGenerate: true });
 
-        // Show surface again and verify a rejecting tryGenerate does not leak an unhandled rejection and still renders DOM.
         document.querySelector('.sb-shell-panel').classList.add('sb-shell-panel-active');
         const unhandled = [];
         const onUnhandled = reason => unhandled.push(reason);
@@ -1147,7 +1201,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         expect(manager.getPromptIndexById('main')).toBe(0);
         expect(manager.getPromptIndexById('does-not-exist')).toBeNull();
 
-        // handleToggle safely ignores a row whose identifier has no prompt order entry.
         const runtimeRow = document.createElement('li');
         runtimeRow.className = 'completion_prompt_manager_prompt';
         runtimeRow.dataset.pmIdentifier = 'missing-entry';
@@ -1156,7 +1209,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         document.body.append(runtimeRow);
         expect(() => manager.handleToggle({ target: toggleButton, preventDefault: () => {}, stopPropagation: () => {} })).not.toThrow();
 
-        // Sortable destroy runs when an existing ui-sortable instance is present.
         const sortableCalls = [];
         globalThis.$.fn.sortable = function (arg) {
             sortableCalls.push(arg);
@@ -1179,7 +1231,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         await manager.renderPromptManager(manager.renderRequestId);
         expect(sortableCalls).toEqual(['destroy']);
 
-        // handleDeletePrompt reads the selected prompt before opening the confirm popup and awaits its result.
         const select = document.getElementById('completion_prompt_manager_footer_append_prompt');
         select.value = 'custom-1';
         let resolveConfirm;
@@ -1193,7 +1244,6 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
         await flushMicrotasks();
         expect(deleteResolved).toBe(false);
 
-        // Mutate the dropdown while the confirmation dialog is open; custom-1 must still be deleted.
         select.value = 'custom-2';
         resolveConfirm(1);
         await expect(deleting).resolves.toBe(true);

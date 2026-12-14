@@ -683,7 +683,7 @@ class PromptManager {
             event.preventDefault();
             event.stopPropagation();
 
-            // SillyBunny: guard missing prompt rows or order entries before toggling.
+            // SillyBunny: skip rows without a prompt order entry so toggling a synthetic or detached row does not throw.
             const promptID = event.target?.closest?.('.' + this.configuration.prefix + 'prompt_manager_prompt')?.dataset?.pmIdentifier;
             if (!promptID) return;
             const promptOrderEntry = this.getPromptOrderEntry(this.activeCharacter, promptID);
@@ -941,7 +941,7 @@ class PromptManager {
 
         // Delete selected prompt from list form and close edit form
         this.handleDeletePrompt = async (event) => {
-            // SillyBunny: capture the selected prompt before opening the dialog, await confirmation, and guard null indices.
+            // SillyBunny: read the selected prompt before awaiting confirmation so a dropdown change or missing prompt cannot delete the wrong entry.
             const appendPromptFooter = /** @type {HTMLSelectElement|null} */(document.getElementById(this.configuration.prefix + 'prompt_manager_footer_append_prompt'));
             const promptID = appendPromptFooter?.value;
             if (!promptID) return false;
@@ -1395,7 +1395,7 @@ class PromptManager {
             }
         };
 
-        // SillyBunny: coalesce overlapping generation waiters into one poller, re-check hidden state after awaiting, and await dry-run errors cleanly.
+        // SillyBunny: share one wait poller across overlapping renders so hidden panels defer cleanly and dry-run failures do not leak unhandled rejections.
         this.pendingWaitRenderRequest = { renderRequestId, afterTryGenerate, forceVisible };
         if (this.pendingGenerationWait) {
             return;
@@ -2436,7 +2436,7 @@ class PromptManager {
         }
 
         this.restorePopupToOrigin();
-        // SillyBunny: destroy any existing jQuery UI sortable widget before replacing the container markup.
+        // SillyBunny: destroy the jQuery UI sortable widget before clearing innerHTML so its widget state and handlers do not leak.
         this.destroySortableList();
         promptManagerDiv.innerHTML = '';
         promptManagerDiv.insertAdjacentHTML('beforeend', headerHtml);
@@ -2811,12 +2811,6 @@ class PromptManager {
         return `${month}_${day}_${year}`;
     }
 
-    /**
-     * Makes the prompt list draggable and handles swapping of two entries in the list.
-     * @typedef {Object} Entry
-     * @property {string} identifier
-     * @returns {void}
-     */
     destroySortableList() {
         const $promptList = this.listElement
             ? $(this.listElement)
@@ -2826,6 +2820,12 @@ class PromptManager {
         }
     }
 
+    /**
+     * Makes the prompt list draggable and handles swapping of two entries in the list.
+     * @typedef {Object} Entry
+     * @property {string} identifier
+     * @returns {void}
+     */
     makeDraggable() {
         // SillyBunny: skip hidden jQuery UI sortable initialization when SillyBunny's prompt editor owns the tab.
         if (this.#isPromptEditorOwned()) {
@@ -2899,7 +2899,7 @@ class PromptManager {
      * @returns {void}
      */
     showPopup(area = 'edit') {
-        // SillyBunny: cancel pending popup focus and scroll timers before reopening or switching areas.
+        // SillyBunny: clear pending popup timers before reopening so an earlier open cannot steal focus or reset scroll in the new area.
         this.clearPopupTimers();
         this.activePopupArea = area;
         this.syncPopupPlacement();
@@ -2987,7 +2987,7 @@ class PromptManager {
      * @returns {void}
      */
     hidePopup() {
-        // SillyBunny: cancel pending delayed focus and scroll timers when closing the popup.
+        // SillyBunny: clear pending popup timers on close so delayed focus or scroll resets do not run after the popup hides.
         this.clearPopupTimers();
         const popup = this.getPopupElement();
 

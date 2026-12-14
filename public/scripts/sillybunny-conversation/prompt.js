@@ -19,6 +19,7 @@ import {
     getCurrentCharName,
     parsePositiveInt,
 } from './context.js';
+import { conversationData } from './conversation-data-browser.js';
 import { generateConversationRaw } from './generation.js';
 import { getConversationMessagesRevision } from './message-identity-utils.js';
 import { isPendingServerReply } from './pending-reply.js';
@@ -447,6 +448,8 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
 }
 
 let memorySummaryTeardownBound = false;
+let subscribedMemoryRemoval = null;
+let unsubscribeMemoryRemoval = null;
 
 function getMemorySummaryTimerApi() {
     const schedule = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
@@ -459,6 +462,14 @@ function getMemorySummaryTimerApi() {
 }
 
 function bindMemorySummaryTeardown() {
+    const onRemoval = conversationData?.onRemoval;
+    if (typeof onRemoval === 'function' && subscribedMemoryRemoval !== onRemoval) {
+        unsubscribeMemoryRemoval?.();
+        subscribedMemoryRemoval = onRemoval;
+        unsubscribeMemoryRemoval = onRemoval((removed) => {
+            clearConversationMemorySummaryTimers(removed);
+        });
+    }
     if (memorySummaryTeardownBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
         return;
     }

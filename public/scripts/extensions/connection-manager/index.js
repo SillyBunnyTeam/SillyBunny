@@ -886,7 +886,7 @@ async function deleteConnectionProfile() {
         return { deleted: false, clearedSelected: false };
     }
 
-    // SillyBunny: re-find the profile after confirmation and report whether the active selection was cleared.
+    // SillyBunny: look up the profile again after confirmation because the list or selection can change while the dialog is open.
     const currentIndex = extension_settings.connectionManager.profiles.findIndex(p => p.id === profile.id);
     if (currentIndex === -1) {
         return { deleted: false, clearedSelected: false };
@@ -1865,6 +1865,9 @@ export async function init() {
             return;
         }
         await saveSettings();
+        if (applySequence !== profileApplySequence) { // SillyBunny: do not emit stale LOADED after a newer switch started during saveSettings.
+            return;
+        }
         await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         void finishProfileSwitchReport(sbReport, () => applySequence === profileApplySequence); // SillyBunny: summarize once settled.
     });

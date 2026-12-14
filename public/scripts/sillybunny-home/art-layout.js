@@ -395,10 +395,11 @@ function widenForPanel({ host, surface, panelWidth, asideBefore, contentBefore, 
 function setFigures(controller, ids) {
     controller.figures.forEach(({ motion }) => motion?.stop());
     controller.ids = ids;
-    controller.motionStopped = false;
+    const isConnected = controller.panel.isConnected;
+    controller.motionStopped = !isConnected;
     controller.figures = ids.map((id) => {
         const figure = createPixelFigure(id);
-        return { id, figure, motion: attachArtMotion(figure, id) };
+        return { id, figure, motion: isConnected ? attachArtMotion(figure, id) : null };
     });
     controller.panel.replaceChildren(...controller.figures.map(({ figure }) => figure));
 }

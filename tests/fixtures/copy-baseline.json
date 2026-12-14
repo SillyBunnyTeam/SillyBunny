@@ -1384,7 +1384,7 @@
         {"surface":"panel.moving.group-members-popout","role":"accessible name","text":"Clear all filters","expected":"Clear All Filters","target":"span#*.tag.clearAllFilters.actionable.clickable-action.interactable"},
         {"surface":"panel.moving.group-members-popout","role":"accessible name","text":"Manage tags","expected":"Manage Tags","target":"span#*.tag.manageTags.actionable.clickable-action.interactable"},
         {"surface":"panel.moving.group-members-popout","role":"accessible name","text":"Show only favorites","expected":"Show Only Favorites","target":"span#*.tag.filterByFavorites.actionable.undefined.clickable-action.interactable"},
-        {"surface":"panel.moving.group-members-popout","role":"placeholder","text":"Search...","expected":"Search…","target":"input#rm_group_members_filter.text_pole.margin0"},
+        {"surface":"panel.moving.group-members-popout","role":"placeholder","text":"Search...","expected":"Search…","target":"input#rm_group_members_filter_popout.text_pole.margin0"},
         {"surface":"panel.moving.group-members-popout","role":"tooltip","text":"Clear all filters","expected":"Clear All Filters","target":"span#*.tag.clearAllFilters.actionable.clickable-action.interactable > span.tag_name.fa-solid.fa-filter-circle-xmark"},
         {"surface":"panel.moving.group-members-popout","role":"tooltip","text":"Manage tags","expected":"Manage Tags","target":"span#*.tag.manageTags.actionable.clickable-action.interactable > span.tag_name.fa-solid.fa-gear"},
         {"surface":"panel.moving.group-members-popout","role":"tooltip","text":"Show only favorites","expected":"Show Only Favorites","target":"span#*.tag.filterByFavorites.actionable.undefined.clickable-action.interactable > span.tag_name.fa-solid.fa-star"},

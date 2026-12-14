@@ -2706,7 +2706,9 @@ async function deleteGroup(id) {
 
     if (wasSelectedGroup || wasOpenGroup) {
         select_rm_info('group_delete', id);
-        $('#rm_button_selected_ch').children('h2').text('');
+        if (wasSelectedGroup) {
+            $('#rm_button_selected_ch').children('h2').text('');
+        }
     } else {
         toastr.warning(t`Group Deleted`);
     }
@@ -4338,12 +4340,6 @@ export function groupEditorTargetExists(groupId) {
     return groups.some(group => String(group.id) === String(groupId));
 }
 
-/**
- * Opens the group's editor presentation without changing the chat unless explicitly requested.
- * @param {string} groupId
- * @param {{ switchChat?: boolean, isCurrent?: () => boolean }} [options]
- * @returns {Promise<boolean>} True once the editor is visible.
- */
 // SillyBunny: observe group editor layout and attributes with a bounded deadline to avoid repeated getClientRects polling.
 function waitForGroupEditorVisible({ isCurrent, timeoutMs = 2000 } = {}) {
     const isVisible = () => {
@@ -4425,6 +4421,12 @@ function waitForGroupEditorVisible({ isCurrent, timeoutMs = 2000 } = {}) {
     });
 }
 
+/**
+ * Opens the group's editor presentation without changing the chat unless explicitly requested.
+ * @param {string} groupId
+ * @param {{ switchChat?: boolean, isCurrent?: () => boolean }} [options]
+ * @returns {Promise<boolean>} True once the editor is visible.
+ */
 export async function openGroupEditor(groupId, { switchChat = false, isCurrent } = {}) {
     // SillyBunny: Back restores only presentation, even if another chat is selected
     if (isCurrent?.() === false || !groupEditorTargetExists(groupId)) return false;
@@ -4854,12 +4856,9 @@ export async function deleteGroupChat(groupId, chatId, { jumpToNewChat = true } 
         return;
     }
 
-    const previousChats = [...group.chats];
-    const previousChatId = group.chat_id;
-    const previousMetadata = structuredClone(chat_metadata);
     const isCurrentChat = group.chat_id === chatId;
 
-    // SillyBunny: do not remove the chat or clear active metadata until /api/chats/group/delete succeeds.
+    // SillyBunny: wait for /api/chats/group/delete to succeed before mutating local state so a server failure leaves the group chat intact.
     let response;
     try {
         response = await fetch('/api/chats/group/delete', {
@@ -4890,21 +4889,12 @@ export async function deleteGroupChat(groupId, chatId, { jumpToNewChat = true } 
         updateChatMetadata({}, true);
     }
 
-    try {
-        if (jumpToNewChat) {
-            if (group.chats.length) {
-                await openGroupChat(groupId, group.chats[group.chats.length - 1]);
-            } else {
-                await createNewGroupChat(groupId);
-            }
+    if (jumpToNewChat) {
+        if (group.chats.length) {
+            await openGroupChat(groupId, group.chats[group.chats.length - 1]);
+        } else {
+            await createNewGroupChat(groupId);
         }
-    } catch (error) {
-        group.chats = previousChats;
-        group.chat_id = previousChatId;
-        if (isCurrentChat) {
-            updateChatMetadata(previousMetadata, true);
-        }
-        throw error;
     }
 
     await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatId);

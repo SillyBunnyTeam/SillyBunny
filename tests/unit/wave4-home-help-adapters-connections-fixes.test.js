@@ -241,12 +241,13 @@ describe('sillybunny-home: art-layout and art-player cleanup', () => {
         window.innerHeight = 2000;
         const host = document.createElement('div');
         Object.defineProperty(host, 'clientWidth', { configurable: true, value: 1200 });
-        const { panel } = createArtPanel(['welcome-both']);
-        expect(intersectionObservers).toHaveLength(1);
-        expect(intersectionObservers[0].disconnected).toBe(false);
+        const { panel, setArts } = createArtPanel(['welcome-both']);
+        expect(intersectionObservers).toHaveLength(0);
 
         host.append(panel);
         document.body.append(host);
+        expect(intersectionObservers).toHaveLength(1);
+        expect(intersectionObservers[0].disconnected).toBe(false);
 
         expect(host.dataset.sbArtMode).toBe('panel');
         expect(host.classList.contains('sbArtHost')).toBe(true);
@@ -265,6 +266,9 @@ describe('sillybunny-home: art-layout and art-player cleanup', () => {
         expect(host.style.getPropertyValue('--sb-art-w')).toBe('');
 
         expect(() => panel.disconnectedCallback()).not.toThrow();
+
+        setArts(['welcome-persona-tewi']);
+        expect(intersectionObservers).toHaveLength(1);
 
         host.append(panel);
         expect(intersectionObservers).toHaveLength(2);
@@ -320,7 +324,7 @@ describe('sillybunny-home: art-layout and art-player cleanup', () => {
 });
 
 describe('sillybunny-home: greeting-art viewport keyboard detection and localization', () => {
-    test('uses ViewportCoordinator keyboard state instead of stale cached height, responds to orientation/split-screen, and localizes Enlarge Picture', async () => {
+    test('detects WebView host inset, visualViewport shrink, and layout-viewport typing keyboard while resetting on width change and ignoring pinch-zoom without typing', async () => {
         installBasicMatchMedia(query => query === '(pointer: coarse)');
         translateTag = (strings, ...values) => `L10N:${String.raw({ raw: strings }, ...values)}`;
 
@@ -342,14 +346,37 @@ describe('sillybunny-home: greeting-art viewport keyboard detection and localiza
             }
         };
 
+        const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        const vvListeners = new Map();
+        const visualViewport = {
+            width: 390,
+            height: 844,
+            offsetTop: 0,
+            offsetLeft: 0,
+            scale: 1,
+            addEventListener(type, fn) {
+                if (!vvListeners.has(type)) vvListeners.set(type, new Set());
+                vvListeners.get(type).add(fn);
+            },
+            removeEventListener(type, fn) {
+                vvListeners.get(type)?.delete(fn);
+            },
+            dispatch(type) {
+                for (const fn of vvListeners.get(type) ?? []) fn({ type });
+            },
+        };
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+
         const viewport = await import('../../public/scripts/viewport-coordinator.js');
         viewport.resetDefaultViewportCoordinator();
         const { createGreetingArt } = await import('../../public/scripts/sillybunny-home/greeting-art.js');
 
+        let layoutWidth = 390;
         let layoutHeight = 844;
+        let chatWidth = 390;
         let chatHeight = 680;
         Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => layoutHeight });
-        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+        Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => layoutWidth });
         Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
 
         document.head.innerHTML = '<style>.sbGreetingArt { padding-left: 0px; }</style>';
@@ -363,7 +390,7 @@ describe('sillybunny-home: greeting-art viewport keyboard detection and localiza
         const chatElement = document.getElementById('chat');
         const textarea = document.getElementById('send_textarea');
         Object.defineProperties(chatElement, {
-            offsetWidth: { configurable: true, value: 390 },
+            offsetWidth: { configurable: true, get: () => chatWidth },
             clientHeight: { configurable: true, get: () => chatHeight },
             scrollHeight: { configurable: true, get: () => chatHeight },
         });
@@ -384,33 +411,96 @@ describe('sillybunny-home: greeting-art viewport keyboard detection and localiza
             openViewer: jest.fn(),
             win: window,
         });
-        controller.start();
 
-        const button = chatElement.querySelector('.sbGreetingArt button');
-        const image = chatElement.querySelector('.sbGreetingArt img');
-        expect(button.getAttribute('aria-label')).toBe('L10N:Enlarge Picture');
-        expect(viewport.getViewportCoordinator().getSubscriberCount()).toBe(1);
+        try {
+            controller.start();
 
-        const initialWidth = image.style.width;
-        expect(Number.parseFloat(initialWidth)).toBeGreaterThan(0);
-        textarea.focus();
+            const button = chatElement.querySelector('.sbGreetingArt button');
+            const image = chatElement.querySelector('.sbGreetingArt img');
+            expect(button.getAttribute('aria-label')).toBe('L10N:Enlarge Picture');
+            expect(viewport.getViewportCoordinator().getSubscriberCount()).toBe(1);
 
-        viewport.setHostKeyboardInset(300, { doc: document });
-        flushFrames();
-        chatHeight = 380;
-        resizeCallbacks.forEach(cb => cb());
-        expect(image.style.width).toBe(initialWidth);
+            const initialWidth = image.style.width;
+            expect(Number.parseFloat(initialWidth)).toBeGreaterThan(0);
 
-        layoutHeight = 320;
-        chatHeight = 200;
-        viewport.setHostKeyboardInset(0, { doc: document });
-        flushFrames();
-        expect(Number.parseFloat(image.style.width)).toBeLessThan(Number.parseFloat(initialWidth));
+            textarea.focus();
+            viewport.setHostKeyboardInset(300, { doc: document });
+            flushFrames();
+            chatHeight = 380;
+            resizeCallbacks.forEach(cb => cb());
+            expect(image.style.width).toBe(initialWidth);
 
-        controller.stop();
-        expect(viewport.getViewportCoordinator().getSubscriberCount()).toBe(0);
-        delete HTMLElement.prototype.clientWidth;
-        viewport.resetDefaultViewportCoordinator();
+            viewport.setHostKeyboardInset(0, { doc: document });
+            chatHeight = 680;
+            flushFrames();
+
+            visualViewport.height = 544;
+            visualViewport.dispatch('resize');
+            flushFrames();
+            chatHeight = 380;
+            resizeCallbacks.forEach(cb => cb());
+            expect(image.style.width).toBe(initialWidth);
+
+            visualViewport.height = 844;
+            chatHeight = 680;
+            visualViewport.dispatch('resize');
+            flushFrames();
+
+            layoutHeight = 544;
+            visualViewport.height = 544;
+            chatHeight = 380;
+            window.dispatchEvent(new Event('resize'));
+            flushFrames();
+            resizeCallbacks.forEach(cb => cb());
+            expect(image.style.width).toBe(initialWidth);
+
+            layoutHeight = 844;
+            visualViewport.height = 844;
+            chatHeight = 680;
+            window.dispatchEvent(new Event('resize'));
+            flushFrames();
+
+            layoutWidth = 844;
+            visualViewport.width = 844;
+            layoutHeight = 390;
+            visualViewport.height = 390;
+            chatWidth = 844;
+            chatHeight = 200;
+            window.dispatchEvent(new Event('resize'));
+            flushFrames();
+            expect(Number.parseFloat(image.style.width)).toBeLessThan(Number.parseFloat(initialWidth));
+
+            textarea.blur();
+            layoutWidth = 390;
+            visualViewport.width = 390;
+            layoutHeight = 844;
+            visualViewport.height = 844;
+            chatWidth = 390;
+            chatHeight = 680;
+            window.dispatchEvent(new Event('resize'));
+            flushFrames();
+            expect(image.style.width).toBe(initialWidth);
+
+            visualViewport.scale = 2;
+            visualViewport.width = 195;
+            visualViewport.height = 422;
+            chatHeight = 200;
+            visualViewport.dispatch('resize');
+            flushFrames();
+            expect(Number.parseFloat(image.style.width)).toBeLessThan(Number.parseFloat(initialWidth));
+
+            controller.stop();
+            expect(viewport.getViewportCoordinator().getSubscriberCount()).toBe(0);
+        } finally {
+            controller.stop();
+            delete HTMLElement.prototype.clientWidth;
+            if (originalVisualViewport) {
+                Object.defineProperty(window, 'visualViewport', originalVisualViewport);
+            } else {
+                delete window.visualViewport;
+            }
+            viewport.resetDefaultViewportCoordinator();
+        }
     });
 });
 
@@ -1129,6 +1219,21 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         expect(mocks.keptNotices.offerProfileReloadUndo).not.toHaveBeenCalled();
         expect(mocks.toastr.success).not.toHaveBeenCalledWith('Connection profile reloaded', '', expect.anything());
         expect(mocks.script.saveSettings).toHaveBeenCalledTimes(1);
+
+        loaded.length = 0;
+        let releaseSaveSettings;
+        mocks.script.saveSettings.mockImplementationOnce(() => new Promise(resolve => { releaseSaveSettings = resolve; }));
+        select.value = 'p1';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+
+        select.value = '';
+        select.dispatchEvent(new Event('change'));
+        await settle();
+
+        releaseSaveSettings();
+        await settle();
+        expect(loaded).toEqual(['<None>']);
     });
 
     test('deleteButton and deleteAllButton emit LOADED(NONE) only when confirmed and the active profile was cleared', async () => {

@@ -272,7 +272,9 @@ export function createPromptEditorModel(manager = promptManager) {
             requireScope(expectedScope);
             const prompt = requirePrompt(identifier);
             if (!permissions(prompt).delete) return;
-            manager.serviceSettings.prompts.splice(manager.getPromptIndexById(identifier), 1);
+            const index = manager.getPromptIndexById(identifier);
+            if (index === null || index < 0) return;
+            manager.serviceSettings.prompts.splice(index, 1);
             // Upstream deletion keeps order references; missing definitions are skipped on render.
             return persist();
         },
