@@ -447,19 +447,6 @@ function sizeFigures(controller, scale, rows, shown) {
     });
 }
 
-/**
- * @param {ArtController} controller
- * @param {object} layoutResult
- * @param {ArtMode} layoutResult.mode
- * @param {{ panelWidth: number, panelHeight: number }} layoutResult.size
- * @param {{ step: number, ratio: number }} layoutResult.scale The scale that the figures are drawn at.
- * @param {{ step: number, ratio: number }} layoutResult.fixed The fixed scale of the screen.
- * @param {number[]} [layoutResult.rows] The rows of a banner.
- * @param {boolean[]} [layoutResult.shown] Which figures of a banner are drawn.
- * @param {number} [layoutResult.fade] The share of the height of a banner at which its fade starts.
- * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
- *   content, read before any write of this layout so that no read has to follow a write.
- */
 function clearHostState(host) {
     delete host.dataset.sbArtMode;
     host.classList.remove('sbArtHost');
@@ -489,6 +476,19 @@ function applyHostState(host, { mode, size, metrics }) {
     }
 }
 
+/**
+ * @param {ArtController} controller
+ * @param {object} layoutResult
+ * @param {ArtMode} layoutResult.mode
+ * @param {{ panelWidth: number, panelHeight: number }} layoutResult.size
+ * @param {{ step: number, ratio: number }} layoutResult.scale The scale that the figures are drawn at.
+ * @param {{ step: number, ratio: number }} layoutResult.fixed The fixed scale of the screen.
+ * @param {number[]} [layoutResult.rows] The rows of a banner.
+ * @param {boolean[]} [layoutResult.shown] Which figures of a banner are drawn.
+ * @param {number} [layoutResult.fade] The share of the height of a banner at which its fade starts.
+ * @param {{ inset: number, insetBlock: number, rowGap: number }} layoutResult.metrics What the host spends around its
+ *   content, read before any write of this layout so that no read has to follow a write.
+ */
 function applyMode(controller, { mode, size, scale, fixed, rows, shown, fade, metrics }) {
     const { panel, host } = controller;
     panel.dataset.sbArtMode = mode;
