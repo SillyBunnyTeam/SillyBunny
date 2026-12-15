@@ -44,6 +44,12 @@
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
 - **Guard:** partial: `tests/perf-viewport-template-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
 
+## A dialog adapter that fails to load is reported
+
+- **Rule:** Load a dialog adapter on demand with `importOrReport(import('./…/adapters/x.js'), label)` from `deferred-module.js`, and stop the opener when it gives `undefined`. Pass the `import()` expression itself, so the build sees the literal specifier. It logs and shows one `toastr.error` with `preventDuplicates` per failed import.
+- **Why:** A bare `await import()` in an opener rejects with nothing to report it, so the dialog does not open and the user sees nothing.
+- **Guard:** `tests/dialog-adapter-load-failure.test.js` (each dialog opener file wraps its adapter imports; `changePassword()` reports once and does not open), `tests/deferred-module.test.js`
+
 ## A wait on a lazy page ends in a handler
 
 - **Rule:** End each `.then()` or `await` on `ensureReady()`, a `load*Controller()` or a deferred module in `.catch()`, `Promise.allSettled()` or a page that shows the error. When the held page shows its own error page, call `logHeldPageFailure()` and make no toast.
