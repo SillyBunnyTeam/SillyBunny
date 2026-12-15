@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { getUserAvatar, persona_description_positions, user_avatar } from './personas.js';
 import { power_user } from './power-user.js';
 import { eventSource, event_types } from './events.js';
-import { HOME_DESTINATIONS, getDestinationLook } from './sillybunny-home/destinations.js';
+import { HOME_DESTINATIONS, getDestinationLook } from './sillybunny-home/tiles-view.js';
 import { formatProgress, getSharedGettingStartedState } from './sillybunny-home/getting-started.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
 import { getWelcomeStartup } from './sillybunny-home/welcome-boot.js';

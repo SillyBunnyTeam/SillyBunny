@@ -92,7 +92,7 @@ function getPresetActionLabels(isChatCompletion) {
 }
 
 /** Reads the live originals, so call it on every open: PresetManager adds its restore-defaults button late, and autosave marks Update read-only per preset. */
-export function getPresetMenuSections(block, isChatCompletion, { master = true } = {}) {
+function getPresetMenuSections(block, isChatCompletion, { master = true } = {}) {
     const originals = new Map();
     for (const button of block.querySelectorAll('.menu_button, .menu_button_icon')) {
         const kind = getPresetActionKind(button);
@@ -143,7 +143,7 @@ function drawerHasControls(drawer) {
     ].join(',')));
 }
 
-export function hideEmptyGroupedSettingsDrawers() {
+function hideEmptyGroupedSettingsDrawers() {
     // Flattened sections are skipped: they have no `.inline-drawer-content` left, so the control
     // test would report them empty and hide a section that only exists while expanded.
     document.querySelectorAll('#range_block_openai .sb-openai-settings-drawer, #textgenerationwebui_api-settings .sb-textgen-drawers > .inline-drawer').forEach(drawer => {

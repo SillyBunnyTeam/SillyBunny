@@ -3,7 +3,7 @@
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a DOM helper. */
 import { describe, expect, test } from '@jest/globals';
-import { createArtPlaceholder } from '../../public/scripts/sillybunny-home/art.js';
+import { createArtPlaceholder } from '../../public/scripts/sillybunny-home/art-sources.js';
 
 describe('createArtPlaceholder', () => {
     test('is a box that keeps its name for the styles and the specs, and shows no text', () => {

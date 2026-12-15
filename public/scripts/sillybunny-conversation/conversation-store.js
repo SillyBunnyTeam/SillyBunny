@@ -20,7 +20,6 @@ import { getConversationAttachmentLabels, getConversationAttachmentSummary, safe
 import { narrateConversationMessage } from './tts.js';
 
 export {
-    getConversationAttachmentLabels,
     getConversationAttachmentSummary,
     getConversationFileAttachments,
     getConversationMediaAttachments,
@@ -28,11 +27,10 @@ export {
     getConversationMediaIndex,
     getConversationPromptMediaAttachments,
     hasConversationMessageContent,
-    normalizeConversationStoredMessage,
     resolveConversationReminderChatId,
-    safeParseMessages,
 } from './conversation-store-utils.js';
-import { truncateConversationReplyPreview } from './preview-utils.js';
+import { truncateConversationReplyPreview } from './conversation-summary.js';
+import { collectGroupConversationMemorySummaries, collectSoloConversationMemorySummary } from './memory-utils.js';
 
 export function markConversationSeen(avatar = getCurrentCharAvatar(), timestamp = Date.now(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     if (!avatar) {
@@ -163,7 +161,7 @@ export function updateLastUserActivity(avatar = getCurrentCharAvatar(), { chatId
     resetFollowupCount(avatar, { chatId, groupId, personaId });
 }
 
-export function createConversationMessage({ role = 'character', name = getCurrentCharName(), mes = '', extra = {}, id = '' } = {}) {
+function createConversationMessage({ role = 'character', name = getCurrentCharName(), mes = '', extra = {}, id = '' } = {}) {
     const createdAt = Date.now();
     return {
         id: id || `${createdAt}-${Math.random().toString(36).slice(2)}`,
@@ -178,7 +176,7 @@ export function createConversationMessage({ role = 'character', name = getCurren
     };
 }
 
-export function getConversationMessagePreviewText(message) {
+function getConversationMessagePreviewText(message) {
     return stripPreviewText(message?.mes) || stripPreviewText(getConversationAttachmentLabels(message).join(', '));
 }
 
@@ -374,4 +372,33 @@ export function updateConversationChatMessage(avatar, messageId, messageText, ex
     if (isConversationActive(avatar, groupId, { chatId, personaId })) {
         scheduleTimelineRender();
     }
+}
+
+const MAX_RELATED_MEMORY_CONVERSATIONS = 4;
+
+/** Each conversation of the persona with the memory summary of its active chat, when that chat is loaded. */
+function getMemorySources(personaId) {
+    return conversationData.list({ personaId }).map((view) => {
+        const loaded = conversationData.chat({ conversationId: view.id, chatId: view.activeChatId });
+        const memory = loaded?.header?.chat_metadata?.sb_conversation ?? {};
+        return {
+            groupId: view.kind === 'group' ? view.id : '',
+            avatar: view.characters[0],
+            members: view.characters,
+            summary: String(memory.memory_summary ?? ''),
+            updatedAt: Number(memory.memory_updated_at) || 0,
+        };
+    });
+}
+
+export function getConversationGroupMemorySummaries(avatar = getCurrentCharAvatar(), { excludeGroupId = '', max = MAX_RELATED_MEMORY_CONVERSATIONS, personaId = getConversationPersonaId() } = {}) {
+    return collectGroupConversationMemorySummaries(getMemorySources(personaId), avatar, {
+        excludeGroupId,
+        max,
+        getGroupName: groupId => conversationData.get(groupId)?.name || '',
+    });
+}
+
+export function getConversationSoloMemorySummary(avatar = getCurrentCharAvatar(), { personaId = getConversationPersonaId() } = {}) {
+    return collectSoloConversationMemorySummary(getMemorySources(personaId), avatar);
 }

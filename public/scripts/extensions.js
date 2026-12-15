@@ -7,13 +7,13 @@ import { renderTemplate, renderTemplateAsync } from './templates.js';
 import { delay, deleteValueByPath, equalsIgnoreCaseAndAccents, escapeHtml, sanitizeSelector, setValueByPath, versionCompare } from './utils.js';
 import { isAdmin } from './user.js';
 import { addLocaleData, getCurrentLocale, t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { loadStylesheetAsync, prefetchAsset } from './dynamic-styles.js';
 import { createExtensionScriptLoadError, formatExtensionLoadError } from './extension-load-errors.js';
-// SillyBunny: shared rows adopt extension inputs without replacing installation or branch handlers.
-import { installExtensionOptions, switchBranchOptions } from './sillybunny-editor/adapters/misc-dialogs.js';
 import { setIconBusy, spinnerMarkup } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import {
     EXTENSION_BOOT_ACTIVATION_ACTION,
@@ -2129,7 +2129,13 @@ async function onBranchClick() {
 
     let newBranch = '';
 
-    const branches = await getExtensionBranches(extensionName, isGlobal);
+    // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
+    const [branches, adapter] = await Promise.all([
+        getExtensionBranches(extensionName, isGlobal),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { switchBranchOptions } = adapter;
     const selectElement = document.createElement('select');
     selectElement.classList.add('text_pole', 'wide100p');
     selectElement.addEventListener('change', function () {
@@ -2938,8 +2944,14 @@ export async function writeExtensionFieldBulk(avatars, key, value, { filterPath 
  */
 export async function openThirdPartyExtensionMenu(suggestUrl = '') {
     const isCurrentUserAdmin = isAdmin();
-    // SillyBunny: retain every template node in one adapter-owned content root.
-    const html = $('<div>').append(await renderTemplateAsync('installExtension', { isCurrentUserAdmin }));
+    // SillyBunny: retain every template node in one adapter-owned content root and load the adapter on demand.
+    const [templateMarkup, adapter] = await Promise.all([
+        renderTemplateAsync('installExtension', { isCurrentUserAdmin }),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
+    ]);
+    if (!adapter) return;
+    const { installExtensionOptions } = adapter;
+    const html = $('<div>').append(templateMarkup);
     const okButton = isCurrentUserAdmin ? t`Install just for me` : t`Install`;
 
     let global = false;

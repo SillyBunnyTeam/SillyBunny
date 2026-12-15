@@ -6,7 +6,6 @@ import { stripSpeakerPrefixText } from './members-utils.js';
 export {
     escapeRegExp,
     getCharacterMentionHandles,
-    hasMentionBoundaryMatch,
     isCharacterMentionedInText,
     parseAvatarList,
 } from './members-utils.js';

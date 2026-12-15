@@ -5,7 +5,7 @@ import { conversationState } from '../sillybunny-conversation/state.js';
 import { startTemporaryChat } from '../sillybunny-temporary-chat.js';
 import { createAssistantActions } from './assistant-actions.js';
 
-export function reportFailure() {
+function reportFailure() {
     globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
 }
 

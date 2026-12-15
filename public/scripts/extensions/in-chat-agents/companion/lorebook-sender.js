@@ -1,5 +1,3 @@
-import { isLorebookAgent } from './companion-shared.js';
-
 const EMPTY_RESULT = 'lorebook has nothing durable this turn.';
 const FALLBACK_BOOK_NAME = 'Lorebook Scout';
 const TITLE_PATTERN = /^\s*\*\*(?!keys\b)(.+?)\*\*\s*$/i;
@@ -7,8 +5,6 @@ const KEYS_PATTERN = /^\s*(?:\*\*Keys:\*\*|\*\*Keys\*\*:|Keys:)\s*(.*?)\s*$/i;
 
 let writeChain = Promise.resolve();
 const booksNeedingSaveRetry = new Set();
-
-export { isLorebookAgent };
 
 export function parseLorebookEntries(value) {
     const text = String(value ?? '').replaceAll(/\r\n?/g, '\n').trim();

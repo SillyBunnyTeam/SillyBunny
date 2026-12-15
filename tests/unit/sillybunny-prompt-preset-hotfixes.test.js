@@ -1,17 +1,132 @@
 /**
  * @jest-environment jsdom
  */
+/* global globalThis */
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { importOpenAiModule } from '../util/openai-harness.js';
 
-function readRepoFile(relativePath) {
-    return fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
+const jquerySource = fs.readFileSync(fileURLToPath(new URL('../../public/lib/jquery-3.5.1.min.js', import.meta.url)), 'utf8');
+
+function loadRealJQuery() {
+    (0, eval)(jquerySource);
+    window.$.fn.select2 = function () { return this; };
+    window.$.fn.sortable = function () { return this; };
+    globalThis.$ = window.$;
+    globalThis.jQuery = window.jQuery;
 }
+
+// Run the real openai.js behavioral suite before later describes register unstable mocks for openai.js.
+describe('Slice 1D: OpenAI preset save batching and settings hydration', () => {
+    afterEach(() => {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+        document.body.innerHTML = '';
+        jest.restoreAllMocks();
+    });
+
+    test('hydrates settings without rescanning settingsToUpdate per key and batches preset switch saves', async () => {
+        jest.useFakeTimers();
+        loadRealJQuery();
+        jest.resetModules();
+        await jest.unstable_mockModule('../../public/scripts/variables.js', () => ({
+            deleteGlobalVariable: () => {},
+            deleteLocalVariable: () => {},
+        }));
+        await jest.unstable_mockModule('../../public/scripts/prompt-token-counts.js', () => ({
+            createCommentOnlyContentCheck: () => () => false,
+            getPromptDisplayTokenCounts: () => new Map(),
+            getPromptSourceTokenCounts: async () => new Map(),
+            getRuntimePreparedPromptContent: () => '',
+            mergePromptTokenCounts: () => new Map(),
+        }));
+        const { openai, mocks } = await importOpenAiModule({
+            resetModules: false,
+            mockPromptManager: false,
+            script: {
+                CLIENT_VERSION: 'SillyBunny:test',
+                saveSettings: jest.fn(async () => true),
+                saveSettingsDebounced: jest.fn(),
+            },
+        });
+        const utilsMod = await import('../../public/scripts/utils.js');
+
+        document.body.innerHTML = `
+            <div id="openai_settings">
+                <select id="settings_preset_openai">
+                    <option value="0" selected>PresetA</option>
+                    <option value="1">PresetB</option>
+                </select>
+                <div id="range_block_openai">
+                    <div class="range-block"><input id="temp_openai" type="range" value="1" /></div>
+                    <div class="range-block"><input id="top_p_openai" type="range" value="1" /></div>
+                    <div class="range-block"><input id="freq_pen_openai" type="range" value="0" /></div>
+                    <div class="range-block"><input id="pres_pen_openai" type="range" value="0" /></div>
+                    <div class="range-block"><input id="openai_max_context" type="range" max="128000" value="4096" /></div>
+                </div>
+                <input id="stream_toggle" type="checkbox" />
+            </div>
+        `;
+
+        openai.initOpenAI();
+
+        const realObjectValues = Object.values;
+        let settingsMapScans = 0;
+        const objectValuesSpy = jest.spyOn(Object, 'values').mockImplementation((obj) => {
+            if (obj === openai.settingsToUpdate) {
+                settingsMapScans += 1;
+            }
+            return realObjectValues(obj);
+        });
+
+        openai.loadOpenAISettings(
+            {
+                openai_setting_names: ['PresetA', 'PresetB'],
+                openai_settings: [
+                    JSON.stringify({ temperature: 1, top_p: 1, frequency_penalty: 0, presence_penalty: 0, stream_openai: false }),
+                    JSON.stringify({ temperature: 0.7, top_p: 0.9, frequency_penalty: 0.2, presence_penalty: 0.1, stream_openai: true }),
+                ],
+            },
+            {
+                preset_settings_openai: 'PresetA',
+                temp_openai: 1,
+                top_p_openai: 1,
+                freq_pen_openai: 0,
+                pres_pen_openai: 0,
+                stream_openai: false,
+            },
+        );
+        objectValuesSpy.mockRestore();
+
+        expect(settingsMapScans).toBeLessThanOrEqual(1);
+        expect(document.getElementById('temp_openai').value).toBe('1');
+        expect(document.getElementById('stream_toggle').checked).toBe(false);
+
+        mocks.script.saveSettingsDebounced.mockClear();
+        mocks.script.saveSettings.mockClear();
+        utilsMod.cancelDebounce?.mockClear?.();
+
+        const presetSelect = document.getElementById('settings_preset_openai');
+        presetSelect.value = '1';
+        window.$(presetSelect).trigger('change');
+        await jest.advanceTimersByTimeAsync(250);
+
+        expect(openai.oai_settings.temp_openai).toBe(0.7);
+        expect(openai.oai_settings.top_p_openai).toBe(0.9);
+        expect(openai.oai_settings.freq_pen_openai).toBe(0.2);
+        expect(openai.oai_settings.pres_pen_openai).toBe(0.1);
+        expect(openai.oai_settings.stream_openai).toBe(true);
+        expect(mocks.script.saveSettingsDebounced).not.toHaveBeenCalled();
+        expect(utilsMod.cancelDebounce).toHaveBeenCalledWith(mocks.script.saveSettingsDebounced);
+        expect(mocks.script.saveSettings).toHaveBeenCalledTimes(1);
+
+        window.$('#temp_openai').val('0.85').trigger('input');
+        expect(mocks.script.saveSettingsDebounced).toHaveBeenCalledTimes(1);
+    });
+});
 
 describe('Slice 1D: preset autosave non-edit key filtering and baseline caching', () => {
     let eventHandlers;
@@ -212,14 +327,9 @@ describe('Slice 1D: PromptManager deferred hidden renders and owned-tab DOM skip
             getRuntimePreparedPromptContent: () => '',
             mergePromptTokenCounts: () => new Map(),
         }));
-        jest.unstable_mockModule('../../public/scripts/prompt-manager-marker-preview.js', () => ({
-            getRenderedMarkerPrompt: () => '',
-        }));
-        jest.unstable_mockModule('../../public/scripts/prompt-manager-order.js', () => ({
-            reorderPromptOrder: order => order,
-        }));
-        jest.unstable_mockModule('../../public/scripts/prompt-variable-cleanup.js', () => ({
-            clearPromptSetVariables: () => {},
+        jest.unstable_mockModule('../../public/scripts/variables.js', () => ({
+            deleteGlobalVariable: () => {},
+            deleteLocalVariable: () => {},
         }));
         jest.unstable_mockModule('../../public/scripts/in-chat-agent-inspection.js', () => ({
             RUNTIME_AGENTS_IDENTIFIER: 'runtimeAgents',
@@ -301,35 +411,206 @@ describe('Slice 1D: PromptManager deferred hidden renders and owned-tab DOM skip
         expect(sortableMock).not.toHaveBeenCalled();
     });
 
-    test('reuses a single bound handler for injection position changes', () => {
+    test('reuses a single bound handler for injection position changes without leaking listeners across form loads', () => {
+        document.body.innerHTML = `
+            <input id="completion_prompt_manager_popup_entry_form_name" />
+            <select id="completion_prompt_manager_popup_entry_form_role"><option value="system">System</option></select>
+            <textarea id="completion_prompt_manager_popup_entry_form_prompt"></textarea>
+            <select id="completion_prompt_manager_popup_entry_form_injection_position">
+                <option value="0">Relative</option>
+                <option value="1">Absolute</option>
+            </select>
+            <input id="completion_prompt_manager_popup_entry_form_injection_depth" />
+            <input id="completion_prompt_manager_popup_entry_form_injection_order" />
+            <select id="completion_prompt_manager_popup_entry_form_injection_trigger" multiple></select>
+            <div id="completion_prompt_manager_depth_block"></div>
+            <div id="completion_prompt_manager_order_block"></div>
+            <input id="completion_prompt_manager_popup_entry_form_forbid_overrides" type="checkbox" />
+            <div id="completion_prompt_manager_forbid_overrides_block"></div>
+            <div id="completion_prompt_manager_popup_entry_source_block"><span id="completion_prompt_manager_popup_entry_source"></span></div>
+            <button id="completion_prompt_manager_popup_entry_form_reset"></button>
+            <button id="completion_prompt_manager_popup_entry_form_save"></button>
+        `;
         const pm = new PromptManager();
-        expect(typeof pm.boundHandleInjectionPositionChange).toBe('function');
+        pm.configuration = { prefix: 'completion_' };
+        const handlerSpy = jest.spyOn(pm, 'handleInjectionPositionChange');
 
-        const source = readRepoFile('public/scripts/PromptManager.js');
-        expect(source).toContain('injectionPositionField.removeEventListener(\'change\', this.boundHandleInjectionPositionChange);');
-        expect(source).toContain('injectionPositionField.addEventListener(\'change\', this.boundHandleInjectionPositionChange);');
+        pm.loadPromptIntoEditForm({ identifier: 'p1', name: 'One', content: 'A', injection_position: 0 });
+        pm.loadPromptIntoEditForm({ identifier: 'p2', name: 'Two', content: 'B', injection_position: 0 });
+        pm.loadPromptIntoEditForm({ identifier: 'p3', name: 'Three', content: 'C', injection_position: 0 });
+
+        const positionField = document.getElementById('completion_prompt_manager_popup_entry_form_injection_position');
+        positionField.value = '1';
+        positionField.dispatchEvent(new Event('change'));
+
+        expect(handlerSpy).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('completion_prompt_manager_depth_block').hidden).toBe(false);
     });
 });
 
-describe('Slice 1D: prompt editor indexing and OpenAI preset save batching', () => {
-    test('sillybunny-prompt-editor indexes prompts and order without full-body JSON.stringify keys', () => {
-        const source = readRepoFile('public/scripts/sillybunny-prompt-editor.js');
-        expect(source).toContain('function ensureStateIndex()');
-        expect(source).toContain('promptsById = new Map(');
-        expect(source).toContain('orderedIdSet = new Set(');
-        expect(source).toContain('knownCount(state.runtime)');
-        expect(source).toContain('promptManager?.flushDeferredRender?.({ force: true });');
-        expect(source).not.toContain('JSON.stringify([state.scope, state.prompts');
-        expect(source).not.toContain('JSON.stringify([prompt,');
+describe('Slice 1D: prompt editor indexing and deferred flush', () => {
+    let originalMatchMedia;
+    let originalResizeObserver;
+
+    afterEach(() => {
+        window.matchMedia = originalMatchMedia;
+        if (originalResizeObserver === undefined) {
+            delete globalThis.ResizeObserver;
+        } else {
+            globalThis.ResizeObserver = originalResizeObserver;
+        }
+        document.body.innerHTML = '';
+        delete global.$;
+        delete window.SillyBunnyAssets;
+        jest.restoreAllMocks();
     });
 
-    test('openai.js indexes settingsToUpdate and suppresses intermediate debounced saves during preset switches', () => {
-        const source = readRepoFile('public/scripts/openai.js');
-        expect(source).toContain('const settingsToUpdateByKey = new Map(Object.values(settingsToUpdate).map(entry => [entry[1], entry]));');
-        expect(source).toContain('let isApplyingOpenAiPreset = false;');
-        expect(source).toContain('function scheduleOpenAiSettingsSave()');
-        expect(source).toContain('isApplyingOpenAiPreset = true;');
-        expect(source).toContain('isApplyingOpenAiPreset = false;');
-        expect(source).toContain('cancelDebounce(saveSettingsDebounced);');
+    test('indexes prompts, flushes deferred prompt manager renders, and avoids full-body JSON.stringify keys', async () => {
+        jest.resetModules();
+        originalMatchMedia = window.matchMedia;
+        originalResizeObserver = globalThis.ResizeObserver;
+        global.$ = { ajaxPrefilter: jest.fn() };
+        window.SillyBunnyAssets = { loadStylesheetAsync: jest.fn(async () => {}) };
+        globalThis.ResizeObserver = class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        };
+        window.matchMedia = jest.fn(() => ({
+            matches: false,
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+        }));
+        const flushDeferredRender = jest.fn();
+        const promptRecords = [
+            { identifier: 'main', name: 'Main', role: 'system', content: 'LARGE_PROMPT_SENTINEL_CONTENT_1', system_prompt: true, marker: false, injection_position: 0, injection_depth: 4, injection_order: 100, injection_trigger: [], forbid_overrides: false },
+            { identifier: 'custom', name: 'Custom', role: 'user', content: 'LARGE_PROMPT_SENTINEL_CONTENT_2', system_prompt: false, marker: false, injection_position: 0, injection_depth: 4, injection_order: 100, injection_trigger: [], forbid_overrides: false },
+        ];
+        const order = [
+            { identifier: 'main', enabled: true },
+            { identifier: 'custom', enabled: true },
+        ];
+
+        await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+            t: (strings, ...values) => strings.reduce((text, part, idx) => text + part + (values[idx] ?? ''), ''),
+            translate: (text, key) => key || text,
+        }));
+        await jest.unstable_mockModule('../../public/script.js', () => ({
+            eventSource: { on: jest.fn() },
+            event_types: { APP_READY: 'app_ready' },
+            getRequestHeaders: () => ({}),
+            main_api: 'openai',
+        }));
+        await jest.unstable_mockModule('../../public/scripts/openai.js', () => ({
+            promptManager: { serviceSettings: {}, flushDeferredRender },
+        }));
+        await jest.unstable_mockModule('../../public/scripts/user.js', () => ({
+            getCurrentUserHandle: () => 'test-user',
+        }));
+        await jest.unstable_mockModule('../../public/scripts/util/AccountStorage.js', () => ({
+            accountStorage: { getItem: () => null, setItem: () => {} },
+        }));
+        await jest.unstable_mockModule('../../public/scripts/tokenizers.js', () => ({
+            getTokenCountAsync: jest.fn(async () => 12),
+            getTokenizerModel: () => 'test-tokenizer',
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-action-menu.js', () => ({
+            openActionMenu: jest.fn(),
+            openPopover: jest.fn(),
+            closeActionMenu: jest.fn(),
+            isActionMenuOpen: () => false,
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-sheet.js', () => ({
+            blockUpstreamDrawerClose: jest.fn(),
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/dialog.js', () => ({
+            openDialog: jest.fn(),
+        }));
+        await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+            POPUP_TYPE: { CONFIRM: 'confirm' },
+            POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
+            Popup: class {},
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({
+            confirmVerb: jest.fn(),
+            confirmDestructiveAction: jest.fn(async () => true),
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-motion.js', () => ({
+            animateHeightFrom: jest.fn(),
+            animateIn: jest.fn(),
+            animateOut: (_node, _frames, finish) => finish(),
+            play: jest.fn((_node, _frames, options) => options?.onEnd?.()),
+            stopMotion: jest.fn(),
+            prefersReducedMotion: () => true,
+            MOTION_EASE_OUT_QUAD: 'linear',
+            MOTION_EASE_OUT_CUBIC: 'linear',
+            MOTION_FAST: 0,
+            MOTION_SURFACE: 0,
+            MOTION_SLOW: 0,
+            MOTION_POPOVER_CLOSE: 0,
+            SPRING_DIALOG: {},
+            SPRING_NAVIGATION: {},
+            SPRING_SHEET: {},
+        }));
+        await jest.unstable_mockModule('../../public/scripts/sillybunny-prompt-editor-model.js', () => ({
+            createPromptEditorModel: () => ({
+                permissions: () => ({ edit: true, rename: true, toggle: true, remove: true, delete: true, reset: false }),
+                snapshot: () => ({
+                    scope: 'global::Test',
+                    prompts: promptRecords,
+                    order,
+                    character: null,
+                    strategy: 'global',
+                    counts: { main: 10, custom: 5, runtimeAgents: 7 },
+                    tokens: { main: 10, custom: 5, runtimeAgents: 7 },
+                    sources: {},
+                    error: null,
+                    runtime: { identifier: 'runtimeAgents', name: 'In-Chat Agents', marker: true, runtime: true },
+                }),
+                newDraft: () => ({}),
+                save: jest.fn(),
+                readUtility: () => '',
+                canRestoreUtility: () => false,
+                preview: draft => draft.content,
+                inspect: () => [],
+                sendToAgents: jest.fn(),
+                resetDraft: draft => draft,
+                remove: jest.fn(),
+                delete: jest.fn(),
+                reorder: jest.fn(),
+            }),
+            PROMPT_EDITOR_UTILITY_FIELDS: [],
+        }));
+
+        const realStringify = JSON.stringify;
+        const stringifySpy = jest.spyOn(JSON, 'stringify');
+        try {
+            const { initializePromptEditor } = await import('../../public/scripts/sillybunny-prompt-editor.js');
+            const column = document.createElement('div');
+            document.body.append(column);
+            initializePromptEditor(column);
+            await new Promise(resolve => setTimeout(resolve, 25));
+
+            document.dispatchEvent(new CustomEvent('sb:shell-tab-activated', { detail: { shellKey: 'left', tabId: 'editor' } }));
+            await new Promise(resolve => setTimeout(resolve, 25));
+
+            expect(flushDeferredRender).toHaveBeenCalledWith({ force: true });
+            expect(column.querySelector('[data-prompt-id="main"]')).not.toBeNull();
+            expect(column.querySelector('[data-prompt-id="custom"]')).not.toBeNull();
+            expect(column.querySelector('[data-prompt-id="runtimeAgents"]')?.textContent).toContain('7');
+
+            const stringifyCalls = stringifySpy.mock.calls.slice();
+            stringifySpy.mockRestore();
+            const serializedPromptBodies = stringifyCalls.filter(([arg]) => {
+                try {
+                    return realStringify(arg)?.includes('LARGE_PROMPT_SENTINEL_CONTENT');
+                } catch {
+                    return false;
+                }
+            });
+            expect(serializedPromptBodies).toHaveLength(0);
+        } finally {
+            stringifySpy.mockRestore();
+        }
     });
 });

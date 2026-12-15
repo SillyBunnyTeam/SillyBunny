@@ -67,26 +67,6 @@ export function createSession(username, accountVersion = null) {
     return token;
 }
 
-/**
- * Validates a session token and returns the session if valid.
- * @param {string} token
- * @returns {{username: string, expires: number}|null}
- */
-export function validateSession(token) {
-    const session = sessions.get(token);
-    if (!session) {
-        return null;
-    }
-    if (Date.now() > session.expires) {
-        sessions.delete(token);
-        return null;
-    }
-    return {
-        username: session.username,
-        expires: session.expires,
-    };
-}
-
 // SillyBunny: deny Bearer tokens immediately after an account is disabled, deleted, or has its password changed.
 /**
  * @param {string} token Session token
@@ -147,10 +127,6 @@ export function invalidateUserBearerSessions(handle) {
         }
     }
     return removed;
-}
-
-export function invalidateAllBearerSessions() {
-    sessions.clear();
 }
 
 /**

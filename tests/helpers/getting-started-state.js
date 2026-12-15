@@ -1,5 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import { BUNDLED_CARD_AVATARS } from '../../public/scripts/sillybunny-home/bundled-cards.js';
+import { BUNDLED_CARD_AVATARS } from '../../public/scripts/sillybunny-home/assistant-registry.js';
 import { fetchJsonOrSkip } from './route-fetch.js';
 import { applyWelcomeSettings } from './welcome-dialog.js';
 

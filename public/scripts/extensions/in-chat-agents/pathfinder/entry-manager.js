@@ -188,7 +188,7 @@ export function createCategory(bookName, parentNodeId, name, description = '', o
     }, options);
 }
 
-export function findEntry(entries, uid) {
+function findEntry(entries, uid) {
     uid = parseEntryUid(uid);
     if (!entries || uid === null) return null;
     for (const [, entry] of Object.entries(entries)) {

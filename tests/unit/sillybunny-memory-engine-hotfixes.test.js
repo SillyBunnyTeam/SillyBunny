@@ -1,47 +1,34 @@
+/** @jest-environment jsdom */
+/* global globalThis */
+import { webcrypto } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { TextDecoder, TextEncoder } from 'node:util';
+import vm from 'node:vm';
 import { describe, expect, jest, test } from '@jest/globals';
 import * as chevrotain from 'chevrotain';
+import express from 'express';
+import nodeFetch from 'node-fetch';
+
+import { parseChatJsonl } from '../../src/chat-recovery.js';
+import { STOP_MARKER, WHITESPACE_MARKER } from '../../public/scripts/macros/sillybunny-whitespace-markers.js';
 import { loadDeclarations } from '../util/load-declarations.js';
+import { importScriptModule } from '../util/script-harness.js';
 
-await jest.unstable_mockModule('../../public/lib.js', () => ({ chevrotain, seedrandom: () => Math.random, droll: {} }));
-await jest.unstable_mockModule('../../public/script.js', () => ({
-    chat_metadata: {},
-    main_api: '',
-    extension_prompts: {},
-    getCurrentChatId: () => undefined,
-    getMaxContextTokens: () => 0,
-    getMaxPromptTokens: () => 0,
-    getMaxResponseTokens: () => 0,
-}));
-await jest.unstable_mockModule('../../public/scripts/utils.js', () => ({
-    getStringHash: () => 0,
-    isFalseBoolean: arg => ['off', 'false', '0'].includes(arg?.trim()?.toLowerCase()),
-    isTrueBoolean: arg => ['on', 'true', '1'].includes(arg?.trim()?.toLowerCase()),
-}));
-await jest.unstable_mockModule('../../public/scripts/textgen-settings.js', () => ({ textgenerationwebui_banned_in_macros: [] }));
-await jest.unstable_mockModule('../../public/scripts/macros/engine/MacroDiagnostics.js', () => ({
-    createMacroRuntimeError: ({ message }) => Object.assign(new Error(message), { name: 'MacroRuntimeError' }),
-    logMacroGeneralError: () => {},
-    logMacroInternalError: () => {},
-    logMacroRegisterError: () => {},
-    logMacroRegisterWarning: () => {},
-    logMacroRuntimeWarning: () => {},
-    logMacroSyntaxWarning: () => {},
-}));
-
-const { parseChatJsonl } = await import('../../src/chat-recovery.js');
-const { createSettingsSync } = await import('../../public/scripts/sillybunny-settings-sync.js');
-const { MacroEngine } = await import('../../public/scripts/macros/engine/MacroEngine.js');
-const { STOP_MARKER, WHITESPACE_MARKER } = await import('../../public/scripts/macros/sillybunny-whitespace-markers.js');
-
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-function readRepoFile(relativePath) {
-    return fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
+if (typeof globalThis.TextEncoder === 'undefined') {
+    globalThis.TextEncoder = TextEncoder;
 }
+if (typeof globalThis.TextDecoder === 'undefined') {
+    globalThis.TextDecoder = TextDecoder;
+}
+if (!globalThis.crypto?.subtle) {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+}
+const { createSettingsSync } = await import('../../public/scripts/sillybunny-settings-sync.js');
+
+const DEFAULT_CONFIG_PATH = fileURLToPath(new URL('../../default/config.yaml', import.meta.url));
 
 describe('Slice 1E: chat recovery line-streaming validation without record retention', () => {
     test('parseChatJsonl validates without allocating records when collectRecords is false', () => {
@@ -66,15 +53,211 @@ describe('Slice 1E: chat recovery line-streaming validation without record reten
         expect(result).toMatchObject({ status: 'corrupt', reason: 'invalid-json', line: 2 });
     });
 
-    test('chat save/delete routes keep identical-content fast path and simple listing metadata', () => {
-        const chatsSource = readRepoFile('src/endpoints/chats.js');
-        const scriptSource = readRepoFile('public/script.js');
+    test('chat save route skips rewriting identical content on disk', async () => {
+        const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-chat-fastpath-'));
+        const configPath = path.join(tempRoot, 'config.yaml');
+        fs.copyFileSync(DEFAULT_CONFIG_PATH, configPath);
+        const directories = {
+            root: tempRoot,
+            chats: path.join(tempRoot, 'chats'),
+            backups: path.join(tempRoot, 'backups'),
+        };
+        fs.mkdirSync(path.join(directories.chats, 'Aster'), { recursive: true });
+        fs.mkdirSync(directories.backups, { recursive: true });
 
-        expect(chatsSource).toContain('isUnchanged = isSameChatSaveContentFast(');
-        expect(scriptSource).toContain('body: JSON.stringify({ avatar_url: character.avatar, file_name: fileName, simple: true })');
-        expect(scriptSource).toContain('body: JSON.stringify({ avatar_url: character.avatar, simple: true })');
-        expect(scriptSource).toContain('unobserveChatMessageResize(firstDeleted);');
-        expect(scriptSource).toContain('unobserveChatMessageResize(followingDeleted);');
+        let server;
+        let restoreConfigFilePath;
+        try {
+            const { setConfigFilePath } = await import('../../src/util.js');
+            restoreConfigFilePath = setConfigFilePath;
+            setConfigFilePath(configPath);
+            const { router: chatsRouter } = await import('../../src/endpoints/chats.js');
+
+            const app = express();
+            app.use(express.json());
+            app.use((req, _res, next) => {
+                req.user = { directories, profile: { handle: 'test-user' } };
+                next();
+            });
+            app.use('/api/chats', chatsRouter);
+
+            await new Promise(resolve => {
+                server = app.listen(0, '127.0.0.1', resolve);
+            });
+            const baseUrl = `http://127.0.0.1:${server.address().port}`;
+            const payload = {
+                avatar_url: 'Aster.png',
+                file_name: 'unchanged-chat',
+                chat: [
+                    { user_name: 'User', character_name: 'Aster', chat_metadata: { integrity: 'slug-1' } },
+                    { name: 'Aster', is_user: false, mes: 'Hello there.' },
+                ],
+                deferBackup: true,
+            };
+
+            const firstRes = await nodeFetch(`${baseUrl}/api/chats/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            expect(firstRes.status).toBe(200);
+
+            const chatPath = path.join(directories.chats, 'Aster', 'unchanged-chat.jsonl');
+            const sentinelTime = new Date(Date.now() - 60_000);
+            fs.utimesSync(chatPath, sentinelTime, sentinelTime);
+            const mtimeBefore = fs.statSync(chatPath).mtimeMs;
+
+            const secondRes = await nodeFetch(`${baseUrl}/api/chats/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            expect(secondRes.status).toBe(200);
+            expect(fs.statSync(chatPath).mtimeMs).toBe(mtimeBefore);
+        } finally {
+            if (server) {
+                await new Promise(resolve => server.close(resolve));
+            }
+            restoreConfigFilePath?.(DEFAULT_CONFIG_PATH);
+            fs.rmSync(tempRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('client chat listing sends simple metadata requests and bulk message delete unobserves removed resize targets', async () => {
+        const chatsRequests = [];
+        const unobservedNodes = [];
+        const originalResizeObserver = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class TrackingResizeObserver {
+            observe() {}
+            unobserve(node) {
+                unobservedNodes.push(node);
+            }
+            disconnect() {}
+        };
+
+        const fetchMock = jest.fn(async (url, init) => {
+            if (url === '/api/characters/chats') {
+                chatsRequests.push(JSON.parse(init.body));
+                return {
+                    ok: true,
+                    json: async () => ({
+                        0: { file_name: 'chat-2.jsonl', last_mes: '2026-01-02T00:00:00.000Z' },
+                    }),
+                };
+            }
+            if (url === '/api/chats/delete') {
+                return { ok: true, json: async () => ({ ok: true }) };
+            }
+            if (url === '/api/chats/get') {
+                return {
+                    ok: true,
+                    json: async () => [
+                        { user_name: 'User', character_name: 'Aster', chat_metadata: {} },
+                        { name: 'Aster', is_user: false, mes: 'Msg 0' },
+                        { name: 'User', is_user: true, mes: 'Msg 1' },
+                        { name: 'Aster', is_user: false, mes: 'Msg 2' },
+                    ],
+                };
+            }
+            return { ok: true, json: async () => ({}) };
+        });
+
+        const loaded = await importScriptModule({
+            fetch: fetchMock,
+            keepReal: ['scripts/macros/engine/MacroEngine.js'],
+            dom: `
+                <select id="main_api"><option value="openai" selected>openai</option></select>
+                <div id="chat"></div>
+                <div id="message_template" hidden>
+                    <div class="mes">
+                        <input class="del_checkbox" type="checkbox">
+                        <div class="mes_block">
+                            <div class="ch_name"><span class="name_text"></span></div>
+                            <div class="mes_text"></div>
+                        </div>
+                    </div>
+                </div>
+                <div id="send_form"></div>
+                <div id="dialogue_del_mes"></div>
+                <div id="options"><button id="option_delete_mes"></button></div>
+                <button id="dialogue_del_mes_ok"></button>
+            `,
+            mocks: {
+                'lib.js': base => ({
+                    ...base,
+                    chevrotain,
+                    seedrandom: () => Math.random,
+                    droll: {},
+                }),
+                'scripts/macros/engine/MacroDiagnostics.js': {
+                    onboardingExperimentalMacroEngine: jest.fn(),
+                    createMacroRuntimeError: ({ message }) => Object.assign(new Error(message), { name: 'MacroRuntimeError' }),
+                    logMacroGeneralError: () => {},
+                    logMacroInternalError: () => {},
+                    logMacroRegisterError: () => {},
+                    logMacroRegisterWarning: () => {},
+                    logMacroRuntimeWarning: () => {},
+                    logMacroSyntaxWarning: () => {},
+                },
+                'scripts/textgen-settings.js': base => ({
+                    ...base,
+                    textgenerationwebui_banned_in_macros: [],
+                }),
+                'scripts/sillybunny-message-selection.js': {
+                    openMessageSelection: jest.fn(),
+                },
+            },
+        });
+        try {
+            await loaded.runReady();
+            loaded.script.characters.push({
+                name: 'Aster',
+                avatar: 'Aster.png',
+                chat: 'chat-1',
+                shallow: false,
+            });
+
+            await loaded.script.deleteCharacterChatByName(0, 'chat-1');
+            expect(chatsRequests).toContainEqual({ avatar_url: 'Aster.png', simple: true });
+
+            chatsRequests.length = 0;
+            await loaded.script.selectCharacterById(0, { switchMenu: false });
+            expect(chatsRequests.some(body => body.avatar_url === 'Aster.png' && body.simple === true && 'file_name' in body)).toBe(true);
+
+            document.getElementById('chat').innerHTML = '';
+            loaded.script.chat.splice(
+                0,
+                loaded.script.chat.length,
+                { name: 'Aster', is_user: false, mes: 'Msg 0' },
+                { name: 'User', is_user: true, mes: 'Msg 1' },
+                { name: 'Aster', is_user: false, mes: 'Msg 2' },
+            );
+            loaded.script.addOneMessage(loaded.script.chat[0], { forceId: 0 });
+            loaded.script.addOneMessage(loaded.script.chat[1], { forceId: 1 });
+            loaded.script.addOneMessage(loaded.script.chat[2], { forceId: 2 });
+
+            const firstBlock = document.querySelector('.mes[mesid="1"] .mes_block');
+            const followingBlock = document.querySelector('.mes[mesid="2"] .mes_block');
+            expect(firstBlock).not.toBeNull();
+            expect(followingBlock).not.toBeNull();
+            // jsdom has no layout boxes, so jQuery :visible checks client rects.
+            for (const checkbox of document.querySelectorAll('.del_checkbox')) {
+                checkbox.getClientRects = () => [{ width: 10, height: 10 }];
+            }
+
+            window.$('#option_delete_mes').trigger('click');
+            await new Promise(resolve => setTimeout(resolve, (loaded.script.animation_duration || 0) + 50));
+            window.$('.mes[mesid="1"]').trigger('click');
+            unobservedNodes.length = 0;
+            window.$('#dialogue_del_mes_ok').trigger('click');
+            await new Promise(resolve => setTimeout(resolve, 25));
+
+            expect(unobservedNodes).toContain(firstBlock);
+            expect(unobservedNodes).toContain(followingBlock);
+        } finally {
+            loaded.cleanup();
+            globalThis.ResizeObserver = originalResizeObserver;
+        }
     });
 });
 
@@ -102,7 +285,39 @@ describe('Slice 1E: compact streaming SHA-256 settings sync fingerprints', () =>
 });
 
 describe('Slice 1E: MacroEngine plain-text fast path', () => {
-    test('fast-returns plain strings while preserving legacy markers, escapes, whitespace markers, and custom processors', () => {
+    async function loadMacroEngine() {
+        jest.resetModules();
+        await jest.unstable_mockModule('../../public/lib.js', () => ({ chevrotain, seedrandom: () => Math.random, droll: {} }));
+        await jest.unstable_mockModule('../../public/script.js', () => ({
+            chat_metadata: {},
+            main_api: '',
+            extension_prompts: {},
+            getCurrentChatId: () => undefined,
+            getMaxContextTokens: () => 0,
+            getMaxPromptTokens: () => 0,
+            getMaxResponseTokens: () => 0,
+        }));
+        await jest.unstable_mockModule('../../public/scripts/utils.js', () => ({
+            getStringHash: () => 0,
+            isFalseBoolean: arg => ['off', 'false', '0'].includes(arg?.trim()?.toLowerCase()),
+            isTrueBoolean: arg => ['on', 'true', '1'].includes(arg?.trim()?.toLowerCase()),
+        }));
+        await jest.unstable_mockModule('../../public/scripts/textgen-settings.js', () => ({ textgenerationwebui_banned_in_macros: [] }));
+        await jest.unstable_mockModule('../../public/scripts/macros/engine/MacroDiagnostics.js', () => ({
+            createMacroRuntimeError: ({ message }) => Object.assign(new Error(message), { name: 'MacroRuntimeError' }),
+            logMacroGeneralError: () => {},
+            logMacroInternalError: () => {},
+            logMacroRegisterError: () => {},
+            logMacroRegisterWarning: () => {},
+            logMacroRuntimeWarning: () => {},
+            logMacroSyntaxWarning: () => {},
+        }));
+        const { MacroEngine } = await import('../../public/scripts/macros/engine/MacroEngine.js');
+        return MacroEngine;
+    }
+
+    test('fast-returns plain strings while preserving legacy markers, escapes, whitespace markers, and custom processors', async () => {
+        const MacroEngine = await loadMacroEngine();
         expect(MacroEngine.canFastReturnPlainText('Plain message with 123 and <b>html</b>')).toBe(true);
         expect(MacroEngine.canFastReturnPlainText('Hello {{user}}')).toBe(false);
         expect(MacroEngine.canFastReturnPlainText('Hello <USER>')).toBe(false);
@@ -125,7 +340,8 @@ describe('Slice 1E: MacroEngine plain-text fast path', () => {
         expect(MacroEngine.evaluate('foo', { dynamicMacros: {} })).toBe('foo');
     });
 
-    test.each([null, 7, { name: 'extension' }])('accepts a processor whose source is %j, and still counts and removes it', (source) => {
+    test.each([null, 7, { name: 'extension' }])('accepts a processor whose source is %j, and still counts and removes it', async (source) => {
+        const MacroEngine = await loadMacroEngine();
         const handler = jest.fn(text => text.replace('foo', 'bar'));
 
         for (const [add, remove] of [['addPreProcessor', 'removePreProcessor'], ['addPostProcessor', 'removePostProcessor']]) {

@@ -117,7 +117,6 @@ for (const tool of ['search', 'remember', 'update', 'forget', 'summarize', 'reor
 await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/pathfinder/commands.js'), () => ({ initCommands: jest.fn(), removeCommands: jest.fn() }));
 await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/pathfinder/diagnostics.js'), () => ({ runDiagnostics: jest.fn() }));
 await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/pathfinder/llm-sidecar.js'), () => ({ sidecarGenerate: jest.fn(), sidecarGenerateWithProfile: jest.fn() }));
-await jest.unstable_mockModule(pub('scripts/extensions/in-chat-agents/pathfinder/prompts/prompt-editor-ui.js'), () => ({ initPromptEditorUI: jest.fn(), refreshPromptEditorUI: jest.fn() }));
 
 const storage = await import(pub('scripts/extensions/in-chat-agents/pathfinder/entry-manager.js'));
 const { initPathfinder, teardownPathfinder } = await import(pub('scripts/extensions/in-chat-agents/pathfinder-init.js'));

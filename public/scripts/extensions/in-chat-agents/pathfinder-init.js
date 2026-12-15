@@ -1,4 +1,4 @@
-import { isLorebookEnabled, setLorebookEnabled, clearAllTrees } from './pathfinder/tree-store.js';
+import { clearAllTrees } from './pathfinder/tree-store.js';
 import { initEntryManagerAPIs, onPathfinderWorldInfoUpdated } from './pathfinder/entry-manager.js';
 import { getSummaryMemoryState } from './pathfinder/summary-memory-store.js';
 import { initActivityFeed } from './pathfinder/activity-feed.js';
@@ -119,7 +119,4 @@ export async function runDiagnostics() {
     return run();
 }
 
-export { isLorebookEnabled, setLorebookEnabled };
 export { getPathfinderToolDefinitions };
-
-export { getAllPrompts, getPrompt, savePrompt } from './pathfinder/prompts/prompt-store.js';

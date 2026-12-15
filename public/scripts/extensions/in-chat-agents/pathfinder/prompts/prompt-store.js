@@ -53,14 +53,6 @@ const pipelineCache = new Map();
  */
 
 /**
- * Get all prompts from storage
- * @returns {Map<string, PipelinePrompt>}
- */
-export function getAllPrompts() {
-    return new Map(promptCache);
-}
-
-/**
  * Get a prompt by ID
  * @param {string} promptId
  * @returns {PipelinePrompt | null}
@@ -79,32 +71,6 @@ export function savePrompt(prompt) {
     }
     promptCache.set(prompt.id, { ...prompt });
     persistPrompts();
-}
-
-/**
- * Delete a prompt
- * @param {string} promptId
- * @returns {boolean} Whether deletion succeeded
- */
-export function deletePrompt(promptId) {
-    const prompt = promptCache.get(promptId);
-    if (prompt?.isDefault) {
-        console.warn(`[PromptStore] Cannot delete default prompt: ${promptId}`);
-        return false;
-    }
-    const deleted = promptCache.delete(promptId);
-    if (deleted) {
-        persistPrompts();
-    }
-    return deleted;
-}
-
-/**
- * Get all pipelines from storage
- * @returns {Map<string, Pipeline>}
- */
-export function getAllPipelines() {
-    return new Map(pipelineCache);
 }
 
 /**
@@ -187,23 +153,4 @@ export function initializePromptStore(defaultPrompts = {}, defaultPipelines = {}
         const isDefault = !!defaultPipelines[id];
         pipelineCache.set(id, { ...pipeline, isDefault });
     }
-}
-
-/**
- * Check if a prompt has been modified from its default
- * @param {string} promptId
- * @param {PipelinePrompt} defaultPrompt
- * @returns {boolean}
- */
-export function isPromptModified(promptId, defaultPrompt) {
-    const current = promptCache.get(promptId);
-    if (!current || !defaultPrompt) return false;
-
-    return (
-        current.systemPrompt !== defaultPrompt.systemPrompt ||
-        current.userPromptTemplate !== defaultPrompt.userPromptTemplate ||
-        current.connectionProfile !== defaultPrompt.connectionProfile ||
-        current.settings?.maxTokens !== defaultPrompt.settings?.maxTokens ||
-        current.settings?.temperature !== defaultPrompt.settings?.temperature
-    );
 }

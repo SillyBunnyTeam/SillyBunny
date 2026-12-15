@@ -66,7 +66,7 @@ import {
 
 const CONVERSATION_QUEUE_RETRY = 'retry';
 
-export function focusConversationInput() {
+function focusConversationInput() {
     if (avoidsAutoTextFocus()) {
         return;
     }

@@ -1,5 +1,5 @@
 import { describe, expect, jest, test } from '@jest/globals';
-import { createDeferredModule, createLazyController, createLoadGate } from '../public/scripts/deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from '../public/scripts/deferred-module.js';
 
 describe('on-demand module imports', () => {
     test('imports only on demand and shares the successful module and in-flight request', async () => {
@@ -263,4 +263,47 @@ describe('the gate of actions that wait for a lazy module', () => {
             expect(action).toHaveBeenCalledTimes(1);
         });
     });
+});
+
+describe('a dialog import that fails to load is reported', () => {
+    function withToastr(run) {
+        const toastr = { error: jest.fn() };
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        global.toastr = toastr;
+        return Promise.resolve(run({ toastr, consoleError })).finally(() => {
+            delete global.toastr;
+            consoleError.mockRestore();
+        });
+    }
+
+    test('gives the module when the import succeeds and shows nothing', () => withToastr(async ({ toastr, consoleError }) => {
+        const module = { dialogOptions: () => ({}) };
+        await expect(importOrReport(Promise.resolve(module), 'the dialog')).resolves.toBe(module);
+        expect(toastr.error).not.toHaveBeenCalled();
+        expect(consoleError).not.toHaveBeenCalled();
+    }));
+
+    test('logs the failure, shows one toast without duplicates, and gives undefined', () => withToastr(async ({ toastr, consoleError }) => {
+        const error = new Error('Failed to fetch dynamically imported module: /scripts/dialog.js');
+        await expect(importOrReport(Promise.reject(error), 'the dialog')).resolves.toBeUndefined();
+        expect(consoleError).toHaveBeenCalledWith('[SillyBunny] Could not load the dialog:', error);
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+        expect(toastr.error).toHaveBeenCalledWith(error.message, undefined, { preventDuplicates: true });
+    }));
+
+    test('two callers that share one failed import report it once', () => withToastr(async ({ toastr }) => {
+        const failed = Promise.reject(new Error('offline'));
+        await Promise.all([importOrReport(failed, 'first'), importOrReport(failed, 'second')]);
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+    }));
+
+    test('a caller that waits beside a template stops on undefined', () => withToastr(async ({ toastr }) => {
+        const [markup, adapter] = await Promise.all([
+            Promise.resolve('<div></div>'),
+            importOrReport(Promise.reject(new Error('offline')), 'the dialog'),
+        ]);
+        expect(markup).toBe('<div></div>');
+        expect(adapter).toBeUndefined();
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+    }));
 });

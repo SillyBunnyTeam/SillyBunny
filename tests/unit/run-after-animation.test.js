@@ -1,21 +1,67 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const utilsPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'scripts', 'utils.js');
+await jest.unstable_mockModule('../../public/lib.js', () => ({
+    moment: () => ({ format: () => '' }),
+    DOMPurify: { sanitize: value => value },
+    Readability: class {},
+    isProbablyReaderable: () => false,
+    lodash: {},
+}));
+await jest.unstable_mockModule('../../public/scripts/extensions.js', () => ({
+    getContext: () => ({}),
+}));
+await jest.unstable_mockModule('../../public/script.js', () => ({
+    animation_duration: 0,
+    characters: [],
+    getRequestHeaders: () => ({}),
+    processDroppedFiles: jest.fn(),
+    this_chid: undefined,
+    user_avatar: '',
+}));
+await jest.unstable_mockModule('../../public/scripts/RossAscends-mods.js', () => ({
+    isMobile: () => false,
+}));
+await jest.unstable_mockModule('../../public/scripts/power-user.js', () => ({
+    collapseNewlines: value => value,
+    power_user: {},
+}));
+await jest.unstable_mockModule('../../public/scripts/constants.js', () => ({
+    debounce_timeout: { quick: 0, relaxed: 0 },
+}));
+await jest.unstable_mockModule('../../public/scripts/popup.js', () => ({
+    Popup: class {},
+    POPUP_RESULT: {},
+    POPUP_TYPE: {},
+}));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-delete-confirm.js', () => ({
+    confirmVerb: jest.fn(),
+}));
+await jest.unstable_mockModule('../../public/scripts/slash-commands/SlashCommandClosure.js', () => ({
+    SlashCommandClosure: class {},
+}));
+await jest.unstable_mockModule('../../public/scripts/tags.js', () => ({
+    getTagsList: () => [],
+}));
+await jest.unstable_mockModule('../../public/scripts/group-chats.js', () => ({
+    groups: [],
+    selected_group: null,
+}));
+await jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
+    getCurrentLocale: () => 'en',
+    t: (strings, ...values) => strings.reduce((out, part, i) => out + part + (values[i] ?? ''), ''),
+}));
+await jest.unstable_mockModule('../../public/scripts/world-info.js', () => ({
+    importWorldInfo: jest.fn(),
+}));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-version-map.js', () => ({
+    mapSillyBunnyVersionToStEquivalent: value => value,
+}));
+await jest.unstable_mockModule('../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js', () => ({
+    iconPickerOptions: () => ({}),
+}));
 
-/** `utils.js` pulls in browser-only dependencies, so the two functions under test are cut out of its source. */
-function loadRunAfterAnimation() {
-    const source = readFileSync(utilsPath, 'utf8');
-    const start = source.indexOf('export function hasAnimation(');
-    const end = source.indexOf('\n}\n', source.indexOf('export function runAfterAnimation(')) + 3;
-    const snippet = source.slice(start, end).replaceAll('export function', 'function');
-    return new Function(`${snippet}\nreturn runAfterAnimation;`)();
-}
-
-const runAfterAnimation = loadRunAfterAnimation();
+const { runAfterAnimation } = await import('../../public/scripts/utils.js');
 
 /** jsdom does not compute `animation-name`, so the control reports whatever the test sets. */
 function stubAnimationName(name) {

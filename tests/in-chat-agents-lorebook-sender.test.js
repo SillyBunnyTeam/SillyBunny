@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { isLorebookAgent } from '../public/scripts/extensions/in-chat-agents/companion/companion-shared.js';
 import {
-    isLorebookAgent,
     parseLorebookEntries,
     sendCompanionResultToLorebook,
 } from '../public/scripts/extensions/in-chat-agents/companion/lorebook-sender.js';

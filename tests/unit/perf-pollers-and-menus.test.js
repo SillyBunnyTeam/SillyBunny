@@ -1,34 +1,19 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 
-const readPublic = rel => readFileSync(new URL(`../../public/${rel}`, import.meta.url), 'utf8');
-
-function extractFunction(source, name) {
-    const start = source.indexOf(`function ${name}(`);
-    if (start < 0) throw new Error(`Missing function ${name}`);
-    let brace = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = brace; i < source.length; i++) {
-        if (source[i] === '{') depth++;
-        else if (source[i] === '}') {
-            depth--;
-            if (depth === 0) return source.slice(start, i + 1);
-        }
-    }
-    throw new Error(`Unclosed function ${name}`);
-}
+import { importExtensionsModule } from '../util/extensions-module-harness.js';
 
 const originalMatchMedia = window.matchMedia;
 const originalRequestAnimationFrame = window.requestAnimationFrame;
+const originalMutationObserver = globalThis.MutationObserver;
 const originalDollar = globalThis.$;
 
 afterEach(() => {
     jest.restoreAllMocks();
     window.matchMedia = originalMatchMedia;
     window.requestAnimationFrame = originalRequestAnimationFrame;
+    globalThis.MutationObserver = originalMutationObserver;
     if (originalDollar === undefined) {
         delete globalThis.$;
     } else {
@@ -37,6 +22,142 @@ afterEach(() => {
     document.body.innerHTML = '';
     document.head.innerHTML = '';
     document.documentElement.removeAttribute('style');
+    document.body.className = '';
+});
+
+// Run the real extensions.js suite before TTS provider tests register unstable mocks for extensions.js.
+describe('extensions.js wand menu watcher', () => {
+    async function mountRealWandWatcher() {
+        const activeObservers = new Set();
+        class TrackingMutationObserver extends originalMutationObserver {
+            observe(target, options) {
+                activeObservers.add(this);
+                return super.observe(target, options);
+            }
+            disconnect() {
+                activeObservers.delete(this);
+                return super.disconnect();
+            }
+        }
+        globalThis.MutationObserver = TrackingMutationObserver;
+        window.requestAnimationFrame = cb => { cb(0); return 1; };
+
+        const button = document.createElement('div');
+        button.id = 'extensionsMenuButton';
+        document.body.append(button);
+
+        await importExtensionsModule();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        return {
+            getButtonVisible: () => button.style.display !== 'none',
+            getObserverCount: () => activeObservers.size,
+            disconnectAll: () => {
+                for (const observer of [...activeObservers]) {
+                    observer.disconnect();
+                }
+            },
+        };
+    }
+
+    test('reveals #extensionsMenuButton when body class shows a hidden child and disconnects all observers', async () => {
+        const style = document.createElement('style');
+        style.textContent = `
+            #extensionsMenu > #wand_group_speaker_controls { display: none; }
+            body.groupSpeakerControlsHidden #extensionsMenu > #wand_group_speaker_controls { display: flex; }
+        `;
+        document.head.append(style);
+        const menu = document.createElement('div');
+        menu.id = 'extensionsMenu';
+        const item = document.createElement('div');
+        item.id = 'wand_group_speaker_controls';
+        menu.append(item);
+        document.body.append(menu);
+
+        const harness = await mountRealWandWatcher();
+        try {
+            expect(harness.getButtonVisible()).toBe(false);
+            expect(harness.getObserverCount()).toBe(3);
+
+            document.body.classList.add('groupSpeakerControlsHidden');
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(harness.getButtonVisible()).toBe(true);
+            expect(harness.getObserverCount()).toBe(0);
+        } finally {
+            harness.disconnectAll();
+        }
+    });
+
+    test('reveals #extensionsMenuButton on data-* attribute changes', async () => {
+        const style = document.createElement('style');
+        style.textContent = `
+            #extensionsMenu > .ext-item { display: none; }
+            #extensionsMenu > .ext-item[data-ready="true"] { display: block; }
+        `;
+        document.head.append(style);
+        const menu = document.createElement('div');
+        menu.id = 'extensionsMenu';
+        const item = document.createElement('div');
+        item.className = 'ext-item';
+        menu.append(item);
+        document.body.append(menu);
+
+        const harness = await mountRealWandWatcher();
+        try {
+            expect(harness.getButtonVisible()).toBe(false);
+
+            item.setAttribute('data-ready', 'true');
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(harness.getButtonVisible()).toBe(true);
+            expect(harness.getObserverCount()).toBe(0);
+        } finally {
+            harness.disconnectAll();
+        }
+    });
+
+    test('reveals #extensionsMenuButton when a late head stylesheet loads after activation', async () => {
+        const menu = document.createElement('div');
+        menu.id = 'extensionsMenu';
+        const item = document.createElement('div');
+        item.className = 'late-item';
+        menu.append(item);
+        document.body.append(menu);
+
+        let sheetApplied = false;
+        const originalGetComputedStyle = window.getComputedStyle.bind(window);
+        jest.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+            if (el === item) {
+                return { display: sheetApplied ? 'block' : 'none', getPropertyValue: prop => (prop === 'display' ? (sheetApplied ? 'block' : 'none') : '') };
+            }
+            return originalGetComputedStyle(el);
+        });
+
+        const deferredLink = document.createElement('link');
+        deferredLink.setAttribute('rel', 'preload');
+        deferredLink.setAttribute('as', 'style');
+        document.head.append(deferredLink);
+
+        const harness = await mountRealWandWatcher();
+        try {
+            expect(harness.getButtonVisible()).toBe(false);
+            expect(harness.getObserverCount()).toBe(3);
+
+            deferredLink.setAttribute('rel', 'stylesheet');
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(harness.getButtonVisible()).toBe(false);
+
+            sheetApplied = true;
+            deferredLink.dispatchEvent(new Event('load'));
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(harness.getButtonVisible()).toBe(true);
+            expect(harness.getObserverCount()).toBe(0);
+        } finally {
+            harness.disconnectAll();
+        }
+    });
 });
 
 describe('TTS Extras endpoint listeners (Silero & XTTS)', () => {
@@ -153,156 +274,7 @@ describe('TTS Extras endpoint listeners (Silero & XTTS)', () => {
     });
 });
 
-describe('extensions.js wand menu watcher', () => {
-    function buildWandWatcherHarness() {
-        const source = readPublic('scripts/extensions.js');
-        const helperCode = [
-            'let extensionsMenuObserver = null;',
-            'let extensionsMenuBodyObserver = null;',
-            'let extensionsMenuHeadObserver = null;',
-            'let extensionsMenuSyncPending = false;',
-            extractFunction(source, 'disconnectExtensionsMenuAuxObservers'),
-            extractFunction(source, 'disconnectExtensionsMenuObservers'),
-            extractFunction(source, 'syncExtensionsMenuAuxObservers'),
-            extractFunction(source, 'showHideExtensionsMenu'),
-            extractFunction(source, 'scheduleExtensionsMenuSync'),
-            extractFunction(source, 'watchExtensionsMenu'),
-            '({ watchExtensionsMenu, getObserverCount: () => [extensionsMenuObserver, extensionsMenuBodyObserver, extensionsMenuHeadObserver].filter(Boolean).length })',
-        ].join('\n');
 
-        let buttonVisible = null;
-        const fakeDollar = (arg) => {
-            if (arg === '#extensionsMenu') {
-                return {
-                    children() {
-                        const kids = [...(document.getElementById('extensionsMenu')?.children ?? [])];
-                        return {
-                            filter(predicate) {
-                                return kids.filter((child, idx) => predicate(idx, child));
-                            },
-                        };
-                    },
-                };
-            }
-            if (arg === '#extensionsMenuButton') {
-                return {
-                    toggle(state) {
-                        buttonVisible = Boolean(state);
-                    },
-                };
-            }
-            return {
-                css(prop) {
-                    if (prop === 'display') {
-                        return getComputedStyle(arg).display;
-                    }
-                    return '';
-                },
-            };
-        };
-
-        const sandbox = {
-            document,
-            MutationObserver,
-            requestAnimationFrame: cb => cb(),
-            queueMicrotask,
-            $: fakeDollar,
-        };
-        const api = vm.runInNewContext(helperCode, sandbox);
-        return { ...api, getButtonVisible: () => buttonVisible };
-    }
-
-    test('reveals #extensionsMenuButton when body class shows a hidden child and disconnects all observers', async () => {
-        const style = document.createElement('style');
-        style.textContent = `
-            #extensionsMenu > #wand_group_speaker_controls { display: none; }
-            body.groupSpeakerControlsHidden #extensionsMenu > #wand_group_speaker_controls { display: flex; }
-        `;
-        document.head.append(style);
-        const menu = document.createElement('div');
-        menu.id = 'extensionsMenu';
-        const item = document.createElement('div');
-        item.id = 'wand_group_speaker_controls';
-        menu.append(item);
-        document.body.append(menu);
-
-        const harness = buildWandWatcherHarness();
-        harness.watchExtensionsMenu();
-
-        expect(harness.getButtonVisible()).toBe(false);
-        expect(harness.getObserverCount()).toBe(3);
-
-        document.body.classList.add('groupSpeakerControlsHidden');
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(harness.getButtonVisible()).toBe(true);
-        expect(harness.getObserverCount()).toBe(0);
-    });
-
-    test('reveals #extensionsMenuButton on data-* attribute changes', async () => {
-        const style = document.createElement('style');
-        style.textContent = `
-            #extensionsMenu > .ext-item { display: none; }
-            #extensionsMenu > .ext-item[data-ready="true"] { display: block; }
-        `;
-        document.head.append(style);
-        const menu = document.createElement('div');
-        menu.id = 'extensionsMenu';
-        const item = document.createElement('div');
-        item.className = 'ext-item';
-        menu.append(item);
-        document.body.append(menu);
-
-        const harness = buildWandWatcherHarness();
-        harness.watchExtensionsMenu();
-        expect(harness.getButtonVisible()).toBe(false);
-
-        item.setAttribute('data-ready', 'true');
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(harness.getButtonVisible()).toBe(true);
-        expect(harness.getObserverCount()).toBe(0);
-    });
-
-    test('reveals #extensionsMenuButton when a late head stylesheet loads after activation', async () => {
-        const menu = document.createElement('div');
-        menu.id = 'extensionsMenu';
-        const item = document.createElement('div');
-        item.className = 'late-item';
-        menu.append(item);
-        document.body.append(menu);
-
-        let sheetApplied = false;
-        const originalGetComputedStyle = window.getComputedStyle.bind(window);
-        jest.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
-            if (el === item) {
-                return { display: sheetApplied ? 'block' : 'none' };
-            }
-            return originalGetComputedStyle(el);
-        });
-
-        const deferredLink = document.createElement('link');
-        deferredLink.setAttribute('rel', 'preload');
-        deferredLink.setAttribute('as', 'style');
-        document.head.append(deferredLink);
-
-        const harness = buildWandWatcherHarness();
-        harness.watchExtensionsMenu();
-        expect(harness.getButtonVisible()).toBe(false);
-        expect(harness.getObserverCount()).toBe(3);
-
-        deferredLink.setAttribute('rel', 'stylesheet');
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(harness.getButtonVisible()).toBe(false);
-
-        sheetApplied = true;
-        deferredLink.dispatchEvent(new Event('load'));
-        await new Promise(resolve => setTimeout(resolve, 0));
-
-        expect(harness.getButtonVisible()).toBe(true);
-        expect(harness.getObserverCount()).toBe(0);
-    });
-});
 
 describe('side-panel.js custom-style invalidation and lazy probe fallback', () => {
     test('invalidates cached root metrics on #custom-style edits and falls back to a contain:strict probe on document.body for unsupported units', async () => {

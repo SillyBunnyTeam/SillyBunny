@@ -23,7 +23,7 @@ export function getNovelAIPreciseReferenceByteSize(reference) {
     return 0;
 }
 
-export function arrayBufferToBase64(buffer) {
+function arrayBufferToBase64(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     if (typeof btoa !== 'function') {
         return globalThis.Buffer.from(bytes).toString('base64');

@@ -34,19 +34,13 @@ import { clamp, flashHighlight, isElementInViewport, sortMoments, timestampToMom
 import { utilityFormOptions } from './sillybunny-editor/adapters/utility-dialogs.js';
 // SillyBunny: Home sections live in their own modules and mount into the rendered template.
 import { applyDisplayMode, mountHome } from './sillybunny-home/mount.js';
-import { parseDisplayMode } from './sillybunny-home/modes.js';
-import { captureHomeFocus, restoreHomeFocus } from './sillybunny-home/focus.js';
-import { openChatMenu } from './sillybunny-home/menu.js';
-import { resolveRecentChatTarget } from './sillybunny-home/recent-chat.js';
+import { captureHomeFocus, parseDisplayMode, resolveRecentChatTarget, restoreHomeFocus } from './sillybunny-home/focus.js';
 // SillyBunny: declining to leave a temporary chat is not a failure to open a recent chat.
 import { leaveTemporaryChat } from './sillybunny-temporary-chat.js';
 // SillyBunny: the bundled assistants are one registry that Home, Getting Started and Bundled Extras read as well.
-import { ASSISTANT_POINTER_KEY, ASSISTANTS, getAssistant } from './sillybunny-home/assistant-registry.js';
-// SillyBunny: the Welcome Page Assistant moves to Reisen once, when her card exists.
-import { migrateAssistantPointer } from './sillybunny-home/assistant-pointer-migration.js';
-// SillyBunny: the assistant cards of Home read the library through the cards model, and their actions are built outside this file.
+import { ASSISTANT_POINTER_KEY, ASSISTANTS, getAssistant, migrateAssistantPointer } from './sillybunny-home/assistant-registry.js';
+// SillyBunny: the assistant cards of Home read the library through the cards model, and their actions load on click.
 import { getAssistantCards, getAssistantPickerEntries } from './sillybunny-home/assistant-cards.js';
-import { createAppAssistantActions, reportFailure as reportAssistantFailure } from './sillybunny-home/assistant-chat.js';
 // SillyBunny: Restore and Update Available of the bundled assistant cards are built outside this file.
 import { createAppManagedAssistants } from './sillybunny-home/assistant-managed-app.js';
 
@@ -636,6 +630,9 @@ function setWelcomePanelMode(root, mode, { persist = true } = {}) {
     }
 }
 
+// SillyBunny: deduplicate clicks while menu.js loads so rapid clicks do not toggle the menu closed on arrival.
+const pendingChatMenuTriggers = new WeakSet();
+
 /** @type {import('./sillybunny-home/focus.js').HomeFocusTarget|null} */
 let rememberedHomeFocus = null;
 
@@ -659,14 +656,32 @@ async function chooseHomeAssistant(avatar) {
         await setAssistantPointer(avatar);
     } catch (error) {
         console.error('Could not change the assistant of Home.', error);
-        reportAssistantFailure();
+        globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
     }
 }
 
+// SillyBunny: load assistant chat actions on first card click so startup skips click-only chat openers.
+let assistantActionsPromise = null;
+function loadAssistantActions() {
+    assistantActionsPromise ??= import('./sillybunny-home/assistant-chat.js')
+        .then(({ createAppAssistantActions }) => createAppAssistantActions({
+            openConversation: (avatar, { chatId, groupId, enable }) => openRecentConversationChat(avatar, groupId, chatId, { enable }),
+        }))
+        .catch((error) => {
+            assistantActionsPromise = null;
+            console.error('Could not load assistant chat actions.', error);
+            globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
+            return null;
+        });
+    return assistantActionsPromise;
+}
+
 // SillyBunny: one set of card actions for every render of Home, so a double click is dropped across a re-render.
-const assistantActions = createAppAssistantActions({
-    openConversation: (avatar, { chatId, groupId, enable }) => openRecentConversationChat(avatar, groupId, chatId, { enable }),
-});
+const assistantActions = {
+    newChat: card => loadAssistantActions().then(actions => actions?.newChat(card) ?? false),
+    temporaryChat: card => loadAssistantActions().then(actions => actions?.temporaryChat(card) ?? false),
+    newChatInMode: (card, mode) => loadAssistantActions().then(actions => actions?.newChatInMode(card, mode) ?? false),
+};
 
 // SillyBunny: a Restore or an Update puts a file back, so the library is read again and the deletion mark that made the card show as deleted is cleared. Keep Mine changes no file, so it only renders Home.
 async function showManagedChange({ filename, fileChanged }) {
@@ -848,7 +863,7 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
             menuButton.addEventListener('click', (event) => {
                 event.stopPropagation();
                 const chatItem = menuButton.closest('.recentChat');
-                if (!(menuButton instanceof HTMLElement) || !chatItem) {
+                if (!(menuButton instanceof HTMLElement) || !chatItem || pendingChatMenuTriggers.has(menuButton)) {
                     return;
                 }
                 const target = resolveRecentChatTarget(chatItem, chats);
@@ -856,11 +871,23 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
                     rememberHomeFocus(menuButton);
                     action(target);
                 };
-                openChatMenu(
-                    menuButton,
-                    { rename: startAction(renameRecentChat), remove: startAction(deleteRecentChat) },
-                    { keyboard: event.detail === 0, bounds: menuButton.closest('.welcomePanel') },
-                );
+                const keyboard = event.detail === 0;
+                const bounds = menuButton.closest('.welcomePanel');
+                pendingChatMenuTriggers.add(menuButton);
+                // SillyBunny: load the Home menu module on click so startup skips menu-only code.
+                import('./sillybunny-home/menu.js')
+                    .then(({ openChatMenu }) => {
+                        if (!menuButton.isConnected || (bounds && !bounds.isConnected)) {
+                            return;
+                        }
+                        openChatMenu(
+                            menuButton,
+                            { rename: startAction(renameRecentChat), remove: startAction(deleteRecentChat) },
+                            { keyboard, bounds },
+                        );
+                    })
+                    .catch(error => console.error('Could not open the chat menu.', error))
+                    .finally(() => pendingChatMenuTriggers.delete(menuButton));
             });
         });
         fragment.querySelectorAll('.recentChat .pinChat').forEach((pinButton) => {
@@ -905,7 +932,8 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
 }
 
 /**
- * @param {import('./sillybunny-home/recent-chat.js').RecentChatTarget} target
+ * SillyBunny: `RecentChatTarget` is defined in `sillybunny-home/focus.js`.
+ * @param {import('./sillybunny-home/focus.js').RecentChatTarget} target
  */
 function renameRecentChat(target) {
     if (target.isConversation) {
@@ -923,7 +951,8 @@ function renameRecentChat(target) {
 }
 
 /**
- * @param {import('./sillybunny-home/recent-chat.js').RecentChatTarget} target
+ * SillyBunny: `RecentChatTarget` is defined in `sillybunny-home/focus.js`.
+ * @param {import('./sillybunny-home/focus.js').RecentChatTarget} target
  */
 function deleteRecentChat(target) {
     if (target.isConversation) {

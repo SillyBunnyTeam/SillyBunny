@@ -8,7 +8,7 @@ import { returnFocusTo } from './page-chain.js';
 import { bindSheetGestures, createSheetHandle } from './sheet-gestures.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, shouldSkipAutoFocus } from './touch-focus.js';
 
-export const SIDE_PANEL_STYLESHEET = {
+const SIDE_PANEL_STYLESHEET = {
     href: 'css/sillybunny-side-panel.css?v=fdf8816ea2',
     id: 'deferred-side-panel-css',
 };
@@ -1176,7 +1176,7 @@ function hasHigherPriorityEscapeSurface(event) {
     return Boolean(openOverlay);
 }
 
-export function closeTopmostSidePanelOnEscape(event) {
+function closeTopmostSidePanelOnEscape(event) {
     if (event.key !== 'Escape') return false;
 
     const activeEntry = openEntries().at(-1);
@@ -1366,11 +1366,11 @@ export function resetSidePanelSides() {
     updateLayout();
 }
 
-export function isSidePanelElement(element) {
+function isSidePanelElement(element) {
     return element instanceof HTMLElement && Boolean(element.closest('.sb-side-panel'));
 }
 
-export function refreshSidePanelLayout() {
+function refreshSidePanelLayout() {
     invalidateRootMetricsCache();
     updateLayout();
 }

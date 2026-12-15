@@ -1,6 +1,6 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
 import { describe, expect, test } from '@jest/globals';
-import { chooseHeroArt } from '../../public/scripts/sillybunny-home/hero-art.js';
+import { chooseHeroArt } from '../../public/scripts/sillybunny-home/art-sources.js';
 
 /** A date in local time, which is the time the hero goes by. */
 const at = (hour, minute) => new Date(2026, 9, 30, hour, minute);

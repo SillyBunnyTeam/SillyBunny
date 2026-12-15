@@ -223,7 +223,7 @@ describe('the two modes', () => {
             ['scripts/sillybunny-conversation/conversation-list-actions.js', { setConversationMuted: noop }],
             ['scripts/sillybunny-conversation/selection.js', { enterConversationSelection: noop }],
             ['scripts/sillybunny-conversation/message-long-press.js', { bindMessageLongPress: noop }],
-            ['scripts/sillybunny-conversation/message-menu.js', { openConversationMessageMenuAt: noop }],
+            ['scripts/sillybunny-conversation/message-menu.js', { initializeConversationMessageMenu: noop, openConversationMessageMenuAt: noop }],
             ['scripts/sillybunny-conversation/timeline-render.js', {
                 branchConversationFromMessage: noopAsync, clearConversationReplyTarget: noop, copyConversationMessage: noopAsync,
                 deleteConversationMessage: noop, generateConversationSelfieFromMessageCommand: noopAsync, ensureConversationChrome: noop,

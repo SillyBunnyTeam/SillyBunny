@@ -1,19 +1,85 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { parse } from 'acorn';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const scriptSource = read('../public/script.js');
-// The copy buttons share this block with the lazy highlighting that they schedule.
-const copyFunction = scriptSource.match(/^const HLJS_AUTO_LANGUAGE_CANDIDATES = [\s\S]*?^export function addCopyToCodeBlocks\([\s\S]*?^}/m)[0];
-const modules = new Map([
+
+const NOOP_PROXY_SNIPPET = `
+const __noop = () => {
+    const fn = function () { return proxy; };
+    const proxy = new Proxy(fn, {
+        get: (_t, prop) => {
+            if (prop === Symbol.iterator) return function* () {};
+            if (prop === Symbol.toPrimitive) return () => '';
+            if (prop === 'then') return undefined;
+            return proxy;
+        },
+        construct: () => proxy,
+    });
+    return proxy;
+};
+const __stub = __noop();
+`;
+
+function collectAutoStubs(realFiles, overrides) {
+    const importsByPath = new Map();
+    const realPaths = new Set(realFiles.keys());
+    for (const [importerPath, source] of realFiles) {
+        if (importerPath === '/morphdom.js' || importerPath === '/jquery.js') continue;
+        const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+        for (const node of ast.body) {
+            if (node.type !== 'ImportDeclaration') continue;
+            const target = new URL(node.source.value, `http://stream-render.test${importerPath}`).pathname;
+            if (realPaths.has(target)) continue;
+            if (!importsByPath.has(target)) importsByPath.set(target, { hasDefault: false, named: new Set() });
+            const entry = importsByPath.get(target);
+            for (const spec of node.specifiers) {
+                if (spec.type === 'ImportDefaultSpecifier') entry.hasDefault = true;
+                else if (spec.type === 'ImportSpecifier') {
+                    if (spec.imported.name === 'default') entry.hasDefault = true;
+                    else entry.named.add(spec.imported.name);
+                }
+            }
+        }
+    }
+    const stubs = new Map();
+    for (const [pathname, { hasDefault, named }] of importsByPath) {
+        const extra = overrides.get(pathname) ?? {};
+        const lines = [NOOP_PROXY_SNIPPET];
+        if (extra.__preamble) lines.push(extra.__preamble);
+        for (const name of named) {
+            if (extra.__raw?.has(name)) continue;
+            lines.push(`export const ${name} = ${extra[name] ?? '__stub'};`);
+        }
+        if (hasDefault && !extra.__raw?.has('default')) {
+            lines.push(`export default ${extra.default ?? '__stub'};`);
+        }
+        stubs.set(pathname, lines.join('\n'));
+    }
+    return stubs;
+}
+
+const realModules = new Map([
+    ['/script.js', scriptSource],
     ['/scripts/util/stream-fadein.js', read('../public/scripts/util/stream-fadein.js')],
     ['/scripts/ooc-blocks.js', read('../public/scripts/ooc-blocks.js')],
     ['/scripts/a11y.js', read('../public/scripts/a11y.js')],
-    ['/lib.js', 'export { default as morphdom } from \'/morphdom.js\';'],
     ['/morphdom.js', read('../node_modules/morphdom/dist/morphdom-esm.js')],
     ['/jquery.js', read('../public/lib/jquery-3.5.1.min.js')],
-    ['/copy.js', copyFunction],
 ]);
+
+const stubModules = collectAutoStubs(realModules, new Map([
+    ['/lib.js', {
+        __preamble: 'export { default as morphdom } from \'/morphdom.js\';',
+        __raw: new Set(['morphdom']),
+        hljs: '{ highlightElement: (...args) => window.hljs?.highlightElement?.(...args), highlightAuto: (...args) => window.hljs?.highlightAuto?.(...args), getLanguage: (...args) => window.hljs?.getLanguage?.(...args) }',
+    }],
+    ['/scripts/utils.js', { copyText: '(...args) => window.copyText(...args)' }],
+    ['/scripts/i18n.js', { t: '(...args) => window.t(...args)' }],
+]));
+
+const modules = new Map([...stubModules, ...realModules]);
 
 test.beforeEach(async ({ page }) => {
     // Isolated browser fixture: no running server, provider, account, or persisted chat data.
@@ -103,9 +169,20 @@ test('repeated message refreshes keep one working copy button per code block', a
         const copied = [];
         window.hljs = { highlightElement: () => highlights++ };
         window.copyText = async text => copied.push(text);
-        window.toastr = { info() {} };
+        window.toastr = { info() {}, subscribe() {}, options: {} };
         window.t = strings => strings.join('');
-        const { addCopyToCodeBlocks } = await import('/copy.js');
+        const realDollar = window.$;
+        // Skip script.js ready boot so this isolated page tests addCopyToCodeBlocks directly.
+        window.$ = new Proxy(realDollar, {
+            apply(target, thisArg, args) {
+                if (args.length === 1 && typeof args[0] === 'function') return target(document);
+                return Reflect.apply(target, thisArg, args);
+            },
+        });
+        window.jQuery = window.$;
+        const { addCopyToCodeBlocks } = await import('/script.js');
+        window.$ = realDollar;
+        window.jQuery = realDollar;
         const message = document.createElement('div');
         message.innerHTML = '<pre><code>const answer = 42;</code></pre>';
         document.body.append(message);

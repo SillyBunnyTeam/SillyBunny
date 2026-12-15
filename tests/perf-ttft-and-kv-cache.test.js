@@ -8,13 +8,15 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { parse as parseJs } from 'acorn';
+import * as walk from 'acorn-walk';
 import * as chevrotain from 'chevrotain';
 import express from 'express';
 import Handlebars from 'handlebars';
 import { Response as NodeFetchResponse } from 'node-fetch';
 
 import { CHAT_COMPLETION_SOURCES } from '../src/constants.js';
-import { loadDeclarations } from './util/load-declarations.js';
+import { loadDeclarations, readClientModule } from './util/load-declarations.js';
 import { createHarness, DEFAULT_GLOBAL_SCAN_DATA, resetCachedHarness } from './util/world-info-harness.js';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -247,19 +249,6 @@ describe('Track A: World Info batched counting, parallel loads, read-only snapsh
 
 describe('Track A: OpenAI squashSystemMessages single-pass, Message.createAsync name, and multimodal 32-entry LRU', () => {
     function loadOpenAiHelpers() {
-        const openaiSource = readRepoFile('public/scripts/openai.js');
-        const start = openaiSource.indexOf('// SillyBunny: bounded 32-entry LRU cache for inlined multimodal images');
-        const end = openaiSource.indexOf('function migrateChatCompletionSettings(settings)');
-        if (start === -1 || end === -1) {
-            throw new Error('Could not locate Message/ChatCompletion slice in public/scripts/openai.js');
-        }
-        const slice = `${openaiSource
-            .slice(start, end)
-            .replace(/\bexport\s+(?=(?:async\s+)?(?:function|class|const|let)\b)/g, '')}
-this.Message = Message;
-this.MessageCollection = MessageCollection;
-this.ChatCompletion = ChatCompletion;`;
-
         const countAsync = jest.fn(async (msg) => {
             const text = typeof msg?.content === 'string' ? msg.content : '';
             const nameBonus = msg?.name ? 2 : 0;
@@ -307,7 +296,28 @@ this.ChatCompletion = ChatCompletion;`;
             fetch: jest.fn(),
         });
 
-        vm.runInContext(slice, context);
+        loadDeclarations(context, 'scripts/openai.js', [
+            'MULTIMODAL_IMAGE_CACHE_MAX',
+            'MULTIMODAL_IMAGE_CACHE_MAX_BYTES',
+            'multimodalImageCache',
+            'multimodalImageCacheBytes',
+            'estimateMultimodalImageCacheBytes',
+            'COMPRESS_IMAGE_SOURCES',
+            'getMultimodalImageCompressMode',
+            'getMultimodalImageCacheKey',
+            'getCachedMultimodalImage',
+            'setCachedMultimodalImage',
+            'clearMultimodalImageCache',
+            'getMultimodalImageCacheSize',
+            'getMultimodalImageCacheBytes',
+            'calculateImageTokensFromDimensions',
+            'prepareMultimodalImage',
+            'prepareInlineMediaAttachment',
+            'Message',
+            'MessageCollection',
+            'ChatCompletion',
+        ]);
+        Object.assign(context, vm.runInContext('({ Message, MessageCollection, ChatCompletion })', context));
         return { context, countAsync };
     }
 
@@ -535,13 +545,6 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
     });
 
     test('pingServer skips /api/ping within 5 seconds of server contact and pings when cold or stale', async () => {
-        const scriptSource = readRepoFile('public/script.js');
-        const start = scriptSource.indexOf('const SERVER_CONTACT_FRESHNESS_MS = 5000;');
-        const end = scriptSource.indexOf('function registerSillyBunnyServiceWorker()');
-        const slice = scriptSource
-            .slice(start, end)
-            .replace(/\bexport\s+(?=(?:async\s+)?function\b)/g, '');
-
         const mockFetch = jest.fn(async () => ({ ok: true }));
         const context = vm.createContext({
             fetch: mockFetch,
@@ -549,7 +552,12 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
             console,
             getRequestHeaders: () => ({}),
         });
-        vm.runInContext(slice, context);
+        loadDeclarations(context, 'script.js', [
+            'SERVER_CONTACT_FRESHNESS_MS',
+            'lastSuccessfulServerContactAt',
+            'recordSuccessfulServerContact',
+            'pingServer',
+        ]);
 
         // Cold connection still pings.
         expect(await context.pingServer({ allowRecentContact: true, now: 10_000 })).toBe(true);
@@ -571,13 +579,67 @@ describe('Track A: Pre-send waterfall (itemizedPromptsDirty, ping freshness, Ope
     });
 
     test('script.js guards OpenAI shadow prompt counting, uses lazy card fields, and avoids sync getTokenCount in Generate', () => {
-        const scriptSource = readRepoFile('public/script.js');
-        expect(scriptSource).toContain('let tokenCount = main_api === \'openai\' ? 0 : await getMessagesTokenCount();');
-        expect(scriptSource).toContain('} = getCharacterCardFieldsLazy();');
-        expect(scriptSource).toContain('await pingServer({ allowRecentContact: true })');
-        expect(scriptSource).toContain('const bufferedAutoContinueTokens =');
-        expect(scriptSource).toContain('const streamedAutoContinueTokens =');
-        expect(scriptSource).toContain('const nonStreamAutoContinueTokens =');
+        const { ast } = readClientModule('script.js');
+        const generateNode = ast.body
+            .map(node => node.declaration ?? node)
+            .find(node => node.type === 'FunctionDeclaration' && node.id?.name === 'Generate');
+        expect(generateNode).toBeDefined();
+
+        const isMainApiOpenAiCheck = (expr, operator) => expr?.type === 'BinaryExpression'
+            && expr.operator === operator
+            && expr.left?.type === 'Identifier'
+            && expr.left.name === 'main_api'
+            && expr.right?.type === 'Literal'
+            && expr.right.value === 'openai';
+
+        let hasLazyCardFieldsCall = false;
+        let hasAllowRecentContactPing = false;
+        let awaitedAutoContinueCounts = 0;
+        let syncGetTokenCountCalls = 0;
+        const messageTokenCountCallSites = [];
+
+        walk.ancestor(generateNode, {
+            CallExpression(node, ancestors) {
+                if (node.callee?.type !== 'Identifier') return;
+                const name = node.callee.name;
+                if (name === 'getCharacterCardFieldsLazy') {
+                    hasLazyCardFieldsCall = true;
+                } else if (name === 'pingServer') {
+                    const arg = node.arguments[0];
+                    if (arg?.type === 'ObjectExpression' && arg.properties.some(prop => prop.type === 'Property'
+                        && prop.key?.type === 'Identifier'
+                        && prop.key.name === 'allowRecentContact'
+                        && prop.value?.type === 'Literal'
+                        && prop.value.value === true)) {
+                        hasAllowRecentContactPing = true;
+                    }
+                } else if (name === 'countLastMessageForAutoContinue') {
+                    const parent = ancestors[ancestors.length - 2];
+                    if (parent?.type === 'AwaitExpression') {
+                        awaitedAutoContinueCounts += 1;
+                    }
+                } else if (name === 'getTokenCount') {
+                    syncGetTokenCountCalls += 1;
+                } else if (name === 'getMessagesTokenCount') {
+                    const guardedByOpenAiCheck = ancestors.some((anc, index) => {
+                        const child = ancestors[index + 1];
+                        if (anc.type === 'ConditionalExpression' || anc.type === 'IfStatement') {
+                            return (isMainApiOpenAiCheck(anc.test, '===') && child === anc.alternate)
+                                || (isMainApiOpenAiCheck(anc.test, '!==') && child === anc.consequent);
+                        }
+                        return false;
+                    });
+                    messageTokenCountCallSites.push(guardedByOpenAiCheck);
+                }
+            },
+        });
+
+        expect(hasLazyCardFieldsCall).toBe(true);
+        expect(hasAllowRecentContactPing).toBe(true);
+        expect(awaitedAutoContinueCounts).toBeGreaterThanOrEqual(3);
+        expect(syncGetTokenCountCalls).toBe(0);
+        expect(messageTokenCountCallSites.length).toBeGreaterThanOrEqual(1);
+        expect(messageTokenCountCallSites.every(Boolean)).toBe(true);
     });
 });
 
@@ -701,20 +763,19 @@ describe('Track A: Macro Engine 512-entry CST LRU, {{if}} fast-path, and Handleb
     });
 
     test('power-user Handlebars story string template LRU caches compiled templates up to 64 entries', () => {
-        const powerUserSource = readRepoFile('public/scripts/power-user.js');
-        const start = powerUserSource.indexOf('const STORY_STRING_TEMPLATE_CACHE_MAX = 64;');
-        const end = powerUserSource.indexOf('/**\n * Renders a story string template');
-        const slice = powerUserSource
-            .slice(start, end)
-            .replace(/\bexport\s+function\b/g, 'function');
-
         const compileSpy = jest.fn((tpl, opts) => Handlebars.compile(tpl, opts));
         const context = vm.createContext({
             Map,
             String,
             Handlebars: { compile: compileSpy },
         });
-        vm.runInContext(slice, context);
+        loadDeclarations(context, 'scripts/power-user.js', [
+            'STORY_STRING_TEMPLATE_CACHE_MAX',
+            'storyStringTemplateCache',
+            'clearStoryStringTemplateCache',
+            'getStoryStringTemplateCacheSize',
+            'getCompiledStoryStringTemplate',
+        ]);
 
         const fn1 = context.getCompiledStoryStringTemplate('Hello {{char}}');
         const fn2 = context.getCompiledStoryStringTemplate('Hello {{char}}');
@@ -1455,11 +1516,24 @@ describe('Track A: Server TTFT, Vertex OAuth2 cache, OpenRouter SWR, KV cache al
     test('prompt-caching breakpoint placement and openai payload remain unchanged outside OpenRouter catalog SWR', async () => {
         const promptCaching = await import('../src/prompt-caching.js');
         const promptConverters = await import('../src/prompt-converters.js');
-        const openaiSource = readRepoFile('public/scripts/openai.js');
-
-        expect(openaiSource).not.toContain('static_system_prefix_end');
-        expect(openaiSource).not.toContain('chatStaticSystemPrefixEndMap');
-        expect(openaiSource).not.toContain('DYNAMIC_SYSTEM_PROMPT_IDENTIFIERS');
+        const { ast: openaiAst } = readClientModule('scripts/openai.js');
+        const forbiddenLegacySymbols = new Set([
+            'static_system_prefix_end',
+            'chatStaticSystemPrefixEndMap',
+            'DYNAMIC_SYSTEM_PROMPT_IDENTIFIERS',
+        ]);
+        const foundLegacySymbols = [];
+        walk.simple(openaiAst, {
+            Identifier(node) {
+                if (forbiddenLegacySymbols.has(node.name)) foundLegacySymbols.push(node.name);
+            },
+            Literal(node) {
+                if (typeof node.value === 'string' && forbiddenLegacySymbols.has(node.value)) {
+                    foundLegacySymbols.push(node.value);
+                }
+            },
+        });
+        expect(foundLegacySymbols).toEqual([]);
 
         // 1) Native Claude still marks the final system prompt block as upstream/staging does.
         const converted = promptConverters.convertClaudeMessages([
@@ -1706,10 +1780,51 @@ describe('Track A: Server TTFT, Vertex OAuth2 cache, OpenRouter SWR, KV cache al
     });
 
     test('outbound keep-alive follows cliArgs.enableKeepAlive in server-main.js on every runtime', () => {
-        const serverMainSource = readRepoFile('src/server-main.js');
-        expect(serverMainSource).toContain('http.globalAgent = new http.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive)');
-        expect(serverMainSource).toContain('https.globalAgent = new https.Agent({ ...getKeepAliveAgentOptions(cliArgs.enableKeepAlive)');
-        expect(serverMainSource).toContain('enableKeepAlive: cliArgs.enableKeepAlive');
-        expect(serverMainSource).not.toContain('process.argv');
+        const serverMainAst = parseJs(readRepoFile('src/server-main.js'), { ecmaVersion: 'latest', sourceType: 'module' });
+        const isMember = (node, objectName, propName) => node?.type === 'MemberExpression'
+            && !node.computed
+            && node.object?.type === 'Identifier'
+            && node.object.name === objectName
+            && node.property?.type === 'Identifier'
+            && node.property.name === propName;
+        const isKeepAliveOptionsCall = node => node?.type === 'CallExpression'
+            && node.callee?.type === 'Identifier'
+            && node.callee.name === 'getKeepAliveAgentOptions'
+            && isMember(node.arguments[0], 'cliArgs', 'enableKeepAlive');
+
+        const configuredAgents = new Set();
+        let hasEnableKeepAliveOption = false;
+        let hasProcessArgvRead = false;
+
+        walk.simple(serverMainAst, {
+            AssignmentExpression(node) {
+                for (const protocol of ['http', 'https']) {
+                    if (isMember(node.left, protocol, 'globalAgent')
+                        && node.right?.type === 'NewExpression'
+                        && isMember(node.right.callee, protocol, 'Agent')
+                        && node.right.arguments[0]?.type === 'ObjectExpression'
+                        && node.right.arguments[0].properties.some(prop => prop.type === 'SpreadElement' && isKeepAliveOptionsCall(prop.argument))) {
+                        configuredAgents.add(protocol);
+                    }
+                }
+            },
+            Property(node) {
+                if (!node.computed
+                    && node.key?.type === 'Identifier'
+                    && node.key.name === 'enableKeepAlive'
+                    && isMember(node.value, 'cliArgs', 'enableKeepAlive')) {
+                    hasEnableKeepAliveOption = true;
+                }
+            },
+            MemberExpression(node) {
+                if (isMember(node, 'process', 'argv')) {
+                    hasProcessArgvRead = true;
+                }
+            },
+        });
+
+        expect(configuredAgents).toEqual(new Set(['http', 'https']));
+        expect(hasEnableKeepAliveOption).toBe(true);
+        expect(hasProcessArgvRead).toBe(false);
     });
 });

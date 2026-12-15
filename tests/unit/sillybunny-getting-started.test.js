@@ -8,9 +8,15 @@ import { CHARACTER_DONE_LINES, HOME_COPY, STEP_BODIES, STEP_DONE_LINES } from '.
 jest.unstable_mockModule('../../public/scripts/i18n.js', () => ({
     t: (strings, ...values) => String.raw({ raw: strings }, ...values),
 }));
-const { createGettingStartedState, getGettingStartedSteps, getStepLine } = await import('../../public/scripts/sillybunny-home/getting-started.js');
-const { GETTING_STARTED_STORAGE_KEY, loadGettingStartedSnapshot, serializeGettingStartedSnapshot } = await import('../../public/scripts/sillybunny-home/getting-started-storage.js');
-const { ASSISTANT_AVATARS, BUNDLED_CARD_AVATARS, isBundledCard, pickCharacterVariant } = await import('../../public/scripts/sillybunny-home/bundled-cards.js');
+const {
+    GETTING_STARTED_STORAGE_KEY,
+    createGettingStartedState,
+    getGettingStartedSteps,
+    getStepLine,
+    loadGettingStartedSnapshot,
+    serializeGettingStartedSnapshot,
+} = await import('../../public/scripts/sillybunny-home/getting-started.js');
+const { ASSISTANT_AVATARS, BUNDLED_CARD_AVATARS, isBundledCard, pickCharacterVariant } = await import('../../public/scripts/sillybunny-home/assistant-registry.js');
 const { createGettingStartedSignals, getUnconfirmedConnectionStatuses, isConfirmedConnection, isGeneratedReply, isUserMessage } = await import('../../public/scripts/sillybunny-home/getting-started-signals.js');
 const { planCompletionToast, showCompletionToast } = await import('../../public/scripts/sillybunny-home/getting-started-toast.js');
 

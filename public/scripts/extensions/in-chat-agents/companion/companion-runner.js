@@ -65,7 +65,6 @@ import {
 import { resolveCompanionContentMacros } from './companion-macros.js';
 import { findTrackerBlocks, inspectTrackerState, normalizeCompanionTrackerRepairPayload, TRACKER_REPAIR_INSTRUCTION } from '../tracker-state.js';
 
-export { COMPANION_RESULTS_EXTRA_KEY };
 export const COMPANION_RESULTS_UPDATED_EVENT = 'in_chat_agent_companion_results_updated';
 
 const MAX_COMPANION_RESULT_CHARS = 64 * 1024;
@@ -1962,7 +1961,7 @@ export async function runTrackerCompanionsOnMessage(messageIndex, { cancelRevisi
  * @param {{ cancelRevision?: number }} [options]
  * @returns {Promise<{ text: string, changed: boolean } | null>}
  */
-export async function applyAgentPostPassesToCompanionResult(transformerAgentId, messageIndex, companionAgentId, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
+async function applyAgentPostPassesToCompanionResult(transformerAgentId, messageIndex, companionAgentId, { cancelRevision = getAgentGenerationCancelRevision() } = {}) {
     const transformer = getAgentById(transformerAgentId);
     const message = chat[messageIndex];
     if (!transformer || isCompanionAgent(transformer) || !message || message.is_system) {

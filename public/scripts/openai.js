@@ -87,13 +87,13 @@ import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { shouldForwardChatId } from './local-url-utils.js'; // SillyBunny: decides which requests carry chat_id for provider cache routing.
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { ToolManager } from './tool-calling.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
 import { setOpenRouterProviders, syncNanoGptProvidersForModel, syncOpenRouterProvidersForModel, updateNanoGptProvidersWarning, updateOpenRouterProvidersWarning } from './textgen-models.js';
 import { getNanoGptServiceTiers, isNanoGptPayg, updateServiceTierOptions } from './service-tiers.js';
-// SillyBunny: YAML and reasoning controls adopt shared full-width Window rows.
-import { customEndpointParametersOptions } from './sillybunny-editor/adapters/window-content-dialogs.js';
 import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromContext, stripOocBlocksFromContext } from './ooc-blocks.js';
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
@@ -8319,7 +8319,10 @@ async function onCustomizeParametersClick() {
 
     syncCustomReasoningPopup();
 
-    // SillyBunny: preserve YAML whitespace while the shared Window body owns scrolling.
+    // SillyBunny: load the Window adapter on demand and preserve YAML whitespace while the shared Window body owns scrolling.
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { customEndpointParametersOptions } = adapter;
     await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true, ...customEndpointParametersOptions(template) });
 }
 

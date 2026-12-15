@@ -354,7 +354,7 @@ describe('basic auth middleware', () => {
 
             test('answers 401 to an expired token', async () => {
                 const token = sessionAuth.createSession('alice');
-                const { expires } = sessionAuth.validateSession(token);
+                const { expires } = await sessionAuth.validateActiveSession(token);
                 jest.spyOn(Date, 'now').mockReturnValue(expires + 1);
 
                 expect(await sendAuthorizationOutcome(app, `Bearer ${token}`)).toEqual(UNAUTHORIZED);

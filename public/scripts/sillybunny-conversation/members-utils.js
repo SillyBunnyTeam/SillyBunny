@@ -11,7 +11,7 @@ export function escapeRegExp(value) {
     return escapeRegex(String(value || ''));
 }
 
-export function hasMentionBoundaryMatch(messageText, mention) {
+function hasMentionBoundaryMatch(messageText, mention) {
     const needle = String(mention || '').toLowerCase().trim();
     if (!messageText || !needle) {
         return false;

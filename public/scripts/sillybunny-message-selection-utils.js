@@ -5,7 +5,7 @@ function isToolCallMessage(message) {
     return Boolean(message?.is_system) && Array.isArray(message.extra?.tool_invocations);
 }
 
-export function isAssistantMessage(message) {
+function isAssistantMessage(message) {
     return Boolean(message) && !message.is_user && !message.is_system;
 }
 

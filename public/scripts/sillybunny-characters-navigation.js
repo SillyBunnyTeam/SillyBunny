@@ -173,7 +173,7 @@ function listDestination(view, kind) {
 objectNavigation.register('character-list', listDestination('characters', 'character-list'));
 objectNavigation.register('group-list', listDestination('groups', 'group-list'));
 
-export async function returnToCreatedEntity(type, key) {
+async function returnToCreatedEntity(type, key) {
     if (typeof key !== 'string' || !key) return false;
     const view = type === 'group_create' ? 'groups' : type === 'char_create' ? createOrigin : 'characters';
     const kind = view === 'groups' ? 'group-list' : 'character-list';
