@@ -196,6 +196,7 @@ describe('in-chat agent post-processing runner', () => {
         globalThis.HTMLTextAreaElement = class HTMLTextAreaElement {};
         globalThis.HTMLElement = class HTMLElement {};
         globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+        globalThis.cancelAnimationFrame = clearTimeout;
         globalThis.toastr = {
             clear: jest.fn(),
             error: jest.fn(),
@@ -518,8 +519,8 @@ describe('in-chat agent post-processing runner', () => {
         // Cancel the runner's pending timers while their fake/real clock is still active, so none
         // fire after the globals below are deleted. jest.resetModules() in beforeEach keeps this
         // import on the same module instance the test used.
-        const { resetAgentRunnerTimersForTests } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
-        resetAgentRunnerTimersForTests();
+        const { disposeAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        disposeAgentRunner();
         jest.useRealTimers();
         delete globalThis.document;
         delete globalThis.addEventListener;
@@ -527,6 +528,7 @@ describe('in-chat agent post-processing runner', () => {
         delete globalThis.HTMLSelectElement;
         delete globalThis.HTMLElement;
         delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
         delete globalThis.toastr;
         delete globalThis.$;
         delete globalThis.window;
@@ -7477,5 +7479,685 @@ Helper context.`;
         cancelAgentGeneration();
         await eventSource.emit(eventTypes.STREAM_TOKEN_RECEIVED, 'chunk6');
         expect(chat[0].extra.inChatAgents).toBeDefined();
+    });
+
+    test('redoPromptTransform restores single and multi-step undone transforms and drops stale redo branches after manual edits', async () => {
+        const {
+            getPromptTransformHistoryForMessage,
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Step 2',
+            is_user: false,
+            is_system: false,
+            extra: {
+                inChatAgentTransformHistory: [
+                    { agentName: 'Polisher', beforeText: 'Original', afterText: 'Step 1' },
+                    { agentName: 'Translator', beforeText: 'Step 1', afterText: 'Step 2' },
+                ],
+            },
+        });
+
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 1');
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(2);
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Original');
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(2);
+        await expect(undoPromptTransform(0)).resolves.toBe(false);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 1');
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Step 2');
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+
+        chat[0].mes = 'User manual edit';
+        expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
+        await expect(undoPromptTransform(0)).resolves.toBe(false);
+        await expect(redoPromptTransform(0)).resolves.toBe(false);
+    });
+
+    test('dry-run GENERATION_STARTED preserves swipeNavigationPending so swipe browsing still skips post-processing', async () => {
+        useAppendPostAgent();
+        const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe B',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.MESSAGE_SWIPED, { messageId: 0 });
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, true);
+        await eventSource.emit(eventTypes.CHARACTER_MESSAGE_RENDERED, 0, 'normal');
+
+        expect(chat[0].mes).toBe('Swipe B');
+    });
+
+    test('CHAT_CHANGED cancels queued and in-flight manual runs so the new chat stays untouched', async () => {
+        useManualTransformAgents();
+        globalSettings.appendAgentsExecutionMode = 'sequential';
+
+        const quietResolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => quietResolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A reply',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const firstManual = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => generateQuietPrompt.mock.calls.length === 1);
+        const queuedManual = runAgentOnMessage('agent-manual-b', 0);
+
+        currentChatId = 'chat-b';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B untouched',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        await expect(queuedManual).resolves.toBeNull();
+        quietResolvers.shift()('Late Chat A rewrite');
+        await expect(firstManual).resolves.toBeNull();
+        expect(chat[0].mes).toBe('Chat B untouched');
+    });
+
+    test('onImpersonateReady ignores late rewrites when cancelled before completion', async () => {
+        enabledAgents = [{
+            id: 'agent-impersonate-polish',
+            name: 'Polisher',
+            sourceTemplateId: 'tpl-prose-polisher',
+            phase: 'post',
+            prompt: 'Polish {{original}}',
+            injection: { order: 100 },
+            postProcess: {
+                enabled: false,
+                promptTransformEnabled: true,
+                promptTransformMode: 'rewrite',
+            },
+            conditions: {
+                triggerKeywords: [],
+                triggerProbability: 100,
+                generationTypes: ['impersonate'],
+            },
+        }];
+
+        let resolveQuiet;
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => { resolveQuiet = resolve; }));
+
+        const textarea = {
+            value: 'Draft user line',
+            dispatchEvent: jest.fn(),
+        };
+        const originalQuerySelector = globalThis.document.querySelector;
+        globalThis.document.querySelector = jest.fn(selector => (selector === '#send_textarea' ? textarea : originalQuerySelector?.(selector) ?? null));
+
+        const { cancelAgentGeneration, initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        const impersonatePromise = eventSource.emit(eventTypes.IMPERSONATE_READY, 'Draft user line');
+        await waitFor(() => typeof resolveQuiet === 'function');
+
+        cancelAgentGeneration();
+        resolveQuiet('Cancelled polished line');
+        await impersonatePromise;
+
+        expect(textarea.value).toBe('Draft user line');
+        expect(textarea.dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    test('disposeAgentRunner unsubscribes runner listeners so re-initializing does not duplicate event delivery', async () => {
+        useAppendPostAgent();
+        const { disposeAgentRunner, initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        initAgentRunner();
+        const subscribedCount = eventSource.on.mock.calls.length;
+        expect(subscribedCount).toBeGreaterThan(0);
+
+        disposeAgentRunner();
+        expect(eventSource.removeListener.mock.calls.length).toBe(subscribedCount);
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'After dispose',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        expect(chat[0].mes).toBe('After dispose');
+
+        initAgentRunner();
+        await eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        expect(chat[0].mes).toBe('After dispose\n[post processed]');
+    });
+
+    test('CHAT_CHANGED during in-flight processReceivedMessage prevents extract utility agents from mutating the new chat', async () => {
+        enabledAgents = [
+            {
+                id: 'agent-post-rw',
+                name: 'Post Rewriter',
+                phase: 'post',
+                prompt: 'Rewrite {{original}}',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-post-extract',
+                name: 'Extractor',
+                phase: 'post',
+                prompt: '',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: true,
+                    type: 'extract',
+                    extractPattern: '\\[FLAG\\]',
+                    extractVariable: 'flag_data',
+                    promptTransformEnabled: false,
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        let resolveQuiet;
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => { resolveQuiet = resolve; }));
+
+        const { initAgentRunner } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A reply [FLAG]',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => typeof resolveQuiet === 'function');
+
+        currentChatId = 'chat-b';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B untouched',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        resolveQuiet('Late Chat A rewrite [FLAG]');
+        await processing;
+
+        expect(chat[0].mes).toBe('Chat B untouched');
+        expect(chatMetadata.agent_flag_data).toBeUndefined();
+    });
+
+    test('same-chat cancel between post-generation transforms persists earlier edits and skips remaining transforms and extractors', async () => {
+        enabledAgents = [
+            {
+                id: 'agent-rw-1',
+                name: 'Rewriter 1',
+                phase: 'post',
+                prompt: 'First pass {{original}}',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-rw-2',
+                name: 'Rewriter 2',
+                phase: 'post',
+                prompt: 'Second pass {{original}}',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-extract-after',
+                name: 'Extractor',
+                phase: 'post',
+                prompt: '',
+                injection: { order: 30 },
+                postProcess: {
+                    enabled: true,
+                    type: 'extract',
+                    extractPattern: 'First',
+                    extractVariable: 'first_hit',
+                    promptTransformEnabled: false,
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const {
+            cancelAgentGeneration,
+            getPromptTransformHistoryForMessage,
+            initAgentRunner,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original reply',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => resolvers.length === 1);
+        resolvers.shift()('First pass output');
+
+        await waitFor(() => resolvers.length === 1);
+        cancelAgentGeneration();
+        resolvers.shift()('Cancelled second pass');
+        await processing;
+
+        expect(chat[0].mes).toBe('First pass output');
+        expect(saveChatDebounced).toHaveBeenCalled();
+        expect(getPromptTransformHistoryForMessage(chat[0])).toHaveLength(1);
+        expect(chat[0].extra.inChatAgentPromptRuns).toHaveLength(1);
+        expect(chatMetadata.agent_first_hit).toBeUndefined();
+    });
+
+    test('undoPromptTransform and redoPromptTransform preserve swipe-only extra metadata without clobbering swipe_info', async () => {
+        const {
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe 1 rewrite',
+            is_user: false,
+            is_system: false,
+            swipe_id: 1,
+            swipes: ['Swipe 0', 'Swipe 1 rewrite'],
+            swipe_info: [
+                { extra: {} },
+                {
+                    extra: {
+                        inChatAgentTransformHistory: [
+                            { agentName: 'Polisher', beforeText: 'Swipe 1 original', afterText: 'Swipe 1 rewrite' },
+                        ],
+                        swipeOnlyFlag: 'keep-me',
+                    },
+                },
+            ],
+            extra: {
+                inChatAgentTransformHistory: [],
+            },
+        });
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Swipe 1 original');
+        expect(chat[0].swipe_info[1].extra.swipeOnlyFlag).toBe('keep-me');
+        expect(chat[0].swipe_info[1].extra.inChatAgentTransformHistory).toHaveLength(1);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Swipe 1 rewrite');
+        expect(chat[0].swipe_info[1].extra.swipeOnlyFlag).toBe('keep-me');
+    });
+
+    test('cancelling mid-append-batch does not leak unapplied edits into transform history or Redo', async () => {
+        globalSettings.appendAgentsExecutionMode = 'parallel';
+        enabledAgents = [
+            {
+                id: 'agent-append-1',
+                name: 'Append 1',
+                phase: 'post',
+                prompt: 'Append note A',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'agent-append-2',
+                name: 'Append 2',
+                phase: 'post',
+                prompt: 'Append note B',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const {
+            cancelAgentGeneration,
+            getPromptTransformHistoryForMessage,
+            initAgentRunner,
+            redoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original reply',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+        try {
+            const processing = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            await waitFor(() => resolvers.length === 2);
+
+            resolvers.shift()('[Note A]');
+            await waitFor(() => infoSpy.mock.calls.some(args => String(args[0] ?? '').includes('"Append 1"')));
+            cancelAgentGeneration();
+            resolvers.shift()('[Note B]');
+            await processing;
+
+            expect(chat[0].mes).toBe('Original reply');
+            expect(getPromptTransformHistoryForMessage(chat[0])).toEqual([]);
+            expect(chat[0].extra.inChatAgentPromptRuns).toBeUndefined();
+            await expect(redoPromptTransform(0)).resolves.toBe(false);
+        } finally {
+            infoSpy.mockRestore();
+        }
+    });
+
+    test('undoPromptTransform and redoPromptTransform preserve history and regex snapshots on legacy swipes without swipe_info.extra', async () => {
+        updateMessageTokenAccounting.mockImplementation(async msg => {
+            if (msg.swipe_info?.[msg.swipe_id] && !msg.swipe_info[msg.swipe_id].extra) {
+                msg.swipe_info[msg.swipe_id].extra = {};
+            }
+            msg.extra ??= {};
+            msg.extra.token_count = 42;
+            if (msg.swipe_info?.[msg.swipe_id]?.extra) {
+                msg.swipe_info[msg.swipe_id].extra.token_count = 42;
+            }
+        });
+
+        const {
+            getAgentExtraValue,
+            redoPromptTransform,
+            undoPromptTransform,
+        } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Rewritten legacy reply',
+            is_user: false,
+            is_system: false,
+            swipe_id: 0,
+            swipes: ['Rewritten legacy reply'],
+            swipe_info: [{ send_date: '2026-01-01T00:00:00.000Z' }],
+            extra: {
+                inChatAgentTransformHistory: [
+                    { agentName: 'Polisher', beforeText: 'Original legacy reply', afterText: 'Rewritten legacy reply' },
+                ],
+                inChatAgents: { activeAgentIds: ['a1'] },
+            },
+        });
+
+        await expect(undoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Original legacy reply');
+        expect(getAgentExtraValue(chat[0], 'inChatAgents')).toEqual({ activeAgentIds: ['a1'] });
+        expect(chat[0].swipe_info[0].extra.token_count).toBe(42);
+
+        await expect(redoPromptTransform(0)).resolves.toBe(true);
+        expect(chat[0].mes).toBe('Rewritten legacy reply');
+        expect(getAgentExtraValue(chat[0], 'inChatAgents')).toEqual({ activeAgentIds: ['a1'] });
+    });
+
+    test('switching swipes mid-transform prevents late post-generation and manual results from overwriting the new swipe', async () => {
+        useManualTransformAgents();
+        enabledAgents[0].conditions.generationTypes = ['normal'];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Swipe 0 text',
+            is_user: false,
+            is_system: false,
+            swipe_id: 0,
+            swipes: ['Swipe 0 text', 'Swipe 1 untouched'],
+            swipe_info: [{ extra: {} }, { extra: {} }],
+            extra: {},
+        });
+
+        const postRun = eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+        await waitFor(() => resolvers.length === 1);
+
+        chat[0].swipe_id = 1;
+        chat[0].mes = 'Swipe 1 untouched';
+        resolvers.shift()('Late Swipe 0 rewrite');
+        await postRun;
+
+        expect(chat[0].mes).toBe('Swipe 1 untouched');
+        expect(chat[0].swipes[1]).toBe('Swipe 1 untouched');
+
+        const manualRun = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => resolvers.length === 1);
+
+        chat[0].swipe_id = 0;
+        chat[0].mes = 'Swipe 0 text';
+        resolvers.shift()('Late manual Swipe 1 rewrite');
+        await expect(manualRun).resolves.toBeNull();
+        expect(chat[0].mes).toBe('Swipe 0 text');
+        expect(chat[0].swipes[0]).toBe('Swipe 0 text');
+    });
+
+    test('focus, visibility, and render events after a chat switch do not abort a new manual run in the destination chat', async () => {
+        useManualTransformAgents();
+        enabledAgents[0].conditions.generationTypes = ['normal'];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { initAgentRunner, runAgentOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat A message',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+
+        currentChatId = 'chat-destination';
+        chat.length = 0;
+        chat.push({
+            name: 'Assistant',
+            mes: 'Chat B original',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+        await eventSource.emit(eventTypes.CHAT_CHANGED, 'chat-destination');
+
+        const manualRun = runAgentOnMessage('agent-manual-a', 0);
+        await waitFor(() => resolvers.length === 1);
+
+        for (const handler of windowListeners.get('focus') ?? []) {
+            handler();
+        }
+        emitDocumentEvent('visibilitychange');
+        await eventSource.emit(eventTypes.CHARACTER_MESSAGE_RENDERED, 0);
+        await eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+
+        resolvers.shift()('Chat B rewritten');
+        const result = await manualRun;
+        expect(result).toBeTruthy();
+        expect(result.changed).toBe(true);
+        expect(chat[0].mes).toBe('Chat B rewritten');
+    });
+
+    test('runTrackerFixOnMessage stops before launching a following rewrite transform when cancelled mid-append-batch', async () => {
+        enabledAgents = [
+            {
+                id: 'tracker-append',
+                name: 'Tracker Append',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Append tracker block',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'append',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'tracker-rewrite',
+                name: 'Tracker Rewrite',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Rewrite tracker block',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        const resolvers = [];
+        generateQuietPrompt.mockImplementation(async () => await new Promise(resolve => resolvers.push(resolve)));
+
+        const { cancelAgentGeneration, initAgentRunner, runTrackerFixOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Original tracker text',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        const fixPromise = runTrackerFixOnMessage(0);
+        await waitFor(() => resolvers.length === 1);
+
+        cancelAgentGeneration();
+        resolvers.shift()('[TRACKER] late append');
+        await fixPromise;
+
+        expect(generateQuietPrompt).toHaveBeenCalledTimes(1);
+        expect(chat[0].mes).toBe('Original tracker text');
+    });
+
+    test('runTrackerFixOnMessage clears stale stopRequested when idle so a failing tracker still reports an error and runs later trackers', async () => {
+        enabledAgents = [
+            {
+                id: 'tracker-first',
+                name: 'Tracker First',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'First tracker',
+                injection: { order: 10 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+            {
+                id: 'tracker-second',
+                name: 'Tracker Second',
+                category: 'tracker',
+                phase: 'post',
+                prompt: 'Second tracker',
+                injection: { order: 20 },
+                postProcess: {
+                    enabled: false,
+                    promptTransformEnabled: true,
+                    promptTransformMode: 'rewrite',
+                },
+                conditions: { triggerKeywords: [], triggerProbability: 100, generationTypes: ['normal'] },
+            },
+        ];
+
+        generateQuietPrompt
+            .mockRejectedValueOnce(new Error('Provider 500'))
+            .mockResolvedValueOnce('Repaired by second tracker');
+
+        const { initAgentRunner, runTrackerFixOnMessage } = await import('../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+
+        chat.push({
+            name: 'Assistant',
+            mes: 'Stopped reply without trackers',
+            is_user: false,
+            is_system: false,
+            extra: {},
+        });
+
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.GENERATION_STOPPED);
+
+        await runTrackerFixOnMessage(0);
+
+        expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
+        expect(chat[0].mes).toBe('Repaired by second tracker');
+        expect(globalThis.toastr.success).toHaveBeenCalledWith(
+            expect.stringContaining('1 error'),
+            'Trackers fixed',
+        );
     });
 });

@@ -160,6 +160,16 @@ describe('basic auth middleware', () => {
     });
 
     describe('cookie session', () => {
+        let accountsRoot;
+
+        beforeAll(() => {
+            accountsRoot = createTempDirectory('sillybunny-basic-auth-session-accounts-');
+        });
+
+        afterAll(() => {
+            removeTempDirectory(accountsRoot);
+        });
+
         const withSession = (request, _response, next) => {
             const handle = request.get('x-test-session-handle');
             request.session = handle ? { handle } : {};
@@ -170,10 +180,19 @@ describe('basic auth middleware', () => {
             return fetch(app.url, { headers: { 'x-test-session-handle': handle } });
         }
 
-        test('lets through a session with a handle when accounts are on', async () => {
+        test('lets through a session with an enabled account handle when accounts are on', async () => {
             const app = await startApp(withSession, await loadBasicAuth(ACCOUNTS_ON));
+            await seedAccounts(accountsRoot);
 
             expect(await outcome(await sendSession(app, 'alice'))).toEqual(PASSED);
+        });
+
+        test('asks for credentials when a session names a disabled or missing account', async () => {
+            const app = await startApp(withSession, await loadBasicAuth(ACCOUNTS_ON));
+            await seedAccounts(accountsRoot);
+
+            expect(await outcome(await sendSession(app, 'bob'))).toEqual(UNAUTHORIZED);
+            expect(await outcome(await sendSession(app, 'deleted-user'))).toEqual(UNAUTHORIZED);
         });
 
         test('asks for credentials when a session has no handle and accounts are on', async () => {
@@ -225,17 +244,20 @@ describe('basic auth middleware', () => {
             expect(response.headers.get('retry-after')).not.toBeNull();
         });
 
-        test('accepts the right credentials on the attempt after the last allowed failure', async () => {
+        test('answers 429 to the right credentials immediately once failures reach the limit', async () => {
             const app = await startApp(await loadBasicAuth(LIMIT_OF_TWO));
             await failTimes(app, 2);
 
-            expect(await sendAuthorizationOutcome(app, RIGHT_CREDENTIALS)).toEqual(PASSED);
+            const response = await sendAuthorization(app, RIGHT_CREDENTIALS);
+
+            expect(response.status).toBe(429);
+            expect(response.headers.get('retry-after')).not.toBeNull();
         });
 
-        test('a successful sign-in clears the failure count', async () => {
+        test('a successful sign-in before the limit clears the failure count', async () => {
             const app = await startApp(await loadBasicAuth(LIMIT_OF_TWO));
-            await failTimes(app, 2);
-            await sendAuthorization(app, RIGHT_CREDENTIALS);
+            await failTimes(app, 1);
+            expect(await sendAuthorizationOutcome(app, RIGHT_CREDENTIALS)).toEqual(PASSED);
 
             expect(await failTimes(app, 3)).toEqual([401, 401, 429]);
         });
@@ -395,12 +417,13 @@ describe('basic auth middleware', () => {
         });
 
         test('counts account failures and clears them on a successful sign-in', async () => {
-            const app = await startApp(await loadBasicAuth({ ...PER_USER_MODE, ...LIMIT_OF_ONE }));
+            const app = await startApp(await loadBasicAuth({ ...PER_USER_MODE, ...LIMIT_OF_TWO }));
             await seedAccounts(accountsRoot);
             const fail = () => sendAuthorization(app, basicHeader('alice', 'wrong-password'));
 
             expect((await fail()).status).toBe(401);
             expect(await sendAuthorizationOutcome(app, basicHeader('alice', 'alice-pass'))).toEqual(PASSED);
+            expect((await fail()).status).toBe(401);
             expect((await fail()).status).toBe(401);
             expect((await fail()).status).toBe(429);
         });

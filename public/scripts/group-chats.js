@@ -108,8 +108,8 @@ import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
-// SillyBunny: keep fork speaker-bar selection and extension turn routing out of this upstream-origin file.
-import { createGroupSpeakerSelection, createGroupTurnRouting, getRoutedReplyStatus } from './group-turn-routing.js';
+// SillyBunny: keep fork speaker-bar UI, group greeting seeding, and extension turn routing out of this upstream-origin file.
+import { createGroupSpeakerControls, createGroupTurnRouting, getGroupEnabledMembers, getRoutedReplyStatus } from './group-turn-routing.js';
 // SillyBunny: group editor controller (explicit save)
 import {
     beginGroupEditorLoad,
@@ -195,7 +195,6 @@ const ROSTER_KEYS = ['members', 'disabled_members', 'member_models'];
 let editorDraft = null;
 /** SillyBunny: serializes immediate group edits so editor Save and member commands cannot overlap on /api/groups/edit. */
 let groupEditSaveQueue = Promise.resolve();
-let addingSelectedGroupGreeting = false;
 
 /**
  * Serializes immediate group edits, continuing even if an earlier queued save rejected.
@@ -537,11 +536,6 @@ async function runWithGroupMemberModelOverride(group, avatarId, callback) {
     }
 }
 
-const GROUP_SPEAKER_CONTROLS_HIDDEN_KEY = 'GroupSpeakerControlsHidden';
-let groupSpeakerControlsInitialized = false;
-let activeGroupTypingName = '';
-let groupSpeakerAvatarRenderKey = '';
-
 // SillyBunny: one extension at a time may plan who answers ordinary user messages; see group-turn-routing.js.
 const groupTurnRouting = createGroupTurnRouting({ getScope: getGroupTurnRoutingScope });
 const groupTurnRoutingApi = groupTurnRouting.api;
@@ -564,24 +558,28 @@ function getCharacterIdByAvatar(avatarId) {
     return characters.findIndex(character => character.avatar === avatarId);
 }
 
-function getSelectedGroupSpeakerAvatar() {
-    return groupSpeakerSelection.getAvatar();
-}
-
-function getGroupEnabledMembers(group) {
-    if (!group || !Array.isArray(group.members)) {
-        return [];
-    }
-
-    return group.members.filter(member => !group.disabled_members?.includes(member));
-}
-
-// SillyBunny: the speaker bar pick is plain state with its own checks, kept out of this upstream-origin file.
-const groupSpeakerSelection = createGroupSpeakerSelection({
-    getEnabledMembers: getGroupEnabledMembers,
-    getCharacterId: getCharacterIdByAvatar,
-    onChange: avatarId => eventSource.emit(event_types.GROUP_SPEAKER_SELECTION_CHANGED, avatarId),
+// SillyBunny: delegate the speaker bar UI, pick state, typing indicator, and group greeting seeding to keep this upstream-origin file thin.
+const groupSpeakerControls = createGroupSpeakerControls({
+    getSelectedGroupId: () => selected_group,
+    getOpenGroup: () => (selected_group ? groups.find(x => x.id === selected_group) ?? null : null),
+    getCharacters: () => characters,
+    getChat: () => chat,
+    // Wrap circularly imported bindings in closures to avoid TDZ errors and undefined captures during module evaluation.
+    getChatGeneration: () => getChatGeneration(),
+    getThumbnailUrl: avatarId => getThumbnailUrl('avatar', avatarId),
+    getMessageTimeStamp: () => getMessageTimeStamp(),
+    formatGreeting: text => getRegexedString(text, regex_placement.AI_OUTPUT),
+    emitEvent: (eventKey, ...args) => eventSource.emit(event_types[eventKey], ...args),
+    getStorage: () => accountStorage,
+    saveGroupChat: groupId => saveGroupChat(groupId, false),
+    printMessages: () => printMessages(),
+    generateForMember: chid => Generate('normal', { force_chid: chid }),
+    t: (strings, ...values) => t(strings, ...values),
 });
+
+function getSelectedGroupSpeakerAvatar() {
+    return groupSpeakerControls.getSelectedAvatar();
+}
 
 /**
  * Picks who answers the next group message, the same way clicking the speaker bar does.
@@ -590,179 +588,12 @@ const groupSpeakerSelection = createGroupSpeakerSelection({
  * @returns {boolean} True if the pick was applied
  */
 function setSelectedGroupSpeakerAvatar(avatarId) {
-    const group = selected_group ? groups.find(x => x.id === selected_group) : null;
-    if (!groupSpeakerSelection.set(avatarId, group)) {
-        return false;
-    }
-
-    updateGroupSpeakerControls();
-    return true;
+    return groupSpeakerControls.setSelectedAvatar(avatarId);
 }
 
-function buildGroupGreetingMessage(avatarId) {
-    const character = characters[getCharacterIdByAvatar(avatarId)];
-    if (!character) {
-        return null;
-    }
-
-    const firstMes = character.first_mes || '';
-    const alternateGreetings = character.data?.alternate_greetings;
-    const message = {
-        name: character.name,
-        is_user: false,
-        is_system: false,
-        force_avatar: getThumbnailUrl('avatar', character.avatar),
-        original_avatar: character.avatar,
-        send_date: getMessageTimeStamp(),
-        mes: getRegexedString(firstMes, regex_placement.AI_OUTPUT),
-        extra: {},
-    };
-
-    if (Array.isArray(alternateGreetings) && alternateGreetings.length > 0) {
-        const swipes = [message.mes, ...(alternateGreetings.map(greeting => getRegexedString(greeting, regex_placement.AI_OUTPUT)))];
-
-        if (!message.mes) {
-            swipes.shift();
-            message.mes = swipes[0];
-        }
-
-        message.swipe_id = 0;
-        message.swipes = swipes;
-        message.swipe_info = swipes.map(_ => ({
-            send_date: message.send_date,
-            gen_started: void 0,
-            gen_finished: void 0,
-            extra: {},
-        }));
-    }
-
-    return message;
-}
-
-/**
- * The first member, preferred one first, that has a greeting once extensions have had their say.
- * SillyBunny: upstream gives every member the event and skips a member only when the message is still empty. A group chat
- * here starts with one greeting, so the members are tried in order and the first one that ends up with text is used.
- * @param {Group} group
- * @param {string} [preferredAvatar]
- * @param {() => boolean} [isTargetOpen]
- * @returns {Promise<{ avatarId: string, message: object }|null>}
- */
-async function getGroupGreetingMember(group, preferredAvatar = '', isTargetOpen = () => true) {
-    const members = getGroupEnabledMembers(group);
-    const orderedMembers = members.includes(preferredAvatar)
-        ? [preferredAvatar, ...members.filter(avatarId => avatarId !== preferredAvatar)]
-        : members;
-
-    for (const avatarId of orderedMembers) {
-        if (!isTargetOpen()) {
-            return null;
-        }
-        const message = buildGroupGreetingMessage(avatarId);
-        if (!message) {
-            continue;
-        }
-        await applyFirstMessageSelectedEvent(message, avatarId);
-        if (!isTargetOpen()) {
-            return null;
-        }
-        if (message.mes) {
-            return { avatarId, message };
-        }
-    }
-
-    return null;
-}
-
-async function emitGroupGreetingMessageEvents(messageId) {
-    await eventSource.emit(event_types.MESSAGE_RECEIVED, messageId, 'first_message');
-    await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, messageId, 'first_message');
-}
-
-/**
- * Lets extensions replace the text of a group greeting through CHARACTER_FIRST_MESSAGE_SELECTED, as upstream does for the
- * first message of a group chat.
- * SillyBunny: upstream emits it for every member; a group chat here starts with one greeting, so it is emitted for each
- * member tried until one has text. The text also replaces the first swipe, so swiping back to it shows the same text.
- * @param {object} message The greeting built by buildGroupGreetingMessage
- * @param {string} avatarId Avatar of the member that the greeting belongs to
- */
-async function applyFirstMessageSelectedEvent(message, avatarId) {
-    const eventArgs = { input: message.mes, output: '', character: characters[getCharacterIdByAvatar(avatarId)] };
-    await eventSource.emit(event_types.CHARACTER_FIRST_MESSAGE_SELECTED, eventArgs);
-    if (eventArgs.output) {
-        // The same regex pass as the text of every other greeting that buildGroupGreetingMessage builds.
-        const output = getRegexedString(eventArgs.output, regex_placement.AI_OUTPUT);
-        message.mes = output;
-        if (Array.isArray(message.swipes)) {
-            message.swipes[0] = output;
-        }
-    }
-}
-
-/**
- * SillyBunny: an extension can hold the greeting event open (Group Greetings asks the user to pick one). The greeting
- * belongs to the chat that was open when it was built, so it is dropped when the group or the chat changed meanwhile.
- * @returns {() => boolean} Whether that chat is still the open one
- */
-function captureGreetingTarget() {
-    const groupId = selected_group;
-    const generation = getChatGeneration();
-    return () => selected_group === groupId && getChatGeneration() === generation;
-}
-
-async function addFreshGroupGreeting(group, isTargetOpen = captureGreetingTarget()) {
-    const greeting = await getGroupGreetingMember(group, getSelectedGroupSpeakerAvatar(), isTargetOpen);
-    if (!greeting || !isTargetOpen()) {
-        return -1;
-    }
-
-    const messageId = chat.length;
-    chat.push(greeting.message);
-    return messageId;
-}
-
-async function addSelectedGroupGreeting() {
-    if (addingSelectedGroupGreeting) {
-        return;
-    }
-    const speakerAvatar = getSelectedGroupSpeakerAvatar();
-    if (!selected_group || !speakerAvatar) {
-        toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
-
-    const group = groups.find(x => x.id === selected_group);
-    if (!getGroupEnabledMembers(group).includes(speakerAvatar)) {
-        groupSpeakerSelection.change('');
-        updateGroupSpeakerControls();
-        toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-        return;
-    }
-
-    addingSelectedGroupGreeting = true;
-    try {
-        const isTargetOpen = captureGreetingTarget();
-        const message = buildGroupGreetingMessage(speakerAvatar);
-        if (message) {
-            await applyFirstMessageSelectedEvent(message, speakerAvatar);
-        }
-        if (!isTargetOpen()) {
-            return;
-        }
-        if (!message?.mes) {
-            toastr.warning(t`Selected group member has no greeting`); // SillyBunny: no trailing period, by DESIGN.md
-            return;
-        }
-
-        const messageId = chat.length;
-        chat.push(message);
-        await saveGroupChat(selected_group, false);
-        await printMessages();
-        await emitGroupGreetingMessageEvents(messageId);
-    } finally {
-        addingSelectedGroupGreeting = false;
-    }
+// SillyBunny: upstream has no speaker bar; keep the export for callers and tests.
+function updateGroupSpeakerControls() {
+    groupSpeakerControls.update();
 }
 
 function buildContextAwareGroupPrompt(speakerName, options = {}) {
@@ -800,146 +631,12 @@ function getMessageSpeakerName(message) {
     return message.is_user ? 'the user' : (message.name || 'another character');
 }
 
-function clearSelectedGroupSpeaker() {
-    // Unhighlight first: a listener of the change event may already pick the next speaker.
-    // SillyBunny: aria-pressed follows the selected class.
-    $('#group_speaker_controls .group_speaker_avatar').removeClass('selected').attr('aria-pressed', 'false');
-    groupSpeakerSelection.change('');
-}
-
 function limitGroupSpeakersForControl(activatedMembers, forceSingleSpeaker) {
     if (!forceSingleSpeaker || activatedMembers.length <= 1) {
         return activatedMembers;
     }
 
     return activatedMembers.slice(0, 1);
-}
-
-function setGroupTypingIndicator(characterName = '') {
-    const nextTypingName = String(characterName || '');
-    activeGroupTypingName = nextTypingName;
-    const indicator = $('#group_typing_indicator');
-    if (!indicator.length) {
-        return;
-    }
-
-    indicator.text(activeGroupTypingName ? `${activeGroupTypingName} is typing...` : '');
-    indicator.toggleClass('displayNone', !activeGroupTypingName);
-    $('#group_speaker_controls').toggleClass('is-typing', Boolean(activeGroupTypingName));
-}
-
-function isGroupSpeakerControlsHidden() {
-    return accountStorage.getItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY) === 'true';
-}
-
-function setGroupSpeakerControlsHidden(hidden) {
-    accountStorage.setItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY, String(Boolean(hidden)));
-    updateGroupSpeakerControls();
-}
-
-function updateGroupSpeakerControls() {
-    const container = $('#group_speaker_controls');
-    if (!container.length) {
-        return;
-    }
-
-    const group = selected_group ? groups.find(x => x.id === selected_group) : null;
-    const members = getGroupEnabledMembers(group);
-    const isAvailable = Boolean(group) && members.length > 0;
-    const isHidden = isGroupSpeakerControlsHidden();
-    container.toggleClass('displayNone', !isAvailable || isHidden);
-    // The wand entry is injected later than this runs, so gate it with a body class instead of a direct toggle.
-    // Keyed on the hidden flag alone: the way back must exist whenever the bar is hidden.
-    document.body.classList.toggle('groupSpeakerControlsHidden', isHidden);
-    if (!isAvailable) {
-        clearSelectedGroupSpeaker();
-        setGroupTypingIndicator('');
-        groupSpeakerAvatarRenderKey = '';
-        return;
-    }
-
-    // A pick from another group, or of a member muted since, can no longer answer here.
-    const pickedAvatar = getSelectedGroupSpeakerAvatar();
-    if (pickedAvatar && !members.includes(pickedAvatar)) {
-        groupSpeakerSelection.change('');
-    }
-    // Read again: a listener of the change may have picked another member.
-    const selectedAvatar = getSelectedGroupSpeakerAvatar();
-
-    const avatarRenderKey = JSON.stringify({
-        groupId: group.id,
-        members,
-    });
-    if (avatarRenderKey !== groupSpeakerAvatarRenderKey) {
-        groupSpeakerAvatarRenderKey = avatarRenderKey;
-        const avatarList = container.find('.group_speaker_list').empty();
-        for (const avatarId of members) {
-            const character = characters.find(x => x.avatar === avatarId);
-            if (!character) {
-                continue;
-            }
-
-            const item = $('<button type="button" class="group_speaker_avatar"></button>');
-            // SillyBunny: capitalisation by DESIGN.md
-            item.attr('title', `${character.name}: Speak Next / Now`);
-            item.attr('data-avatar', avatarId);
-            item.toggleClass('selected', avatarId === selectedAvatar);
-            // SillyBunny: the chosen speaker is also a state for assistive technology, not only a colour.
-            item.attr('aria-pressed', String(avatarId === selectedAvatar));
-            item.append($('<img alt="">').attr({
-                src: getThumbnailUrl('avatar', avatarId),
-                loading: 'lazy',
-                decoding: 'async',
-            }));
-            item.append($('<span></span>').text(character.name));
-            avatarList.append(item);
-        }
-    }
-
-    container.find('.group_speaker_avatar').each(function () {
-        const avatarId = String($(this).data('avatar') || '');
-        $(this).toggleClass('selected', avatarId === selectedAvatar);
-        // SillyBunny: keeps the pressed state in step with the selected class.
-        $(this).attr('aria-pressed', String(avatarId === selectedAvatar));
-    });
-}
-
-function initGroupSpeakerControls() {
-    if (groupSpeakerControlsInitialized) {
-        return;
-    }
-
-    groupSpeakerControlsInitialized = true;
-    const container = $('#group_speaker_controls');
-    container.on('click', '.group_speaker_avatar', async function (event) {
-        const avatarId = String($(this).data('avatar') || '');
-        const alreadySelected = getSelectedGroupSpeakerAvatar() === avatarId;
-        groupSpeakerSelection.change(alreadySelected ? '' : avatarId);
-        updateGroupSpeakerControls();
-
-        if (event.shiftKey && selected_group) {
-            const chid = getCharacterIdByAvatar(avatarId);
-            if (chid !== -1) {
-                Generate('normal', { force_chid: chid });
-            }
-        }
-    });
-
-    container.on('click', '#group_speaker_now', async function () {
-        if (!selected_group || !getSelectedGroupSpeakerAvatar()) {
-            toastr.warning(t`Pick a group member first`); // SillyBunny: no trailing period, by DESIGN.md
-            return;
-        }
-
-        const chid = getCharacterIdByAvatar(getSelectedGroupSpeakerAvatar());
-        if (chid !== -1) {
-            Generate('normal', { force_chid: chid });
-        }
-    });
-
-    container.on('click', '#group_add_greeting', addSelectedGroupGreeting);
-    container.on('click', '#group_speaker_hide', () => setGroupSpeakerControlsHidden(true));
-    $(document).on('click', '#wand_group_speaker_controls', () => setGroupSpeakerControlsHidden(false));
 }
 
 export const group_activation_strategy = {
@@ -1228,15 +925,14 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
     // first real save. Stamping one in on load only dirtied legacy chats into a needless rewrite.
     await loadItemizedPrompts(getCurrentChatId());
 
-    let freshGroupGreetingMessageId = -1;
+    let freshGreeting = null;
 
     if (group && Array.isArray(group.members) && freshChat) {
         chat.splice(0, chat.length);
         chatElement.find('.mes').remove();
-        const isTargetOpen = captureGreetingTarget();
-        freshGroupGreetingMessageId = await addFreshGroupGreeting(group, isTargetOpen);
-        // SillyBunny: abort the stale load when the user switched chats while a greeting listener held the event.
-        if (!isTargetOpen()) {
+        // SillyBunny: seed one opening greeting and abort the stale load when the user switched chats while an extension held the event.
+        freshGreeting = await groupSpeakerControls.seedFreshGreeting(group);
+        if (freshGreeting.aborted) {
             return false;
         }
         metadata.tainted = true;
@@ -1261,7 +957,8 @@ export async function getGroupChat(groupId, reload = false, { switchMenu = true,
 
     await eventSource.emit(event_types.CHAT_CHANGED, getCurrentChatId());
     if (freshChat) await eventSource.emit(event_types.GROUP_CHAT_CREATED);
-    if (freshGroupGreetingMessageId !== -1) await emitGroupGreetingMessageEvents(freshGroupGreetingMessageId);
+    // SillyBunny: emit greeting lifecycle events after the chat and group creation events finish.
+    if (freshGreeting) await freshGreeting.emitEvents();
     return true;
 }
 
@@ -2064,7 +1761,7 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         let activatedMembers = [];
 
         // SillyBunny: upstream has no speaker bar; resolve its pick before native activation and routing.
-        const selectedSpeakerChid = groupSpeakerSelection.getChid(group);
+        const selectedSpeakerChid = groupSpeakerControls.getSelectedChid(group);
         const selectedSpeakerAvatar = selectedSpeakerChid !== -1 ? getSelectedGroupSpeakerAvatar() : '';
         // SillyBunny: only a new reply answers as the pick and uses it up. Swipes and Continue redo or extend the last message,
         // and quiet or Impersonate generations never reply as a member, so they all leave the pick for the next reply.
@@ -2183,7 +1880,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             // SillyBunny: recorded before the reply starts, so its commit plan carries the rest of the round.
             groupRoundRemaining = activatedMembers.slice(turn + 1).map(id => characters[id]?.avatar).filter(Boolean);
             setCharacterName(characters[chId].name);
-            setGroupTypingIndicator(characters[chId].name);
+            // SillyBunny: upstream has no speaker bar typing indicator.
+            groupSpeakerControls.setTyping(characters[chId].name);
             if (power_user.show_group_chat_queue) {
                 printGroupMembers();
             }
@@ -2218,7 +1916,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
                 groupChatQueueOrder.delete(characters[chId].avatar);
                 groupChatQueueOrder.forEach((value, key, map) => map.set(key, value - 1));
             }
-            setGroupTypingIndicator('');
+            // SillyBunny: upstream has no speaker bar typing indicator.
+            groupSpeakerControls.setTyping('');
 
             if (routedTurn && !routedTurn.finishReply(avatar, getRoutedReplyStatus(chat.slice(replyStart), avatar, Boolean(params.signal?.aborted)))) {
                 break;
@@ -2228,14 +1927,14 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
         routedTurn?.finish('success');
 
         // SillyBunny: a pick made while this reply was being written is meant for the reply after it.
-        if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')
-            && getSelectedGroupSpeakerAvatar() === selectedSpeakerAvatar) {
-            clearSelectedGroupSpeaker();
+        if (selectedSpeakerChid !== -1 && isNewReply && !(params && typeof params.force_chid == 'number')) {
+            groupSpeakerControls.clearSelection(selectedSpeakerAvatar);
         }
     } finally {
         // SillyBunny: a routed turn always ends, even when Stop or an error cuts it short.
         routedTurn?.finish(params.signal?.aborted ? 'cancelled' : 'failed');
-        setGroupTypingIndicator('');
+        // SillyBunny: clear the speaker bar typing indicator on abort or error as well.
+        groupSpeakerControls.setTyping('');
         // SillyBunny: the round is over, so later commit plans carry no members still to speak.
         groupRoundRemaining = [];
         is_group_generating = false;
@@ -4716,7 +4415,8 @@ function doCurMemberListPopout() {
 }
 
 jQuery(() => {
-    initGroupSpeakerControls();
+    // SillyBunny: bind speaker bar actions once the DOM is ready.
+    groupSpeakerControls.init();
     // SillyBunny: the group editor controller lives with the group state it edits.
     // It owns the session, the draft store and the chrome, and calls
     // back into this module for anything that has to touch groups[].

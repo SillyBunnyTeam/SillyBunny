@@ -76,9 +76,10 @@ import {
     createGroupChatTarget,
     getChatRecoveryPaths,
     isRecognizedChatHeader,
-    loadActiveChatWithRecovery,
+    loadActiveChatWithRecoveryAsync,
     markChatDeleted,
     readChatJsonlStrict,
+    registerChatLockOwner,
     removeLatestChatSnapshotIfMatches,
     rekeyChatRecoveryState,
     runChatRecoveryBestEffort,
@@ -235,10 +236,29 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
     }
 }
 
+// SillyBunny: cap throttled backup wrappers with LRU eviction and idle cleanup so long-running servers do not retain entries for every historical chat.
+const MAX_BACKUP_FUNCTIONS = 512;
+
 /**
- * @type {Map<string, import('lodash').DebouncedFunc<typeof backupChat>>}
+ * @type {Map<string, { invoke: typeof backupChat, flush: () => void, clearIdleTimer: () => void }>}
  */
 const backupFunctions = new Map();
+
+function deleteBackupFunctionEntry(key, { flush = false } = {}) {
+    const entry = backupFunctions.get(key);
+    if (!entry) {
+        return;
+    }
+    entry.clearIdleTimer();
+    backupFunctions.delete(key);
+    if (flush) {
+        try {
+            entry.flush();
+        } finally {
+            entry.clearIdleTimer();
+        }
+    }
+}
 
 /**
  * Gets a backup function for a user and chat.
@@ -249,11 +269,63 @@ const backupFunctions = new Map();
  * @returns {typeof backupChat} Backup function
  */
 function getBackupFunction(handle, name) {
-    const key = `${handle} ${name}`;
-    if (!backupFunctions.has(key)) {
-        backupFunctions.set(key, _.throttle(backupChat, throttleInterval, { leading: true, trailing: true }));
+    const key = `${handle}\0${name}`;
+    const existing = backupFunctions.get(key);
+    if (existing) {
+        backupFunctions.delete(key);
+        backupFunctions.set(key, existing);
+        return existing.invoke;
     }
-    return backupFunctions.get(key) || (() => { });
+
+    while (backupFunctions.size >= MAX_BACKUP_FUNCTIONS) {
+        const oldestKey = backupFunctions.keys().next().value;
+        deleteBackupFunctionEntry(oldestKey, { flush: true });
+    }
+
+    let idleTimer = null;
+    const clearIdleTimer = () => {
+        if (idleTimer !== null) {
+            clearTimeout(idleTimer);
+            idleTimer = null;
+        }
+    };
+    const scheduleIdleEviction = () => {
+        clearIdleTimer();
+        if (backupFunctions.get(key) !== entry) {
+            return;
+        }
+        const idleMs = Math.max(0, Number.isFinite(throttleInterval) ? throttleInterval : 0) + 50;
+        idleTimer = setTimeout(() => {
+            idleTimer = null;
+            if (backupFunctions.get(key) === entry) {
+                deleteBackupFunctionEntry(key, { flush: true });
+            }
+        }, idleMs);
+        idleTimer.unref?.();
+    };
+    const throttled = _.throttle((directory, chatName, data, backupPrefix, userHandle, meta) => {
+        scheduleIdleEviction();
+        return backupChat(directory, chatName, data, backupPrefix, userHandle, meta);
+    }, throttleInterval, { leading: true, trailing: true });
+    /** @type {typeof backupChat} */
+    const invoke = (directory, chatName, data, backupPrefix, userHandle, meta) => {
+        scheduleIdleEviction();
+        return throttled(directory, chatName, data, backupPrefix, userHandle, meta);
+    };
+    const entry = {
+        invoke,
+        flush: () => {
+            clearIdleTimer();
+            try {
+                throttled.flush();
+            } finally {
+                clearIdleTimer();
+            }
+        },
+        clearIdleTimer,
+    };
+    backupFunctions.set(key, entry);
+    return entry.invoke;
 }
 
 /**
@@ -274,8 +346,8 @@ function getPreviewMessage(lastMessage) {
 }
 
 process.on('exit', () => {
-    for (const func of backupFunctions.values()) {
-        func.flush();
+    for (const key of [...backupFunctions.keys()]) {
+        deleteBackupFunctionEntry(key, { flush: true });
     }
 });
 
@@ -391,20 +463,25 @@ function importCAIChat(userName, characterName, jsonData) {
         return [starter, ...historyData];
     }
 
-    const newChats = (jsonData.histories.histories ?? []).map(history => newChats.push(convert(history).map(obj => JSON.stringify(obj)).join('\n')));
-    return newChats;
+    // SillyBunny: return mapped JSONL strings directly without self-referencing the target binding during initialization.
+    return (jsonData.histories?.histories ?? []).map(history => convert(history).map(obj => JSON.stringify(obj)).join('\n'));
 }
 
 /**
  * Imports a chat from Kobold Lite format.
- * @param {string} _userName User name
- * @param {string} _characterName Character name
+ * @param {string} fallbackUserName User name
+ * @param {string} fallbackCharacterName Character name
  * @param {object} data JSON data
  * @returns {string} Chat data
  */
-function importKoboldLiteChat(_userName, _characterName, data) {
+function importKoboldLiteChat(fallbackUserName, fallbackCharacterName, data) {
     const inputToken = '{{[INPUT]}}';
     const outputToken = '{{[OUTPUT]}}';
+    // SillyBunny: resolve names before the message helper and fall back to the request names when savedsettings omits them.
+    const userName = data.savedsettings?.chatname != null ? String(data.savedsettings.chatname) : fallbackUserName;
+    const characterName = data.savedsettings?.chatopponent != null
+        ? String(data.savedsettings.chatopponent).split('||$||')[0]
+        : fallbackCharacterName;
 
     /** @type {function(string): object} */
     function processKoboldMessage(msg) {
@@ -419,15 +496,13 @@ function importKoboldLiteChat(_userName, _characterName, data) {
     }
 
     // Create the header
-    const userName = String(data.savedsettings.chatname);
-    const characterName = String(data.savedsettings.chatopponent).split('||$||')[0];
     const header = {
         chat_metadata: {},
         user_name: 'unused',
         character_name: 'unused',
     };
     // Format messages
-    const formattedMessages = data.actions.map(processKoboldMessage);
+    const formattedMessages = (Array.isArray(data.actions) ? data.actions : []).map(processKoboldMessage);
     // Add prompt if available
     if (data.prompt) {
         formattedMessages.unshift(processKoboldMessage(data.prompt));
@@ -843,6 +918,33 @@ function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
     return { characterName, directoryPath };
 }
 
+// SillyBunny: validate group chat IDs before appending .jsonl so Windows device names, dot segments, and non-strings answer 400.
+/**
+ * Resolves a group chat ID from a request to a direct child JSONL file under the group chats folder.
+ * @param {string} groupChatsRoot User group chats directory
+ * @param {unknown} rawId Group chat ID from the request
+ * @returns {{ id: string, chatFileName: string, chatFilePath: string } | null} Resolved file details, or null when invalid
+ */
+function resolveGroupChatFile(groupChatsRoot, rawId) {
+    if (typeof rawId !== 'string' || !rawId) {
+        return null;
+    }
+
+    const sanitizedBase = sanitize(rawId);
+    const chatFileName = sanitize(`${rawId}.jsonl`);
+    if (!sanitizedBase || !chatFileName || chatFileName === '.jsonl') {
+        return null;
+    }
+
+    const resolvedRoot = path.resolve(groupChatsRoot);
+    const chatFilePath = path.resolve(resolvedRoot, chatFileName);
+    if (!isPathUnderParent(resolvedRoot, chatFilePath) || path.dirname(chatFilePath) !== resolvedRoot) {
+        return null;
+    }
+
+    return { id: rawId, chatFileName, chatFilePath };
+}
+
 export const router = express.Router();
 
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error
@@ -913,10 +1015,10 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     });
 }
 
-function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
-    // SillyBunny: never let malformed JSONL fall through to the fresh-chat save path.
+async function sendChatLoadResponse(response, target, { allowCreate = false } = {}) {
+    // SillyBunny: serialize slow-path recovery with active writers through the async lock and never let malformed JSONL fall through.
     const result = isBackupEnabled
-        ? loadActiveChatWithRecovery(target)
+        ? await loadActiveChatWithRecoveryAsync(target)
         : readChatJsonlStrict(target.activePath);
 
     if (result.status === 'ok') {
@@ -966,8 +1068,13 @@ export async function trySaveChat(chatData, filePath, skipIntegrityCheck = false
     return await withChatFileLockAsync(
         filePath,
         () => {
-            options.beforeSave?.();
-            return trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options);
+            const clearLockOwner = registerChatLockOwner(filePath);
+            try {
+                options.beforeSave?.();
+                return trySaveChatLocked(chatData, filePath, skipIntegrityCheck, handle, cardName, backupDirectory, options);
+            } finally {
+                clearLockOwner();
+            }
         },
         { createDirectory: options.createDirectory !== false },
     );
@@ -1380,7 +1487,7 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                     expectedFileIdentity,
                     expectedFileHash,
                     expectedFileAbsent: !existingFile,
-                    invalidateBeforeWrite: preserveFileIdentity && hasRecoverySnapshot,
+                    invalidateBeforeWrite: false,
                     replaceFileOnly,
                     durable: !existingFile,
                 });
@@ -1397,7 +1504,8 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
             chatStateCache.invalidate(filePath);
             chatInfoCache.invalidate(filePath);
             if (['EMLINK', 'ESTALE'].includes(error?.code)) {
-                if (hasRecoverySnapshot && recoveryTarget) {
+                // SillyBunny: keep .latest.jsonl when the active file was already mutated and not restored, because it is the only intact recovery copy.
+                if (hasRecoverySnapshot && recoveryTarget && !error?.targetMutated) {
                     repairRejectedChatRecoverySnapshot(recoveryTarget, persistedChatData);
                 }
                 throw new IntegrityMismatchError(`Chat changed after it was checked: "${filePath}".`, { cause: error });
@@ -1488,14 +1596,14 @@ export async function updateChatRecords(user, { avatarUrl = null, groupChatId = 
     let rootDirectory;
     let filePath;
     if (isGroup) {
-        const ownerName = String(groupChatId);
-        if (!ownerName) {
+        const groupChat = resolveGroupChatFile(user.directories.groupChats, groupChatId);
+        if (!groupChat) {
             return { status: 'missing', reason: 'invalid-target' };
         }
-        cardName = ownerName;
-        chatFileName = sanitize(`${ownerName}.jsonl`);
+        cardName = groupChat.id;
+        chatFileName = groupChat.chatFileName;
         rootDirectory = user.directories.groupChats;
-        filePath = path.join(rootDirectory, chatFileName);
+        filePath = groupChat.chatFilePath;
     } else {
         const chatDir = resolveCharacterChatsDirectory(user.directories.chats, avatarUrl);
         if (!chatDir) {
@@ -1629,23 +1737,33 @@ export function getChatData(chatFilePath) {
     return chatData;
 }
 
-router.post('/get', validateAvatarUrlMiddleware, function (request, response) {
+router.post('/get', validateAvatarUrlMiddleware, async function (request, response) {
     try {
         // SillyBunny: require a direct child character chat directory so dot segments cannot target chatsRoot.
         const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
         if (!chatDir) {
             return response.sendStatus(400);
         }
-        if (!request.body.file_name) {
+        if (request.body.file_name === undefined || request.body.file_name === null || request.body.file_name === '') {
             return response.send([]);
         }
+        // SillyBunny: reject non-string file_name values before string conversion so malformed payloads answer 400.
+        if (typeof request.body.file_name !== 'string') {
+            return response.sendStatus(400);
+        }
 
-        const sanitizedChatFileName = sanitize(`${String(request.body.file_name)}.jsonl`);
+        const fileName = request.body.file_name;
+        // SillyBunny: reject dot segments and reserved names before appending .jsonl so sanitize('..jsonl') and sanitize('...jsonl') cannot pass.
+        const baseName = fileName.endsWith('.jsonl') ? fileName.slice(0, -6) : fileName;
+        if (!sanitize(baseName)) {
+            return response.sendStatus(400);
+        }
+        const sanitizedChatFileName = sanitize(`${fileName}.jsonl`);
         if (!sanitizedChatFileName) {
             return response.sendStatus(400);
         }
         const recoveryTarget = createChatRecoveryTarget(request, false, sanitizedChatFileName);
-        return sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
+        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -1780,7 +1898,7 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
     }
 });
 
-router.post('/delete', validateAvatarUrlMiddleware, function (request, response) {
+router.post('/delete', validateAvatarUrlMiddleware, async function (request, response) {
     try {
         if (!request.body || typeof request.body.chatfile !== 'string' || !request.body.chatfile) {
             return response.sendStatus(400);
@@ -1788,6 +1906,10 @@ router.post('/delete', validateAvatarUrlMiddleware, function (request, response)
         // SillyBunny: require a direct child character chat directory before deleting any chat file.
         const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
         if (!chatDir) {
+            return response.sendStatus(400);
+        }
+        // SillyBunny: reject dot segments and reserved names before appending .jsonl so sanitize('..jsonl') and sanitize('...jsonl') cannot pass.
+        if (!sanitize(request.body.chatfile)) {
             return response.sendStatus(400);
         }
         if (!path.extname(request.body.chatfile)) {
@@ -1804,36 +1926,62 @@ router.post('/delete', validateAvatarUrlMiddleware, function (request, response)
             return response.sendStatus(400);
         }
         const recoveryTarget = createChatRecoveryTarget(request, false, sanitizedChatFileName);
-        if (isBackupEnabled) {
-            runChatRecoveryBestEffort(
-                () => markChatDeleted(recoveryTarget),
-                'Failed to mark chat recovery state for deletion; continuing with chat deletion.',
-            );
-        }
 
-        //Return success if the file was deleted.
+        // SillyBunny: wait for queued saves before deleting so a concurrent save cannot resurrect the file, and reply after release so clients never observe a lingering lock.
         let chatFileDeleted = false;
+        let enteredCallback = false;
         try {
-            chatFileDeleted = tryDeleteFile(chatFilePath);
-        } finally {
-            // SillyBunny: a chat that survived the delete must not keep a tombstone blocking its recovery.
-            if (isBackupEnabled && !chatFileDeleted) {
-                runChatRecoveryBestEffort(
-                    () => seedLatestChatSnapshot(recoveryTarget),
-                    'Failed to clear the chat recovery tombstone after a failed deletion.',
-                );
+            await withChatFileLockAsync(chatFilePath, () => {
+                enteredCallback = true;
+                const clearLockOwner = registerChatLockOwner(chatFilePath);
+                try {
+                    if (isBackupEnabled) {
+                        runChatRecoveryBestEffort(
+                            () => markChatDeleted(recoveryTarget),
+                            'Failed to mark chat recovery state for deletion; continuing with chat deletion.',
+                        );
+                    }
+
+                    //Return success if the file was deleted.
+                    try {
+                        chatFileDeleted = tryDeleteFile(chatFilePath);
+                    } finally {
+                        // SillyBunny: a chat that survived the delete must not keep a tombstone blocking its recovery.
+                        if (isBackupEnabled && !chatFileDeleted) {
+                            runChatRecoveryBestEffort(
+                                () => seedLatestChatSnapshot(recoveryTarget),
+                                'Failed to clear the chat recovery tombstone after a failed deletion.',
+                            );
+                        }
+                    }
+
+                    if (chatFileDeleted) {
+                        // SillyBunny: invalidate in-process chat caches on delete.
+                        chatStateCache.invalidate(chatFilePath);
+                        chatInfoCache.invalidate(chatFilePath);
+                        clearDeferredPreWriteBackupSequence(chatFilePath);
+                        runChatRecoveryBestEffort(
+                            () => clearChatRecoveryState(recoveryTarget),
+                            'Failed to clear chat recovery state after deletion.',
+                        );
+                    }
+                } finally {
+                    clearLockOwner();
+                }
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (chatFileDeleted) {
+                // SillyBunny: the file is deleted already, so a failed lock release (for example rmdir EPERM on Windows) must not turn the answer into a 500.
+                console.error('Could not release the chat file lock after a delete:', lockError);
+            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR' || lockError?.code === 'ENAMETOOLONG')) {
+                console.error('The chat file was not deleted.');
+                return response.sendStatus(400);
+            } else {
+                throw lockError;
             }
         }
 
         if (chatFileDeleted) {
-            // SillyBunny: invalidate in-process chat caches on delete.
-            chatStateCache.invalidate(chatFilePath);
-            chatInfoCache.invalidate(chatFilePath);
-            clearDeferredPreWriteBackupSequence(chatFilePath);
-            runChatRecoveryBestEffort(
-                () => clearChatRecoveryState(recoveryTarget),
-                'Failed to clear chat recovery state after deletion.',
-            );
             return response.send({ ok: true });
         } else {
             console.error('The chat file was not deleted.');
@@ -1969,28 +2117,35 @@ router.post('/group/import', function (request, response) {
 });
 
 router.post('/import', validateAvatarUrlMiddleware, function (request, response) {
-    if (!request.body || !request.file) {
-        return response.sendStatus(400);
-    }
-
-    const format = request.body.file_type;
-    // SillyBunny: require a direct child character chat directory so dot segments cannot write imports into chatsRoot.
-    const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
-    if (!chatDir) {
-        fs.rmSync(path.join(request.file.destination, request.file.filename), { force: true });
-        return response.sendStatus(400);
-    }
-    const directoryPath = chatDir.directoryPath;
-    const characterName = sanitize(request.body.character_name) || 'Character';
-    const userName = sanitize(request.body.user_name) || 'User';
-    const fileNames = [];
-
+    const pathToUpload = request.file ? path.join(request.file.destination, request.file.filename) : null;
     try {
-        const pathToUpload = path.join(request.file.destination, request.file.filename);
+        if (!request.body || !request.file || !pathToUpload) {
+            return response.sendStatus(400);
+        }
+
+        // SillyBunny: reject unsupported formats and non-string form fields before reading or writing files so unknown file_type never hangs.
+        const format = request.body.file_type;
+        if (format !== 'json' && format !== 'jsonl') {
+            return response.sendStatus(400);
+        }
+        if ((request.body.character_name !== undefined && typeof request.body.character_name !== 'string')
+            || (request.body.user_name !== undefined && typeof request.body.user_name !== 'string')) {
+            return response.sendStatus(400);
+        }
+
+        // SillyBunny: require a direct child character chat directory so dot segments cannot write imports into chatsRoot.
+        const chatDir = resolveCharacterChatsDirectory(request.user.directories.chats, request.body.avatar_url);
+        if (!chatDir) {
+            return response.sendStatus(400);
+        }
+        const directoryPath = chatDir.directoryPath;
+        const characterName = (typeof request.body.character_name === 'string' ? sanitize(request.body.character_name) : '') || 'Character';
+        const userName = (typeof request.body.user_name === 'string' ? sanitize(request.body.user_name) : '') || 'User';
+        const fileNames = [];
+
         const data = fs.readFileSync(pathToUpload, 'utf8');
 
         if (format === 'json') {
-            fs.unlinkSync(pathToUpload);
             const jsonData = JSON.parse(data);
 
             /** @type {function(string, string, object): string|string[]} */
@@ -2022,6 +2177,8 @@ router.post('/import', validateAvatarUrlMiddleware, function (request, response)
             };
 
             const chat = importFunc(userName, characterName, jsonData);
+            // SillyBunny: create the character chat folder after conversion succeeds so new characters can receive imports.
+            fs.mkdirSync(directoryPath, { recursive: true });
 
             if (Array.isArray(chat)) {
                 chat.forEach(handleChat);
@@ -2054,6 +2211,9 @@ router.post('/import', validateAvatarUrlMiddleware, function (request, response)
                 console.warn('Failed to flatten Chub Chat data: ', error);
             }
 
+            // SillyBunny: create the character chat folder when importing into a new character with no chats yet.
+            fs.mkdirSync(directoryPath, { recursive: true });
+
             const fileName = `${characterName} - ${humanizedDateTime()} imported.jsonl`;
             const filePath = path.join(directoryPath, fileName);
             fileNames.push(fileName);
@@ -2065,24 +2225,28 @@ router.post('/import', validateAvatarUrlMiddleware, function (request, response)
             // SillyBunny: invalidate chat caches for imported JSONL chat file.
             chatStateCache.invalidate(filePath);
             chatInfoCache.invalidate(filePath);
-            fs.unlinkSync(pathToUpload);
-            response.send({ res: true, fileNames });
+            return response.send({ res: true, fileNames });
         }
     } catch (error) {
         console.error(error);
         return response.send({ error: true });
+    } finally {
+        // SillyBunny: remove the uploaded temp file on every exit path so failed or invalid imports do not leak files.
+        if (pathToUpload) {
+            fs.rmSync(pathToUpload, { force: true });
+        }
     }
 });
 
-router.post('/group/get', (request, response) => {
-    if (!request.body || !request.body.id) {
-        return response.sendStatus(400);
-    }
-
+router.post('/group/get', async (request, response) => {
     try {
-        const id = request.body.id;
-        const recoveryTarget = createChatRecoveryTarget(request, true, sanitize(`${id}.jsonl`));
-        return sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
+        const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
+        if (!groupChat) {
+            return response.sendStatus(400);
+        }
+
+        const recoveryTarget = createChatRecoveryTarget(request, true, groupChat.chatFileName);
+        return await sendChatLoadResponse(response, recoveryTarget, { allowCreate: request.body.allow_create === true });
     } catch (error) {
         console.error(error);
         return response.sendStatus(500);
@@ -2091,15 +2255,15 @@ router.post('/group/get', (request, response) => {
 
 router.post('/group/info', async (request, response) => {
     try {
-        if (!request.body || !request.body.id) {
+        const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
+        if (!groupChat) {
             return response.sendStatus(400);
         }
 
-        const id = request.body.id;
-        const chatFilePath = path.join(request.user.directories.groupChats, sanitize(`${id}.jsonl`));
-        const recoveryTarget = createChatRecoveryTarget(request, true, sanitize(`${id}.jsonl`));
+        const { id, chatFileName, chatFilePath } = groupChat;
+        const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
         const loadResult = isBackupEnabled
-            ? loadActiveChatWithRecovery(recoveryTarget)
+            ? await loadActiveChatWithRecoveryAsync(recoveryTarget)
             : readChatJsonlStrict(chatFilePath);
 
         if (loadResult.status === 'missing') {
@@ -2117,47 +2281,71 @@ router.post('/group/info', async (request, response) => {
     }
 });
 
-router.post('/group/delete', (request, response) => {
+router.post('/group/delete', async (request, response) => {
     try {
-        if (!request.body || !request.body.id) {
+        const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
+        if (!groupChat) {
             return response.sendStatus(400);
         }
 
-        const id = request.body.id;
-        const chatFileName = sanitize(`${id}.jsonl`);
-        const chatFilePath = path.join(request.user.directories.groupChats, chatFileName);
+        const { chatFileName, chatFilePath } = groupChat;
         const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
 
-        if (isBackupEnabled) {
-            runChatRecoveryBestEffort(
-                () => markChatDeleted(recoveryTarget),
-                'Failed to mark chat recovery state for deletion; continuing with chat deletion.',
-            );
-        }
-
-        //Return success if the file was deleted.
+        // SillyBunny: wait for queued saves before deleting so a concurrent save cannot resurrect the file, and reply after release so clients never observe a lingering lock.
         let chatFileDeleted = false;
+        let enteredCallback = false;
         try {
-            chatFileDeleted = tryDeleteFile(chatFilePath);
-        } finally {
-            // SillyBunny: a chat that survived the delete must not keep a tombstone blocking its recovery.
-            if (isBackupEnabled && !chatFileDeleted) {
-                runChatRecoveryBestEffort(
-                    () => seedLatestChatSnapshot(recoveryTarget),
-                    'Failed to clear the chat recovery tombstone after a failed deletion.',
-                );
+            await withChatFileLockAsync(chatFilePath, () => {
+                enteredCallback = true;
+                const clearLockOwner = registerChatLockOwner(chatFilePath);
+                try {
+                    if (isBackupEnabled) {
+                        runChatRecoveryBestEffort(
+                            () => markChatDeleted(recoveryTarget),
+                            'Failed to mark chat recovery state for deletion; continuing with chat deletion.',
+                        );
+                    }
+
+                    //Return success if the file was deleted.
+                    try {
+                        chatFileDeleted = tryDeleteFile(chatFilePath);
+                    } finally {
+                        // SillyBunny: a chat that survived the delete must not keep a tombstone blocking its recovery.
+                        if (isBackupEnabled && !chatFileDeleted) {
+                            runChatRecoveryBestEffort(
+                                () => seedLatestChatSnapshot(recoveryTarget),
+                                'Failed to clear the chat recovery tombstone after a failed deletion.',
+                            );
+                        }
+                    }
+
+                    if (chatFileDeleted) {
+                        // SillyBunny: invalidate in-process chat caches on delete.
+                        chatStateCache.invalidate(chatFilePath);
+                        chatInfoCache.invalidate(chatFilePath);
+                        clearDeferredPreWriteBackupSequence(chatFilePath);
+                        runChatRecoveryBestEffort(
+                            () => clearChatRecoveryState(recoveryTarget),
+                            'Failed to clear chat recovery state after deletion.',
+                        );
+                    }
+                } finally {
+                    clearLockOwner();
+                }
+            }, { createDirectory: false });
+        } catch (lockError) {
+            if (chatFileDeleted) {
+                // SillyBunny: the file is deleted already, so a failed lock release (for example rmdir EPERM on Windows) must not turn the answer into a 500.
+                console.error('Could not release the group chat file lock after a delete:', lockError);
+            } else if (!enteredCallback && (lockError?.code === 'ENOENT' || lockError?.code === 'ENOTDIR' || lockError?.code === 'ENAMETOOLONG')) {
+                console.error('The group chat file was not deleted.');
+                return response.sendStatus(400);
+            } else {
+                throw lockError;
             }
         }
 
         if (chatFileDeleted) {
-            // SillyBunny: invalidate in-process chat caches on delete.
-            chatStateCache.invalidate(chatFilePath);
-            chatInfoCache.invalidate(chatFilePath);
-            clearDeferredPreWriteBackupSequence(chatFilePath);
-            runChatRecoveryBestEffort(
-                () => clearChatRecoveryState(recoveryTarget),
-                'Failed to clear chat recovery state after deletion.',
-            );
             return response.send({ ok: true });
         } else {
             console.error('The group chat file was not deleted.');
@@ -2171,19 +2359,18 @@ router.post('/group/delete', (request, response) => {
 
 router.post('/group/save', async function (request, response) {
     try {
-        if (!request.body || !request.body.id) {
+        const groupChat = resolveGroupChatFile(request.user.directories.groupChats, request.body?.id);
+        if (!groupChat) {
             return response.sendStatus(400);
         }
 
-        const id = request.body.id;
+        const { id, chatFileName, chatFilePath } = groupChat;
         const handle = request.user.profile.handle;
-        const chatFileName = sanitize(`${id}.jsonl`);
-        const chatFilePath = path.join(request.user.directories.groupChats, chatFileName);
         const chatData = request.body.chat;
 
         if (Array.isArray(chatData)) {
             const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
-            const saveResult = await trySaveChat(chatData, chatFilePath, request.body.force, handle, String(id), request.user.directories.backups, {
+            const saveResult = await trySaveChat(chatData, chatFilePath, request.body.force, handle, id, request.user.directories.backups, {
                 deferBackup: request.body.deferBackup === true,
                 deferSequenceId: typeof request.body.deferSequenceId === 'string' ? request.body.deferSequenceId : undefined,
                 allowShrink: request.body.allowShrink === true,

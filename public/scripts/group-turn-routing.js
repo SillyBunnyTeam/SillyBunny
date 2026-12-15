@@ -19,7 +19,8 @@
  *   answer. Invalid plans, and plans naming a member whose model can call tools, fall back to native routing
  *   (`finished` with status `declined`).
  *
- * The module also owns the speaker bar pick, through `createGroupSpeakerSelection()`.
+ * The module also owns the group speaker bar, its speaker pick, and group greeting seeding through
+ * `getGroupEnabledMembers()` and `createGroupSpeakerControls()`.
  */
 
 /**
@@ -271,66 +272,436 @@ export function createGroupTurnRouting({ getScope }) {
     return { api: Object.freeze({ version: 1, acquire }), startTurn, refresh };
 }
 
-/**
- * The member the user picked on the group speaker bar to answer next. The pick is state only: the bar's markup and
- * the events stay with the caller, which learns of each change through `onChange`.
- * @param {object} options
- * @param {(group: object|null|undefined) => string[]} options.getEnabledMembers Avatars of the members of a group who are not muted
- * @param {(avatar: string) => number} options.getCharacterId Character id of an avatar, or -1 when no character has it
- * @param {(avatar: string) => void} options.onChange Called after each change with the new pick ('' for none). The new pick is already stored, so a listener may pick again.
- */
-export function createGroupSpeakerSelection({ getEnabledMembers, getCharacterId, onChange }) {
-    let selectedAvatar = '';
+const GROUP_SPEAKER_CONTROLS_HIDDEN_KEY = 'GroupSpeakerControlsHidden';
 
-    /**
-     * Sets the pick without the checks of `set`. Use it for picks that the caller already knows are valid, such as clearing.
-     * @param {string} avatar Avatar to pick, or '' for none
-     */
-    function change(avatar) {
+const defaultTemplateTag = (strings, ...values) => String.raw({ raw: strings }, ...values);
+
+/**
+ * Returns an empty array when the group or its member list is missing.
+ * @param {object|null|undefined} group Group record
+ * @returns {string[]} Enabled member avatar ids
+ */
+export function getGroupEnabledMembers(group) {
+    if (!group || !Array.isArray(group.members)) {
+        return [];
+    }
+
+    return group.members.filter(member => !group.disabled_members?.includes(member));
+}
+
+/**
+ * Owns the group speaker bar pick, bar visibility, typing indicator, click actions, and group greeting seeding.
+ * Callers inject browser dependencies via getters and callbacks so upstream-origin files stay thin and tests run without globals.
+ * @param {object} deps
+ * @param {() => string|null|undefined} deps.getSelectedGroupId Active group id
+ * @param {() => object|null|undefined} deps.getOpenGroup Active group record, or null when none is open
+ * @param {() => object[]} deps.getCharacters Loaded characters array
+ * @param {() => object[]} deps.getChat Open chat messages array
+ * @param {() => number} deps.getChatGeneration Current chat load generation counter
+ * @param {(avatarId: string) => string} deps.getThumbnailUrl Resolves an avatar thumbnail URL
+ * @param {() => string} deps.getMessageTimeStamp Produces a message send timestamp
+ * @param {(text: string) => string} deps.formatGreeting Applies AI-output regex formatting to greeting text
+ * @param {(eventKey: 'GROUP_SPEAKER_SELECTION_CHANGED'|'CHARACTER_FIRST_MESSAGE_SELECTED'|'MESSAGE_RECEIVED'|'CHARACTER_MESSAGE_RENDERED', ...args: any[]) => any} deps.emitEvent Emits an app event by key
+ * @param {() => { getItem: (key: string) => string|null, setItem: (key: string, value: string) => void }} deps.getStorage Returns persistent UI storage
+ * @param {(groupId: string) => Promise<any>} deps.saveGroupChat Saves the open group chat
+ * @param {() => Promise<any>} deps.printMessages Renders the open chat messages
+ * @param {(chid: number) => any} deps.generateForMember Starts a forced-speaker reply for a character id
+ * @param {(strings: TemplateStringsArray, ...values: any[]) => string} [deps.t] Localization template tag
+ * @param {{ warning: (message: string) => any }} [deps.toastr] Toast notifier override; defaults to `globalThis.toastr`
+ * @param {any} [deps.$] jQuery override; defaults to `globalThis.$`
+ */
+export function createGroupSpeakerControls(deps) {
+    const {
+        getSelectedGroupId,
+        getOpenGroup,
+        getCharacters,
+        getChat,
+        getChatGeneration,
+        getThumbnailUrl,
+        getMessageTimeStamp,
+        formatGreeting,
+        emitEvent,
+        getStorage,
+        saveGroupChat,
+        printMessages,
+        generateForMember,
+    } = deps;
+    const t = deps.t ?? defaultTemplateTag;
+    const getJQuery = () => deps.$ ?? globalThis.$;
+    const getToastr = () => deps.toastr ?? globalThis.toastr;
+
+    let selectedAvatar = '';
+    let initialized = false;
+    let activeTypingName = '';
+    let avatarRenderKey = '';
+    let addingSelectedGreeting = false;
+
+    function getCharacterId(avatarId) {
+        return getCharacters().findIndex(character => character.avatar === avatarId);
+    }
+
+    function changeSelection(avatar) {
         if (selectedAvatar === avatar) {
             return;
         }
 
         selectedAvatar = avatar;
-        onChange(avatar);
+        emitEvent('GROUP_SPEAKER_SELECTION_CHANGED', avatar);
+    }
+
+    function isHidden() {
+        return getStorage().getItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY) === 'true';
+    }
+
+    function setHidden(hidden) {
+        getStorage().setItem(GROUP_SPEAKER_CONTROLS_HIDDEN_KEY, String(Boolean(hidden)));
+        update();
+    }
+
+    function clearSelection(expectedAvatar) {
+        if (expectedAvatar !== undefined && selectedAvatar !== expectedAvatar) {
+            return;
+        }
+
+        // Unhighlight before emitting because a listener of the change event may pick the next speaker synchronously.
+        const $ = getJQuery();
+        if ($) {
+            $('#group_speaker_controls .group_speaker_avatar').removeClass('selected').attr('aria-pressed', 'false');
+        }
+        changeSelection('');
+    }
+
+    function setTyping(characterName = '') {
+        const nextTypingName = String(characterName || '');
+        activeTypingName = nextTypingName;
+        const $ = getJQuery();
+        if (!$) {
+            return;
+        }
+
+        const indicator = $('#group_typing_indicator');
+        if (!indicator.length) {
+            return;
+        }
+
+        indicator.text(activeTypingName ? `${activeTypingName} is typing...` : '');
+        indicator.toggleClass('displayNone', !activeTypingName);
+        $('#group_speaker_controls').toggleClass('is-typing', Boolean(activeTypingName));
+    }
+
+    function update() {
+        const $ = getJQuery();
+        const container = $?.('#group_speaker_controls');
+        if (!container?.length) {
+            return;
+        }
+
+        const group = getOpenGroup();
+        const members = getGroupEnabledMembers(group);
+        const isAvailable = Boolean(group) && members.length > 0;
+        const hidden = isHidden();
+        container.toggleClass('displayNone', !isAvailable || hidden);
+        // The wand entry mounts after this runs, so toggle a body class instead. Key it on the hidden flag alone so the restore entry stays reachable.
+        if (typeof document !== 'undefined' && document.body) {
+            document.body.classList.toggle('groupSpeakerControlsHidden', hidden);
+        }
+        if (!isAvailable) {
+            clearSelection();
+            setTyping('');
+            avatarRenderKey = '';
+            return;
+        }
+
+        // Drop a pick from another group or a muted member because that member can no longer answer here.
+        if (selectedAvatar && !members.includes(selectedAvatar)) {
+            changeSelection('');
+        }
+        // Re-read after clearing because a listener of the change event may have picked another member.
+        const currentSelected = selectedAvatar;
+
+        const nextRenderKey = JSON.stringify({
+            groupId: group.id,
+            members,
+        });
+        if (nextRenderKey !== avatarRenderKey) {
+            avatarRenderKey = nextRenderKey;
+            const avatarList = container.find('.group_speaker_list').empty();
+            const characters = getCharacters();
+            for (const avatarId of members) {
+                const character = characters.find(x => x.avatar === avatarId);
+                if (!character) {
+                    continue;
+                }
+
+                const item = $('<button type="button" class="group_speaker_avatar"></button>');
+                item.attr('title', `${character.name}: Speak Next / Now`);
+                item.attr('data-avatar', avatarId);
+                item.toggleClass('selected', avatarId === currentSelected);
+                // Mirror selection in aria-pressed so assistive technology does not depend on visual styling alone.
+                item.attr('aria-pressed', String(avatarId === currentSelected));
+                item.append($('<img alt="">').attr({
+                    src: getThumbnailUrl(avatarId),
+                    loading: 'lazy',
+                    decoding: 'async',
+                }));
+                item.append($('<span></span>').text(character.name));
+                avatarList.append(item);
+            }
+        }
+
+        container.find('.group_speaker_avatar').each(function () {
+            const avatarId = String($(this).data('avatar') || '');
+            $(this).toggleClass('selected', avatarId === currentSelected);
+            $(this).attr('aria-pressed', String(avatarId === currentSelected));
+        });
+    }
+
+    function setSelectedAvatar(avatarId) {
+        if (typeof avatarId !== 'string') {
+            return false;
+        }
+
+        if (avatarId && (!getGroupEnabledMembers(getOpenGroup()).includes(avatarId) || getCharacterId(avatarId) === -1)) {
+            return false;
+        }
+
+        changeSelection(avatarId);
+        update();
+        return true;
+    }
+
+    function getSelectedChid(group) {
+        if (!selectedAvatar) {
+            return -1;
+        }
+
+        if (!getGroupEnabledMembers(group).includes(selectedAvatar)) {
+            changeSelection('');
+            return -1;
+        }
+
+        return getCharacterId(selectedAvatar);
+    }
+
+    function buildGreetingMessage(avatarId) {
+        const character = getCharacters()[getCharacterId(avatarId)];
+        if (!character) {
+            return null;
+        }
+
+        const firstMes = character.first_mes || '';
+        const alternateGreetings = character.data?.alternate_greetings;
+        const message = {
+            name: character.name,
+            is_user: false,
+            is_system: false,
+            force_avatar: getThumbnailUrl(character.avatar),
+            original_avatar: character.avatar,
+            send_date: getMessageTimeStamp(),
+            mes: formatGreeting(firstMes),
+            extra: {},
+        };
+
+        if (Array.isArray(alternateGreetings) && alternateGreetings.length > 0) {
+            const swipes = [message.mes, ...(alternateGreetings.map(greeting => formatGreeting(greeting)))];
+
+            if (!message.mes) {
+                swipes.shift();
+                message.mes = swipes[0];
+            }
+
+            message.swipe_id = 0;
+            message.swipes = swipes;
+            message.swipe_info = swipes.map(() => ({
+                send_date: message.send_date,
+                gen_started: void 0,
+                gen_finished: void 0,
+                extra: {},
+            }));
+        }
+
+        return message;
+    }
+
+    async function applyFirstMessageSelectedEvent(message, avatarId) {
+        const eventArgs = { input: message.mes, output: '', character: getCharacters()[getCharacterId(avatarId)] };
+        await emitEvent('CHARACTER_FIRST_MESSAGE_SELECTED', eventArgs);
+        if (eventArgs.output) {
+            // Run the AI-output regex pass here so extension-supplied greetings get the same formatting as card greetings.
+            const output = formatGreeting(eventArgs.output);
+            message.mes = output;
+            if (Array.isArray(message.swipes)) {
+                message.swipes[0] = output;
+            }
+        }
+    }
+
+    /**
+     * Captures the open group and chat generation so a greeting held open by an extension is dropped when the user switches chats.
+     * @returns {() => boolean}
+     */
+    function captureGreetingTarget() {
+        const groupId = getSelectedGroupId();
+        const generation = getChatGeneration();
+        return () => getSelectedGroupId() === groupId && getChatGeneration() === generation;
+    }
+
+    async function getGreetingMember(group, preferredAvatar = '', isTargetOpen = () => true) {
+        const members = getGroupEnabledMembers(group);
+        const orderedMembers = members.includes(preferredAvatar)
+            ? [preferredAvatar, ...members.filter(avatarId => avatarId !== preferredAvatar)]
+            : members;
+
+        for (const avatarId of orderedMembers) {
+            if (!isTargetOpen()) {
+                return null;
+            }
+            const message = buildGreetingMessage(avatarId);
+            if (!message) {
+                continue;
+            }
+            await applyFirstMessageSelectedEvent(message, avatarId);
+            if (!isTargetOpen()) {
+                return null;
+            }
+            if (message.mes) {
+                return { avatarId, message };
+            }
+        }
+
+        return null;
+    }
+
+    async function emitGreetingMessageEvents(messageId) {
+        await emitEvent('MESSAGE_RECEIVED', messageId, 'first_message');
+        await emitEvent('CHARACTER_MESSAGE_RENDERED', messageId, 'first_message');
+    }
+
+    /**
+     * Picks and appends the opening greeting of a fresh group chat, preferring the selected speaker.
+     * Returns `aborted: true` when the open group or chat generation changed while an extension held the event.
+     * @param {object} group Open group
+     * @returns {Promise<{ aborted: boolean, messageId: number, emitEvents: () => Promise<void> }>}
+     */
+    async function seedFreshGreeting(group) {
+        const isTargetOpen = captureGreetingTarget();
+        const greeting = await getGreetingMember(group, selectedAvatar, isTargetOpen);
+        if (!isTargetOpen()) {
+            return { aborted: true, messageId: -1, emitEvents: async () => {} };
+        }
+        if (!greeting) {
+            return { aborted: false, messageId: -1, emitEvents: async () => {} };
+        }
+
+        const chat = getChat();
+        const messageId = chat.length;
+        chat.push(greeting.message);
+        return {
+            aborted: false,
+            messageId,
+            emitEvents: () => emitGreetingMessageEvents(messageId),
+        };
+    }
+
+    async function addSelectedGreeting() {
+        if (addingSelectedGreeting) {
+            return;
+        }
+
+        const toastr = getToastr();
+        const groupId = getSelectedGroupId();
+        const speakerAvatar = selectedAvatar;
+        if (!groupId || !speakerAvatar) {
+            toastr?.warning(t`Pick a group member first`);
+            return;
+        }
+
+        const group = getOpenGroup();
+        if (!getGroupEnabledMembers(group).includes(speakerAvatar)) {
+            changeSelection('');
+            update();
+            toastr?.warning(t`Pick a group member first`);
+            return;
+        }
+
+        addingSelectedGreeting = true;
+        try {
+            const isTargetOpen = captureGreetingTarget();
+            const message = buildGreetingMessage(speakerAvatar);
+            if (message) {
+                await applyFirstMessageSelectedEvent(message, speakerAvatar);
+            }
+            if (!isTargetOpen()) {
+                return;
+            }
+            if (!message?.mes) {
+                toastr?.warning(t`Selected group member has no greeting`);
+                return;
+            }
+
+            const chat = getChat();
+            const messageId = chat.length;
+            chat.push(message);
+            await saveGroupChat(groupId);
+            await printMessages();
+            await emitGreetingMessageEvents(messageId);
+        } finally {
+            addingSelectedGreeting = false;
+        }
+    }
+
+    function init() {
+        if (initialized) {
+            return;
+        }
+
+        const $ = getJQuery();
+        if (!$) {
+            return;
+        }
+
+        initialized = true;
+        const container = $('#group_speaker_controls');
+        container.on('click', '.group_speaker_avatar', async function (event) {
+            const avatarId = String($(this).data('avatar') || '');
+            const alreadySelected = selectedAvatar === avatarId;
+            changeSelection(alreadySelected ? '' : avatarId);
+            update();
+
+            if (event.shiftKey && getSelectedGroupId()) {
+                const chid = getCharacterId(avatarId);
+                if (chid !== -1) {
+                    generateForMember(chid);
+                }
+            }
+        });
+
+        container.on('click', '#group_speaker_now', async function () {
+            const toastr = getToastr();
+            if (!getSelectedGroupId() || !selectedAvatar) {
+                toastr?.warning(t`Pick a group member first`);
+                return;
+            }
+
+            const chid = getCharacterId(selectedAvatar);
+            if (chid !== -1) {
+                generateForMember(chid);
+            }
+        });
+
+        container.on('click', '#group_add_greeting', addSelectedGreeting);
+        container.on('click', '#group_speaker_hide', () => setHidden(true));
+        $(document).on('click', '#wand_group_speaker_controls', () => setHidden(false));
     }
 
     return {
-        getAvatar: () => selectedAvatar,
-        change,
-        /**
-         * Applies a speaker pick after verifying that the member is enabled and has a loaded character.
-         * @param {unknown} avatar Avatar of an enabled member of `group`, or '' to clear the pick
-         * @param {object|null|undefined} group The open group
-         * @returns {boolean} True if the pick was applied
-         */
-        set(avatar, group) {
-            if (typeof avatar !== 'string') {
-                return false;
-            }
-
-            if (avatar && (!getEnabledMembers(group).includes(avatar) || getCharacterId(avatar) === -1)) {
-                return false;
-            }
-
-            change(avatar);
-            return true;
-        },
-        /**
-         * @param {object|null|undefined} group The open group
-         * @returns {number} Character id of the picked member, or -1 when there is no pick. A pick of a member who is no longer enabled is cleared.
-         */
-        getChid(group) {
-            if (!selectedAvatar) {
-                return -1;
-            }
-
-            if (!getEnabledMembers(group).includes(selectedAvatar)) {
-                change('');
-                return -1;
-            }
-
-            return getCharacterId(selectedAvatar);
-        },
+        init,
+        update,
+        getSelectedAvatar: () => selectedAvatar,
+        setSelectedAvatar,
+        getSelectedChid,
+        clearSelection,
+        setTyping,
+        seedFreshGreeting,
     };
 }

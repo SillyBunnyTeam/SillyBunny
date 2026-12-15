@@ -243,7 +243,7 @@ const characterEditorEmpty = status({
         await reveal(page, '#sb_character_editor_empty');
         await settle(page);
     },
-    sources: [`${SCRIPTS}/sillybunny-tabs.js`, STATUS_PAGE_SOURCE],
+    sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/character-panel.js`, STATUS_PAGE_SOURCE],
     primaryFlow: true,
 });
 
@@ -270,7 +270,7 @@ const charactersLoading = status({
         await page.locator('.sb-character-panel-loading:not([hidden])').waitFor({ state: 'visible' });
         await settle(page);
     },
-    sources: [`${SCRIPTS}/sillybunny-tabs.js`, STATUS_PAGE_SOURCE],
+    sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/character-panel.js`, STATUS_PAGE_SOURCE],
 });
 
 const importLoading = status({

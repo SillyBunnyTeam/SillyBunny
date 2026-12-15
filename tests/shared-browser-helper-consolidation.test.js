@@ -46,17 +46,22 @@ describe('shared browser helper consolidation', () => {
         const summarizeSource = readRepoFile('public/scripts/extensions/in-chat-agents/pathfinder/tools/summarize.js');
         const membersSource = readRepoFile('public/scripts/sillybunny-conversation/members-utils.js');
         const tabsSource = readRepoFile('public/scripts/sillybunny-tabs.js');
+        const universalSearchSource = readRepoFile('public/scripts/sillybunny-tabs/universal-search-panel.js');
+        const chatActionsSearchSource = readRepoFile('public/scripts/sillybunny-tabs/chat-actions-search.js');
         const trackerSource = readRepoFile('public/scripts/extensions/in-chat-agents/tracker-state.js');
 
         expect(chatLabelSource).toContain('import { escapeRegex } from \'./util/escape-regex.js\';');
         expect(summarizeSource).toContain('import { escapeRegex } from \'../../../../util/escape-regex.js\';');
         expect(membersSource).toContain('import { escapeRegex } from \'../util/escape-regex.js\';');
-        expect(tabsSource).toContain('import { escapeRegex } from \'./util/escape-regex.js\';');
+        expect(universalSearchSource).toContain('import { escapeRegex } from \'../util/escape-regex.js\';');
+        expect(chatActionsSearchSource).toContain('import { escapeRegex } from \'../util/escape-regex.js\';');
         expect(trackerSource).toContain('import { escapeRegex } from \'../../util/escape-regex.js\';');
 
         expect(chatLabelSource).not.toContain('function escapeRegExp(');
         expect(summarizeSource).not.toContain('function escapeRegExp(');
         expect(tabsSource).not.toContain('function escapeRegExp(');
+        expect(universalSearchSource).not.toContain('function escapeRegExp(');
+        expect(chatActionsSearchSource).not.toContain('function escapeRegExp(');
         expect(trackerSource).not.toContain('function escapeRegex(');
         expect(membersSource).toContain('return escapeRegex(String(value || \'\'));\n');
         expect(escapeRegex('a+b?')).toBe('a\\+b\\?');

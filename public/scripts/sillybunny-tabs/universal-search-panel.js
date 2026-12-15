@@ -192,7 +192,7 @@ function createPageSearchEntry(tabState) {
 }
 
 export function createUniversalSearchController({
-    sbState,
+    getShells,
     sbSubpageStacks,
     sbSearchRenderRequests,
     SB_SEARCH_TARGET_SELECTOR,
@@ -219,16 +219,18 @@ export function createUniversalSearchController({
     getSillyTavernContext,
     scheduleUniversalSearchRender,
 }) {
+    let entityPrimeStarted = false;
+    const skippedWorlds = new Set();
+    let renderedQuery = '';
+    let expandedAll = false;
+
     // Loading one book per keystroke would be a request storm, so entry bodies are primed once when
     // the panel opens under a fixed budget, then the list is repainted with whatever arrived.
     function primeUniversalSearchEntityMetadata() {
-        const searchState = getUniversalSearchState();
-        if (searchState.entityPrimeStarted) {
+        if (entityPrimeStarted) {
             return;
         }
-        searchState.entityPrimeStarted = true;
-        const skippedWorlds = searchState.skippedWorlds ?? new Set();
-        searchState.skippedWorlds = skippedWorlds;
+        entityPrimeStarted = true;
         const names = getSillyTavernContext()?.getWorldInfoNames?.() ?? [];
         void primeWorldInfoSearchCache({ names, skippedWorlds }).then(() => {
             if (getUniversalSearchState().expanded && (getUniversalSearchState().input?.value ?? '').trim()) {
@@ -399,9 +401,10 @@ export function createUniversalSearchController({
         const searchTerms = normalizedQuery.split(' ').filter(Boolean);
         const matches = new Map();
         const availableByEntry = new WeakMap();
+        const shells = getShells();
         const targetShells = Array.isArray(shellKeys)
-            ? shellKeys.flatMap(key => sbState.shells[key] ? [[key, sbState.shells[key]]] : [])
-            : Object.entries(sbState.shells);
+            ? shellKeys.flatMap(key => shells[key] ? [[key, shells[key]]] : [])
+            : Object.entries(shells);
 
         for (const [shellKey, shellState] of targetShells) {
             const shellLabel = getShellConfig(shellKey)?.title || shellKey;
@@ -451,17 +454,16 @@ export function createUniversalSearchController({
             }
         }
 
-        // Characters, groups, World Info books and personas live outside sbState.shells; their entries
+        // Characters, groups, World Info books and personas live outside shell tabs; their entries
         // come from app data rather than the tab DOM.
         if (includeEntities) {
-            const searchState = getUniversalSearchState();
             const personas = getEntityPersonaSearchEntries();
             const entities = [
                 ...getCharacterPanelSearchEntries(),
                 ...personas,
                 ...collectEntitySearchEntries(normalizedQuery, {
                     limit: SB_UNIVERSAL_ENTITY_SCAN_LIMIT,
-                    skippedWorlds: searchState.skippedWorlds,
+                    skippedWorlds,
                 }),
             ];
             for (const entry of entities) {
@@ -498,8 +500,7 @@ export function createUniversalSearchController({
                 : `Show All ${hiddenCount} More Results`,
         }));
         row.addEventListener('click', () => {
-            const searchState = getUniversalSearchState();
-            searchState.expandedAll = true;
+            expandedAll = true;
             // Go through the open-state setter: it is the path that repaints an already-open panel.
             setUniversalSearchOpenState(true);
         });
@@ -568,9 +569,9 @@ export function createUniversalSearchController({
         const trimmedQuery = String(query ?? '').trim();
 
         // A new query starts from the short list: "show all" belongs to the query it was asked for.
-        if (trimmedQuery !== searchState.renderedQuery) {
-            searchState.renderedQuery = trimmedQuery;
-            searchState.expandedAll = false;
+        if (trimmedQuery !== renderedQuery) {
+            renderedQuery = trimmedQuery;
+            expandedAll = false;
         }
 
         if (!trimmedQuery) {
@@ -590,7 +591,7 @@ export function createUniversalSearchController({
         if (!searchState.expanded) return;
         clearResults();
         const matches = collectGlobalSearchMatches(trimmedQuery, {
-            limit: searchState.expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_RESULT_LIMIT,
+            limit: expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_RESULT_LIMIT,
         });
 
         // Rows are deduped on what the panel actually shows, so two controls that read identically in
@@ -612,7 +613,7 @@ export function createUniversalSearchController({
         }
 
         const totalMatches = matches.length;
-        const perGroupLimit = searchState.expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_GROUP_LIMIT;
+        const perGroupLimit = expandedAll ? Infinity : SB_UNIVERSAL_SEARCH_GROUP_LIMIT;
         // Rows are addressed by position, not by the element: a debounced re-render can replace a row
         // between the pointerdown and the click, and a handler bound to the dead node would do nothing.
         const rows = [];
@@ -690,7 +691,7 @@ export function createUniversalSearchController({
                 t`No Results Found`,
                 SB_UNIVERSAL_SEARCH_EMPTY_HINT,
             );
-        } else if (!searchState.expandedAll && totalMatches > rows.length) {
+        } else if (!expandedAll && totalMatches > rows.length) {
             results.appendChild(createUniversalSearchShowAllRow(totalMatches - rows.length));
         }
 
