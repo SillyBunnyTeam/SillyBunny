@@ -470,7 +470,7 @@ for (const { name, options } of VIEWPORTS) {
         test.use({ ...options, contextOptions: { reducedMotion: 'no-preference' } });
         test.describe.configure({ timeout: 90_000 });
 
-        test('plays in the panel or the banner of About, inside its box, and pauses when the window closes', async ({ page }) => {
+        test('plays in the panel or the banner of About, inside its box, and stops when the window closes', async ({ page }) => {
             await openHomeWithMovingHero(page, { moving: { 'about-reisen': 'about-reisen--breath.json' } });
             await page.evaluate(() => import('/scripts/sillybunny-about.js').then(module => module.openAboutWindow()));
             const figure = page.locator('dialog.sb-dialog-host[open] .sbArtFigure[data-sb-art-placeholder="about-reisen"]');
