@@ -233,6 +233,7 @@ describe('bindClearCookiesAndCacheButton', () => {
     let clearFrontendCache;
     let fetchMock;
     let reloads;
+    let consoleWarn;
     let restore;
 
     beforeEach(() => {
@@ -254,6 +255,7 @@ describe('bindClearCookiesAndCacheButton', () => {
         ));
         const consoleInfo = jest.spyOn(console, 'info').mockImplementation(() => {});
         const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        consoleWarn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         globalThis.toastr = { success: jest.fn(), error: jest.fn() };
         restore = () => {
             globalThis.fetch = originalFetch;
@@ -262,6 +264,7 @@ describe('bindClearCookiesAndCacheButton', () => {
             timeoutSpy.mockRestore();
             consoleInfo.mockRestore();
             consoleError.mockRestore();
+            consoleWarn.mockRestore();
             document.cookie.split(';').map(cookie => cookie.trim().split('=')[0]).filter(Boolean)
                 .forEach(name => { document.cookie = `${name}=; max-age=0; path=/`; });
         };
@@ -331,17 +334,21 @@ describe('bindClearCookiesAndCacheButton', () => {
         expect(button.getAttribute('aria-busy')).toBe('true');
     });
 
-    test('a failed server call reports the error and enables the button again', async () => {
-        fetchMock.mockResolvedValueOnce({ ok: false, status: 500, statusText: 'Server Error' });
+    test.each([
+        ['a refused request', () => fetchMock.mockResolvedValueOnce({ ok: false, status: 403, statusText: 'Forbidden' })],
+        ['a request that cannot be sent', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ])('%s to the server still expires the browser cookies and reloads', async (_name, failFetch) => {
+        document.cookie = 'session=abc; path=/';
+        failFetch();
         bind();
 
         button.click();
         await flush();
 
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('Server cookie clear failed: 500 Server Error', 'Clear failed');
-        expect(button.disabled).toBe(false);
-        expect(button.hasAttribute('aria-busy')).toBe(false);
-        expect(reloads).toHaveLength(0);
+        expect(consoleWarn).toHaveBeenCalled();
+        expect(document.cookie).toBe('');
+        expect(globalThis.toastr.error).not.toHaveBeenCalled();
+        expect(reloads).toHaveLength(1);
     });
 
     test('a cache helper that declines enables the button again without a server call', async () => {
