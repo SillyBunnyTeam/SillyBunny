@@ -330,12 +330,18 @@ validate_migration_source() {
         "$migrate_from/"*) die 'The new install folder cannot be inside the old one.' ;;
     esac
 
+    # Quote "$data_root" and split with parameter expansion so spaces and glob characters stay literal.
     local data_root
     data_root="$(read_data_root "$migrate_from")"
     if [[ "$data_root" != /* ]]; then
-        local seg has_real_segment=0
-        local IFS='/'
-        for seg in $data_root; do
+        local rest="$data_root" seg has_real_segment=0
+        while [[ -n "$rest" ]]; do
+            seg="${rest%%/*}"
+            if [[ "$rest" == */* ]]; then
+                rest="${rest#*/}"
+            else
+                rest=''
+            fi
             if [[ "$seg" == '..' ]]; then
                 has_real_segment=-1
                 break

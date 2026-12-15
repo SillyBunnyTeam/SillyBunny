@@ -272,4 +272,52 @@ class WebHostBridgeTest {
 
         bridge.detach()
     }
+
+    @Test
+    fun restoresBridgeStateAndDeliveryAfterBfCacheByeAndReadyReHandshake() {
+        val platform = FakeHostBridgePlatform()
+        var backTarget = false
+        var ready = false
+        val themes = mutableListOf<HostThemeBar?>()
+        val bridge = WebHostBridge(
+            appContext = context,
+            platform = platform,
+            onBackTargetChanged = { backTarget = it },
+            onReadyChanged = { ready = it },
+            onThemeBarChanged = themes::add,
+        )
+        bridge.attach(WebView(context), app)
+        val listener = requireNotNull(platform.listener)
+        val firstReplies = mutableListOf<String>()
+        val restoredReplies = mutableListOf<String>()
+
+        listener.onMessage("""{"t":"ready","doc":"d1"}""", appUri, true, firstReplies::add)
+        listener.onMessage("""{"t":"backState","doc":"d1","canDismiss":true}""", appUri, true, firstReplies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d1","dark":false,"color":"#fafafa"}""", appUri, true, firstReplies::add)
+        bridge.updateImeInset(240)
+        assertTrue(ready)
+        assertTrue(backTarget)
+        assertEquals(listOf("""{"t":"imeInset","px":240}"""), firstReplies)
+
+        listener.onMessage("""{"t":"bye","doc":"d1"}""", appUri, true, firstReplies::add)
+        assertFalse(ready)
+        assertFalse(backTarget)
+        assertEquals(null, themes.last())
+        assertFalse(bridge.sendShare(PendingSharePayload.Text("queued")))
+
+        listener.onMessage("""{"t":"ready","doc":"d2"}""", appUri, true, restoredReplies::add)
+        listener.onMessage("""{"t":"backState","doc":"d2","canDismiss":true}""", appUri, true, restoredReplies::add)
+        listener.onMessage("""{"t":"themeBar","doc":"d2","dark":false,"color":"#fafafa"}""", appUri, true, restoredReplies::add)
+        assertTrue(ready)
+        assertTrue(backTarget)
+        assertEquals(HostThemeBar(isDark = false, backgroundArgb = 0xFFFAFAFA.toInt()), themes.last())
+        assertTrue(bridge.dispatchBack())
+        assertTrue(bridge.sendShare(PendingSharePayload.Text("restored")))
+        assertEquals(1, firstReplies.size)
+        assertEquals("""{"t":"imeInset","px":240}""", restoredReplies[0])
+        assertEquals("""{"t":"back"}""", restoredReplies[1])
+        assertEquals("restored", org.json.JSONObject(restoredReplies[2]).getString("text"))
+
+        bridge.detach()
+    }
 }

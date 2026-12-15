@@ -364,6 +364,30 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun aRateLimitedPrereleaseManifestAboveCurrentReportsRateLimitedAndStopsScanning() {
+        val releases = JSONArray()
+        addRelease(releases, "/rc3", null)
+        addRelease(releases, "/rc2", CoreTestFixtures.manifest(version = 1, prerelease = true).toString())
+        server.json("/releases", releases.toString())
+        server.handle("/rc3/android-update.json") { exchange -> exchange.sendResponseHeaders(429, -1) }
+        assertFailure(UpdateCheckFailure.RATE_LIMITED, repository(defaultRef = "staging").check())
+        assertEquals(listOf("/releases", "/rc3/android-update.json"), server.requests.toList())
+    }
+
+    @Test
+    fun aRateLimitedPrereleaseManifestBelowCurrentStillReportsUpToDate() {
+        val releases = JSONArray()
+        addRelease(releases, "/current", CoreTestFixtures.manifest(version = 1, prerelease = true).toString())
+        addRelease(releases, "/older-limited", null)
+        server.json("/releases", releases.toString())
+        server.handle("/older-limited/android-update.json") { exchange ->
+            exchange.responseHeaders.set("x-ratelimit-remaining", "0")
+            exchange.sendResponseHeaders(403, -1)
+        }
+        assertEquals(UpdateCheckResult.UpToDate, repository(defaultRef = "staging").check())
+    }
+
+    @Test
     fun prereleaseNetworkFailureAboveTheInstalledVersionIsNotReportedAsUpToDate() {
         val releases = JSONArray()
         addRelease(releases, "/rc3", null)

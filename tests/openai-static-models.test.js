@@ -301,6 +301,14 @@ test('Moonshot picker includes Kimi K3 and supports selecting it', async () => {
     expect(openai.oai_settings.moonshot_model).toBe('kimi-k3');
 });
 
+test('Cohere default model is selectable in #model_cohere_select', () => {
+    const mainSource = readSource('../public/index.html');
+    const coherePicker = getSelectOptionIds(mainSource, 'model_cohere_select');
+
+    expect(openai.oai_settings.cohere_model).toBe('command-r-plus-08-2024');
+    expect(coherePicker).toContain(openai.oai_settings.cohere_model);
+});
+
 test('Google AI Studio pickers include current models and omit all retired Gemini/Gemma models', () => {
     const mainSource = readSource('../public/index.html');
     const captionSource = readSource('../public/scripts/extensions/caption/settings.html');

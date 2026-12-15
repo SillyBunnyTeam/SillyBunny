@@ -1,15 +1,14 @@
 package io.github.sillybunnyteam.sillybunny.settings
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import androidx.annotation.WorkerThread
 import androidx.core.content.FileProvider
 import io.github.sillybunnyteam.sillybunny.server.CrashRecords
 import io.github.sillybunnyteam.sillybunny.server.ServerHost
+import io.github.sillybunnyteam.sillybunny.web.findActivity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -289,14 +288,5 @@ object LogSharing {
             if (!File(directory, name).exists() && !File(directory, name + PARTIAL).exists()) return File(directory, name)
         }
         throw IOException("No free snapshot name for $base")
-    }
-
-    private fun Context.findActivity(): Activity? {
-        var current: Context? = this
-        while (current is ContextWrapper) {
-            if (current is Activity) return current
-            current = current.baseContext
-        }
-        return null
     }
 }

@@ -61,3 +61,9 @@
 - **Rule:** Code that replaces an image file calls `invalidateThumbnail(directories, type, file)` once after each file it writes. `GET /thumbnail` serves a cached copy and never compares it with the original. A module that cannot import `thumbnails.js` takes the call as an option, as `createManagedContent({ invalidateThumbnail })` does.
 - **Why:** Home keeps the old picture after an update, and clearing the browser cache does not help.
 - **Guard:** partial: `tests/unit/sillybunny-managed-content.test.js`, `tests/managed-content-app-roundtrip.test.js` (managed content only). No test covers `avatars.js`, `backgrounds.js` or `characters.js`.
+
+## A busy chat lock is not a missing chat
+
+- **Rule:** When `loadActiveChatWithRecovery()` returns `recoveryReason: 'locked'`, `loadChat()` throws `unavailable`, never `not_found`. A caller that reads `not_found` as "no chat", such as `readChatForConversion()`, must never see a locked result.
+- **Why:** A save holds the lock while the file is mid-write or restorable, and a group conversion that carried the chat as blank loses its messages.
+- **Guard:** partial: `tests/conversation-members.test.js`, `tests/conversation-store-chats.test.js` (`loadChat()` only). A new caller of `loadActiveChatWithRecovery()` is not found.

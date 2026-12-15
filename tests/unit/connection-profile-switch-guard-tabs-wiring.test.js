@@ -19,12 +19,13 @@ describe('Connections panel wiring in the tabs module', () => {
         loaded = await importTabsModule({
             mocks: {
                 'scripts/extensions/connection-manager/profile-dirty-state.js': { subscribeProfileDirtyState, confirmProfileSwitch, captureProfileEdits },
-                'scripts/sillybunny-connections-panel.js': {
+                'scripts/sillybunny-connections-panel.js': base => ({
+                    ...base,
                     createConnectionsPanel: jest.fn(options => {
                         deps = options;
                         return { column: document.createElement('div'), sync: jest.fn() };
                     }),
-                },
+                }),
             },
         });
 

@@ -110,12 +110,34 @@ describe('the source reader', () => {
     test('reads the description of a status page, a group table and a settings page as a caption', () => {
         const source = `
             createStatusPage({ title: 'No Results Found', description: 'Try a different search.' });
-            const groups = [{ id: 'a', title: 'Presets', description: 'Choose a preset.' }];
+            const groups = [
+                { id: 'a', title: 'Presets', description: 'Choose a preset.' },
+                { id: 'c', key: 'sysprompt', title: 'System Prompt' },
+            ];
             const pages = [{ id: 'b', label: 'Samplers', icon: 'x', description: 'Tune sampling.' }];
             const data = [{ name: 'fetch', description: 'A tool for a model.' }];`;
         expect(scriptLabels(source).map(({ role, text }) => [role, text])).toEqual([
-            ['heading', 'No Results Found'], ['caption', 'Try a different search.'], ['caption', 'Choose a preset.'], ['tab', 'Samplers'], ['caption', 'Tune sampling.'],
+            ['heading', 'No Results Found'], ['caption', 'Try a different search.'], ['heading', 'Presets'], ['caption', 'Choose a preset.'], ['heading', 'System Prompt'], ['tab', 'Samplers'], ['caption', 'Tune sampling.'],
         ]);
+    });
+
+    test('reads backend group descriptor headings from sillybunny-settings-content.js', () => {
+        const headings = scriptLabels(readSource('public/scripts/sillybunny-settings-content.js'), 'public/scripts/sillybunny-settings-content.js')
+            .filter(({ role }) => role === 'heading')
+            .map(({ text }) => text);
+        expect(headings).toEqual(expect.arrayContaining([
+            'Tokenizer & Padding',
+            'Stopping Strings',
+            'Add to Prompts',
+            'Advanced Formatting',
+            'Presets',
+            'System Prompt',
+            'Instruct Template',
+            'Context Template',
+            'Character Names',
+            'Reasoning Template',
+            'Utility Prompts',
+        ]));
     });
 
     test('reads every argument of a helper that takes a title and a description', () => {
