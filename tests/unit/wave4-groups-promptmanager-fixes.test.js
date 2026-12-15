@@ -884,11 +884,9 @@ describe('Wave 4 Lane B: PromptManager.js fixes', () => {
             getRuntimePreparedPromptContent: () => null,
             mergePromptTokenCounts: (source, runtime) => ({ ...source, ...runtime }),
         }));
-        await jest.unstable_mockModule(resolvePublic('scripts/prompt-manager-lifecycle/index.js'), async () => ({
-            ...(await import('../../public/scripts/prompt-manager-lifecycle/index.js')),
-            getRenderedMarkerPrompt: () => '',
-            reorderPromptOrder: order => order,
-            clearPromptSetVariables: jest.fn(),
+        await jest.unstable_mockModule(resolvePublic('scripts/variables.js'), () => ({
+            deleteGlobalVariable: jest.fn(),
+            deleteLocalVariable: jest.fn(),
         }));
 
         const { PromptManager } = await import('../../public/scripts/PromptManager.js');
