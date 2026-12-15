@@ -507,7 +507,7 @@ describe('extensions.js Wave 4 fixes', () => {
         const onClosing = popupInstances[0].options.onClosing;
         expect(await onClosing()).toBe(true);
         expect(toastr.clear).toHaveBeenCalledWith('toast-1');
-        expect(toastr.error).toHaveBeenCalled();
+        expect(toastr.error).toHaveBeenCalledWith('Could not save extension settings. See console for details');
 
         showDeferred.resolve(null);
         await flushMicrotasks(15);
@@ -1098,7 +1098,7 @@ describe('world-info.js Wave 4 fixes', () => {
         await flushMicrotasks(15);
         const delTwo = await worldInfo.deleteWorldInfo('Lore');
         expect(delTwo).toBe(false);
-        expect(mocks.toastr.warning).toHaveBeenCalled();
+        expect(mocks.toastr.warning).toHaveBeenCalledWith('Another operation is already in progress for this World Info');
 
         holdDelete.resolve();
         await expect(delOne).resolves.toBe(true);

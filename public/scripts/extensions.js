@@ -821,6 +821,7 @@ function onToggleAllExtensions(extensionsToToggle, toggleContainer) {
                 extensionsToToggle.push({ name, toggleHandler, enable });
             }
 
+            // SillyBunny: the extension name is escaped before it enters the selector.
             toggleContainer
                 .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                 .prop('checked', enable)
@@ -1668,6 +1669,7 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
         const optional = new Set(manifest.optional);
         modules.forEach(x => optional.delete(x));
         if (optional.size > 0) {
+            // SillyBunny: module names are escaped as text, in place of passing through a sanitizer that keeps markup.
             const optionalString = escapeHtml([...optional].join(', '));
             modulesInfo = '<div class="extension_modules">' + t`Optional modules:` + ` <span class="optional">${optionalString}</span></div>`;
         }
@@ -1675,6 +1677,7 @@ function generateExtensionHtml(name, manifest, isActive, isDisabled, isExternal,
         const requirements = new Set(manifest.requires);
         modules.forEach(x => requirements.delete(x));
         if (requirements.size > 0) {
+            // SillyBunny: module names are escaped as text, in place of passing through a sanitizer that keeps markup.
             const requirementsString = escapeHtml([...requirements].join(', '));
             modulesInfo = `<div class="extension_modules">Missing modules: <span class="failure">${requirementsString}</span></div>`;
         }
@@ -1867,6 +1870,7 @@ async function showExtensionsDetails() {
                 for (const extension of extensionsToToggle) {
                     const { name } = extension;
 
+                    // SillyBunny: the extension name is escaped before it enters the selector.
                     htmlExternal
                         .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                         .off('click')
@@ -1885,6 +1889,7 @@ async function showExtensionsDetails() {
                     const { name } = extension;
                     const isDisabled = isExtensionDisabled(name);
 
+                    // SillyBunny: the extension name is escaped before it enters the selector.
                     htmlExternal
                         .find(`.extension_block[data-name="${escapeCssAttributeValue(name.replace('third-party', ''))}"] .extension_toggle input`)
                         .prop('checked', !isDisabled)
@@ -1950,7 +1955,7 @@ async function showExtensionsDetails() {
                             await toggleHandler(name, false);
                         } catch (error) {
                             console.error(`Could not toggle extension ${name}:`, error);
-                            toastr.error(t`Could not toggle extension ${name}. See console for details.`);
+                            toastr.error(t`Could not toggle extension ${name}. See console for details`);
                         }
                     }
 
@@ -1969,7 +1974,7 @@ async function showExtensionsDetails() {
                             requiresReload = true;
                         } else {
                             requiresReload = false;
-                            toastr.error(t`Could not save extension settings. See console for details.`);
+                            toastr.error(t`Could not save extension settings. See console for details`);
                         }
                     }
                 } finally {
@@ -2138,6 +2143,7 @@ async function cleanExtension(extensionName) {
 }
 
 async function onReinstallClick() {
+    // SillyBunny: a block without a name reads as '' so the string helpers below cannot throw on a number or undefined.
     const extensionName = String($(this).data('name') ?? '');
     const isCurrentUserAdmin = isAdmin();
     const isGlobal = getExtensionType(extensionName) === 'global';
@@ -2159,6 +2165,7 @@ async function onReinstallClick() {
         : extensionName.replace(/^\/+/, '');
 
     // Get the extension manifest to retrieve the repo URL
+    // SillyBunny: manifests are keyed by the full extension name.
     const manifest = manifests[fullExtensionName];
     if (!manifest) {
         toastr.error(t`Cannot find extension manifest for ${extensionName}`);
@@ -2400,6 +2407,7 @@ async function getExtensionVersion(extensionName, abortSignal) {
             signal: abortSignal,
         });
 
+        // SillyBunny: a failed version request reads as unknown, so an error body is not parsed as a version.
         if (!response.ok) {
             return undefined;
         }
@@ -2548,6 +2556,7 @@ export async function installExtension(url, global, branch = '') {
         const text = await request.text();
         toastr.warning(text || request.statusText, t`Extension installation failed`, { timeOut: 5000 });
         console.error('Extension installation failed', request.status, request.statusText, text);
+        // SillyBunny: report the result, so a caller can tell a failed install from a done one.
         return false;
     }
 
@@ -2588,6 +2597,7 @@ export async function loadExtensionSettings(settings, versionChanged, enableAuto
 
     // Activate offline extensions
     await eventSource.emit(event_types.EXTENSIONS_FIRST_LOAD);
+    // SillyBunny: a failed discovery returns null and keeps the stored disabledExtensions list, in place of wiping it.
     const discoveredExtensions = await discoverExtensions();
     const discoverySucceeded = Array.isArray(discoveredExtensions);
     const extensions = discoverySucceeded ? discoveredExtensions : [];
@@ -2702,6 +2712,7 @@ async function checkForUpdatesManual(sortFn, abortSignal) {
         const promise = enqueueVersionCheck(async () => {
             try {
                 const data = await getExtensionVersion(externalId, abortSignal);
+                // SillyBunny: the extension id is escaped before it enters the selector.
                 const extensionBlock = document.querySelector(`.extension_block[data-name="${escapeCssAttributeValue(externalId)}"]`);
                 if (extensionBlock && data) {
                     if (data.isUpToDate === false) {
@@ -2734,6 +2745,7 @@ async function checkForUpdatesManual(sortFn, abortSignal) {
                     }
 
                     const versionElement = extensionBlock.querySelector('.extension_version');
+                    // SillyBunny: a version reply without a branch or a hash adds no suffix, in place of printing "undefined".
                     if (versionElement && typeof branch === 'string' && typeof commitHash === 'string' && branch && commitHash) {
                         versionElement.textContent += ` (${branch}-${commitHash.substring(0, 7)})`;
                     }
@@ -2953,6 +2965,7 @@ export async function writeExtensionField(characterId, key, value, { throwOnErro
         }
     }
 
+    // SillyBunny: malformed json_data is skipped, in place of failing the whole write.
     const jsonData = parseCharacterJsonData(character);
     if (isUnset) {
         deleteValueByPath(character, extensionPath);
@@ -3050,6 +3063,7 @@ export async function writeExtensionFieldBulk(avatars, key, value, { filterPath 
             setValueByPath(character, extensionPath, value);
         }
 
+        // SillyBunny: malformed json_data is skipped, in place of failing the whole bulk write.
         const jsonData = parseCharacterJsonData(character);
         if (jsonData) {
             if (isUnset) {

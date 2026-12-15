@@ -959,6 +959,7 @@ class PromptManager {
             const prompt = this.getPromptById(promptID);
             if (!prompt || true !== this.isPromptDeletionAllowed(prompt)) return false;
 
+            // SillyBunny: a prompt that left the list while the dialog was open has no index to splice.
             const promptIndex = this.getPromptIndexById(promptID);
             if (promptIndex === null) return false;
 
@@ -1343,6 +1344,7 @@ class PromptManager {
     render(afterTryGenerate = true) {
         this.#ensureDeferredRenderListener();
         const renderRequestId = ++this.renderRequestId;
+        // SillyBunny: remember a forced render, so the shared wait poller does not defer it behind a hidden surface.
         const forceVisible = Boolean(this.forcingDeferredRender);
         const renderState = resolvePromptManagerRenderState({
             mainApi: main_api,
@@ -1353,6 +1355,7 @@ class PromptManager {
             isGroupGenerating: is_group_generating,
         });
         if (!renderState.shouldRender && !renderState.shouldWaitForGeneration) {
+            // SillyBunny: a render that needs neither a draw nor a wait cancels the shared waiter's request.
             this.pendingWaitRenderRequest = null;
             return;
         }
@@ -1367,6 +1370,7 @@ class PromptManager {
         this.pendingDeferredRender = null;
         this.error = null;
 
+        // SillyBunny: the shared waiter renders for the newest request, so each pass checks that request's id and not the id of the call that created the closure.
         const renderPromptManagerDom = async (targetRenderRequestId) => {
             this.profileStart('render');
             try {
@@ -1463,12 +1467,14 @@ class PromptManager {
                 await renderPromptManagerDom(request.renderRequestId);
             }
         }, () => {
+            // SillyBunny: a timed-out wait clears its own state, so the next render starts a fresh poller.
             if (this.pendingGenerationWait === waitPromise) {
                 this.pendingGenerationWait = null;
                 this.pendingWaitRenderRequest = null;
             }
             console.log('Timeout while waiting for send press to be false');
         }).catch((error) => {
+            // SillyBunny: report a failed render in place of leaving an unhandled rejection.
             console.error('PromptManager render failed', error);
         });
     }
@@ -1921,6 +1927,7 @@ class PromptManager {
      * @param {Prompt} prompt - The updated prompt object.
      * @returns {string} The ID of the updated textarea element.
      */
+    // SillyBunny: a missing textarea or prompt is a no-op, and the value is set as text.
     updateQuickEdit(identifier, prompt) {
         const elementId = `${identifier}_prompt_quick_edit_textarea`;
         const textarea = /** @type {HTMLTextAreaElement|null} */(document.getElementById(elementId));
@@ -2032,6 +2039,7 @@ class PromptManager {
         if (!messages) return;
 
         const createInlineDrawer = (message) => {
+            // SillyBunny: a message without content reads as an empty string, instead of throwing on `.length`.
             const rawContent = String(message.content ?? '');
             const truncatedTitle = rawContent.length > 32 ? rawContent.slice(0, 32) + '...' : rawContent;
             const title = message.displayName || message.identifier || truncatedTitle;
@@ -2309,6 +2317,7 @@ class PromptManager {
         // Started before any early return so an empty pass also releases the previous memo.
         const isCommentOnlySourceContent = this.startCommentOnlySourcePass();
         if (!this.activeCharacter || !this.tokenHandler) {
+            // SillyBunny: only the newest render clears the counts, so a superseded pass cannot wipe the newer one's.
             if (this.#isRenderCurrent(renderRequestId)) {
                 this.sourcePromptTokenCounts = {};
                 this.sourcePromptTokenUsage = 0;
@@ -2815,6 +2824,7 @@ class PromptManager {
         return `${month}_${day}_${year}`;
     }
 
+    // SillyBunny: tears down the jQuery UI sortable widget, so rebuilt lists do not stack handlers.
     destroySortableList() {
         const $promptList = this.listElement
             ? $(this.listElement)
@@ -2887,6 +2897,7 @@ class PromptManager {
         this.log(`Prompt reordering ${locked ? 'locked' : 'unlocked'}.`);
     }
 
+    // SillyBunny: popup focus and scroll timers are tracked, so a close or reopen can cancel the pending ones.
     clearPopupTimers() {
         if (this.popupFocusTimerId !== null) {
             window.clearTimeout(this.popupFocusTimerId);
@@ -2946,6 +2957,7 @@ class PromptManager {
             this.updatePromptPreview();
         }
 
+        // SillyBunny: the delayed focus runs only while the same area is still shown.
         this.popupFocusTimerId = window.setTimeout(() => {
             this.popupFocusTimerId = null;
             if (!this.isPopupVisible() || this.activePopupArea !== area) {
@@ -2969,6 +2981,7 @@ class PromptManager {
 
         // Scroll to top of edit form on mobile
         if (!this.isDesktopSplitLayout() && window.matchMedia('(max-width: 768px)').matches) {
+            // SillyBunny: the delayed scroll reset runs only while the popup is still visible.
             this.popupScrollResetTimerId = window.setTimeout(() => {
                 this.popupScrollResetTimerId = null;
                 if (!this.isPopupVisible()) {

@@ -707,6 +707,7 @@ class WorldInfoTimedEffects {
      */
     #isDryRun = false;
 
+    // SillyBunny: every timed-effect read and write goes through this container, so an isolated pass never touches live chat_metadata.
     /**
      * Timed effects metadata container (live chat_metadata.timedWorldInfo or an isolated ephemeral copy).
      * @type {{ sticky: Record<string, WITimedEffect>, cooldown: Record<string, WITimedEffect> }}
@@ -740,6 +741,7 @@ class WorldInfoTimedEffects {
 
             const key = this.#getEntryKey(entry);
             const effect = this.#getEntryTimedEffect('cooldown', entry, true);
+            // SillyBunny: write to the pass's own container, not chat_metadata.
             this.#timedWorldInfo.cooldown[key] = effect;
             console.log(`[WI] Adding cooldown entry ${key} on ended sticky: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
             // Set the cooldown immediately for this evaluation
@@ -772,6 +774,7 @@ class WorldInfoTimedEffects {
         this.#timedWorldInfo = this.#ensureChatMetadata(isolated);
     }
 
+    // SillyBunny: normalizes any container, so the live metadata and an isolated copy share one cleanup.
     #normalizeTimedWorldInfo(target) {
         ['sticky', 'cooldown'].forEach(type => {
             // Ensure the property exists and is an object
@@ -850,6 +853,7 @@ class WorldInfoTimedEffects {
      * @param {(entry: WIScanEntry) => void} onEnded Callback for when a timed effect ends
      */
     #checkTimedEffectOfType(type, buffer, onEnded) {
+        // SillyBunny: reads and deletes below use the pass's own container, not chat_metadata.
         /** @type {[string, WITimedEffect][]} */
         const effects = Object.entries(this.#timedWorldInfo[type]);
         for (const [key, value] of effects) {
@@ -927,6 +931,7 @@ class WorldInfoTimedEffects {
      * @returns {WITimedEffect} Timed effect for the entry
      */
     getEffectMetadata(type, entry) {
+        // SillyBunny: an unknown type has no container, so it returns null instead of throwing on the lookup.
         if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return null;
         }
@@ -948,6 +953,7 @@ class WorldInfoTimedEffects {
 
         const key = this.#getEntryKey(entry);
 
+        // SillyBunny: writes to the pass's own container, not chat_metadata.
         if (!this.#timedWorldInfo[type][key]) {
             const effect = this.#getEntryTimedEffect(type, entry, false);
             this.#timedWorldInfo[type][key] = effect;
@@ -975,6 +981,7 @@ class WorldInfoTimedEffects {
      * @param {boolean} newState The state of the effect
      */
     setTimedEffect(type, entry, newState) {
+        // SillyBunny: no container for the type (such as delay) means nothing to set, and a dry run never writes, whatever the type.
         if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return;
         }
@@ -2393,6 +2400,7 @@ export async function loadWorldInfo(name, { readOnly = false } = {}) {
         return data;
     }
 
+    // SillyBunny: versions are bounded counters, and a name that has none reads as 0 instead of undefined.
     const version = worldInfoCacheVersions.get(name) ?? 0;
     const response = await fetch('/api/worldinfo/get', {
         method: 'POST',
@@ -2403,6 +2411,7 @@ export async function loadWorldInfo(name, { readOnly = false } = {}) {
 
     if (response.ok) {
         let data = await response.json();
+        // SillyBunny: compare against the same 0 default as `version`, so a book that was never bumped is not seen as changed.
         if ((worldInfoCacheVersions.get(name) ?? 0) !== version) {
             return worldInfoCache.has(name) ? loadWorldInfo(name, { readOnly }) : null;
         }
@@ -2525,6 +2534,7 @@ function shouldRefreshWorldInfoListForViewFilter(entry) {
 }
 
 function getWIElement(name) {
+    // SillyBunny: a missing or non-string name matches no option, instead of throwing on `toLowerCase`.
     if (typeof name !== 'string' || !name) {
         return $();
     }
@@ -4896,6 +4906,7 @@ function mergeWorldInfoData(base, draft, latest) {
 
 function invalidateWorldInfoCache(name) {
     worldInfoCache.delete(name);
+    // SillyBunny: bump the bounded version counter in place of storing the book.
     bumpWorldInfoCacheVersion(name);
 }
 
@@ -4934,6 +4945,7 @@ async function _save(name, data, { snapshot, notify = true } = {}) {
         if (savedName !== name && Map.prototype.get.call(worldInfoCache, name) === data) {
             invalidateWorldInfoCache(name);
             worldInfoCache.set(savedName, data);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
             bumpWorldInfoCacheVersion(savedName);
         }
         return savedName;
@@ -4961,6 +4973,7 @@ function cancelPendingWorldInfoSave(name) {
     if (pendingSave !== undefined) {
         clearTimeout(pendingSave.timer);
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
         syncWorldInfoUnloadFlushListeners();
     }
     return pendingSave;
@@ -4982,6 +4995,7 @@ async function settleWorldInfoSave(name) {
         if (!pendingSave) {
             return;
         }
+        // SillyBunny: the queued save already reported its own failure, so the settle loop only logs it and goes on.
         await pendingSave.catch(error => {
             console.error(`Failed to settle queued World Info save for ${name}:`, error);
         });
@@ -4993,6 +5007,7 @@ function blockWorldInfoSaves(name) {
         throw new Error(`World Info operation already in progress for ${name}`);
     }
     let releaseBlock = () => {};
+    // SillyBunny: a second release must not delete a newer block for the same book.
     let released = false;
     const block = new Promise(resolve => {
         releaseBlock = resolve;
@@ -5089,6 +5104,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
     worldInfoEntryInstances.set(source, new Map(worldInfoEntryInstances.get(draft)));
     // Update cache immediately, so any future call can pull from this
     worldInfoCache.set(name, data);
+    // SillyBunny: bump the bounded version counter in place of storing the book.
     bumpWorldInfoCacheVersion(name);
 
     if (immediately) {
@@ -5097,6 +5113,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
 
     const timer = setTimeout(() => {
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
         syncWorldInfoUnloadFlushListeners();
         _save(name, data, { snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
@@ -5120,6 +5137,7 @@ async function replaceWorldInfoData(name, data) {
         saveTarget = null;
         invalidateWorldInfoCache(name);
         worldInfoCache.set(savedName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
         bumpWorldInfoCacheVersion(savedName);
         if (worldInfoEditor?.name === name) worldInfoEditor = null;
     } finally {
@@ -5159,7 +5177,7 @@ async function renameWorldInfo(name, data) {
         releaseSaveBlock = blockWorldInfoSaves(oldName);
     } catch (error) {
         console.warn(error);
-        toastr.warning(t`Another operation is already in progress for this World Info.`, t`Rename World Info`);
+        toastr.warning(t`Another operation is already in progress for this World Info`, t`Rename World Info`);
         return;
     }
     let saveTarget = oldName;
@@ -5185,6 +5203,7 @@ async function renameWorldInfo(name, data) {
         worldInfoCommittedEntryInstances.delete(oldName);
         worldInfoCommittedEntryInstances.set(newName, worldInfoEntryInstances.get(data));
         worldInfoCache.set(newName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
         bumpWorldInfoCacheVersion(newName);
         if (entryPreviouslySelected !== -1) {
             selected_world_info[entryPreviouslySelected] = newName;
@@ -5205,6 +5224,7 @@ async function renameWorldInfo(name, data) {
             $('#world_editor_select').val(selectedIndex).trigger('change');
         }
     } catch (error) {
+        // SillyBunny: a failed rename reports itself and still releases the save block below.
         console.error('Error renaming world info:', error);
         toastr.error(t`World Info could not be renamed`, t`Rename World Info`);
     } finally {
@@ -5336,7 +5356,7 @@ export async function deleteWorldInfo(worldInfoName) {
         releaseSaveBlock = blockWorldInfoSaves(worldInfoName);
     } catch (error) {
         console.warn(error);
-        toastr.warning(t`Another operation is already in progress for this World Info.`);
+        toastr.warning(t`Another operation is already in progress for this World Info`);
         return false;
     }
     let saveTarget = worldInfoName;
@@ -5384,6 +5404,7 @@ export async function deleteWorldInfo(worldInfoName) {
             saveSettingsDebounced();
         }
     } catch (error) {
+        // SillyBunny: a failed delete reports itself and still releases the save block below.
         console.error('Error deleting world info:', error);
         toastr.error(t`Failed to delete World Info`);
         return false;
@@ -6092,10 +6113,10 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             }
         }
 
+        // SillyBunny: skip tokenization when no new entries need a budget check.
         let textToScanTokens = 0;
         /** @type {Map<object, number>} */
         const preCountedTokens = new Map();
-        // SillyBunny: skip tokenization when no new entries need a budget check.
         if (newEntries.length > 0 && needsBudgetCheck) {
             const [baseTokens, ...preCountedValues] = await Promise.all([
                 getTokenCountAsync(allActivatedText),
@@ -7214,6 +7235,7 @@ export function onWorldInfoChange(args, text) {
                 if (existingWorldName) {
                     tempWorldInfo.push(existingWorldName);
                 } else {
+                    // SillyBunny: an index with no book has no name to look the option up by, so the option is matched by its value.
                     $('#world_info').children().filter((_, el) => el.value === String(worldIndex)).prop('selected', false);
                     toastr.error(t`The world with ${String(worldIndex)} is invalid or corrupted.`);
                 }
@@ -7341,6 +7363,7 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
             worldInfoCommittedEntryInstances.set(data.name, worldInfoEntryInstances.get(importedData));
             invalidateWorldInfoCache(data.name);
             worldInfoCache.set(data.name, importedData);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
             bumpWorldInfoCacheVersion(data.name);
             if (worldInfoEditor?.name === data.name) worldInfoEditor = null;
             await updateWorldInfoList();
@@ -7357,6 +7380,7 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
         console.error('Error importing world info:', error);
         toastr.error(t`Failed to import World Info`);
     } finally {
+        // SillyBunny: the block is not taken when the import fails before it, so the release can be absent.
         releaseSaveBlock?.(saveTarget);
     }
     if (importedName) {
@@ -7382,6 +7406,7 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         return false;
     }
     let expired = false;
+    // SillyBunny: a failed book load settles this open at once, in place of waiting out the 5 second limit.
     let loadFailed = false;
     let timer;
     let onLoadFailed = () => {};
@@ -7407,6 +7432,7 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         if (index < 0) return false;
         const afterRender = controller.renderRevision;
         $('#world_editor_select').val(index).trigger('change', [{ isCurrent: current }]);
+        // SillyBunny: a load failure settles the wait through failedPromise.
         return Promise.race([
             controller.whenBookShown(worldName, { isCurrent: current, afterRender }),
             failedPromise,
@@ -7423,6 +7449,7 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         return false;
     } finally {
         expired = true;
+        // SillyBunny: drop the failure hook once this open has settled.
         worldInfoEditorOpenFailures.delete(current);
         clearTimeout(timer);
     }
@@ -7740,6 +7767,7 @@ export function initWorldInfo() {
         if (selectedIndex === '') {
             await hideWorldEditor();
         } else {
+            // SillyBunny: a rejected or empty open settles openWorldInfoEditor() at once through its failure hook.
             try {
                 await showWorldEditor(worldName, { isCurrent });
                 if (!worldName) {

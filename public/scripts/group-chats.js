@@ -497,6 +497,7 @@ function setGroupMemberModel(group, avatarId, model) {
 
 function getCurrentChatCompletionModelSettingKey() {
     const source = oai_settings.chat_completion_source;
+    // SillyBunny: an unset source has no model key, so the override logic gets '' and skips it.
     if (!source) {
         return '';
     }
@@ -1220,6 +1221,7 @@ async function validateGroup(group, { trustActiveChat = false, shouldContinue = 
         dirty = true;
     }
 
+    // SillyBunny: a validation that a newer load has replaced must not write the group.
     if (dirty && shouldContinue()) {
         await editGroup(group.id, true, false);
     }
@@ -2759,6 +2761,7 @@ export async function unshallowGroupMembers(groupId) {
     }
 }
 
+// SillyBunny: unshallows one member, so a member added to an edit draft is loaded before Save writes it to groups[].
 async function unshallowMemberAvatar(avatarId) {
     const index = characters.findIndex(x => x.avatar === avatarId);
     if (index === -1) {
@@ -3272,6 +3275,7 @@ function getGroupCharacterBlock(character, { draftIndex = -1, grip = false, chid
 function updateGroupCharacterBlock(row, character, { draftIndex = -1, grip = false, chid } = {}) {
     const view = groupRowViews.get(row);
     const { entity, aux, modelLabel, queueBadge, isMember } = view;
+    // SillyBunny: the caller can pass the index it already has, so the row skips an O(n) `indexOf` per member.
     const resolvedChid = Number.isInteger(chid) ? chid : characters.indexOf(character);
     const isFav = !!character.fav || character.fav == 'true';
     const repliesEnabled = !isGroupMemberDisabled(character.avatar);
@@ -4764,6 +4768,7 @@ export async function renameGroupChat(groupId, oldChatId, newChatId) {
 
     try {
         await editGroup(groupId, true, false);
+        // SillyBunny: the integrity token follows the chat to its new file name.
         if (queuedGroupChatIntegrityByFile.has(oldChatId)) {
             const cachedIntegrity = queuedGroupChatIntegrityByFile.get(oldChatId);
             queuedGroupChatIntegrityByFile.delete(oldChatId);
@@ -4974,6 +4979,7 @@ export async function saveGroupBookmarkChat(groupId, name, metadata, mesId, chat
             throw new Error(response.statusText || 'Group chat could not be saved');
         }
 
+        // SillyBunny: the chat id joins the list only after the file saved, inside the serialized edit, so a failed save leaves no id without a file.
         await enqueueGroupEditSave(async () => {
             const currentGroup = groups.find(x => x.id === groupId);
             if (!currentGroup) {

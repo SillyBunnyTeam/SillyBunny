@@ -1,6 +1,7 @@
 import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
+import { t } from '../i18n.js';
 import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
 import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
@@ -265,7 +266,7 @@ export async function openConversationDetails(conversationId, options = {}) {
         return await open(conversationId, options);
     } catch (error) {
         console.warn('Conversation Mode: the details window could not be loaded', error);
-        globalThis.toastr?.warning?.('The details window could not be opened.');
+        globalThis.toastr?.warning?.(t`The details window could not be opened`);
         return false;
     }
 }
@@ -277,7 +278,7 @@ export async function openConversationPreferences() {
         return await open();
     } catch (error) {
         console.warn('Conversation Mode: preferences could not be loaded', error);
-        globalThis.toastr?.warning?.('Preferences could not be opened.');
+        globalThis.toastr?.warning?.(t`Preferences could not be opened`);
         return false;
     }
 }
@@ -445,7 +446,7 @@ async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
         ({ openEmojiChooser } = await import('./emoji/emoji-chooser.js'));
     } catch (error) {
         console.warn('Conversation Mode: the emoji chooser could not be loaded', error);
-        globalThis.toastr?.warning?.('The emoji chooser could not be opened.');
+        globalThis.toastr?.warning?.(t`The emoji chooser could not be opened`);
         return;
     }
     if (!conversationState.conversationWorkspaceOpen || input.disabled || !trigger?.isConnected) {

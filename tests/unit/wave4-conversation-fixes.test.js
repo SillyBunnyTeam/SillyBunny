@@ -1075,6 +1075,8 @@ describe('Finding 4: duration parser, scroll cancellation, and dynamic import er
         await expect(chrome.openConversationDetails('conv_direct_alice')).resolves.toBe(false);
         await expect(chrome.openConversationPreferences()).resolves.toBe(false);
         expect(warn).toHaveBeenCalled();
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('The details window could not be opened');
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Preferences could not be opened');
 
         warn.mockClear();
         const menuTrigger = document.createElement('button');
