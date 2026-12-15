@@ -63,16 +63,17 @@ function isVisibleFocusTarget(element) {
  * @param {(row: HTMLElement) => string} [options.rowLabel] Accessible name used for each row's checkbox.
  * @param {(row: HTMLElement) => string} [options.getKey]
  * @param {boolean} [options.range=false] Enables anchored Shift-click and Shift-Space/Enter ranges.
+ * @param {boolean|(() => boolean)} [options.selectToEnd=false] Selects the activated row and every row after it, or clears when re-activating the active start. Evaluated on `enter()` and kept for that session.
  * @param {() => Iterable<string>} [options.getAllKeys] Keys across every filtered page for select-all.
  * @param {() => Iterable<string>} [options.getRangeKeys] Keys of every row the list shows, in display order, including rows that
- * are not mounted. Only a list that mounts a window of its rows needs it; without it a Shift range follows the mounted rows.
+ * are not mounted. Drives Shift ranges, `selectToEnd`, `decorate({ prune: true })`, and Select All when `getAllKeys` is omitted.
  * @param {HTMLElement} [options.header] Standalone header. Required unless `headerSlots` is given, which ignores it.
  * @param {{ header: HTMLElement, headerStart: HTMLElement, headerEnd: HTMLElement, titleNode: HTMLElement,
  * search?: { isOpen: boolean, query: string, open: () => void, close: () => void, setQuery: (value: string) => void },
  * closeButton?: HTMLElement }|null} [options.headerSlots] Real dialog header to reuse. Read on every entry, so the caller
  * may point it at another page between selections.
  * @param {HTMLElement} options.actionBar
- * @param {{ id: string, label: string, icon?: string|Element, danger?: boolean, onActivate: (keys: string[]) => void }[]} [options.actions=[]]
+ * @param {{ id: string, label: string, icon?: string|Element, danger?: boolean, onActivate: (keys: string[]) => void }[]|((context: { selectToEnd: boolean }) => { id: string, label: string, icon?: string|Element, danger?: boolean, onActivate: (keys: string[]) => void }[])} [options.actions=[]] Evaluated on `enter()` when given as a function.
  * @param {(count: number) => string} [options.title]
  * @param {string} [options.selectAllLabel] Defaults to the existing Select All label.
  * @param {() => boolean} [options.canEnter] Whether gestures or enter() may start selection.
@@ -91,6 +92,7 @@ export function createSelectionMode({
     keySourceSelector = '',
     getKey = row => row.dataset.sbListKey,
     range = false,
+    selectToEnd = false,
     getAllKeys,
     getRangeKeys,
     rowLabel = row => row.getAttribute('aria-label') || row.querySelector('.ds-row-label, .sb-prompt-row-name')?.textContent?.trim() || '',
@@ -113,6 +115,7 @@ export function createSelectionMode({
     // Only a standalone header is owned by the mode. Slotted headers belong to the dialog frame and stay visible.
     const standaloneHeader = headerSlots ? null : header;
     let active = false;
+    let activeSelectToEnd = false;
     let selected = new Set();
     let anchorKey = null;
     let focusReturn = null;
@@ -141,12 +144,26 @@ export function createSelectionMode({
     };
     const keyFromRow = row => normalizeKey(getKey(row));
     const rows = () => [...list.querySelectorAll(rowSelector)].filter(row => row instanceof HTMLElement);
-    const allKeys = () => getAllKeys ? normalizeKeys(getAllKeys()) : rows().map(keyFromRow);
     // A Shift range covers what the user sees between two rows. getAllKeys follows the data, which can list rows that are
     // filtered out, in a collapsed folder or in another order than the display.
     const rangeKeys = () => getRangeKeys ? normalizeKeys(getRangeKeys()) : rows().map(keyFromRow);
+    const allKeys = () => (getAllKeys ? normalizeKeys(getAllKeys()) : rangeKeys());
     const areAllSelected = keys => keys.length > 0 && keys.every(key => key !== null && selected.has(key));
+    const isSelectToEnd = () => (typeof selectToEnd === 'function' ? Boolean(selectToEnd()) : Boolean(selectToEnd));
     const selectedSnapshot = () => [...selected];
+
+    function tailKeysFrom(key) {
+        const normalized = normalizeKey(key);
+        if (normalized === null) {
+            return null;
+        }
+        const ordered = rangeKeys();
+        const index = ordered.indexOf(normalized);
+        if (index < 0) {
+            return new Set([normalized]);
+        }
+        return new Set(ordered.slice(index).filter(item => item !== null));
+    }
 
     function emitChange() {
         onChange?.(selectedSnapshot());
@@ -256,7 +273,8 @@ export function createSelectionMode({
 
     function renderActionBar() {
         actionBar.replaceChildren();
-        for (const action of actions) {
+        const resolvedActions = typeof actions === 'function' ? actions({ selectToEnd: activeSelectToEnd }) : actions;
+        for (const action of resolvedActions) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'menu_button sb-selection-action';
@@ -315,12 +333,14 @@ export function createSelectionMode({
         const focusedRow = rowFrom(document.activeElement);
         focusReturn = trigger ?? focusedRow ?? (root.contains(document.activeElement) ? document.activeElement : list);
         active = true;
+        activeSelectToEnd = isSelectToEnd();
         root.dataset.selectionMode = 'true';
-        selected = new Set();
         const normalized = normalizeKey(initialKey);
         anchorKey = normalized;
         if (normalized !== null) {
-            selected.add(normalized);
+            selected = activeSelectToEnd ? (tailKeysFrom(normalized) ?? new Set([normalized])) : new Set([normalized]);
+        } else {
+            selected = new Set();
         }
         try {
             if (slots) renderSlottedHeader(slots);
@@ -345,6 +365,7 @@ export function createSelectionMode({
         suppressNextClick = false;
         const hadSelection = selected.size > 0;
         active = false;
+        activeSelectToEnd = false;
         root.dataset.selectionMode = 'false';
         for (const row of rows()) {
             row.classList.remove('is-selection-selected');
@@ -432,6 +453,21 @@ export function createSelectionMode({
 
     function toggleRow(row, extendRange) {
         const key = keyFromRow(row);
+        if (activeSelectToEnd) {
+            const tail = tailKeysFrom(key);
+            if (!tail) {
+                return;
+            }
+            const isSameTail = tail.size === selected.size && [...tail].every(item => selected.has(item));
+            if (isSameTail) {
+                anchorKey = null;
+                updateSelection(new Set());
+            } else {
+                anchorKey = key;
+                updateSelection(tail);
+            }
+            return;
+        }
         const orderedKeys = range && extendRange ? rangeKeys() : [];
         const anchorIndex = anchorKey === null ? -1 : orderedKeys.indexOf(anchorKey);
         const targetIndex = key === null ? -1 : orderedKeys.indexOf(key);
@@ -455,7 +491,7 @@ export function createSelectionMode({
             return;
         }
         if (prune) {
-            const present = new Set(rows().map(keyFromRow).filter(key => key !== null));
+            const present = new Set(rangeKeys().filter(key => key !== null));
             const next = new Set([...selected].filter(key => present.has(key)));
             updateSelection(next);
             return;

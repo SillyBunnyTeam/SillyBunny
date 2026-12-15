@@ -6186,6 +6186,12 @@
                                     <small data-i18n="Confirm message deletion">Confirm message deletion</small>
                                     <small class="ds-row-subtitle" data-i18n="Ask for confirmation before deleting an alternative reply in the swipe picker">Ask for confirmation before deleting an alternative reply in the swipe picker</small>
                                 </label>
+                                <!-- SillyBunny: restores upstream select-to-end deletion as an opt-out toggle beside manual message picking. -->
+                                <label class="checkbox_label" for="delete_messages_select_to_end">
+                                    <input id="delete_messages_select_to_end" type="checkbox" />
+                                    <small data-i18n="Select Following Messages on Delete">Select Following Messages on Delete</small>
+                                    <small class="ds-row-subtitle" data-i18n="Select a message and every message after it when deleting messages">Select a message and every message after it when deleting messages</small>
+                                </label>
                                 <label class="checkbox_label" for="auto_fix_generated_markdown">
                                     <input id="auto_fix_generated_markdown" type="checkbox" />
                                     <small data-i18n="Auto-fix Markdown">Auto-fix Markdown</small>

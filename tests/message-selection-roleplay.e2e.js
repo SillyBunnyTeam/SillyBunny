@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { waitForAppReady } from './helpers/app-ready.js';
+import { openSettingsTab } from './helpers/surfaces/steps.js';
 
 /*
  * Roleplay's "Delete messages" is the selection mode of the conversation timeline on the chat's message rows
@@ -36,11 +37,13 @@ const TOOL_CHAT = [
 async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
     const origin = new URL(baseURL).origin;
     const saves = [];
+    const settingsSaves = [];
     let settingsVersion = Date.now();
     await page.route('**/*', (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
         if (url.pathname === '/api/settings/save') {
+            settingsSaves.push(JSON.parse(route.request().postData() ?? '{}'));
             return route.fulfill({ json: { version: ++settingsVersion } });
         }
         if (url.pathname === '/api/chats/save') {
@@ -83,7 +86,13 @@ async function openRoleplay(page, baseURL, messages = PLAIN_CHAT) {
     if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
         await expect(page.locator('#send_textarea')).toBeFocused();
     }
-    return { saves };
+    return { saves, settingsSaves };
+}
+
+async function setSelectToEnd(page, enabled) {
+    await page.evaluate((value) => {
+        window.SillyTavern.getContext().powerUserSettings.delete_messages_select_to_end = value;
+    }, enabled);
 }
 
 async function openDeleteMessages(page) {
@@ -135,8 +144,72 @@ test.describe('roleplay Delete messages', () => {
         await page.evaluate(async () => (await import('/script.js')).setSendButtonState(false));
     });
 
-    test('a click toggles a message, Shift-click takes a range, and Select All takes every message', async ({ page, baseURL }) => {
+    test('by default, clicking a message selects through the end, clicking another moves the start, and clicking the start clears', async ({ page, baseURL }) => {
+        const { saves } = await openRoleplay(page, baseURL);
+        await openDeleteMessages(page);
+        await expect(page.locator('#dialogue_del_mes [data-action-id="select-to-end"]')).toHaveCount(0);
+
+        await mes(page, 5).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['5', '6', '7', '8', '9']);
+        await expect(mesTitle(page)).toHaveText('5 Selected');
+
+        await mes(page, 3).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['3', '4', '5', '6', '7', '8', '9']);
+        await expect(mesTitle(page)).toHaveText('7 Selected');
+
+        await mes(page, 7).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['7', '8', '9']);
+        await expect(mesTitle(page)).toHaveText('3 Selected');
+
+        await mes(page, 7).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual([]);
+        await expect(mesTitle(page)).toHaveText('0 Selected');
+        await expect(page.locator('#dialogue_del_mes_ok')).toBeDisabled();
+
+        await mes(page, 6).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['6', '7', '8', '9']);
+        await confirmDelete(page);
+        expect(await chatTexts(page)).toEqual(PLAIN_CHAT.slice(0, 6).map(item => item.mes));
+        expect(await mesIds(page)).toEqual(['0', '1', '2', '3', '4', '5']);
+        await expect.poll(() => page.evaluate(() => window.__deleted)).toEqual([6]);
+        await expect(mes(page, 5)).toHaveClass(/last_mes/);
+        await expect.poll(() => saves.at(-1)?.allowShrink).toBe(true);
+    });
+
+    test('Customize > Messages > Chat History toggle switches between select-to-end and manual picking', async ({ page, baseURL }) => {
+        const { settingsSaves } = await openRoleplay(page, baseURL);
+        await openSettingsTab(page, { shell: 'right', tab: 'messages' });
+        const toggle = page.locator('[data-sb-panel="messages"] #delete_messages_select_to_end');
+        await expect(toggle).toBeChecked();
+
+        const savesBeforeOff = settingsSaves.length;
+        await toggle.click();
+        await expect(toggle).not.toBeChecked();
+        await expect.poll(() => settingsSaves.slice(savesBeforeOff).at(-1)?.power_user?.delete_messages_select_to_end).toBe(false);
+        await page.keyboard.press('Escape');
+        await expect(toggle).toBeHidden();
+
+        await openDeleteMessages(page);
+        await mes(page, 5).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['5']);
+        await page.locator('#dialogue_del_mes_cancel').click();
+
+        await openSettingsTab(page, { shell: 'right', tab: 'messages' });
+        const savesBeforeOn = settingsSaves.length;
+        await toggle.click();
+        await expect(toggle).toBeChecked();
+        await expect.poll(() => settingsSaves.slice(savesBeforeOn).at(-1)?.power_user?.delete_messages_select_to_end).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(toggle).toBeHidden();
+
+        await openDeleteMessages(page);
+        await mes(page, 5).locator('.mes_text').click();
+        expect(await checkedIds(page)).toEqual(['5', '6', '7', '8', '9']);
+    });
+
+    test('with Select Following Messages on Delete off, a click toggles a message, Shift-click takes a range, and Select All takes every message', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
 
         await mes(page, 3).locator('.mes_text').click();
@@ -154,6 +227,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('a message and Shift-click on the last message is upstream\'s "this and everything after", and deleting it ends the chat there', async ({ page, baseURL }) => {
         const { saves } = await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
         await mes(page, 6).locator('.mes_text').click();
         await mes(page, 9).locator('.mes_text').click({ modifiers: ['Shift'] });
@@ -174,7 +248,6 @@ test.describe('roleplay Delete messages', () => {
         });
         await openDeleteMessages(page);
         await mes(page, 5).locator('.mes_text').click();
-        await mes(page, 9).locator('.mes_text').click({ modifiers: ['Shift'] });
         const savesBefore = saves.length;
 
         await confirmDelete(page);
@@ -200,11 +273,34 @@ test.describe('roleplay Delete messages', () => {
         await expect.poll(() => saves.at(-1)?.allowShrink).toBe(true);
     });
 
+    test('in a windowed chat with unrendered older messages, Select All minus one message deletes both unrendered and rendered selections', async ({ page, baseURL }) => {
+        const { saves } = await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
+        await page.evaluate(() => {
+            for (let index = 0; index < 4; index++) {
+                document.querySelector(`#chat > .mes[mesid="${index}"]`)?.remove();
+            }
+        });
+        await expect(page.locator(MES)).toHaveCount(6);
+
+        await openDeleteMessages(page);
+        await page.locator('#sb_message_selection_header .sb-selection-select-all').click();
+        await expect(mesTitle(page)).toHaveText('10 Selected');
+
+        await mes(page, 9).locator('.mes_text').click();
+        await expect(mesTitle(page)).toHaveText('9 Selected');
+
+        await confirmDelete(page);
+        expect(await chatTexts(page)).toEqual(['Message 9']);
+        expect(await mesIds(page)).toEqual(['0']);
+        expect(await page.locator(MES).first().locator('.mes_text').textContent()).toContain('Message 9');
+        await expect.poll(() => saves.at(-1)?.allowShrink).toBe(true);
+    });
+
     test('a tail that holds tool calls is cut in one step, with the tool calls', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL, TOOL_CHAT);
         await openDeleteMessages(page);
         await mes(page, 8).locator('.mes_text').click();
-        await mes(page, 10).locator('.mes_text').click({ modifiers: ['Shift'] });
         expect(await checkedIds(page)).toEqual(['8', '9', '10']);
 
         await confirmDelete(page);
@@ -214,6 +310,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('Select to End of a message that is not in the middle of anything ends the chat there, in one step', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
         await mes(page, 3).locator('.mes_text').click();
         await page.locator('#dialogue_del_mes [data-action-id="select-to-end"]').evaluate(button => button.click());
@@ -226,6 +323,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('a block in the middle is spliced out, the rows renumber, and every message sends MESSAGE_DELETED once', async ({ page, baseURL }) => {
         const { saves } = await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await page.evaluate(async () => {
             const { itemizedPrompts } = await import('/scripts/itemized-prompts.js');
             itemizedPrompts.push({ mesId: 1 }, { mesId: 4 }, { mesId: 7 });
@@ -250,6 +348,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('a tool call is selected and deleted with the assistant message it belongs to, and a block in the middle keeps the rest in order', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL, TOOL_CHAT);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
 
         await mes(page, 2).locator('.mes_text').click();
@@ -274,6 +373,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('/del with toolcalls=false selects a tool call on its own', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL, TOOL_CHAT);
+        await setSelectToEnd(page, false);
         await page.evaluate(() => window.SillyTavern.getContext().SlashCommandParser.commands.del.callback({ toolcalls: 'false' }, ''));
         await expect(page.locator('#sheld')).toHaveAttribute('data-selection-mode', 'true');
         await mes(page, 2).locator('.mes_text').click();
@@ -282,6 +382,7 @@ test.describe('roleplay Delete messages', () => {
 
     test('Space and Shift+Space select from the keyboard, and Escape ends the mode from anywhere', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
 
         await mes(page, 2).focus();
@@ -312,9 +413,9 @@ test.describe('roleplay Delete messages', () => {
         expect(style).toEqual({ standard: 'none', webkit: 'none' });
 
         await page.locator('#dialogue_del_mes_ok').click();
-        await expect(page.locator('dialog[open]')).toContainText('Delete Message?');
+        await expect(page.locator('dialog[open]')).toContainText('Delete 6 Messages?');
         await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
-        expect(await checkedIds(page)).toEqual(['4']);
+        expect(await checkedIds(page)).toEqual(['4', '5', '6', '7', '8', '9']);
         expect(await chatTexts(page)).toHaveLength(PLAIN_CHAT.length);
     });
 });
@@ -322,11 +423,26 @@ test.describe('roleplay Delete messages', () => {
 test.describe('roleplay Delete messages on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test('taps toggle, Select to End takes the rest of the chat, and a long press on a message does not start it', async ({ page, baseURL }) => {
+    test('by default, tapping a message selects through the end and hides Select to End', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
         await mes(page, 2).locator('.mes_text').dispatchEvent('contextmenu');
         await expect(page.locator('#sheld')).not.toHaveAttribute('data-selection-mode', 'true');
 
+        await openDeleteMessages(page);
+        await expect(page.locator('#dialogue_del_mes [data-action-id="select-to-end"]')).toHaveCount(0);
+        await mes(page, 4).locator('.mes_text').tap();
+        expect(await checkedIds(page)).toEqual(['4', '5', '6', '7', '8', '9']);
+        await expect(mesTitle(page)).toHaveText('6 Selected');
+
+        await mes(page, 6).locator('.mes_text').tap();
+        expect(await checkedIds(page)).toEqual(['6', '7', '8', '9']);
+        await mes(page, 6).locator('.mes_text').tap();
+        expect(await checkedIds(page)).toEqual([]);
+    });
+
+    test('with Select Following Messages on Delete off, taps toggle and Select to End takes the rest of the chat', async ({ page, baseURL }) => {
+        await openRoleplay(page, baseURL);
+        await setSelectToEnd(page, false);
         await openDeleteMessages(page);
         await mes(page, 4).locator('.mes_text').tap();
         await mes(page, 6).locator('.mes_text').tap();

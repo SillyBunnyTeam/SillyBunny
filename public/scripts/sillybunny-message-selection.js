@@ -1,9 +1,10 @@
 /* Roleplay's "Delete messages": the selection mode of the conversation timeline, on the chat's message rows. */
 
-import { chat, chat_metadata, chatElement, deleteMessage, removeRenderedMessagesFrom, saveChatConditional, showSwipeButtons } from '../script.js';
+import { chat, chat_metadata, chatElement, deleteMessage, getFirstDisplayedMessageId, removeRenderedMessagesFrom, saveChatConditional, showSwipeButtons, updateViewMessageIds } from '../script.js';
 import { loadStylesheetAsync } from './dynamic-styles.js';
 import { eventSource, event_types } from './events.js';
 import { deleteItemizedPromptForMessage } from './itemized-prompts.js';
+import { power_user } from './power-user.js';
 import { createMessageSelection } from './sillybunny-editor/message-selection.js';
 import { getMessageIndexes, getOwnerIndex, getTailStart } from './sillybunny-message-selection-utils.js';
 
@@ -17,7 +18,11 @@ let onModeEnd = () => {};
 let onSyncWindowControls = () => {};
 
 function getRowKey(row) {
-    const index = Number(row.getAttribute('mesid'));
+    const raw = row.getAttribute('mesid');
+    if (raw === null || raw.trim() === '') {
+        return null;
+    }
+    const index = Number(raw);
     return Number.isInteger(index) ? String(getOwnerIndex(chat, index, deleteToolCalls)) : null;
 }
 
@@ -50,23 +55,43 @@ async function cutTail(start) {
 }
 
 /**
- * A run that ends at the last message is cut in one step. Anything else goes one message at a time through
- * deleteMessage(), because every message that stays behind the block has to move up: each call splices the chat array,
- * renumbers the rows (`mesid` and the shown number), moves the itemized prompts of the later messages down, and sends
- * MESSAGE_DELETED with the length that the chat has after it. One save follows.
+ * A run that ends at the last message is cut in one step. Anything else goes highest-index-first: rendered rows through
+ * deleteMessage() and unrendered rows directly in chat, because every message that stays behind the block has to move up,
+ * renumber (`mesid` and the shown number), shift itemized prompts down, and send MESSAGE_DELETED with the new length. One
+ * save follows.
  */
 async function deleteSelected(keys) {
     const indexes = getMessageIndexes(chat, keys, deleteToolCalls);
+    if (!indexes.length) {
+        return;
+    }
     const tailStart = getTailStart(indexes, chat.length);
     if (tailStart >= 0) {
         await cutTail(tailStart);
         return;
     }
+    let deletedUnrendered = false;
     for (const index of indexes) {
-        await deleteMessage(index, undefined, false, false);
+        if (document.querySelector(`#chat > .mes[mesid="${index}"]`)) {
+            await deleteMessage(index, undefined, false, false);
+        } else {
+            // Upstream deleteMessage returns early when a message row is outside the render window.
+            const firstDisplayed = getFirstDisplayedMessageId();
+            chat.splice(index, 1);
+            deleteItemizedPromptForMessage(index);
+            chat_metadata.tainted = true;
+            if (Number.isFinite(firstDisplayed) && index < firstDisplayed) {
+                updateViewMessageIds(firstDisplayed - 1);
+            }
+            deletedUnrendered = true;
+            await eventSource.emit(event_types.MESSAGE_DELETED, chat.length);
+        }
     }
     await saveChatConditional({ allowShrink: true });
     await onSyncWindowControls();
+    if (deletedUnrendered) {
+        showSwipeButtons();
+    }
 }
 
 function ensureController() {
@@ -93,6 +118,8 @@ function ensureController() {
         getKey: getRowKey,
         rowLabel: getRowLabel,
         countMessages: keys => getMessageIndexes(chat, keys, deleteToolCalls).length,
+        getRangeKeys: () => chat.map((_, index) => String(getOwnerIndex(chat, index, deleteToolCalls))),
+        selectToEndOnPick: () => power_user.delete_messages_select_to_end !== false,
         header: headerHost,
         actionBar,
         onEnter: () => {
