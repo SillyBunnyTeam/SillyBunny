@@ -767,7 +767,7 @@ const TIMELINE_SCROLL_CANCEL_EVENTS = Object.freeze(['wheel', 'touchstart', 'poi
 let timelineBottomScrollToken = 0;
 let activeBottomScrollCleanup = null;
 
-export function cancelConversationTimelineBottomScroll() {
+function cancelConversationTimelineBottomScroll() {
     timelineBottomScrollToken += 1;
     activeBottomScrollCleanup?.();
     activeBottomScrollCleanup = null;

@@ -477,7 +477,7 @@ function bindMemorySummaryTeardown() {
     window.addEventListener('pagehide', () => clearConversationMemorySummaryTimers());
 }
 
-export function clearConversationMemorySummaryTimers(target = null) {
+function clearConversationMemorySummaryTimers(target = null) {
     const { cancel } = getMemorySummaryTimerApi();
     const conversationId = target?.conversationId ? String(target.conversationId) : '';
     const chatId = target?.chatId ? String(target.chatId) : '';

@@ -78,7 +78,7 @@ const OPEN_OVERLAY_SELECTOR = [
 
 let sendQueueRetryTimer = null;
 
-export function clearSendQueueRetryTimer() {
+function clearSendQueueRetryTimer() {
     if (sendQueueRetryTimer !== null) {
         clearTimeout(sendQueueRetryTimer);
         sendQueueRetryTimer = null;

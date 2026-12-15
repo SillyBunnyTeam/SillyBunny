@@ -473,15 +473,13 @@ const { handleRoleplayCharacterMessage } = await import(pub('scripts/sillybunny-
 const lazyParts = await import(pub('scripts/sillybunny-conversation/lazy-parts.js'));
 const chrome = await import(pub('scripts/sillybunny-conversation/chrome.js'));
 const {
-    cancelConversationTimelineBottomScroll,
     renderConversationTimeline,
     toggleConversationSearchBar,
 } = await import(pub('scripts/sillybunny-conversation/timeline-render.js'));
-const { clearSendQueueRetryTimer, processSendQueue } = await import(pub('scripts/sillybunny-conversation/send-queue.js'));
+const { processSendQueue } = await import(pub('scripts/sillybunny-conversation/send-queue.js'));
 const { parseDurationToMs } = await import(pub('scripts/sillybunny-conversation/schedule-utils.js'));
 const {
     buildConversationSystemPrompt,
-    clearConversationMemorySummaryTimers,
     scheduleConversationMemorySummary,
 } = await import(pub('scripts/sillybunny-conversation/prompt.js'));
 const { showLostReplyNotice } = await import(pub('scripts/sillybunny-conversation/reply-events-browser.js'));
@@ -593,9 +591,7 @@ beforeEach(() => {
     sendQueue.length = 0;
     groupAsideBusyKeys.clear();
     groupAsideLastSent.clear();
-    clearConversationMemorySummaryTimers();
-    clearSendQueueRetryTimer();
-    cancelConversationTimelineBottomScroll();
+    window.dispatchEvent(new Event('pagehide'));
     Object.assign(conversationState, {
         autoWorkerBusy: false,
         conversationReplyBusy: false,
@@ -1208,11 +1204,6 @@ describe('Finding 5: secondary leaks and missing guards', () => {
         await seedData([makeConversation()]);
         scheduleConversationMemorySummary('alice.png', { chatId: 'main' });
         expect(memorySummaryTimers.size).toBe(1);
-        clearConversationMemorySummaryTimers({ conversationId: 'conv_direct_alice', chatId: 'main' });
-        expect(memorySummaryTimers.size).toBe(0);
-
-        scheduleConversationMemorySummary('alice.png', { chatId: 'main' });
-        expect(memorySummaryTimers.size).toBe(1);
         window.dispatchEvent(new Event('pagehide'));
         expect(memorySummaryTimers.size).toBe(0);
         jest.advanceTimersByTime(5000);
@@ -1230,7 +1221,7 @@ describe('Finding 5: secondary leaks and missing guards', () => {
         await firstRun;
         expect(jest.getTimerCount()).toBe(1);
 
-        clearSendQueueRetryTimer();
+        window.dispatchEvent(new Event('pagehide'));
         expect(jest.getTimerCount()).toBe(0);
 
         const secondRun = processSendQueue({ processItem, waitForRoleplay });
