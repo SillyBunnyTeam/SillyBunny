@@ -1003,7 +1003,7 @@ async function discardUnlistedChat(user, conversationId, chatId) {
  * @param {string} chatId
  * @returns {object[]} The records of the chat, header first. A chat file that is gone or damaged is restored from the
  * copy that the last load or save left, when there is one.
- * @throws {ConversationStoreError} `not_found` when the conversation does not list the chat or the file is gone, `corrupt` when it cannot be read.
+ * @throws {ConversationStoreError} `not_found` when the conversation does not list the chat or the file is gone, `unavailable` when a writer holds the chat lock, `corrupt` when it cannot be read.
  */
 export function loadChat(user, conversationId, chatId) {
     requireListedChat(readConversation(user, conversationId), chatId);
@@ -1016,6 +1016,10 @@ export function loadChat(user, conversationId, chatId) {
         return result.records;
     }
     if (result.status === 'missing') {
+        // A writer holds the chat lock, so the file may be mid-write or restorable. Callers such as the group conversion read `not_found` as "no chat".
+        if (result.recoveryReason === 'locked') {
+            throw new ConversationStoreError('unavailable', 'The chat file is being written. Try again.', { reason: 'locked' });
+        }
         throw notFound('The chat file');
     }
     throw new ConversationStoreError('corrupt', 'The chat file cannot be read.', { reason: result.reason });
