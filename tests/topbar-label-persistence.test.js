@@ -43,7 +43,8 @@ function setCustomTextInput(value) {
 describe('top bar label preference persistence', () => {
     test('retains the label parts and the custom text across reloads', async () => {
         await openLabelControls({ storage: {} });
-        toggleLabelPart('ctx', true);
+        expect(readCheckedParts()).toEqual(['ctx', 'char']);
+        toggleLabelPart('ctx', false);
         toggleLabelPart('custom', true);
         setCustomTextInput('My label');
 
@@ -54,19 +55,64 @@ describe('top bar label preference persistence', () => {
         loaded.shell.openTab('right', 'interface');
         await loaded.flush();
 
-        expect(readCheckedParts()).toEqual(['ctx', 'char', 'custom']);
+        expect(readCheckedParts()).toEqual(['char', 'custom']);
         expect(/** @type {HTMLInputElement} */ (document.getElementById('sb-topbar-custom-text-input')).value).toBe('My label');
     });
 
-    test('reads the one stored list at every width, with ["char"] as the default', async () => {
-        await openLabelControls({ storage: {} });
+    test('defaults to ["ctx", "char"] on desktop and ["char"] on mobile, and reads any stored list at every width', async () => {
+        await openLabelControls({ storage: {}, mobile: false });
+        expect(readCheckedParts()).toEqual(['ctx', 'char']);
+
+        await openLabelControls({ storage: {}, mobile: true });
         expect(readCheckedParts()).toEqual(['char']);
 
-        await openLabelControls({ storage: { 'sb-topbar-label-desktop-parts': '["ctx","custom"]' } });
-        expect(readCheckedParts()).toEqual(['ctx', 'custom']);
+        for (const [stored, expected] of [
+            ['["ctx","custom"]', ['ctx', 'custom']],
+            ['["char"]', ['char']],
+            ['[]', []],
+        ]) {
+            await openLabelControls({ storage: { 'sb-topbar-label-desktop-parts': stored }, mobile: false });
+            expect(readCheckedParts()).toEqual(expected);
+
+            await openLabelControls({ storage: { 'sb-topbar-label-desktop-parts': stored }, mobile: true });
+            expect(readCheckedParts()).toEqual(expected);
+        }
     });
 
-    test('shows the same list in the bar at 390 and at 1440', async () => {
+    test('updates the unset default across the desktop/mobile breakpoint without writing storage', async () => {
+        const tryGenerate = jest.fn(async () => {});
+        const chatContext = {
+            mainApi: 'openai',
+            characterId: 0,
+            characters: [{ name: 'Lyra' }],
+            name2: 'Lyra',
+            chat: [{ mes: 'Hello' }],
+            promptManager: { tokenUsage: 4200, tryGenerate },
+        };
+        loaded = await importTabsModule({ storage: {}, mobile: true, context: chatContext });
+        loaded.shell.openTab('right', 'appearance');
+        await loaded.flush();
+        loaded.shell.openTab('right', 'interface');
+        await loaded.flush();
+
+        expect(readCheckedParts()).toEqual(['char']);
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe('Lyra');
+        expect(tryGenerate).not.toHaveBeenCalled();
+
+        loaded.setViewport({ width: 1440, height: 900 });
+        await loaded.flush();
+        expect(readCheckedParts()).toEqual(['ctx', 'char']);
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe(`${(4200).toLocaleString()} · Lyra`);
+        expect(tryGenerate).toHaveBeenCalledTimes(1);
+
+        loaded.setViewport({ width: 390, height: 844 });
+        await loaded.flush();
+        expect(readCheckedParts()).toEqual(['char']);
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe('Lyra');
+        expect(window.localStorage.getItem('sb-topbar-label-desktop-parts')).toBeNull();
+    });
+
+    test('shows the same stored list in the bar at 390 and at 1440', async () => {
         const storage = {
             'sb-topbar-label-desktop-parts': '["char","custom"]',
             'sb-topbar-label-mobile-part': 'ctx',
@@ -74,16 +120,23 @@ describe('top bar label preference persistence', () => {
         };
         await openLabelControls({ storage, mobile: false });
         expect(readCheckedParts()).toEqual(['char', 'custom']);
-        const desktopTitle = document.getElementById('sb-brand-title')?.textContent;
+        const desktopTitle = document.getElementById('sb-topbar-title')?.textContent;
 
         await openLabelControls({ storage, mobile: true });
         expect(readCheckedParts()).toEqual(['char', 'custom']);
-        expect(document.getElementById('sb-brand-title')?.textContent).toBe(desktopTitle);
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe(desktopTitle);
 
         toggleLabelPart('ctx', true);
         expect(readCheckedParts()).toEqual(['ctx', 'char', 'custom']);
         loaded.setViewport({ width: 1440, height: 900 });
         expect(readCheckedParts()).toEqual(['ctx', 'char', 'custom']);
+
+        toggleLabelPart('ctx', false);
+        expect(readCheckedParts()).toEqual(['char', 'custom']);
+        loaded.setViewport({ width: 390, height: 844 });
+        expect(readCheckedParts()).toEqual(['char', 'custom']);
+        loaded.setViewport({ width: 1440, height: 900 });
+        expect(readCheckedParts()).toEqual(['char', 'custom']);
     });
 
     describe('migration from the phone value', () => {
@@ -115,17 +168,21 @@ describe('top bar label preference persistence', () => {
         });
 
         test('writes nothing for label keys when neither key exists', async () => {
-            window.localStorage.clear();
-            const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
-            loaded = await importTabsModule({ storage: null });
-            loaded.shell.openTab('right', 'appearance');
-            await loaded.flush();
-            loaded.shell.openTab('right', 'interface');
-            await loaded.flush();
+            for (const [mobile, expected] of [[false, ['ctx', 'char']], [true, ['char']]]) {
+                loaded?.cleanup();
+                window.localStorage.clear();
+                const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
+                loaded = await importTabsModule({ storage: null, mobile });
+                loaded.shell.openTab('right', 'appearance');
+                await loaded.flush();
+                loaded.shell.openTab('right', 'interface');
+                await loaded.flush();
 
-            const labelWrites = setItemSpy.mock.calls.filter(([key]) => String(key).startsWith('sb-topbar-label-'));
-            expect(labelWrites).toEqual([]);
-            expect(readCheckedParts()).toEqual(['char']);
+                const labelWrites = setItemSpy.mock.calls.filter(([key]) => String(key).startsWith('sb-topbar-label-'));
+                expect(labelWrites).toEqual([]);
+                expect(readCheckedParts()).toEqual(expected);
+                setItemSpy.mockRestore();
+            }
         });
 
         test('never writes the phone key, and a later change to the list wins over the phone value', async () => {
@@ -191,10 +248,10 @@ describe('top bar label preference persistence', () => {
         });
 
         setCustomTextInput('First label');
-        toggleLabelPart('ctx', true);
+        toggleLabelPart('ctx', false);
         setCustomTextInput('Second label');
 
-        expect(window.localStorage.getItem('sb-topbar-label-desktop-parts')).toBe('["ctx","char"]');
+        expect(window.localStorage.getItem('sb-topbar-label-desktop-parts')).toBe('["char"]');
         expect(window.localStorage.getItem('sb-topbar-label-custom-text')).toBeNull();
 
         writable = true;

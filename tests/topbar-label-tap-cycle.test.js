@@ -89,6 +89,10 @@ describe('topbar label title', () => {
         expect(shortcutsDrawer.classList.contains('sb-desktop-setting')).toBe(true);
 
         const ctxInput = /** @type {HTMLInputElement} */ (document.getElementById('sb-topbar-label-desktop-ctx'));
+        expect(ctxInput.checked).toBe(true);
+        ctxInput.checked = false;
+        ctxInput.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(window.localStorage.getItem('sb-topbar-label-desktop-parts')).toBe('["char"]');
         ctxInput.checked = true;
         ctxInput.dispatchEvent(new Event('change', { bubbles: true }));
         expect(window.localStorage.getItem('sb-topbar-label-desktop-parts')).toBe('["ctx","char"]');
@@ -97,6 +101,41 @@ describe('topbar label title', () => {
         customInput.value = 'Immediate';
         customInput.dispatchEvent(new Event('input', { bubbles: true }));
         expect(window.localStorage.getItem('sb-topbar-label-custom-text')).toBe('Immediate');
+    });
+
+    test('renders context size and character name by default on desktop, and character name alone on mobile', async () => {
+        const chatContext = {
+            mainApi: 'openai',
+            characterId: 0,
+            characters: [{ name: 'Lyra' }],
+            name2: 'Lyra',
+            chat: [{ mes: 'Hello' }],
+            promptManager: { tokenUsage: 17899, tryGenerate: jest.fn(async () => {}) },
+        };
+
+        loaded = await importTabsModule({ storage: {}, mobile: false, context: chatContext });
+        await loaded.flush();
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe(`${(17899).toLocaleString()} · Lyra`);
+
+        loaded.cleanup();
+        loaded = await importTabsModule({ storage: {}, mobile: true, context: chatContext });
+        await loaded.flush();
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe('Lyra');
+
+        const nonOpenAiTryGenerate = jest.fn(async () => {});
+        loaded.cleanup();
+        loaded = await importTabsModule({
+            storage: {},
+            mobile: false,
+            context: {
+                ...chatContext,
+                mainApi: 'textgenerationwebui',
+                promptManager: { tokenUsage: 17899, tryGenerate: nonOpenAiTryGenerate },
+            },
+        });
+        await loaded.flush();
+        expect(document.getElementById('sb-topbar-title')?.textContent).toBe('Lyra');
+        expect(nonOpenAiTryGenerate).not.toHaveBeenCalled();
     });
 
     test('title activation by click, Enter, or Space returns to chat without closing it and never cycles labels', async () => {
