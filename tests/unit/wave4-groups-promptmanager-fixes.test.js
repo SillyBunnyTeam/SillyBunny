@@ -574,6 +574,28 @@ describe('Wave 4 Lane B: group-chats.js fixes', () => {
         expect(groupChats.groups[0].chat_id).toBe('');
     });
 
+    test('deleteGroupChatByName keeps the local removal and emits the delete event when only the metadata save fails', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const fetchMock = jest.fn(async (url) => {
+            if (url === '/api/groups/edit') return { ok: false, status: 500, statusText: 'Edit Error' };
+            return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        });
+        const { groupChats, eventSource, mocks } = await importGroupChatsModule({ fetch: fetchMock });
+        const emittedDeletes = [];
+        eventSource.on(mocks.script.event_types.GROUP_CHAT_DELETED, chatId => emittedDeletes.push(chatId));
+        groupChats.groups.push({ id: 'g-md', name: 'Metadata Group', chat_id: 'chat-a', chats: ['chat-a', 'chat-b'], members: ['alice.png'] });
+        const toastError = jest.spyOn(globalThis.toastr, 'error').mockImplementation(() => {});
+
+        await expect(groupChats.deleteGroupChatByName('g-md', 'chat-b')).resolves.toBe(true);
+
+        expect(fetchMock).toHaveBeenCalledWith('/api/chats/group/delete', expect.anything());
+        expect(groupChats.groups[0].chats).toEqual(['chat-a']);
+        expect(groupChats.groups[0].chat_id).toBe('chat-a');
+        expect(emittedDeletes).toEqual(['chat-b']);
+        expect(toastError).toHaveBeenCalledTimes(1);
+        expect(toastError.mock.calls[0][1]).toBe('Group chat could not be saved');
+    });
+
     test('explicit-save draft unshallows newly added members in both edit and create modes', async () => {
         mountGroupDom();
         const unshallowed = [];

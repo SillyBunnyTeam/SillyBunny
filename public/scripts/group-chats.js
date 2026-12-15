@@ -4808,14 +4808,13 @@ export async function deleteGroupChatByName(groupId, chatName) {
         return false;
     }
 
+    // SillyBunny: the server already deleted the file, so a failed metadata save keeps the local removal. Putting the id back would list a chat that no longer exists.
     try {
         await enqueueGroupEditSave(async () => {
             const currentGroup = groups.find(x => x.id === groupId);
             if (!currentGroup) {
                 return;
             }
-            const previousChats = Array.isArray(currentGroup.chats) ? [...currentGroup.chats] : [];
-            const previousChatId = currentGroup.chat_id;
             const chatIndex = currentGroup.chats.indexOf(chatName);
             if (chatIndex !== -1) {
                 currentGroup.chats.splice(chatIndex, 1);
@@ -4824,18 +4823,11 @@ export async function deleteGroupChatByName(groupId, chatName) {
                 const newChatName = currentGroup.chats.length ? currentGroup.chats[currentGroup.chats.length - 1] : humanizedDateTime();
                 currentGroup.chat_id = newChatName;
             }
-            try {
-                await editGroup(groupId, true, true);
-            } catch (error) {
-                currentGroup.chats = previousChats;
-                currentGroup.chat_id = previousChatId;
-                throw error;
-            }
+            await editGroup(groupId, true, true);
         });
     } catch (error) {
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be deleted`);
+        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group chat could not be saved`);
         console.error('Group chat metadata could not be saved after delete', error);
-        return false;
     }
     queuedGroupChatIntegrityByFile.delete(chatName);
     await eventSource.emit(event_types.GROUP_CHAT_DELETED, chatName);
