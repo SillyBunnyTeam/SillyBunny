@@ -30,7 +30,6 @@ import {
     runCompanionAgentOnMessage,
     runCompanionsOnMessage,
 } from './companion-runner.js';
-import { isLorebookAgent, sendCompanionResultToLorebook } from './lorebook-sender.js';
 import {
     cleanCompanionAgentName,
     editCompanionResult,
@@ -48,6 +47,7 @@ import {
     isAssistantMessage,
     isChatOnlyAgent,
     isChatroomAgent,
+    isLorebookAgent,
     isPlotCompassAgent,
     normalizeChatOnlyInput,
     normalizeChatroomReply,
@@ -1182,15 +1182,30 @@ async function handlePanelAction(event) {
     }
 
     if (action === 'panel-send-to-lorebook' && agentId && Number.isInteger(messageIndex)) {
-        const result = getCompanionResults(chat[messageIndex])[agentId];
+        const startMessage = chat[messageIndex];
+        const result = getCompanionResults(startMessage)[agentId];
         if (!result) {
             toastr.warning('No stored state to send');
             return;
         }
 
+        const startChatId = globalThis.SillyTavern?.getContext?.()?.chatId;
+        const startSwipeId = Number.isInteger(startMessage?.swipe_id) ? startMessage.swipe_id : 0;
         button.prop('disabled', true);
         try {
+            const { sendCompanionResultToLorebook } = await import('./lorebook-sender.js');
+            const currentSwipeId = Number.isInteger(startMessage?.swipe_id) ? startMessage.swipe_id : 0;
+            if (
+                chat[messageIndex] !== startMessage
+                || currentSwipeId !== startSwipeId
+                || globalThis.SillyTavern?.getContext?.()?.chatId !== startChatId
+            ) {
+                return;
+            }
             await sendCompanionResultToLorebook(result.content);
+        } catch (error) {
+            console.error('[InChatAgents] Could not send companion note to lorebook:', error);
+            toastr.error('Could not send entries to the lorebook.');
         } finally {
             button.prop('disabled', false);
         }
