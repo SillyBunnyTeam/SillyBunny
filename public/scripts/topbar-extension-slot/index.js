@@ -1,8 +1,8 @@
 export const TOPBAR_EXTENSION_SLOT_ID = 'sb-topbar-extension-slot';
 
-export const TOPBAR_ADOPTION_ATTRIBUTE = 'data-sb-topbar-adopt';
+const TOPBAR_ADOPTION_ATTRIBUTE = 'data-sb-topbar-adopt';
 
-export const TOPBAR_ADOPTED_MARKER_ATTRIBUTE = 'data-sb-topbar-adopted';
+const TOPBAR_ADOPTED_MARKER_ATTRIBUTE = 'data-sb-topbar-adopted';
 
 /**
  * The nine upstream drawers that live in #top-settings-holder. SillyBunny relocates or

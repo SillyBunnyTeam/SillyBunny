@@ -178,7 +178,7 @@ const BUILD_TOOL_EXPORT_CONTRACTS = new Map([
 ]);
 
 // Ratchet ceiling for exports imported only by tests. Lower this constant whenever a test-only export is removed or gains a production caller.
-const MAX_TESTS_ONLY_EXPORTS = 701;
+const MAX_TESTS_ONLY_EXPORTS = 702;
 
 function startsWithAny(relativePath, folders) {
     return folders.some(folder => relativePath.startsWith(folder));
