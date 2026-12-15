@@ -932,6 +932,7 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
 }
 
 /**
+ * SillyBunny: `RecentChatTarget` is defined in `sillybunny-home/focus.js`.
  * @param {import('./sillybunny-home/focus.js').RecentChatTarget} target
  */
 function renameRecentChat(target) {
@@ -950,6 +951,7 @@ function renameRecentChat(target) {
 }
 
 /**
+ * SillyBunny: `RecentChatTarget` is defined in `sillybunny-home/focus.js`.
  * @param {import('./sillybunny-home/focus.js').RecentChatTarget} target
  */
 function deleteRecentChat(target) {
