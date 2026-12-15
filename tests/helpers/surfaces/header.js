@@ -40,7 +40,10 @@ async function selectCharacter(page, { avatar, name }) {
         await context.selectCharacterById(index, { switchMenu: false });
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     }, avatar);
-    await page.waitForFunction(name => document.getElementById('sb-topbar-title')?.textContent === name, name);
+    await page.waitForFunction(name => {
+        const title = document.getElementById('sb-topbar-title')?.textContent;
+        return title === name || title?.endsWith(` · ${name}`);
+    }, name);
     await settle(page);
 }
 
