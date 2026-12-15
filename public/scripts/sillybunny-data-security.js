@@ -1,5 +1,6 @@
-import { createButtonRow, createEntryRow, createPrefGroup, createPropertyRow, createRow, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
+import { createButtonRow, createEntryRow, createPropertyRow, createRow, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createSettingsGroup, readSettingsText as textOf } from './sillybunny-settings-subpage-descriptors.js';
 import { t } from './i18n.js';
 
 /**
@@ -20,8 +21,6 @@ function element(tag, className, text) {
     return node;
 }
 
-const textOf = node => node?.textContent.trim() ?? '';
-
 /**
  * A boxed-list group that the settings normaliser leaves alone.
  * @param {object} options
@@ -34,15 +33,16 @@ const textOf = node => node?.textContent.trim() ?? '';
  * @param {string[]} [options.searchAliases]  The names the group had before, which the settings search finds it by.
  */
 export function createDataSecurityGroup({ title, description, field, id, headerSuffix, translated = false, searchAliases = [] }) {
-    const group = createPrefGroup({ title, subtitle: description, field, id, headerSuffix });
-    group.section.classList.add(GROUP_CLASS);
-    group.section.dataset.sbPresentation = 'manual';
-    if (searchAliases.length) group.section.setAttribute('data-sb-search-aliases', searchAliases.join('|'));
-    if (translated) {
-        group.section.querySelector('.ds-pref-group-heading').dataset.i18n = title;
-        group.section.querySelector('.ds-pref-group-subtitle').dataset.i18n = description;
-    }
-    return group;
+    return createSettingsGroup({
+        title,
+        description,
+        field,
+        id,
+        className: GROUP_CLASS,
+        headerSuffix,
+        translated,
+        searchAliases,
+    });
 }
 
 /** Moves an upstream caption into a row's own, when both exist. */
@@ -391,7 +391,13 @@ async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRe
             return;
         }
 
-        const serverCookieResult = await clearServerCookies(getRequestHeaders);
+        // The server clears the cookies that the page cannot reach, but a failed call, such as a refused CSRF token, must not leave the browser cookies in place.
+        let serverCookieResult = null;
+        try {
+            serverCookieResult = await clearServerCookies(getRequestHeaders);
+        } catch (serverError) {
+            console.warn('Server cookie clear failed; clearing the browser cookies only', serverError);
+        }
         const clearedCookieCount = clearAllBrowserCookies();
         globalThis.toastr?.success?.('Cookies and cache cleared. Reloading SillyBunny…', 'Cookies cleared');
         console.info(`[Cache] Expired ${clearedCookieCount} browser cookies and queued ${serverCookieResult?.expirationAttempts ?? 0} server cookie expirations before reload`);

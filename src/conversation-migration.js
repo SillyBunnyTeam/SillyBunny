@@ -50,6 +50,7 @@ import {
     updateCharacterState,
 } from './conversation-store.js';
 import { isSafeName, MAX_AVATAR_IMAGE_BYTES, sniffImageType } from './conversation-schema.js';
+import { isFileLockHeld, lockFileSync } from './file-lock.js';
 import { getSettingsVersion } from './settings-version.js';
 import { tryWriteFileSync } from './util.js';
 
@@ -62,6 +63,7 @@ const BACKUP_FILE_NAME = 'sillybunny_conversation.json';
 export const RETRY_AFTER_MS = 60_000;
 
 const MAX_BACKUP_FOLDERS_PER_DAY = 20;
+const MIGRATION_LOCK_STALE_MS = 300_000;
 const OWN_GROUP_AVATAR_URL = /^\/user\/images\/([^/\\]+)$/;
 const GROUP_FILE_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const LEGACY_STORE_PARTS = Object.freeze(['characters', 'groups', 'reminders', 'legacyThreadPersonaAssignments']);
@@ -537,6 +539,26 @@ function writeTrimmedSettings(user, { settingsPath, initialText, settings, legac
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+function withMigrationLockSync(user, work) {
+    const donePath = getDoneMarkerPath(user);
+    fs.mkdirSync(path.dirname(donePath), { recursive: true });
+    const lockPath = `${donePath}.lock`;
+    if (isFileLockHeld(lockPath)) {
+        throw Object.assign(new Error(`Migration lock is already held: ${donePath}`), { code: 'ELOCKED' });
+    }
+    const release = lockFileSync({
+        filePath: donePath,
+        lockPath,
+        stale: MIGRATION_LOCK_STALE_MS,
+        update: Math.floor(MIGRATION_LOCK_STALE_MS / 3),
+    });
+    try {
+        return work();
+    } finally {
+        release();
+    }
+}
+
 /**
  * Migrates the conversations of one user, if there is anything to migrate. Synchronous. For a user whose migration is
  * over (the done marker exists) it moves nothing, and only removes the old object from `settings.json` if that is back.
@@ -547,6 +569,11 @@ function writeTrimmedSettings(user, { settingsPath, initialText, settings, legac
  * @throws {MigrationError} When any step fails. `settings.json` is as it was, and the folders that the run made are removed.
  */
 export function runMigration(user, { now = Date.now() } = {}) {
+    // Serialize across processes so two servers starting on one user directory cannot run migration concurrently.
+    return withMigrationLockSync(user, () => runMigrationLocked(user, now));
+}
+
+function runMigrationLocked(user, now) {
     if (readDoneMarker(user)) {
         return checkMigratedUser(user, now);
     }
@@ -676,7 +703,7 @@ export function ensureMigrated(user) {
         if (trimmed) {
             console.info(`The old conversation data was in settings.json of "${user.profile.handle}" again and was removed. A copy is in backups/${trimmed.backupFile}.`);
         }
-        if (outcome.report || trimmed) {
+        if (outcome.report || trimmed || outcome.state === 'migrated') {
             signature = getSettingsSignature(user);
         }
         if (trimFailed) {

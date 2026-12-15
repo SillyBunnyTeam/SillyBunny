@@ -18,7 +18,7 @@ const {
     saveChat,
     updateConversationFolders,
 } = await import('../src/conversation-store.js');
-const { getChatFileLockPath } = await import('../src/chat-file-lock.js');
+const { acquireChatFileLockAsync, getChatFileLockPath } = await import('../src/chat-file-lock.js');
 const { conversationIndex } = await import('../src/conversation-index.js');
 
 const GROUP_ID = 'conv_1700000000000_group00001';
@@ -453,6 +453,29 @@ describe('removing the second-to-last member converts the group', () => {
         const { conversation: direct } = removeMember(user, GROUP_ID, 'Orion.png');
 
         expect(loadChat(user, direct.id, 'trip')).toEqual([header()]);
+    });
+
+    test('a chat that a save holds the lock of is not carried as blank, and the group stays as it was', async () => {
+        makeGroup();
+        const trip = [header(), line('b1', 'Where to?', { user: true, minute: 10 }), memberLine('b2', 'The coast', 'Orion.png', 11)];
+        await saveChat(user, GROUP_ID, 'trip', trip);
+        fs.rmSync(chatFile(GROUP_ID, 'trip'));
+        const before = folderNames();
+
+        const release = await acquireChatFileLockAsync(chatFile(GROUP_ID, 'trip'));
+        let code;
+        try {
+            code = codeOf(() => removeMember(user, GROUP_ID, 'Orion.png'));
+        } finally {
+            await release();
+        }
+
+        expect(code).toBe('unavailable');
+        expect(folderNames()).toEqual(before);
+        expect(readConversation(user, GROUP_ID).characters).toEqual(['Nova.png', 'Orion.png']);
+
+        const { conversation: direct } = removeMember(user, GROUP_ID, 'Orion.png');
+        expect(loadChat(user, direct.id, 'trip').slice(1)).toEqual(trip.slice(1));
     });
 
     test('stops, with the group as it was, at a chat that cannot be read', () => {
