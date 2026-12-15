@@ -438,12 +438,18 @@ describe('in-chat agents generation UI wiring', () => {
         expect(document.getElementById('mes_stop').style.display).toBe('flex');
         expect(document.body.dataset.generating).toBeUndefined();
 
+        const generationEndedSpy = jest.fn();
+        env.eventSource.on('generation_ended', generationEndedSpy);
         document.getElementById('mes_stop').click();
         expect(env.agentRunner.getAgentGenerationCancelRevision()).toBeGreaterThan(initialCancelRev);
+        expect(env.agentRunner.isAgentGenerationStopped()).toBe(true);
+        expect(generationEndedSpy).not.toHaveBeenCalled();
         reqRelease.resolve('<t>12</t>');
         await runPromise;
 
         expect(env.agentRunner.isAgentGenerationActive()).toBe(false);
+        expect(env.agentRunner.isAgentGenerationStopped()).toBe(true);
+        expect(generationEndedSpy).not.toHaveBeenCalled();
         expect(document.getElementById('send_form').classList.contains('sb-generating-controls')).toBe(false);
         expect(document.getElementById('mes_stop').style.display).toBe('none');
 

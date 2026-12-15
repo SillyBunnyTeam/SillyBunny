@@ -259,7 +259,7 @@ export const surfaces = [
             await activateEditorAction(page, 'Refine…');
             await settleFrame(page, DIALOG_FRAME);
         },
-        sources: [`${EXTENSION}/index.js`, `${EXTENSION}/ui/dialog-adapters.js`, `${EXTENSION}/ui/agent-editor.js`],
+        sources: [`${EXTENSION}/index.js`, `${EXTENSION}/kit-generator.js`, `${EXTENSION}/ui/dialog-adapters.js`, `${EXTENSION}/ui/agent-editor.js`],
     }),
     extensionEntry({
         tier: 'window',
@@ -294,7 +294,7 @@ export const surfaces = [
             await page.locator(`${DETAIL} button`, { hasText: 'Generate Kit…' }).first().evaluate(node => node.click());
             await settleFrame(page, WINDOW_FRAME);
         },
-        sources: [`${EXTENSION}/ui/agent-editor-dialogs.js`, `${EXTENSION}/ui/agent-editor.js`, `${EXTENSION}/index.js`],
+        sources: [`${EXTENSION}/ui/agent-editor-dialogs.js`, `${EXTENSION}/ui/agent-editor.js`, `${EXTENSION}/kit-generator.js`, `${EXTENSION}/index.js`],
     }),
     extensionEntry({
         tier: 'dialog',
