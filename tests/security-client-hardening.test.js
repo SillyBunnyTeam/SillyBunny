@@ -594,9 +594,9 @@ describe('client XSS and selector hardening', () => {
     });
 
     test('source contracts hold across all hardened client sinks', () => {
-        const inChatAgents = readPublic('scripts/extensions/in-chat-agents/index.js');
-        expect(inChatAgents).toMatch(/import\s*\{[^}]*\bDOMPurify\b[^}]*\}\s*from\s*'\.\.\/\.\.\/\.\.\/lib\.js'/);
-        expect(inChatAgents).toContain('? DOMPurify.sanitize(renderedOutput)');
+        const inChatAgentsKit = readPublic('scripts/extensions/in-chat-agents/kit-generator.js');
+        expect(inChatAgentsKit).toMatch(/import\s*\{[^}]*\bDOMPurify\b[^}]*\}\s*from\s*'\.\.\/\.\.\/\.\.\/lib\.js'/);
+        expect(inChatAgentsKit).toContain('? DOMPurify.sanitize(renderedOutput)');
 
         const regexIndex = readPublic('scripts/extensions/regex/index.js');
         expect(regexIndex).toContain('highlightedOutput: escapeHtml(text)');

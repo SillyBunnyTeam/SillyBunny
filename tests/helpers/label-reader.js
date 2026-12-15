@@ -101,7 +101,7 @@ function calleeName(call) {
 const CONSTRUCT_AS_NOTHING = new Set(['freeze', 'map', 'forEach', 'filter', 'push', 'concat', 'flatMap', 'from', 'assign', 'set', 'add', 'resolve']);
 const RESPONSE_KEYS = new Set(['affirmative', 'cancel', 'negative', 'extra', 'neutral']);
 const ROW_FACTORY = /^create(?:Row|SwitchRow|ComboRow|SpinRow|EntryRow|ExpanderRow|PropertyRow|SelectRow|ProfileRow|ToggleRow|ButtonRow|CheckRow|LinkRow)$/;
-const GROUP_FACTORY = /^(?:createPrefGroup|createStatusPage|createAppearanceGroup|createDataSecurityGroup|createBanner)$/;
+const GROUP_FACTORY = /^(?:createPrefGroup|createStatusPage|createAppearanceGroup|createDataSecurityGroup|createSettingsGroup|createBanner)$/;
 const DIALOG_FACTORY = /^(?:openDialog|openAlert|openPicker|Popup|callGenericPopup|confirmConversationAction|promptConversationText|confirmDestructiveAction)$/;
 
 /** The nearest enclosing call whose arguments hold the object, with the keys of the properties in between. */
@@ -135,6 +135,7 @@ function roleOfKey(key, siblings, call) {
     if (key === 'title') {
         if (DIALOG_FACTORY.test(name) || GROUP_FACTORY.test(name)) return 'heading';
         if (ROW_FACTORY.test(name)) return siblings.has('label') ? 'tooltip' : 'row title';
+        if (siblings.has('id') && !siblings.has('rows') && (siblings.has('description') || siblings.has('key') || siblings.has('mode'))) return 'heading';
         return null;
     }
     if (key === 'label') {

@@ -17,8 +17,6 @@ import { registerActions as registerReorganizeActions } from './pathfinder/tools
 import { registerActions as registerMergeSplitActions } from './pathfinder/tools/merge-split.js';
 import { registerActions as registerNotebookActions } from './pathfinder/tools/notebook.js';
 
-import { runDiagnostics } from './pathfinder/diagnostics.js';
-
 // Pipeline system imports
 import { initializePromptStore } from './pathfinder/prompts/prompt-store.js';
 import { getDefaultPrompts, getDefaultPipelines } from './pathfinder/prompts/default-prompts.js';
@@ -110,11 +108,18 @@ export function teardownPathfinder() {
     console.info('[Pathfinder] Disabled and unregistered.');
 }
 
-export { runDiagnostics };
+let diagnosticsModulePromise = null;
+
+export async function runDiagnostics() {
+    diagnosticsModulePromise ??= import('./pathfinder/diagnostics.js').catch(error => {
+        diagnosticsModulePromise = null;
+        throw error;
+    });
+    const { runDiagnostics: run } = await diagnosticsModulePromise;
+    return run();
+}
+
 export { isLorebookEnabled, setLorebookEnabled };
 export { getPathfinderToolDefinitions };
 
-// Export pipeline-related functions for external use
-export { initPromptEditorUI, refreshPromptEditorUI } from './pathfinder/prompts/prompt-editor-ui.js';
-export { runPipeline } from './pathfinder/prompts/pipeline-runner.js';
 export { getAllPrompts, getPrompt, savePrompt } from './pathfinder/prompts/prompt-store.js';
