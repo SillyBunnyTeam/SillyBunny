@@ -177,7 +177,7 @@ describe('entity date added endpoints', () => {
         expect(restored.date_added).toBe(created.date_added);
     });
 
-    test('restores a complete chat snapshot after partial rename cleanup', async () => {
+    test('keeps source chats intact and cleans partial destination files when chat copy fails during rename', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         const createResponse = await postJson('/api/characters/create', {
             ch_name: 'Alice',
@@ -191,18 +191,18 @@ describe('entity date added endpoints', () => {
         fs.mkdirSync(oldChatsPath, { recursive: true });
         fs.writeFileSync(path.join(oldChatsPath, 'First.jsonl'), '{}\n');
         fs.writeFileSync(path.join(oldChatsPath, 'Second.jsonl'), '{}\n');
-        const copySpy = jest.spyOn(fs, 'cpSync');
-        const rmSync = fs.rmSync.bind(fs);
-        let removalFailed = false;
-        jest.spyOn(fs, 'rmSync').mockImplementation((targetPath, options) => {
-            if (!removalFailed && path.resolve(String(targetPath)) === path.resolve(oldChatsPath)) {
-                removalFailed = true;
-                rmSync(path.join(oldChatsPath, 'First.jsonl'), { force: true });
-                const error = new Error('Chat directory cleanup was interrupted.');
+        const cpSync = fs.cpSync.bind(fs);
+        let copyFailed = false;
+        const copySpy = jest.spyOn(fs, 'cpSync').mockImplementation((sourcePath, destPath, options) => {
+            if (!copyFailed && path.resolve(String(sourcePath)) === path.resolve(oldChatsPath)) {
+                copyFailed = true;
+                fs.mkdirSync(destPath, { recursive: true });
+                fs.writeFileSync(path.join(destPath, 'First.jsonl'), '{}\n');
+                const error = new Error('Chat directory copy was interrupted.');
                 error.code = 'EBUSY';
                 throw error;
             }
-            return rmSync(targetPath, options);
+            return cpSync(sourcePath, destPath, options);
         });
 
         const renameResponse = await postJson('/api/characters/rename', {
@@ -211,12 +211,8 @@ describe('entity date added endpoints', () => {
         });
 
         expect(renameResponse.status).toBe(500);
-        expect(copySpy).toHaveBeenCalledTimes(2);
-        expect(copySpy).toHaveBeenNthCalledWith(1, oldChatsPath, newChatsPath, {
-            recursive: true,
-            filter: expect.any(Function),
-        });
-        expect(copySpy).toHaveBeenNthCalledWith(2, newChatsPath, oldChatsPath, {
+        expect(copySpy).toHaveBeenCalledTimes(1);
+        expect(copySpy).toHaveBeenCalledWith(oldChatsPath, newChatsPath, {
             recursive: true,
             filter: expect.any(Function),
         });

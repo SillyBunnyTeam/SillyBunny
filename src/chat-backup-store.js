@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 import {
     backupDedupeCache,
@@ -232,7 +233,9 @@ export function backupChatPreWrite(directory, name, dataOrGetter, handle, option
 const deferredPreWriteBackupSequences = new Map();
 
 function normalizeDeferredBackupPath(filePath) {
-    return path.resolve(filePath);
+    // SillyBunny: NTFS paths are case-insensitive, so normalize drive and path casing on Windows.
+    const resolved = path.resolve(filePath);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 function hasDeferredSequenceId(deferSequenceId) {

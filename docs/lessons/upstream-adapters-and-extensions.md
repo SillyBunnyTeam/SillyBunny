@@ -22,7 +22,7 @@
 
 ## Controls that an extension shows and hides itself
 
-- **Rule:** When an extension calls `.toggle()` on a control that the adapter turns into a row, build a select row with `createSelectRow({ followsHidden: true })` and list the select's id in `SB_EXT_TOGGLED_SELECTS`. A button row follows its button's inline `display` (`adoptWrappedButtonRows()`).
+- **Rule:** When an extension calls `.toggle()` on a control that the adapter turns into a row, build a select row with `createSelectRow({ followsHidden: true })` and list the select's id in `SB_EXTENSION_TOGGLED_SELECTS`. A button row follows its button's inline `display` (`adoptWrappedButtonRows()`).
 - **Why:** The adopted select is a hidden source of truth, so the row stays on screen with its title while the extension thinks the control is hidden.
 - **Guard:** partial: `tests/unit/sillybunny-extension-settings.test.js` covers `deepl_api_endpoint` and the Translate buttons; an unlisted select has no test.
 

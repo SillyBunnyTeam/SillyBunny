@@ -283,7 +283,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
         if (isFinal) {
             clearMobileStreamingBottomPinTimer();
             requestMobileStreamingBottomPinFrame({ isFinal: true });
-            return true;
+            return;
         }
 
         const now = Date.now();
@@ -291,7 +291,7 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
 
         if (elapsed >= MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS) {
             requestMobileStreamingBottomPinFrame();
-            return true;
+            return;
         }
 
         if (!state.mobileStreamingBottomPinTimer) {
@@ -300,8 +300,6 @@ export function createChatScrollGuard({ getChatElement, isMobile, getSettings, s
                 requestMobileStreamingBottomPinFrame();
             }, MOBILE_STREAMING_SCROLL_MIN_INTERVAL_MS - elapsed);
         }
-
-        return false;
     }
 
     function resetMobileViewportScrollState() {

@@ -1541,7 +1541,7 @@
         {"identity":"data:data-key=api_key_cohere","identityKind":"data","kind":"button","name":"Manage API keys","group":"Connection","where":"visible"},
         {"identity":"#cohere_model_id","identityKind":"id","kind":"text","name":"Model ID","group":"Model","where":"visible","keys":["oai_settings.cohere_model"],"selfSaves":true},
         {"identity":"data:data-sb-model-id-favorite-source=cohere","identityKind":"data","kind":"button","name":"Add Current Model to Favorites","group":"Model","where":"visible"},
-        {"identity":"#model_cohere_select","identityKind":"id","kind":"select","name":"Available Models","group":"Model","where":"visible","driver":"select-row","exception":{"reason":"could not be round-tripped when it was recorded: it did not restore: the page stops offering the value \"command-r-plus\" once another is chosen, so it cannot be put back"}}
+        {"identity":"#model_cohere_select","identityKind":"id","kind":"select","name":"Available Models","group":"Model","where":"visible","driver":"select-row","keys":["oai_settings.cohere_model"],"selfSaves":true}
       ]
     },
     "settings.backend.connections@chat-completion:custom": {
