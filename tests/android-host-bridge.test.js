@@ -116,6 +116,7 @@ class FakeEvent {
         this.type = type;
         this.cancelable = Boolean(init.cancelable);
         this.bubbles = Boolean(init.bubbles);
+        this.persisted = Boolean(init.persisted);
         this.key = init.key;
         this.code = init.code;
         this.detail = init.detail;
@@ -126,11 +127,12 @@ class FakeEvent {
     }
 }
 
-function runBridgeScript({ isSubframe = false } = {}) {
+function runBridgeScript({ isSubframe = false, uniqueDocs = false } = {}) {
     const posted = [];
     const windowListeners = new Map();
     const bridgeListeners = [];
     const style = createStyleStore();
+    let docCall = 0;
     const bridge = {
         postMessage: msg => posted.push(JSON.parse(msg)),
         addEventListener: (type, fn) => {
@@ -141,7 +143,7 @@ function runBridgeScript({ isSubframe = false } = {}) {
         sillybunnyHost: bridge,
         document: { documentElement: { style } },
         crypto: {
-            getRandomValues: arr => arr.fill(0xab),
+            getRandomValues: arr => arr.fill(uniqueDocs ? (0xab + docCall++) & 0xff : 0xab),
         },
         Event: FakeEvent,
         CustomEvent: FakeEvent,
@@ -225,6 +227,56 @@ describe('Android WebView document-start shell-bridge.js', () => {
         sendFromNative({ t: 'imeInset', px: -20 });
         expect(style.getPropertyValue('--sb-keyboard-inset')).toBe('0px');
         expect(host.getKeyboardInset()).toBe(0);
+    });
+
+    test('re-handshakes on persisted pageshow (BFCache restore) with a new doc id and replayed state', () => {
+        const { sandbox, posted, style, windowListeners, sendFromNative } = runBridgeScript({ uniqueDocs: true });
+        const host = sandbox[ANDROID_HOST_SYMBOL];
+        const firstDoc = 'ab'.repeat(16);
+        const restoredDoc = 'ac'.repeat(16);
+
+        host.reportBackState(true);
+        host.reportThemeBar(true, '#1e1e1e', { color: '#2e2e32', foreground: '#ffffff' });
+        sendFromNative({ t: 'imeInset', px: 280 });
+        expect(host.getKeyboardInset()).toBe(280);
+
+        const beforeNonPersisted = posted.length;
+        for (const fn of windowListeners.get('pageshow') ?? []) fn(new FakeEvent('pageshow', { persisted: false }));
+        expect(posted).toHaveLength(beforeNonPersisted);
+
+        for (const fn of windowListeners.get('pagehide') ?? []) fn(new FakeEvent('pagehide'));
+        expect(posted.at(-1)).toEqual({ t: 'bye', doc: firstDoc });
+
+        const afterBye = posted.length;
+        for (const fn of windowListeners.get('pageshow') ?? []) fn(new FakeEvent('pageshow', { persisted: true }));
+
+        expect(host.getKeyboardInset()).toBe(0);
+        expect(style.getPropertyValue('--sb-keyboard-inset')).toBe('0px');
+        expect(posted.slice(afterBye)).toEqual([
+            { t: 'ready', doc: restoredDoc },
+            { t: 'backState', canDismiss: true, doc: restoredDoc },
+            {
+                t: 'themeBar',
+                dark: true,
+                color: '#1e1e1e',
+                header: { color: '#2e2e32', foreground: '#ffffff' },
+                doc: restoredDoc,
+            },
+        ]);
+
+        const onBack = jest.fn(() => true);
+        host.onBack(onBack);
+        sendFromNative({ t: 'back' });
+        expect(onBack).toHaveBeenCalledTimes(1);
+        expect(posted.at(-1)).toEqual({ t: 'backResult', handled: true, doc: restoredDoc });
+
+        host.triggerHaptic('tap');
+        expect(posted.at(-1)).toEqual({ t: 'haptic', kind: 'tap', doc: restoredDoc });
+
+        const shares = [];
+        host.onShare(payload => shares.push(payload));
+        sendFromNative({ t: 'share', kind: 'text', text: 'restored share' });
+        expect(shares).toEqual([{ kind: 'text', text: 'restored share' }]);
     });
 });
 

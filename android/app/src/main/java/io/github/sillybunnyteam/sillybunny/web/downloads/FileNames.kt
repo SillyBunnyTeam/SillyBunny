@@ -2,11 +2,7 @@ package io.github.sillybunnyteam.sillybunny.web.downloads
 
 import android.webkit.MimeTypeMap
 import androidx.core.net.toUri
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
+import io.github.sillybunnyteam.sillybunny.web.UriEncoding
 import java.text.Normalizer
 
 /**
@@ -176,43 +172,14 @@ internal object FileNames {
             "iso-8859-1" -> Charsets.ISO_8859_1
             else -> return null
         }
-        val bytes = percentDecode(value.substring(second + 1)) ?: return null
-        return decodeStrict(bytes, charset)
+        val bytes = UriEncoding.percentDecodeBytes(value.substring(second + 1), strict = true) ?: return null
+        return UriEncoding.decodeStrict(bytes, charset)
     }
 
     // Like browsers, accept percent-encoded UTF-8 in a plain filename parameter when it decodes cleanly.
     private fun decodeLegacyValue(value: String): String {
         if (!percentEscape.containsMatchIn(value)) return value
-        val bytes = percentDecode(value) ?: return value
-        return decodeStrict(bytes, Charsets.UTF_8) ?: value
-    }
-
-    private fun percentDecode(value: String): ByteArray? {
-        val output = ByteArrayOutputStream(value.length)
-        var index = 0
-        while (index < value.length) {
-            val char = value[index]
-            if (char == '%') {
-                if (index + 2 >= value.length) return null
-                val digits = value.substring(index + 1, index + 3)
-                if (!digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
-                output.write(digits.toInt(16))
-                index += 3
-            } else {
-                output.write(char.toString().toByteArray(Charsets.UTF_8))
-                index++
-            }
-        }
-        return output.toByteArray()
-    }
-
-    private fun decodeStrict(bytes: ByteArray, charset: Charset): String? = try {
-        charset.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes))
-            .toString()
-    } catch (_: CharacterCodingException) {
-        null
+        val bytes = UriEncoding.percentDecodeBytes(value, strict = true) ?: return value
+        return UriEncoding.decodeStrict(bytes, Charsets.UTF_8) ?: value
     }
 }

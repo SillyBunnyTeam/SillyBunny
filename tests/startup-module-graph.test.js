@@ -45,7 +45,7 @@ function collectStaticModules(entrypoints) {
 }
 
 // Each eager module is one more request on every start (docs/lessons/startup-and-lazy-loading.md).
-const MAX_EAGER_MODULES = 445;
+const MAX_EAGER_MODULES = 444;
 const LIMIT_GUIDANCE = 'Load the new module on first use with createLazyController() or import(), as docs/lessons/startup-and-lazy-loading.md describes. '
     + 'When a module leaves the start-up graph, lower MAX_EAGER_MODULES in this file to the new count. '
     + 'Raise it only with the approval of a maintainer.';
@@ -89,7 +89,13 @@ describe('startup module graph', () => {
         const { visited: eager } = getStartupModules();
         const lazy = [
             'scripts/sillybunny-data-security.js',
+            'scripts/sillybunny-splash-setting.js',
+            'scripts/sillybunny-tabs/backend-panels.js',
+            'scripts/sillybunny-tabs/character-panel.js',
+            'scripts/sillybunny-tabs/importer-ui.js',
+            'scripts/sillybunny-tabs/interface-settings-ui.js',
             'scripts/sillybunny-tabs/persona-picker.js',
+            'scripts/sillybunny-tabs/universal-search-panel.js',
         ];
         for (const file of lazy) {
             expect(existsSync(path.join(publicRoot, file))).toBe(true);

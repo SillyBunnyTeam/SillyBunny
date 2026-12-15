@@ -535,3 +535,8 @@ export function projectCompanionChatHistory(message, resolveMacros = content => 
 
     return [includeOriginal ? originalMessage : '', ...retainedContent].filter(Boolean).join('\n\n');
 }
+
+export function isLorebookAgent(agent) {
+    return Array.isArray(agent?.tags)
+        && agent.tags.some(tag => String(tag ?? '').trim().toLowerCase() === 'lorebook');
+}

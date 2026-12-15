@@ -1,6 +1,6 @@
 package io.github.sillybunnyteam.sillybunny.web.downloads
 
-import java.io.ByteArrayOutputStream
+import io.github.sillybunnyteam.sillybunny.web.UriEncoding
 import java.util.Base64
 
 /**
@@ -22,7 +22,11 @@ internal object DataUrls {
         if (base64) type = type.substring(0, semicolon).trimEnd(' ')
         if (type.startsWith(";")) type = "text/plain$type"
         val mime = FileNames.normalizeMime(type) ?: "text/plain"
-        val raw = percentDecode(input.substring(comma + 1), if (base64) maxBytes.toLong() * 2 + 4 else maxBytes.toLong())
+        val raw = UriEncoding.percentDecodeBytes(
+            input.substring(comma + 1),
+            strict = false,
+            maxBytes = if (base64) maxBytes.toLong() * 2 + 4 else maxBytes.toLong(),
+        )
             ?: return null
         val bytes = if (base64) forgivingBase64(raw) ?: return null else raw
         if (bytes.size > maxBytes) return null
@@ -33,34 +37,6 @@ internal object DataUrls {
     fun key(url: String): String = if (url.length <= KEY_CHARS) url else "${url.take(KEY_CHARS)}#${url.length}"
 
     private const val KEY_CHARS = 64
-
-    // WHATWG percent-decode: a '%' not followed by two hex digits stays a literal '%'.
-    private fun percentDecode(body: String, limit: Long): ByteArray? {
-        val output = ByteArrayOutputStream(minOf(body.length.toLong(), limit, 1L shl 20).toInt())
-        var index = 0
-        while (index < body.length) {
-            val char = body[index]
-            when {
-                char == '%' && isHex(body.getOrNull(index + 1)) && isHex(body.getOrNull(index + 2)) -> {
-                    output.write(body.substring(index + 1, index + 3).toInt(16))
-                    index += 3
-                }
-                char.code < 0x80 -> {
-                    output.write(char.code)
-                    index++
-                }
-                else -> {
-                    val end = if (Character.isHighSurrogate(char) && index + 1 < body.length) index + 2 else index + 1
-                    output.write(body.substring(index, end).toByteArray(Charsets.UTF_8))
-                    index = end
-                }
-            }
-            if (output.size() > limit) return null
-        }
-        return output.toByteArray()
-    }
-
-    private fun isHex(char: Char?): Boolean = char != null && (char in '0'..'9' || char in 'a'..'f' || char in 'A'..'F')
 
     // WHATWG forgiving-base64 decode over the isomorphic decoding of the percent-decoded body.
     private fun forgivingBase64(input: ByteArray): ByteArray? {

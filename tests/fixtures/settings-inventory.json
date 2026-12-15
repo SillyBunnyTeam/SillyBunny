@@ -1541,7 +1541,7 @@
         {"identity":"data:data-key=api_key_cohere","identityKind":"data","kind":"button","name":"Manage API keys","group":"Connection","where":"visible"},
         {"identity":"#cohere_model_id","identityKind":"id","kind":"text","name":"Model ID","group":"Model","where":"visible","keys":["oai_settings.cohere_model"],"selfSaves":true},
         {"identity":"data:data-sb-model-id-favorite-source=cohere","identityKind":"data","kind":"button","name":"Add Current Model to Favorites","group":"Model","where":"visible"},
-        {"identity":"#model_cohere_select","identityKind":"id","kind":"select","name":"Available Models","group":"Model","where":"visible","driver":"select-row","exception":{"reason":"could not be round-tripped when it was recorded: it did not restore: the page stops offering the value \"command-r-plus\" once another is chosen, so it cannot be put back"}}
+        {"identity":"#model_cohere_select","identityKind":"id","kind":"select","name":"Available Models","group":"Model","where":"visible","driver":"select-row","keys":["oai_settings.cohere_model"],"selfSaves":true}
       ]
     },
     "settings.backend.connections@chat-completion:custom": {
@@ -6620,6 +6620,7 @@
         {"identity":"#auto_scroll_chat_to_bottom","identityKind":"id","kind":"switch","name":"Auto-scroll Chat","group":"Chat History","where":"visible","keys":["power_user.auto_scroll_chat_to_bottom"],"selfSaves":true},
         {"identity":"#auto_save_msg_edits","identityKind":"id","kind":"switch","name":"Auto-save Message Edits","group":"Chat History","where":"visible","keys":["power_user.auto_save_msg_edits"],"selfSaves":true},
         {"identity":"#confirm_message_delete","identityKind":"id","kind":"switch","name":"Confirm message deletion","group":"Chat History","where":"visible","keys":["power_user.confirm_message_delete"],"selfSaves":true},
+        {"identity":"#delete_messages_select_to_end","identityKind":"id","kind":"switch","name":"Select Following Messages on Delete","group":"Chat History","where":"visible","keys":["power_user.delete_messages_select_to_end"],"selfSaves":true},
         {"identity":"#allow_name2_display","identityKind":"id","kind":"switch","name":"Show {{char}}: in responses","group":"Message Display","where":"visible","keys":["extension_settings.note.defaultDepth","extension_settings.note.defaultInterval","extension_settings.note.defaultPosition","extension_settings.note.defaultRole","power_user.allow_name2_display"],"selfSaves":true},
         {"identity":"#allow_name1_display","identityKind":"id","kind":"switch","name":"Show {{user}}: in responses","group":"Message Display","where":"visible","keys":["power_user.allow_name1_display"],"selfSaves":true},
         {"identity":"#encode_tags","identityKind":"id","kind":"switch","name":"Show <tags> in responses","group":"Message Display","where":"visible","keys":["power_user.encode_tags"],"selfSaves":true},

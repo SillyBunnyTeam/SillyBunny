@@ -319,6 +319,8 @@ export const power_user = {
     play_sound_unfocused: true,
     auto_save_msg_edits: false,
     confirm_message_delete: true,
+    // SillyBunny: restores upstream select-to-end message deletion by default.
+    delete_messages_select_to_end: true,
 
     sort_field: 'name',
     sort_order: 'asc',
@@ -2376,6 +2378,8 @@ export async function loadPowerUserSettings(settings, data) {
     $(`#tokenizer option[value="${power_user.tokenizer}"]`).prop('selected', true);
     $(`#send_on_enter option[value=${power_user.send_on_enter}]`).prop('selected', true);
     $('#confirm_message_delete').prop('checked', power_user.confirm_message_delete !== undefined ? !!power_user.confirm_message_delete : true);
+    // SillyBunny: default to selecting following messages on delete unless explicitly turned off.
+    $('#delete_messages_select_to_end').prop('checked', power_user.delete_messages_select_to_end !== false);
     $('#collapse-newlines-checkbox').prop('checked', power_user.collapse_newlines);
     $('#always-force-name2-checkbox').prop('checked', power_user.always_force_name2);
     $('#trim_sentences_checkbox').prop('checked', power_user.trim_sentences);
@@ -4824,6 +4828,12 @@ jQuery(async () => {
 
     $('#confirm_message_delete').on('input', function () {
         power_user.confirm_message_delete = !!$(this).prop('checked');
+        saveSettingsDebounced();
+    });
+
+    // SillyBunny: binds the Chat History select-to-end toggle to power_user alongside upstream message settings.
+    $('#delete_messages_select_to_end').on('input', function () {
+        power_user.delete_messages_select_to_end = !!$(this).prop('checked');
         saveSettingsDebounced();
     });
 
