@@ -115,7 +115,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (9): workflow copies, required checks, pins, typecheck ratchet
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (7): module URLs, stylesheet keys, composed sheets, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (11): start-up imports, lazy modules, held pages
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (12): start-up imports, lazy modules, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (7): deferred sheets, panel sheets, the settings sheet, `media`, fonts
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (13): layout reads, pollers, `:has()`, long lists, containment
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (18): specificity, `[hidden]`, upstream rules, imported sheets, part order, quote marks, dead rules
