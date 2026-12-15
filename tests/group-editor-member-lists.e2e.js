@@ -363,7 +363,7 @@ test('cloned member popout keeps delegated switches and action menus', async ({ 
     await expect(neighbour.locator('.sb-group-member-menu')).toBeFocused();
     await openMemberMenu(page, neighbour);
     await page.getByRole('menuitem', { name: 'Remove', exact: true }).click();
-    await expect(popout.locator('[id="rm_group_members_filter"]')).toBeFocused();
+    await expect(popout.locator('#rm_group_members_filter_popout')).toBeFocused();
     await page.locator('#groupMemberListPopoutClose').click();
     await expect(popout).toBeHidden();
 });

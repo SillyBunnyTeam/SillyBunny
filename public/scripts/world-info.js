@@ -102,8 +102,95 @@ const worldInfoSaveBlocks = new Map();
 const worldInfoDataSnapshots = new WeakMap();
 const worldInfoEntryInstances = new WeakMap();
 const worldInfoCommittedEntryInstances = new Map();
+/** @type {Map<string, number>} */
 const worldInfoCacheVersions = new Map();
+const MAX_WORLD_INFO_CACHE_VERSIONS = 512;
+let worldInfoCacheVersionSeq = 0;
+// SillyBunny: allow showWorldEditor() to settle openWorldInfoEditor() immediately on load failure without changing the legacy change-event payload.
+/** @type {WeakMap<Function, () => void>} */
+const worldInfoEditorOpenFailures = new WeakMap();
+const WORLD_INFO_KEEPALIVE_MAX_BYTES = 60 * 1024;
+let unloadFlushListenersAttached = false;
 let worldInfoEditor = null;
+
+// SillyBunny: store bounded monotonic version counters rather than book references so invalidated books can be garbage-collected.
+function bumpWorldInfoCacheVersion(name) {
+    if (worldInfoCacheVersions.has(name)) {
+        worldInfoCacheVersions.delete(name);
+    } else if (worldInfoCacheVersions.size >= MAX_WORLD_INFO_CACHE_VERSIONS) {
+        worldInfoCacheVersions.delete(worldInfoCacheVersions.keys().next().value);
+    }
+    worldInfoCacheVersions.set(name, ++worldInfoCacheVersionSeq);
+}
+
+// SillyBunny: flush queued debounced lorebook saves on pagehide or beforeunload so edits survive tab close or reload.
+function flushPendingWorldInfoSavesOnUnload() {
+    if (pendingWorldInfoSaves.size === 0) {
+        syncWorldInfoUnloadFlushListeners();
+        return;
+    }
+    const entries = [...pendingWorldInfoSaves.entries()];
+    pendingWorldInfoSaves.clear();
+    syncWorldInfoUnloadFlushListeners();
+    const encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
+    let remainingKeepaliveBytes = WORLD_INFO_KEEPALIVE_MAX_BYTES;
+    for (const [name, pending] of entries) {
+        clearTimeout(pending.timer);
+        try {
+            const body = JSON.stringify({ name, data: pending.data });
+            const byteLength = encoder ? encoder.encode(body).length : body.length;
+            const requestInit = {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body,
+            };
+            if (byteLength <= remainingKeepaliveBytes) {
+                requestInit.keepalive = true;
+                remainingKeepaliveBytes -= byteLength;
+            }
+            Promise.resolve(fetch('/api/worldinfo/edit', requestInit)).then(response => {
+                if (response?.ok && pending.snapshot) {
+                    pending.snapshot.committed = true;
+                    pending.snapshot.previous = null;
+                }
+            }).catch(error => {
+                console.error(`Failed to flush World Info ${name} on unload:`, error);
+            });
+        } catch (error) {
+            console.error(`Failed to serialize World Info ${name} on unload:`, error);
+        }
+    }
+}
+
+function syncWorldInfoUnloadFlushListeners() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+        return;
+    }
+    const shouldAttach = pendingWorldInfoSaves.size > 0;
+    if (shouldAttach && !unloadFlushListenersAttached) {
+        window.addEventListener('pagehide', flushPendingWorldInfoSavesOnUnload);
+        window.addEventListener('beforeunload', flushPendingWorldInfoSavesOnUnload);
+        unloadFlushListenersAttached = true;
+    } else if (!shouldAttach && unloadFlushListenersAttached) {
+        window.removeEventListener('pagehide', flushPendingWorldInfoSavesOnUnload);
+        window.removeEventListener('beforeunload', flushPendingWorldInfoSavesOnUnload);
+        unloadFlushListenersAttached = false;
+    }
+}
+
+// SillyBunny: skip legacy autocomplete row queries when the rebuilt World Info editor owns #WorldInfo.
+function onLegacyWorldInfoScroll() {
+    if (worldInfoEditorAdapter) {
+        return;
+    }
+    $('.world_entry input[name="group"], .world_entry input[name="automationId"]').each((_, el) => {
+        const instance = $(el).autocomplete('instance');
+
+        if (instance !== undefined) {
+            $(el).autocomplete('close');
+        }
+    });
+}
 const saveSettingsDebounced = debounce(() => {
     Object.assign(world_info, { globalSelect: selected_world_info });
     saveSettings();
@@ -620,6 +707,13 @@ class WorldInfoTimedEffects {
      */
     #isDryRun = false;
 
+    // SillyBunny: every timed-effect read and write goes through this container, so an isolated pass never touches live chat_metadata.
+    /**
+     * Timed effects metadata container (live chat_metadata.timedWorldInfo or an isolated ephemeral copy).
+     * @type {{ sticky: Record<string, WITimedEffect>, cooldown: Record<string, WITimedEffect> }}
+     */
+    #timedWorldInfo = { sticky: {}, cooldown: {} };
+
     /**
      * Buffer for active timed effects.
      * @type {Record<TimedEffectType, WIScanEntry[]>}
@@ -647,7 +741,8 @@ class WorldInfoTimedEffects {
 
             const key = this.#getEntryKey(entry);
             const effect = this.#getEntryTimedEffect('cooldown', entry, true);
-            chat_metadata.timedWorldInfo.cooldown[key] = effect;
+            // SillyBunny: write to the pass's own container, not chat_metadata.
+            this.#timedWorldInfo.cooldown[key] = effect;
             console.log(`[WI] Adding cooldown entry ${key} on ended sticky: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
             // Set the cooldown immediately for this evaluation
             this.#buffer.cooldown.push(entry);
@@ -670,35 +765,50 @@ class WorldInfoTimedEffects {
      * @param {string[]} chat Array of chat messages
      * @param {WIScanEntry[]} entries Array of entries
      * @param {boolean} isDryRun Whether the operation is a dry run
+     * @param {{ isolated?: boolean }} [options] SillyBunny: isolate external scanTarget passes from active chat_metadata.
      */
-    constructor(chat, entries, isDryRun = false) {
+    constructor(chat, entries, isDryRun = false, { isolated = false } = {}) {
         this.#chat = chat;
         this.#entries = entries;
         this.#isDryRun = isDryRun;
-        this.#ensureChatMetadata();
+        this.#timedWorldInfo = this.#ensureChatMetadata(isolated);
     }
 
-    /**
-     * Verify correct structure of chat metadata.
-     */
-    #ensureChatMetadata() {
-        if (!chat_metadata.timedWorldInfo) {
-            chat_metadata.timedWorldInfo = {};
-        }
-
+    // SillyBunny: normalizes any container, so the live metadata and an isolated copy share one cleanup.
+    #normalizeTimedWorldInfo(target) {
         ['sticky', 'cooldown'].forEach(type => {
             // Ensure the property exists and is an object
-            if (!chat_metadata.timedWorldInfo[type] || typeof chat_metadata.timedWorldInfo[type] !== 'object') {
-                chat_metadata.timedWorldInfo[type] = {};
+            if (!target[type] || typeof target[type] !== 'object') {
+                target[type] = {};
             }
 
             // Clean up invalid entries
-            Object.entries(chat_metadata.timedWorldInfo[type]).forEach(([key, value]) => {
+            Object.entries(target[type]).forEach(([key, value]) => {
                 if (!value || typeof value !== 'object') {
-                    delete chat_metadata.timedWorldInfo[type][key];
+                    delete target[type][key];
                 }
             });
         });
+        return /** @type {{ sticky: Record<string, WITimedEffect>, cooldown: Record<string, WITimedEffect> }} */ (target);
+    }
+
+    #ensureChatMetadata(isolated) {
+        // SillyBunny: keep dry runs and scanTarget passes off live chat_metadata so they never mutate active chat state.
+        if (isolated) {
+            return { sticky: {}, cooldown: {} };
+        }
+        if (this.#isDryRun) {
+            const source = chat_metadata.timedWorldInfo && typeof chat_metadata.timedWorldInfo === 'object'
+                ? structuredClone(chat_metadata.timedWorldInfo)
+                : {};
+            return this.#normalizeTimedWorldInfo(source);
+        }
+
+        if (!chat_metadata.timedWorldInfo || typeof chat_metadata.timedWorldInfo !== 'object') {
+            chat_metadata.timedWorldInfo = {};
+        }
+
+        return this.#normalizeTimedWorldInfo(chat_metadata.timedWorldInfo);
     }
 
     /**
@@ -743,15 +853,16 @@ class WorldInfoTimedEffects {
      * @param {(entry: WIScanEntry) => void} onEnded Callback for when a timed effect ends
      */
     #checkTimedEffectOfType(type, buffer, onEnded) {
+        // SillyBunny: reads and deletes below use the pass's own container, not chat_metadata.
         /** @type {[string, WITimedEffect][]} */
-        const effects = Object.entries(chat_metadata.timedWorldInfo[type]);
+        const effects = Object.entries(this.#timedWorldInfo[type]);
         for (const [key, value] of effects) {
             console.log(`[WI] Processing ${type} entry ${key}`, value);
             const entry = this.#entries.find(x => String(this.#getEntryHash(x)) === String(value.hash));
 
             if (this.#chat.length <= Number(value.start) && !value.protected) {
                 console.log(`[WI] Removing ${type} entry ${key} from timedWorldInfo: chat not advanced`, value);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 continue;
             }
 
@@ -759,7 +870,7 @@ class WorldInfoTimedEffects {
             if (!entry) {
                 if (this.#chat.length >= Number(value.end)) {
                     console.log(`[WI] Removing ${type} entry from timedWorldInfo: entry not found and interval passed`, entry);
-                    delete chat_metadata.timedWorldInfo[type][key];
+                    delete this.#timedWorldInfo[type][key];
                 }
                 continue;
             }
@@ -767,13 +878,13 @@ class WorldInfoTimedEffects {
             // Ignore invalid entries (not configured for timed effects)
             if (!entry[type]) {
                 console.log(`[WI] Removing ${type} entry from timedWorldInfo: entry not ${type}`, entry);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 continue;
             }
 
             if (this.#chat.length >= Number(value.end)) {
                 console.log(`[WI] Removing ${type} entry from timedWorldInfo: ${type} interval passed`, entry);
-                delete chat_metadata.timedWorldInfo[type][key];
+                delete this.#timedWorldInfo[type][key];
                 if (typeof onEnded === 'function') {
                     onEnded(entry);
                 }
@@ -820,12 +931,13 @@ class WorldInfoTimedEffects {
      * @returns {WITimedEffect} Timed effect for the entry
      */
     getEffectMetadata(type, entry) {
-        if (!this.isValidEffectType(type)) {
+        // SillyBunny: an unknown type has no container, so it returns null instead of throwing on the lookup.
+        if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return null;
         }
 
         const key = this.#getEntryKey(entry);
-        return chat_metadata.timedWorldInfo[type][key];
+        return this.#timedWorldInfo[type][key];
     }
 
     /**
@@ -841,9 +953,10 @@ class WorldInfoTimedEffects {
 
         const key = this.#getEntryKey(entry);
 
-        if (!chat_metadata.timedWorldInfo[type][key]) {
+        // SillyBunny: writes to the pass's own container, not chat_metadata.
+        if (!this.#timedWorldInfo[type][key]) {
             const effect = this.#getEntryTimedEffect(type, entry, false);
-            chat_metadata.timedWorldInfo[type][key] = effect;
+            this.#timedWorldInfo[type][key] = effect;
 
             console.log(`[WI] Adding ${type} entry ${key}: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
         }
@@ -868,19 +981,20 @@ class WorldInfoTimedEffects {
      * @param {boolean} newState The state of the effect
      */
     setTimedEffect(type, entry, newState) {
-        if (!this.isValidEffectType(type)) {
+        // SillyBunny: no container for the type (such as delay) means nothing to set, and a dry run never writes, whatever the type.
+        if (!this.isValidEffectType(type) || !this.#timedWorldInfo[type]) {
             return;
         }
-        if (this.#isDryRun && type !== 'delay') {
+        if (this.#isDryRun) {
             return;
         }
 
         const key = this.#getEntryKey(entry);
-        delete chat_metadata.timedWorldInfo[type][key];
+        delete this.#timedWorldInfo[type][key];
 
         if (newState) {
             const effect = this.#getEntryTimedEffect(type, entry, false);
-            chat_metadata.timedWorldInfo[type][key] = effect;
+            this.#timedWorldInfo[type][key] = effect;
             console.log(`[WI] Adding ${type} entry ${key}: start=${effect.start}, end=${effect.end}, protected=${effect.protected}`);
         }
     }
@@ -1129,20 +1243,23 @@ export function setWorldInfoSettings(settings, data) {
         $('#world_info').empty();
     }
 
+    // SillyBunny: construct Option elements directly so untrusted lorebook names cannot inject HTML into <select>.
     world_names.forEach((item, i) => {
-        $('#world_info').append(`<option value='${i}'${selected_world_info.includes(item) ? ' selected' : ''}>${item}</option>`);
-        $('#world_editor_select').append(`<option value='${i}'>${item}</option>`);
+        const globalOption = new Option(item, String(i));
+        globalOption.selected = selected_world_info.includes(item);
+        const editorOption = new Option(item, String(i));
+        $('#world_info').append(globalOption);
+        $('#world_editor_select').append(editorOption);
     });
 
     $('#world_info_sort_order').val(accountStorage.getItem(SORT_ORDER_KEY) || '0');
     $('#world_info').trigger('change');
     $('#world_editor_select').trigger('change');
 
-    eventSource.on(event_types.CHAT_CHANGED, async () => {
+    // SillyBunny: omit the discarded getSortedEntries() pass on chat switch because scans load books on demand.
+    eventSource.on(event_types.CHAT_CHANGED, () => {
         const hasWorldInfo = !!chat_metadata[METADATA_KEY] && world_names.includes(chat_metadata[METADATA_KEY]);
         $('.chat_lorebook_button').toggleClass('world_set', hasWorldInfo);
-        // Pre-cache the world info data for the chat for quicker first prompt generation
-        await getSortedEntries();
     });
 
     eventSource.on(event_types.WORLDINFO_FORCE_ACTIVATE, (entries) => {
@@ -1171,9 +1288,15 @@ export function reloadEditor(file, loadIfNotSelected = false) {
     if (selectedIndex !== -1 && (loadIfNotSelected || currentIndex === selectedIndex)) {
         const input = document.activeElement;
         if (worldInfoEditor?.name === file && input?.matches('input, textarea, select') && input.closest('#WorldInfo')) {
-            // Keys can still be a DOM-only draft until blur; never replace a focused form.
+            // SillyBunny: defer reloads while a form control has focus, and drop the deferral if the editor switches away before blur.
+            const deferredLoadId = worldInfoEditorLoadId;
             $(input).off('blur.worldInfoReload').one('blur.worldInfoReload', () => {
-                setTimeout(() => reloadEditor(file, loadIfNotSelected), 0);
+                setTimeout(() => {
+                    if (worldInfoEditor?.name !== file || worldInfoEditorLoadId !== deferredLoadId) {
+                        return;
+                    }
+                    reloadEditor(file, false);
+                }, 0);
             });
             return;
         }
@@ -1619,7 +1742,8 @@ function registerWorldInfoSlashCommands() {
 
         entry.world = file; // Required by the timed effects manager
         const chat = getScanningChat();
-        const timedEffects = new WorldInfoTimedEffects(chat, [entry]);
+        // SillyBunny: pass isDryRun=true so read-only slash queries do not mutate chat_metadata.
+        const timedEffects = new WorldInfoTimedEffects(chat, [entry], true);
 
         if (!timedEffects.isValidEffectType(effect)) {
             toastr.warning('Valid effect type is required');
@@ -2172,9 +2296,19 @@ export async function showWorldEditor(name, { isCurrent = () => true } = {}) {
         return;
     }
 
-    let wiData = await loadWorldInfo(name);
+    let wiData = null;
+    try {
+        wiData = await loadWorldInfo(name);
+    } catch (error) {
+        console.error(`Failed to load World Info "${name}":`, error);
+        toastr.error(t`Failed to load World Info`);
+    }
     if (loadId !== worldInfoEditorLoadId || !isCurrent()) {
         return;
+    }
+    if (!wiData) {
+        // SillyBunny: settle openWorldInfoEditor() immediately when book loading fails instead of waiting for its timeout.
+        worldInfoEditorOpenFailures.get(isCurrent)?.();
     }
     if (wiData && worldInfoEditor?.name === name) {
         const draft = worldInfoEditor.data;
@@ -2266,7 +2400,8 @@ export async function loadWorldInfo(name, { readOnly = false } = {}) {
         return data;
     }
 
-    const version = worldInfoCacheVersions.get(name);
+    // SillyBunny: versions are bounded counters, and a name that has none reads as 0 instead of undefined.
+    const version = worldInfoCacheVersions.get(name) ?? 0;
     const response = await fetch('/api/worldinfo/get', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -2276,7 +2411,8 @@ export async function loadWorldInfo(name, { readOnly = false } = {}) {
 
     if (response.ok) {
         let data = await response.json();
-        if (worldInfoCacheVersions.get(name) !== version) {
+        // SillyBunny: compare against the same 0 default as `version`, so a book that was never bumped is not seen as changed.
+        if ((worldInfoCacheVersions.get(name) ?? 0) !== version) {
             return worldInfoCache.has(name) ? loadWorldInfo(name, { readOnly }) : null;
         }
         // SillyBunny: an imported book can hold entries without a card record, which the card would leave out.
@@ -2398,6 +2534,10 @@ function shouldRefreshWorldInfoListForViewFilter(entry) {
 }
 
 function getWIElement(name) {
+    // SillyBunny: a missing or non-string name matches no option, instead of throwing on `toLowerCase`.
+    if (typeof name !== 'string' || !name) {
+        return $();
+    }
     const wiElement = $('#world_info').children().filter(function () {
         return $(this).text().toLowerCase() === name.toLowerCase();
     });
@@ -2665,8 +2805,8 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
     // Regardless of whether success is displayed or not. Make sure the delete button is available.
     // Do not put this code behind.
     $('#world_popup_delete').off('click').on('click', async () => {
-        // SillyBunny: names the response with a verb (confirmVerb).
-        const confirmation = await Popup.show.confirm(`Delete the World/Lorebook: "${name}"?`, 'This action is irreversible!', confirmVerb(t`Delete`, { destructive: true }));
+        // SillyBunny: escape lorebook names before Popup HTML rendering and name the response with a verb (confirmVerb).
+        const confirmation = await Popup.show.confirm(`Delete the World/Lorebook: "${escapeHtml(name)}"?`, 'This action is irreversible!', confirmVerb(t`Delete`, { destructive: true }));
         if (!confirmation) {
             return;
         }
@@ -2979,20 +3119,26 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         const finalName = await Popup.show.input('Create a new World Info?', 'Enter a name for the new file:', tempName);
 
         if (finalName) {
-            const targetName = await getCanonicalWorldInfoName(finalName);
-            if (!targetName) return;
-            const baseline = worldInfoDataSnapshots.get(data);
-            const latest = getWorldInfoCachedData(name);
-            const copy = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : data;
-            if (!copy) return;
-            const savedName = await replaceWorldInfoData(targetName, copy);
-            await updateWorldInfoList();
+            try {
+                const targetName = await getCanonicalWorldInfoName(finalName);
+                if (!targetName) return;
+                const baseline = worldInfoDataSnapshots.get(data);
+                const latest = getWorldInfoCachedData(name);
+                const copy = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : data;
+                if (!copy) return;
+                const savedName = await replaceWorldInfoData(targetName, copy);
+                await updateWorldInfoList();
 
-            const selectedIndex = world_names.indexOf(savedName);
-            if (selectedIndex !== -1) {
-                $('#world_editor_select').val(selectedIndex).trigger('change');
-            } else {
-                await hideWorldEditor();
+                const selectedIndex = world_names.indexOf(savedName);
+                if (selectedIndex !== -1) {
+                    $('#world_editor_select').val(selectedIndex).trigger('change');
+                } else {
+                    await hideWorldEditor();
+                }
+            } catch (error) {
+                // SillyBunny: report duplicate save errors instead of leaving an unhandled rejection in the click handler.
+                console.error('Failed to duplicate World Info:', error);
+                toastr.error(String(error?.message ?? error), t`World Info save failed`);
             }
         }
     });
@@ -4764,7 +4910,8 @@ function mergeWorldInfoData(base, draft, latest) {
 
 function invalidateWorldInfoCache(name) {
     worldInfoCache.delete(name);
-    worldInfoCacheVersions.set(name, {});
+    // SillyBunny: bump the bounded version counter in place of storing the book.
+    bumpWorldInfoCacheVersion(name);
 }
 
 async function _save(name, data, { snapshot, notify = true } = {}) {
@@ -4802,7 +4949,8 @@ async function _save(name, data, { snapshot, notify = true } = {}) {
         if (savedName !== name && Map.prototype.get.call(worldInfoCache, name) === data) {
             invalidateWorldInfoCache(name);
             worldInfoCache.set(savedName, data);
-            worldInfoCacheVersions.set(savedName, data);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
+            bumpWorldInfoCacheVersion(savedName);
         }
         return savedName;
     });
@@ -4829,21 +4977,32 @@ function cancelPendingWorldInfoSave(name) {
     if (pendingSave !== undefined) {
         clearTimeout(pendingSave.timer);
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
+        syncWorldInfoUnloadFlushListeners();
     }
     return pendingSave;
 }
 
 async function settleWorldInfoSave(name) {
+    // SillyBunny: settle prior debounced or queued saves without letting an earlier failure wedge lifecycle operations.
     while (true) {
         const pending = cancelPendingWorldInfoSave(name);
         if (pending) {
-            await _save(name, pending.data, { snapshot: pending.snapshot });
+            try {
+                await _save(name, pending.data, { snapshot: pending.snapshot });
+            } catch (error) {
+                console.error(`Failed to flush pending World Info save for ${name}:`, error);
+                toastr.error(String(error), t`World Info save failed`);
+            }
         }
         const pendingSave = worldInfoSaveQueues.get(name);
         if (!pendingSave) {
             return;
         }
-        await pendingSave;
+        // SillyBunny: the queued save already reported its own failure, so the settle loop only logs it and goes on.
+        await pendingSave.catch(error => {
+            console.error(`Failed to settle queued World Info save for ${name}:`, error);
+        });
     }
 }
 
@@ -4852,11 +5011,17 @@ function blockWorldInfoSaves(name) {
         throw new Error(`World Info operation already in progress for ${name}`);
     }
     let releaseBlock = () => {};
+    // SillyBunny: a second release must not delete a newer block for the same book.
+    let released = false;
     const block = new Promise(resolve => {
         releaseBlock = resolve;
     });
     worldInfoSaveBlocks.set(name, block);
     return (targetName) => {
+        if (released) {
+            return;
+        }
+        released = true;
         if (worldInfoSaveBlocks.get(name) === block) {
             worldInfoSaveBlocks.delete(name);
         }
@@ -4943,7 +5108,8 @@ export async function saveWorldInfo(name, data, immediately = false) {
     worldInfoEntryInstances.set(source, new Map(worldInfoEntryInstances.get(draft)));
     // Update cache immediately, so any future call can pull from this
     worldInfoCache.set(name, data);
-    worldInfoCacheVersions.set(name, data);
+    // SillyBunny: bump the bounded version counter in place of storing the book.
+    bumpWorldInfoCacheVersion(name);
 
     if (immediately) {
         return await _save(name, data, { snapshot });
@@ -4951,27 +5117,32 @@ export async function saveWorldInfo(name, data, immediately = false) {
 
     const timer = setTimeout(() => {
         pendingWorldInfoSaves.delete(name);
+        // SillyBunny: drop the unload listeners once no save is pending.
+        syncWorldInfoUnloadFlushListeners();
         _save(name, data, { snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
             toastr.error(String(error), t`World Info save failed`); // SillyBunny: capitalisation by DESIGN.md
         });
     }, debounce_timeout.relaxed);
     pendingWorldInfoSaves.set(name, { timer, data, snapshot });
+    syncWorldInfoUnloadFlushListeners();
 }
 
 async function replaceWorldInfoData(name, data) {
+    // SillyBunny: clone and repair before acquiring the save block so an invalid payload cannot wedge future saves.
+    data = cloneWorldInfoData(data, new Map());
+    repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
     const releaseSaveBlock = blockWorldInfoSaves(name);
     let saveTarget = name;
     let savedName;
-    data = cloneWorldInfoData(data, new Map());
-    repairCardRecords(data, createCardRecord); // SillyBunny: an entry without a card record is left out of the card.
     try {
         await settleWorldInfoSave(name);
         savedName = await _save(name, data, { notify: false });
         saveTarget = null;
         invalidateWorldInfoCache(name);
         worldInfoCache.set(savedName, data);
-        worldInfoCacheVersions.set(savedName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
+        bumpWorldInfoCacheVersion(savedName);
         if (worldInfoEditor?.name === name) worldInfoEditor = null;
     } finally {
         releaseSaveBlock(saveTarget);
@@ -5004,7 +5175,15 @@ async function renameWorldInfo(name, data) {
     }
 
     const entryPreviouslySelected = selected_world_info.findIndex((e) => e === oldName);
-    const releaseSaveBlock = blockWorldInfoSaves(oldName);
+    // SillyBunny: guard concurrent block acquisition and network errors so renaming never throws unhandled rejections or wedges saves.
+    let releaseSaveBlock;
+    try {
+        releaseSaveBlock = blockWorldInfoSaves(oldName);
+    } catch (error) {
+        console.warn(error);
+        toastr.warning(t`Another operation is already in progress for this World Info`, t`Rename World Info`);
+        return;
+    }
     let saveTarget = oldName;
     try {
         await settleWorldInfoSave(oldName);
@@ -5028,7 +5207,8 @@ async function renameWorldInfo(name, data) {
         worldInfoCommittedEntryInstances.delete(oldName);
         worldInfoCommittedEntryInstances.set(newName, worldInfoEntryInstances.get(data));
         worldInfoCache.set(newName, data);
-        worldInfoCacheVersions.set(newName, data);
+        // SillyBunny: bump the bounded version counter in place of storing the book.
+        bumpWorldInfoCacheVersion(newName);
         if (entryPreviouslySelected !== -1) {
             selected_world_info[entryPreviouslySelected] = newName;
             saveSettingsDebounced();
@@ -5047,6 +5227,10 @@ async function renameWorldInfo(name, data) {
         if (selectedIndex !== -1) {
             $('#world_editor_select').val(selectedIndex).trigger('change');
         }
+    } catch (error) {
+        // SillyBunny: a failed rename reports itself and still releases the save block below.
+        console.error('Error renaming world info:', error);
+        toastr.error(t`World Info could not be renamed`, t`Rename World Info`);
     } finally {
         releaseSaveBlock(saveTarget);
         if (saveTarget === newName) await eventSource.emit(event_types.WORLDINFO_RENAMED, oldName, newName);
@@ -5170,7 +5354,15 @@ export async function deleteWorldInfo(worldInfoName) {
         return false;
     }
 
-    const releaseSaveBlock = blockWorldInfoSaves(worldInfoName);
+    // SillyBunny: guard concurrent block acquisition and network errors so deleting never throws unhandled rejections or wedges saves.
+    let releaseSaveBlock;
+    try {
+        releaseSaveBlock = blockWorldInfoSaves(worldInfoName);
+    } catch (error) {
+        console.warn(error);
+        toastr.warning(t`Another operation is already in progress for this World Info`);
+        return false;
+    }
     let saveTarget = worldInfoName;
     try {
         await settleWorldInfoSave(worldInfoName);
@@ -5215,6 +5407,11 @@ export async function deleteWorldInfo(worldInfoName) {
             $('#persona_lore_button').toggleClass('world_set', false);
             saveSettingsDebounced();
         }
+    } catch (error) {
+        // SillyBunny: a failed delete reports itself and still releases the save block below.
+        console.error('Error deleting world info:', error);
+        toastr.error(t`Failed to delete World Info`);
+        return false;
     } finally {
         releaseSaveBlock(saveTarget);
         if (saveTarget === null) await eventSource.emit(event_types.WORLDINFO_DELETED, worldInfoName);
@@ -5629,8 +5826,8 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
 
     console.debug(`[WI] Context size: ${maxContext}; WI budget: ${budget} (max% = ${world_info_budget}%, cap = ${world_info_budget_cap})`);
     const sortedEntries = await getSortedEntries(scanTarget);
-    // SillyBunny: sticky and cooldown state is stored in the active chat, so a scan target only applies delays.
-    const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun || Boolean(scanTarget));
+    // SillyBunny: sticky and cooldown state belongs to the active chat, so a scan target runs in an isolated container and applies delays only.
+    const timedEffects = new WorldInfoTimedEffects(chat, sortedEntries, isDryRun || Boolean(scanTarget), { isolated: Boolean(scanTarget) });
 
     timedEffects.checkTimedEffects();
 
@@ -5920,14 +6117,19 @@ export async function checkWorldInfo(chat, maxContext, isDryRun, globalScanData 
             }
         }
 
-        const [textToScanTokens, ...preCountedValues] = await Promise.all([
-            getTokenCountAsync(allActivatedText),
-            ...entriesToPreCount.map(entry => getTokenCountAsync(`${preSubstitutedContent.get(entry)}\n`)),
-        ]);
+        // SillyBunny: skip tokenization when no new entries need a budget check.
+        let textToScanTokens = 0;
         /** @type {Map<object, number>} */
         const preCountedTokens = new Map();
-        for (let i = 0; i < entriesToPreCount.length; i++) {
-            preCountedTokens.set(entriesToPreCount[i], preCountedValues[i]);
+        if (newEntries.length > 0 && needsBudgetCheck) {
+            const [baseTokens, ...preCountedValues] = await Promise.all([
+                getTokenCountAsync(allActivatedText),
+                ...entriesToPreCount.map(entry => getTokenCountAsync(`${preSubstitutedContent.get(entry)}\n`)),
+            ]);
+            textToScanTokens = baseTokens;
+            for (let i = 0; i < entriesToPreCount.length; i++) {
+                preCountedTokens.set(entriesToPreCount[i], preCountedValues[i]);
+            }
         }
 
         console.debug('[WI] --- PROBABILITY CHECKS ---');
@@ -6729,8 +6931,8 @@ export async function importEmbeddedWorldInfo(skipPopup = false) {
     const overwritesExistingBook = Boolean(existingBookName);
 
     if (!skipPopup) {
-        // SillyBunny: lorebook import confirmation names the import action.
-        const confirmation = await Popup.show.confirm(t`Are you sure you want to import '${persistedBookName}'?`, overwritesExistingBook ? t`It will overwrite the World/Lorebook with the same name.` : '', {
+        // SillyBunny: escape lorebook names before Popup HTML rendering and name the import action.
+        const confirmation = await Popup.show.confirm(t`Are you sure you want to import '${escapeHtml(persistedBookName)}'?`, overwritesExistingBook ? t`It will overwrite the World/Lorebook with the same name.` : '', {
             okButton: t`Import`,
             ...(overwritesExistingBook ? {
                 defaultResult: POPUP_RESULT.NEGATIVE,
@@ -6805,11 +7007,21 @@ export async function importEmbeddedWorldInfoBatch() {
         .filter(e => e.type === 'character' && e.id !== undefined && e.id !== -1)
         .map(e => ({ chid: e.id, character: e.item }));
 
-    const canonicalNames = new Map(await Promise.all(visibleCharList.map(async ({ chid, character }) => {
-        const bookName = character.data.character_book?.name || `${character.name}'s Lorebook`;
-        return [chid, await getCanonicalWorldInfoName(bookName)];
-    })));
-    const candidates = detectEmbeddedLorebookCandidates(visibleCharList, world_names, canonicalNames);
+    // SillyBunny: skip shallow cards without an embedded book and cap sanitize-filename concurrency to prevent a request storm.
+    const embeddedChars = visibleCharList.filter(({ character }) => Boolean(character?.data?.character_book));
+    const canonicalNames = new Map();
+    const BATCH_SANITIZE_CONCURRENCY = 5;
+    let nextIndex = 0;
+    const workerCount = Math.min(BATCH_SANITIZE_CONCURRENCY, embeddedChars.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (nextIndex < embeddedChars.length) {
+            const currentIndex = nextIndex++;
+            const { chid, character } = embeddedChars[currentIndex];
+            const bookName = character?.data?.character_book?.name || `${character?.name ?? 'Unknown'}'s Lorebook`;
+            canonicalNames.set(chid, await getCanonicalWorldInfoName(bookName));
+        }
+    }));
+    const candidates = detectEmbeddedLorebookCandidates(embeddedChars, world_names, canonicalNames);
 
     if (candidates.length === 0) {
         toastr.info(t`No visible character cards have embedded lorebooks`, t`Batch import`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
@@ -7019,16 +7231,21 @@ export function onWorldInfoChange(args, text) {
     } else { //if it's a pointer selection
         const tempWorldInfo = [];
         const val = $('#world_info').val();
-        const selectedWorlds = (Array.isArray(val) ? val : [val]).map((e) => Number(e)).filter((e) => !isNaN(e));
+        // SillyBunny: ignore empty values and guard out-of-range indices so invalid selections do not throw in getWIElement.
+        const rawSelected = Array.isArray(val) ? val : (val === null || val === undefined || val === '' ? [] : [val]);
+        const selectedWorlds = rawSelected
+            .filter((e) => e !== null && e !== undefined && String(e).trim() !== '')
+            .map((e) => Number(e))
+            .filter((e) => Number.isInteger(e));
         if (selectedWorlds.length > 0) {
             selectedWorlds.forEach((worldIndex) => {
-                const existingWorldName = world_names[worldIndex];
+                const existingWorldName = worldIndex >= 0 && worldIndex < world_names.length ? world_names[worldIndex] : undefined;
                 if (existingWorldName) {
                     tempWorldInfo.push(existingWorldName);
                 } else {
-                    const wiElement = getWIElement(existingWorldName);
-                    wiElement.prop('selected', false);
-                    toastr.error(t`The world with ${existingWorldName} is invalid or corrupted.`);
+                    // SillyBunny: an index with no book has no name to look the option up by, so the option is matched by its value.
+                    $('#world_info').children().filter((_, el) => el.value === String(worldIndex)).prop('selected', false);
+                    toastr.error(t`The world with ${String(worldIndex)} is invalid or corrupted.`);
                 }
             });
         }
@@ -7113,7 +7330,8 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
     formData.set('name', persistedWorldName);
     // SillyBunny: pass the user's external media import setting explicitly to avoid stale persisted settings races.
     formData.set('import_external_media', power_user.import_external_media ? 'true' : 'false');
-    const releaseSaveBlock = blockWorldInfoSaves(persistedWorldName);
+    // SillyBunny: acquire the save block inside try so concurrent imports report failure instead of throwing unhandled errors.
+    let releaseSaveBlock = null;
     let saveTarget = persistedWorldName;
     let importedName;
     let importedData;
@@ -7121,6 +7339,7 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
     let importError = null;
 
     try {
+        releaseSaveBlock = blockWorldInfoSaves(persistedWorldName);
         await settleWorldInfoSave(persistedWorldName);
         const result = await fetch('/api/worldinfo/import', {
             method: 'POST',
@@ -7152,7 +7371,8 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
             worldInfoCommittedEntryInstances.set(data.name, worldInfoEntryInstances.get(importedData));
             invalidateWorldInfoCache(data.name);
             worldInfoCache.set(data.name, importedData);
-            worldInfoCacheVersions.set(data.name, importedData);
+            // SillyBunny: bump the bounded version counter in place of storing the book.
+            bumpWorldInfoCacheVersion(data.name);
             if (worldInfoEditor?.name === data.name) worldInfoEditor = null;
             await updateWorldInfoList();
 
@@ -7168,7 +7388,8 @@ export async function importWorldInfo(file, { returnResult = false } = {}) {
         console.error('Error importing world info:', error);
         toastr.error(t`Failed to import World Info`);
     } finally {
-        releaseSaveBlock(saveTarget);
+        // SillyBunny: the block is not taken when the import fails before it, so the release can be absent.
+        releaseSaveBlock?.(saveTarget);
     }
     if (importedName) {
         await eventSource.emit(event_types.WORLDINFO_UPDATED, importedName, importedData, { replaced: true });
@@ -7193,8 +7414,18 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         return false;
     }
     let expired = false;
+    // SillyBunny: a failed book load settles this open at once, in place of waiting out the 5 second limit.
+    let loadFailed = false;
     let timer;
-    const current = () => !expired && isCurrent();
+    let onLoadFailed = () => {};
+    const failedPromise = new Promise(resolve => {
+        onLoadFailed = () => {
+            loadFailed = true;
+            resolve(false);
+        };
+    });
+    const current = () => !expired && !loadFailed && isCurrent();
+    worldInfoEditorOpenFailures.set(current, onLoadFailed);
     const opening = async () => {
         const routed = await openWorldInfoCharacterPanelTab();
         if (routed === false || !current()) return false;
@@ -7209,7 +7440,11 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         if (index < 0) return false;
         const afterRender = controller.renderRevision;
         $('#world_editor_select').val(index).trigger('change', [{ isCurrent: current }]);
-        return controller.whenBookShown(worldName, { isCurrent: current, afterRender });
+        // SillyBunny: a load failure settles the wait through failedPromise.
+        return Promise.race([
+            controller.whenBookShown(worldName, { isCurrent: current, afterRender }),
+            failedPromise,
+        ]);
     };
     try {
         return await Promise.race([
@@ -7222,6 +7457,8 @@ export async function openWorldInfoEditor(worldName, { isCurrent = () => true } 
         return false;
     } finally {
         expired = true;
+        // SillyBunny: drop the failure hook once this open has settled.
+        worldInfoEditorOpenFailures.delete(current);
         clearTimeout(timer);
     }
 }
@@ -7520,23 +7757,41 @@ export function initWorldInfo() {
         const finalName = await Popup.show.input(t`Create a new World Info`, t`Enter a name for the new file:`, tempName);
 
         if (finalName) {
-            await createNewWorldInfo(finalName, { interactive: true });
+            try {
+                await createNewWorldInfo(finalName, { interactive: true });
+            } catch (error) {
+                // SillyBunny: surface creation failures instead of leaving an unhandled rejection in the click handler.
+                console.error('Failed to create World Info:', error);
+                toastr.error(String(error?.message ?? error), t`World Info save failed`);
+            }
         }
     });
 
-    // SillyBunny: preserve legacy change transports while propagating link cancellation.
+    // SillyBunny: preserve legacy change transports while propagating link cancellation and keeping search text on same-book reloads.
     $('#world_editor_select').on('change', async (_event, { isCurrent = () => true } = {}) => {
         if (!isCurrent()) return;
-        cancelDebounce(debouncedWorldInfoSearch);
-        $('#world_info_search').val('');
-        worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
-        const selectedIndex = String($('#world_editor_select').find(':selected').val());
+        const selectedIndex = String($('#world_editor_select').find(':selected').val() ?? '');
+        const worldName = selectedIndex === '' ? null : world_names[selectedIndex];
+        const isSameBook = Boolean(worldName && worldInfoEditor?.name === worldName);
+        if (!isSameBook) {
+            cancelDebounce(debouncedWorldInfoSearch);
+            $('#world_info_search').val('');
+            worldInfoFilter.setFilterData(FILTER_TYPES.WORLD_INFO_SEARCH, '', true);
+        }
 
         if (selectedIndex === '') {
             await hideWorldEditor();
         } else {
-            const worldName = world_names[selectedIndex];
-            showWorldEditor(worldName, { isCurrent });
+            // SillyBunny: a rejected or empty open settles openWorldInfoEditor() at once through its failure hook.
+            try {
+                await showWorldEditor(worldName, { isCurrent });
+                if (!worldName) {
+                    worldInfoEditorOpenFailures.get(isCurrent)?.();
+                }
+            } catch (error) {
+                console.error(`Failed to open World Info "${worldName}":`, error);
+                worldInfoEditorOpenFailures.get(isCurrent)?.();
+            }
         }
     });
 
@@ -7708,13 +7963,8 @@ export function initWorldInfo() {
     // SillyBunny: no Select2 on #world_editor_select / #world_info; the rebuilt editor's book picker
     // and Active books list drive these native selects.
 
-    $('#WorldInfo, #world_popup_entries_list').on('scroll', () => {
-        $('.world_entry input[name="group"], .world_entry input[name="automationId"]').each((_, el) => {
-            const instance = $(el).autocomplete('instance');
-
-            if (instance !== undefined) {
-                $(el).autocomplete('close');
-            }
-        });
-    });
+    // SillyBunny: register passive scroll listeners so scroll handling never blocks scrolling and skips work when the rebuilt editor is active.
+    for (const scrollId of ['WorldInfo', 'world_popup_entries_list']) {
+        document.getElementById(scrollId)?.addEventListener?.('scroll', onLegacyWorldInfoScroll, { passive: true });
+    }
 }

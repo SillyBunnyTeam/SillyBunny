@@ -19,6 +19,7 @@ import {
     getCurrentCharName,
     parsePositiveInt,
 } from './context.js';
+import { conversationData } from './conversation-data-browser.js';
 import { generateConversationRaw } from './generation.js';
 import { getConversationMessagesRevision } from './message-identity-utils.js';
 import { isPendingServerReply } from './pending-reply.js';
@@ -446,19 +447,69 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     return false;
 }
 
+let memorySummaryTeardownBound = false;
+let subscribedMemoryRemoval = null;
+let unsubscribeMemoryRemoval = null;
+
+function getMemorySummaryTimerApi() {
+    const schedule = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+        ? window.setTimeout.bind(window)
+        : setTimeout;
+    const cancel = typeof window !== 'undefined' && typeof window.clearTimeout === 'function'
+        ? window.clearTimeout.bind(window)
+        : clearTimeout;
+    return { schedule, cancel };
+}
+
+function bindMemorySummaryTeardown() {
+    const onRemoval = conversationData?.onRemoval;
+    if (typeof onRemoval === 'function' && subscribedMemoryRemoval !== onRemoval) {
+        unsubscribeMemoryRemoval?.();
+        subscribedMemoryRemoval = onRemoval;
+        unsubscribeMemoryRemoval = onRemoval((removed) => {
+            clearConversationMemorySummaryTimers(removed);
+        });
+    }
+    if (memorySummaryTeardownBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+        return;
+    }
+    memorySummaryTeardownBound = true;
+    window.addEventListener('pagehide', () => clearConversationMemorySummaryTimers());
+}
+
+function clearConversationMemorySummaryTimers(target = null) {
+    const { cancel } = getMemorySummaryTimerApi();
+    const conversationId = target?.conversationId ? String(target.conversationId) : '';
+    const chatId = target?.chatId ? String(target.chatId) : '';
+    for (const [memoryKey, timer] of [...memorySummaryTimers.entries()]) {
+        if (conversationId) {
+            const matches = chatId
+                ? memoryKey === `${conversationId}:${chatId}`
+                : memoryKey.startsWith(`${conversationId}:`);
+            if (!matches) {
+                continue;
+            }
+        }
+        cancel(timer);
+        memorySummaryTimers.delete(memoryKey);
+    }
+}
+
 export function scheduleConversationMemorySummary(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     if (!avatar) {
         return;
     }
 
+    const { schedule, cancel } = getMemorySummaryTimerApi();
     const capturedChatId = chatId || getConversationRecord(avatar, { create: false, groupId, personaId })?.activeChatId || '';
     const memoryKey = `${getConversationKey(avatar, groupId, { personaId })}:${capturedChatId}`;
     const existingTimer = memorySummaryTimers.get(memoryKey);
     if (existingTimer) {
-        window.clearTimeout(existingTimer);
+        cancel(existingTimer);
     }
 
-    const timer = window.setTimeout(() => {
+    bindMemorySummaryTeardown();
+    const timer = schedule(() => {
         memorySummaryTimers.delete(memoryKey);
         void updateConversationMemorySummary(avatar, { chatId: capturedChatId, groupId, personaId });
     }, 2500);
@@ -514,7 +565,8 @@ export function buildConversationSystemPrompt(settings, avatar = getCurrentCharA
     }
     const authorNote = settings.authors_note || getCharacterAuthorNote(avatar);
     if (authorNote) {
-        fields.push(`Conversation author's note:\n${authorNote.replace('{{char}}', charName).replace('{{user}}', userName)}`);
+        const renderedNote = authorNote.replace(/\{\{(char|user)\}\}/gi, (_match, token) => (token.toLowerCase() === 'char' ? charName : userName));
+        fields.push(`Conversation author's note:\n${renderedNote}`);
     }
     if (worldInfo?.authorsNoteAfter) {
         fields.push(worldInfo.authorsNoteAfter);

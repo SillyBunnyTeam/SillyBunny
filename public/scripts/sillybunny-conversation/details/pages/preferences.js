@@ -58,7 +58,9 @@ function createQuietHourRow({ label, key, value, placeholder }) {
 
 /** The status of the user is the app's, so the footer of the list is told when it changes, if the list has one. */
 function refreshUserFooter() {
-    void import('../../pickers.js').then(pickers => pickers.updateUserFooter?.());
+    void import('../../pickers.js')
+        .then(pickers => pickers.updateUserFooter?.())
+        .catch(error => console.warn('Conversation Mode: could not update the user footer', error));
 }
 
 /** The mode-wide settings and the status of the persona. It belongs to no conversation, so every row applies to all of them. */
@@ -103,13 +105,20 @@ export function buildPreferences({ nav }) {
         },
     });
 
+    const connectionProfile = createSelectRow({
+        select: createProfileSelect(settings.connection_profile),
+        label: 'Connection Profile',
+        field: 'connection-profile',
+        onChange: value => writeModeKey('connection_profile', value),
+    });
+
     clamp.append(
         createGroup({
             title: 'Replies',
             field: 'prefs-replies',
             rows: [
                 createSwitchRow({ label: 'Simulate Reply Delay', field: 'simulate-reply-delay', checked: settings.simulate_reply_delay, onChange: value => writeModeKey('simulate_reply_delay', value) }),
-                createSelectRow({ select: createProfileSelect(settings.connection_profile), label: 'Connection Profile', field: 'connection-profile', onChange: value => writeModeKey('connection_profile', value) }),
+                connectionProfile,
                 lorebooks,
             ],
         }).section,
@@ -172,7 +181,13 @@ export function buildPreferences({ nav }) {
             ],
         }).section,
     );
-    return { title: getPageTitle('preferences'), content: page };
+    return {
+        title: getPageTitle('preferences'),
+        content: page,
+        dispose() {
+            connectionProfile.destroy?.();
+        },
+    };
 }
 
 /** The rules text that is added to the prompts while Grounded Dialogue Rules is on. Save keeps it; Cancel leaves it as it was. */

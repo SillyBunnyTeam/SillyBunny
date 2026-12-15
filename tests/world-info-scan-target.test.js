@@ -121,7 +121,7 @@ describe('World Info scan of the active chat', () => {
         const result = await harness.checkWorldInfo(['Aster: Hello, Roleplay User.'], 4000, true, harness.defaultGlobalScanData);
 
         expect(result.WIDepthEntries).toEqual([{ depth: 2, entries: ['Keyed on the user name.'], role: 1 }]);
-        expect(harness.state.chat_metadata.timedWorldInfo).toEqual({ sticky: {}, cooldown: {} });
+        expect(harness.state.chat_metadata.timedWorldInfo).toBeUndefined();
     });
 });
 

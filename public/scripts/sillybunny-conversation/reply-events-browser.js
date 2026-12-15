@@ -40,7 +40,7 @@ export function showLostReplyNotice({ regenerate }) {
     let toast = null;
     if (regenerate) {
         const link = document.createElement('a');
-        link.setAttribute('href', 'javascript:void(0)');
+        link.setAttribute('href', '#');
         link.textContent = 'Regenerate';
         link.addEventListener('click', (event) => {
             event.stopPropagation();

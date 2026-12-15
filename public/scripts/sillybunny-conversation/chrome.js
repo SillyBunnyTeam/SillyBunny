@@ -1,8 +1,9 @@
 import { characters } from '../../script.js';
 import { debounce_timeout } from '../constants.js';
 import { loadStylesheetAsync } from '../dynamic-styles.js';
+import { t } from '../i18n.js';
 import { isIOSWebKitPlatform, keepTextareaFocusOnPress } from '../mobile-send-button.js';
-import { avoidsAutoTextFocus, blurActiveTextEntry, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
+import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget, isCoarseTouchDevice } from '../sillybunny-editor/touch-focus.js';
 import { shouldSendOnEnter } from '../RossAscends-mods.js';
 import { debounce, flashHighlight } from '../utils.js';
 import { addConversationFilesToInput, clearConversationAttachmentInput, submitConversationInput, updateConversationAttachmentPreview } from './attachments.js';
@@ -245,8 +246,12 @@ async function showZoomedAvatar(file) {
         return;
     }
 
-    const { toggleZoomedAvatar } = await import('../sillybunny-avatar-viewer.js');
-    toggleZoomedAvatar({ file });
+    try {
+        const { toggleZoomedAvatar } = await import('../sillybunny-avatar-viewer.js');
+        toggleZoomedAvatar({ file });
+    } catch (error) {
+        console.warn('Conversation Mode: the avatar viewer could not be loaded', error);
+    }
 }
 
 /**
@@ -256,14 +261,26 @@ async function showZoomedAvatar(file) {
  * @returns {Promise<boolean>} Whether the window is open.
  */
 export async function openConversationDetails(conversationId, options = {}) {
-    const { openConversationDetails: open } = await import('./details/window.js');
-    return open(conversationId, options);
+    try {
+        const { openConversationDetails: open } = await import('./details/window.js');
+        return await open(conversationId, options);
+    } catch (error) {
+        console.warn('Conversation Mode: the details window could not be loaded', error);
+        globalThis.toastr?.warning?.(t`The details window could not be opened`);
+        return false;
+    }
 }
 
 /** Opens the mode-wide Preferences in the details window. */
 export async function openConversationPreferences() {
-    const { openConversationPreferences: open } = await import('./details/window.js');
-    return open();
+    try {
+        const { openConversationPreferences: open } = await import('./details/window.js');
+        return await open();
+    } catch (error) {
+        console.warn('Conversation Mode: preferences could not be loaded', error);
+        globalThis.toastr?.warning?.(t`Preferences could not be opened`);
+        return false;
+    }
 }
 
 /** Every list row, notification, details window and group picker opens a conversation here. The composer is held from the call, before the persona switch waits for the server. */
@@ -424,7 +441,14 @@ async function openComposerEmojiChooser(trigger, { fromEntry = false } = {}) {
         return;
     }
     let range = { start: input.selectionStart ?? input.value.length, end: input.selectionEnd ?? input.value.length };
-    const { openEmojiChooser } = await import('./emoji/emoji-chooser.js');
+    let openEmojiChooser;
+    try {
+        ({ openEmojiChooser } = await import('./emoji/emoji-chooser.js'));
+    } catch (error) {
+        console.warn('Conversation Mode: the emoji chooser could not be loaded', error);
+        globalThis.toastr?.warning?.(t`The emoji chooser could not be opened`);
+        return;
+    }
     if (!conversationState.conversationWorkspaceOpen || input.disabled || !trigger?.isConnected) {
         return;
     }
@@ -511,9 +535,13 @@ function openConversationMainMenu(trigger) {
         title: 'Main Menu',
         sections: buildMainMenuSections({
             markAllRead: runFromMenu('mark-all-read'),
-            manageFolders: () => void import('./conversation-folder-manager.js').then(({ openConversationFolderManager }) => openConversationFolderManager()),
+            manageFolders: () => void import('./conversation-folder-manager.js')
+                .then(({ openConversationFolderManager }) => openConversationFolderManager())
+                .catch(error => console.warn('Conversation Mode: the folder manager could not be loaded', error)),
             openPreferences: () => void openConversationPreferences(),
-            openHelp: () => void import('../sillybunny-home/windows.js').then(({ openHelp }) => openHelp({ topic: 'start-a-conversation' })),
+            openHelp: () => void import('../sillybunny-home/windows.js')
+                .then(({ openHelp }) => openHelp({ topic: 'start-a-conversation' }))
+                .catch(error => console.warn('Conversation Mode: help could not be loaded', error)),
         }),
         alignment: 'end',
     });
@@ -576,7 +604,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             break;
         case 'close-list':
             closeConversationList();
-            document.getElementById(CHROME_IDS.input)?.focus?.({ preventScroll: true });
+            focusAutoTarget(document.getElementById(CHROME_IDS.input));
             break;
         case 'polish-character-message':
             await handleCharacterMessagePolish(data.messageId, target);
@@ -1162,7 +1190,7 @@ export function disableConversationModeForCurrentCharacter({ focusRoleplay = tru
     emitConversationWorkspaceStateChange();
     scheduleInterfaceRefresh();
     if (focusRoleplay) {
-        document.getElementById('send_textarea')?.focus?.({ preventScroll: false });
+        focusAutoTarget(document.getElementById('send_textarea'), { preventScroll: false });
     }
 }
 

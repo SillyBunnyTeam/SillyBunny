@@ -108,7 +108,12 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
 
     // The target opens only after Help has gone, as Show Me does, so focus and the inert backdrop are settled first.
     // The return is set once Help is closed, so a close that Help refuses leaves no stale return behind.
+    let openingPage = false;
     function openPage(topic) {
+        if (openingPage) {
+            return;
+        }
+        openingPage = true;
         void dialog.close('open-page');
         void dialog.closed.then(() => {
             rememberHelpReturn(topic.id);
@@ -189,12 +194,15 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
         }
     }
 
+    let paneSelection = 0;
+
     /**
      * @param {import('./help-views.js').HelpView} target
      * @param {{ focus: boolean, animate?: boolean }} options `focus` moves focus to the new page instead of keeping it on
      *   the sidebar row. `animate: false` opens the split pane settled with no slide.
      */
     async function showInPane(target, { focus, animate = true }) {
+        const token = ++paneSelection;
         view = target;
         const key = getNavigationKey(target);
         const used = document.activeElement;
@@ -202,6 +210,9 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
             renderPane();
         } else {
             await editor.selectItem(entries.find(entry => entry.key === key), { animate });
+        }
+        if (token !== paneSelection || !dialog.isOpen) {
+            return;
         }
         markCurrent();
         if (focus) {
@@ -245,6 +256,10 @@ export async function openHelpWindow({ getSections = getHelpSections, topicId = 
     }
 
     function goUpTo(target) {
+        if (pages.length === 0) {
+            pushPage(target);
+            return;
+        }
         const found = pages.findIndex(entry => isSameView(entry.view, target));
         const keep = Math.max(found, 0);
         if (found < 0) {

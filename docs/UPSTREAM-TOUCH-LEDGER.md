@@ -4264,6 +4264,81 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-07, PR #1109 (issue #1108). |
 | Owner | World Info and shell integrator. |
 
+### `public/scripts/extensions.js` - script retry, discovery guard, reinstall/XSS hardening, and save resilience
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions.js` [`saveMetadataDebounced()`, `discoverExtensions()`, `getExtensionSettingsStructureKey()`, `getExtensionSettingsDedupeKey()`, `addExtensionScript()`, `escapeCssAttributeValue()`, `generateExtensionHtml()`, `onToggleAllExtensions()`, `showExtensionsDetails()`, `onReinstallClick()`, `onMoveClick()`, `onUpdateClick()`, `switchExtensionBranch()`, `installExtension()`, `loadExtensionSettings()`, `checkForUpdatesManual()`, `getExtensionVersion()`, `checkForExtensionUpdates()`, `parseCharacterJsonData()`, `writeExtensionField()`, `writeExtensionFieldBulk()`] |
+| Area | Extension script loading, discovery error handling, reinstall/XSS escaping, modal recovery, and field parsing. |
+| Divergence reason | Failed script loads hung retries forever, failed discovery wiped `disabledExtensions`, `onReinstallClick` missed `getFullExtensionName()` and injected raw homepage HTML, `showExtensionsDetails` locked open on save errors, names reached HTML/selectors unescaped, drawer dedupe collided on generic wrappers, and version or `json_data` edge cases threw. |
+| Target seam | `public/scripts/utils.js` (`escapeHtml`); `public/scripts/sillybunny-editor/adapters/extensions-manager-dialog.js`. |
+| Adapter shape | `inFlightExtensionScripts` deduplicates loads, resolves existing scripts, and removes failed tags. `discoverExtensions()` falls back to `/api/extensions/discover` and returns `null` on failure so `loadExtensionSettings()` preserves `disabledExtensions`. `onReinstallClick()` resolves `fullExtensionName`, validates homepage via `getExtensionHomePage()`, escapes popup HTML, strips leading `/` on delete, and checks `installExtension()`. `showExtensionsDetails()`, `onMoveClick()`, and `onUpdateClick()` reset locks/spinners in `finally`; the manager close reads `saveSettings(0, { returnResult: true })` and treats a non-true result as a failed save. `escapeCssAttributeValue()` and `escapeHtml()` protect selectors and templates; drawer dedupe inspects inner IDs/names/headings; version checks and `parseCharacterJsonData()` guard malformed payloads. |
+| Protecting tests | `tests/unit/wave4-extensions-world-info-fixes.test.js`; `tests/extensions-discover.test.js`; `tests/extensions-disable.test.js`; `tests/extension-boot-lifecycle.test.js`; `tests/extension-load-errors.test.js`; `tests/unit/sillybunny-extension-actions.test.js`; `tests/unit/sillybunny-extension-settings.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering fresh install and settings save. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in `public/scripts/extensions.js` and remove the `extensions.js` tests from `tests/unit/wave4-extensions-world-info-fixes.test.js`. No stored format changes. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Client security, extensions, and reliability integrator. |
+
+### `public/scripts/world-info.js` - timed-effects isolation, XSS hardening, save/editor/unload reliability, and cache bounds
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/world-info.js` [`bumpWorldInfoCacheVersion()`, `WorldInfoTimedEffects` (`#timedWorldInfo`, `setTimedEffect()` dry-run return), `setWorldInfoSettings()`, `CHAT_CHANGED`, `reloadEditor()`, `displayWorldEntries()`, `loadWorldInfo()` (`?? 0` version reads), `invalidateWorldInfoCache()`, `_save()`, `cancelPendingWorldInfoSave()`, `blockWorldInfoSaves()`, `settleWorldInfoSave()`, `flushPendingWorldInfoSavesOnUnload()`, `syncWorldInfoUnloadFlushListeners()`, `saveWorldInfo()`, `replaceWorldInfoData()`, `renameWorldInfo()`, `deleteWorldInfo()`, `checkWorldInfo()`, `getTimedEffectCallback()`, `importEmbeddedWorldInfo()`, `importEmbeddedWorldInfoBatch()`, `importWorldInfo()`, `getWIElement()` (non-string guard), `onWorldInfoChange()`, `openWorldInfoEditor()`, `showWorldEditor()`, `#world_editor_select`, `#world_create_button`, `#world_duplicate`, passive scroll listener] |
+| Area | World Info timed-effects isolation, HTML escaping, save/unload durability, batch concurrency, and editor stability. |
+| Divergence reason | Dry-run and `scanTarget` passes mutated active `chat_metadata`, lorebook names flowed unescaped into options/confirms, batch import crashed on shallow cards and fired unbounded POSTs, debounced saves dropped on unload, failed loads stalled editor opens for 5 s, cache versions retained full books, and scroll listeners ran non-passively. |
+| Target seam | `public/scripts/utils.js` (`escapeHtml`); `public/scripts/sillybunny-world-info-editor.js`. |
+| Adapter shape | `WorldInfoTimedEffects` isolates dry-run and `scanTarget` state in `#timedWorldInfo`. `setWorldInfoSettings()` uses `new Option()` and confirms escape book names. `importEmbeddedWorldInfoBatch()` filters with optional chaining and caps concurrency at 5. `blockWorldInfoSaves()` release is idempotent, `settleWorldInfoSave()` absorbs errors, `worldInfoEditorOpenFailures` settles failed opens immediately, and unload listeners flush pending saves with `keepalive` up to 60 KiB. `reloadEditor()` checks load IDs and keeps same-book search state, `bumpWorldInfoCacheVersion()` stores bounded LRU integers, `checkWorldInfo()` skips zero-entry tokenization, and legacy scroll listeners run `{ passive: true }`. |
+| Protecting tests | `tests/unit/wave4-extensions-world-info-fixes.test.js`; `tests/world-info-scan-target.test.js`; `tests/world-info-save.test.js`; `tests/world-info-activation.test.js`; `tests/world-info-batch-helpers.test.js`; `tests/world-info-scan-core.test.js`; `tests/unit/sillybunny-world-info-editor.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering long chat and settings save. |
+| Rollback path | Revert the `SillyBunny:` marked hunks in `public/scripts/world-info.js`, restore line 124 in `tests/world-info-scan-target.test.js`, and remove the `world-info.js` tests from `tests/unit/wave4-extensions-world-info-fixes.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Client World Info, security, and performance integrator. |
+
+### `public/scripts/group-chats.js` - avatar XSS, delete/load/edit races, model overrides, focus, popout, and map bounds
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/group-chats.js` [`getGroupAvatar()`, `deleteGroup()`, `restoreGroupMemberFocus()`, `select_group_chats()`, `validateGroup()`, `getGroupChat()`, `getCurrentChatCompletionModelSettingKey()` (unset-source `''` return), `getGroupCharacterBlock()`, `runWithGroupMemberModelOverride()`, `toggleGroupFavoriteById()`, `uploadGroupAvatar()`, `restoreGroupAvatar()`, `renameGroupMember()`, `renameGroupChat()`, `deleteGroupChatByName()` (a failed metadata save keeps the removal and emits `GROUP_CHAT_DELETED`), `deleteGroupChat()`, `saveGroupBookmarkChat()`, `modifyGroupMember()`, `mountGroupListSearch()`, `filterGroupMemberList()`, `reportGroupList()`, `doCurMemberListPopout()`, `printGroupMembers()`, `reconcileGroupCharacterRows()`, `openGroupEditor()`, `rememberQueuedGroupChatIntegrity()`] |
+| Area | Group avatar safety, persistence races, touch focus, popout sync, and render performance. |
+| Divergence reason | Upstream interpolates raw group attributes, wipes active chat on unrelated group delete, pops mobile keyboards on member focus, passes `.each()` indexes to `resetScrollHeight`, runs unbounded validation and busy layout polling, misses newer provider keys, duplicates popout filter IDs, and leaves integrity maps unbounded. |
+| Target seam | `public/scripts/sillybunny-editor/touch-focus.js` (`focusAutoTarget`); `none: permanent hook` (inline upstream guards). |
+| Adapter shape | `group-chats.js` imports eager `focusAutoTarget` and marks each fix with `// SillyBunny:`. Avatars use `.attr()`; `deleteGroup`, chat deletes, and bookmark saves verify HTTP success and roll back; edits serialize via `enqueueGroupEditSave`; member renames sync `disabled_members`, `member_models`, and `groupChatSaveQueue`; `getGroupChat` bounds `/api/chats/group/info` concurrency and drops stale loads; `openGroupEditor` observes layout instead of polling; popout renames its filter ID and syncs empty pages; `reconcileGroupCharacterRows` uses O(1) maps; integrity cache caps at 64 entries. |
+| Protecting tests | `tests/unit/wave4-groups-promptmanager-fixes.test.js`; `tests/unit/sillybunny-group-list-adapters.test.js`; `tests/unit/sillybunny-character-list-groups.test.js`; `tests/group-member-rename.test.js`; `tests/group-stale-chat-recovery-client.test.js`; `tests/chat-integrity-group-wiring.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E on desktop and mobile. |
+| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/group-chats.js`, remove the `focusAutoTarget` import, revert `#rm_group_members_filter_popout` updates in `public/scripts/sillybunny-editor/navigation.js`, `tests/fixtures/copy-baseline.json`, and `tests/group-editor-member-lists.e2e.js`, delete `tests/unit/wave4-groups-promptmanager-fixes.test.js`, and restore `tests/unit/sillybunny-group-list-adapters.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | UI shell and group-chats integrator. |
+
+### `public/scripts/PromptManager.js` - XSS hardening, import truncation, timer/poller/token races, and sortable cleanup
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/PromptManager.js` [`createQuickEdit()`, `updateQuickEdit()`, `loadMessagesIntoInspectForm()`, `renderPromptManager()`, `import()`, `showPopup()`, `hidePopup()`, `clearPopupTimers()`, `render()`, `populateSourcePromptTokenCounts()` (early return clears counts only for the current render), `handleDeletePrompt()`, `getPromptIndexById()`, `handleToggle()`, `destroySortableList()`, `makeDraggable()`] |
+| Area | Prompt Manager XSS safety, order import integrity, async render lifecycle, and sortable cleanup. |
+| Divergence reason | Upstream interpolates untrusted prompt fields into HTML, keeps stale trailing `prompt_order` entries on shorter imports, leaks popup timers and overlapping `100ms` render pollers, drops unhandled dry-run rejections, overwrites newer token counts, evaluates triggers with `undefined`, returns `-1` from `getPromptIndexById`, and leaks sortable instances. |
+| Target seam | `none: permanent hook` (direct guards inside upstream `PromptManager` methods). |
+| Adapter shape | Quick-edit and inspect forms build DOM nodes via `textContent` and `.value`; footer options use `escapeHtml()`. `import()` splices `prompt_order` in place. `showPopup()` and `hidePopup()` cancel tracked focus and scroll timers. `render()` coalesces `waitUntilCondition` waiters, re-checks hidden state after waiting, and awaits `tryGenerate()` inside `try/catch/finally`. `populateSourcePromptTokenCounts()` passes `'normal'` to `shouldTrigger()` and verifies `#isRenderCurrent()`. `handleDeletePrompt`, `handleToggle`, `getPromptIndexById()`, and `destroySortableList()` guard null and sortable state. |
+| Protecting tests | `tests/unit/wave4-groups-promptmanager-fixes.test.js`; `tests/prompt-manager-lifecycle-wiring.test.js`; `tests/prompt-manager-lifecycle.test.js`; `tests/unit/sillybunny-prompt-preset-hotfixes.test.js`; `tests/unit/sillybunny-prompt-editor.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
+| Rollback path | Revert the marked `SillyBunny:` blocks in `public/scripts/PromptManager.js` and remove the `PromptManager.js` suite from `tests/unit/wave4-groups-promptmanager-fixes.test.js`. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | UI shell and prompt-manager integrator. |
+
+### `public/scripts/extensions/connection-manager/index.js` - profile switch, reload, delete, and genstream race hardening
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/connection-manager/index.js` [`escapeHtml` import; `selectConnectionProfilesForDeletion()`; `deleteConnectionProfile()`; `deleteAllConnectionProfiles()`; `deleteButton`; `deleteAllButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, delete handlers emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and profile deletion HTML escaping duplicated `utils.js`. |
+| Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from delete helpers so events emit only when the active profile was removed, forward `signal` and `onStop` in `/profile-genstream` fallback, and reuse shared `escapeHtml` from `utils.js`. |
+| Protecting tests | `tests/unit/wave4-home-help-adapters-connections-fixes.test.js`; `tests/unit/connection-profile-kept-values-wiring.test.js`; `tests/unit/connection-profile-dirty-state-wiring.test.js`; `tests/unit/connection-profile-change-notice-wiring.test.js`; `tests/unit/connection-manager-dialogs.test.js`; `tests/startup-module-graph.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, frontend budgets and build, full Jest suite, and Playwright E2E covering settings save. |
+| Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js` and restore local `escapeAttr`. No saved profile format changes. |
+| Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
+| Owner | Built-in extensions and UI overhaul integrator. |
+
 ### `package.json` - security dependency floors and top-level Zod v4 override
 
 | Field | Value |
@@ -4433,12 +4508,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions.js` [`showHideExtensionsMenu()`, `watchExtensionsMenu()`, `addExtensionsButtonAndMenu()`]; `public/scripts/extensions/tts/silerotts.js` [`loadSettings()`, `dispose()`]; `public/scripts/extensions/tts/xtts.js` [`loadSettings()`, `dispose()`]; `public/scripts/a11y.js` [`PROSE_BUTTON_SELECTOR`]; `public/scripts/keyboard.js` [`proseCoreSelectors`, `isProseInteractiveCandidate()`, `handleProseNodeChange()`] |
+| File | `public/scripts/extensions.js` [`showHideExtensionsMenu()`, `watchExtensionsMenu()`, `addExtensionsButtonAndMenu()`, `initExtensions()` (no forced `display: flex` on `#extensionsMenuButton`)]; `public/scripts/extensions/tts/silerotts.js` [`loadSettings()`, `dispose()`]; `public/scripts/extensions/tts/xtts.js` [`loadSettings()`, `dispose()`]; `public/scripts/a11y.js` [`PROSE_BUTTON_SELECTOR`]; `public/scripts/keyboard.js` [`proseCoreSelectors`, `isProseInteractiveCandidate()`, `handleProseNodeChange()`] |
 | Area | Event-driven TTS Extras wiring, wand-menu visibility detection, and prose accessibility/keyboard control parity. |
 | Divergence reason | Silero and XTTS ran unbounded 2 s `setInterval` pollers when Extras was unused. The wand-menu observer missed items revealed by `body` classes, stylesheets, or `data-*` attributes. Message-prose filters in `a11y.js` and `keyboard.js` diverged on generic button and drawer-toggle controls. |
 | Target seam | `public/scripts/events.js` (`EXTRAS_CONNECTED`); none for wand-menu and prose selector lists. |
 | Adapter shape | `silerotts.js` and `xtts.js` apply the Extras endpoint immediately if present or subscribe after `checkReady()` to `EXTRAS_CONNECTED` via `eventSource.on()` with `dispose()` and module-level prior-listener cleanup. `extensions.js` attaches `watchExtensionsMenu()` after wand injection, coalesces checks with `requestAnimationFrame`, drops the menu attribute filter, and observes `body` class/style attributes and `head` stylesheets only while hidden wand children exist, disconnecting all observers once visible. `a11y.js` adds `.inline-drawer-toggle` with exclusions to `PROSE_BUTTON_SELECTOR`; `keyboard.js` aligns `proseCoreSelectors` and derives `isProseInteractiveCandidate()` from `getProseControlSelector()`. |
-| Protecting tests | `tests/unit/perf-pollers-and-menus.test.js`; `tests/perf-ui-smoothness-cold-load.test.js`; `tests/unit/message-prose-observers.test.js`; `tests/unit/perf-streaming-and-observers.test.js`. |
+| Protecting tests | `tests/unit/perf-pollers-and-menus.test.js`; `tests/unit/wave4-extensions-world-info-fixes.test.js` (boot without a flash); `tests/perf-ui-smoothness-cold-load.test.js`; `tests/unit/message-prose-observers.test.js`; `tests/unit/perf-streaming-and-observers.test.js`. |
 | Validation | 2026-12-09: root and `tests/` lint, frontend budgets/contracts, focused and full Jest suites, Playwright E2E on desktop and mobile. |
 | Rollback path | Revert the `SillyBunny:` marked hunks in the five files, remove the TTS and wand-menu blocks from `tests/unit/perf-pollers-and-menus.test.js`, and remove the added prose-parity test in `tests/unit/message-prose-observers.test.js`. No stored settings or extension data format changes. |
 | Last reviewed | 2026-12-09, `fix/perf-frontend-ui-followups`. |

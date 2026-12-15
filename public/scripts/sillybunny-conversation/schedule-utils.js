@@ -297,11 +297,12 @@ export function getCurrentActivityFromSchedule(schedule, avatar = '', now = new 
 }
 
 export function parseDurationToMs(text) {
-    const match = String(text || '').match(/(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?/i);
+    const input = String(text || '');
+    const match = input.match(/\b(\d+)\s*(?:hours?|hrs?|h)(?:\s*(?:(?:and|,)\s*)?(\d+)\s*(?:minutes?|mins?|m)\b|\b)|\b(\d+)\s*(?:minutes?|mins?|m)\b/i);
     if (!match) {
         return 0;
     }
     const hours = parseInt(match[1] || '0', 10);
-    const minutes = parseInt(match[2] || '0', 10);
+    const minutes = parseInt(match[2] || match[3] || '0', 10);
     return (hours * 60 + minutes) * 60 * 1000;
 }

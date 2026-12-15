@@ -2,6 +2,7 @@ import { t } from '../../i18n.js';
 import { createEntryRow, createPrefGroup, createSpinRow, moveCaption, releaseRowIds } from '../rows.js';
 import { createSelectRow } from '../select-row.js';
 import { createToggleRow } from '../toggle-row.js';
+import { getTooltipText } from '../tooltip-text.js';
 import { focusAutoTarget } from '../touch-focus.js';
 
 function asElement(root) {
@@ -135,7 +136,7 @@ export function messageScreenshotOptions({ startId, endId }) {
             const rows = labels.map(label => {
                 const input = label.querySelector('input');
                 if (!input || ![startId, endId].includes(input.id)) return null;
-                const row = createSpinRow({ label: textOf(label.querySelector('span')), subtitle: input.title, field: input.id, input, normalize: false });
+                const row = createSpinRow({ label: textOf(label.querySelector('span')), subtitle: getTooltipText(input), field: input.id, input, normalize: false });
                 moveCaption(row.row.querySelector('.ds-row-label'), label.querySelector('span'), { copyId: true });
                 return row;
             }).filter(Boolean);

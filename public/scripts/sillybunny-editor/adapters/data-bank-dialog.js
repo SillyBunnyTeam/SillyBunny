@@ -184,7 +184,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
     else page.append(selectionBar);
     // The upstream row template sits in the same root, so only rows inside a list count.
     const ROW_SELECTOR = '.attachmentsList .attachmentListItem';
-    bindListFocus(managerRoot, { rowSelector: ROW_SELECTOR });
+    const listFocus = bindListFocus(managerRoot, { rowSelector: ROW_SELECTOR });
     const rowKey = row => `${row.dataset.attachmentSource ?? ''}:${row.dataset.attachmentUrl ?? ''}`;
     const syncBulk = active => {
         if (bulkInput instanceof HTMLInputElement) bulkInput.checked = active;
@@ -257,6 +257,7 @@ export function frameDataBankManager(popup, { onSearch, onClose } = {}) {
             emptySearch.element.hidden = status.hidden;
         },
         destroy() {
+            listFocus.destroy();
             selection.destroy();
             selectionBar.remove();
             bulkInput?.removeEventListener('change', onBulkChange);

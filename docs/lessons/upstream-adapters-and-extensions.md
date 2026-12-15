@@ -48,7 +48,7 @@
 
 - **Rule:** Read the tooltip text of an upstream control through `getTooltipText()`, `getTitleAttributeText()` or `getActionLabel()` from `public/scripts/sillybunny-editor/tooltip-text.js`, never from `.title`. A settings row reads only `title` and `data-sttt--title` (`TITLE_SELECTOR`), not `data-tooltip`.
 - **Why:** Tooltip extensions such as SillyTavern-Tooltips move `title` to `data-sttt--title`. Menu items then show blank or `[title]…` labels, and rows lose their subtitles.
-- **Guard:** partial: `tests/unit/sillybunny-tooltip-text.test.js`, `tests/unit/extension-row-adapters.test.js`, `tests/unit/extension-rest-adapters.test.js` cover the listed adapters; a new adapter has no test, and `adapters/misc-dialogs.js` still reads `input.title`.
+- **Guard:** partial: `tests/unit/sillybunny-tooltip-text.test.js`, `tests/unit/extension-row-adapters.test.js`, `tests/unit/extension-rest-adapters.test.js` cover the listed adapters; a new adapter has no test.
 
 ## Adopting an upstream control into a row
 

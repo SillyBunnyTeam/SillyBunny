@@ -8,6 +8,7 @@
  * - The workspace (`chrome.js`): the interface. A page needs it when the user opens the workspace.
  */
 
+import { focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
 import { getConversationPersonaId } from './context.js';
 
 /**
@@ -137,7 +138,7 @@ export function disableConversationModeForCurrentCharacter(options) {
     }
     // Nothing was drawn, so nothing is left to close: the state of the workspace is still the closed one.
     if (options?.focusRoleplay ?? true) {
-        document.getElementById('send_textarea')?.focus?.({ preventScroll: false });
+        focusAutoTarget(globalThis.document?.getElementById?.('send_textarea'), { preventScroll: false });
     }
 }
 

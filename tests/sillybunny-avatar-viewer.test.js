@@ -232,6 +232,7 @@ describe('the two modes', () => {
                 speakConversationMessage: noopAsync, toggleConversationMessagePin: noop, updateConversationSearchQuery: noop,
             }],
             ['scripts/sillybunny-conversation/reactions-ui.js', { openReactionChooser: noopAsync, reactConversationMessage: noop }],
+            ['scripts/i18n.js', { t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), '') }],
             ['scripts/sillybunny-conversation/details/styles.js', { ensureDetailsStyles: noopAsync }],
             ['scripts/sillybunny-conversation/emoji/emoji-font.js', { applyEmojiFont: noop }],
             ['scripts/sillybunny-conversation/emoji/emoji-insert.js', { insertEmojiAtCaret: () => 0 }],

@@ -922,11 +922,19 @@ export function createConversationData(adapter) {
             throw new ChatNotLoadedError(address);
         }
         session.lastUsed = ++useCounter;
+        const snapshot = {
+            header: structuredClone(session.chat.header),
+            messages: structuredClone(session.chat.messages),
+        };
         try {
             edit(session.chat);
-        } finally {
-            markDirty(session, { shrink });
+        } catch (error) {
+            // Restore the chat in place so a partial mutation never leaks into memory or a later save.
+            session.chat.messages.splice(0, session.chat.messages.length, ...snapshot.messages);
+            replaceContents(session.chat.header, snapshot.header);
+            throw error;
         }
+        markDirty(session, { shrink });
         return session.chat;
     }
 
@@ -1209,8 +1217,12 @@ export function createConversationData(adapter) {
 
     async function discardLocalChat(session) {
         const { conversationId, chatId } = session.address;
+        const key = keyOf(session.address);
         try {
             const json = await requestOk('/chat/get', { id: conversationId, chatId });
+            if (session.dropped || session.deleting || sessions.get(key) !== session || !views.has(conversationId)) {
+                return;
+            }
             const [chatHeader, ...messages] = json.chat;
             session.chat.messages.splice(0, session.chat.messages.length, ...messages);
             replaceContents(session.chat.header, chatHeader);
@@ -1227,7 +1239,9 @@ export function createConversationData(adapter) {
             emit('chat', { address: session.address });
             emit('list', { id: conversationId });
         } catch {
-            sessions.delete(keyOf(session.address));
+            if (sessions.get(key) === session) {
+                sessions.delete(key);
+            }
         }
     }
 
@@ -1266,6 +1280,46 @@ export function createConversationData(adapter) {
         return { conversation: view, created: json.created === true };
     }
 
+    function restorePendingPatch(id, saved) {
+        if (!saved || !views.has(id)) {
+            return;
+        }
+        const current = pendingPatches.get(id);
+        const merged = current ? mergePatches(saved.patch, current.patch) : saved.patch;
+        const firstAt = Math.min(saved.firstAt, current?.firstAt ?? saved.firstAt);
+        if (current) {
+            adapter.clearTimer(current.timer);
+        }
+        const delay = isFrequentOnly(merged)
+            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
+            : 0;
+        const timer = adapter.setTimer(() => {
+            void flushConversation(id);
+        }, delay);
+        pendingPatches.set(id, { patch: merged, firstAt, timer });
+    }
+
+    /** Re-arms saving for a dirty session whose timers were paused during a failed delete. */
+    function resumeSessionSave(session) {
+        if (session.dropped || session.deleting || session.failed || !session.dirty || sessions.get(keyOf(session.address)) !== session) {
+            return;
+        }
+        if (session.saving) {
+            session.savePromise?.finally(() => resumeSessionSave(session));
+            return;
+        }
+        if (session.retryTimer !== null) {
+            return;
+        }
+        const delay = session.retries > 0
+            ? RETRY_DELAYS_MS[Math.min(session.retries - 1, RETRY_DELAYS_MS.length - 1)]
+            : 0;
+        session.retryTimer = adapter.setTimer(() => {
+            session.retryTimer = null;
+            void saveSession(session);
+        }, delay);
+    }
+
     /**
      * Deletes the conversation with its chats and reminders. Listeners of `onRemoval` hear of it before the request goes
      * out, so that a reply in progress cannot land in it while the server works.
@@ -1286,8 +1340,10 @@ export function createConversationData(adapter) {
         try {
             await queueOf(id).run(() => requestOk('/delete', { id }));
         } catch (error) {
+            restorePendingPatch(id, pending);
             for (const session of targetSessions) {
                 session.deleting = false;
+                resumeSessionSave(session);
             }
             throw error;
         }
@@ -1369,10 +1425,6 @@ export function createConversationData(adapter) {
             adapter.clearTimer(targetSession.retryTimer);
             targetSession.retryTimer = null;
         }
-        const keptReminders = view.reminders.filter(reminder => reminder.chatId !== address.chatId);
-        if (keptReminders.length !== view.reminders.length) {
-            patchConversation(address.conversationId, { reminders: keptReminders });
-        }
         const flushing = pendingPatches.has(address.conversationId) ? flushConversation(address.conversationId) : null;
         let json;
         try {
@@ -1380,6 +1432,7 @@ export function createConversationData(adapter) {
         } catch (error) {
             if (targetSession) {
                 targetSession.deleting = false;
+                resumeSessionSave(targetSession);
             }
             throw error;
         } finally {
@@ -1392,7 +1445,12 @@ export function createConversationData(adapter) {
             session.retryTimer = null;
             sessions.delete(key);
         }
-        ingestConversation(json.conversation);
+        const updatedView = ingestConversation(json.conversation);
+        const keptReminders = updatedView.reminders.filter(reminder => reminder.chatId !== address.chatId);
+        if (keptReminders.length !== updatedView.reminders.length) {
+            patchConversation(address.conversationId, { reminders: keptReminders });
+            await flushConversation(address.conversationId);
+        }
         emit('list', { id: address.conversationId });
         return views.get(address.conversationId);
     }

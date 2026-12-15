@@ -194,7 +194,7 @@ function bindDocumentGuards() {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
         if (isInlineEditorEvent(event)) return;
         // Group searches own Escape to clear their query.
-        if (event.target instanceof Element && event.target.matches('#rm_group_members_filter, #rm_group_filter')) return;
+        if (event.target instanceof Element && event.target.matches('#rm_group_members_filter, #rm_group_members_filter_popout, #rm_group_filter')) return;
         const editor = activeEditor();
         if (!editor || editor.escape === false) return;
         // Open overlays own Escape; check them before the dirty snapshot, which serialises every field.

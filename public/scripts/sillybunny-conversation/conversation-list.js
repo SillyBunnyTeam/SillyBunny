@@ -78,18 +78,23 @@ function getSelectedConversationGroup() {
     return getConversationGroupById(conversationState.conversationWorkspaceOpen ? conversationState.conversationSelectedGroupId : selected_group);
 }
 
-export function getCurrentGroupConversationMembers({ requireRoleplayReactions = false, groupId = null, group = null } = {}) {
-    const resolvedGroup = group || (groupId ? getConversationGroupById(groupId) : getSelectedConversationGroup());
+export function getCurrentGroupConversationMembers({ requireRoleplayReactions = false, groupId = null, group = null, personaId = getConversationPersonaId(), useDirectSettings = false } = {}) {
+    const resolvedGroup = group || (groupId ? getConversationGroupById(groupId, { personaId }) : getSelectedConversationGroup());
     if (!resolvedGroup || !Array.isArray(resolvedGroup.members)) {
         return [];
     }
+
+    const resolvedGroupId = String(resolvedGroup.id || '');
+    const isConversationGroup = Boolean(resolvedGroup.is_conversation_group || (resolvedGroupId && getConversationGroupById(resolvedGroupId, { personaId })));
+    // Roleplay group ids do not exist in Conversation Mode, so their aside checks read each character's direct settings.
+    const settingsGroupId = useDirectSettings || !isConversationGroup ? '' : resolvedGroupId;
 
     return resolvedGroup.members
         .filter(avatar => avatar && !resolvedGroup.disabled_members?.includes(avatar))
         .map((avatar) => {
             const character = getCharacterForAvatar(avatar);
             const index = getCharacterIndexForAvatar(avatar);
-            const settings = getConversationSettingsForCharacter(character, { groupId: String(resolvedGroup.id || '') });
+            const settings = getConversationSettingsForCharacter(character, { groupId: settingsGroupId, personaId });
             return { character, index, settings };
         })
         .filter(item => item.character?.avatar)

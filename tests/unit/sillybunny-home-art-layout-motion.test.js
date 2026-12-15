@@ -37,15 +37,19 @@ afterEach(() => {
 });
 
 describe('the figures of a panel', () => {
-    test('each is given its motion when it is made, by the id of its art', () => {
+    test('each is given its motion when the panel enters the document, by the id of its art', () => {
         const { panel } = createArtPanel(['gs-reisen', 'about-tewi']);
+        expect(attachArtMotion).not.toHaveBeenCalled();
+
+        document.body.append(panel);
 
         expect(attachArtMotion.mock.calls.map(([, id]) => id)).toEqual(['gs-reisen', 'about-tewi']);
         expect(attachArtMotion.mock.calls.map(([figure]) => figure)).toEqual([...panel.children]);
     });
 
-    test('a change of art ends the motion of the figures it replaces, and gives the new ones theirs', () => {
-        const { setArts } = createArtPanel(['gs-reisen']);
+    test('a change of art ends the motion of the figures it replaces, and gives the new ones theirs when connected', () => {
+        const { panel, setArts } = createArtPanel(['gs-reisen']);
+        document.body.append(panel);
         const [first] = stops;
 
         setArts(['about-tewi']);
@@ -56,7 +60,8 @@ describe('the figures of a panel', () => {
     });
 
     test('the same art again changes nothing, so a figure that is playing is not restarted', () => {
-        const { setArts } = createArtPanel(['gs-reisen']);
+        const { panel, setArts } = createArtPanel(['gs-reisen']);
+        document.body.append(panel);
 
         setArts(['gs-reisen']);
 
@@ -64,13 +69,22 @@ describe('the figures of a panel', () => {
         expect(stops[0].stop).not.toHaveBeenCalled();
     });
 
-    test('leaving the document does not end the motion, because the panel can come back', () => {
-        const { panel } = createArtPanel(['gs-reisen']);
+    test('leaving the document stops the motion, disconnected art swaps do not leak motion, and returning re-attaches it', () => {
+        const { panel, setArts } = createArtPanel(['gs-reisen']);
         document.body.append(panel);
 
         panel.remove();
 
-        expect(stops[0].stop).not.toHaveBeenCalled();
+        expect(stops[0].stop).toHaveBeenCalledTimes(1);
+
+        setArts(['about-tewi']);
+        expect(attachArtMotion).toHaveBeenCalledTimes(1);
+
+        document.body.append(panel);
+
+        expect(attachArtMotion).toHaveBeenCalledTimes(2);
+        expect(stops[1].id).toBe('about-tewi');
+        expect(stops[1].stop).not.toHaveBeenCalled();
     });
 });
 

@@ -71,7 +71,7 @@ function mountEmptyStateArt(panel) {
 function mountFilteredEmptyState(panel) {
     const container = panel.querySelector('[data-recent-chat-empty-state="filtered"]');
     if (!container) {
-        return;
+        return null;
     }
 
     const { element } = createStatusPage({
@@ -82,7 +82,7 @@ function mountFilteredEmptyState(panel) {
         compact: true,
     });
     container.append(element);
-    holdUntilStatusPageStyles(container);
+    return holdUntilStatusPageStyles(container);
 }
 
 /**
@@ -129,6 +129,7 @@ function holdUntilStatusPageStyles(container) {
             .finally(() => container.style.removeProperty('visibility'));
     });
     watcher.observe(container, { attributes: true, attributeFilter: ['class'] });
+    return () => watcher.disconnect();
 }
 
 function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChatsSettings }, gettingStarted) {
@@ -192,7 +193,10 @@ export function mountHome(panel, context) {
     });
     const gettingStarted = getSharedGettingStartedState();
     mountEmptyStateArt(panel);
-    mountFilteredEmptyState(panel);
+    const stopFilteredEmptyStyles = mountFilteredEmptyState(panel);
+    if (stopFilteredEmptyStyles) {
+        lifetime.keep('filtered-empty-styles', stopFilteredEmptyStyles);
+    }
     mountFailedState(panel, context.retryRecentChats);
     mountMenuButton(panel, context, gettingStarted);
     lifetime.keep('tiles', mountTiles(panel, {

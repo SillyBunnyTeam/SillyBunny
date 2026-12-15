@@ -260,7 +260,11 @@ function setCarriedEdits(next) {
             setCarriedEdits(null);
         }
     };
-    const onEnded = () => setCarriedEdits(null);
+    const onDeleted = (/** @type {{ id?: string } | undefined} */ deleted) => {
+        if (carriedEdits && deleted?.id === carriedEdits.profileId) {
+            setCarriedEdits(null);
+        }
+    };
     // A profile applied inside the apply sequence the edits belong to (carried again after a restore) is the same profile.
     const onLoaded = () => {
         if (carriedEdits && carriedEdits.sequence !== getProfileDirtySource()?.getApplySequence()) {
@@ -270,7 +274,7 @@ function setCarriedEdits(next) {
     const bindings = /** @type {[string | undefined, (...args: any[]) => void][]} */ ([
         [event_types.CONNECTION_PROFILE_UPDATED, onUpdated],
         [event_types.CONNECTION_PROFILE_LOADED, onLoaded],
-        [event_types.CONNECTION_PROFILE_DELETED, onEnded],
+        [event_types.CONNECTION_PROFILE_DELETED, onDeleted],
     ]).filter(([name]) => name);
     for (const [name, handler] of bindings) {
         eventSource.on(/** @type {string} */ (name), handler);
