@@ -3,6 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import storage from 'node-persist';
 import express from 'express';
 import lodash from 'lodash';
+import sanitize from 'sanitize-filename';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import {
     KEY_PREFIX,
@@ -17,6 +18,8 @@ import {
     isUserRootInsideDataRoot,
 } from '../users.js';
 import { DEFAULT_USER } from '../constants.js';
+// SillyBunny: revoke Bearer sessions when an admin disables or deletes an account.
+import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when an admin purges a user's data folder.
 import { conversationIndex } from '../conversation-index.js';
 
@@ -90,6 +93,7 @@ router.post('/disable', requireAdminMiddleware, async (request, response) => {
 
         user.enabled = false;
         await storage.setItem(toKey(request.body.handle), user);
+        invalidateUserBearerSessions(user.handle);
         return response.sendStatus(204);
     } catch (error) {
         console.error('User disable failed:', error);
@@ -188,7 +192,8 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         const handles = await getAllUserHandles();
         const handle = slugify(request.body.handle);
 
-        if (!handle) {
+        // SillyBunny: reject reserved Windows device names and non-portable handles before persisting the account.
+        if (!handle || sanitize(handle) !== handle || !isUserRootInsideDataRoot(handle)) {
             console.warn('Create user failed: Invalid handle');
             return response.status(400).json({ error: 'Invalid handle' });
         }
@@ -256,6 +261,7 @@ router.post('/delete', requireAdminMiddleware, async (request, response) => {
         }
 
         await storage.removeItem(toKey(request.body.handle));
+        invalidateUserBearerSessions(user.handle);
 
         if (request.body.purge) {
             const directories = getUserDirectories(request.body.handle);

@@ -4,24 +4,17 @@
  * Also supports session-based Bearer token authentication when sessionAuth is enabled.
  */
 import { Buffer } from 'node:buffer';
-import crypto from 'node:crypto';
 import path from 'node:path';
 import storage from 'node-persist';
-import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
-import { getAllUserHandles, toKey, getPasswordHash } from '../users.js';
+import { RateLimiterRes } from 'rate-limiter-flexible';
+import { getAllUserHandles, toKey, getPasswordHash, hasActiveUserSession, runBasicAuthCheck, timingSafeEqualStrings } from '../users.js';
 import { getConfigValue, safeReadFileSync } from '../util.js';
-import { validateSession, isSessionAuthEnabled } from './sessionAuth.js';
+import { validateActiveSession, isSessionAuthEnabled } from './sessionAuth.js';
 import { getIpAddress, retryAfter } from '../express-common.js';
 
 const PER_USER_BASIC_AUTH = !!getConfigValue('perUserBasicAuth', false, 'boolean');
 const ENABLE_ACCOUNTS = !!getConfigValue('enableUserAccounts', false, 'boolean');
 const PREFER_REAL_IP_HEADER = !!getConfigValue('rateLimiting.preferRealIpHeader', false, 'boolean');
-const BASIC_AUTH_ATTEMPTS = getConfigValue('rateLimiting.basicAuthMaxAttempts', 5, 'number');
-
-const basicAuthLimiter = new RateLimiterMemory({
-    points: BASIC_AUTH_ATTEMPTS > 0 ? BASIC_AUTH_ATTEMPTS : Number.MAX_SAFE_INTEGER,
-    duration: 60,
-});
 
 /**
  * Checks credentials from the request against the configured user in constant time.
@@ -36,9 +29,8 @@ function matchesConfiguredUser(username, password, configuredUsername, configure
     if (typeof configuredUsername !== 'string' || typeof configuredPassword !== 'string' || !configuredUsername || !configuredPassword) {
         return false;
     }
-    const digest = value => crypto.createHash('sha256').update(value).digest();
-    const usernameMatches = crypto.timingSafeEqual(digest(username), digest(configuredUsername));
-    const passwordMatches = crypto.timingSafeEqual(digest(password), digest(configuredPassword));
+    const usernameMatches = timingSafeEqualStrings(username, configuredUsername);
+    const passwordMatches = timingSafeEqualStrings(password, configuredPassword);
     return usernameMatches && passwordMatches;
 }
 
@@ -58,23 +50,25 @@ const basicAuthMiddleware = async function (request, response, callback) {
 
     const authHeader = request.headers.authorization;
 
-    // Check for session-based Bearer token authentication first
-    if (authHeader && isSessionAuthEnabled()) {
-        const [scheme, token] = authHeader.split(' ');
-        if (scheme === 'Bearer' && token) {
-            const session = validateSession(token);
-            if (session) {
+    try {
+        // Check for session-based Bearer token authentication first
+        if (authHeader && isSessionAuthEnabled()) {
+            const [scheme, token] = authHeader.split(' ');
+            if (scheme === 'Bearer' && token) {
+                // SillyBunny: re-verify Bearer tokens against live account state so disabled or password-rotated accounts lose access immediately.
+                const session = await validateActiveSession(token);
+                if (session) {
+                    return callback();
+                }
+            }
+        }
+
+        if (ENABLE_ACCOUNTS && request.session?.handle) {
+            // SillyBunny: verify the cookie handle against an enabled account before bypassing Basic Auth.
+            if (await hasActiveUserSession(request)) {
                 return callback();
             }
         }
-    }
-
-    if (ENABLE_ACCOUNTS && request.session?.handle) {
-        return callback();
-    }
-
-    try {
-        const ip = getIpAddress(request, PREFER_REAL_IP_HEADER);
 
         const basicAuthUserName = getConfigValue('basicAuthUser.username');
         const basicAuthUserPassword = getConfigValue('basicAuthUser.password');
@@ -89,36 +83,36 @@ const basicAuthMiddleware = async function (request, response, callback) {
             return unauthorizedResponse(response);
         }
 
-        const rateLimit = await basicAuthLimiter.get(ip);
+        // SillyBunny: run Basic Auth verification under the shared per-IP lock and >= limit check to prevent burst bypasses and off-by-one probes.
+        const authenticated = await runBasicAuthCheck(request, async () => {
+            const usePerUserAuth = PER_USER_BASIC_AUTH && ENABLE_ACCOUNTS;
+            const [username, ...passwordParts] = Buffer.from(credentials, 'base64')
+                .toString('utf8')
+                .split(':');
+            const password = passwordParts.join(':');
 
-        if (rateLimit !== null && rateLimit.consumedPoints > basicAuthLimiter.points) {
-            throw rateLimit;
-        }
-
-        const usePerUserAuth = PER_USER_BASIC_AUTH && ENABLE_ACCOUNTS;
-        const [username, ...passwordParts] = Buffer.from(credentials, 'base64')
-            .toString('utf8')
-            .split(':');
-        const password = passwordParts.join(':');
-
-        // SillyBunny: an empty configured credential matches nothing, and the time of the comparison does not depend on how much of the input is correct.
-        if (!usePerUserAuth && matchesConfiguredUser(username, password, basicAuthUserName, basicAuthUserPassword)) {
-            await basicAuthLimiter.delete(ip);
-            return callback();
-        } else if (usePerUserAuth) {
-            const userHandles = await getAllUserHandles();
-            for (const userHandle of userHandles) {
-                if (username === userHandle) {
-                    const user = await storage.getItem(toKey(userHandle));
-                    if (user && user.enabled && (user.password && user.password === getPasswordHash(password, user.salt))) {
-                        await basicAuthLimiter.delete(ip);
-                        return callback();
+            // SillyBunny: an empty configured credential matches nothing, and the time of the comparison does not depend on how much of the input is correct.
+            if (!usePerUserAuth && matchesConfiguredUser(username, password, basicAuthUserName, basicAuthUserPassword)) {
+                return true;
+            } else if (usePerUserAuth) {
+                const userHandles = await getAllUserHandles();
+                for (const userHandle of userHandles) {
+                    if (username === userHandle) {
+                        const user = await storage.getItem(toKey(userHandle));
+                        if (user && user.enabled && user.password && timingSafeEqualStrings(user.password, getPasswordHash(password, user.salt))) {
+                            return true;
+                        }
                     }
                 }
             }
+
+            return false;
+        });
+
+        if (authenticated) {
+            return callback();
         }
 
-        await basicAuthLimiter.consume(ip);
         return unauthorizedResponse(response);
     } catch (error) {
         if (error instanceof RateLimiterRes) {

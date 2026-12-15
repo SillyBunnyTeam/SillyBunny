@@ -86,7 +86,7 @@ export function getEntityLastChat(userRoot, id) {
         throw new TypeError('Entity last-chat metadata requires a non-empty string ID.');
     }
 
-    return sidecar.read(userRoot).store.characters.entries[id];
+    return readEntry(sidecar.read(userRoot).store.characters, id);
 }
 
 function isLastChatUnchanged(userRoot, id, normalizedChatName) {
@@ -94,7 +94,7 @@ function isLastChatUnchanged(userRoot, id, normalizedChatName) {
     if (!cachedStore) {
         return false;
     }
-    const current = cachedStore.characters.entries[id];
+    const current = readEntry(cachedStore.characters, id);
     return (Boolean(normalizedChatName) && current === normalizedChatName)
         || (!normalizedChatName && current === undefined);
 }
@@ -128,11 +128,17 @@ export async function setEntityLastChatAsync(userRoot, id, chatName) {
     return updateStoreAsync(userRoot, scope => applySetLastChat(scope, id, normalizedChatName));
 }
 
+function readEntry(scope, id) {
+    return Object.hasOwn(scope.entries, id) ? scope.entries[id] : undefined;
+}
+
 function applyPrepareMove(scope, oldId, newId, fallback) {
-    const chatName = normalizeChatName(scope.entries[oldId]) || normalizeChatName(fallback);
+    const chatName = normalizeChatName(readEntry(scope, oldId)) || normalizeChatName(fallback);
     delete scope.entries[oldId];
     if (chatName) {
         scope.entries[newId] = chatName;
+    } else {
+        delete scope.entries[newId];
     }
     return chatName || undefined;
 }
@@ -153,8 +159,75 @@ export async function prepareEntityLastChatMoveAsync(userRoot, oldId, newId, fal
     return updateStoreAsync(userRoot, scope => applyPrepareMove(scope, oldId, newId, fallback));
 }
 
+function applyStageMove(scope, oldId, newId, fallback) {
+    const previousOldChat = readEntry(scope, oldId);
+    const previousNewChat = readEntry(scope, newId);
+    const chatName = normalizeChatName(previousOldChat) || normalizeChatName(fallback);
+    // Keep oldId intact until the file rename commits so a crash or rollback cannot lose the original entry.
+    if (chatName) {
+        scope.entries[newId] = chatName;
+    } else {
+        delete scope.entries[newId];
+    }
+    return {
+        chatName: chatName || undefined,
+        previousOldChat,
+        previousNewChat,
+    };
+}
+
+/**
+ * Stages a character's last-opened chat under the new ID while keeping the old ID intact until commit.
+ * Returns the prior values of both IDs so a failed rename can restore them with rollbackEntityLastChatMoveAsync().
+ * @param {string} userRoot User data root.
+ * @param {string} oldId Previous avatar filename.
+ * @param {string} newId New avatar filename.
+ * @param {string} [fallback] Chat name to adopt when the old ID was not indexed.
+ * @returns {Promise<{ chatName: string|undefined, previousOldChat: string|undefined, previousNewChat: string|undefined }>}
+ */
+export async function stageEntityLastChatMoveAsync(userRoot, oldId, newId, fallback) {
+    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
+        throw new TypeError('Entity last-chat moves require non-empty string IDs.');
+    }
+
+    return updateStoreAsync(userRoot, scope => applyStageMove(scope, oldId, newId, fallback));
+}
+
+function applyRollbackMove(scope, oldId, newId, previousOldChat, previousNewChat) {
+    const restoredOld = normalizeChatName(previousOldChat);
+    const restoredNew = normalizeChatName(previousNewChat);
+    if (restoredOld) {
+        scope.entries[oldId] = restoredOld;
+    } else {
+        delete scope.entries[oldId];
+    }
+    if (newId !== oldId) {
+        if (restoredNew) {
+            scope.entries[newId] = restoredNew;
+        } else {
+            delete scope.entries[newId];
+        }
+    }
+}
+
+/**
+ * Restores both IDs to their pre-rename last-opened chat entries after a failed rename, under the sidecar lock.
+ * @param {string} userRoot User data root.
+ * @param {string} oldId Previous avatar filename.
+ * @param {string} newId New avatar filename.
+ * @param {{ previousOldChat?: string|undefined, previousNewChat?: string|undefined }} [snapshot] Prior entries returned by stageEntityLastChatMoveAsync().
+ * @returns {Promise<void>}
+ */
+export async function rollbackEntityLastChatMoveAsync(userRoot, oldId, newId, { previousOldChat, previousNewChat } = {}) {
+    if (typeof oldId !== 'string' || !oldId || typeof newId !== 'string' || !newId) {
+        throw new TypeError('Entity last-chat rollback requires non-empty string IDs.');
+    }
+
+    await updateStoreAsync(userRoot, scope => applyRollbackMove(scope, oldId, newId, previousOldChat, previousNewChat));
+}
+
 function applyRemove(scope, id) {
-    const chatName = scope.entries[id];
+    const chatName = readEntry(scope, id);
     delete scope.entries[id];
     return chatName;
 }

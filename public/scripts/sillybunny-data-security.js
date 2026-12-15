@@ -391,7 +391,13 @@ async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRe
             return;
         }
 
-        const serverCookieResult = await clearServerCookies(getRequestHeaders);
+        // The server clears the cookies that the page cannot reach, but a failed call, such as a refused CSRF token, must not leave the browser cookies in place.
+        let serverCookieResult = null;
+        try {
+            serverCookieResult = await clearServerCookies(getRequestHeaders);
+        } catch (serverError) {
+            console.warn('Server cookie clear failed; clearing the browser cookies only', serverError);
+        }
         const clearedCookieCount = clearAllBrowserCookies();
         globalThis.toastr?.success?.('Cookies and cache cleared. Reloading SillyBunny…', 'Cookies cleared');
         console.info(`[Cache] Expired ${clearedCookieCount} browser cookies and queued ${serverCookieResult?.expirationAttempts ?? 0} server cookie expirations before reload`);
