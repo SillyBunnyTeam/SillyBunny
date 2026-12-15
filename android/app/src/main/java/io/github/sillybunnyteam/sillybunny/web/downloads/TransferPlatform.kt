@@ -94,15 +94,17 @@ internal object AndroidTransferPlatform : TransferPlatform {
             return null
         } catch (_: UnsupportedOperationException) {
             return null
+        } catch (_: LinkageError) {
+            return null
         }
         val handler = addScript(webView, script, rules)
         if (handler == null) {
-            WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME)
+            runCatching { WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME) }
             return null
         }
         return InstalledBridge {
-            handler.remove()
-            WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME)
+            runCatching { handler.remove() }
+            runCatching { WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME) }
         }
     }
 
@@ -113,6 +115,8 @@ internal object AndroidTransferPlatform : TransferPlatform {
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: UnsupportedOperationException) {
+                null
+            } catch (_: LinkageError) {
                 null
             }
         } else {

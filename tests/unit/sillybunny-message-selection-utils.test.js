@@ -43,6 +43,10 @@ describe('getMessageIndexes', () => {
     test('with tool calls left out only the keys are deleted', () => {
         expect(getMessageIndexes(chat, ['4'], false)).toEqual([4]);
     });
+
+    test('ignores out-of-bounds, blank, or non-integer keys', () => {
+        expect(getMessageIndexes(chat, ['-1', '10', '99', 'NaN', '', '   ', '5'], true)).toEqual([5]);
+    });
 });
 
 describe('getTailStart', () => {

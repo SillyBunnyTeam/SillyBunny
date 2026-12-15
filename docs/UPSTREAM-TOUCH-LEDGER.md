@@ -848,15 +848,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and member greeting before the first save; `applyFirstMessageSelectedEvent`]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
+| File | `public/script.js` [`doNewChat()` passes `chatAlreadyPrepared`]; `public/scripts/group-chats.js` [`createNewGroupChat(groupId, { chatAlreadyPrepared })`; `getGroupChat(..., { newlyCreated })`; fresh-chat detection and `groupSpeakerControls.seedFreshGreeting(group)` call]; `public/index.html` [`#group_add_greeting` in `#group_speaker_controls`]; `public/style.css` [`.group_speaker_controls` rule for `#group_add_greeting`]; `public/css/mobile-styles.css` [`#group_add_greeting` mobile rules] |
 | Area | Chat lifecycle and mobile shell. |
 | Divergence reason | The Start new chat menu already flushes saves and clears the chat, so the group branch creator must not run a second navigation-save guard that can abort and repaint the chat. New group branches need fresh integrity metadata, a member greeting before the first save, and a greeting action beside Speak Now. |
-| Target seam | `planned:` the group speaker bar and greetings module takes the greeting code. The `chatAlreadyPrepared` and `newlyCreated` options are `none: permanent hook` (options on upstream functions). |
-| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats start as fresh, with one member greeting seeded before the first save. `getGroupGreetingMember` emits `CHARACTER_FIRST_MESSAGE_SELECTED` for each member in turn, an empty one too, until one has text; a non-empty `output` goes through the AI-output regex and replaces the text and the first swipe. When the group or chat changes during the event, the greeting loop and fresh-chat load abort without saving. Add New Greeting emits too. |
-| Protecting tests | `tests/group-chat-greetings-qol.test.js` (the event, its payload, stale-load abort and a set `output`); `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js` (static checks). |
-| Validation | 2026-12-11: `tests/group-chat-greetings-qol.test.js`, root and `tests/` lint, unit suite. |
-| Rollback path | Revert the state-based fresh-chat detection, option plumbing, `newlyCreated` hint and `applyFirstMessageSelectedEvent` greeting event path to restore the earlier `createNewGroupChat(groupId)` flow. |
-| Last reviewed | 2026-12-11, `docs/ledger-target-seam-triage`. |
+| Target seam | `public/scripts/group-turn-routing.js` (`createGroupSpeakerControls` owns greeting seeding and `#group_add_greeting`). The `chatAlreadyPrepared` and `newlyCreated` options are `none: permanent hook` (options on upstream functions). |
+| Adapter shape | `doNewChat()` stays the stock menu adapter and passes `chatAlreadyPrepared`; standalone group creation stays guarded. `getGroupChat()` gets `newlyCreated` so validation trusts the active empty branch until its JSONL exists. Empty, untainted group chats call `groupSpeakerControls.seedFreshGreeting(group)` before the first save, abort when `freshGreeting.aborted` is true, and call `freshGreeting.emitEvents()` after `GROUP_CHAT_CREATED`. `createGroupSpeakerControls` owns member order, `CHARACTER_FIRST_MESSAGE_SELECTED` overrides, regex formatting, stale-load abort, and `#group_add_greeting`. |
+| Protecting tests | `tests/group-chat-greetings-qol.test.js`; `tests/group-turn-routing.test.js`; `tests/group-chat-info.test.js`; `tests/chat-integrity-rotation.test.js`. |
+| Validation | 2026-12-13: `group-chat-greetings-qol`, `group-turn-routing`, lint, full unit suite, `composer-bar-controls.e2e.js`. |
+| Rollback path | Revert the fresh-chat detection, option plumbing, `newlyCreated` hint, and `seedFreshGreeting` call in `group-chats.js`, and remove greeting seeding from `group-turn-routing.js`. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Bugfix integrator. |
 
 ### `public/scripts/sillybunny-tabs.js` - shell chat controls, menu layout and character drawer (fork seam reference)
@@ -1178,30 +1178,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, `initModelIdSearchControls()` and the functions it calls; the favorites calls of `rebuildOpenAIModelSelect()`; `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#claude_model_id`, `#ai21_model_id`, `#makersuite_model_id`, `#vertexai_model_id`, `#perplexity_model_id`, `#cohere_model_id`, `#zai_model_id`, `#linkapi_model_id`, `#model_openai_favorite_toggle`] |
+| File | `public/scripts/openai.js` [`openAIModelSearch` controller instance, its adapter calls, and `model_favorites` default], which upstream lacks; `public/index.html` [`#openai_model_id`, `#claude_model_id`, `#ai21_model_id`, `#makersuite_model_id`, `#vertexai_model_id`, `#perplexity_model_id`, `#cohere_model_id`, `#zai_model_id`, `#linkapi_model_id`, `#model_openai_favorite_toggle`] |
 | Area | Connections: the model ID field of the OpenAI, Claude and other API forms. |
 | Divergence reason | Upstream has a datalist model ID field for Custom only, and plain selects for the other APIs. SillyBunny gives each a model ID field that filters the select's options in a datalist, a Favorites group, and a star button with one favorites list per source, and per URL for Custom. |
-| Target seam | `public/scripts/openai-preset-utils.js` (`getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). The field and datalist code is `none yet`: it reads the live selects. |
-| Adapter shape | `openai.js` holds the control list, the per-source query state and the code that rebuilds each select's options, its datalist and its star button. It writes `oai_settings.model_favorites` only through the three helpers. The `*_model_id` inputs come from markup, and the star buttons from this code and from `index.html`. |
-| Protecting tests | `tests/openai-custom-favorites.test.js` (Custom favorites per URL); `tests/openai-preset-utils.test.js` (favorites store). |
-| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/openrouter-picker-touch.e2e.js`, `tests/sillybunny-connections-layout.e2e.js`. |
-| Rollback path | Remove `MODEL_ID_SEARCH_CONTROLS`, `modelIdSearchControlState`, the search and favorites functions, their calls and the `model_favorites` default from `openai.js`. The model selects stay as upstream has them. Remove those ten `index.html` elements (`custom_model_id` is upstream). Saved `model_favorites` stay in the settings file. |
-| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| Target seam | `public/scripts/openai-preset-utils.js` (`createOpenAIModelSearchController`, `getModelFavoritesForSource`, `setModelFavoritesForSource`, `ensureModelFavoritesStore`). |
+| Adapter shape | `openai.js` creates one `openAIModelSearch` controller with live `oai_settings` and `model_list` getters, `shouldUseNativeApiSelects`, and `getApiSelect2DropdownParent`, then calls its seven methods from `initOpenAI()`, `scheduleOpenAIUiRefresh()`, `saveModelList()`, `loadOpenAISettings()`, `onSettingsPresetChange()`, `onModelChange()`, `toggleChatCompletionForms()`, `setCustomEndpointPreset()`, and model-input handlers. All select rebuilding, datalist filtering, and favorite button state live in `openai-preset-utils.js`. |
+| Protecting tests | `tests/unit/openai-model-search.test.js`; `tests/openai-custom-favorites.test.js`; `tests/openai-preset-utils.test.js`; `tests/openai-status-reconnect.test.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `openrouter-picker-touch.e2e.js`, `sillybunny-connections-layout.e2e.js`. |
+| Rollback path | Remove `openAIModelSearch`, its calls, and the `model_favorites` default from `openai.js`, remove `createOpenAIModelSearchController` from `openai-preset-utils.js`, and remove the ten `index.html` elements (`custom_model_id` is upstream). Saved `model_favorites` stay in settings. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js` and `public/scripts/textgen-models.js` - native API selects on phones and narrow windows
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`shouldUseNativeApiSelects()`, which upstream lacks; its calls in `initOpenAIModelSearch()` and in `initOpenAI()`, where it replaces upstream's `!isMobile()` before the Select2 setup]; `public/scripts/textgen-models.js` [`shouldUseNativeApiSelects()`; its call in `initTextGenModels()`, where it replaces upstream's `!isMobile()`] |
+| File | `public/scripts/openai.js` [`shouldUseNativeApiSelects()`, which upstream lacks; passed into `openAIModelSearch` and called in `initOpenAI()`, where it replaces upstream's `!isMobile()` before the Select2 setup]; `public/scripts/textgen-models.js` [`shouldUseNativeApiSelects()`; its call in `initTextGenModels()`, where it replaces upstream's `!isMobile()`] |
 | Area | Connections: Select2 on the model and provider selects of the API forms. |
 | Divergence reason | Select2's search field opens the soft keyboard on touch screens. Upstream drops Select2 only when `isMobile()` is true. SillyBunny also keeps the native selects in a window of 768px or less, where the select rows open the shared picker. |
 | Target seam | `none: permanent hook` (a one-line test that both files need before their own Select2 setup). |
-| Adapter shape | Each file holds a private `shouldUseNativeApiSelects()`, `isMobile() \|\| matchMedia('(max-width: 768px)').matches`, under a `SillyBunny:` marker. The Select2 setup of `initOpenAI()` and `initTextGenModels()` runs only when it is false, and `initOpenAIModelSearch()` returns early when it is true. |
-| Protecting tests | `tests/openrouter-providers.e2e.js` (phone run without Select2); `tests/nanogpt-controls.e2e.js` (phone and desktop). |
+| Adapter shape | Each file holds a private `shouldUseNativeApiSelects()`, `isMobile() \|\| matchMedia('(max-width: 768px)').matches`, under a `SillyBunny:` marker. The Select2 setup of `initOpenAI()` and `initTextGenModels()` runs only when it is false, and `openAIModelSearch` receives it to skip Select2 on `#model_openai_select`. |
+| Protecting tests | `tests/unit/openai-model-search.test.js`; `tests/openrouter-providers.e2e.js`; `tests/nanogpt-controls.e2e.js`. |
 | Validation | 2026-12-13: root and `tests/` lint, full unit suite, `tests/openrouter-providers.e2e.js`, `tests/nanogpt-controls.e2e.js`. |
-| Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`. `initOpenAIModelSearch()` then tests `isMobile()` alone. |
-| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| Rollback path | In both files, delete `shouldUseNativeApiSelects()` and restore `!isMobile()` before the Select2 setup of `initOpenAI()` and `initTextGenModels()`, and pass `isMobile` to `openAIModelSearch`. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Refactor integrator and settings owner. |
 
 ### `public/scripts/openai.js`, `public/scripts/textgen-models.js`, and `public/scripts/horde.js` - model details for the Connections select rows
@@ -1343,15 +1343,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/group-chats.js` [`generateGroupWrapper()` routing branch, `renameGroupMember()`; `groupSpeakerSelection` and the `getSelectedGroupSpeakerAvatar()` and `setSelectedGroupSpeakerAvatar()` wrappers]; `public/script.js` [`Generate()` and `StreamingProcessor` auto-swipe checks]; `public/scripts/st-context.js` [`getContext()` members]; `public/scripts/events.js` [`CHARACTER_RENAMED_IN_PAST_CHAT`, `GROUP_SPEAKER_SELECTION_CHANGED`] |
+| File | `public/scripts/group-chats.js` [`generateGroupWrapper()` routing branch, `renameGroupMember()`; `groupSpeakerControls` and the `getSelectedGroupSpeakerAvatar()`, `setSelectedGroupSpeakerAvatar()`, and `updateGroupSpeakerControls()` wrappers]; `public/script.js` [`Generate()` and `StreamingProcessor` auto-swipe checks]; `public/scripts/st-context.js` [`getContext()` members]; `public/scripts/events.js` [`CHARACTER_RENAMED_IN_PAST_CHAT`, `GROUP_SPEAKER_SELECTION_CHANGED`] |
 | Area | Group chat lifecycle, generation lifecycle and extension APIs. |
 | Divergence reason | Extensions such as Group Chat Overhaul must read and set the speaker bar pick, plan who answers group messages, and keep per-chat data in step on a member rename. Upstream has no such hooks. The pick survives quiet generations, swipes, Continue and Impersonate. |
-| Target seam | `public/scripts/group-turn-routing.js` (routing lease, turn lifecycle, plan validation, save/load/tool-calling checks before replies, reply status; `createGroupSpeakerSelection()`, the pick and its checks). The rename hook is `none: permanent hook` (loop inside upstream `renameGroupMember()`). |
-| Adapter shape | `generateGroupWrapper()` starts a routed turn for eligible sends, computes native activation, shows and saves the user message, calls `turn.prepare()` and replaces the native speakers with the plan. Each reply calls `startReply`/`finishReply` and runs with `suppressAutoContinue` and `suppressAutoSwipe`. `Generate()` and `StreamingProcessor` honour `suppressAutoSwipe` at the three auto-swipe checks. `renameGroupMember()` emits `CHARACTER_RENAMED_IN_PAST_CHAT` for every group chat and saves it when the host or a listener (`rename.markChanged()`) changed it. `groupSpeakerSelection`, made by `createGroupSpeakerSelection()`, holds the pick; its change callback emits `GROUP_SPEAKER_SELECTION_CHANGED`. `generateGroupWrapper()` reads the pick with `groupSpeakerSelection.getChid(group)` and clears it after a new reply. `getContext()` exposes `getSelectedGroupSpeakerAvatar`, `setSelectedGroupSpeakerAvatar` and `groupTurnRouting`. |
-| Protecting tests | `tests/group-turn-routing.test.js`, `tests/group-speaker-selection-api.test.js`, `tests/group-member-rename.test.js` (all on `tests/util/group-chats-sandbox.js`), `tests/story-mode-request-controls.test.js` (`suppressAutoSwipe` cases) |
+| Target seam | `public/scripts/group-turn-routing.js` (routing lease, turn lifecycle, plan validation, save/load/tool-calling checks, reply status, `getGroupEnabledMembers`, `createGroupSpeakerControls`). The rename hook is `none: permanent hook` (loop inside upstream `renameGroupMember()`). |
+| Adapter shape | `generateGroupWrapper()` starts a routed turn for eligible sends, computes native activation, saves the user message, calls `turn.prepare()` and replaces native speakers with the plan. Replies call `startReply`/`finishReply` with `suppressAutoContinue` and `suppressAutoSwipe`, which `Generate()` and `StreamingProcessor` honour. `renameGroupMember()` emits `CHARACTER_RENAMED_IN_PAST_CHAT` and saves changed chats. `groupSpeakerControls`, created by `createGroupSpeakerControls()`, owns the pick, bar UI, typing indicator, and greeting seeding; `generateGroupWrapper()` calls `getSelectedChid(group)`, `setTyping()`, and `clearSelection()`. `getContext()` exposes `getSelectedGroupSpeakerAvatar`, `setSelectedGroupSpeakerAvatar`, and `groupTurnRouting`. |
+| Protecting tests | `tests/group-turn-routing.test.js`, `tests/group-speaker-selection-api.test.js`, `tests/group-member-rename.test.js`, `tests/story-mode-request-controls.test.js`. |
 | Validation | 2026-12-13: `group-turn-routing` and `group-speaker-selection-api` unit tests, full unit suite, lint, `npm run check:frontend-budgets`, `composer-bar-controls.e2e.js`. |
-| Rollback path | Drop the routing branch and `prepare()` call from `generateGroupWrapper()`, the `suppressAutoSwipe` checks, the rename broadcast (emit only when the host rewrote a message), `groupSpeakerSelection` (updating the speaker bar and `authors-note.js` callers) and the three `getContext()` members. No stored data changes. |
-| Last reviewed | 2026-12-13, theme and group speaker moves. |
+| Rollback path | Drop the routing branch, `prepare()` call, `suppressAutoSwipe` checks, rename broadcast, `groupSpeakerControls` wiring (updating `authors-note.js`), and the three `getContext()` members. No stored data changes. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Group chat maintainer and generation lifecycle owner. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/PromptManager.js`, and `public/css/promptmanager.css` - runtime In-Chat Agent prompt inspection
@@ -2063,15 +2063,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `moonshot_model` default]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
-| Area | Sampling (Logit Bias), Connections (Moonshot, Pollinations). |
-| Divergence reason | The Logit Bias list keeps each row's entry object and the array its drag handler sorts, so Add must normalise the live state in place. The Moonshot default is a model that its select lists, and the Pollinations select lists its default until the catalogue loads. |
-| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `oai_settings.moonshot_model`; `#model_moonshot_select` and `#model_pollinations_select`. |
-| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. The Moonshot default is `kimi-k3`, which the select lists. The Pollinations select lists its default `openai` until the catalogue loads. |
-| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/sillybunny-connections-layout.e2e.js`. |
-| Validation | 2026-12-12: root and `tests/` lint, full unit suite, `npm run check:frontend-budgets`, `tests/sillybunny-connections-layout.e2e.js`, `tests/sillybunny-backend-settings.e2e.js`. |
-| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
-| Last reviewed | 2026-12-13, `refactor/openai-settings-drawers-and-endpoint-helpers`. |
+| File | `public/scripts/openai.js` [`normalizeLogitBiasPresets()` and its call in `normalizeLogitBiasState()`; `cohere_model` and `moonshot_model` defaults]; `public/index.html` [the two Logit Bias row templates; one option of `#model_pollinations_select`] |
+| Area | Sampling (Logit Bias), Connections (Cohere, Moonshot, Pollinations). |
+| Divergence reason | The Logit Bias list keeps each row's entry object and sortable array, so Add normalises live state in place. Cohere and Moonshot default to models their selects list, and Pollinations lists its default until the catalogue loads. |
+| Target seam | `normalizeLogitBiasPresets()`; the Logit Bias row templates; `oai_settings.cohere_model` and `oai_settings.moonshot_model`; `#model_cohere_select`, `#model_moonshot_select` and `#model_pollinations_select`. |
+| Adapter shape | A `keepEntries` mode normalises the live Logit Bias arrays and entries in place; a copy per call would cut the drawn rows off from the saved state when Add runs it. The row templates carry `ds-entity-row` and `ds-entity-row__button`. The Cohere default is `command-r-plus-08-2024` and the Moonshot default is `kimi-k3`, both listed in their selects. The Pollinations select lists its default `openai` until the catalogue loads. |
+| Protecting tests | `tests/sillybunny-backend-settings.e2e.js` ("Adding a Logit Bias entry keeps the rows…"); `tests/unit/sillybunny-connection-defaults.test.js`; `tests/openai-static-models.test.js`; `tests/audit/settings-inventory.e2e.js` (`settings.backend.connections@chat-completion:cohere`); `tests/sillybunny-connections-layout.e2e.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, unit tests (`sillybunny-connection-defaults.test.js`, `openai-static-models.test.js`, `upstream-touch-ledger-format.test.js`), `npm run check:frontend-budgets`, `tests/audit/settings-inventory.e2e.js` (`SURFACE_ID=settings.backend.connections`). |
+| Rollback path | In `openai.js`, delete the `keepEntries` branch of `normalizeLogitBiasPresets()` and its argument in `normalizeLogitBiasState()`; set `cohere_model` back to upstream's `command-r-plus` and `moonshot_model` to upstream's `kimi-latest`. In `index.html`, remove `ds-entity-row` classes from the two Logit Bias templates and the Pollinations `openai` option. |
+| Last reviewed | 2026-12-14, `fix/wave3-small-followups`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` and `public/scripts/openai.js` - the preset linking rows' descriptions
@@ -3098,15 +3098,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/style.css` [added `.group_speaker_controls` block and its `@container` queries]; `public/css/mobile-styles.css` [added phone group bar and `.group_speaker_controls.is-typing` row]; `public/scripts/group-chats.js` [`updateGroupSpeakerControls` (`aria-pressed` beside `.selected`, reading via `getSelectedGroupSpeakerAvatar()`), `clearSelectedGroupSpeaker` (`aria-pressed` beside `.selected`, clearing via `groupSpeakerSelection.change('')`)]; `public/index.html` [`#group_speaker_controls` block in `#form_sheld`] |
+| File | `public/style.css` [added `.group_speaker_controls` block and its `@container` queries]; `public/css/mobile-styles.css` [added phone group bar and `.group_speaker_controls.is-typing` row]; `public/scripts/group-chats.js` [`groupSpeakerControls` adapter wiring `updateGroupSpeakerControls` and `init`]; `public/index.html` [`#group_speaker_controls` block in `#form_sheld`] |
 | Area | The group chat's speaker bar above the composer: speaker chips, the typing line and the bar's buttons. |
 | Divergence reason | On a phone the speaker bar clipped the third chip under its buttons and hid the chips while a member typed. The bar now wraps its chips, drops button labels and then chip names as it narrows, keeps the speakers in view, and each chip states whether it is selected. |
-| Target seam | The bar's own rules in `style.css`, built on `@container` queries on the bar; the `.is-typing` grid areas in `mobile-styles.css`; the places in `group-chats.js` that set `.selected` on a chip. |
-| Adapter shape | The chips wrap, not clipped in a fixed 328px list. The bar is a size container: from 900px down its three buttons show icons only; from 520px down a chip shows its avatar only. On a phone the typing line has its own grid row above the chips, and no rule hides the chips while a member types. Each chip carries `aria-pressed` beside `.selected`. Upstream has no speaker bar: its markup, rules and script are SillyBunny's own. Each change carries a `SillyBunny:` marker. |
-| Protecting tests | `tests/composer-bar-controls.e2e.js`; `tests/group-chat-greetings-qol.test.js`; `tests/group-speaker-selection-api.test.js`. |
-| Validation | 2026-12-13: `group-speaker-selection-api` and `group-chat-greetings-qol` unit tests, `composer-bar-controls.e2e.js`. |
-| Rollback path | Remove the `container-type` and `@container` rules of `.group_speaker_controls` in `style.css`, the `.is-typing` grid rows in `mobile-styles.css`, and the `aria-pressed` lines beside `.selected` in `updateGroupSpeakerControls` and `clearSelectedGroupSpeaker`. Upstream has no speaker bar to restore. |
-| Last reviewed | 2026-12-13, theme and group speaker moves. |
+| Target seam | `public/scripts/group-turn-routing.js` (`createGroupSpeakerControls` owns speaker-bar DOM updates, `aria-pressed`, hide/restore, and typing state); `@container` rules in `style.css`; `.is-typing` grid areas in `mobile-styles.css`. |
+| Adapter shape | The chips wrap, not clipped in a fixed 328px list. The bar is a size container: from 900px down its three buttons show icons only; from 520px down a chip shows its avatar only. On a phone the typing line has its own grid row above the chips, and no rule hides the chips while a member types. `createGroupSpeakerControls` sets `aria-pressed` beside `.selected`. Upstream has no speaker bar: its markup, rules and script are SillyBunny's own. Each change carries a `SillyBunny:` marker. |
+| Protecting tests | `tests/composer-bar-controls.e2e.js`; `tests/group-chat-greetings-qol.test.js`; `tests/group-speaker-selection-api.test.js`; `tests/group-turn-routing.test.js`. |
+| Validation | 2026-12-13: `group-turn-routing`, `group-speaker-selection-api`, and `group-chat-greetings-qol` unit tests, `composer-bar-controls.e2e.js`. |
+| Rollback path | Remove the `container-type` and `@container` rules of `.group_speaker_controls` in `style.css`, the `.is-typing` grid rows in `mobile-styles.css`, and `createGroupSpeakerControls` wiring in `group-chats.js`. Upstream has no speaker bar to restore. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/index.html` and `public/css/toggle-dependent.css` - message edit row and delete bar
@@ -4193,15 +4193,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`ConnectionManagerRequestService.sendRequest()`]; `public/scripts/openai.js` [`rebuildModelIdSearchControl()`, `saveModelList()`, `toggleChatCompletionForms()`, `#linkapi_model_id` `input` binding]; `public/scripts/slash-commands.js` [`getModelOptions()` (`modelSelectMap`, `optionsId`), `setApiUrlCallback()`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`applyConnectionProfile()`]; `public/scripts/extensions/shared.js` [`ConnectionManagerRequestService.sendRequest()`]; `public/scripts/openai.js` [`saveModelList()` and `toggleChatCompletionForms()` calling `openAIModelSearch.refreshSource()`, `#linkapi_model_id` `input` binding]; `public/scripts/slash-commands.js` [`getModelOptions()` (`modelSelectMap`, `optionsId`), `setApiUrlCallback()`] |
 | Area | Connection Manager profile application across API keys, LinkAPI model controls, `/model`, `/api-url`, LinkAPI region forwarding. |
-| Divergence reason | Upstream `rotateSecret()` does not await the status fetch, so `/model` runs against the previous key's options and picks a stale model. For LinkAPI, `getModelOptions()` used the wrong control, `rebuildModelIdSearchControl()` deleted the dynamic optgroup, and `/api-url` and `sendRequest()` omitted `linkapi_endpoint`. |
-| Target seam | `public/scripts/sillybunny-connection-state.js` (`waitForPendingStatusCheck`, `isStatusCheckPending`); `public/scripts/sillybunny-model-options.js` (`getInputOptionsFromSelect()`); `LINKAPI_ENDPOINT` in `public/scripts/linkapi-utils.js`. |
-| Adapter shape | `applyConnectionProfile()` awaits `waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal })` before `model` and warns once on timeout. `getModelOptions()` maps `chat_completion_sources.LINKAPI` to input `linkapi_model_id` with `optionsId: 'model_linkapi_select'` and lists options through `getInputOptionsFromSelect()`. `setApiUrlCallback()` and `sendRequest()` read and write `linkapi_endpoint`. `rebuildModelIdSearchControl()` keeps `control.dynamicGroupId` on `From API` optgroups. `saveModelList()` and `toggleChatCompletionForms()` refresh LinkAPI through `refreshModelIdSearchControlsForSource()` without clobbering `oai_settings.linkapi_model`. `$('#linkapi_model_id').on('input')` calls `onModelChange.call(this)`. |
-| Protecting tests | `tests/connection-profile-key-model-switch.e2e.js`; `tests/unit/sillybunny-connection-state.test.js`; `tests/unit/sillybunny-model-options.test.js`; `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`; `tests/openai-status-reconnect.test.js`. |
-| Validation | 2026-12-01: `npm run lint`, `npm run lint` in `tests/`, `npm run check:frontend-budgets`, `npm run test:unit`, e2e `connection-profile-key-model-switch`, `connection-profile-change-notice`, `connection-manager-dialogs`. |
-| Rollback path | Remove `waitForPendingStatusCheck` from `connection-manager/index.js` and its helpers from `sillybunny-connection-state.js`; revert the LinkAPI changes in `/model`, `/api-url`, `ConnectionManagerRequestService`, `rebuildModelIdSearchControl()`, `saveModelList()`, `toggleChatCompletionForms()` and the `#linkapi_model_id` binding; delete the e2e spec and added unit cases. Saved profiles stay compatible. |
-| Last reviewed | 2026-12-01. |
+| Divergence reason | Upstream `rotateSecret()` does not await the status fetch, so `/model` runs against the previous key's options and picks a stale model. For LinkAPI, `getModelOptions()` used the wrong control, rebuilding deleted the dynamic optgroup, and `/api-url` and `sendRequest()` omitted `linkapi_endpoint`. |
+| Target seam | `public/scripts/sillybunny-connection-state.js` (`waitForPendingStatusCheck`, `isStatusCheckPending`); `public/scripts/sillybunny-model-options.js` (`getInputOptionsFromSelect()`); `public/scripts/openai-preset-utils.js` (`createOpenAIModelSearchController`); `LINKAPI_ENDPOINT` in `public/scripts/linkapi-utils.js`. |
+| Adapter shape | `applyConnectionProfile()` awaits `waitForPendingStatusCheck({ timeoutMs: 5000, signal: spinner.abortController.signal })` before `model` and warns once on timeout. `getModelOptions()` maps `chat_completion_sources.LINKAPI` to input `linkapi_model_id` with `optionsId: 'model_linkapi_select'` and lists options through `getInputOptionsFromSelect()`. `setApiUrlCallback()` and `sendRequest()` read and write `linkapi_endpoint`. `createOpenAIModelSearchController` keeps `control.dynamicGroupId` on `From API` optgroups. `saveModelList()` and `toggleChatCompletionForms()` refresh LinkAPI through `openAIModelSearch.refreshSource()` without clobbering `oai_settings.linkapi_model`. `$('#linkapi_model_id').on('input')` calls `onModelChange.call(this)`. |
+| Protecting tests | `tests/connection-profile-key-model-switch.e2e.js`; `tests/unit/sillybunny-connection-state.test.js`; `tests/unit/sillybunny-model-options.test.js`; `tests/unit/openai-model-search.test.js`; `tests/connection-manager-profile-save.test.js`; `tests/connection-profile-request-fields.test.js`; `tests/openai-status-reconnect.test.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, `npm run check:frontend-budgets`, unit suite, `openai-status-reconnect`, `openai-model-search`. |
+| Rollback path | Remove `waitForPendingStatusCheck` from `connection-manager/index.js` and `sillybunny-connection-state.js`; revert the LinkAPI changes in `/model`, `/api-url`, `ConnectionManagerRequestService`, `openai-preset-utils.js`, `openai.js`, and their tests. Saved profiles stay compatible. |
+| Last reviewed | 2026-12-13, `refactor/group-greetings-and-openai-model-search`. |
 | Owner | Built-in extensions and API compatibility integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/power-user.js` - Undo after Update, unsaved-changes guards, and kept profile values
@@ -4233,6 +4233,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore the file from the commit before its removal with `git checkout <commit>^ -- Update-Instructions.txt`. |
 | Last reviewed | 2026-12-08. |
 | Owner | Documentation maintainer. |
+
+### `default/public/error/url-not-found.html` - 404 error page heading casing
+
+| Field | Value |
+| --- | --- |
+| File | `default/public/error/url-not-found.html` [`<title>` and `<h1>` casing] |
+| Area | Default 404 HTML error page title and heading casing. |
+| Divergence reason | Upstream uses lowercase `Not found` while `default/content/errors/url-not-found.html` uses title case `Not Found`. Aligning both avoids inconsistent 404 headings across default error templates. |
+| Target seam | `none: permanent hook` (two static HTML text nodes in the default 404 page). |
+| Adapter shape | Changes `<title>Not found</title>` and `<h1>Not found</h1>` to `Not Found` with an inline `<!-- SillyBunny: ... -->` comment marker. |
+| Protecting tests | `tests/unit/art-atomic-write.test.js` (404 heading parity); `tests/unit/upstream-touch-ledger-format.test.js` (ledger contract). |
+| Validation | 2026-12-14: root and `tests/` ESLint, `tests/unit/upstream-touch-ledger-format.test.js`, and 44 platform/default unit suites. |
+| Rollback path | Restore `Not found` in `default/public/error/url-not-found.html` and remove the inline marker comment. |
+| Last reviewed | 2026-12-14, `fix/platform-android-bootstrap-and-defaults`. |
+| Owner | Platform and defaults maintainer. |
 
 ### `public/scripts/world-info.js` and `src/endpoints/characters.js` - card records of imported lorebooks
 
@@ -4308,6 +4323,51 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore prior `fetch()` calls, substring checks, error forwarding, and `corsProxy.js` prefix check in the four files, and remove `tests/whitelisted-private-host-downloads.test.js`. Keep `src/provider-url-validation.js` while other routes use it. |
 | Last reviewed | 2026-12-09, security advisories branch (`fix/security-advisories-and-codeql`). |
 | Owner | Server security integrator. |
+
+### `src/endpoints/chats.js` - Windows retry recovery preservation, delete locking, and import hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`backupFunctions`, `getBackupFunction()`, `importCAIChat()`, `importKoboldLiteChat()`, `resolveGroupChatFile()`, `sendChatLoadResponse()`, `trySaveChat()`, `trySaveChatLocked()`, `updateChatRecords()`, `POST /get`, `POST /delete`, `POST /import`, `POST /group/*`] |
+| Area | Chat save retries, async delete and recovery locks, import cleanup, and group ID checks. |
+| Divergence reason | Post-mutation Windows retries could re-check stale hashes and delete `.latest.jsonl`. Upstream also lacks async locks on chat deletes and recovery loads, leaves `/import` hanging or leaking temp files, crashes on CAI imports and reserved group IDs, and keeps an unbounded backup throttle map. |
+| Target seam | `src/chat-io-fastpath.js`; `src/durable-file-write.js`; `src/chat-recovery.js` (`loadActiveChatWithRecoveryAsync()`, `registerChatLockOwner()`); `src/chat-backup-store.js`. |
+| Adapter shape | `trySaveChatLocked()` skips `repairRejectedChatRecoverySnapshot()` when `error.targetMutated` is set. `POST /delete` and `POST /group/delete` run inside `withChatFileLockAsync(..., { createDirectory: false })` and reply after release. `sendChatLoadResponse()` and `POST /group/info` await `loadActiveChatWithRecoveryAsync()`. `resolveGroupChatFile()` rejects reserved device names and dot segments with 400. `POST /import` validates `file_type`, ensures the chat folder exists, and removes temp uploads in `finally`. `importCAIChat()` and `importKoboldLiteChat()` fix reference bugs, and `backupFunctions` uses a 512-entry LRU cap with idle cleanup. |
+| Protecting tests | `tests/chat-io-windows-retry-and-locks.test.js`; `tests/chat-save-fastpath-differential.test.js`; `tests/util-write-atomic-fallback.test.js`; `tests/chat-recovery.test.js`; `tests/chat-recovery-endpoints.test.js`; `tests/hostile-file-names-chats.test.js`; `tests/chat-backup-ring-prune.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/chats.js` and the paired changes in `src/chat-io-fastpath.js`, `src/durable-file-write.js`, `src/chat-recovery.js`, and `src/chat-backup-store.js`, then delete `tests/chat-io-windows-retry-and-locks.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server storage and chat reliability maintainer. |
+
+### `src/endpoints/characters.js` - per-character locking, rename integrity, and route hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/characters.js` [`withCharacterFileLockAsync()`, `withLockedCharacterChatsAsync()`, `evictCharacterCaches()`, `rekeyCharacterChatsCachesAndRecovery()`, `sanitiseFilenameForWindows()`, `getCardAssetFolder()`, `getPngName()`, `writeCharacterData()`, `mergeCharacterUpdate()`, `importFromYaml()`, `importFromCharX()`, `importFromByaf()`, `importFromJson()`, `importFromPng()`, `POST /create`, `POST /rename`, `POST /edit*`, `POST /merge-attributes`, `POST /delete`, `POST /all`, `POST /chats`, `POST /import`, `POST /duplicate`] |
+| Area | Character card concurrency locking, rename rollback, cache eviction, and input hardening. |
+| Divergence reason | Concurrent card edits, merges, renames, and deletes could corrupt PNG metadata, abandon or overwrite chats on rename, leave stale caches or recovery entries, leak temp uploads, accept prototype keys in `/edit-attribute`, drop uppercase `.PNG` files, or throw 500 on non-string names. |
+| Target seam | `src/file-lock.js` (`lockFileAsync()`); `src/chat-file-lock.js`; `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/entity-last-chat.js` (`stageEntityLastChatMoveAsync()`, `rollbackEntityLastChatMoveAsync()`); `src/sidecar-json-store.js`. |
+| Adapter shape | Per-character async locks serialize card RMW with `expectedFileHash` verification and reply after release. `POST /rename` locks both avatars and moved chats, returns 409 on non-empty target chat collisions, rekeys `_chat_recovery` and caches, and restores `entity-last-chat.json` on rollback. `POST /delete` locks card and chats and evicts `memoryCache` and `characterIndex`. `POST /edit-attribute` checks `Object.hasOwn()`, blocks prototype keys, and handles V1 cards. Upload routes unlink temp files in `finally`, `POST /all` matches `.png` case-insensitively, Gradio import uses `char_name`, and request fields validate strings before `sanitize()`. |
+| Protecting tests | `tests/characters-concurrency-and-hardening.test.js`; `tests/sidecar-json-store.test.js`; `tests/entity-last-chat.test.js`; `tests/character-route-inputs.test.js`; `tests/hostile-file-names-characters.test.js`; `tests/character-card-metadata-preservation.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks in `src/endpoints/characters.js` and the paired updates in `src/entity-last-chat.js` and `src/sidecar-json-store.js`, then remove `tests/characters-concurrency-and-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server and data compatibility integrator. |
+
+### `src/server-main.js`, `src/users.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, and `src/endpoints/users-admin.js` - auth, CSRF, session, and rate-limit hardening
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`/api/cookies/clear`, `ensureSecureSessionCookies()`, `cookieSession`]; `src/users.js` [`RAW_TRUSTED_PROXIES`, `getCookieSecret()`, `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `basicUserLogin()`, `setUserDataMiddleware()`, `getAllUsers()`]; `src/middleware/basicAuth.js`; `src/middleware/sessionAuth.js`; `src/endpoints/users-public.js`; `src/endpoints/users-private.js`; `src/endpoints/users-admin.js` |
+| Area | Authentication, CSRF order, Bearer revocation, rate limiters, cookies, and account routes. |
+| Divergence reason | Upstream allows pre-CSRF cookie clears, stale cookie Basic Auth bypasses, unrevoked unbounded Bearer tokens, rate-limit burst races, off-by-one lockouts, discreet-login handle leaks, unthrottled `/login` Basic Auth, loose secret modes, broken wildcard SSO proxies, reserved handles, and unguarded `/reset-step2`. |
+| Target seam | `none: permanent hook` (security boundaries across the upstream Express stack, session middleware, and account routers). |
+| Adapter shape | `server-main.js` mounts `/api/cookies/clear` post-CSRF with `request.user` and header caps, applies `Secure` for SSL and trusted HTTPS proxies, and reuses `getSessionCookieExpires()`. `users.js` provides `timingSafeEqualStrings()`, `withRateLimitLock()`, `runBasicAuthCheck()`, `hasActiveUserSession()`, `0o600` cookie secrets, wildcard `sso.trustedProxies` support, and `KEY_PREFIX` filtering in `getAllUsers()`. `basicAuth.js` and `sessionAuth.js` enforce live account checks, bounded Bearer maps, and revocation. `users-public.js`, `users-private.js`, and `users-admin.js` add discreet-login parity, per-IP locked limiters (`/recover-step2` counts failed attempts only, and a correct code spends no point), Bearer revocation on password change or disable/delete, reserved-handle rejection, and `/reset-step2` folder and index cleanup. |
+| Protecting tests | `tests/server-auth-and-security-hardening.test.js`; `tests/launch-token-server-wiring.test.js`; `tests/middleware-basic-auth.test.js`; `tests/middleware-session-auth.test.js`; `tests/session-auth-routes.test.js`; `tests/users-rate-limits.test.js`; `tests/users-password-attempts.test.js`; `tests/users-public-routes.test.js`; `tests/users-private-routes.test.js`; `tests/users-admin-routes.test.js`. |
+| Validation | 2026-12-14: root and `tests/` lint, `npm run check:server-types`, full unit suite, and Bun plus Node.js boot checks. |
+| Rollback path | Revert the marked hunks across the seven server files, restore the prior test assertions in `tests/launch-token-server-wiring.test.js`, `tests/middleware-basic-auth.test.js`, and `tests/users-rate-limits.test.js`, and delete `tests/server-auth-and-security-hardening.test.js`. |
+| Last reviewed | 2026-12-14, `fix/server-storage-locks-and-auth-hardening`. |
+| Owner | Server security maintainer. |
 
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/stats.js`, `src/endpoints/avatars.js`, `src/endpoints/images.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
 
@@ -4428,6 +4488,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the markers, restore the seven `public/` files from `refs/remotes/upstream/release`, then delete the two scripts, the `stamp:css` script in `package.json` and their tests. To load settings rules at start, fold `css/sillybunny-settings/` into theme/tabs and remove the placeholder, `SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()` and `aria-busy` rule. |
 | Last reviewed | 2026-12-13, `build/content-stamped-css-cache-keys`. |
 | Owner | Frontend build maintainer. |
+
+### `public/index.html` and `public/scripts/power-user.js` - Select Following Messages on Delete setting
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#delete_messages_select_to_end` checkbox row in `#ChatMessageHandlingSection`]; `public/scripts/power-user.js` [`power_user.delete_messages_select_to_end` default, `loadPowerUserSettings()`, `#delete_messages_select_to_end` input listener] |
+| Area | Customize ▸ Messages ▸ Chat History toggle for select-to-end vs manual message deletion. |
+| Divergence reason | Upstream SillyTavern's delete mode always selects the clicked message and every message after it. SillyBunny's shared selection mode switched to manual picking. Adding a `power_user` toggle defaulting to `true` restores upstream's select-to-end behavior by default while keeping manual multi-select available in both Roleplay and Conversation mode. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`chat-history` rows); `public/scripts/sillybunny-editor/selection-mode.js` (`selectToEnd`, dynamic `actions`); `public/scripts/sillybunny-editor/message-selection.js` (`selectToEndOnPick`, `getRangeKeys`); `public/scripts/sillybunny-message-selection.js`; `public/scripts/sillybunny-conversation/selection.js`. |
+| Adapter shape | One marked checkbox row right after `#confirm_message_delete` in `public/index.html`, and three marked hunks in `public/scripts/power-user.js` (default `true`, load sync defaulting to `true` unless `false`, and `input` persistence via `saveSettingsDebounced()`). All selection behavior lives in SillyBunny-owned modules. |
+| Protecting tests | `tests/unit/sillybunny-selection-mode.test.js`; `tests/unit/sillybunny-message-selection-races.test.js`; `tests/unit/sillybunny-settings-content.test.js`; `tests/unit/sillybunny-label-capitalisation.test.js`; `tests/message-selection-roleplay.e2e.js`; `tests/message-selection.e2e.js`; `tests/foundation/message-actions.e2e.js`; `tests/audit/settings-inventory.e2e.js`. |
+| Validation | 2026-12-13: root and `tests/` lint, frontend budgets and build, unit suites, and Roleplay, Conversation, foundation, and `settings.customize.messages` Playwright specs on desktop and mobile. |
+| Rollback path | Remove the marked `#delete_messages_select_to_end` row from `public/index.html`, remove the three marked hunks in `public/scripts/power-user.js`, remove `#delete_messages_select_to_end` from `sillybunny-settings-content.js` and `tests/fixtures/settings-inventory.json`, and revert `selectToEnd` / `selectToEndOnPick` wiring in the selection modules. Existing `settings.json` files ignore the extra boolean key safely. |
+| Last reviewed | 2026-12-13, `feat/delete-select-to-end-toggle`. |
+| Owner | UI and settings integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

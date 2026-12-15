@@ -675,11 +675,12 @@ test('delete mode is the selection mode: Cancel, a live count and Select All in 
     expect({ width: check.width, height: check.height, border: check.border }).toEqual({ width: 28, height: 28, border: '2px' });
     expect(parseFloat(check.radius)).toBeGreaterThanOrEqual(14);
 
-    // Choosing a message selects that message only; a Shift-click on another takes the range between them.
     await page.locator('#chat .mes[mesid="3"] .mes_text').click();
-    await expect(header.locator('#dialogue_del_mes_count')).toHaveText('1 Selected');
-    await page.locator('#chat .mes[mesid="5"] .mes_text').click({ modifiers: ['Shift'] });
     await expect(header.locator('#dialogue_del_mes_count')).toHaveText('3 Selected');
+    await page.locator('#chat .mes[mesid="5"] .mes_text').click();
+    await expect(header.locator('#dialogue_del_mes_count')).toHaveText('1 Selected');
+    await page.locator('#chat .mes[mesid="5"] .mes_text').click();
+    await expect(header.locator('#dialogue_del_mes_count')).toHaveText('0 Selected');
     await header.locator('#dialogue_del_mes_cancel').click();
     await expect(bar).toBeHidden();
     await expect(header).toBeHidden();

@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.Base64
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -73,28 +76,84 @@ val releaseSigningValues = releaseSigningVariables.associateWith {
 }
 val hasReleaseSigning = releaseSigningValues.values.any { !it.isNullOrBlank() }
 val releaseKeystoreFile = rootProject.file(".gradle/signing/release.keystore")
-val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
-    onlyIf { hasReleaseSigning }
+val cleanupReleaseSigning = tasks.register("cleanupReleaseSigning") {
+    val signingEnabled = hasReleaseSigning
+    val keystoreFile = releaseKeystoreFile
+    notCompatibleWithConfigurationCache("Release signing deletes an ephemeral secret keystore.")
+    onlyIf { signingEnabled }
     doLast {
-        val missing = releaseSigningVariables.filter { releaseSigningValues[it].isNullOrBlank() }
+        Files.deleteIfExists(keystoreFile.toPath())
+    }
+}
+val prepareReleaseSigning = tasks.register("prepareReleaseSigning") {
+    val signingEnabled = hasReleaseSigning
+    val keystoreFile = releaseKeystoreFile
+    val signingVarNames = releaseSigningVariables
+    val signingVarProviders = releaseSigningVariables.associateWith { providers.environmentVariable(it) }
+    notCompatibleWithConfigurationCache("Release signing handles ephemeral keystore secrets that must not be stored in the configuration cache.")
+    onlyIf { signingEnabled }
+    finalizedBy(cleanupReleaseSigning)
+    doLast {
+        val values = signingVarNames.associateWith { signingVarProviders.getValue(it).orNull }
+        val missing = signingVarNames.filter { values[it].isNullOrBlank() }
         require(missing.isEmpty()) {
-            "Release signing requires all of: ${releaseSigningVariables.joinToString()}."
+            "Release signing requires all of: ${signingVarNames.joinToString()}."
         }
         val keystoreBytes = try {
             Base64.getDecoder().decode(
-                releaseSigningValues.getValue("ANDROID_KEYSTORE_B64")!!.filterNot { it.isWhitespace() },
+                values.getValue("ANDROID_KEYSTORE_B64")!!.filterNot { it.isWhitespace() },
             )
         } catch (_: IllegalArgumentException) {
             error("ANDROID_KEYSTORE_B64 must be a Base64-encoded keystore.")
         }
         // Keep the ignored key outside build/ so `clean assembleRelease` cannot remove it mid-build.
-        releaseKeystoreFile.parentFile.mkdirs()
-        releaseKeystoreFile.writeBytes(keystoreBytes)
+        val keystorePath = keystoreFile.toPath()
+        val parentPath = keystoreFile.parentFile.toPath()
+        keystoreFile.deleteOnExit()
+        try {
+            try {
+                val dirPermissions = PosixFilePermissions.fromString("rwx------")
+                val filePermissions = PosixFilePermissions.fromString("rw-------")
+                Files.createDirectories(parentPath, PosixFilePermissions.asFileAttribute(dirPermissions))
+                Files.setPosixFilePermissions(parentPath, dirPermissions)
+                Files.deleteIfExists(keystorePath)
+                Files.createFile(keystorePath, PosixFilePermissions.asFileAttribute(filePermissions))
+                Files.setPosixFilePermissions(keystorePath, filePermissions)
+            } catch (_: UnsupportedOperationException) {
+                // Non-POSIX filesystems reject POSIX attributes, so fall back to owner-only flags.
+                Files.createDirectories(parentPath)
+                Files.deleteIfExists(keystorePath)
+                Files.createFile(keystorePath)
+                keystoreFile.setReadable(false, false)
+                keystoreFile.setWritable(false, false)
+                keystoreFile.setExecutable(false, false)
+                keystoreFile.setReadable(true, true)
+                keystoreFile.setWritable(true, true)
+            }
+            Files.write(keystorePath, keystoreBytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+        } catch (error: Throwable) {
+            runCatching { Files.deleteIfExists(keystorePath) }
+            throw error
+        }
     }
 }
 
-tasks.matching { it.name == "validateSigningRelease" }.configureEach {
-    dependsOn(prepareReleaseSigning)
+if (hasReleaseSigning) {
+    val releaseSigningConsumers = setOf(
+        "validateSigningRelease",
+        "packageRelease",
+        "packageReleaseUniversalApk",
+        "makeApkFromBundleForRelease",
+        "signReleaseBundle",
+        "assembleRelease",
+        "bundleRelease",
+    )
+    tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+        dependsOn(prepareReleaseSigning)
+    }
+    cleanupReleaseSigning.configure {
+        mustRunAfter(tasks.matching { it.name in releaseSigningConsumers })
+    }
 }
 
 android {

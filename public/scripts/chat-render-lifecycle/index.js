@@ -60,7 +60,7 @@ import {
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
     OFFSCREEN_MESSAGE_WIDTH_SETTLE_MS,
-} from './offscreen-messages.js';
+} from './message-dom.js';
 
 export {
     CHAT_RENDER_LIFECYCLE_ROLLOUT_KEY,

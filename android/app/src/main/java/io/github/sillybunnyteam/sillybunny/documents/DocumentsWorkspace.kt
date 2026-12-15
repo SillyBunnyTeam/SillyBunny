@@ -15,6 +15,7 @@ import android.system.Os
 import android.system.OsConstants
 import android.util.AtomicFile
 import android.util.Log
+import io.github.sillybunnyteam.sillybunny.checkout.DataRootConfig
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
@@ -199,54 +200,7 @@ internal class DocumentsWorkspace private constructor(val context: Context) {
             Os.close(descriptor)
         }
         if (size > MAX_CONFIG_BYTES) return null
-        val lines = String(bytes, 0, size, Charsets.UTF_8).removePrefix("\uFEFF").lines()
-        val keys = lines.indices.filter { DATA_ROOT_KEY.matches(lines[it]) }
-        if (keys.isEmpty()) return DEFAULT_DATA_ROOT
-        val line = keys.singleOrNull() ?: return null
-        // An indented line after the key continues its value, or holds it when the key line has none.
-        val next = lines.getOrNull(line + 1)
-        if (next != null && (next.startsWith(' ') || next.startsWith('\t')) && next.isNotBlank() &&
-            !next.trimStart().startsWith('#')
-        ) {
-            return null
-        }
-        return yamlScalar(DATA_ROOT_KEY.matchEntire(lines[line])!!.groupValues[1].trim())
-    }
-
-    /**
-     * One flow scalar on one line, as a YAML parser reads it: double-quoted without escapes, single-quoted, or
-     * plain up to a comment. Null for YAML null, block scalars, flow collections, anchors, tags, aliases, escapes
-     * and anything malformed.
-     */
-    private fun yamlScalar(text: String): String? {
-        fun commentOnly(rest: String) = rest.isEmpty() || rest[0].isWhitespace() && (rest.isBlank() || rest.trimStart()[0] == '#')
-        return when {
-            text.isEmpty() || text.startsWith('#') -> null
-            text.startsWith('"') -> {
-                val end = text.indexOf('"', 1)
-                text.substring(1, maxOf(end, 1)).takeIf { end > 0 && '\\' !in it && commentOnly(text.substring(end + 1)) }
-            }
-            text.startsWith('\'') -> {
-                val value = StringBuilder()
-                var index = 1
-                while (index < text.length) {
-                    if (text[index] != '\'') {
-                        value.append(text[index++])
-                    } else if (text.getOrNull(index + 1) == '\'') {
-                        value.append('\'')
-                        index += 2
-                    } else {
-                        return value.toString().takeIf { commentOnly(text.substring(index + 1)) }
-                    }
-                }
-                null
-            }
-            text[0] in "[]{}|>&*!%@`,?" -> null
-            else -> {
-                val plain = text.split(Regex("[ \t]#"), limit = 2)[0].trimEnd()
-                plain.takeIf { ": " !in it && !it.endsWith(':') && it !in YAML_NULLS }
-            }
-        }
+        return DataRootConfig.parseYaml(String(bytes, 0, size, Charsets.UTF_8))
     }
 
     /**
@@ -365,13 +319,6 @@ internal class DocumentsWorkspace private constructor(val context: Context) {
         private const val TAG = "SillyBunnyDocuments"
         private val workspaces = mutableMapOf<String, DocumentsWorkspace>()
         private const val MAX_CONFIG_BYTES = 65_536
-
-        /** The server's default when `config.yaml` has no `dataRoot` (src/command-line.js). */
-        private const val DEFAULT_DATA_ROOT = "./data"
-
-        /** A top-level `dataRoot` key, plain or quoted, and the rest of its line. */
-        private val DATA_ROOT_KEY = Regex("""(?:dataRoot|"dataRoot"|'dataRoot')[ \t]*:(?:[ \t](.*))?""")
-        private val YAML_NULLS = setOf("~", "null", "Null", "NULL")
 
         fun get(context: Context): DocumentsWorkspace = synchronized(workspaces) {
             val application = context.applicationContext

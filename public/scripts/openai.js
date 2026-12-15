@@ -98,18 +98,19 @@ import { hasTextOrArrayPayload, shouldRetainContextAtDepth, stripHtmlTagsFromCon
 import { checkPostInterceptChatBudget, shouldCheckPostInterceptChatBudget } from './openai-prompt-budget.js';
 // SillyBunny: Connect with an empty key marks the key field and says what is missing.
 import { flagMissingKey } from './sillybunny-connection-notices.js';
+// SillyBunny: keep Chat Completion preset, endpoint profile, favorites, and model search logic out of this upstream-origin file.
 import {
     buildChatCompletionPresetForSave,
     buildChatCompletionSamplingProfileKey,
     buildChatCompletionSamplingSettingsSnapshot,
     buildCustomEndpointPresetForSave,
     buildReverseProxyPresetForSave,
+    createOpenAIModelSearchController,
     CUSTOM_ENDPOINT_PARAMETER_KEYS,
     fillMissingCustomEndpointParameters,
     ensureModelFavoritesStore,
     findCustomEndpointPresetByName,
     getChatCompletionSamplingProfileLookupKeys,
-    getModelFavoritesForSource,
     migrateNanoGptProviderSettings,
     normalizeCustomEndpointPreset,
     normalizeReverseProxyPreset,
@@ -117,7 +118,6 @@ import {
     removeCustomEndpointPreset,
     resolveCustomEndpointSelectionBySecretId,
     resolveSavedCustomEndpointSelection,
-    setModelFavoritesForSource,
     shouldIncludeSamplingFieldsInPreset,
     upsertCustomEndpointPreset,
 } from './openai-preset-utils.js';
@@ -249,7 +249,6 @@ const textCompletionModels = [
 let biasCache = undefined;
 export let model_list = [];
 let nanoGptModelList = [];
-let openAiStaticModelGroups = null;
 let hasShownPresetConnectionBindingReminder = false;
 let settingsPresetChangeGeneration = 0;
 
@@ -313,21 +312,6 @@ const REVERSE_PROXY_SOURCE_LABELS = {
     [chat_completion_sources.ZAI]: 'Z.AI',
     [chat_completion_sources.MOONSHOT]: 'Moonshot',
 };
-
-// SillyBunny: model ID fields that filter their select's options in a datalist, with favorites per source.
-const MODEL_ID_SEARCH_CONTROLS = [
-    { source: chat_completion_sources.CLAUDE, setting: 'claude_model', input: '#claude_model_id', select: '#model_claude_select', dynamicGroupId: 'claude_other_models' },
-    { source: chat_completion_sources.AI21, setting: 'ai21_model', input: '#ai21_model_id', select: '#model_ai21_select', dynamicGroupId: 'ai21_other_models' },
-    { source: chat_completion_sources.COHERE, setting: 'cohere_model', input: '#cohere_model_id', select: '#model_cohere_select', dynamicGroupId: 'cohere_other_models' },
-    { source: chat_completion_sources.PERPLEXITY, setting: 'perplexity_model', input: '#perplexity_model_id', select: '#model_perplexity_select', dynamicGroupId: 'perplexity_other_models' },
-    { source: chat_completion_sources.MAKERSUITE, setting: 'google_model', input: '#makersuite_model_id', select: '#model_google_select', dynamicGroupId: 'google_other_models' },
-    { source: chat_completion_sources.VERTEXAI, setting: 'vertexai_model', input: '#vertexai_model_id', select: '#model_vertexai_select', dynamicGroupId: 'vertexai_other_models' },
-    { source: chat_completion_sources.CUSTOM, setting: 'custom_model', input: '#custom_model_id', select: '#model_custom_select', datalist: '#model_custom_select_fill', dynamicOnly: true },
-    { source: chat_completion_sources.ZAI, setting: 'zai_model', input: '#zai_model_id', select: '#model_zai_select', dynamicGroupId: 'zai_other_models' },
-    { source: chat_completion_sources.LINKAPI, setting: 'linkapi_model', input: '#linkapi_model_id', select: '#model_linkapi_select', dynamicGroupId: 'linkapi_other_models', dynamicOnly: true },
-];
-
-const modelIdSearchControlState = new Map();
 
 const character_names_behavior = {
     NONE: -1,
@@ -618,7 +602,7 @@ const default_settings = {
     vertexai_model: 'gemini-3.8-flash',
     ai21_model: 'jamba-large',
     mistralai_model: 'mistral-large-latest',
-    cohere_model: 'command-r-plus',
+    cohere_model: 'command-r-plus-08-2024', // SillyBunny: a model that #model_cohere_select lists because the retired command-r-plus cannot be picked back once changed.
     perplexity_model: 'sonar-pro',
     groq_model: 'llama-3.3-70b-versatile',
     chutes_model: 'deepseek-ai/DeepSeek-V3-0324',
@@ -2434,126 +2418,6 @@ function updateAdvancedFormattingVisibility() {
     $('#AdvancedFormatting').toggleClass('sb-chat-completion-mode', isMessageStyleChatCompletions());
 }
 
-function cacheOpenAIStaticModelGroups() {
-    if (Array.isArray(openAiStaticModelGroups)) {
-        return openAiStaticModelGroups;
-    }
-
-    const $modelSelect = $('#model_openai_select');
-    if ($modelSelect.length === 0) {
-        openAiStaticModelGroups = [];
-        return openAiStaticModelGroups;
-    }
-
-    openAiStaticModelGroups = $modelSelect.children().not('#openai_external_category, [data-sb-generated="true"]').map((_, element) => {
-        if (element.tagName === 'OPTGROUP') {
-            return {
-                type: 'group',
-                label: element.label,
-                options: Array.from(element.children).map(option => ({
-                    value: option.value,
-                    text: option.textContent.trim(),
-                })),
-            };
-        }
-
-        return {
-            type: 'option',
-            value: element.value,
-            text: element.textContent.trim(),
-        };
-    }).get();
-
-    return openAiStaticModelGroups;
-}
-
-function collectOpenAIOptionMap() {
-    const optionMap = new Map();
-    const externalModels = [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)
-        ? (Array.isArray(model_list) ? model_list : [])
-        : [];
-    const addOption = (option) => {
-        if (!option?.value || optionMap.has(option.value)) {
-            return;
-        }
-
-        optionMap.set(option.value, {
-            value: option.value,
-            text: option.text || option.value,
-        });
-    };
-
-    for (const entry of cacheOpenAIStaticModelGroups()) {
-        if (entry.type === 'group') {
-            entry.options.forEach(addOption);
-        } else {
-            addOption(entry);
-        }
-    }
-
-    for (const model of externalModels) {
-        if (typeof model?.id === 'string' && model.id.length > 0) {
-            addOption({ value: model.id, text: model.id });
-        }
-    }
-
-    return optionMap;
-}
-
-function createOpenAIModelOption(option, { favorite = false } = {}) {
-    return $('<option>', {
-        value: option.value,
-        text: option.text,
-    })
-        .attr('data-sb-generated', 'true')
-        .attr('data-favorite', favorite ? 'true' : 'false');
-}
-
-function syncOpenAIModelIdInput(modelId = oai_settings.openai_model) {
-    $('#openai_model_id').val(String(modelId || ''));
-}
-
-function ensureOpenAIModelSelectOption(modelId) {
-    const value = String(modelId || '');
-    const $modelSelect = $('#model_openai_select');
-
-    if (!value || $modelSelect.length === 0 || $modelSelect.find(`option[value="${CSS.escape(value)}"]`).length > 0) {
-        return;
-    }
-
-    let $currentGroup = $modelSelect.find('optgroup[data-sb-current-model="true"]');
-    if ($currentGroup.length === 0) {
-        $currentGroup = $('<optgroup>', {
-            label: t`Current`,
-        })
-            .attr('data-sb-generated', 'true')
-            .attr('data-sb-current-model', 'true');
-        $modelSelect.append($currentGroup);
-    } else {
-        $currentGroup.empty();
-    }
-
-    $currentGroup.append(createOpenAIModelOption({ value, text: value }));
-}
-
-function appendOpenAIModelEntry($container, entry, favoriteValues = new Set()) {
-    if (entry.type === 'group') {
-        const $group = $('<optgroup>', { label: entry.label }).attr('data-sb-generated', 'true');
-        entry.options
-            .filter(option => !favoriteValues.has(option.value))
-            .forEach(option => $group.append(createOpenAIModelOption(option)));
-
-        if ($group.children().length > 0) {
-            $container.append($group);
-        }
-        return;
-    }
-
-    if (!favoriteValues.has(entry.value)) {
-        $container.append(createOpenAIModelOption(entry));
-    }
-}
-
 function getApiSelect2DropdownParent() {
     // SillyBunny: the provider forms live in the Connections panel, not in `#rm_api_block`.
     // A dropdown parent that resolves to that empty block would render every model picker
@@ -2578,611 +2442,19 @@ function shouldUseNativeApiSelects() {
     return isMobile() || (window.matchMedia?.('(max-width: 768px)')?.matches ?? false);
 }
 
-function setFavoriteButtonTouchTarget(button) {
-    if (!(button instanceof HTMLButtonElement)) {
-        return;
-    }
-
-    for (const property of ['width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'flex-basis']) {
-        button.style.setProperty(property, '44px', 'important');
-    }
-    button.style.setProperty('padding', '0', 'important');
-}
-
-function initOpenAIModelSearch() {
-    const $modelSelect = $('#model_openai_select');
-
-    if (shouldUseNativeApiSelects() || $modelSelect.length === 0) {
-        return;
-    }
-
-    if ($modelSelect.hasClass('select2-hidden-accessible')) {
-        $modelSelect.select2('destroy');
-    }
-
-    $modelSelect.select2({
-        dropdownParent: getApiSelect2DropdownParent(),
-        placeholder: t`Select a model`,
-        searchInputPlaceholder: t`Search models...`,
-        searchInputCssClass: 'text_pole',
-        width: '100%',
-        matcher: textValueMatcher,
-    });
-}
-
-function updateOpenAIModelFavoriteButton() {
-    const $favoriteButton = $('#model_openai_favorite_toggle');
-    if ($favoriteButton.length === 0) {
-        return;
-    }
-
-    const currentModel = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    const isFavorite = currentModel.length > 0 && getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI).includes(currentModel);
-    const title = currentModel.length === 0
-        // SillyBunny: capitalisation by DESIGN.md
-        ? t`Select a Model First`
-        : isFavorite
-            ? t`Remove Current Model From Favorites`
-            : t`Add Current Model to Favorites`;
-
-    $favoriteButton.prop('disabled', currentModel.length === 0);
-    $favoriteButton.attr('title', title);
-    $favoriteButton.attr('aria-label', title);
-    $favoriteButton.attr('aria-pressed', String(isFavorite));
-    $favoriteButton.toggleClass('is-favorite', isFavorite);
-}
-
-function rebuildOpenAIModelSelect() {
-    const $modelSelect = $('#model_openai_select');
-
-    if ($modelSelect.length === 0) {
-        return;
-    }
-
-    const optionMap = collectOpenAIOptionMap();
-    const selectedValue = String(oai_settings.openai_model || $modelSelect.val() || default_settings.openai_model || '');
-    const favoriteOptions = getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)
-        .filter(Boolean)
-        .map(modelId => optionMap.get(modelId) || { value: modelId, text: modelId });
-    const favoriteValues = new Set(favoriteOptions.map(option => option.value));
-    const externalModels = [chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)
-        ? (Array.isArray(model_list) ? model_list : [])
-        : [];
-
-    $modelSelect.empty();
-
-    if (favoriteOptions.length > 0) {
-        const $favoritesGroup = $('<optgroup>', {
-            label: t`Favorites`,
-        }).attr('data-sb-generated', 'true');
-
-        favoriteOptions.forEach(option => $favoritesGroup.append(createOpenAIModelOption(option, { favorite: true })));
-        $modelSelect.append($favoritesGroup);
-    }
-
-    cacheOpenAIStaticModelGroups().forEach(entry => appendOpenAIModelEntry($modelSelect, entry, favoriteValues));
-
-    const $externalGroup = $('<optgroup>', {
-        id: 'openai_external_category',
-        label: 'External',
-    }).attr('data-sb-generated', 'true');
-
-    const externalIds = [...new Set(
-        externalModels
-            .map(model => typeof model?.id === 'string' ? model.id.trim() : '')
-            .filter(Boolean),
-    )].sort((left, right) => left.localeCompare(right));
-
-    externalIds
-        .filter(modelId => !favoriteValues.has(modelId))
-        .forEach(modelId => {
-            $externalGroup.append(createOpenAIModelOption({ value: modelId, text: modelId }));
-        });
-
-    $modelSelect.append($externalGroup);
-    $externalGroup.toggle(oai_settings.show_external_models);
-
-    if (selectedValue && $modelSelect.find(`option[value="${CSS.escape(selectedValue)}"]`).length === 0) {
-        const $currentGroup = $('<optgroup>', {
-            label: t`Current`,
-        })
-            .attr('data-sb-generated', 'true')
-            .attr('data-sb-current-model', 'true');
-
-        $currentGroup.append(createOpenAIModelOption({ value: selectedValue, text: selectedValue }));
-        $modelSelect.append($currentGroup);
-    }
-
-    let nextValue = selectedValue;
-    if (!nextValue || $modelSelect.find(`option[value="${CSS.escape(nextValue)}"]`).length === 0) {
-        nextValue = default_settings.openai_model;
-    }
-    if (!nextValue || $modelSelect.find(`option[value="${CSS.escape(nextValue)}"]`).length === 0) {
-        nextValue = String($modelSelect.find('option').first().val() || '');
-    }
-
-    if (nextValue) {
-        $modelSelect.val(nextValue);
-        oai_settings.openai_model = nextValue;
-    }
-
-    syncOpenAIModelIdInput(nextValue);
-    initOpenAIModelSearch();
-    $modelSelect.trigger('change.select2');
-    updateOpenAIModelFavoriteButton();
-}
-
-function toggleOpenAIModelFavorite() {
-    const modelId = String($('#openai_model_id').val() || oai_settings.openai_model || $('#model_openai_select').val() || '');
-    if (!modelId) {
-        return;
-    }
-
-    const favorites = [...getModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI)];
-    const favoriteIndex = favorites.indexOf(modelId);
-
-    if (favoriteIndex >= 0) {
-        favorites.splice(favoriteIndex, 1);
-    } else {
-        favorites.unshift(modelId);
-    }
-
-    setModelFavoritesForSource(oai_settings, chat_completion_sources.OPENAI, favorites);
-    rebuildOpenAIModelSelect();
-    $('#model_openai_select').val(modelId).trigger('change.select2');
-    updateOpenAIModelFavoriteButton();
-    saveSettingsDebounced();
-}
-
-function normalizeModelIdSearchValue(value) {
-    return String(value ?? '').trim();
-}
-
-function getModelIdSearchState(source) {
-    if (!modelIdSearchControlState.has(source)) {
-        modelIdSearchControlState.set(source, {
-            staticEntries: null,
-            query: '',
-        });
-    }
-
-    return modelIdSearchControlState.get(source);
-}
-
-function readModelIdSearchOption(option) {
-    const attrs = {};
-
-    for (const attribute of Array.from(option.attributes)) {
-        if (['selected', 'data-sb-model-id-generated', 'data-favorite'].includes(attribute.name)) {
-            continue;
-        }
-
-        attrs[attribute.name] = attribute.value;
-    }
-
-    return {
-        value: normalizeModelIdSearchValue(option.value),
-        text: option.textContent.trim() || option.value,
-        attrs,
-    };
-}
-
-function readModelIdSearchStaticEntries(control) {
-    if (control.dynamicOnly) {
-        return [];
-    }
-
-    const select = document.querySelector(control.select);
-    if (!(select instanceof HTMLSelectElement)) {
-        return [];
-    }
-
-    return Array.from(select.children).map(child => {
-        if (child.getAttribute('data-sb-model-id-generated') === 'true') {
-            return null;
-        }
-
-        if (child instanceof HTMLOptGroupElement) {
-            const attrs = {};
-            for (const attribute of Array.from(child.attributes)) {
-                if (['label', 'data-sb-model-id-generated'].includes(attribute.name)) {
-                    continue;
-                }
-
-                attrs[attribute.name] = attribute.value;
-            }
-
-            const isDynamicGroup = control.dynamicGroupId && child.id === control.dynamicGroupId;
-            return {
-                type: 'group',
-                label: child.label,
-                attrs,
-                dynamic: Boolean(isDynamicGroup),
-                options: isDynamicGroup
-                    ? []
-                    : Array.from(child.children)
-                        .filter(option => option instanceof HTMLOptionElement)
-                        .map(readModelIdSearchOption),
-            };
-        }
-
-        if (child instanceof HTMLOptionElement) {
-            return {
-                type: 'option',
-                option: readModelIdSearchOption(child),
-            };
-        }
-
-        return null;
-    }).filter(Boolean);
-}
-
-function getModelIdSearchStaticEntries(control) {
-    const state = getModelIdSearchState(control.source);
-
-    if (!Array.isArray(state.staticEntries)) {
-        state.staticEntries = readModelIdSearchStaticEntries(control);
-    }
-
-    return state.staticEntries;
-}
-
-function addModelIdSearchOption(optionMap, option) {
-    const value = normalizeModelIdSearchValue(option?.value);
-    if (!value || optionMap.has(value)) {
-        return;
-    }
-
-    optionMap.set(value, {
-        value,
-        text: String(option?.text || value),
-        attrs: option?.attrs || {},
-    });
-}
-
-function getModelIdSearchDynamicOptions(control) {
-    if (oai_settings.chat_completion_source !== control.source || !Array.isArray(model_list)) {
-        return [];
-    }
-
-    return model_list
-        .map(model => {
-            const id = normalizeModelIdSearchValue(model?.id);
-            if (!id) {
-                return null;
-            }
-
-            return {
-                value: id,
-                text: String(model?.name || model?.display_name || id),
-            };
-        })
-        .filter(Boolean);
-}
-
-function createModelIdSearchOptionElement(option, { favorite = false } = {}) {
-    const optionElement = new Option(option.text || option.value, option.value);
-
-    for (const [name, value] of Object.entries(option.attrs || {})) {
-        if (!['selected', 'data-sb-model-id-generated', 'data-favorite'].includes(name)) {
-            optionElement.setAttribute(name, value);
-        }
-    }
-
-    optionElement.setAttribute('data-sb-model-id-generated', 'true');
-    optionElement.setAttribute('data-favorite', favorite ? 'true' : 'false');
-    return optionElement;
-}
-
-function modelIdSearchOptionMatches(option, query) {
-    if (!query) {
-        return true;
-    }
-
-    const haystack = `${option.value} ${option.text}`.toLowerCase();
-    return haystack.includes(query);
-}
-
-function appendModelIdSearchOption(parent, option, renderedValues, { favorite = false } = {}) {
-    if (renderedValues.has(option.value)) {
-        return false;
-    }
-
-    parent.appendChild(createModelIdSearchOptionElement(option, { favorite }));
-    renderedValues.add(option.value);
-    return true;
-}
-
-function rebuildModelIdSearchDatalist(control, optionMap, favoriteOptions, query) {
-    if (!control.datalist) {
-        return;
-    }
-
-    const datalist = document.querySelector(control.datalist);
-    if (!(datalist instanceof HTMLDataListElement)) {
-        return;
-    }
-
-    const seen = new Set();
-    const options = [...favoriteOptions, ...optionMap.values()];
-    datalist.replaceChildren();
-
-    for (const option of options) {
-        if (seen.has(option.value) || !modelIdSearchOptionMatches(option, query)) {
-            continue;
-        }
-
-        const optionElement = document.createElement('option');
-        optionElement.value = option.value;
-        optionElement.label = option.text;
-        datalist.appendChild(optionElement);
-        seen.add(option.value);
-    }
-}
-
-function rebuildModelIdSearchControl(control, { preserveQuery = false } = {}) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    const state = getModelIdSearchState(control.source);
-    const staticEntries = getModelIdSearchStaticEntries(control);
-    const query = preserveQuery ? normalizeModelIdSearchValue(state.query).toLowerCase() : '';
-    const selectedValue = normalizeModelIdSearchValue(oai_settings[control.setting] ?? input.value ?? select.value);
-    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)].sort((left, right) => left.localeCompare(right));
-    const favoriteValues = new Set(favorites);
-    const dynamicOptions = getModelIdSearchDynamicOptions(control);
-    const optionMap = new Map();
-
-    for (const entry of staticEntries) {
-        if (entry.type === 'group') {
-            entry.options.forEach(option => addModelIdSearchOption(optionMap, option));
-        } else {
-            addModelIdSearchOption(optionMap, entry.option);
-        }
-    }
-
-    dynamicOptions.forEach(option => addModelIdSearchOption(optionMap, option));
-    favorites.forEach(modelId => addModelIdSearchOption(optionMap, { value: modelId, text: modelId }));
-    addModelIdSearchOption(optionMap, { value: selectedValue, text: selectedValue });
-
-    const favoriteOptions = favorites
-        .map(modelId => optionMap.get(modelId))
-        .filter(Boolean)
-        .filter(option => modelIdSearchOptionMatches(option, query));
-    const renderedValues = new Set();
-
-    select.replaceChildren();
-
-    if (favoriteOptions.length > 0) {
-        const favoritesGroup = document.createElement('optgroup');
-        favoritesGroup.label = t`Favorites`;
-        favoritesGroup.setAttribute('data-sb-model-id-generated', 'true');
-        favoriteOptions.forEach(option => appendModelIdSearchOption(favoritesGroup, option, renderedValues, { favorite: true }));
-        select.appendChild(favoritesGroup);
-    }
-
-    for (const entry of staticEntries) {
-        if (entry.type === 'option') {
-            const option = entry.option;
-            if (!favoriteValues.has(option.value) && modelIdSearchOptionMatches(option, query)) {
-                appendModelIdSearchOption(select, option, renderedValues);
-            }
-            continue;
-        }
-
-        const group = document.createElement('optgroup');
-        group.label = entry.label;
-        for (const [name, value] of Object.entries(entry.attrs || {})) {
-            group.setAttribute(name, value);
-        }
-        group.setAttribute('data-sb-model-id-generated', 'true');
-
-        const groupOptions = entry.dynamic ? dynamicOptions : entry.options;
-        groupOptions
-            .filter(option => !favoriteValues.has(option.value))
-            .filter(option => modelIdSearchOptionMatches(option, query))
-            .forEach(option => appendModelIdSearchOption(group, option, renderedValues));
-
-        if (group.children.length > 0 || entry.dynamic) {
-            select.appendChild(group);
-        }
-    }
-
-    if (!staticEntries.some(entry => entry.type === 'group' && entry.dynamic) && dynamicOptions.length > 0) {
-        const dynamicGroup = document.createElement('optgroup');
-        dynamicGroup.label = t`From API`;
-        // SillyBunny: keep the dynamic group ID on dynamic-only selects such as #model_linkapi_select.
-        if (control.dynamicGroupId) {
-            dynamicGroup.id = control.dynamicGroupId;
-        }
-        dynamicGroup.setAttribute('data-sb-model-id-generated', 'true');
-        dynamicOptions
-            .filter(option => !favoriteValues.has(option.value))
-            .filter(option => modelIdSearchOptionMatches(option, query))
-            .forEach(option => appendModelIdSearchOption(dynamicGroup, option, renderedValues));
-
-        if (dynamicGroup.children.length > 0) {
-            select.appendChild(dynamicGroup);
-        }
-    }
-
-    if (selectedValue && !renderedValues.has(selectedValue)) {
-        const currentGroup = document.createElement('optgroup');
-        currentGroup.label = t`Current`;
-        currentGroup.setAttribute('data-sb-model-id-generated', 'true');
-        appendModelIdSearchOption(currentGroup, optionMap.get(selectedValue) || { value: selectedValue, text: selectedValue }, renderedValues);
-        select.appendChild(currentGroup);
-    }
-
-    if (select.options.length === 0) {
-        const emptyOption = new Option(t`No matching models`, '');
-        emptyOption.disabled = true;
-        emptyOption.setAttribute('data-sb-model-id-generated', 'true');
-        select.appendChild(emptyOption);
-    }
-
-    if (selectedValue && select.querySelector(`option[value="${CSS.escape(selectedValue)}"]`)) {
-        select.value = selectedValue;
-    }
-
-    if (!preserveQuery) {
-        input.value = selectedValue;
-    }
-
-    rebuildModelIdSearchDatalist(control, optionMap, favoriteOptions, query);
-    updateModelIdSearchFavoriteButton(control);
-}
-
-function getModelIdSearchControlBySource(source) {
-    return MODEL_ID_SEARCH_CONTROLS.find(control => control.source === source);
-}
-
-function refreshModelIdSearchControlsForSource(source = oai_settings.chat_completion_source) {
-    const control = getModelIdSearchControlBySource(source);
-    if (control) {
-        rebuildModelIdSearchControl(control);
-    }
-}
-
-function updateModelIdSearchFavoriteButton(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-    const button = document.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) {
-        return;
-    }
-
-    const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    const isFavorite = modelId.length > 0 && getModelFavoritesForSource(oai_settings, control.source).includes(modelId);
-    const title = modelId.length === 0
-        // SillyBunny: capitalisation by DESIGN.md
-        ? t`Enter a Model First`
-        : isFavorite
-            ? t`Remove Current Model From Favorites`
-            : t`Add Current Model to Favorites`;
-
-    button.disabled = modelId.length === 0;
-    button.title = title;
-    button.setAttribute('aria-label', title);
-    button.setAttribute('aria-pressed', String(isFavorite));
-    button.classList.toggle('is-favorite', isFavorite);
-}
-
-function updateModelIdSearchFavoriteButtons() {
-    MODEL_ID_SEARCH_CONTROLS.forEach(updateModelIdSearchFavoriteButton);
-}
-
-function toggleModelIdSearchFavorite(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    const modelId = normalizeModelIdSearchValue(input.value || oai_settings[control.setting] || '');
-    if (!modelId) {
-        return;
-    }
-
-    const favorites = [...getModelFavoritesForSource(oai_settings, control.source)];
-    const favoriteIndex = favorites.indexOf(modelId);
-
-    if (favoriteIndex >= 0) {
-        favorites.splice(favoriteIndex, 1);
-    } else {
-        favorites.unshift(modelId);
-    }
-
-    oai_settings[control.setting] = modelId;
-    input.value = modelId;
-    setModelFavoritesForSource(oai_settings, control.source, favorites);
-    getModelIdSearchState(control.source).query = '';
-    rebuildModelIdSearchControl(control);
-    saveSettingsDebounced();
-}
-
-function ensureModelIdSearchFavoriteButton(control) {
-    const input = document.querySelector(control.input);
-    if (!(input instanceof HTMLInputElement) || !(input.parentElement instanceof HTMLElement)) {
-        return;
-    }
-
-    const row = input.parentElement;
-    row.classList.add('sb-model-id-search-row');
-    input.classList.add('sb-model-id-search-input');
-
-    let button = row.querySelector(`[data-sb-model-id-favorite-source="${CSS.escape(control.source)}"]`);
-    if (button instanceof HTMLButtonElement) {
-        setFavoriteButtonTouchTarget(button);
-        return;
-    }
-
-    button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'menu_button menu_button_icon sb-model-id-favorite-toggle';
-    button.dataset.sbModelIdFavoriteSource = control.source;
-    button.innerHTML = '<i class="fa-solid fa-star" aria-hidden="true"></i>';
-    button.addEventListener('click', () => toggleModelIdSearchFavorite(control));
-
-    input.insertAdjacentElement('afterend', button);
-    setFavoriteButtonTouchTarget(button);
-}
-
-function initModelIdSearchControl(control) {
-    const input = document.querySelector(control.input);
-    const select = document.querySelector(control.select);
-
-    if (!(input instanceof HTMLInputElement) || !(select instanceof HTMLSelectElement)) {
-        return;
-    }
-
-    getModelIdSearchStaticEntries(control);
-    ensureModelIdSearchFavoriteButton(control);
-
-    if (input.dataset.sbModelIdSearchBound !== 'true') {
-        input.addEventListener('input', () => {
-            const state = getModelIdSearchState(control.source);
-            state.query = input.value;
-            rebuildModelIdSearchControl(control, { preserveQuery: true });
-        });
-        input.addEventListener('focus', () => {
-            const state = getModelIdSearchState(control.source);
-            state.query = input.value;
-            rebuildModelIdSearchControl(control, { preserveQuery: true });
-        });
-        input.addEventListener('blur', () => {
-            window.setTimeout(() => {
-                if (document.activeElement !== input && document.activeElement !== select) {
-                    getModelIdSearchState(control.source).query = '';
-                    rebuildModelIdSearchControl(control);
-                }
-            }, 160);
-        });
-        input.dataset.sbModelIdSearchBound = 'true';
-    }
-
-    if (select.dataset.sbModelIdSearchBound !== 'true') {
-        select.addEventListener('change', () => {
-            window.setTimeout(() => {
-                getModelIdSearchState(control.source).query = '';
-                rebuildModelIdSearchControl(control);
-            }, 0);
-        });
-        select.dataset.sbModelIdSearchBound = 'true';
-    }
-
-    rebuildModelIdSearchControl(control);
-}
-
-function initModelIdSearchControls() {
-    MODEL_ID_SEARCH_CONTROLS.forEach(initModelIdSearchControl);
-}
+// SillyBunny: delegate model ID search fields, datalists, and favorites to keep this upstream-origin file thin.
+const openAIModelSearch = createOpenAIModelSearchController({
+    sources: chat_completion_sources,
+    getSettings: () => oai_settings,
+    getModelList: () => model_list,
+    defaultOpenAIModel: default_settings.openai_model,
+    shouldUseNativeApiSelects,
+    getDropdownParent: getApiSelect2DropdownParent,
+    // Wrap circularly imported bindings in closures to avoid TDZ errors during module evaluation.
+    textValueMatcher: (...args) => textValueMatcher(...args),
+    t: (strings, ...values) => t(strings, ...values),
+    saveSettingsDebounced: () => saveSettingsDebounced(),
+});
 
 // SillyBunny: keep preset-bound prompt controls grouped in drawers while preserving the live upstream nodes.
 function groupOpenAISettingsIntoDrawers() {
@@ -3219,17 +2491,18 @@ export function getEffectivePromptBias() {
     return power_user.user_prompt_bias;
 }
 
+// SillyBunny: deferred UI refresh reconciles fork formatting visibility, grouped drawers, and the OpenAI favorite toggle after layout settles.
 function scheduleOpenAIUiRefresh() {
     window.requestAnimationFrame(() => {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
-        updateOpenAIModelFavoriteButton();
+        openAIModelSearch.updateOpenAIFavoriteButton();
     });
 
     window.setTimeout(() => {
         updateAdvancedFormattingVisibility();
         updateOpenAISettingsGroupVisibility();
-        updateOpenAIModelFavoriteButton();
+        openAIModelSearch.updateOpenAIFavoriteButton();
     }, 200);
 }
 
@@ -3487,7 +2760,8 @@ function saveModelList(data) {
     }
 
     if ([chat_completion_sources.OPENAI, chat_completion_sources.OPENAI_RESPONSES].includes(oai_settings.chat_completion_source)) {
-        rebuildOpenAIModelSelect();
+        // SillyBunny: rebuild the OpenAI select with favorites and external models before reading the active selection.
+        openAIModelSearch.rebuildOpenAISelect();
         const selectedModel = $('#model_openai_select').find(`option[value="${CSS.escape(oai_settings.openai_model)}"]`).length > 0
             ? oai_settings.openai_model
             : String($('#model_openai_select').val() || default_settings.openai_model);
@@ -3949,7 +3223,7 @@ function saveModelList(data) {
         if (model_list.length > 0 && !String(oai_settings.linkapi_model ?? '').trim()) {
             oai_settings.linkapi_model = model_list[0].id;
         }
-        refreshModelIdSearchControlsForSource(chat_completion_sources.LINKAPI);
+        openAIModelSearch.refreshSource(chat_completion_sources.LINKAPI);
         if (String(oai_settings.linkapi_model ?? '').trim()) {
             $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
             $('#linkapi_model_id').val(oai_settings.linkapi_model);
@@ -3992,7 +3266,8 @@ function saveModelList(data) {
         }
     }
 
-    refreshModelIdSearchControlsForSource(oai_settings.chat_completion_source);
+    // SillyBunny: upstream selects do not maintain per-source model search datalists or Favorites groups.
+    openAIModelSearch.refreshSource(oai_settings.chat_completion_source);
 }
 
 function appendOpenRouterOptions(model_list, groupModels = false, sort = false) {
@@ -6550,8 +5825,9 @@ function loadOpenAISettings(data, settings) {
     setOpenRouterProviders('#openrouter_providers_chat', oai_settings.openrouter_providers);
     $('#openrouter_quantizations_chat').trigger('change');
     updateNanoGptProviderControls();
-    rebuildOpenAIModelSelect();
-    updateOpenAIModelFavoriteButton();
+    // SillyBunny: upstream has no Favorites optgroup or star toggle on the OpenAI model select.
+    openAIModelSearch.rebuildOpenAISelect();
+    openAIModelSearch.updateOpenAIFavoriteButton();
     updateAdvancedFormattingVisibility();
     updateOpenAISettingsGroupVisibility();
     $('#chat_completion_source').trigger('change');
@@ -7609,8 +6885,9 @@ function onSettingsPresetChange() {
                 applyOpenAIContextMax($('#openai_max_context').attr('max'));
             }
 
-            rebuildOpenAIModelSelect();
-            updateOpenAIModelFavoriteButton();
+            // SillyBunny: upstream has no Favorites optgroup or star toggle to update after preset changes.
+            openAIModelSearch.rebuildOpenAISelect();
+            openAIModelSearch.updateOpenAIFavoriteButton();
             updateAdvancedFormattingVisibility();
             updateOpenAISettingsGroupVisibility();
             scheduleOpenAIUiRefresh();
@@ -8092,7 +7369,8 @@ async function onModelChange() {
     if ($(this).is('#model_openai_select')) {
         console.log('OpenAI model changed to', value);
         oai_settings.openai_model = value;
-        syncOpenAIModelIdInput(value);
+        // SillyBunny: upstream has no OpenAI model ID search input.
+        openAIModelSearch.syncOpenAIInput(value);
     }
 
     if ($(this).is('#model_openrouter_select')) {
@@ -8673,9 +7951,10 @@ async function onModelChange() {
     updateFeatureSupportFlags();
     updateKimiK3PrefillVisibility();
     updateAdvancedFormattingVisibility();
-    updateOpenAIModelFavoriteButton();
-    refreshModelIdSearchControlsForSource(oai_settings.chat_completion_source);
-    updateModelIdSearchFavoriteButtons();
+    // SillyBunny: upstream has no per-source model search controls or favorite star buttons.
+    openAIModelSearch.updateOpenAIFavoriteButton();
+    openAIModelSearch.refreshSource(oai_settings.chat_completion_source);
+    openAIModelSearch.updateSearchFavoriteButtons();
     maybeApplyModelSamplingProfile();
     eventSource.emit(event_types.CHATCOMPLETION_MODEL_CHANGED, value);
 }
@@ -8807,7 +8086,8 @@ function toggleChatCompletionForms() {
     if (oai_settings.chat_completion_source == chat_completion_sources.CLAUDE) {
         $('#model_claude_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.OPENAI || oai_settings.chat_completion_source == chat_completion_sources.OPENAI_RESPONSES) {
-        rebuildOpenAIModelSelect();
+        // SillyBunny: upstream does not rebuild OpenAI favorites and external optgroups on source switch.
+        openAIModelSearch.rebuildOpenAISelect();
         if (oai_settings.show_external_models && (!Array.isArray(model_list) || model_list.length == 0)) {
             const hasSelectedModel = $('#model_openai_select').find(`option[value="${CSS.escape(oai_settings.openai_model)}"]`).length > 0;
             if (hasSelectedModel) {
@@ -8817,8 +8097,8 @@ function toggleChatCompletionForms() {
             $('#model_openai_select').trigger('change');
         }
     } else if ([chat_completion_sources.MAKERSUITE, chat_completion_sources.GEMINI_INTERACTIONS].includes(oai_settings.chat_completion_source)) {
-        // The Interactions source shares the AI Studio model picker.
-        refreshModelIdSearchControlsForSource(chat_completion_sources.MAKERSUITE);
+        // SillyBunny: the Interactions source shares the AI Studio model search picker.
+        openAIModelSearch.refreshSource(chat_completion_sources.MAKERSUITE);
         $('#model_google_select').val(oai_settings.google_model).trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.VERTEXAI) {
         $('#model_vertexai_select').trigger('change');
@@ -8871,7 +8151,7 @@ function toggleChatCompletionForms() {
         $('#model_workers_ai_select').trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.LINKAPI) {
         // SillyBunny: populate Current/dynamic options before triggering change so linkapi_model is selectable immediately.
-        refreshModelIdSearchControlsForSource(chat_completion_sources.LINKAPI);
+        openAIModelSearch.refreshSource(chat_completion_sources.LINKAPI);
         $('#linkapi_model_id').val(oai_settings.linkapi_model);
         $('#model_linkapi_select').val(oai_settings.linkapi_model).trigger('change');
     } else if (oai_settings.chat_completion_source == chat_completion_sources.KOBOLDCPP) {
@@ -8904,7 +8184,8 @@ function toggleChatCompletionForms() {
     updateAdvancedFormattingVisibility();
     updateKimiK3PrefillVisibility();
     updateOpenAISettingsGroupVisibility();
-    updateOpenAIModelFavoriteButton();
+    // SillyBunny: upstream has no OpenAI favorite toggle to resync after form changes.
+    openAIModelSearch.updateOpenAIFavoriteButton();
 }
 
 async function testApiConnection() {
@@ -9700,7 +8981,8 @@ async function setCustomEndpointPreset(name, url, key, model, { secretId = '', w
     oai_settings.custom_model = normalizedPreset.model;
     $('#custom_model_id').val(oai_settings.custom_model);
     $('#model_custom_select').val(oai_settings.custom_model);
-    refreshModelIdSearchControlsForSource(chat_completion_sources.CUSTOM);
+    // SillyBunny: refresh Custom endpoint favorites and datalist for the selected profile URL.
+    openAIModelSearch.refreshSource(chat_completion_sources.CUSTOM);
     Object.assign(oai_settings, parametersToApply);
 
     if (writeKey) {
@@ -10564,7 +9846,8 @@ export function initOpenAI() {
 
     $('#openai_show_external_models').on('input', function () {
         oai_settings.show_external_models = !!$(this).prop('checked');
-        rebuildOpenAIModelSelect();
+        // SillyBunny: upstream does not rebuild the OpenAI model select around a Favorites optgroup.
+        openAIModelSearch.rebuildOpenAISelect();
         saveSettingsDebounced();
     });
 
@@ -10699,7 +9982,8 @@ export function initOpenAI() {
     $('#custom_api_url_text').on('change', function () {
         oai_settings.custom_url = String($(this).val());
         if (oai_settings.chat_completion_source === chat_completion_sources.CUSTOM) {
-            refreshModelIdSearchControlsForSource(chat_completion_sources.CUSTOM);
+            // SillyBunny: reload URL-scoped Custom favorites when the endpoint URL changes.
+            openAIModelSearch.refreshSource(chat_completion_sources.CUSTOM);
         }
         saveSettingsDebounced();
     });
@@ -10711,15 +9995,16 @@ export function initOpenAI() {
         saveSettingsDebounced();
     });
 
+    // SillyBunny: upstream has no manual OpenAI model ID input or Current optgroup fallback.
     $('#openai_model_id').on('input', function () {
         const value = String($(this).val());
         oai_settings.openai_model = value;
 
         if (value) {
-            ensureOpenAIModelSelectOption(value);
+            openAIModelSearch.ensureOpenAIOption(value);
             $('#model_openai_select').val(value).trigger('change');
         } else {
-            updateOpenAIModelFavoriteButton();
+            openAIModelSearch.updateOpenAIFavoriteButton();
             saveSettingsDebounced();
         }
     });
@@ -10740,15 +10025,16 @@ export function initOpenAI() {
         oai_settings.perplexity_model = String($(this).val());
         saveSettingsDebounced();
     });
+    // SillyBunny: upstream has no AI Studio model ID search input or favorite star toggle.
     $('#makersuite_model_id').on('input', function () {
         const value = String($(this).val());
         oai_settings.google_model = value;
 
         if (value) {
-            refreshModelIdSearchControlsForSource(chat_completion_sources.MAKERSUITE);
+            openAIModelSearch.refreshSource(chat_completion_sources.MAKERSUITE);
             $('#model_google_select').val(value).trigger('change');
         } else {
-            updateModelIdSearchFavoriteButtons();
+            openAIModelSearch.updateSearchFavoriteButtons();
             saveSettingsDebounced();
         }
     });
@@ -10768,7 +10054,7 @@ export function initOpenAI() {
                 $(this).val(value);
             }
         } else {
-            updateModelIdSearchFavoriteButtons();
+            openAIModelSearch.updateSearchFavoriteButtons();
             saveSettingsDebounced();
         }
     });
@@ -11066,9 +10352,8 @@ export function initOpenAI() {
     });
 
     groupOpenAISettingsIntoDrawers();
-    cacheOpenAIStaticModelGroups();
-    rebuildOpenAIModelSelect();
-    initModelIdSearchControls();
+    // SillyBunny: upstream has no per-source model ID search fields, datalists, or favorite star toggles.
+    openAIModelSearch.init();
     updateAdvancedFormattingVisibility();
     updateOpenAISettingsGroupVisibility();
     scheduleOpenAIUiRefresh();
@@ -11076,7 +10361,6 @@ export function initOpenAI() {
     $('#api_button_openai').on('click', onConnectButtonClick);
     $('#main_api').on('change', updateAdvancedFormattingVisibility);
     $('#openai_reverse_proxy').on('input', onReverseProxyInput);
-    $('#model_openai_favorite_toggle').on('click', toggleOpenAIModelFavorite);
     $('#model_openai_select').on('change', onModelChange);
     $('#model_claude_select').on('change', onModelChange);
     $('#model_google_select').on('change', onModelChange);

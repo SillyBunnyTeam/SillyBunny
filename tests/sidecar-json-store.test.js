@@ -299,4 +299,122 @@ describe('sidecar JSON store', () => {
         });
         expect(countSyncOpens()).toBeGreaterThanOrEqual(1);
     });
+
+    test.each(['EBUSY', 'EACCES', 'EPERM', 'EMFILE', 'ENFILE'])('transient %s read error rethrows without quarantining the sidecar file', async (code) => {
+        const userRoot = createUserRoot();
+        const sidecar = createTestStore();
+        const filePath = path.join(userRoot, FILE_NAME);
+        await sidecar.updateAsync(userRoot, (store) => {
+            store.values.alpha = 1;
+        });
+        sidecar.clearCache();
+
+        const transientError = Object.assign(new Error(`Transient ${code}`), { code });
+        const realReadFileSync = fs.readFileSync.bind(fs);
+        jest.spyOn(fs, 'readFileSync').mockImplementation((target, ...rest) => {
+            if (path.resolve(String(target)) === path.resolve(filePath)) {
+                throw transientError;
+            }
+            return realReadFileSync(target, ...rest);
+        });
+
+        expect(() => sidecar.read(userRoot)).toThrow(transientError);
+        expect(fs.existsSync(filePath)).toBe(true);
+        expect(fs.readdirSync(userRoot).filter(name => name.startsWith(`${FILE_NAME}.corrupt-`))).toEqual([]);
+    });
+
+    test('quarantine holds the store lock and skips moving the file if it is valid when re-read under lock', () => {
+        const userRoot = createUserRoot();
+        const sidecar = createTestStore();
+        const filePath = path.join(userRoot, FILE_NAME);
+        const lockPath = path.join(userRoot, `${FILE_NAME}.lock`);
+        fs.writeFileSync(filePath, JSON.stringify({ version: 1, values: { recovered: 7 } }), 'utf8');
+
+        const realReadFileSync = fs.readFileSync.bind(fs);
+        let calls = 0;
+        let sawLockOnRecheck = false;
+        jest.spyOn(fs, 'readFileSync').mockImplementation((target, ...rest) => {
+            if (path.resolve(String(target)) === path.resolve(filePath)) {
+                calls += 1;
+                if (calls === 1) {
+                    return '{truncated';
+                }
+                sawLockOnRecheck = fs.existsSync(lockPath);
+            }
+            return realReadFileSync(target, ...rest);
+        });
+
+        const { store } = sidecar.read(userRoot);
+
+        expect(calls).toBe(2);
+        expect(sawLockOnRecheck).toBe(true);
+        expect(store.values).toEqual({ recovered: 7 });
+        expect(fs.existsSync(filePath)).toBe(true);
+        expect(fs.existsSync(lockPath)).toBe(false);
+        expect(fs.readdirSync(userRoot).filter(name => name.startsWith(`${FILE_NAME}.corrupt-`))).toEqual([]);
+    });
+
+    test('quarantine rename runs while holding the store lock and releases it afterward', () => {
+        const userRoot = createUserRoot();
+        const sidecar = createTestStore();
+        const filePath = path.join(userRoot, FILE_NAME);
+        const lockPath = path.join(userRoot, `${FILE_NAME}.lock`);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        fs.writeFileSync(filePath, '{still corrupt', 'utf8');
+
+        const realRenameSync = fs.renameSync.bind(fs);
+        let sawLockDuringRename = false;
+        jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+            if (path.resolve(String(from)) === path.resolve(filePath)) {
+                sawLockDuringRename = fs.existsSync(lockPath);
+            }
+            return realRenameSync(from, to);
+        });
+
+        expect(sidecar.read(userRoot).store).toEqual(createStore());
+        expect(sawLockDuringRename).toBe(true);
+        expect(fs.existsSync(lockPath)).toBe(false);
+    });
+
+    test('an unlocked read does not quarantine while an in-process async lock is held', async () => {
+        const userRoot = createUserRoot();
+        const sidecar = createTestStore();
+        const filePath = path.join(userRoot, FILE_NAME);
+        fs.writeFileSync(filePath, '{transient partial write', 'utf8');
+
+        let signalHeld;
+        const held = new Promise(resolve => {
+            signalHeld = resolve;
+        });
+        let releaseWriter;
+        const writerDone = sidecar.withLockAsync(userRoot, () => new Promise(resolve => {
+            releaseWriter = resolve;
+            signalHeld();
+        }));
+        await held;
+
+        try {
+            expect(() => sidecar.read(userRoot)).toThrow(expect.objectContaining({ code: 'ELOCKED' }));
+            expect(fs.existsSync(filePath)).toBe(true);
+            expect(fs.readdirSync(userRoot).filter(name => name.startsWith(`${FILE_NAME}.corrupt-`))).toEqual([]);
+        } finally {
+            releaseWriter();
+            await writerDone;
+        }
+    });
+
+    test('updateAsync quarantines a genuinely corrupt file under its held async lock', async () => {
+        const userRoot = createUserRoot();
+        const sidecar = createTestStore();
+        const filePath = path.join(userRoot, FILE_NAME);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        fs.writeFileSync(filePath, '{corrupt', 'utf8');
+
+        await sidecar.updateAsync(userRoot, (store) => {
+            store.values.fresh = 42;
+        });
+
+        expect(fs.readdirSync(userRoot).filter(name => name.startsWith(`${FILE_NAME}.corrupt-`))).toHaveLength(1);
+        expect(sidecar.read(userRoot).store.values).toEqual({ fresh: 42 });
+    });
 });

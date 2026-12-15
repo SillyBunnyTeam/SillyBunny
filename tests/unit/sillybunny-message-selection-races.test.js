@@ -5,14 +5,17 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 const confirmDestructiveAction = jest.fn();
 const loadStylesheetAsync = jest.fn();
 const deleteMessage = jest.fn();
+const getFirstDisplayedMessageId = jest.fn();
 const removeRenderedMessagesFrom = jest.fn();
 const saveChatConditional = jest.fn();
 const showSwipeButtons = jest.fn();
+const updateViewMessageIds = jest.fn();
 const deleteItemizedPromptForMessage = jest.fn();
 const emitEvent = jest.fn();
 
 const chat = [];
 const chatMetadata = {};
+const powerUser = { delete_messages_select_to_end: true };
 let chatDomElement;
 
 const chatElement = {
@@ -52,14 +55,19 @@ await jest.unstable_mockModule('../../public/scripts/events.js', () => ({
 await jest.unstable_mockModule('../../public/scripts/itemized-prompts.js', () => ({
     deleteItemizedPromptForMessage,
 }));
+await jest.unstable_mockModule('../../public/scripts/power-user.js', () => ({
+    power_user: powerUser,
+}));
 await jest.unstable_mockModule('../../public/script.js', () => ({
     chat,
     chat_metadata: chatMetadata,
     chatElement,
     deleteMessage,
+    getFirstDisplayedMessageId,
     removeRenderedMessagesFrom,
     saveChatConditional,
     showSwipeButtons,
+    updateViewMessageIds,
 }));
 
 const { createMessageSelection } = await import('../../public/scripts/sillybunny-editor/message-selection.js');
@@ -73,6 +81,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     document.body.replaceChildren();
     chat.length = 0;
+    powerUser.delete_messages_select_to_end = true;
     for (const key of Object.keys(chatMetadata)) {
         delete chatMetadata[key];
     }
@@ -80,6 +89,17 @@ beforeEach(() => {
     saveChatConditional.mockResolvedValue();
     emitEvent.mockResolvedValue();
     deleteMessage.mockResolvedValue();
+    getFirstDisplayedMessageId.mockImplementation(() => {
+        const ids = [...(chatDomElement?.querySelectorAll('.mes') ?? [])]
+            .map(node => Number(node.getAttribute('mesid')))
+            .filter(value => !Number.isNaN(value));
+        return Math.min(...ids);
+    });
+    updateViewMessageIds.mockImplementation((startIndex = null) => {
+        const minId = startIndex ?? getFirstDisplayedMessageId();
+        const nodes = [...(chatDomElement?.querySelectorAll('.mes') ?? [])];
+        nodes.forEach((node, idx) => node.setAttribute('mesid', String(minId + idx)));
+    });
 });
 
 afterEach(() => {
@@ -153,6 +173,49 @@ describe('createMessageSelection confirm dialog races', () => {
         expect(onDelete).not.toHaveBeenCalled();
         selection.destroy();
     });
+
+    test('selectToEndOnPick pre-selects through the end on entry, hides Select to End, and clears on re-pick', () => {
+        let enabled = true;
+        const root = document.createElement('div');
+        const header = document.createElement('div');
+        const list = document.createElement('div');
+        const actionBar = document.createElement('div');
+        for (const key of ['m1', 'm2', 'm3', 'm4']) {
+            const row = document.createElement('div');
+            row.className = 'msg';
+            row.dataset.id = key;
+            row.textContent = key;
+            list.append(row);
+        }
+        root.append(header, list, actionBar);
+        document.body.append(root);
+        const selection = createMessageSelection({
+            root,
+            list,
+            rowSelector: '.msg',
+            getKey: row => row.dataset.id ?? null,
+            rowLabel: row => row.textContent ?? '',
+            header,
+            actionBar,
+            selectToEndOnPick: () => enabled,
+            onDelete: jest.fn(),
+        });
+
+        selection.enter('m2');
+        expect(selection.selection.selectedKeys).toEqual(['m2', 'm3', 'm4']);
+        expect(actionBar.querySelector('[data-action-id="select-to-end"]')).toBeNull();
+        list.querySelector('[data-id="m3"]').click();
+        expect(selection.selection.selectedKeys).toEqual(['m3', 'm4']);
+        list.querySelector('[data-id="m3"]').click();
+        expect(selection.selection.selectedKeys).toEqual([]);
+        selection.exit();
+
+        enabled = false;
+        selection.enter('m2');
+        expect(selection.selection.selectedKeys).toEqual(['m2']);
+        expect(actionBar.querySelector('[data-action-id="select-to-end"]')).not.toBeNull();
+        selection.destroy();
+    });
 });
 
 describe('roleplay message selection async races and window controls', () => {
@@ -221,12 +284,133 @@ describe('roleplay message selection async races and window controls', () => {
         expect(order).toEqual(['save', 'syncWindowControls']);
     });
 
+    test('default select-to-end picks every following message and cuts the tail in one step', async () => {
+        mountRoleplayDom(4);
+        confirmDestructiveAction.mockResolvedValueOnce(true);
+
+        await openMessageSelection();
+        const rows = document.querySelectorAll('#chat > .mes');
+        expect(document.querySelector('#dialogue_del_mes [data-action-id="select-to-end"]')).toBeNull();
+
+        rows[1].click();
+        expect([...document.querySelectorAll('#chat > .mes.is-selection-selected')].map(node => node.getAttribute('mesid'))).toEqual(['1', '2', '3']);
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('3 Selected');
+
+        rows[2].click();
+        expect([...document.querySelectorAll('#chat > .mes.is-selection-selected')].map(node => node.getAttribute('mesid'))).toEqual(['2', '3']);
+
+        rows[2].click();
+        expect(document.querySelectorAll('#chat > .mes.is-selection-selected')).toHaveLength(0);
+
+        rows[1].click();
+        document.querySelector('#dialogue_del_mes [data-action-id="delete"]').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(removeRenderedMessagesFrom).toHaveBeenCalledWith(1);
+        expect(chat).toHaveLength(1);
+        expect(deleteMessage).not.toHaveBeenCalled();
+    });
+
+    test('select-to-end covers unrendered newer messages in a windowed chat and Select All clears all of them', async () => {
+        mountRoleplayDom(3);
+        chat.push(
+            { is_user: true, is_system: false, mes: 'Message 3' },
+            { is_user: false, is_system: false, mes: 'Message 4' },
+        );
+        confirmDestructiveAction.mockResolvedValueOnce(true);
+
+        await openMessageSelection();
+        const rows = document.querySelectorAll('#chat > .mes');
+        const selectAll = document.querySelector('#sb_message_selection_header .sb-selection-select-all');
+        const deleteButton = document.querySelector('#dialogue_del_mes [data-action-id="delete"]');
+
+        rows[0].click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('5 Selected');
+        expect(selectAll.getAttribute('aria-pressed')).toBe('true');
+
+        selectAll.click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('0 Selected');
+        expect(selectAll.getAttribute('aria-pressed')).toBe('false');
+        expect(deleteButton.disabled).toBe(true);
+
+        rows[1].click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('4 Selected');
+
+        deleteButton.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(removeRenderedMessagesFrom).toHaveBeenCalledWith(1);
+        expect(chat).toHaveLength(1);
+        expect(deleteMessage).not.toHaveBeenCalled();
+    });
+
+    test('Select All covers unrendered older messages in a windowed chat and cuts cleanly', async () => {
+        mountRoleplayDom(5);
+        document.querySelector('#chat > .mes[mesid="0"]').remove();
+        document.querySelector('#chat > .mes[mesid="1"]').remove();
+        confirmDestructiveAction.mockResolvedValueOnce(true);
+
+        await openMessageSelection();
+        const selectAll = document.querySelector('#sb_message_selection_header .sb-selection-select-all');
+
+        document.querySelector('#chat > .mes[mesid="2"]').click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('3 Selected');
+        expect(selectAll.getAttribute('aria-pressed')).toBe('false');
+
+        selectAll.click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('5 Selected');
+        expect(selectAll.getAttribute('aria-pressed')).toBe('true');
+
+        document.querySelector('#dialogue_del_mes [data-action-id="delete"]').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(removeRenderedMessagesFrom).toHaveBeenCalledWith(0);
+        expect(chat).toHaveLength(0);
+        expect(deleteMessage).not.toHaveBeenCalled();
+    });
+
+    test('non-tail deletion in a windowed chat deletes unrendered older and newer messages and renumbers rendered rows', async () => {
+        powerUser.delete_messages_select_to_end = false;
+        mountRoleplayDom(5);
+        document.querySelector('#chat > .mes[mesid="0"]').remove();
+        document.querySelector('#chat > .mes[mesid="1"]').remove();
+        document.querySelector('#chat > .mes[mesid="4"]').remove();
+        deleteMessage.mockImplementation(async (id) => {
+            const row = chatDomElement.querySelector(`.mes[mesid="${id}"]`);
+            if (!row) {
+                return;
+            }
+            const minId = getFirstDisplayedMessageId();
+            chat.splice(id, 1);
+            row.remove();
+            updateViewMessageIds(id <= minId ? id : null);
+        });
+        confirmDestructiveAction.mockResolvedValueOnce(true);
+
+        await openMessageSelection();
+        document.querySelector('#sb_message_selection_header .sb-selection-select-all').click();
+        document.querySelector('#chat > .mes[mesid="3"]').click();
+        expect(document.getElementById('dialogue_del_mes_count')?.textContent).toBe('4 Selected');
+
+        document.querySelector('#dialogue_del_mes [data-action-id="delete"]').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(chat.map(item => item.mes)).toEqual(['Message 3']);
+        expect([...chatDomElement.querySelectorAll('.mes')].map(node => node.getAttribute('mesid'))).toEqual(['0']);
+        expect(deleteMessage).toHaveBeenCalledTimes(1);
+        expect(deleteMessage).toHaveBeenCalledWith(2, undefined, false, false);
+        expect(deleteItemizedPromptForMessage.mock.calls.map(call => call[0])).toEqual([4, 1, 0]);
+        expect(showSwipeButtons).toHaveBeenCalled();
+    });
+
     test('non-tail deletion also invokes syncWindowControls after saving', async () => {
+        powerUser.delete_messages_select_to_end = false;
         mountRoleplayDom(3);
         const syncWindowControls = jest.fn();
         confirmDestructiveAction.mockResolvedValueOnce(true);
 
         await openMessageSelection({ syncWindowControls });
+        expect(document.querySelector('#dialogue_del_mes [data-action-id="select-to-end"]')).not.toBeNull();
         const rows = document.querySelectorAll('#chat > .mes');
         rows[0].click();
         document.querySelector('#dialogue_del_mes [data-action-id="delete"]').click();

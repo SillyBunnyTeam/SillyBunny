@@ -519,7 +519,7 @@ const {
 const {
     createOffscreenMessageTracker,
     OFFSCREEN_MESSAGE_SIZED_CLASS,
-} = await import('../public/scripts/chat-render-lifecycle/offscreen-messages.js');
+} = await import('../public/scripts/chat-render-lifecycle/message-dom.js');
 
 const {
     bindConversationMessageMenuTimeline,

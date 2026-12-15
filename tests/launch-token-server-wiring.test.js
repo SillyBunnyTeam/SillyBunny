@@ -87,10 +87,14 @@ describe('launch-token server wiring', () => {
         }
     });
 
-    test('protects only the launch-cookie name, before any expiration, only while the gate is enabled', () => {
-        const clearRoute = source.slice(source.indexOf('app.post(\'/api/cookies/clear\''), source.indexOf('// CSRF Protection //'));
+    test('protects only the launch-cookie name, before any expiration, only while the gate is enabled, and mounts after CSRF', () => {
+        const csrfMiddlewareIndex = source.indexOf('app.use(csrfSyncProtection.csrfSynchronisedProtection);');
+        const clearRouteIndex = source.indexOf('app.post(\'/api/cookies/clear\'');
+        const clearRoute = source.slice(clearRouteIndex, source.indexOf('// Static files', clearRouteIndex));
         const protection = 'if (launchTokenMiddleware) {\n        cookieNames.delete(LAUNCH_COOKIE_NAME);\n    }';
 
+        expect(csrfMiddlewareIndex).toBeGreaterThan(-1);
+        expect(clearRouteIndex).toBeGreaterThan(csrfMiddlewareIndex);
         expect(clearRoute).toContain(protection);
         expect(clearRoute.indexOf(protection)).toBeGreaterThan(clearRoute.indexOf('const cookieNames = new Set(['));
         expect(clearRoute.indexOf(protection)).toBeLessThan(clearRoute.indexOf('for (const name of cookieNames)'));

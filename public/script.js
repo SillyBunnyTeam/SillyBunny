@@ -2529,8 +2529,8 @@ function applyStreamingVisibleWrite(messageId, {
     shouldUseStreamFadeIn,
     bypassFadeIn,
 }, { isFinal = false } = {}) {
-    if (isCurrent && !isCurrent()) return false;
-    if (messageDom instanceof HTMLElement && (!messageDom.isConnected || messageDom.getAttribute('mesid') !== String(messageId))) return false;
+    if (isCurrent && !isCurrent()) return;
+    if (messageDom instanceof HTMLElement && (!messageDom.isConnected || messageDom.getAttribute('mesid') !== String(messageId))) return;
     const renderStartedAt = performance.now();
     if (shouldRefreshTokenCount && messageTokenCounterDom instanceof HTMLElement) {
         messageTokenCounterDom.textContent = `${currentTokenCount}t`;
@@ -2561,8 +2561,6 @@ function applyStreamingVisibleWrite(messageId, {
     }
 
     onRendered?.(performance.now() - renderStartedAt);
-
-    return isFinal;
 }
 
 function getStreamingVisibleWriteBuffer() {

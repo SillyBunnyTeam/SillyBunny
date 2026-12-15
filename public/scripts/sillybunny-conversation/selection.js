@@ -1,3 +1,4 @@
+import { power_user } from '../power-user.js';
 import { createMessageSelection } from '../sillybunny-editor/message-selection.js';
 import { CHROME_IDS } from './constants.js';
 import { conversationState } from './state.js';
@@ -57,6 +58,7 @@ function ensureController() {
         rowSelector: MESSAGE_ROW,
         getKey: row => row.dataset.messageId ?? null,
         rowLabel: getRowLabel,
+        selectToEndOnPick: () => power_user.delete_messages_select_to_end !== false,
         header: headerHost,
         actionBar,
         onEnter: () => {

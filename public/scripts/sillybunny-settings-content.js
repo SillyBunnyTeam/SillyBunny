@@ -480,6 +480,7 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                     '#auto_scroll_chat_to_bottom',
                     '#auto_save_msg_edits',
                     '#confirm_message_delete',
+                    '#delete_messages_select_to_end',
                 ],
             },
             {
