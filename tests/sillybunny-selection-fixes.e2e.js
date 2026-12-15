@@ -14,6 +14,13 @@ test.describe.configure({ timeout: 90_000 });
 
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 
+function expectedMixedTopbarTitle(character, { isDesktop, mainApi }) {
+    const escapedCharacter = character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return isDesktop && mainApi === 'openai'
+        ? new RegExp(`^(?:\\d[\\d,.\\s\\u00a0\\u202f'’]*|\\.\\.\\.) · ${escapedCharacter} · My Label$`)
+        : `${character} · My Label`;
+}
+
 async function loadSettings(page, baseURL, { storage = {} } = {}) {
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     await page.addInitScript(entries => {
@@ -98,7 +105,9 @@ for (const viewport of VIEWPORTS) {
                 .toHaveText('This only appears in the top bar when the Custom Text switch is enabled above');
             await expect(appearance.locator('.sb-topbar-custom-text-input')).toHaveCount(1);
             await expect(page.locator('#sb-topbar-label-mobile-group, #sb-topbar-custom-text-input-mobile')).toHaveCount(0);
-            await expect(group.locator('input[type="checkbox"]:checked')).toHaveCount(1);
+            const isDesktop = viewport.width > 768;
+            await expect(group.locator('input[type="checkbox"]:checked')).toHaveCount(isDesktop ? 2 : 1);
+            await expect(page.locator('#sb-topbar-label-desktop-ctx')).toBeChecked({ checked: isDesktop });
             await expect(page.locator('#sb-topbar-label-desktop-char')).toBeChecked();
         });
 
@@ -106,18 +115,20 @@ for (const viewport of VIEWPORTS) {
             await openQuietChatForSmoke(page);
             const character = await page.evaluate(() => window.SillyTavern.getContext().name2);
             expect(character).toBeTruthy();
+            const isDesktop = viewport.width > 768;
+            const mainApi = await page.evaluate(() => window.SillyTavern.getContext().mainApi);
             const appearance = await openSettingsTab(page, 'appearance', 'right');
             await appearance.locator('[data-sb-editor-field="topbar-label-custom"]').scrollIntoViewIfNeeded();
             await appearance.locator('[data-sb-editor-field="topbar-label-custom"]').click();
             const input = appearance.locator('#sb-topbar-custom-text-input');
             await input.fill('My Label');
             await input.blur();
-            await expect(page.locator('#sb-topbar-title')).toHaveText(`${character} · My Label`);
+            await expect(page.locator('#sb-topbar-title')).toHaveText(expectedMixedTopbarTitle(character, { isDesktop, mainApi }));
             const stored = await page.evaluate(() => ({
                 parts: localStorage.getItem('sb-topbar-label-desktop-parts'),
                 phone: localStorage.getItem('sb-topbar-label-mobile-part'),
             }));
-            expect(stored).toEqual({ parts: '["char","custom"]', phone: null });
+            expect(stored).toEqual({ parts: isDesktop ? '["ctx","char","custom"]' : '["char","custom"]', phone: null });
         });
 
         test('a browser that stored only a phone value starts from it, and the phone key is left alone', async ({ page, baseURL }) => {

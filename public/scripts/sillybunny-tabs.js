@@ -1583,6 +1583,16 @@ function normalizeTopbarLabelParts(value, fallback = []) {
     return normalizedParts.length ? normalizedParts : fallbackParts;
 }
 
+// Phones keep Character Name alone by default because the narrow header bar has little room for a token count.
+function getDefaultTopbarLabelParts() {
+    return isMobileViewport() ? ['char'] : ['ctx', 'char'];
+}
+
+function hasStoredTopbarLabelParts() {
+    return safeGetItem(SB_STORAGE_KEYS.topbarLabelDesktopParts) !== null
+        || safeGetItem(SB_STORAGE_KEYS.topbarLabelMobilePart) !== null;
+}
+
 /**
  * The stored list of label parts. A browser that has no list but stored a phone value gets a list of that one part, and an
  * empty phone value gives an empty list, which shows the default label.
@@ -1595,11 +1605,27 @@ function readTopbarLabelParts() {
 
     const phonePart = safeGetItem(SB_STORAGE_KEYS.topbarLabelMobilePart);
     if (phonePart === null) {
-        return ['char'];
+        return getDefaultTopbarLabelParts();
     }
 
     const part = normalizeTopbarLabelPart(phonePart, '');
     return part ? [part] : [];
+}
+
+function syncDefaultTopbarLabelParts() {
+    if (hasStoredTopbarLabelParts()) {
+        return;
+    }
+
+    const nextParts = getDefaultTopbarLabelParts();
+    const currentParts = sbTopbarState.label.desktopParts;
+    if (currentParts.length === nextParts.length && currentParts.every((part, index) => part === nextParts[index])) {
+        return;
+    }
+
+    sbTopbarState.label.desktopParts = nextParts;
+    updateThemePickerUi();
+    scheduleTopbarContextRefresh(0);
 }
 
 /** Writes the list that `readTopbarLabelParts` derived from a phone value, so that the phone key is not read again. */
@@ -3156,10 +3182,11 @@ function bindTopBarBrandWindowEvents() {
         return;
     }
 
+    // SillyBunny: Context Size runs a dry-run prompt build with a World Info scan, so a return to the window redraws the
+    // cheap parts only. Chat and prompt events (bindTopBarBrand) are the only triggers of that build.
     const refreshWithContext = () => {
         if (sbTopbarState.label.boundEventSource) {
             window.requestAnimationFrame(updateTopBarBrand);
-            scheduleTopbarContextRefresh(0);
         } else {
             bindTopBarBrand();
         }
@@ -3207,9 +3234,13 @@ function bindTopBarBrand() {
         eventTypes.CHAT_CHANGED,
         eventTypes.CHAT_CREATED,
         eventTypes.GROUP_CHAT_CREATED,
+        eventTypes.MESSAGE_SENT,
+        eventTypes.MESSAGE_RECEIVED,
         eventTypes.MESSAGE_EDITED,
         eventTypes.MESSAGE_DELETED,
         eventTypes.MESSAGE_UPDATED,
+        eventTypes.MESSAGE_SWIPED,
+        eventTypes.GENERATION_ENDED,
         eventTypes.CHARACTER_EDITED,
         eventTypes.CHARACTER_RENAMED,
         eventTypes.CHARACTER_DELETED,
@@ -3217,6 +3248,8 @@ function bindTopBarBrand() {
         eventTypes.PERSONA_CHANGED,
         eventTypes.MAIN_API_CHANGED,
         eventTypes.SETTINGS_UPDATED,
+        eventTypes.PRESET_CHANGED,
+        eventTypes.CONNECTION_PROFILE_LOADED,
         eventTypes.WORLDINFO_SETTINGS_UPDATED,
     ].filter(Boolean);
 
@@ -5214,6 +5247,7 @@ window.addEventListener('resize', syncCharacterToggleGhostRect, { passive: true 
 window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
     // The icons-only setting is in force on the desktop layout only, so crossing the breakpoint re-applies the whole preference.
     applyTopbarIconsOnlyPreference();
+    syncDefaultTopbarLabelParts();
     updateTopBarBrand();
     // Crossing the breakpoint also decides which rail third-party composer buttons belong in.
     composerControlPlacementController.queue();
