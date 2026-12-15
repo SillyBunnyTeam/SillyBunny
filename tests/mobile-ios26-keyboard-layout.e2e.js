@@ -26,6 +26,7 @@ const __stub = __noop();
 const realModuleFiles = new Map([
     ['/lib/jquery-3.5.1.min.js', readPublic('lib/jquery-3.5.1.min.js')],
     ['/scripts/sillybunny-tabs.js', readPublic('scripts/sillybunny-tabs.js')],
+    ['/scripts/sillybunny-settings-subpage-descriptors.js', readPublic('scripts/sillybunny-settings-subpage-descriptors.js')],
     ['/scripts/deferred-panel.js', readPublic('scripts/deferred-panel.js')],
     ['/scripts/mobile-shell-lifecycle/index.js', readPublic('scripts/mobile-shell-lifecycle/index.js')],
     ['/scripts/mobile-shell-lifecycle/viewport-bounds.js', readPublic('scripts/mobile-shell-lifecycle/viewport-bounds.js')],
@@ -140,10 +141,6 @@ const stubModules = buildAutoStubMap(realModuleFiles, new Map([
     }],
     ['/scripts/sillybunny-splash-setting.js', {
         createSplashCharacterRow: '() => document.createElement("div")',
-    }],
-    ['/scripts/sillybunny-settings-subpage-descriptors.js', {
-        buildExtensionsLead: '() => document.createElement("div")',
-        SB_SUBPAGE_BUILDERS: '{}',
     }],
 ]));
 
