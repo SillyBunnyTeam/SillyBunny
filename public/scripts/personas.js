@@ -65,6 +65,8 @@ import { groups, selected_group } from './group-chats.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { openWorldInfoEditor, world_info, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
@@ -1742,10 +1744,12 @@ async function onPersonaLoreButtonClick({ shiftKey, altKey }) {
     }
 
     // SillyBunny: load the lorebook dialog adapter alongside the template so startup skips dialog-only code.
-    const [templateMarkup, { lorebookSelectOptions }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('personaLorebook'),
-        import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+        importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
     const template = $(templateMarkup);
 
     const worldSelect = template.find('select');

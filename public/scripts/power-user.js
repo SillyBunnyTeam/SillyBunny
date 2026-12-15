@@ -83,6 +83,8 @@ import { DEFAULT_REASONING_TEMPLATE, loadReasoningTemplates } from './reasoning.
 import { bindModelTemplates } from './chat-templates.js';
 import { IMAGE_OVERSWIPE, MEDIA_DISPLAY } from './constants.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { getBackgroundPath, isCustomBackgroundUrl } from './backgrounds.js';
 import { setSlashCommandParserSettingsGetter } from './slash-commands/SlashCommandParserConfig.js';
 import { persona_description_positions as _persona_description_positions } from './personas.js';
@@ -1622,7 +1624,9 @@ async function handleCustomCssAiWandClick() {
     const currentCss = String($('#customCSS').val() ?? '');
     const content = buildCustomCssAiPopup(currentCss);
     // SillyBunny: load the AI CSS dialog adapter on demand so startup skips dialog-only code.
-    const { customCssAiOptions } = await import('./sillybunny-editor/adapters/misc-dialogs.js');
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { customCssAiOptions } = adapter;
     // SillyBunny: adopt the textarea, profile select, and apply-mode radios.
     const dialogOptions = customCssAiOptions(content[0]);
     const result = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', {
@@ -2033,10 +2037,12 @@ export function registerDebugFunction(functionId, name, description, func) {
 
 async function showDebugMenu() {
     // SillyBunny: load the debug Window adapter alongside the template so startup skips dialog-only code.
-    const [templateMarkup, { adaptDebugMenu }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('debug', { functions: debug_functions }),
-        import('./sillybunny-editor/adapters/window-tools-dialogs.js'),
+        importOrReport(import('./sillybunny-editor/adapters/window-tools-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { adaptDebugMenu } = adapter;
     // SillyBunny: adopt the source actions while retaining the delegated #debug_table contract.
     const template = $('<div>').append(templateMarkup);
     adaptDebugMenu(template.get(0));

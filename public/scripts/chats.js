@@ -56,6 +56,8 @@ import { ScraperManager } from './scrapers.js';
 import { DragAndDropHandler } from './dragdrop.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
@@ -756,10 +758,12 @@ async function openGlobalStylesPreferenceDialog() {
     const currentValue = preference.get();
 
     // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
-    const [templateMarkup, { creatorStylesPreferenceOptions }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('globalStylesPreference'),
-        import('./sillybunny-editor/adapters/misc-dialogs.js'),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { creatorStylesPreferenceOptions } = adapter;
     const template = $(templateMarkup);
     // SillyBunny: preserve the template controls and immediate-apply result contract.
     const dialogOptions = creatorStylesPreferenceOptions(template);
@@ -877,10 +881,12 @@ async function openExternalMediaOverridesDialog() {
     }
 
     // SillyBunny: load the dialog adapter on demand to keep startup free of dialog-only code.
-    const [templateMarkup, { externalMediaOptions }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('forbidMedia'),
-        import('./sillybunny-editor/adapters/misc-dialogs.js'),
+        importOrReport(import('./sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { externalMediaOptions } = adapter;
     const template = $(templateMarkup);
     // SillyBunny: keep delegated input handlers attached to the original radios.
     const dialogOptions = externalMediaOptions(template);
@@ -1644,9 +1650,10 @@ async function openAttachmentManager() {
     // SillyBunny: load the Data Bank adapter and template together; row styles load while attachments verify.
     let templateMarkup;
     [dataBankAdapter, templateMarkup] = await Promise.all([
-        import('./sillybunny-editor/adapters/data-bank-dialog.js'),
+        importOrReport(import('./sillybunny-editor/adapters/data-bank-dialog.js'), 'the dialog'),
         renderExtensionTemplateAsync('attachments', 'manager', {}),
     ]);
+    if (!dataBankAdapter) return;
     const rowStylesReady = dataBankAdapter.loadDataBankStyles();
     const template = $(templateMarkup);
     // SillyBunny: keep the shared frame handle beside the legacy template for lifecycle cleanup.

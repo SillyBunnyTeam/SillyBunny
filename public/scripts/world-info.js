@@ -23,6 +23,8 @@ import { getWorldInfoExportText } from './sillybunny-world-info-export.js'; // S
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { getOrCreatePersonaDescriptor, setPersonaDescription, user_avatar } from './personas.js';
 // SillyBunny: card records of imported books are found and repaired by one module that the server shares.
@@ -2895,7 +2897,9 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
         ];
 
         // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
-        const { lorebookSortingOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
+        const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+        if (!adapter) return;
+        const { lorebookSortingOptions } = adapter;
         const popup = new Popup(contentEl, POPUP_TYPE.TEXT, null, {
             // SillyBunny: collect the same customInput IDs from one scrollable group of rows.
             ...lorebookSortingOptions(contentEl, customInputs),
@@ -6872,7 +6876,9 @@ export async function importEmbeddedWorldInfoBatch() {
 
     const content = $(contentEl);
     // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
-    const { embeddedLorebookOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
+    const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { embeddedLorebookOptions } = adapter;
     // SillyBunny: the adapter owns Select All/mixed state and removes the nested scrolling list.
     const confirm = await callGenericPopup(content, POPUP_TYPE.CONFIRM, '', { ...embeddedLorebookOptions(contentEl), okButton: t`Import`, cancelButton: t`Cancel`, wide: true });
 
@@ -7234,10 +7240,12 @@ export async function assignLorebookToChat({ shiftKey, altKey }) {
     }
 
     // SillyBunny: load the lorebook dialog adapter alongside the template so startup skips dialog-only code.
-    const [templateMarkup, { lorebookSelectOptions }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('chatLorebook'),
-        import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+        importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
     const template = $(templateMarkup);
 
     const worldSelect = template.find('select');

@@ -310,6 +310,8 @@ import {
     getInstructStoppingSequences,
 } from './scripts/instruct-mode.js';
 import { initLocales, t } from './scripts/i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './scripts/deferred-module.js';
 import { getFriendlyTokenizerName, getTokenCount, getTokenCountAsync, initTokenizers, saveTokenCache } from './scripts/tokenizers.js';
 import {
     user_avatar,
@@ -14093,7 +14095,9 @@ async function showMessageScreenshotRangePopup(messageId) {
     `;
 
     // SillyBunny: load the screenshot dialog adapter on demand so startup skips dialog-only code.
-    const { messageScreenshotOptions } = await import('./scripts/sillybunny-editor/adapters/misc-dialogs.js');
+    const adapter = await importOrReport(import('./scripts/sillybunny-editor/adapters/misc-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { messageScreenshotOptions } = adapter;
     // SillyBunny: retain one adapter lifecycle for the Popup-owned screenshot fields.
     const dialogOptions = messageScreenshotOptions({ startId: MESSAGE_SCREENSHOT_INPUT_IDS.start, endId: MESSAGE_SCREENSHOT_INPUT_IDS.end });
     const popup = new Popup(content, POPUP_TYPE.CONFIRM, '', {
@@ -16042,10 +16046,12 @@ export async function setCharacterSettingsOverrides() {
     const isGroup = !!selected_group;
 
     // SillyBunny: load the override Window adapter alongside the template so startup skips dialog-only code.
-    const [templateMarkup, { scenarioOverrideOptions }] = await Promise.all([
+    const [templateMarkup, adapter] = await Promise.all([
         renderTemplateAsync('scenarioOverride'),
-        import('./scripts/sillybunny-editor/adapters/window-content-dialogs.js'),
+        importOrReport(import('./scripts/sillybunny-editor/adapters/window-content-dialogs.js'), 'the dialog'),
     ]);
+    if (!adapter) return;
+    const { scenarioOverrideOptions } = adapter;
     const $template = $(templateMarkup);
     $template.find('[data-group="true"]').toggle(isGroup);
     $template.find('[data-character="true"]').toggle(!isGroup);
@@ -16699,7 +16705,9 @@ async function openCharacterWorldPopup() {
     });
 
     // SillyBunny: load the lorebook dialog adapter on demand so startup skips dialog-only code.
-    const { lorebookSelectOptions } = await import('./scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js');
+    const adapter = await importOrReport(import('./scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+    if (!adapter) return;
+    const { lorebookSelectOptions } = adapter;
     const popup = new Popup(template, POPUP_TYPE.TEXT, '', {
         // SillyBunny: adopt both selects before the existing desktop Select2 initialization.
         ...lorebookSelectOptions(template[0], { character: true }),

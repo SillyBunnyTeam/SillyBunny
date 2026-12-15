@@ -20,6 +20,8 @@ import {
 } from '../script.js';
 import { groups, selected_group } from './group-chats.js';
 import { t } from './i18n.js';
+// SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
+import { importOrReport } from './deferred-module.js';
 import { instruct_presets } from './instruct-mode.js';
 import { kai_settings } from './kai-settings.js';
 import { convertNovelPreset } from './nai-settings.js';
@@ -412,10 +414,12 @@ class PresetManager {
         }, {});
 
         // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
-        const [templateMarkup, { presetChoicesOptions }] = await Promise.all([
+        const [templateMarkup, adapter] = await Promise.all([
             renderTemplateAsync('masterImport', { sections: sectionNames }),
-            import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+            importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
         ]);
+        if (!adapter) return;
+        const { presetChoicesOptions } = adapter;
         const html = $(templateMarkup);
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
             // SillyBunny: templates remain the source of translated captions and native controls.
@@ -462,10 +466,12 @@ class PresetManager {
             return acc;
         }, {});
         // SillyBunny: load the preset dialog adapter alongside the template so startup skips dialog-only code.
-        const [templateMarkup, { presetChoicesOptions }] = await Promise.all([
+        const [templateMarkup, adapter] = await Promise.all([
             renderTemplateAsync('masterExport', { sections: sectionNames }),
-            import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'),
+            importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog'),
         ]);
+        if (!adapter) return;
+        const { presetChoicesOptions } = adapter;
         const html = $(templateMarkup);
 
         const popup = new Popup(html, POPUP_TYPE.CONFIRM, '', {
@@ -1324,7 +1330,9 @@ class PresetManager {
         );
 
         // SillyBunny: load the preset dialog adapter on demand so startup skips dialog-only code.
-        const { presetChoicesOptions } = await import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js');
+        const adapter = await importOrReport(import('./sillybunny-editor/adapters/preset-lorebook-dialogs.js'), 'the dialog');
+        if (!adapter) return;
+        const { presetChoicesOptions } = adapter;
         const result = await new Popup(html, POPUP_TYPE.CONFIRM, '', {
             // SillyBunny: trailing checks, Select All and a Cancel-focused destructive response.
             ...presetChoicesOptions(html[0], { deletion: true }),
