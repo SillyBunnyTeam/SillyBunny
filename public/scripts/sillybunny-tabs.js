@@ -3563,10 +3563,11 @@ function bindTopBarBrandWindowEvents() {
         return;
     }
 
+    // SillyBunny: Context Size runs a dry-run prompt build with a World Info scan, so a return to the window redraws the
+    // cheap parts only. Chat and prompt events (bindTopBarBrand) are the only triggers of that build.
     const refreshWithContext = () => {
         if (sbState.topbarLabel.boundEventSource) {
             window.requestAnimationFrame(updateTopBarBrand);
-            scheduleTopbarContextRefresh(0);
         } else {
             bindTopBarBrand();
         }
@@ -3614,9 +3615,13 @@ function bindTopBarBrand() {
         eventTypes.CHAT_CHANGED,
         eventTypes.CHAT_CREATED,
         eventTypes.GROUP_CHAT_CREATED,
+        eventTypes.MESSAGE_SENT,
+        eventTypes.MESSAGE_RECEIVED,
         eventTypes.MESSAGE_EDITED,
         eventTypes.MESSAGE_DELETED,
         eventTypes.MESSAGE_UPDATED,
+        eventTypes.MESSAGE_SWIPED,
+        eventTypes.GENERATION_ENDED,
         eventTypes.CHARACTER_EDITED,
         eventTypes.CHARACTER_RENAMED,
         eventTypes.CHARACTER_DELETED,
@@ -3624,6 +3629,8 @@ function bindTopBarBrand() {
         eventTypes.PERSONA_CHANGED,
         eventTypes.MAIN_API_CHANGED,
         eventTypes.SETTINGS_UPDATED,
+        eventTypes.PRESET_CHANGED,
+        eventTypes.CONNECTION_PROFILE_LOADED,
         eventTypes.WORLDINFO_SETTINGS_UPDATED,
     ].filter(Boolean);
 
